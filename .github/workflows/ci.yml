@@ -1,105 +1,166 @@
 name: CI
 
+# The same checks a maintainer runs (jobs/local/local.sh check, and check <ids> for each changed question), scoped to what a change
+# touches: jobs/local/ci_plan.py decides. The Swift and .NET suites run only when the app code, what it embeds or a Codebase question
+# changed. Every question, and both suites, run weekly and by hand (Run workflow).
 on:
-  workflow_dispatch:
   pull_request:
   push:
     branches: [main]
+  workflow_dispatch:
   schedule:
-    - cron: "0 3 * * 0"  # every question, weekly; pushes and pull requests check only what they touch
+    - cron: "0 3 * * 0"
+
+permissions:
+  contents: read
+
+# A newer push to the same pull request stops the run it replaces; runs on main always finish.
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  PYTHONHASHSEED: "0"
 
 jobs:
-  # Which questions to verify, and over how many machines: a big run (every question, or a wave of new
-  # ones) is split so each part stays well under the 6-hour job limit. While the repo is private,
-  # minutes count, so the weekly run waits until it is public.
   plan:
-    if: github.event_name != 'schedule' || !github.event.repository.private
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     outputs:
-      ids: ${{ steps.plan.outputs.ids }}
-      shards: ${{ steps.plan.outputs.shards }}
+      base: ${{ steps.plan.outputs.base }}
+      questions: ${{ steps.plan.outputs.questions }}
+      verify: ${{ steps.plan.outputs.verify }}
+      catalog: ${{ steps.plan.outputs.catalog }}
+      mac: ${{ steps.plan.outputs.mac }}
+      windows: ${{ steps.plan.outputs.windows }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with: {fetch-depth: 0}
       - id: plan
         env:
-          EVENT: ${{ github.event_name }}
-          BASE: ${{ github.event_name == 'pull_request' && format('origin/{0}', github.base_ref) || github.event.before }}
+          BASE: ${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && 'all' || (github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before) }}
         run: |
-          if [ "$EVENT" = schedule ] || [ "$EVENT" = workflow_dispatch ] || ! git cat-file -e "$BASE^{commit}" 2>/dev/null; then
-            ids=all
-          else
-            ids=$(python3 jobs/verify/changed.py "$BASE" | xargs)
-          fi
-          if [ "$ids" = all ]; then n=$(ls catalog/questions/dsa | wc -l); else n=$(echo $ids | wc -w); fi
-          echo "ids=$ids" >> "$GITHUB_OUTPUT"
-          echo "shards=$(python3 -c "import json; print(json.dumps(list(range(max(1, min(8, -(-$n // 60)))))))")" >> "$GITHUB_OUTPUT"
+          python3 jobs/local/ci_plan.py "$BASE" | tee -a "$GITHUB_OUTPUT"
 
-  verify:
+  # Docs, prompts, parity, diagrams, formats, every kind's checker for what changed, the jobs', the API's and the board's tests.
+  # A few minutes for most changes; when what every question depends on changed, every kind's checker runs in full (about 35 minutes,
+  # beside the verify shards).
+  checks:
     needs: plan
     runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+        with: {fetch-depth: 0}
+      - &python
+        uses: actions/setup-python@v7
+        with: {python-version: "3.14", cache: pip, cache-dependency-path: .github/workflows/ci.yml}
+      - &java
+        uses: actions/setup-java@v6
+        with: {distribution: temurin, java-version: "21"}
+      - &node
+        uses: actions/setup-node@v7
+        with: {node-version: "22", cache: npm, cache-dependency-path: mac/board/package-lock.json}
+      - &libcxx
+        name: libc++, libunwind and the sanitizer runtime for the C++ harness, as the jobs machine has
+        run: sudo apt-get install -y -qq libc++-18-dev libc++abi-18-dev libunwind-18-dev libclang-rt-18-dev
+      - &setup
+        name: Set up
+        run: jobs/local/local.sh setup && (cd mac/board && npm ci --ignore-scripts --no-fund --no-audit --loglevel=error)
+      - name: jobs/local/local.sh check
+        env:
+          CHECK_BASE: ${{ needs.plan.outputs.base }}
+          CHECK_OFFLINE: "1"
+          CHECK_NO_APP_SUITES: "1"
+          CHECK_VERIFY_ELSEWHERE: "1"
+          CHECK_NO_FULL_BUILD: "1"
+          OPENGRIND_NO_MACHINE_CHECKS: "1"
+        run: |
+          if [ -n "$CHECK_BASE" ]; then jobs/local/local.sh check; else jobs/local/local.sh check all; fi
+
+  # The whole catalog's build and the drawing-needs bench on its pages (about 20 minutes): only when something every page is made from changed.
+  catalog:
+    needs: plan
+    if: needs.plan.outputs.catalog == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - *python
+      - *java
+      - *node
+      - *libcxx
+      - *setup
+      - name: jobs/local/local.sh catalog
+        run: jobs/local/local.sh catalog
+
+  # Each changed question in full: its kind's checks, the plain task, and for DSA and SQL the repeat check against every other question.
+  questions:
+    needs: plan
+    if: needs.plan.outputs.questions != '[]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
-        shard: ${{ fromJSON(needs.plan.outputs.shards) }}
+        ids: ${{ fromJSON(needs.plan.outputs.questions) }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with: {python-version: "3.14"}
-      - uses: actions/setup-java@v4
-        with: {distribution: temurin, java-version: "21"}
-      - uses: actions/setup-node@v4
-        with: {node-version: "22"}
-      - run: pip install pyyaml jsonschema
-      - name: Verify the questions this change touches
+      - uses: actions/checkout@v7
+      - *python
+      - *java
+      - *node
+      - *libcxx
+      - *setup
+      - name: jobs/local/local.sh check <ids>
         env:
-          IDS: ${{ needs.plan.outputs.ids }}
-          SHARD: ${{ matrix.shard }}/${{ strategy.job-total }}
-        run: |
-          if [ "$IDS" = all ]; then python jobs/verify/verify.py --jobs=$(nproc) --shard=$SHARD
-          elif [ -z "$IDS" ]; then python jobs/verify/verify.py --lists-only
-          else python jobs/verify/verify.py --jobs=$(nproc) --shard=$SHARD $IDS; fi
+          CHECK_OFFLINE: "1"
+          CHECK_NO_APP_SUITES: "1"
+          OPENGRIND_NO_MACHINE_CHECKS: "1"
+          IDS: ${{ matrix.ids }}
+        run: jobs/local/local.sh check $IDS
 
-  checks:
-    if: github.event_name != 'schedule' || !github.event.repository.private
+  # Every DSA question, in shards: weekly, by hand, or when what they all depend on changed (the harness, the schemas, the verifier).
+  verify:
+    needs: plan
+    if: needs.plan.outputs.verify != '[]'
     runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ${{ fromJSON(needs.plan.outputs.verify) }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with: {python-version: "3.14"}
-      - uses: actions/setup-java@v4
-        with: {distribution: temurin, java-version: "21"}
-      - uses: actions/setup-node@v4
-        with: {node-version: "22"}
-      - run: pip install pyyaml jsonschema
-      - name: Docs live only in README.md and docs/
-        run: python jobs/check-docs/check_docs.py
-      - name: Formats
-        run: python jobs/verify/formats.py
-      - name: Every harness builds every kind
-        run: python jobs/verify/kinds.py
-      - name: Build the catalog
-        run: python jobs/build/build.py
-      - name: The write API and the jobs parse
-        run: node --check server/src/index.js && python -m py_compile jobs/review/posts.py jobs/verify/changed.py jobs/verify/runner.py jobs/verify/kinds.py jobs/verify/formats.py jobs/publish/*.py
-      - name: The Publisher's tests
-        run: pip install cryptography && python -m unittest discover -s jobs/publish -p 'test_*.py'
+      - uses: actions/checkout@v7
+      - *python
+      - *java
+      - *libcxx
+      - run: pip install -q pyyaml jsonschema
+      - name: Verify every DSA question, shard ${{ matrix.shard }}
+        run: python jobs/verify/verify.py --jobs=$(nproc) --shard=${{ matrix.shard }}/${{ strategy.job-total }}
 
-  # The whole Swift suite, as `jobs/local/local.sh tests` runs it on a maintainer's Mac. Mac minutes cost ten times
-  # Linux ones while the repo is private, so it waits until it is public; the weekly run leaves it out.
-  mac-tests:
-    if: github.event_name != 'schedule' && !github.event.repository.private
-    runs-on: macos-26
+  # The whole Swift suite, as `jobs/local/local.sh tests` runs it on a maintainer's Mac.
+  mac:
+    needs: plan
+    if: needs.plan.outputs.mac == 'true'
+    runs-on: xcode-27
+    timeout-minutes: 75
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with: {python-version: "3.14"}
-      - uses: actions/setup-java@v4
-        with: {distribution: temurin, java-version: "21"}
-      - uses: actions/setup-node@v4
+      # The Xcode the app is built with on a maintainer's Mac (27.2, build 27B52): an older Swift crashes on some of its code.
+      - name: Xcode 27.2
+        run: sudo xcode-select -s /Applications/Xcode_27.2.app && xcodebuild -version
+      - uses: actions/checkout@v7
+      - *python
+      - *java
+      - uses: actions/setup-node@v7
         with: {node-version: "22"}
+      # The built catalog (about 12 minutes to make here), kept while nothing it is made from changes.
+      - id: catalog
+        uses: actions/cache/restore@v6
+        with:
+          path: mac/build/catalog
+          key: catalog-${{ hashFiles('catalog/**', 'jobs/build/**', 'formats/**', 'shared/harness/**') }}
       # The packages and the last build of main, so a run compiles only what changed.
-      - uses: actions/cache@v4
+      - uses: actions/cache@v6
         with:
           path: |
             mac/.build
@@ -109,12 +170,22 @@ jobs:
       - name: Set up
         run: jobs/local/local.sh setup
       - name: The Swift suite
+        env:
+          OPENGRIND_CATALOG_READY: ${{ steps.catalog.outputs.cache-hit == 'true' && '1' || '' }}
         run: jobs/local/local.sh tests
+      # Saved even when a test failed: the build is good either way.
+      - if: always() && steps.catalog.outputs.cache-hit != 'true' && hashFiles('mac/build/catalog/manifest.json') != ''
+        uses: actions/cache/save@v6
+        with:
+          path: mac/build/catalog
+          key: ${{ steps.catalog.outputs.cache-primary-key }}
 
   # The Windows app's logic and its tests, as docs/two-apps.md runs them: from windows/, whose global.json picks the SDK and the test runner.
-  windows-tests:
-    if: github.event_name != 'schedule' && !github.event.repository.private
+  windows:
+    needs: plan
+    if: needs.plan.outputs.windows == 'true'
     runs-on: windows-latest
+    timeout-minutes: 30
     env:
       DOTNET_CLI_TELEMETRY_OPTOUT: "1"
       DOTNET_NOLOGO: "1"
@@ -122,13 +193,31 @@ jobs:
       run:
         working-directory: windows
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with: {python-version: "3.14"}
+      - *java
+      - uses: actions/setup-node@v7
+        with: {node-version: "22"}
+      - uses: actions/setup-dotnet@v6
         with: {global-json-file: windows/global.json}
-      - uses: actions/cache@v4
+      - uses: actions/cache@v6
         with:
           path: ~/.nuget/packages
           key: nuget-${{ runner.os }}-${{ hashFiles('windows/**/*.csproj', 'windows/Directory.Build.props', 'windows/global.json') }}
           restore-keys: nuget-${{ runner.os }}-
       - name: dotnet test
         run: dotnet test --solution OpenGrind.slnx
+
+  # One check to require on main: passes when every job that ran passed, and the ones a change didn't need were skipped.
+  ci:
+    needs: [plan, checks, catalog, questions, verify, mac, windows]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "$RESULTS"
+          for r in $RESULTS; do case "$r" in success|skipped) ;; *) exit 1 ;; esac; done

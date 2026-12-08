@@ -14,6 +14,9 @@
 #                                          and, when windows/ (or formats/, shared/, the prompts) changed and dotnet is found, dotnet test windows/OpenGrind.slnx.
 #                                          With CHECK_BASE=<commit>, "changed" is since that commit, for every kind: a kind's checker runs on its
 #                                          changed questions, or in full when it or what it reads changed (jobs/verify/changed.py --kinds)
+#                                          CI sets CHECK_NO_APP_SUITES, CHECK_VERIFY_ELSEWHERE and CHECK_NO_FULL_BUILD to hand those parts to its
+#                                          own jobs (jobs/local/ci_plan.py decides which run)
+#   jobs/local/local.sh catalog            the whole catalog's build and the drawing-needs bench on its pages, the part of check that takes longest
 #   jobs/local/local.sh tests              the whole Swift suite, on demand (a change to shared code, before a release): the built catalog
 #                                          and the dev shards prepared first, so no test skips for want of them, and a missing toolchain
 #                                          fails the real-tool tests instead of skipping. The dev shards need a signing key the app trusts
@@ -147,11 +150,12 @@ board() {
 # and OPENGRIND_NO_SKIPS=1 makes anything still missing (a toolchain, a built file) fail the tests that need it instead of skipping them.
 # The Codebase questions are built into a folder of their own for the pilot suite.
 swift_tests() {
-  # dist/ (the SQL tests read it): check has just built it; run alone, build it when it isn't there.
-  [ -f dist/index.json ] || PYTHONHASHSEED=0 "$PY" jobs/build/build.py
+  # One full build of the catalog (minutes): bundle-catalog.sh makes mac/build/catalog, and the SQL tests and the Publisher's dry run
+  # read that same build instead of making their own.
   PYTHON="$PY" mac/scripts/bundle-catalog.sh
+  export OPENGRIND_SQL_DIST="${OPENGRIND_SQL_DIST:-$PWD/mac/build/catalog}"
   # The dev shards are the Publisher's dry run. With no signing key there is no bundle, so tests may skip rather than fail for want of it.
-  PYTHON="$PY" mac/scripts/bundle-shards.sh
+  OPENGRIND_CATALOG_DIR="$PWD/mac/build/catalog" PYTHON="$PY" mac/scripts/bundle-shards.sh
   local no_skips=1
   if [ ! -f mac/Sources/OpenGrindData/Resources/Shards/latest.json ]; then
     no_skips=""
@@ -211,6 +215,8 @@ board_all() {
 # OPENGRIND_NO_SKIPS=1 fails a test that still lacks something instead of skipping it.
 codebase_suites() {
   # Swift is the Mac's (the weekly verify also runs on the Linux jobs machine); the Python checks above cover the questions there.
+  # CHECK_NO_APP_SUITES=1: the Swift and .NET suites run in CI's own Mac and Windows jobs, so the Linux check leaves them out.
+  [ -z "${CHECK_NO_APP_SUITES:-}" ] || { echo "skipped: the Codebase room's Swift suites run in the Mac job"; return 0; }
   command -v swift >/dev/null || { echo "skipped: the Codebase room's Swift suites need swift, which this machine doesn't have"; return 0; }
   PYTHON="$PY" mac/scripts/bundle-catalog.sh
   local tmp; tmp=$(mktemp -d)
@@ -258,6 +264,17 @@ since() {
 }
 
 # The checks that take seconds: what the pre-push hook runs.
+# The drawing-needs bench: what a lesson needs, drawn from what the teacher is told, against its baseline. Reads the built pages in dist/q.
+needs_bench() {
+  PYTHON="$PY" node mac/board/test/tools/needs.mjs --pages dist/q
+}
+
+# The checks that need the whole catalog built (about 20 minutes on a 4-core machine): the build itself and the bench on its pages.
+catalog_checks() {
+  PYTHONHASHSEED=0 "$PY" jobs/build/build.py
+  needs_bench
+}
+
 quick() {
   "$PY" jobs/check-docs/check_docs.py
   "$PY" jobs/check-prompts/check_prompts.py
@@ -313,7 +330,8 @@ case "${1:-}" in
     "$PY" jobs/verify/levels.py
     "$PY" jobs/verify/plain.py --require
     "$PY" jobs/verify/former.py
-    PYTHONHASHSEED=0 "$PY" jobs/build/build.py
+    # CHECK_NO_FULL_BUILD=1: the whole catalog's build and the bench on its pages run in CI's catalog job (`local.sh catalog`).
+    [ -n "${CHECK_NO_FULL_BUILD:-}" ] || PYTHONHASHSEED=0 "$PY" jobs/build/build.py
     since system-design "$PY" jobs/verify/system_design.py
     since build "$PY" jobs/verify/lld_build.py
     since build "$PY" jobs/verify/lld_lesson.py
@@ -342,8 +360,7 @@ case "${1:-}" in
     else
       echo "skipped: the board's build check and the page drawer's tests need mac/board/build.sh run once"
     fi
-    # The drawing-needs bench: what a lesson needs, drawn from what the teacher is told, against its baseline.
-    PYTHON="$PY" node mac/board/test/tools/needs.mjs --pages dist/q
+    [ -n "${CHECK_NO_FULL_BUILD:-}" ] || needs_bench
     "$PY" -m py_compile jobs/review/posts.py jobs/verify/changed.py jobs/verify/system_design.py jobs/verify/sql.py jobs/verify/lld_build.py jobs/verify/lld_lesson.py jobs/verify/codebase.py jobs/verify/apps.py jobs/verify/codebase_chapter.py jobs/verify/rooms.py jobs/verify/sd_chapter.py jobs/verify/sd_figures.py jobs/verify/lld_chapter.py jobs/verify/runner.py jobs/verify/kinds.py jobs/verify/formats.py jobs/publish/*.py jobs/verify/levels.py jobs/verify/plain.py jobs/verify/former.py jobs/verify/repeat.py jobs/verify/repeat_selftest.py jobs/verify/figure_format.py jobs/verify/figure_reading.py jobs/verify/figure_convert.py jobs/verify/conformance.py mac/Sources/OpenGrindRunner/Resources/Harness/recorder.py jobs/verify/runs.py jobs/verify/run_reading.py jobs/verify/run_cases.py jobs/verify/live_cases.py
     if [ "${1:-}" = all ]; then ids=""; elif [ $# -gt 0 ]; then ids="$*"; else ids=$("$PY" jobs/verify/changed.py "${CHECK_BASE:-origin/main}" | xargs); fi
     # verify.py runs DSA questions only; system design, Build and Codebase were checked above.
@@ -351,7 +368,9 @@ case "${1:-}" in
     git diff --quiet "${CHECK_BASE:-origin/main}" -- server formats/api.yaml formats/publisher.json || node --test server/test/*.test.mjs
     # The Windows logic when it, or a file it embeds or reads, changed: only plain net10.0 projects, so this Mac runs them.
     win_paths="windows formats shared mac/Sources/OpenGrindCore/Resources/Prompts"
-    if ! git diff --quiet "${CHECK_BASE:-origin/main}" -- $win_paths || [ -n "$(git ls-files -o --exclude-standard -- $win_paths)" ]; then
+    if [ -n "${CHECK_NO_APP_SUITES:-}" ]; then
+      echo "skipped: the Windows tests run in the Windows job"
+    elif ! git diff --quiet "${CHECK_BASE:-origin/main}" -- $win_paths || [ -n "$(git ls-files -o --exclude-standard -- $win_paths)" ]; then
       dotnet_bin=$(command -v dotnet || true)
       if [ -x "$HOME/.dotnet/dotnet" ]; then dotnet_bin="$HOME/.dotnet/dotnet"; export DOTNET_ROOT="$HOME/.dotnet"; fi
       if [ -n "$dotnet_bin" ]; then
@@ -366,11 +385,14 @@ case "${1:-}" in
         echo "windows/ changed, but no dotnet in ~/.dotnet or on PATH: the Windows tests did not run"
       fi
     fi
-    if [ "$ids" = all ] || [ "${1:-}" = all ]; then "$PY" jobs/verify/verify.py --jobs="$cores"
+    # CHECK_VERIFY_ELSEWHERE=1: CI verifies the DSA questions in its own sharded jobs; here only the lists are checked.
+    if [ -n "${CHECK_VERIFY_ELSEWHERE:-}" ]; then "$PY" jobs/verify/verify.py --lists-only
+    elif [ "$ids" = all ] || [ "${1:-}" = all ]; then "$PY" jobs/verify/verify.py --jobs="$cores"
     elif [ -z "$ids" ]; then "$PY" jobs/verify/verify.py --lists-only
     else "$PY" jobs/verify/verify.py --jobs="$cores" $ids; fi ;;
   setup) setup ;;
   quick) quick ;;
+  catalog) catalog_checks ;;
   diagrams) shift; diagrams "$@" ;;
   sync) "$PY" jobs/check-parity/check_parity.py --sync ;;
   board) board ;;

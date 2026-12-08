@@ -1007,7 +1007,12 @@ def project_path(filename):
     if os.path.isabs(filename):
         # Remembered: a runaway recursion in another file has hundreds of thousands of frames.
         if filename not in RELATIVE_PATHS:
-            relative = os.path.relpath(os.path.realpath(filename), os.path.realpath(os.getcwd()))
+            try:
+                relative = os.path.relpath(os.path.realpath(filename), os.path.realpath(os.getcwd()))
+            except ValueError:
+                # Windows: a file on another drive than the run's folder (the app on D:, its temp folder on C:) has no relative
+                # path, and is never one of the project's files.
+                relative = filename
             # Project paths use '/', and Windows' use '\\'.
             RELATIVE_PATHS[filename] = relative.replace(os.sep, "/")
         filename = RELATIVE_PATHS[filename]

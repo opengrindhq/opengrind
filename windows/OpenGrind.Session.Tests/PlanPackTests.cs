@@ -297,11 +297,15 @@ public class PlanPackTests
     [Fact]
     public void TodaysLimitSaysWhenItOpensAndThatTheMonthIsUntouched()
     {
-        var words = PlanCardWords.DailyLimit(Month(37), Today, TimeZoneInfo.FindSystemTimeZoneById("Asia/Kolkata"), Us);
+        var words = PlanCardWords.DailyLimit(Month(37), Today, India, Us);
         Assert.Equal("You've reached today's limit", words.Title);
         Assert.Equal("It opens again at 5:30 AM. Your month isn't affected.", words.Line?.Replace("\u202F", " "));
         Assert.True(words.Bars.Count == 1 && words.Actions.Count == 0);
     }
+
+    // India's zone made by hand: the Windows projects build with InvariantGlobalization, which can't look up an IANA id
+    // such as Asia/Kolkata, and a Windows id isn't there on every machine.
+    private static readonly TimeZoneInfo India = TimeZoneInfo.CreateCustomTimeZone("IST", TimeSpan.FromMinutes(330), "IST", "IST");
 
     [Fact]
     public void TheCardNeverSaysMoneyTokensOrCounts()

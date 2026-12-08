@@ -15,7 +15,7 @@ then runs every project through the app's harnesses (runner.py), the path Build'
 --fill writes expected values that are still null, from the Python reference once the others agree. A large
 test's long answer is written as its fingerprint. `jobs/build/build.py` imports this file, so what is checked is what is built.
 """
-import ast, importlib.util, io, json, re, shutil, subprocess, sys, tempfile, tokenize
+import ast, importlib.util, io, json, os, re, shutil, subprocess, sys, tempfile, tokenize
 from pathlib import Path
 
 import jsonschema, yaml
@@ -42,6 +42,10 @@ REQUIRED_LANGUAGES = lld.REQUIRED_LANGUAGES
 LARGE_KINDS = ("scale", "speed-up")             # the phases whose tests may be large, and must have one
 LENGTH = 60                                     # minutes of a round with a clock; a format's phases fit it
 FOLDER = {"question.yaml", "statement.md", "codebase.yaml", "start", "fixes", "solutions", "wrong", "tests", "dossier.yaml", "chapter.html"}
+# OPENGRIND_NO_MACHINE_CHECKS=1 (CI): the checks calibrated on a maintainer's Mac, which a slower shared machine or another compiler
+# fails though nothing is wrong, are left to that Mac: a reference under a third of a large test's limit, and a wrong version caught
+# by a large test (by its time or its stack). Everything else still runs.
+MACHINE_CHECKS = not os.environ.get("OPENGRIND_NO_MACHINE_CHECKS")
 ONE_RUN_MS = lld.ONE_RUN_MS                     # every written test in one run, as the app runs a phase
 MAX_TESTS, MAX_CALLS, MAX_EXPECTED = 80, 40, 2000
 FINGERPRINT_OVER = 2000                         # a large test's answer longer than this is stored as its fingerprint (docs/catalog-format.md)
@@ -835,7 +839,8 @@ def reference_problems(c, langs, fill=False):
                 if ms * 3 >= time_limit(t, lang):  # a busy machine may be the cause: the reference alone gets one more run of this test
                     again = run(c, lang, c.reference[lang], c.signature(), [t]).get(t["id"], {})
                     ms = min(ms, again.get("ms", ms))
-                ok(ms * 3 < time_limit(t, lang), f"solutions/{lang}: {t['id']} takes {ms:.0f} ms, not under a third of its {time_limit(t, lang)} ms")
+                if MACHINE_CHECKS:
+                    ok(ms * 3 < time_limit(t, lang), f"solutions/{lang}: {t['id']} takes {ms:.0f} ms, not under a third of its {time_limit(t, lang)} ms")
         # The app runs a phase's tests in one process and stops it past its memory: the C++ Leaderboard's reference needed
         # 1 GB for its large tests (a deque per player) before this was checked, so no C++ answer could pass (23 Nov).
         large = [t for t in tests if "timeMs" in t]
@@ -953,7 +958,8 @@ def wrong_problems(c, langs):
                 fails += hard_errors(f"wrong/{w['id']}/{lang}", results)
                 continue
             failed = failures(c, lang, results, tests, measured=True)
-            fails += [f"wrong/{w['id']}/{lang}: passes {i}, which caughtBy names" for i in named if i not in failed]
+            fails += [f"wrong/{w['id']}/{lang}: passes {i}, which caughtBy names" for i in named
+                      if i not in failed and (MACHINE_CHECKS or "timeMs" not in by_id[i])]
     if not any(c.phase_of[i] == last for w in c.b["wrong"] for lang in c.start for i in caught_by(w, lang)):
         fails.append(f"no wrong version is caught by a test of the last phase, {last}: the last phase must bite")
     return fails
@@ -1000,6 +1006,8 @@ def main():
             print(f"     - {f}")
         failing += bool(fails)
     print(f"\ncodebase: {len(dirs)} questions, {failing} failing")
+    if not MACHINE_CHECKS:
+        print("codebase: the large tests' timing and the wrong versions they catch were left to a maintainer's Mac (OPENGRIND_NO_MACHINE_CHECKS)")
     sys.exit(1 if failing else 0)
 
 

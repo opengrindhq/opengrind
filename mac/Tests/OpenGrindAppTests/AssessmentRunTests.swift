@@ -235,7 +235,8 @@ struct AssessmentRunTests {
         #expect(page.parts.map(\.minutesUsed) == [38, 38] && page.allowedMinutes == 105)
     }
 
-    @Test func drawsFromEveryQuestionWhateverExploreShows() async throws {
+    @Test(.enabled(if: BundledPaths.available, "run mac/scripts/bundle-shards.sh first"))
+    func drawsFromEveryQuestionWhateverExploreShows() async throws {
         let temp = TemporaryDirectory()
         let app = RoomFixtures.app(root: temp.url)
         try await eventually { app.repo != nil }

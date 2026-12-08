@@ -82,5 +82,5 @@ The Windows app (`windows/`, C#) is the Mac app's twin. Follow `docs/two-apps.md
 ## Costs and secrets
 
 - Keep it free to run: reads are static files, the server only takes writes.
-- GitHub Actions is off for now. Check a change with `jobs/local/local.sh check`; nothing deploys by itself.
+- CI (`.github/workflows/ci.yml`) runs on every pull request and push to `main`: `jobs/local/local.sh check`, then `check <ids>` for each changed question, scoped to what changed (`jobs/local/ci_plan.py`). The Swift and .NET suites run only when app code, `shared/`, `formats/` or a Codebase question changed, and the whole catalog's build (`local.sh catalog`) only when what every page is made from changed; everything runs weekly. Run the same checks before you push; nothing deploys by itself.
 - Keys never live in the repo. Maintainers get them from the maintainers' key kit; `docs/releasing.md` says which command needs which.
