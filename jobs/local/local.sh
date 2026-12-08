@@ -232,7 +232,7 @@ smoke() {
 # A new contributor's one command: what `check` needs on this Mac, and the pre-push hook. Safe to run again.
 setup() {
   [ -x .venv/bin/python ] || python3 -m venv .venv
-  .venv/bin/python -m pip install -q --disable-pip-version-check pyyaml jsonschema cryptography
+  .venv/bin/python -m pip install -q --disable-pip-version-check pyyaml jsonschema cryptography anthropic
   # The diagrams' renderer may bring packages of its own.
   [ ! -f docs/diagrams/package-lock.json ] || (cd docs/diagrams && npm ci --silent)
   git config core.hooksPath jobs/local/hooks

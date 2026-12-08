@@ -17,10 +17,12 @@ on:
 
 permissions:
   contents: write
+  actions: read
 
 jobs:
   mac:
     runs-on: xcode-27
+    timeout-minutes: 240
     # The keys are secrets of this environment, which only runs started from main can use.
     environment: release
     env:
@@ -53,10 +55,27 @@ jobs:
         with: {distribution: temurin, java-version: "21"}
 
       - name: Set up the checks
-        run: jobs/local/local.sh setup
+        run: jobs/local/local.sh setup && (cd mac/board && npm ci --ignore-scripts --no-fund --no-audit --loglevel=error)
 
-      # A failed check stops the release here, before any key is touched.
+      # A failed check stops the release here, before any key is touched. CI runs every check on each push to main,
+      # the catalog, the verify shards and both app suites included, so the release waits for that run on the tagged
+      # commit and needs it green, then runs the quick checks here.
+      - name: CI passed on this commit
+        run: |
+          set -euo pipefail
+          sha="$(git rev-parse HEAD)"
+          run="$(gh run list --workflow ci.yml --commit "$sha" --event push --limit 1 --json databaseId --jq '.[0].databaseId // empty')"
+          [ -n "$run" ] || { echo "no CI run for $sha on a push to main: release a commit that is on main"; exit 1; }
+          gh run watch "$run" --interval 60 --exit-status >/dev/null || { echo "CI run $run on $sha did not pass"; exit 1; }
+          echo "CI run $run passed on $sha"
       - name: Checks
+        env:
+          CHECK_BASE: HEAD
+          CHECK_OFFLINE: "1"
+          CHECK_NO_APP_SUITES: "1"
+          CHECK_VERIFY_ELSEWHERE: "1"
+          CHECK_NO_FULL_BUILD: "1"
+          OPENGRIND_NO_MACHINE_CHECKS: "1"
         run: jobs/local/local.sh check
 
       # A keychain of this run's own, the default for the rest of the job, deleted at the end.
