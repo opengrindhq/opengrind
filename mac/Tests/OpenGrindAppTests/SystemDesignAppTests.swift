@@ -113,7 +113,7 @@ struct SystemDesignAppTests {
         #expect(app.canStartSomethingNew)
     }
 
-    @Test("The listing has every System Design question and names its tracks", .enabled(if: SystemDesignAppTests.built, "run mac/scripts/bundle-catalog.sh first"))
+    @Test("The listing has every System Design question and names its tracks", .enabled(if: SystemDesignAppTests.built, "run mac/scripts/bundle-catalog.sh first"), .enabled(if: BundledPaths.available, "run mac/scripts/bundle-shards.sh first"))
     func listing() async throws {
         let temp = TemporaryDirectory()
         let app = RoomFixtures.app(root: temp.url)
@@ -124,7 +124,7 @@ struct SystemDesignAppTests {
         #expect(model.trackName("hld") == "High-Level Design")
     }
 
-    @Test("Practice on a question with a solution: the solution stays closed until it is opened", .enabled(if: SystemDesignAppTests.built, "run mac/scripts/bundle-catalog.sh first"))
+    @Test("Practice on a question with a solution: the solution stays closed until it is opened", .enabled(if: SystemDesignAppTests.built, "run mac/scripts/bundle-catalog.sh first"), .enabled(if: BundledPaths.available, "run mac/scripts/bundle-shards.sh first"))
     func practiceWithSolution() async throws {
         let temp = TemporaryDirectory()
         let app = RoomFixtures.app(root: temp.url)
@@ -141,7 +141,7 @@ struct SystemDesignAppTests {
         #expect(app.systemDesignPractice == nil)
     }
 
-    @Test("Finish practice keeps this visit's time and whether the solution was opened; reading it after doesn't count", .enabled(if: SystemDesignAppTests.built, "run mac/scripts/bundle-catalog.sh first"))
+    @Test("Finish practice keeps this visit's time and whether the solution was opened; reading it after doesn't count", .enabled(if: SystemDesignAppTests.built, "run mac/scripts/bundle-catalog.sh first"), .enabled(if: BundledPaths.available, "run mac/scripts/bundle-shards.sh first"))
     func finishPractice() async throws {
         let temp = TemporaryDirectory()
         let app = RoomFixtures.app(root: temp.url)
@@ -170,7 +170,7 @@ struct SystemDesignAppTests {
         await app.closeSystemDesign()
     }
 
-    @Test("A question with no solution opens with its statement alone", .enabled(if: SystemDesignAppTests.built, "run mac/scripts/bundle-catalog.sh first"))
+    @Test("A question with no solution opens with its statement alone", .enabled(if: SystemDesignAppTests.built, "run mac/scripts/bundle-catalog.sh first"), .enabled(if: BundledPaths.available, "run mac/scripts/bundle-shards.sh first"))
     func practiceWithoutSolution() async throws {
         let temp = TemporaryDirectory()
         let app = RoomFixtures.app(root: temp.url)
@@ -183,7 +183,7 @@ struct SystemDesignAppTests {
         await app.closeSystemDesign()
     }
 
-    @Test("A drawing kept on this Mac comes back when the question is opened again", .enabled(if: SystemDesignAppTests.built, "run mac/scripts/bundle-catalog.sh first"))
+    @Test("A drawing kept on this Mac comes back when the question is opened again", .enabled(if: SystemDesignAppTests.built, "run mac/scripts/bundle-catalog.sh first"), .enabled(if: BundledPaths.available, "run mac/scripts/bundle-shards.sh first"))
     func drawingIsKept() async throws {
         let temp = TemporaryDirectory()
         let app = RoomFixtures.app(root: temp.url)
