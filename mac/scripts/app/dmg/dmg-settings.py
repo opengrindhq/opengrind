@@ -12,7 +12,7 @@ symlinks = {"Applications": "/Applications"}
 icon = os.path.join(here, "VolumeIcon.icns")
 background = os.path.join(here, "background.png")  # background@2x.png beside it is picked up for Retina screens
 
-window_rect = ((200, 160), (640, 380))
+window_rect = ((200, 160), (640, 408))  # the picture plus Finder's 28 pt title bar
 default_view = "icon-view"
 show_status_bar = False
 show_toolbar = False
