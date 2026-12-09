@@ -28,17 +28,30 @@ internal static class Sandbox
         // HRESULT_FROM_WIN32(ERROR_ALREADY_EXISTS): made by an earlier launch.
         else if (result == unchecked((int)0x800700B7) && Win32.DeriveAppContainerSidFromAppContainerName(ContainerName, out var existing) == 0)
             sid = existing;
-        if (sid != 0) GrantDesktop(sid);
+        if (sid != 0 && !OnPersonsDesktop()) GrantDesktop(sid);
         return sid;
     }
 
     /// A program that loads user32 (node.exe, java.exe, clang) fails to start (STATUS_DLL_INIT_FAILED) unless its window station and
-    /// desktop let it in. The user's interactive desktop lets every app package in; a service's or an SSH session's doesn't, so the
-    /// container is granted the app's own window station and desktop: no windows of its own are drawn, the job's UI limits stand.
+    /// desktop let it in. A person's own desktop lets every app package in already; a service's or an SSH session's doesn't (the tests
+    /// run there), so that window station and desktop, which belong to that session alone, are granted to the container: no windows
+    /// of its own are drawn, the job's UI limits stand.
     private static void GrantDesktop(nint sid)
     {
         AddAce(Win32.GetProcessWindowStation(), sid, Win32.GENERIC_READ | Win32.GENERIC_EXECUTE);
         AddAce(Win32.GetThreadDesktop(Win32.GetCurrentThreadId()), sid, Win32.GENERIC_READ | Win32.GENERIC_EXECUTE | Win32.GENERIC_WRITE);
+    }
+
+    /// Whether the app runs on a person's own window station (WinSta0, the one with a display). Its window station and desktop are shared
+    /// by every program they run, so their security is never changed: rewriting it stops the sandboxed GPU process of Edge, Chrome and
+    /// every WebView2 app from starting, for the rest of the person's session. When it can't be told, it counts as theirs.
+    internal static unsafe bool OnPersonsDesktop()
+    {
+        var station = Win32.GetProcessWindowStation();
+        if (station == 0) return true;
+        var flags = new Win32.USEROBJECTFLAGS();
+        if (!Win32.GetUserObjectInformation(station, Win32.UOI_FLAGS, ref flags, (uint)sizeof(Win32.USEROBJECTFLAGS), out _)) return true;
+        return (flags.dwFlags & Win32.WSF_VISIBLE) != 0;
     }
 
     private static bool AddAce(nint handle, nint trustee, uint access)

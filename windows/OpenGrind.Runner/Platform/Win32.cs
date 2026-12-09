@@ -244,6 +244,20 @@ internal static partial class Win32
     [LibraryImport("user32.dll", SetLastError = true)]
     public static partial nint GetThreadDesktop(uint dwThreadId);
 
+    public const int UOI_FLAGS = 1;
+    public const uint WSF_VISIBLE = 0x1;
+
+    public struct USEROBJECTFLAGS
+    {
+        public int fInherit;
+        public int fReserved;
+        public uint dwFlags;
+    }
+
+    [LibraryImport("user32.dll", EntryPoint = "GetUserObjectInformationW", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool GetUserObjectInformation(nint hObj, int nIndex, ref USEROBJECTFLAGS pvInfo, uint nLength, out uint lpnLengthNeeded);
+
     [LibraryImport("kernel32.dll")]
     public static partial uint GetCurrentThreadId();
 
