@@ -9,6 +9,7 @@
 # Steps, run in the order given, each writing to <Out>\probe.txt:
 #   dump      the process window station's and desktop's names, flags and security (owner, DACL, label) as SDDL, one ACE a line
 #   edge      starts Edge (not elevated) on a page with a fresh profile, waits, and says whether its browser and GPU processes lived
+#             (-Headless: no window, and a picture of the page instead of a running browser)
 #   grant100  what OpenGrind 1.0.0's code runner did at every launch: grants its AppContainer the window station and desktop
 #   runner    the runner's sandboxed-run tests on this desktop (RunnerBehaviourTests): node, java, python and clang in the AppContainer
 # A fresh session (win.sh stop, then start) is the baseline: the window station and desktop are made anew at each sign-in.
@@ -16,7 +17,9 @@ param(
     [string[]]$Steps = @('dump', 'edge'),
     [string]$Out = 'C:\og-desk\probe',
     [string]$Repo = 'C:\og-desk',
-    [int]$EdgeSeconds = 25
+    [int]$EdgeSeconds = 25,
+    # Edge with no window (--headless=new, a picture of the page): nothing shows on the desktop while another lane takes pictures.
+    [switch]$Headless
 )
 $ErrorActionPreference = 'Stop'
 # powershell.exe -File passes "dump,edge" as one string.
@@ -175,7 +178,11 @@ function Test-Edge([string]$label) {
     New-Item -ItemType Directory -Force $userData | Out-Null
     $page = Join-Path $Out 'page.html'
     Set-Content -Path $page -Value '<!doctype html><title>og probe</title><h1>og probe</h1><canvas id=c width=300 height=150></canvas><script>c.getContext("2d").fillRect(10,10,100,100)</script>'
-    $arguments = "--user-data-dir=`"$userData`" --no-first-run --no-default-browser-check --disable-sync --enable-logging --v=0 --new-window `"file:///$($page -replace '\\', '/')`""
+    $shot = Join-Path $Out "shot-$label.png"
+    $url = "file:///$($page -replace '\\', '/')"
+    $arguments = "--user-data-dir=`"$userData`" --no-first-run --no-default-browser-check --disable-sync --enable-logging --v=0"
+    $extra = if ($Headless) { " --headless=new --window-size=800,600 --screenshot=`"$shot`" `"$url`"" } else { " --new-window `"$url`"" }
+    $arguments += $extra
     $task = 'og-probe-edge'
     $action = New-ScheduledTaskAction -Execute $edge -Argument $arguments
     $principal = New-ScheduledTaskPrincipal -UserId $env:USERNAME -LogonType Interactive -RunLevel Limited
@@ -203,9 +210,12 @@ function Test-Edge([string]$label) {
         $lines = @(Get-Content $log | Where-Object { $_ -match 'GPU process|gpu_process|exit_code|isn''t usable|Sandbox|sandbox' })
         $gpuExits = @($lines | Where-Object { $_ -match 'GPU process exited unexpectedly|GPU process crashed|isn''t usable' }).Count
     }
-    $verdict = if ($browser -gt 0 -and $gpuExits -eq 0 -and $gpuStarted -le 1) { 'works' } else { 'BROKEN' }
-    Say ("edge ({0}): {1}. After {2} s: browser running {3}, GPU processes started {4}, running {5}, GPU exits in the log {6}." -f
-        $label, $verdict, $EdgeSeconds, $browser, $gpuStarted, $gpuNow, $gpuExits)
+    # A headless Edge ends once it has its picture; a windowed one keeps running.
+    $lived = if ($Headless) { Test-Path $shot } else { $browser -gt 0 }
+    $verdict = if ($lived -and $gpuExits -eq 0 -and $gpuStarted -le 1) { 'works' } else { 'BROKEN' }
+    Say ("edge ({0}{1}): {2}. After {3} s: browser running {4}, page picture {5}, GPU processes started {6}, running {7}, GPU exits in the log {8}." -f
+        $label, $(if ($Headless) { ', headless' } else { '' }), $verdict, $EdgeSeconds, $browser, $(if (Test-Path $shot) { 'made' } else { 'none' }),
+        $gpuStarted, $gpuNow, $gpuExits)
     foreach ($line in ($lines | Select-Object -First 15)) { Say "    $line" }
     $alive | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
     Unregister-ScheduledTask -TaskName $task -Confirm:$false -ErrorAction SilentlyContinue
@@ -216,7 +226,8 @@ function Run-RunnerTests {
     $log = Join-Path $Out 'runner-tests.txt'
     Push-Location (Join-Path $Repo 'windows')
     try {
-        & dotnet test --project OpenGrind.Runner.Tests\OpenGrind.Runner.Tests.csproj --filter-class '*RunnerBehaviourTests' *> $log
+        # Through cmd: Windows PowerShell turns a native program's stderr into errors, which 'Stop' would end the probe on.
+        cmd /c "dotnet test --project OpenGrind.Runner.Tests\OpenGrind.Runner.Tests.csproj --filter-class *RunnerBehaviourTests > `"$log`" 2>&1"
         $code = $LASTEXITCODE
     }
     finally { Pop-Location }
