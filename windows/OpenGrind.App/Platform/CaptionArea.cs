@@ -60,6 +60,8 @@ public static class CaptionArea
             watching = on;
             if (on) element.LayoutUpdated += Update;
             else element.LayoutUpdated -= Update;
+            // A page whose layout has settled by the time it is loaded raises no more LayoutUpdated: it is placed once now.
+            if (on) element.DispatcherQueue?.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () => Update(null, EventArgs.Empty));
         }
         element.Loaded += (_, _) => Watch(true);
         element.Unloaded += (_, _) => Watch(false);
