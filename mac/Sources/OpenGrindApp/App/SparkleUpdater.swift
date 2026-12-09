@@ -46,6 +46,20 @@ final class SparkleUpdater: NSObject, UpdaterHook, SPUUpdaterDelegate {
 
     func checkNow() { controller?.checkForUpdates(nil) }
 
+    /// The version a background check was last asked for, so a pointer read again doesn't ask again.
+    private var askedFor: String?
+
+    /// Updates reach people as soon as they are out, not at Sparkle's next daily check: a pointer that names a newer version
+    /// asks Sparkle at once, in the background, and it downloads and installs at quit as usual. A pointer that first
+    /// brings the update address starts the updater without waiting for the next launch.
+    func pointerChanged(newer: String?) {
+        if controller == nil { start() }
+        guard let newer, newer != askedFor, let updater = controller?.updater, updater.canCheckForUpdates else { return }
+        askedFor = newer
+        Log.notice("updater: \(newer) is out, checking now")
+        updater.checkForUpdatesInBackground()
+    }
+
     // MARK: SPUUpdaterDelegate
 
     nonisolated func feedURLString(for updater: SPUUpdater) -> String? { feed() }

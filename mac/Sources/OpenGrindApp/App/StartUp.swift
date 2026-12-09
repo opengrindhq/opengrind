@@ -10,6 +10,8 @@ protocol UpdaterHook {
     func start()
     var canUpdate: Bool { get }
     func checkNow()
+    /// A new pointer is on this Mac. `newer` is the version it says is out when that is ahead of this one.
+    func pointerChanged(newer: String?)
 }
 
 @MainActor
@@ -17,6 +19,7 @@ struct NoUpdater: UpdaterHook {
     func start() {}
     var canUpdate: Bool { false }
     func checkNow() {}
+    func pointerChanged(newer: String?) {}
 }
 
 /// The launch, in this order: count the launch, start the updater, open user.db, and only then let
