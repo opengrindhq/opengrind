@@ -361,7 +361,7 @@ public sealed partial class CodebaseTaskContent
             if (drawnFor == markdown) return;
             drawnFor = markdown;
             trackFor = bodyFor = null;
-            Content = new StatementView(new StatementContent(markdown: markdown), StatementHTML.Style.Pane);
+            Content = new StatementView(new StatementContent(markdown: markdown, overview: model.Overview), StatementHTML.Style.Pane);
             return;
         }
         if (drawnFor != "tabbed")
@@ -389,7 +389,7 @@ public sealed partial class CodebaseTaskContent
         var brief = new Grid();
         brief.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
         brief.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        brief.Children.Add(new StatementView(new StatementContent(markdown: markdown), StatementHTML.Style.Pane));
+        brief.Children.Add(new StatementView(new StatementContent(markdown: markdown, overview: model.Overview), StatementHTML.Style.Pane));
         if (card is { } next)
         {
             var row = Ui.Column(0, Hairline.Make(), NextCardRow(next.Title, next.Line));

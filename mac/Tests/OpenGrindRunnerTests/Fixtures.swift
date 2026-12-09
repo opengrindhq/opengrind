@@ -200,7 +200,7 @@ enum TwoSumCode {
         switch language {
         case .sql: ""
         case .python: "def two_sum(nums, target):\n    while True:\n        pass\n"
-        case .cpp: "class Solution {\npublic:\n    vector<int> twoSum(vector<int>& nums, int target) {\n        volatile long n = 0;\n        while (true) n++;\n    }\n};\n"
+        case .cpp: "class Solution {\npublic:\n    vector<int> twoSum(vector<int>& nums, int target) {\n        volatile long n = 0;\n        while (n >= 0) n = (n + 1) % 1000;\n        return {};\n    }\n};\n"
         case .java: "class Solution {\n    public int[] twoSum(int[] nums, int target) {\n        long n = 0;\n        while (n >= 0) n = (n + 1) % 1000;\n        return null;\n    }\n}\n"
         case .javascript: "function twoSum(nums, target) {\n    while (true) {}\n}\n"
         }

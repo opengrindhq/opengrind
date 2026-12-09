@@ -216,8 +216,31 @@ enum QuestionPageSource: Equatable {
 
 // MARK: - Header
 
-/// Difficulty, catalog status and (on request) topics; the title and summary; Learn, Practice
-/// and Interview as a strip of tiles.
+/// The question's Overview: what is asked, in one sentence, read before the tiles and the statement. The rooms show the same
+/// sentence at the top of their statement (`StatementHTML`).
+struct QuestionOverview: View {
+    let text: String
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 5) {
+            SectionLabel("Overview", color: Palette.accentText)
+            Text(text)
+                .font(.ui(15.5, .medium))
+                .foregroundStyle(Palette.label)
+                .fixedSize(horizontal: false, vertical: true)
+                .textSelection(.enabled)
+        }
+        .padding(.horizontal, 16)
+        .padding(.top, 11)
+        .padding(.bottom, 12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Palette.accentTint, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(Palette.accentTint, lineWidth: 1))
+    }
+}
+
+/// Difficulty, catalog status and (on request) topics; the title and the Overview (or the summary); Learn,
+/// Practice and Interview as a strip of tiles.
 private struct QuestionHeader: View {
     @Bindable var app: AppModel
     let entry: CatalogEntry
@@ -270,7 +293,10 @@ private struct QuestionHeader: View {
                 .foregroundStyle(Palette.label)
                 .fixedSize(horizontal: false, vertical: true)
                 .textSelection(.enabled)
-            if !entry.summary.isEmpty {
+            if let overview = entry.overview {
+                QuestionOverview(text: overview)
+                    .padding(.top, 7)
+            } else if !entry.summary.isEmpty {
                 Text(entry.summary)
                     .font(.ui(13.5))
                     .foregroundStyle(Palette.label2)

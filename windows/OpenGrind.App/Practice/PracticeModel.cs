@@ -200,6 +200,8 @@ public sealed partial class PracticeModel : Observable, IEditorPanelHost, IAsses
 
     /// What Flag offers on this question, set when the room opens. Null hides it.
     public QuestionFlagSubject? FlagOffer { get; set; }
+    /// The question's Overview (`CatalogEntry.Overview`), set when the room opens. Null shows none.
+    public string? Overview { get; set; }
     /// The flag sheet is up, so Run and Finish wait: Ctrl+Enter is the sheet's Send.
     public bool IsFlagSheetOpen { get; set; }
     /// Reads the editor's current text. The editor page by default; tests replace it.

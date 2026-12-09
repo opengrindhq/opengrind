@@ -33,7 +33,7 @@ struct CodebaseTaskContent: View {
 
     var body: some View {
         if codebase.session.openQuestions.isEmpty {
-            StatementView(content: StatementContent(markdown: Self.markdown(codebase)), style: .pane)
+            StatementView(content: StatementContent(overview: model.overview, markdown: Self.markdown(codebase)), style: .pane)
         } else {
             VStack(spacing: 0) {
                 ChoiceTrack(options: CodebaseTaskTab.allCases, selection: Binding(get: { codebase.taskTab }, set: { codebase.chooseTab($0) }),
@@ -45,7 +45,7 @@ struct CodebaseTaskContent: View {
                 switch codebase.taskTab {
                 case .brief:
                     VStack(spacing: 0) {
-                        StatementView(content: StatementContent(markdown: Self.markdown(codebase)), style: .pane)
+                        StatementView(content: StatementContent(overview: model.overview, markdown: Self.markdown(codebase)), style: .pane)
                         if let card = Self.nextCard(codebase) {
                             Hairline()
                             nextCardRow(card)

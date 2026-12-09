@@ -5,6 +5,8 @@ import OpenGrindCore
 /// setup's peek the statement and its figures, the dossier sheet everything but the title.
 struct StatementContent: Equatable {
     var title: String?
+    /// The question's one-sentence overview, between the title and the statement (`CatalogEntry.overview`): the rooms show it.
+    var overview: String?
     var markdown: String
     var examples: [Example] = []
     var figures: [StatementFigure] = []
@@ -12,8 +14,10 @@ struct StatementContent: Equatable {
     /// A SQL question's task: the statement draws its tables instead of showing their definitions first.
     var sql: SQLTask?
 
-    init(title: String? = nil, markdown: String, examples: [Example] = [], figures: [StatementFigure] = [], constraints: [String] = [], sql: SQLTask? = nil) {
+    init(title: String? = nil, overview: String? = nil, markdown: String, examples: [Example] = [], figures: [StatementFigure] = [],
+         constraints: [String] = [], sql: SQLTask? = nil) {
         self.title = title
+        self.overview = overview
         self.markdown = markdown
         self.examples = examples
         self.figures = figures
@@ -68,6 +72,9 @@ enum StatementHTML {
     static func body(_ content: StatementContent) -> String {
         var out = ""
         if let title = content.title { out += "<h1 class=\"title\">\(MarkdownHTML.escape(title))</h1>" }
+        if let overview = content.overview, !overview.isEmpty {
+            out += "<aside class=\"overview\"><h6 class=\"eyebrow\">Overview</h6>\(MarkdownHTML.render(overview))</aside>"
+        }
         out += "<div class=\"statement\">\(statementHTML(content))</div>"
         for (index, example) in content.examples.enumerated() {
             out += exampleHTML(example, number: index + 1)
@@ -195,6 +202,12 @@ enum StatementHTML {
         body.inline { overflow: hidden; }
         ::selection { background: var(--accent-tint); }
         h1.title { font-size: 19px; line-height: 1.25; font-weight: 700; letter-spacing: -0.66px; margin: 0 0 12px; }
+        /* The overview: what is asked, in one sentence, read before the statement. */
+        .overview { background: var(--accent-tint); box-shadow: inset 0 0 0 1px var(--accent-tint); border-radius: 8px;
+                    padding: 9px 12px 10px; margin: 0 0 14px; }
+        .overview .eyebrow { color: var(--accent-text); margin: 0 0 6px; }
+        .overview p { margin: 0; font-size: 14px; line-height: 1.5; font-weight: 500; }
+        .overview p + p { margin-top: 6px; }
         .statement h2, .statement h3, .statement h4, .statement h5 { line-height: 1.3; margin: 18px 0 6px; letter-spacing: -0.2px; }
         .statement h2 { font-size: 16px; font-weight: 700; }
         .statement h3 { font-size: 14.5px; font-weight: 650; }
@@ -310,6 +323,8 @@ enum StatementHTML {
         body.reading { font-size: 15.5px; line-height: 1.68; }
         body.reading.pane #doc { padding: 22px 16px 22px 26px; }
         body.reading h1.title { font-size: 23px; line-height: 1.25; letter-spacing: -0.8px; margin-bottom: 14px; }
+        body.reading .overview { max-width: 62ch; padding: 11px 14px 12px; margin-bottom: 16px; }
+        body.reading .overview p { font-size: 15.5px; }
         body.reading .statement, body.reading .explanation { max-width: 62ch; }
         body.reading .statement h2 { font-size: 18.5px; }
         body.reading .statement h3 { font-size: 16.5px; }

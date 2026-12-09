@@ -11,6 +11,8 @@ import SwiftUI
     var presenterName: String { get }
     /// The question as Flag sees it now. Nil hides Flag.
     var flagSubject: QuestionFlagSubject? { get }
+    /// The question's one-sentence Overview, shown under the title. Nil shows none.
+    var overview: String? { get }
 }
 
 extension InterviewModel: StatementSource {
@@ -85,7 +87,7 @@ struct StatementPane: View {
                         // Title, statement, examples, figures and constraints: one page that scrolls
                         // itself (StatementView).
                         StatementView(content: StatementContent(
-                            title: problem.isIdentityHidden ? "Today's problem" : problem.title, markdown: problem.statement,
+                            title: problem.isIdentityHidden ? "Today's problem" : problem.title, overview: model.overview, markdown: problem.statement,
                             examples: problem.examples, figures: problem.figures, constraints: problem.constraints, sql: problem.sql), style: .pane)
                         // The hints and Show solution, under the question.
                         // An online assessment's part 1 has neither: the real round gives no help.

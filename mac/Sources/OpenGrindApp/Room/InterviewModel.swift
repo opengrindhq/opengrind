@@ -90,6 +90,8 @@ final class InterviewModel: EditorPanelHost {
     @ObservationIgnored var talkQueue: AsyncStream<Bool>.Continuation?
     /// What Flag offers on this question, set when the room opens. Nil hides it.
     @ObservationIgnored var flagOffer: QuestionFlagSubject?
+    /// The question's Overview (`CatalogEntry.overview`), set when the room opens. Nil shows none.
+    @ObservationIgnored var overview: String?
     /// When the room opened: a hidden question's earlier flags don't count (`flagSubject`).
     @ObservationIgnored let openedAt = Date()
     /// What holds the session still: a sheet over the room (the interview waits and the talk key means nothing), or the

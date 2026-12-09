@@ -1014,6 +1014,7 @@ final class AppModel {
     func enterRoom(_ model: InterviewModel) {
         stopVoiceSample()
         model.flagOffer = flagSubject(model.setup.problem.id)
+        model.overview = entry(model.setup.problem.id)?.overview
         interview = model
         setup = nil
         selectedProblemID = nil
@@ -1027,6 +1028,7 @@ final class AppModel {
     func showPractice(_ model: PracticeModel) {
         stopVoiceSample()
         model.flagOffer = flagSubject(model.problem.id)
+        model.overview = entry(model.problem.id)?.overview
         interview = nil
         practice = model
         setup = nil
@@ -1039,6 +1041,7 @@ final class AppModel {
     func showHelpRoom(_ room: InterviewModel, over attempt: any HelpedAttempt) {
         stopVoiceSample()
         room.flagOffer = flagSubject(room.setup.problem.id)
+        room.overview = entry(room.setup.problem.id)?.overview
         attemptUnderHelp = attempt
         if attempt === practice { practice = nil }
         interview = room

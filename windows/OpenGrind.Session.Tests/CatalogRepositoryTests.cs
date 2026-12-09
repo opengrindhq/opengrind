@@ -1,6 +1,7 @@
 using System.Text;
 using System.Text.Json.Nodes;
 using OpenGrind.Data;
+using OpenGrind.Core;
 
 namespace OpenGrind.Session.Tests;
 
@@ -46,6 +47,18 @@ public class CatalogRepositoryTests
         Assert.Equal(["design-a-parking-lot"], repo.Explore(designOnly).Select(r => r.Id));
         var codeOnly = new CatalogRepository.ExploreQuery { Domain = "dsa" };
         Assert.DoesNotContain(repo.Explore(codeOnly), r => r.Id == "design-a-parking-lot");
+    }
+
+    [Fact]
+    public void OnlyCodeSQLAndCodebaseQuestionsShowTheirSummaryAsAnOverview()
+    {
+        static CatalogEntry Entry(string domain, string summary = "Find the two positions that add up to the target.") =>
+            new("q", "Q", Difficulty.Easy, [], summary: summary, domain: domain);
+        foreach (var domain in new[] { "dsa", "sql", "codebase" })
+            Assert.Equal("Find the two positions that add up to the target.", Entry(domain).Overview);
+        foreach (var domain in new[] { "behavioural", "fundamentals", "system-design", "build" })
+            Assert.Null(Entry(domain).Overview);
+        Assert.Null(Entry("dsa", summary: "").Overview);
     }
 
     [Fact]
