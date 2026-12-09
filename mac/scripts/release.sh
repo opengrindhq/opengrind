@@ -143,12 +143,21 @@ hdiutil detach -quiet "$MOUNT" && rmdir "$MOUNT"
 # --- The appcast. generate_appcast reads the DMG, signs it with the update key, and keeps the items already in appcast.xml.
 if [ "$SIGN_APPCAST" = 1 ]; then
   PREFIX="${OPENGRIND_RELEASE_URL:-https://example.invalid/dry-run}/"
-  ARGS=(--account "$ACCOUNT" --download-url-prefix "$PREFIX" --maximum-versions 3)
+  # The Release workflow hands the key in OPENGRIND_SPARKLE_KEY_B64: on its Mac, any tool but generate_keys reading the
+  # key from the Keychain waits for a click on an access prompt nobody can see, and the job hangs until it times out.
+  sparkle() {  # sparkle TOOL ARGS…: runs one of Sparkle's tools with the update key
+    if [ -n "${OPENGRIND_SPARKLE_KEY_B64:-}" ]; then
+      printf '%s' "$OPENGRIND_SPARKLE_KEY_B64" | base64 --decode | "$SPARKLE_BIN/$1" --ed-key-file - "${@:2}"
+    else
+      "$SPARKLE_BIN/$1" --account "$ACCOUNT" "${@:2}"
+    fi
+  }
+  ARGS=(--download-url-prefix "$PREFIX" --maximum-versions 3)
   [ "$ROLLOUT" = 0 ] || ARGS+=(--phased-rollout-interval "$ROLLOUT")
-  "$SPARKLE_BIN/generate_appcast" "${ARGS[@]}" "$OUT"
+  sparkle generate_appcast "${ARGS[@]}" "$OUT"
   grep -Eq "sparkle:shortVersionString(>|=\")$VERSION" "$OUT/appcast.xml" || fail "the appcast has no item for $VERSION"
   grep -q 'sparkle:edSignature=' "$OUT/appcast.xml" || fail "the appcast's item is not signed"
-  "$SPARKLE_BIN/sign_update" --account "$ACCOUNT" --verify "$DMG" \
+  sparkle sign_update --verify "$DMG" \
     "$(sed -n 's/.*sparkle:edSignature="\([^"]*\)".*/\1/p' "$OUT/appcast.xml" | head -1)" || fail "the DMG's update signature doesn't verify"
   echo "appcast: $OUT/appcast.xml"
 fi
