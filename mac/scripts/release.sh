@@ -118,13 +118,8 @@ if [ "$DRY" = 0 ]; then
   spctl --assess --type execute -vv "$APP"
 fi
 
-# --- The DMG: the app and a link to Applications, compressed with LZMA (macOS 10.15 and later read it; the app needs 26).
-STAGE="$(mktemp -d)"
-trap 'rm -rf "$STAGE"' EXIT
-ditto "$APP" "$STAGE/OpenGrind.app"
-ln -s /Applications "$STAGE/Applications"
-rm -f "$DMG"
-hdiutil create -quiet -volname "OpenGrind" -srcfolder "$STAGE" -fs APFS -format ULMO -ov "$DMG"
+# --- The DMG: the app and a link to Applications in a laid-out window, with the disk's icon (make-dmg.sh).
+scripts/make-dmg.sh "$APP" "$DMG"
 if [ "$DRY" = 1 ]; then codesign --force --sign - "$DMG"
 else codesign --force --timestamp --sign "$OPENGRIND_SIGN_IDENTITY" "$DMG"; fi
 hdiutil verify -quiet "$DMG"
