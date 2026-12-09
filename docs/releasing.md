@@ -23,9 +23,17 @@ It checks every key before the long build, so a missing one fails in seconds. Wh
 
 Keep `mac/build/release/` between releases: the appcast there keeps the last few versions.
 
+What 1.0.0 showed, on an Apple silicon maintainer's Mac:
+
+- The whole `release` run took about 6 minutes: the release build, signing, then two notarizations (the app as a zip, then the DMG), each accepted by Apple in about 2 minutes. On a GitHub Mac the same run took over an hour, the Swift suite alone more than an hour, so releases are made on a maintainer's Mac and the workflow below is the fallback.
+- A run can fail at signing with "The timestamp service is not available": Apple's timestamp server, not us. Run it again.
+- `OPENGRIND_RELEASE_URL` is `https://github.com/<owner>/<repo>/releases/download/v<X.Y.Z>`, and the DMG's name stays `OpenGrind-<X.Y.Z>.dmg`, so the appcast's link and the site's download link line up.
+- After `gh release create`, download the DMG from the release's URL and check it the way a stranger's Mac will: `spctl -a -t open --context context:primary-signature -v OpenGrind-<X.Y.Z>.dmg` must say `Notarized Developer ID`, and so must `spctl -a -t exec -v` on the app inside it.
+- A DMG rebuilt after publishing gets a new update signature, so its appcast must be made again with it (rerun `release`) and both uploaded together (`gh release upload v<X.Y.Z> <dmg> <appcast> --clobber`).
+
 ### From GitHub, once Actions is on
 
-The Release workflow (`.github/workflows/release.yml`) does the same on a GitHub Mac, with no keys on anyone's computer. Push the tag, then in the Actions tab open Release, choose Run workflow and give the tag. It waits for CI on the tagged commit and stops unless that run passed, then runs the quick checks. GitHub's Mac runs the Swift suite several times slower than a maintainer's Mac, and its time limits fail there: when only CI's Mac job failed, run `jobs/local/local.sh tests` at the tag and tick mac_suite_ran_locally. The keys are secrets of the repo's `release` environment; the workflow names the ones it reads. The signing identity's name is that environment's variable `OPENGRIND_SIGN_IDENTITY`.
+The Release workflow (`.github/workflows/release.yml`) does the same on a GitHub Mac, with no keys on anyone's computer. Push the tag, then in the Actions tab open Release, choose Run workflow and give the tag. It waits for CI on the tagged commit and stops unless that run passed, then runs the quick checks. In CI, Sparkle's tools get the update key on stdin (`OPENGRIND_SPARKLE_KEY_B64`): read from a runner's Keychain, the key waits on an access prompt nobody can click, and the job hangs. GitHub's Mac runs the Swift suite several times slower than a maintainer's Mac, and its time limits fail there: when only CI's Mac job failed, run `jobs/local/local.sh tests` at the tag and tick mac_suite_ran_locally. The keys are secrets of the repo's `release` environment; the workflow names the ones it reads. The signing identity's name is that environment's variable `OPENGRIND_SIGN_IDENTITY`.
 
 Tick `dry_run` to do everything, signing and notarizing included, but upload nothing: the DMG and the appcast are kept as the run's artifact for a week. The tag must still exist. Do this before the first real release from a new repo or a new runner.
 
@@ -33,7 +41,7 @@ Tick `dry_run` to do everything, signing and notarizing included, but upload not
 
 1. Build the packages with `jobs/local/local.sh windows-release`, which runs `windows/tools/package.sh` on the Windows build VM. Pass the Store's identity for the reserved name (`-IdentityName`, `-Publisher`, `-PublisherDisplayName`). `docs/two-apps.md` ("Build a Windows release") has the steps and the options.
 2. Try the package with `--test` or `--tour` before you upload it.
-3. Upload the `.msixupload` file in Partner Center, and submit it. The Store signs it, so it needs no certificate of ours.
+3. Upload the `.msixupload` file in Partner Center, and submit it. Each new submission asks again why the package declares `runFullTrust` (Submission options): a WinUI desktop app runs as a full-trust process, and it runs the person's code with the language runtimes it downloads into its own data folder. For 1.0.0, certification and publishing took about 35 minutes. The Store signs it, so it needs no certificate of ours.
 4. Nothing more for the banner. Once the Store serves the new version, the maintainers' hourly Publisher sets `windows.latest` in `jobs/publish/apps.json`, pushes that to `main` and publishes, all within the hour. That's what puts the "OpenGrind x.y.z is out" banner in apps that are already open; its Update opens the Store. An open app sees it at its next check: at launch, when its window comes back after an hour, or Settings → Account & data → Check now. Raise `windows.min` by hand, and only when older versions can no longer read the data: it gives them the Update required screen.
 
 Until the Release workflow builds Windows too, this is done by hand.
