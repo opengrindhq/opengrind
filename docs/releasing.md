@@ -8,6 +8,7 @@ The keys these steps need come from the maintainers' key kit. Never commit them,
 
 1. Merge what goes in to `main`. Run `jobs/local/local.sh check` and `jobs/local/local.sh tests` on it. CI (`.github/workflows/ci.yml`) runs the Swift suite on a GitHub Mac and `dotnet test` on a GitHub Windows machine when app code changes, and both weekly; for a release, start a run by hand (Run workflow) on the commit you'll tag.
 2. Try it without keys: `jobs/local/local.sh release --dry-run`. It builds an ad-hoc signed app and DMG in `mac/build/release-dry-run/`.
+   The DMG needs Python 3.11 or later: `mac/scripts/make-dmg.sh` installs dmgbuild into `mac/build/dmgbuild/` on first use. Its window picture and disk icon are drawn in `mac/scripts/app/dmg/`; after changing a drawing there, run `mac/scripts/make-dmg-art.sh` and commit what it renders.
 3. Tag the commit `v<X.Y.Z>`: the tag is the version. Check out the tag in a clean checkout.
 4. Run `jobs/local/local.sh release`.
 
