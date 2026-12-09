@@ -244,6 +244,40 @@ internal static partial class Win32
     [LibraryImport("user32.dll", SetLastError = true)]
     public static partial nint GetThreadDesktop(uint dwThreadId);
 
+    public const int UOI_FLAGS = 1;
+    public const uint WSF_VISIBLE = 0x1;
+
+    public struct USEROBJECTFLAGS
+    {
+        public int fInherit;
+        public int fReserved;
+        public uint dwFlags;
+    }
+
+    [LibraryImport("user32.dll", EntryPoint = "GetUserObjectInformationW", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool GetUserObjectInformation(nint hObj, int nIndex, ref USEROBJECTFLAGS pvInfo, uint nLength, out uint lpnLengthNeeded);
+
+    // An ACL read entry by entry: ACL's AclRevision, AclSize and AceCount are at bytes 0, 2 and 4; an ACE's AceType and AceSize at 0
+    // and 2, and an allow or deny ACE's SID at 8.
+    public const byte ACCESS_ALLOWED_ACE_TYPE = 0, ACCESS_DENIED_ACE_TYPE = 1;
+
+    [LibraryImport("advapi32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool GetAce(nint pAcl, uint dwAceIndex, out nint pAce);
+
+    [LibraryImport("advapi32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool EqualSid(nint pSid1, nint pSid2);
+
+    [LibraryImport("advapi32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool InitializeAcl(nint pAcl, uint nAclLength, uint dwAclRevision);
+
+    [LibraryImport("advapi32.dll", EntryPoint = "AddAce", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool AddAceToAcl(nint pAcl, uint dwAceRevision, uint dwStartingAceIndex, nint pAceList, uint nAceListLength);
+
     [LibraryImport("kernel32.dll")]
     public static partial uint GetCurrentThreadId();
 

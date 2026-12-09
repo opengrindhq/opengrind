@@ -28,17 +28,77 @@ internal static class Sandbox
         // HRESULT_FROM_WIN32(ERROR_ALREADY_EXISTS): made by an earlier launch.
         else if (result == unchecked((int)0x800700B7) && Win32.DeriveAppContainerSidFromAppContainerName(ContainerName, out var existing) == 0)
             sid = existing;
-        if (sid != 0) GrantDesktop(sid);
+        if (sid != 0)
+        {
+            if (OnPersonsDesktop()) LeaveDesktop(sid);
+            else GrantDesktop(sid);
+        }
         return sid;
     }
 
     /// A program that loads user32 (node.exe, java.exe, clang) fails to start (STATUS_DLL_INIT_FAILED) unless its window station and
-    /// desktop let it in. The user's interactive desktop lets every app package in; a service's or an SSH session's doesn't, so the
-    /// container is granted the app's own window station and desktop: no windows of its own are drawn, the job's UI limits stand.
+    /// desktop let it in. A person's own desktop lets every app package in already; a service's or an SSH session's doesn't (the tests
+    /// run there), so that window station and desktop, which belong to that session alone, are granted to the container: no windows
+    /// of its own are drawn, the job's UI limits stand.
     private static void GrantDesktop(nint sid)
     {
         AddAce(Win32.GetProcessWindowStation(), sid, Win32.GENERIC_READ | Win32.GENERIC_EXECUTE);
         AddAce(Win32.GetThreadDesktop(Win32.GetCurrentThreadId()), sid, Win32.GENERIC_READ | Win32.GENERIC_EXECUTE | Win32.GENERIC_WRITE);
+    }
+
+    /// Whether the app runs on a person's own window station (WinSta0, the one with a display). Its window station and desktop are shared
+    /// by every program they run, so their security is never changed: rewriting it stops the sandboxed GPU process of Edge, Chrome and
+    /// every WebView2 app from starting, for the rest of the person's session. When it can't be told, it counts as theirs.
+    internal static unsafe bool OnPersonsDesktop()
+    {
+        var station = Win32.GetProcessWindowStation();
+        if (station == 0) return true;
+        var flags = new Win32.USEROBJECTFLAGS();
+        if (!Win32.GetUserObjectInformation(station, Win32.UOI_FLAGS, ref flags, (uint)sizeof(Win32.USEROBJECTFLAGS), out _)) return true;
+        return (flags.dwFlags & Win32.WSF_VISIBLE) != 0;
+    }
+
+    /// Takes the container off a person's own window station and desktop, where OpenGrind 1.0.0 granted it at every launch, so the
+    /// browsers it stopped work again without signing out. Only the container's entries go; every other entry stays as it was, in its
+    /// order. Nothing is written when there is none.
+    private static void LeaveDesktop(nint sid)
+    {
+        RemoveAce(Win32.GetProcessWindowStation(), sid);
+        RemoveAce(Win32.GetThreadDesktop(Win32.GetCurrentThreadId()), sid);
+    }
+
+    private static bool RemoveAce(nint handle, nint trustee)
+    {
+        if (handle == 0) return false;
+        if (Win32.GetSecurityInfo(handle, Win32.SE_WINDOW_OBJECT, Win32.DACL_SECURITY_INFORMATION, 0, 0, out var dacl, 0, out var descriptor) != 0)
+            return false;
+        nint rebuilt = 0;
+        try
+        {
+            if (dacl == 0) return true;
+            var revision = Marshal.ReadByte(dacl, 0);
+            var size = (ushort)Marshal.ReadInt16(dacl, 2);
+            var count = (ushort)Marshal.ReadInt16(dacl, 4);
+            var kept = new List<nint>();
+            for (uint i = 0; i < count; i++)
+            {
+                if (!Win32.GetAce(dacl, i, out var ace)) return false;
+                var type = Marshal.ReadByte(ace, 0);
+                var ours = (type == Win32.ACCESS_ALLOWED_ACE_TYPE || type == Win32.ACCESS_DENIED_ACE_TYPE) && Win32.EqualSid(ace + 8, trustee);
+                if (!ours) kept.Add(ace);
+            }
+            if (kept.Count == count) return true;
+            rebuilt = Marshal.AllocHGlobal(size);
+            if (!Win32.InitializeAcl(rebuilt, size, revision)) return false;
+            foreach (var ace in kept)
+                if (!Win32.AddAceToAcl(rebuilt, revision, uint.MaxValue, ace, (ushort)Marshal.ReadInt16(ace, 2))) return false;
+            return Win32.SetSecurityInfo(handle, Win32.SE_WINDOW_OBJECT, Win32.DACL_SECURITY_INFORMATION, 0, 0, rebuilt, 0) == 0;
+        }
+        finally
+        {
+            if (rebuilt != 0) Marshal.FreeHGlobal(rebuilt);
+            Win32.LocalFree(descriptor);
+        }
     }
 
     private static bool AddAce(nint handle, nint trustee, uint access)
