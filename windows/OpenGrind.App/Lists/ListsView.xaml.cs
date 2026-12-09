@@ -79,6 +79,7 @@ public sealed partial class ListsView : UserControl
         AutomationProperties.SetName(button, "New list");
         Hover.Track(button, (hovering, _) => face.Background = hovering ? Palette.Raised2 : Palette.Raised);
         TopRow.Register(button);
+        CaptionArea.KeepClear(button);
         return button;
     }
 

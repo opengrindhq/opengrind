@@ -207,6 +207,7 @@ public sealed partial class PageHeader : UserControl
         if (actions is FrameworkElement a)
         {
             a.VerticalAlignment = VerticalAlignment.Center;
+            CaptionArea.KeepClear(a);
             Grid.SetColumn(a, 2);
             row.Children.Add(a);
         }

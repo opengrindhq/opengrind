@@ -44,6 +44,7 @@ public sealed partial class CompaniesView : UserControl
         controls.Children.Add(order);
         controls.Children.Add(search);
         TopRow.Register(track);
+        CaptionArea.KeepClear(controls);
         var header = new Grid { Margin = new Thickness(Metrics.PageMargin, Metrics.PageTop, Metrics.PageMargin, 18), ColumnSpacing = 16 };
         header.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });

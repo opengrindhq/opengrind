@@ -13,7 +13,7 @@ namespace OpenGrind.App;
 public static class WindowSnapshot
 {
     /// The window's content drawn by XAML (`RenderTargetBitmap`), at `width` × `height` pixels: the tour's size in points, whatever the
-    /// display's scaling, so each picture lies beside its Mac twin pixel for pixel. The caption buttons are Windows' own and not in it.
+    /// display's scaling, so each picture lies beside its Mac twin pixel for pixel. The caption buttons are Windows' own and not in it: the tour lays a stand-in over the window (`CaptionArea.StandIn`).
     /// `dim` is the black laid over the web views' places (the window under a sheet): the veil over the XAML around them is `RootView.Dim`.
     /// `floating` names XAML laid over a web view whose colour may be the page's own (Go to file's light card over the editor), which `overlays`
     /// can't tell from the page's place: each is drawn on its own and laid over the picture where it sits.

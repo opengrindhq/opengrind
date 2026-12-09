@@ -53,9 +53,17 @@ public static class CaptionArea
             var m = element.Margin;
             element.Margin = new Thickness(m.Left, m.Top, baseRight + extra, m.Bottom);
         }
-        element.Loaded += (_, _) => element.LayoutUpdated += Update;
-        element.Unloaded += (_, _) => element.LayoutUpdated -= Update;
-        if (element.IsLoaded) element.LayoutUpdated += Update;
+        var watching = false;
+        void Watch(bool on)
+        {
+            if (on == watching) return;
+            watching = on;
+            if (on) element.LayoutUpdated += Update;
+            else element.LayoutUpdated -= Update;
+        }
+        element.Loaded += (_, _) => Watch(true);
+        element.Unloaded += (_, _) => Watch(false);
+        if (element.IsLoaded) Watch(true);
     }
 
     /// What can be seen or pressed under the caption buttons in `root`: buttons, fields and text. The tour writes these per stop

@@ -171,6 +171,8 @@ internal sealed partial class HistoryListPage : UserControl
             var progress = new OpenGrindButton(OpenGrindButton.Label(PageKind.Progress.Symbol, "Your progress"), OpenGrindButton.Kind.Secondary) { VerticalAlignment = VerticalAlignment.Center };
             progress.Click += (_, _) => app.OpenHistoryPage(HistoryPage.Progress);
             progress.Help("Your skills and verdicts over time");
+            TopRow.Register(progress);
+            CaptionArea.KeepClear(progress);
             Grid.SetColumn(progress, 1);
             heading.Children.Add(title);
             heading.Children.Add(progress);

@@ -215,6 +215,7 @@ public sealed partial class ShareView : UserControl
         head.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         head.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         startOverHost.VerticalAlignment = VerticalAlignment.Center;
+        CaptionArea.KeepClear(startOverHost);
         Grid.SetColumn(startOverHost, 1);
         head.Children.Add(title);
         head.Children.Add(startOverHost);
