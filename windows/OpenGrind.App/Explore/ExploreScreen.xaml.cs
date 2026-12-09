@@ -124,6 +124,7 @@ public sealed partial class ExploreLibrary : Grid
         header.Children.Add(tabs);
         Children.Add(header);
         // 140 to 260 wide, as much as the title and Random leave.
+        CaptionArea.KeepClear(top);
         top.SizeChanged += (_, _) => search.Width = Math.Min(260, Math.Max(140, top.ActualWidth - title.ActualWidth - random.ActualWidth - 22));
 
         columns = new ExploreColumns(app, model) { Margin = new Thickness(0, 22, 0, 0) };

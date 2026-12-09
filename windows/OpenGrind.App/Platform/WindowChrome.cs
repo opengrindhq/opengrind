@@ -74,6 +74,7 @@ public sealed class WindowChrome
     {
         if (root.XamlRoot is not { } xamlRoot || root.ActualWidth <= 0) return;
         var scale = xamlRoot.RasterizationScale;
+        CaptionArea.Measured(window.AppWindow.TitleBar.RightInset / scale);
         RectInt32 Px(Rect r) => new((int)Math.Round(r.X * scale), (int)Math.Round(r.Y * scale), (int)Math.Round(r.Width * scale), (int)Math.Round(r.Height * scale));
         var caption = new List<RectInt32> { Px(new Rect(0, 0, root.ActualWidth, Metrics.ToolbarHeight)) };
         var side = sidebarWidth();

@@ -61,6 +61,9 @@ public sealed partial class RootView : UserControl
     /// (`WindowSnapshot.Save(dim:)`).
     public void Dim(bool on) => SearchLayer.Content = on ? new Border { Background = new SolidColorBrush(Palette.Rgba(0, 0, 0, SheetDim)), IsHitTestVisible = false } : null;
 
+    /// Windows' caption buttons drawn in XAML, for the tour's pictures of the window: they show what sits under the real ones.
+    public void ShowCaptionButtons(bool on) => CaptionLayer.Content = on ? CaptionArea.StandIn() : null;
+
     /// The practice room over the library, or none. The library stays as it was under it, so leaving the room lands where it was.
     private void ShowRoom()
     {

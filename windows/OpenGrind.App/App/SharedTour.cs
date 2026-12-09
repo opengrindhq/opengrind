@@ -59,6 +59,9 @@ public static partial class SharedTour
         await Task.Delay(1000);
         notes.Add($"window content {window.Root.ActualWidth} x {window.Root.ActualHeight} DIPs (asked {file.Width} x {file.Height}), scale {window.Root.XamlRoot?.RasterizationScale ?? 1}");
         var kept = (app.ColorTheme, app.Appearance);
+        // Windows' caption buttons in the pictures, and what each stop puts under them.
+        window.Root.ShowCaptionButtons(true);
+        var underCaption = new List<string>();
 
         foreach (var stop in file.Stops)
         {
@@ -76,6 +79,8 @@ public static partial class SharedTour
                 Log.Notice($"Tour: {stop.Id} opened");
                 await Settle();
                 Log.Notice($"Tour: {stop.Id} settled");
+                if (name == (stop.Appearance?.FirstOrDefault() ?? "light"))
+                    underCaption.AddRange(CaptionArea.Overlaps(window.Root).Select(o => $"{stop.Id}: {o}"));
                 var picture = System.IO.Path.Combine(directory, $"{stop.Id}-{name}.png");
                 if (AccountSheets.Showing is { } sheet)
                 {
@@ -147,6 +152,9 @@ public static partial class SharedTour
         app.ColorTheme = kept.ColorTheme;
         app.Appearance = kept.Appearance;
         await File.WriteAllTextAsync(System.IO.Path.Combine(directory, "tour.txt"), string.Join("\n", notes) + "\n");
+        window.Root.ShowCaptionButtons(false);
+        underCaption.Insert(0, $"caption buttons {CaptionArea.ButtonsWidth:0.#} x {CaptionArea.Height} DIPs; under them:{(underCaption.Count == 0 ? " nothing" : "")}");
+        await File.WriteAllTextAsync(System.IO.Path.Combine(directory, "caption-check.txt"), string.Join("\n", underCaption) + "\n");
         await Task.Delay(500);
         Microsoft.UI.Xaml.Application.Current.Exit();
     }

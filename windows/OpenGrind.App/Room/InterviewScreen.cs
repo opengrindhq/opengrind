@@ -361,8 +361,8 @@ public sealed partial class RoomTopBar : UserControl
 /// of them; the problem's toggle is at the left edge, before Back.
 public sealed partial class RoomTopRow : Grid
 {
-    /// The caption buttons' width at the right of the tall title bar (three of 46 DIPs), and a gap.
-    public const double CaptionReserve = 3 * 46 + 12;
+    /// The caption buttons' width at the right of the tall title bar, and a gap.
+    public static double CaptionReserve => CaptionArea.ButtonsWidth + CaptionArea.Gap;
     /// From the window's left edge to Back, past the problem's toggle (12 + 28 + 12).
     public const double LeadingPastToggle = 52;
     /// From the window's left edge to Back in a room with no problem toggle (system design practice).

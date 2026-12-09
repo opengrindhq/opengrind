@@ -102,6 +102,7 @@ public sealed partial class FeedView : UserControl
         var share = new OpenGrindButton(label, OpenGrindButton.Kind.Secondary, OpenGrindButton.Size.Medium) { HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center };
         share.Click += (_, _) => app.Show(AppModel.Section.Share);
         TopRow.Register(share);
+        CaptionArea.KeepClear(share);
         var row = new Grid();
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
