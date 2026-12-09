@@ -1,0 +1,66 @@
+# The ladder from brute force to optimal, and the tempting wrong ideas.
+approaches:
+- id: parse-fields
+  name: Split every timestamp into numbers
+  idea: On each retrieve, split the bounds and every stored timestamp at the colons, turn the parts into numbers,
+    keep only as many parts as the granularity needs, and compare those lists. Sort the matching ids.
+  time: O(n + k log k) per retrieve, with a large constant from parsing every log each time; O(1) per put
+  space: O(n)
+  optimal: false
+  keyInsight: Comparing two times down to a unit means comparing their fields from the largest down to that unit,
+    which is what comparing two lists does.
+  commonBugs:
+  - Keeping one field too many or too few for the granularity.
+  - Comparing the fields one at a time with and instead of as an ordered list, so 2010:12 to 2011:02 matches nothing.
+  - Returning the ids in the order the logs were put.
+  code:
+    python: parse-fields.py
+- id: prefix-scan
+  name: Cut each timestamp to a prefix and compare strings
+  idea: Every field has a fixed width and is zero-padded, so a granularity is just a prefix length (4, 7, 10, 13,
+    16 or 19 characters), and text order on those prefixes is time order. Cut both bounds and every stored timestamp
+    to that length, keep the logs that lie between the bounds, and sort their ids.
+  time: O(n + k log k) per retrieve, for n stored logs and k matches; O(1) per put
+  space: O(n)
+  optimal: true
+  keyInsight: Fixed-width zero-padded fields make string order equal time order, so cutting to the granularity's
+    prefix rounds every time to that unit, and the inclusive range check becomes two string comparisons.
+  commonBugs:
+  - Cutting the bounds but comparing the full stored timestamp, or the other way round.
+  - Using less than instead of at most for the end.
+  - Prefix lengths that forget the colons, such as 6 for Month.
+  - Returning the ids in the order the logs were put instead of ascending.
+  code:
+    python: prefix-scan.py
+    cpp: prefix-scan.cpp
+    java: prefix-scan.java
+    javascript: prefix-scan.js
+wrongApproaches:
+- id: round-end-only
+  idea: Cut the end and each log to the granularity's prefix so the whole end unit counts, but compare start against
+    the full timestamp.
+  whyWrong: The granularity widens the range at both ends. A log earlier in the start's unit than the start's exact
+    time still counts, and comparing start in full drops it.
+  counterexample: year-spans-months
+  say: Logs on the third of January 2004, in July 2005 and late December 2006, and a Year range from November 2004
+    to February 2006. All three count, including the one from January 2004.
+  probe: At Year granularity, does the month written in start change which logs match?
+  code: round-end-only.py
+- id: full-timestamp
+  idea: Ignore the granularity and compare the full timestamps, since string order is already time order.
+  whyWrong: The granularity widens the range to whole units. A log earlier in the start's day, or later in the end's
+    day, still counts at Day granularity, but its full timestamp lies outside the bounds.
+  counterexample: month-across-new-year
+  say: Logs on the thirtieth of November 2011, the first of December 2011, mid January 2012, the last second of the
+    twenty-ninth of February 2012 and the first of March 2012, and a Month range from the first of December 2011 to
+    the tenth of February 2012. The December, January and February logs count.
+  probe: At Month granularity, does the day written in end change which logs match?
+  code: full-timestamp.py
+- id: insertion-order
+  idea: Scan the logs in the order they were put and return the matching ids as they are found.
+  whyWrong: The answer must list ids in ascending order, and logs can arrive in any id order.
+  counterexample: ids-out-of-order
+  say: Logs 9, 4, 7 and 1 put in that order, all in May 2001, and a range over the whole month. The answer lists
+    them as 1, 4, 7, 9.
+  probe: What order does the answer need, and what order do your logs come out in?
+  code: insertion-order.py
