@@ -10,9 +10,11 @@
 #   dump      the process window station's and desktop's names, flags and security (owner, DACL, label) as SDDL, one ACE a line
 #   edge      starts Edge (not elevated) on a page with a fresh profile, waits, and says whether its browser and GPU processes lived
 #             (-Headless: no window, and a picture of the page instead of a running browser)
-#   grant100  what OpenGrind 1.0.0's code runner did at every launch: grants its AppContainer the window station and desktop
+#   grant100  what OpenGrind 1.0.0's code runner did at every launch: grants its AppContainer the window station and desktop, from a
+#             process that isn't elevated, as the app runs
 #   runner    the runner's sandboxed-run tests on this desktop (RunnerBehaviourTests): node, java, python and clang in the AppContainer
-# A fresh session (win.sh stop, then start) is the baseline: the window station and desktop are made anew at each sign-in.
+# A fresh session (win.sh stop, then start) is the baseline: the window station and desktop are made anew at each sign-in. One run
+# that shows the fault and the fix: -Steps dump,runner,dump,edge,dump,grant100,dump,edge,runner,dump,edge
 param(
     [string[]]$Steps = @('dump', 'edge'),
     [string]$Out = 'C:\og-desk\probe',
@@ -22,6 +24,7 @@ param(
     [switch]$Headless
 )
 $ErrorActionPreference = 'Stop'
+$probe = $PSCommandPath
 # powershell.exe -File passes "dump,edge" as one string.
 $Steps = @($Steps | ForEach-Object { $_ -split ',' } | Where-Object { $_ })
 New-Item -ItemType Directory -Force $Out | Out-Null
@@ -222,6 +225,26 @@ function Test-Edge([string]$label) {
     Start-Sleep -Seconds 2
 }
 
+# A step as the person runs the app: not elevated, in this session, through a scheduled task of the signed-in user. Its lines land in
+# the same report.
+function Invoke-AsPerson([string]$step) {
+    $task = 'og-probe-person'
+    $powershell = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
+    $arguments = "-NoProfile -ExecutionPolicy Bypass -File `"$probe`" -Steps $step -Out `"$Out`" -Repo `"$Repo`""
+    $action = New-ScheduledTaskAction -Execute $powershell -Argument $arguments
+    $principal = New-ScheduledTaskPrincipal -UserId $env:USERNAME -LogonType Interactive -RunLevel Limited
+    Register-ScheduledTask -TaskName $task -Action $action -Principal $principal -Force | Out-Null
+    Start-ScheduledTask -TaskName $task
+    # 267011: not run yet; 267009: running.
+    $deadline = (Get-Date).AddSeconds(120)
+    do {
+        Start-Sleep -Milliseconds 500
+        $result = (Get-ScheduledTaskInfo -TaskName $task).LastTaskResult
+    } while (($result -eq 267011 -or $result -eq 267009) -and (Get-Date) -lt $deadline)
+    Unregister-ScheduledTask -TaskName $task -Confirm:$false -ErrorAction SilentlyContinue
+    Say ("{0}, not elevated: task result {1}" -f $step, $result)
+}
+
 function Run-RunnerTests {
     $log = Join-Path $Out 'runner-tests.txt'
     Push-Location (Join-Path $Repo 'windows')
@@ -242,7 +265,8 @@ foreach ($step in $Steps) {
         switch ($step) {
             'dump' { Dump-Desktop }
             'edge' { $edgeRuns += 1; Test-Edge ('{0}-{1}' -f (Get-Date -Format HHmmss), $edgeRuns) }
-            'grant100' { Say ("grant100: " + [OgDesk]::Grant100()) }
+            'grant100' { Invoke-AsPerson 'grant100-here' }
+            'grant100-here' { Say ("grant100: " + [OgDesk]::Grant100()) }
             'runner' { Run-RunnerTests }
             default { Say "unknown step $step" }
         }
