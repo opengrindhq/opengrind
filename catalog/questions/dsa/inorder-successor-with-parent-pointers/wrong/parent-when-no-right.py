@@ -1,0 +1,7 @@
+def inorder_successor(val: list[int], left: list[int], right: list[int], parent: list[int], node: int) -> int:
+    if right[node] != -1:
+        cur = right[node]
+        while left[cur] != -1:
+            cur = left[cur]
+        return cur
+    return parent[node]
