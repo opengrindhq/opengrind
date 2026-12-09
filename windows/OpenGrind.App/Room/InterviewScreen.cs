@@ -422,10 +422,49 @@ public sealed partial class RoomProblemToggle : UserControl
 /// Back in a room: "‹ Two Sum", the page the room was opened from, as every page names its way back. Ctrl+[ does the same.
 public sealed partial class RoomBackLink : UserControl
 {
+    private readonly AppModel app;
+    private readonly BackLink link;
+    private INotifyPropertyChanged? room;
+
+    /// Back follows whether it can leave as that changes, not as it was when the row was drawn: a room drawn under its start sheet, say,
+    /// would otherwise keep Back off until something else drew the row again.
     public RoomBackLink(AppModel app)
     {
-        Content = new BackLink(app.RoomBackTitle, "Ctrl+[", app.BackFromRoom, compresses: true) { IsEnabled = app.CanGoBackFromRoom };
+        this.app = app;
+        link = new BackLink(app.RoomBackTitle, "Ctrl+[", app.BackFromRoom, compresses: true) { IsEnabled = app.CanGoBackFromRoom };
+        Content = link;
         IsTabStop = false;
+        Loaded += (_, _) =>
+        {
+            Watch(false);
+            Watch(true);
+            Refresh();
+        };
+        Unloaded += (_, _) => Watch(false);
+    }
+
+    private void Watch(bool on)
+    {
+        if (on)
+        {
+            app.PropertyChanged += Changed;
+            room = app.LeavableRoom as INotifyPropertyChanged;
+            if (room is not null) room.PropertyChanged += Changed;
+        }
+        else
+        {
+            app.PropertyChanged -= Changed;
+            if (room is not null) room.PropertyChanged -= Changed;
+            room = null;
+        }
+    }
+
+    private void Changed(object? sender, PropertyChangedEventArgs e) => Refresh();
+
+    private void Refresh()
+    {
+        var enabled = app.CanGoBackFromRoom;
+        if (link.IsEnabled != enabled) link.IsEnabled = enabled;
     }
 }
 

@@ -96,7 +96,8 @@ public sealed partial class AppModel
     private RoomLeaveWords? roomLeave;
     public RoomLeaveWords? RoomLeave { get => roomLeave; set => Set(ref roomLeave, value); }
     /// A room is being left: Back waits until it has gone.
-    public bool IsLeavingRoom { get; private set; }
+    private bool isLeavingRoom;
+    public bool IsLeavingRoom { get => isLeavingRoom; private set => Set(ref isLeavingRoom, value); }
     /// Where a room was started from when starting it put the question's page on screen (a list, a company, Explore).
     public LibraryPlace? RoomStartedFrom { get; set; }
 
@@ -129,8 +130,9 @@ public sealed partial class AppModel
         StopVoiceSample();
         model.FlagOffer = FlagSubject(model.Problem.Id);
         Interview = null;
-        Practice = model;
+        // The start sheet goes first: the room's Back reads whether a sheet is up as it is drawn.
         Setup = null;
+        Practice = model;
         PracticeStep = null;
     }
 
