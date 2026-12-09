@@ -229,6 +229,8 @@ class Runs(Fixture):
         c.patched[("D1", "python")] = c.patched[(None, "python")]   # as if D1's patch mended D2 as well
         self.assertIn("fixes/D1/python.patch: fix-pear-then-plum passes after this fix, but another bug names it", codebase.fix_problems(c, ["python"]))
 
+    # A check calibrated on a maintainer's Mac, which CI turns off (OPENGRIND_NO_MACHINE_CHECKS): the test turns it on to check it.
+    @mock.patch.object(codebase, "MACHINE_CHECKS", True)
     def test_a_wrong_version_as_fast_as_the_reference_fails_check_4(self):
         shutil.rmtree(self.dir / "wrong/list-scan/python")
         shutil.copytree(self.dir / "solutions/python", self.dir / "wrong/list-scan/python")
@@ -253,6 +255,8 @@ class Runs(Fixture):
         self.edit("codebase.yaml", lambda b: b["wrong"][0].update(caughtBy={"python": ["scale-many-questions"], "java": ["scale-many-questions"]}))
         self.assertEqual(codebase.wrong_problems(self.ready(), ["python"]), [])
 
+    # A check calibrated on a maintainer's Mac, which CI turns off (OPENGRIND_NO_MACHINE_CHECKS): the test turns it on to check it.
+    @mock.patch.object(codebase, "MACHINE_CHECKS", True)
     def test_a_reference_too_slow_for_its_limit_fails_check_4(self):
         # The times are given, not measured: a real run's speed is the machine's, and on a busy Mac a test timed out instead (28 Nov).
         self.edit("tests/scale/hidden.json", lambda t: t[0]["timeMs"].update(python=500))

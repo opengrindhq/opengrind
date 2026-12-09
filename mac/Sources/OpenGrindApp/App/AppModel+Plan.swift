@@ -200,9 +200,9 @@ extension AppModel {
 
     /// The settings a session runs with: Settings', or with every role from the plan when the plan is chosen. The demo's models are
     /// scripted and never leave the app, so it never runs on the plan, whatever the pointer that came with the app says about one
-    /// (`chatReadiness` and `checkKeysAtStart` leave the demo alone the same way).
+    /// (`chatReadiness` and `checkKeysAtStart` leave the demo alone the same way). The shared tour's rooms run on the demo's scripted models too.
     func sessionSettings(from base: OpenGrindSettings, forReport: Bool = false) async throws -> OpenGrindSettings {
-        guard usesPlan, !options.demo else { return base }
+        guard usesPlan, !options.demo, options.sharedTour == nil else { return base }
         return base.applying(try await planRolesForSession(forReport: forReport))
     }
 

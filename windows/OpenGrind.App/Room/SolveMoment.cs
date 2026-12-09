@@ -651,13 +651,18 @@ public sealed partial class SolveGlow : UserControl
 {
     public SolveGlow(bool animates)
     {
-        Content = Layer(0.8);
         IsHitTestVisible = false;
         IsTabStop = false;
-        if (!animates) return;
+        var soft = Layer(0.8);
+        if (!animates)
+        {
+            Content = soft;
+            return;
+        }
+        // The soft layer goes in the grid before either is content: a XAML element takes one parent.
         var flash = Layer(1.6);
         var stack = new Grid();
-        stack.Children.Add((UIElement)Content);
+        stack.Children.Add(soft);
         stack.Children.Add(flash);
         Content = stack;
         Motion.GlowOnce(flash, TimeSpan.FromMilliseconds(400), TimeSpan.FromMilliseconds(2000));

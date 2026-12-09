@@ -212,14 +212,16 @@ public sealed partial class TestsTab : UserControl
         {
             var field = fields[index];
             column.Children.Add(new FieldName(field.Name) { Margin = new Thickness(0, index == 0 ? 0 : 6, 0, 0) });
-            var box = new PromptedField(field.Name, "", well: false).Box;
+            // The field itself goes in the box: its TextBox already has the field as its parent, and a second parent throws.
+            var prompted = new PromptedField(field.Name, "", well: false);
+            var box = prompted.Box;
             box.FontFamily = Typefaces.Mono;
             box.FontSize = 12.5;
             box.TextWrapping = TextWrapping.Wrap;
             box.AcceptsReturn = false;
             box.Text = index < values.Count ? values[index] : "";
             AutomationProperties.SetName(box, $"{field.Name}, {label}");
-            var valueBox = new ValueBox(box);
+            var valueBox = new ValueBox(prompted);
             box.GotFocus += (_, _) => { if (rows.Count > 0) valueBox.Stroke = Palette.AccentStroke; };
             var message = Ui.Text("", 11.5, Palette.Warning);
             message.TextWrapping = TextWrapping.Wrap;

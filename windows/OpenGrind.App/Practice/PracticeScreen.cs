@@ -473,7 +473,9 @@ public sealed partial class PracticeEditorArea : UserControl
         this.showAssistant = showAssistant;
         this.setShowAssistant = setShowAssistant;
         resultsRoom = new ResultsRoom(
-            () => resultsInPane ? codeHost.ActualHeight : root.RowDefinitions[4].ActualHeight + root.RowDefinitions[5].ActualHeight,
+            // A kept Codebase practice draws its output while this is still being built, before the grid has its rows.
+            () => resultsInPane ? codeHost.ActualHeight
+                : root.RowDefinitions.Count > 5 ? root.RowDefinitions[4].ActualHeight + root.RowDefinitions[5].ActualHeight : 0,
             () => ResultsPanelLayout.Kept(boardAbove: !resultsInPane && Layout == PanelLayout.Stacked)
                 + (model.Build is not null || model.Codebase is not null ? ResultsPanelLayout.FileTabsRow : 0),
             [root, codeHost]);
