@@ -128,6 +128,7 @@ public sealed partial class AppModel
     {
         StopVoiceSample();
         model.FlagOffer = FlagSubject(model.Problem.Id);
+        model.Overview = Entry(model.Problem.Id)?.Overview;
         Interview = null;
         Practice = model;
         Setup = null;
@@ -148,6 +149,7 @@ public sealed partial class AppModel
     {
         StopVoiceSample();
         model.FlagOffer = FlagSubject(model.Setup.Problem.Id);
+        model.Overview = Entry(model.Setup.Problem.Id)?.Overview;
         model.Defaults = Defaults;
         // The start sheet goes first: the room's Back reads whether a sheet is up as it is drawn.
         Setup = null;
@@ -160,6 +162,7 @@ public sealed partial class AppModel
     {
         StopVoiceSample();
         room.FlagOffer = FlagSubject(room.Setup.Problem.Id);
+        room.Overview = Entry(room.Setup.Problem.Id)?.Overview;
         room.Defaults = Defaults;
         AttemptUnderHelp = attempt;
         if (ReferenceEquals(attempt, Practice)) Practice = null;
