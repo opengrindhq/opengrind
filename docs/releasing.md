@@ -25,7 +25,7 @@ Keep `mac/build/release/` between releases: the appcast there keeps the last few
 
 ### From GitHub, once Actions is on
 
-The Release workflow (`.github/workflows/release.yml`) does the same on a GitHub Mac, with no keys on anyone's computer. Push the tag, then in the Actions tab open Release, choose Run workflow and give the tag. It waits for CI on the tagged commit and stops unless that run passed, then runs the quick checks. The keys are secrets of the repo's `release` environment; the workflow names the ones it reads. The signing identity's name is that environment's variable `OPENGRIND_SIGN_IDENTITY`.
+The Release workflow (`.github/workflows/release.yml`) does the same on a GitHub Mac, with no keys on anyone's computer. Push the tag, then in the Actions tab open Release, choose Run workflow and give the tag. It waits for CI on the tagged commit and stops unless that run passed, then runs the quick checks. GitHub's Mac runs the Swift suite several times slower than a maintainer's Mac, and its time limits fail there: when only CI's Mac job failed, run `jobs/local/local.sh tests` at the tag and tick mac_suite_ran_locally. The keys are secrets of the repo's `release` environment; the workflow names the ones it reads. The signing identity's name is that environment's variable `OPENGRIND_SIGN_IDENTITY`.
 
 Tick `dry_run` to do everything, signing and notarizing included, but upload nothing: the DMG and the appcast are kept as the run's artifact for a week. The tag must still exist. Do this before the first real release from a new repo or a new runner.
 
