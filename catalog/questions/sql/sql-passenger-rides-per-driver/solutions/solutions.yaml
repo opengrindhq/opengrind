@@ -1,0 +1,48 @@
+# The approaches, and the tempting wrong ones.
+# Every approach must agree with the reference on every dataset; every wrong approach must get its dataset wrong.
+approaches:
+  - id: drivers-join-counts
+    name: Distinct drivers joined to per-passenger counts
+    idea: Make the list of members who drove, each once. Separately count the lifts per passenger. Join the counts onto the drivers, keeping every driver, and show 0 where a driver has no count.
+    optimal: true
+    keyInsight: Counting before joining keeps one row per driver, so the number of lifts a member drove cannot multiply their passenger count. Keeping every driver in the join and turning a missing count into 0 gives the zeros.
+    commonBugs:
+      - Joining the lifts table to itself on driver equals passenger and counting, which repeats each passenger lift once for every lift that member drove.
+      - Using an inner join, which drops drivers who never sat as a passenger instead of giving them 0.
+      - Counting rows with COUNT(*) after an outer join, which gives 1 instead of 0 for a driver with no passenger lifts.
+    file: drivers-join-counts.sql
+
+  - id: correlated-count
+    name: Count each driver's passenger lifts in a subquery
+    idea: Take the distinct drivers and, for each one, count the lifts where that member is the passenger in a subquery.
+    optimal: false
+    keyInsight: COUNT over no rows is 0, so the subquery gives the zeros by itself. It runs one count per driver, which is fine with an index on passenger_member and slow without one.
+    commonBugs:
+      - Taking drivers without removing repeats, so a member who drove several lifts appears several times.
+    file: correlated-count.sql
+
+  - id: role-rows
+    name: One row per role, then group by member
+    idea: Turn each lift into two rows, one for the driver and one for the passenger, each marked with its role. Group by member, keep members who have a driver row, and add up the passenger marks.
+    optimal: false
+    keyInsight: Every member who drove has at least one row, so the sum of passenger marks is a real number, 0 when they never sat. A self-lift gives one driver row and one passenger row, so it counts.
+    commonBugs:
+      - Using UNION instead of UNION ALL, which merges a member's repeated passenger rows and undercounts.
+    file: role-rows.sql
+
+wrongApproaches:
+  - id: join-lifts-twice
+    idea: Join the lifts table to itself, matching each lift's driver to lifts where that member is the passenger, group by driver and count the matches.
+    whyWrong: A member who drove several lifts has each of those rows matched to all of their passenger lifts, so the count is multiplied by the number of lifts they drove.
+    counterexample: many-rides-both-roles
+    say: Try a table where one member drove four lifts and also sat in three.
+    probe: How many rows does your join make for a member who drove four times and sat three times?
+    file: join-lifts-twice.sql
+
+  - id: skip-self-lifts
+    idea: Count passenger lifts only where the passenger is someone other than the driver.
+    whyWrong: The task counts a lift where a member is both driver and passenger as a passenger lift, so leaving those out undercounts.
+    counterexample: self-ride
+    say: Try a table where one lift has the same member as driver and passenger.
+    probe: Does a lift where a member is both driver and passenger count as one of their passenger lifts?
+    file: skip-self-lifts.sql
