@@ -239,7 +239,8 @@ describe("layout/marks", () => {
       }
     }
   });
-  test("placing a mark on the middle of a grid at its cell limit takes under the per-cue target, placed or refused", () => {
+  // A target set on a maintainer's Mac: CI's shared machines (OPENGRIND_NO_MACHINE_CHECKS) miss it on a busy minute.
+  test("placing a mark on the middle of a grid at its cell limit takes under the per-cue target, placed or refused", { skip: Boolean(process.env.OPENGRIND_NO_MACHINE_CHECKS) }, () => {
     // Plan section 5: a cue on a cached figure under 50 ms. The median of a few warm runs, so a
     // busy machine's one slow run does not fail it.
     const cap = limit("grid-cells", "lesson");
