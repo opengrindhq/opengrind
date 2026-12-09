@@ -1,9 +1,10 @@
 # Whether something changes the security of the Windows desktop every program shares, and whether Edge still starts after it.
 # Run it on the VM's desktop, never over SSH (an SSH session has a window station of its own):
 #
-#   OG_LANE=desk windows/tools/vm/win.sh push windows
-#   OG_LANE=desk windows/tools/vm/win.sh run-ui powershell.exe -NoProfile -ExecutionPolicy Bypass -File C:\og-desk\windows\tools\vm\desktop-probe.ps1 -Steps dump,edge
-#   OG_LANE=desk windows/tools/vm/win.sh pull C:\og-desk\probe\probe.txt probe.txt
+#   OG_LANE=desk windows/tools/vm/win.sh push windows shared formats
+#   OG_LANE=desk windows/tools/vm/win.sh run-ui 'C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe' \
+#       -NoProfile -ExecutionPolicy Bypass -File 'C:\og-desk\windows\tools\vm\desktop-probe.ps1' -Steps dump,edge
+#   OG_LANE=desk windows/tools/vm/win.sh pull 'C:\og-desk\probe\probe.txt' probe.txt
 #
 # Steps, run in the order given, each writing to <Out>\probe.txt:
 #   dump      the process window station's and desktop's names, flags and security (owner, DACL, label) as SDDL, one ACE a line
