@@ -337,8 +337,14 @@ def verify(qid):
                 if not compare(expected[d["id"]], r, ordered, tol)[0]:
                     bad.append(d["id"])
             except QueryError as e:
+                # Some sqlite3 builds leave out the math functions (macOS runners' does): that is the engine, not the question.
+                if "no such function" in str(e):
+                    note(f"the system sqlite3 lacks a function the reference uses: second engine not checked ({str(e).splitlines()[0][:80]})")
+                    bad = None
+                    break
                 bad.append(f"{d['id']}: {e}")
-        check(not bad, "the system sqlite3 gives the same tables" + (f"; differs on {bad[:2]}" if bad else ""))
+        if bad is not None:
+            check(not bad, "the system sqlite3 gives the same tables" + (f"; differs on {bad[:2]}" if bad else ""))
     else:
         note("no system sqlite3 on this machine: second engine not checked")
 
