@@ -15,8 +15,8 @@
 #   OPENGRIND_RELEASE_URL         where this release's files will be downloaded from, with no trailing slash
 #                                 (for GitHub releases, https://github.com/<owner>/<repo>/releases/download/v<version>)
 # and optionally:
-#   OPENGRIND_ROLLOUT_SECONDS     Sparkle's phased rollout interval, in seconds (default 86400: a seventh of the Macs a day;
-#                                 0 sends it to everyone at once, for a fix to a broken release)
+#   OPENGRIND_ROLLOUT_SECONDS     Sparkle's phased rollout interval, in seconds (default 0: every Mac is offered it at once;
+#                                 86400 offers it to a seventh of the Macs a day)
 #   OPENGRIND_SPARKLE_ACCOUNT     the Keychain account of the update key (default opengrind)
 #
 # Output goes to build/release/: OpenGrind-<version>.dmg and appcast.xml. The folder is kept between releases, so the
@@ -38,7 +38,7 @@ done
 fail() { echo "release: $*" >&2; exit 1; }
 SPARKLE_BIN=".build/artifacts/sparkle/Sparkle/bin"
 ACCOUNT="${OPENGRIND_SPARKLE_ACCOUNT:-opengrind}"
-ROLLOUT="${OPENGRIND_ROLLOUT_SECONDS:-86400}"
+ROLLOUT="${OPENGRIND_ROLLOUT_SECONDS:-0}"
 OUT="build/release"; [ "$DRY" = 0 ] || OUT="build/release-dry-run"  # a dry run never writes beside the real feed
 APP="build/OpenGrind.app"
 
@@ -161,9 +161,14 @@ echo "DMG: $DMG ($(du -h "$DMG" | cut -f1))"
 if [ "$DRY" = 1 ]; then
   echo "Dry run: ad-hoc signed, not notarized. Nothing to publish."
 else
+  # The appcast points every file it names (this DMG, the delta updates from older versions, the older DMGs it keeps) at this
+  # release's folder, so all of them go up with it, or an older Mac's update 404s.
+  FILES=("$OUT/appcast.xml")
+  while read -r name; do FILES+=("$OUT/$name"); done < <(grep -o "url=\"${PREFIX//./\\.}[^\"]*\"" "$OUT/appcast.xml" | sed "s|^url=\"$PREFIX||; s|\"$||" | sort -u)
+  for f in "${FILES[@]}"; do [ -f "$f" ] || fail "the appcast names $(basename "$f"), which isn't in $OUT"; done
   cat <<EOF
 Ready to publish v$VERSION. Nothing has been uploaded. Then:
-  gh release create v$VERSION "$DMG" "$OUT/appcast.xml" --title "OpenGrind $VERSION"
-  the hourly Publisher then sets mac.latest to $VERSION and publishes the pointer within the hour
+  gh release create v$VERSION $(printf '"%s" ' "${FILES[@]}")--title "OpenGrind $VERSION"
+  and right after, tell the apps: the maintainers' after-release step runs the Publisher now, or the hourly one does within the hour
 EOF
 fi
