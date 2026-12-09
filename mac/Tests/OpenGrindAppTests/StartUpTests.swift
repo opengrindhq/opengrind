@@ -21,6 +21,7 @@ struct StartUpTests {
         }
         var canUpdate: Bool { true }
         func checkNow() { events.append("check") }
+        func pointerChanged(newer: String?) {}
     }
 
     @Test func theUpdaterStartsBeforeAnyDatabaseIsOpened() {

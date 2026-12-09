@@ -18,6 +18,13 @@ extension AppModel {
     /// compare.
     func refreshUpdateStatus() {
         updateStatus = Self.isDevelopmentBuild() ? .current : syncClient?.updateStatus() ?? .current
+        if !Self.isDevelopmentBuild() {
+            switch updateStatus {
+            case .available(let latest, _): updater.pointerChanged(newer: latest)
+            case .required(let minimum, _): updater.pointerChanged(newer: minimum)
+            case .current: updater.pointerChanged(newer: nil)
+            }
+        }
     }
 
     /// The key `scripts/build-app.sh` sets in a build that is not from a release tag.
