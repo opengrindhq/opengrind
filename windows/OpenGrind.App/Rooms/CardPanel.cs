@@ -756,6 +756,7 @@ public sealed partial class CardPanelTopRow : UserControl
         actions.Children.Add(close);
         Grid.SetColumn(actions, 1);
         row.Children.Add(actions);
+        CaptionArea.KeepClear(actions);
         Content = row;
         IsTabStop = false;
     }

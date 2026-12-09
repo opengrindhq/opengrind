@@ -72,27 +72,30 @@ public static class CaptionArea
     {
         var area = Area(root.ActualWidth);
         var found = new List<string>();
-        void Walk(DependencyObject node)
+        // `seen`: the part of the window the element's scrolling ancestors show; what they have scrolled out of view isn't under the buttons.
+        void Walk(DependencyObject node, Rect seen)
         {
             if (node is UIElement { Visibility: not Visibility.Visible } or UIElement { Opacity: 0 }) return;
             // The tour's stand-in for the buttons themselves.
             if (node is FrameworkElement { Tag: StandInTag }) return;
-            if (node is FrameworkElement element && element.ActualWidth > 0 && element.ActualHeight > 0 && Describe(element) is { } what)
+            if (node is FrameworkElement element && element.ActualWidth > 0 && element.ActualHeight > 0)
             {
                 Rect box;
                 try { box = element.TransformToVisual(root).TransformBounds(new Rect(0, 0, element.ActualWidth, element.ActualHeight)); }
                 catch (ArgumentException) { return; }
-                var overlap = Intersect(box, area);
+                if (element is ScrollViewer) seen = Intersect(seen, box);
+                if (seen.IsEmpty || seen.Width < 1 || seen.Height < 1) return;
+                var overlap = Intersect(Intersect(box, area), seen);
                 // Leaves only: a button's own words are the button.
-                if (overlap.Width >= 1 && overlap.Height >= 1)
+                if (Describe(element) is { } what && !overlap.IsEmpty && overlap.Width >= 1 && overlap.Height >= 1)
                 {
                     found.Add($"{what} at {box.X:0},{box.Y:0} {box.Width:0}x{box.Height:0}");
                     return;
                 }
             }
-            for (var i = 0; i < VisualTreeHelper.GetChildrenCount(node); i++) Walk(VisualTreeHelper.GetChild(node, i));
+            for (var i = 0; i < VisualTreeHelper.GetChildrenCount(node); i++) Walk(VisualTreeHelper.GetChild(node, i), seen);
         }
-        Walk(root);
+        Walk(root, new Rect(0, 0, root.ActualWidth, root.ActualHeight));
         return found;
     }
 

@@ -55,11 +55,13 @@ public sealed partial class PageActions : UserControl
             var button = new OpenGrindButton(OpenGrindButton.Label("text.bubble", "Transcript"), OpenGrindButton.Kind.Secondary);
             button.Click += (_, _) => transcript();
             button.Help("The whole conversation");
+            TopRow.Register(button);
             right.Children.Add(button);
         }
         if (!this.export.IsEmpty) right.Children.Add(ExportMenu());
         foreach (var element in trailing ?? []) right.Children.Add(element);
         right.VerticalAlignment = VerticalAlignment.Center;
+        CaptionArea.KeepClear(right);
         var row = new Grid { Height = 48, Padding = new Thickness(Metrics.PageMargin, 0, Metrics.PageMargin, 0) };
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
