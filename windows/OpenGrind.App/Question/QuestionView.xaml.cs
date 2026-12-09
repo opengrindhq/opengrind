@@ -317,7 +317,29 @@ public static class QuestionPageSources
 }
 
 #if !OG_PURE
-/// Difficulty, catalog status and (on request) topics; the title and summary; Learn, Practice and Interview as a strip of tiles.
+/// The question's Overview: what is asked, in one sentence, read before the tiles and the statement. The rooms show the same sentence at
+/// the top of their statement (`StatementHTML`).
+public static class QuestionOverview
+{
+    public static Border Make(string text)
+    {
+        var words = Ui.Text(text, 15.5, Palette.Label, FontWeights.Medium);
+        words.TextWrapping = TextWrapping.Wrap;
+        words.IsTextSelectionEnabled = true;
+        return new Border
+        {
+            Child = Ui.Column(5, new SectionLabel("Overview", Palette.AccentText), words),
+            Padding = new Thickness(16, 11, 16, 12),
+            CornerRadius = new CornerRadius(10),
+            Background = Palette.AccentTint,
+            BorderBrush = Palette.AccentTint,
+            BorderThickness = new Thickness(1),
+        };
+    }
+}
+
+/// Difficulty, catalog status and (on request) topics; the title and the Overview (or the summary); Learn, Practice and Interview as a
+/// strip of tiles.
 public sealed partial class QuestionHeader : UserControl
 {
     private readonly AppModel app;
@@ -398,7 +420,13 @@ public sealed partial class QuestionHeader : UserControl
         var title = new TextBlock { Text = entry.Title, Foreground = Palette.Label, TextWrapping = TextWrapping.Wrap, IsTextSelectionEnabled = true };
         Font.Display(title, 30, FontWeights.Bold);
         var column = Ui.Column(7, title);
-        if (entry.Summary.Length > 0)
+        if (entry.Overview is { } overview)
+        {
+            var card = QuestionOverview.Make(overview);
+            card.Margin = new Thickness(0, 7, 0, 0);
+            column.Children.Add(card);
+        }
+        else if (entry.Summary.Length > 0)
         {
             var summary = Ui.Text(entry.Summary, 13.5, Palette.Label2);
             summary.TextWrapping = TextWrapping.Wrap;

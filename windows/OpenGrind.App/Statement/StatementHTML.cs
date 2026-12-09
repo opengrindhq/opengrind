@@ -8,6 +8,8 @@ namespace OpenGrind.App;
 public sealed record StatementContent
 {
     public string? Title { get; set; }
+    /// The question's one-sentence overview, between the title and the statement (`CatalogEntry.Overview`): the rooms show it.
+    public string? Overview { get; set; }
     public string Markdown { get; set; }
     public List<Example> Examples { get; set; }
     public List<StatementFigure> Figures { get; set; }
@@ -16,19 +18,19 @@ public sealed record StatementContent
     public SQLTask? Sql { get; set; }
 
     public StatementContent(string? title = null, string markdown = "", List<Example>? examples = null, List<StatementFigure>? figures = null,
-        List<string>? constraints = null, SQLTask? sql = null)
+        List<string>? constraints = null, SQLTask? sql = null, string? overview = null)
     {
-        Title = title; Markdown = markdown; Examples = examples ?? []; Figures = figures ?? []; Constraints = constraints ?? []; Sql = sql;
+        Title = title; Overview = overview; Markdown = markdown; Examples = examples ?? []; Figures = figures ?? []; Constraints = constraints ?? []; Sql = sql;
     }
 
     public StatementContent(ProblemDossier dossier, bool title = false)
         : this(title ? dossier.Title : null, dossier.Statement, dossier.Examples, dossier.StatementFigures, dossier.Constraints, dossier.Sql) { }
 
     public bool Equals(StatementContent? other) =>
-        other is not null && Title == other.Title && Markdown == other.Markdown && Examples.SequenceEqual(other.Examples) &&
+        other is not null && Title == other.Title && Overview == other.Overview && Markdown == other.Markdown && Examples.SequenceEqual(other.Examples) &&
         Figures.SequenceEqual(other.Figures) && Constraints.SequenceEqual(other.Constraints) && Sql == other.Sql;
 
-    public override int GetHashCode() => HashCode.Combine(Title, Markdown, Examples.Count, Figures.Count, Constraints.Count);
+    public override int GetHashCode() => HashCode.Combine(Title, Overview, Markdown, Examples.Count, Figures.Count, Constraints.Count);
 }
 
 /// The statement as one self-contained HTML page: the Markdown rendered, the examples, the figures and the constraints, styled with the
@@ -72,6 +74,8 @@ public static class StatementHTML
     {
         var out_ = new StringBuilder();
         if (content.Title is { } title) out_.Append($"<h1 class=\"title\">{MarkdownHTML.Escape(title)}</h1>");
+        if (content.Overview is { Length: > 0 } overview)
+            out_.Append($"<aside class=\"overview\"><h6 class=\"eyebrow\">Overview</h6>{MarkdownHTML.Render(overview)}</aside>");
         out_.Append($"<div class=\"statement\">{StatementBody(content)}</div>");
         for (var index = 0; index < content.Examples.Count; index++) out_.Append(ExampleHTML(content.Examples[index], index + 1));
         foreach (var figure in content.Figures) out_.Append(FigureHTML(figure));
@@ -192,6 +196,12 @@ public static class StatementHTML
         body.inline { overflow: hidden; }
         ::selection { background: var(--accent-tint); }
         h1.title { font-size: 19px; line-height: 1.25; font-weight: 700; letter-spacing: -0.66px; margin: 0 0 12px; }
+        /* The overview: what is asked, in one sentence, read before the statement. */
+        .overview { background: var(--accent-tint); box-shadow: inset 0 0 0 1px var(--accent-tint); border-radius: 8px;
+                    padding: 9px 12px 10px; margin: 0 0 14px; }
+        .overview .eyebrow { color: var(--accent-text); margin: 0 0 6px; }
+        .overview p { margin: 0; font-size: 14px; line-height: 1.5; font-weight: 500; }
+        .overview p + p { margin-top: 6px; }
         .statement h2, .statement h3, .statement h4, .statement h5 { line-height: 1.3; margin: 18px 0 6px; letter-spacing: -0.2px; }
         .statement h2 { font-size: 16px; font-weight: 700; }
         .statement h3 { font-size: 14.5px; font-weight: 650; }
@@ -307,6 +317,8 @@ public static class StatementHTML
         body.reading { font-size: 15.5px; line-height: 1.68; }
         body.reading.pane #doc { padding: 22px 16px 22px 26px; }
         body.reading h1.title { font-size: 23px; line-height: 1.25; letter-spacing: -0.8px; margin-bottom: 14px; }
+        body.reading .overview { max-width: 62ch; padding: 11px 14px 12px; margin-bottom: 16px; }
+        body.reading .overview p { font-size: 15.5px; }
         body.reading .statement, body.reading .explanation { max-width: 62ch; }
         body.reading .statement h2 { font-size: 18.5px; }
         body.reading .statement h3 { font-size: 16.5px; }

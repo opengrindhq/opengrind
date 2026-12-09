@@ -204,6 +204,8 @@ final class PracticeModel: EditorPanelHost, AssessmentHandingIn {
 
     /// What Flag offers on this question, set when the room opens. Nil hides it.
     @ObservationIgnored var flagOffer: QuestionFlagSubject?
+    /// The question's Overview (`CatalogEntry.overview`), set when the room opens. Nil shows none.
+    @ObservationIgnored var overview: String?
     /// The flag sheet is up, so the menu's Run and Finish wait: ⌘↩ is the sheet's Send.
     var isFlagSheetOpen = false
     /// Reads the editor's current text. The editor page by default; tests replace it.

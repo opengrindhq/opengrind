@@ -118,6 +118,8 @@ public sealed partial class InterviewModel : Observable, IEditorPanelHost
     private Channel<bool>? talkQueue;
     /// What Flag offers on this question, set when the room opens. Null hides it.
     public QuestionFlagSubject? FlagOffer { get; set; }
+    /// The question's Overview (`CatalogEntry.Overview`), set when the room opens. Null shows none.
+    public string? Overview { get; set; }
     /// When the room opened: a hidden question's earlier flags don't count (`FlagSubject`).
     public DateTimeOffset OpenedAt { get; } = DateTimeOffset.Now;
     /// What holds the session still: a sheet over the room (the interview waits and the talk key means nothing), or the learner's own Pause

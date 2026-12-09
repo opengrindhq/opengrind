@@ -33,7 +33,7 @@ questions/dsa/<id>/
 | `schema` | Always `2` | CI |
 | `id` | Permanent slug, made from the title. Never renamed or reused; progress and evidence hang off it | all |
 | `title` | The name people know the problem by; a plain title of our own when few know it by name | Explore, Page, rooms |
-| `summary` | One sentence saying what is asked, not how to solve it | Explore |
+| `summary` | One sentence saying what is asked, not how to solve it. The page and the rooms show it as the Overview, above the statement, for DSA, SQL and Codebase questions; it is read before everything else, so it never gives the technique away | Explore, Page, rooms |
 | `task` | What is given and exactly what must be produced, with every rule that changes the answer, and no story. Our own words | repeat check |
 | `technique` | The one standard method that solves it, in a few words | repeat check, taxonomy |
 | `formerIds` | Optional: ids of questions merged into this one, removed from the catalog. A former id never has a folder, is on one question only, and nothing else names it; counts, tags and old links that carry it land here | counts, tags, old links |

@@ -58,6 +58,14 @@ public struct CatalogEntry: Sendable, Hashable, Identifiable {
     /// Whether any format it offers has the assistant in the room.
     public var offersAI: Bool { codebaseFormats.contains(where: \.withAI) }
 
+    /// The summary shown as the question's Overview, above its description: on the question page and in its rooms. Only a question
+    /// answered in code or SQL, and a Codebase task, has one. A behavioural or fundamentals summary is written for whoever asks the
+    /// question, and a design question has none yet.
+    public var overview: String? {
+        guard !summary.isEmpty, domain == "dsa" || domain == "sql" || domain == "codebase" else { return nil }
+        return summary
+    }
+
     /// A Reported question has no content yet: it can be read about, not practised.
     public var isPlayable: Bool { status != "reported" }
 

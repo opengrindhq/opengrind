@@ -19,6 +19,8 @@ public interface IStatementSource
     string PresenterName { get; }
     /// The question as Flag sees it now. Null hides Flag.
     QuestionFlagSubject? FlagSubject => null;
+    /// The question's one-sentence Overview, shown under the title. Null shows none.
+    string? Overview => null;
 }
 
 public sealed partial class InterviewModel : IStatementSource
@@ -265,7 +267,7 @@ public sealed partial class StatementPane : UserControl
             var problem = model.StatementProblem;
             // Title, statement, examples, figures and constraints: one page that scrolls itself (StatementView).
             statement ??= new StatementView(new StatementContent(problem.IsIdentityHidden ? "Today's problem" : problem.Title, problem.Statement, problem.Examples,
-                problem.Figures, problem.Constraints, problem.Sql), StatementHTML.Style.Pane);
+                problem.Figures, problem.Constraints, problem.Sql, model.Overview), StatementHTML.Style.Pane);
             body.Content = statement;
         }
         ShowFoot();

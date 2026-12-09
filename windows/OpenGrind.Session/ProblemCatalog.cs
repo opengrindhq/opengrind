@@ -72,6 +72,11 @@ public sealed record CatalogEntry
     /// Whether any format it offers has the assistant in the room.
     public bool OffersAI => CodebaseFormats.Any(f => f.WithAI);
 
+    /// The summary shown as the question's Overview, above its description: on the question page and in its rooms. Only a question
+    /// answered in code or SQL, and a Codebase task, has one. A behavioural or fundamentals summary is written for whoever asks the
+    /// question, and a design question has none yet.
+    public string? Overview => Summary.Length > 0 && Domain is "dsa" or "sql" or "codebase" ? Summary : null;
+
     /// A Reported question has no content yet: it can be read about, not practised.
     public bool IsPlayable => Status != "reported";
 

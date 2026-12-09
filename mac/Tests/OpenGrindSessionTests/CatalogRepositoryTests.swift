@@ -1,4 +1,5 @@
 import Foundation
+import OpenGrindCore
 import OpenGrindData
 import Testing
 @testable import OpenGrindSession
@@ -38,6 +39,19 @@ struct CatalogRepositoryTests {
         codeOnly.domain = "dsa"
         #expect(!repo.explore(codeOnly).contains { $0.id == "design-a-parking-lot" })
         #expect(repo.systemDesignListings().map(\.id) == ["design-a-parking-lot"])
+    }
+
+    @Test func onlyCodeSQLAndCodebaseQuestionsShowTheirSummaryAsAnOverview() {
+        func entry(_ domain: String, summary: String = "Find the two positions that add up to the target.") -> CatalogEntry {
+            CatalogEntry(id: "q", title: "Q", difficulty: .easy, topics: [], summary: summary, domain: domain)
+        }
+        for domain in ["dsa", "sql", "codebase"] {
+            #expect(entry(domain).overview == "Find the two positions that add up to the target.")
+        }
+        for domain in ["behavioural", "fundamentals", "system-design", "build"] {
+            #expect(entry(domain).overview == nil)
+        }
+        #expect(entry("dsa", summary: "").overview == nil)
     }
 
     @Test func theRoomsOfAListAreTheOnesSomePlayableQuestionOnItHas() throws {
