@@ -138,6 +138,33 @@ struct BoardControllerTests {
         board.tearDown()
     }
 
+    @Test func aBoardNobodyShowsMakesNoWebViewAndLetsItsWaitingCallsGo() async {
+        let board = BoardController(configuration: BoardConfiguration(scene: DemoBoard.scene))
+        // Writes to a board that isn't shown wait for its page; none starts it.
+        board.apply(appIsDark: true)
+        board.setAccent(.current)
+        board.setBottomInset(40)
+        board.load(scene: DemoBoard.scene)
+        let waiting = Task { await board.engineCall(.report, startsPage: false) }
+        try? await Task.sleep(for: .milliseconds(100))
+        #expect(!board.isStarted && board.webView == nil && board.host.subviews.isEmpty, "no web view, so no renderer and no page load")
+        #expect(board.latestScene == DemoBoard.scene)
+        board.tearDown()
+        #expect(await waiting.value == nil, "the room closed with the board never shown: the call is let go, not left suspended")
+    }
+
+    @Test func aCallThatNeedsThePageStartsItInTheHostTheRoomPlaced() async throws {
+        let board = BoardController(configuration: BoardConfiguration())
+        let call = Task { await board.engineCall(.report) }
+        try await eventually { board.isStarted }
+        let webView = try #require(board.webView)
+        #expect(board.host.subviews.contains(webView) && board.host.isFlipped)
+        board.start()
+        #expect(board.host.subviews.count == 1, "starting twice makes one web view")
+        board.tearDown()
+        _ = await call.value
+    }
+
     @Test func boardZoomSendsThePagesOwnKeys() {
         #expect(BoardZoom.allCases.map(\.key.key) == ["=", "-", "0"])
         #expect(BoardZoom.allCases.map(\.key.code) == ["Equal", "Minus", "Digit0"])

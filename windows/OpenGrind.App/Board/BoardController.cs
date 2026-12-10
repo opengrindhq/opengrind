@@ -14,6 +14,9 @@ namespace OpenGrind.App;
 ///
 /// One board per session, living as long as the session, not as long as a view: the panel shows, hides and moves it (tabs, stacked, side by side)
 /// without ever reloading it, so the drawing, undo history and zoom survive every switch.
+///
+/// The web view and its page are made the first time the board is shown, or something needs the page (`EnsureStarted`); until then the controller
+/// is only its state and the calls waiting for the page.
 public sealed class BoardController
 {
     /// What the room acts on.
@@ -25,7 +28,10 @@ public sealed class BoardController
     }
 
 #if !OG_PURE
-    public WebView2 WebView { get; } = new();
+    /// Made by `EnsureStarted`: null until the page is first needed.
+    public WebView2? WebView { get; private set; }
+    /// The web view has just been made, on the window's thread: the host puts it in its place.
+    public event Action<WebView2>? WebViewMade;
 #endif
     public bool IsReady { get; private set; }
     public string? LoadProblem { get; private set; }
@@ -46,6 +52,8 @@ public sealed class BoardController
     /// Calls made before the page said `ready`, run in order once it does.
     private readonly List<Func<Task>> pending = [];
     private bool tornDown;
+    /// The appearance the page takes when it starts: the app's, as it was last told.
+    private bool appIsDark;
 
     /// The host the page is served from: the app's own folder under a name that can't be a real site (`.invalid`).
     public const string Host = "board.opengrind.invalid";
@@ -59,19 +67,34 @@ public sealed class BoardController
 
 #if !OG_PURE
     private ColorThemeObserver? themeObserver;
+    private bool started;
 #endif
 
     public BoardController(BoardConfiguration configuration)
     {
         Configuration = configuration;
+        appIsDark = configuration.AppIsDark;
         if (configuration.Scene is { } scene) LatestScene = scene;
 #if !OG_PURE
-        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(WebView, "Whiteboard");
-        WebPage.Loading += 1;
-        counted = true;
         Palette.Changed += Restyle;
         themeObserver = new ColorThemeObserver(theme => SetAccent(theme));
-        _ = Start(configuration);
+#endif
+    }
+
+    /// Makes the web view and loads the page, the first time the board is shown or a call needs the page (the interviewer's drawing). A room whose
+    /// board is never looked at never makes one: a web view starts a browser and loads a page. Calls made before it goes wait in `pending`, so nothing
+    /// written to the board meanwhile is lost. Safe from any thread; the web view is made on the window's.
+    public void EnsureStarted()
+    {
+#if !OG_PURE
+        lock (gate)
+        {
+            if (started || tornDown) return;
+            started = true;
+        }
+        // On the window's thread, and after whatever called this (a layout pass) has finished.
+        if (ui is null) Begin();
+        else ui.TryEnqueue(Begin);
 #endif
     }
 
@@ -143,6 +166,14 @@ public sealed class BoardController
     /// page can't answer.
     public async Task<BoardSnapshot?> CurrentSnapshot()
     {
+#if !OG_PURE
+        // A drawing the board holds but never showed (a saved one, or one handed back from help) is pictured by a page started now.
+        if (!started && LatestScene is not null && File.Exists(System.IO.Path.Combine(PageFolder, "index.html")))
+        {
+            EnsureStarted();
+            for (var waited = 0; !IsReady && !tornDown && waited < LoadLooks; waited++) await Task.Delay(LoadLook);
+        }
+#endif
         if (!IsReady) return LastSnapshot;
         var answer = await Await("(async () => { const s = await window.opengrind.snapshotNow(); return { type: 'snapshot', ...s }; })()", "snapshotNow");
         if (answer is { } value && BoardMessage.Of(value) is BoardMessage.Snapshot snapshot) return snapshot.Picture;
@@ -158,9 +189,11 @@ public sealed class BoardController
     private readonly object gate = new();
 
     /// One call to the page's board engine, after every call before it, once the page is ready. Null when the page can't answer (logged); a
-    /// response with ok false is returned as it came.
-    public Task<BoardResponse?> EngineCall(BoardRequest.OpType op)
+    /// response with ok false is returned as it came. A call starts the page, unless it is one the room makes whether or not anything is drawn
+    /// (`startsPage` false: the open, a reply heard): those wait, in order, for a page started by the board being shown or by a call that does.
+    public Task<BoardResponse?> EngineCall(BoardRequest.OpType op, bool startsPage = true)
     {
+        if (startsPage) EnsureStarted();
         Task<BoardResponse?> task;
         lock (gate)
         {
@@ -178,11 +211,14 @@ public sealed class BoardController
         try { await previous; } catch { }
         if (tornDown) return null;
         await WhenReady();
+        if (tornDown) return null;
         return await Send(request);
     }
 
-    /// Opens a board session on a question's board data, in a lesson's or an interview's room.
-    public Task<BoardResponse?> OpenEngine(BoardRoom room, BoardData board) => EngineCall(BoardRequest.OpenOp(room, board));
+    /// Opens a board session on a question's board data, in a lesson's or an interview's room. `startsPage` false leaves the page unstarted until
+    /// something else needs it (an interview opens its board in every room, drawn on or not).
+    public Task<BoardResponse?> OpenEngine(BoardRoom room, BoardData board, bool startsPage = true) =>
+        EngineCall(BoardRequest.OpenOp(room, board), startsPage);
 
     private async Task<BoardResponse?> Send(BoardRequest request)
     {
@@ -205,7 +241,7 @@ public sealed class BoardController
     /// Returns once the page has said `ready`.
     private Task WhenReady()
     {
-        if (IsReady) return Task.CompletedTask;
+        if (IsReady || tornDown) return Task.CompletedTask;
         var done = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         pending.Add(() =>
         {
@@ -233,6 +269,7 @@ public sealed class BoardController
     /// Light or dark with the app, live; the canvas is the panel's colour in each.
     public void Apply(bool appIsDark)
     {
+        this.appIsDark = appIsDark;
 #if !OG_PURE
         if (core is not null) WebPage.Appearance(core, appIsDark);
 #endif
@@ -250,7 +287,7 @@ public sealed class BoardController
     public void Focus()
     {
 #if !OG_PURE
-        WebView.Focus(FocusState.Programmatic);
+        WebView?.Focus(FocusState.Programmatic);
 #endif
         Call("window.opengrind.focus()");
     }
@@ -262,12 +299,12 @@ public sealed class BoardController
         await WhenReady();
 #if !OG_PURE
         var waited = 0;
-        while (WebView.XamlRoot is null && waited < JoinLooks && !tornDown)
+        while (WebView?.XamlRoot is null && waited < JoinLooks && !tornDown)
         {
             await Task.Delay(JoinLook);
             waited++;
         }
-        if (tornDown || WebView.XamlRoot is null || WebView.Visibility != Visibility.Visible) return;
+        if (tornDown || WebView?.XamlRoot is null || WebView.Visibility != Visibility.Visible) return;
 #endif
         Focus();
     }
@@ -275,6 +312,9 @@ public sealed class BoardController
     /// How long `FocusWhenReady` waits for the view to join a window: 40 looks, 25 ms apart.
     private const int JoinLooks = 40;
     private static readonly TimeSpan JoinLook = TimeSpan.FromMilliseconds(25);
+    /// How long `CurrentSnapshot` waits for a page it has just started: 80 looks, 50 ms apart.
+    private const int LoadLooks = 80;
+    private static readonly TimeSpan LoadLook = TimeSpan.FromMilliseconds(50);
 
     /// Zooms the board a step, as the keys do in the page itself (they are Excalidraw's own: Ctrl+plus, Ctrl+minus and Ctrl+0). The room's
     /// accelerators are what catch the keys when the board hasn't the keyboard, so this sends the page the same key.
@@ -285,7 +325,7 @@ public sealed class BoardController
     public void ZoomKey(BoardZoom zoom)
     {
 #if !OG_PURE
-        if (WebView.FocusState != FocusState.Unfocused) return;
+        if (WebView is { } view && view.FocusState != FocusState.Unfocused) return;
 #endif
         Zoom(zoom);
     }
@@ -308,17 +348,21 @@ public sealed class BoardController
         _ = Evaluate(script, script[..Math.Min(40, script.Length)]);
     }
 
-    /// Unhooks the page; call when the session's room is closed.
+    /// Unhooks the page; call when the session's room is closed. Calls still waiting for a page that never started are let go, so nothing is left
+    /// suspended on it.
     public void TearDown()
     {
         tornDown = true;
         OnEvent = null;
+        var calls = pending.ToList();
+        pending.Clear();
+        foreach (var call in calls) _ = call();
 #if !OG_PURE
         Palette.Changed -= Restyle;
         themeObserver?.Stop();
         Done();
         FinishWaiting();
-        try { WebView.Close(); } catch { }
+        try { WebView?.Close(); } catch { }
 #endif
     }
 
@@ -333,7 +377,19 @@ public sealed class BoardController
     private int replies;
     private readonly Dictionary<string, TaskCompletionSource<JsonElement?>> waiting = [];
 
-    private async Task Start(BoardConfiguration configuration)
+    /// The web view, made on the window's thread, and its page started.
+    private void Begin()
+    {
+        if (tornDown) return;
+        var view = new WebView2();
+        WebView = view;
+        WebPage.Loading += 1;
+        counted = true;
+        WebViewMade?.Invoke(view);
+        _ = Start(view, Configuration);
+    }
+
+    private async Task Start(WebView2 view, BoardConfiguration configuration)
     {
         if (!File.Exists(System.IO.Path.Combine(PageFolder, "index.html")))
         {
@@ -341,7 +397,7 @@ public sealed class BoardController
             Log.Error("Board bundle missing: Resources/Board/index.html not found");
             return;
         }
-        core = await WebPage.Prepare(WebView, "Whiteboard", Received, Origin);
+        core = await WebPage.Prepare(view, "Whiteboard", Received, Origin);
         if (core is null)
         {
             Fail("The whiteboard couldn't start: WebView2 isn't available.");
@@ -354,7 +410,7 @@ public sealed class BoardController
         // The page's `window.webkit` shim and its starting state, before its own script runs; then the app's keys, then the scroll thumbs.
         await core.AddScriptToExecuteOnDocumentCreatedAsync(WebPage.Shim + "\n" + configuration.UserScriptSource + "\n" + KeysScript);
         await ScrollBars.AddWebThumbs(core);
-        WebPage.Appearance(core, configuration.AppIsDark);
+        WebPage.Appearance(core, appIsDark);
         core.ProcessFailed += (_, _) =>
         {
             Log.Error("Board page's web process ended");
@@ -379,7 +435,7 @@ public sealed class BoardController
             Fail("The whiteboard's page didn't load.");
         };
         // Through the control's own Source, not `core.Navigate`, as the editor does.
-        WebView.Source = new Uri(Origin + "index.html");
+        view.Source = new Uri(Origin + "index.html");
     }
 
     private void Fail(string problem)
@@ -561,14 +617,26 @@ public sealed partial class BoardWebView : Grid
     {
         this.controller = controller;
         this.showsProblem = showsProblem;
-        var web = controller.WebView;
-        if (web.Parent is Panel old) old.Children.Remove(web);
-        else if (web.Parent is Border border) border.Child = null;
-        Children.Add(web);
+        // The web view is made when the page starts, which may be after this view is in the window.
+        if (controller.WebView is { } web) Hold(web);
+        Loaded += (_, _) =>
+        {
+            controller.WebViewMade -= Hold;
+            controller.WebViewMade += Hold;
+            if (controller.WebView is { } made) Hold(made);
+        };
+        Unloaded += (_, _) => controller.WebViewMade -= Hold;
         if (!showsProblem) return;
         Warn();
         controller.ReadyChanged += Warn;
         Unloaded += (_, _) => controller.ReadyChanged -= Warn;
+    }
+
+    private void Hold(WebView2 web)
+    {
+        if (web.Parent is Panel old && old != this) old.Children.Remove(web);
+        else if (web.Parent is Border border) border.Child = null;
+        if (!Children.Contains(web)) Children.Insert(0, web);
     }
 
     private string? saveProblem;

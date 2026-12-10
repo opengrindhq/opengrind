@@ -11,6 +11,9 @@ import WebKit
 /// One board per session, living as long as the session, not as long as a SwiftUI view: the
 /// panel shows, hides and moves it (tabs, stacked, side by side) without ever reloading it, so
 /// the drawing, undo history and zoom survive every switch.
+///
+/// The web view and its page are made the first time the board is shown, or something needs the
+/// page (`start`); until then the controller is only its state and the calls waiting for the page.
 @MainActor
 final class BoardController {
     /// What the room acts on.
@@ -19,7 +22,12 @@ final class BoardController {
         case activity
     }
 
-    let webView: WKWebView
+    /// Made by `start`: nil until the page is first needed, and after the room is closed.
+    private(set) var webView: WKWebView?
+    /// What the panel places: in the window from the room's first frame, hidden or shown, and holding the web view once the page starts.
+    let host = BoardHostView()
+    /// The page has been started (`start`); it is ready once it says so.
+    private(set) var isStarted = false
     private(set) var isReady = false
     private(set) var loadProblem: String?
     var onEvent: ((Event) -> Void)?
@@ -34,28 +42,55 @@ final class BoardController {
 
     /// Calls made before the page said `ready`, run in order once it does.
     private var pending: [() -> Void] = []
-    private let proxy: MessageProxy
+    private var proxy: MessageProxy?
+    private let configuration: BoardConfiguration
+    /// The appearance the web view takes when it is made: the app's, as it was last told.
+    private var appIsDark: Bool
+    private var isClosed = false
     /// Sends the page the colour theme when it changes.
     private var themeObserver: ColorThemeObserver?
 
     init(configuration: BoardConfiguration) {
+        self.configuration = configuration
+        appIsDark = configuration.appIsDark
+        if let scene = configuration.scene {
+            latestScene = scene
+        }
+        themeObserver = ColorThemeObserver { [weak self] theme in self?.setAccent(theme) }
+        // A configuration made before a change of theme opens the page in the old one; the observer only sees later changes.
+        if configuration.colorTheme != ColorTheme.current { setAccent(.current) }
+        if Self.pageURL == nil {
+            loadProblem = "The whiteboard's files are missing from the app bundle."
+            Log.error("Board bundle missing: Board/index.html not found", Log.editor)
+        }
+    }
+
+    /// Makes the web view and loads the page, the first time the board is shown or a call needs the page (the interviewer's
+    /// drawing). A room whose board is never looked at never makes one: a web view and its page cost a renderer and a load on a
+    /// small Mac. Calls made before it goes wait in `pending`, so nothing written to the board meanwhile is lost.
+    func start() {
+        guard !isStarted, !isClosed else { return }
+        isStarted = true
+        guard let page = Self.pageURL else { return }
         let contentController = WKUserContentController()
         contentController.addUserScript(WKUserScript(
             source: configuration.userScriptSource, injectionTime: .atDocumentStart, forMainFrameOnly: true))
         ScrollBars.addWebThumbs(to: contentController)
         let proxy = MessageProxy()
+        proxy.controller = self
         // The content controller retains its handler; the proxy holds the controller weakly.
         contentController.add(proxy, name: "opengrind")
         self.proxy = proxy
 
         let webConfiguration = WKWebViewConfiguration()
         webConfiguration.userContentController = contentController
-        webView = WKWebView(frame: .zero, configuration: webConfiguration)
+        let webView = WKWebView(frame: host.bounds, configuration: webConfiguration)
+        webView.autoresizingMask = [.width, .height]
         // Excalidraw has its own zoom; a pinch must reach it, not magnify the page.
         webView.allowsMagnification = false
         webView.setAccessibilityLabel("Whiteboard")
         webView.setAccessibilityIdentifier(Self.accessibilityIdentifier)
-        webView.appearance = NSAppearance(named: configuration.appIsDark ? .darkAqua : .aqua)
+        webView.appearance = NSAppearance(named: appIsDark ? .darkAqua : .aqua)
         #if DEBUG
         webView.isInspectable = true
         #endif
@@ -65,20 +100,9 @@ final class BoardController {
            webView.responds(to: NSSelectorFromString("_setWindowOcclusionDetectionEnabled:")) {
             webView.setValue(false, forKey: "windowOcclusionDetectionEnabled")
         }
-        if let scene = configuration.scene {
-            latestScene = scene
-        }
-        proxy.controller = self
-        themeObserver = ColorThemeObserver { [weak self] theme in self?.setAccent(theme) }
-        // A configuration made before a change of theme opens the page in the old one; the observer only sees later changes.
-        if configuration.colorTheme != ColorTheme.current { setAccent(.current) }
-
-        if let page = Self.pageURL {
-            webView.loadFileURL(page, allowingReadAccessTo: page.deletingLastPathComponent())
-        } else {
-            loadProblem = "The whiteboard's files are missing from the app bundle."
-            Log.error("Board bundle missing: Board/index.html not found", Log.editor)
-        }
+        self.webView = webView
+        host.addSubview(webView)
+        webView.loadFileURL(page, allowingReadAccessTo: page.deletingLastPathComponent())
     }
 
     /// Names the board's web view for the snapshot tour (`WindowSnapshot`).
@@ -134,7 +158,7 @@ final class BoardController {
 
     /// The scene right now (never debounced); the last reported one if the page can't answer.
     func currentScene() async -> String? {
-        guard isReady else { return latestScene }
+        guard isReady, let webView else { return latestScene }
         do {
             if let scene = try await webView.callAsyncJavaScript("return window.opengrind.getScene()", contentWorld: .page) as? String {
                 latestScene = scene
@@ -149,7 +173,16 @@ final class BoardController {
     /// A picture of the board right now, whatever the timing (practice's Finish, which may come
     /// less than 2 s after the last stroke). Nil if the page can't answer.
     func currentSnapshot() async -> BoardSnapshot? {
-        guard isReady else { return lastSnapshot }
+        // A drawing the board holds but never showed (a saved one, or one handed back from help) is pictured by a page started now.
+        if !isStarted, latestScene != nil, Self.pageURL != nil {
+            start()
+            var waited = 0
+            while !isReady, !isClosed, waited < Self.loadWait.count {
+                try? await Task.sleep(for: Self.loadWait.step)
+                waited += 1
+            }
+        }
+        guard isReady, let webView else { return lastSnapshot }
         do {
             let object = try await webView.callAsyncJavaScript(
                 "const s = await window.opengrind.snapshotNow(); return {type: 'snapshot', ...s};", contentWorld: .page)
@@ -168,8 +201,11 @@ final class BoardController {
     private var engineCalls = 0
 
     /// One call to the page's board engine, after every call before it, once the page is ready. Nil when the page can't
-    /// answer (logged); a response with ok false is returned as it came.
-    func engineCall(_ op: BoardRequest.Op) async -> BoardResponse? {
+    /// answer (logged); a response with ok false is returned as it came. A call starts the page, unless it is one the room makes
+    /// whether or not anything is drawn (`startsPage` false: the open, a reply heard): those wait, in order, for a page started
+    /// by the board being shown or by a call that does.
+    func engineCall(_ op: BoardRequest.Op, startsPage: Bool = true) async -> BoardResponse? {
+        if startsPage { start() }
         engineCalls += 1
         let request = BoardRequest(id: "c\(engineCalls)", op: op)
         let previous = engineChain
@@ -183,12 +219,14 @@ final class BoardController {
         return await task.value
     }
 
-    /// Opens a board session on a question's board data, in a lesson's or an interview's room.
-    func openEngine(room: BoardRoom, board: BoardData) async -> BoardResponse? {
-        await engineCall(BoardRequest.openOp(room: room, board: board))
+    /// Opens a board session on a question's board data, in a lesson's or an interview's room. `startsPage` false leaves the page
+    /// unstarted until something else needs it (an interview opens its board in every room, drawn on or not).
+    func openEngine(room: BoardRoom, board: BoardData, startsPage: Bool = true) async -> BoardResponse? {
+        await engineCall(BoardRequest.openOp(room: room, board: board), startsPage: startsPage)
     }
 
     private func send(_ request: BoardRequest) async -> BoardResponse? {
+        guard !isClosed, let webView else { return nil }
         do {
             let value = try JSONSerialization.jsonObject(with: JSONEncoder().encode(request))
             let result = try await webView.callAsyncJavaScript(
@@ -206,7 +244,7 @@ final class BoardController {
 
     /// Returns once the page has said `ready`.
     private func whenReady() async {
-        guard !isReady else { return }
+        guard !isReady, !isClosed else { return }
         await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
             pending.append { continuation.resume() }
         }
@@ -227,7 +265,8 @@ final class BoardController {
 
     /// Light or dark with the app, live; the canvas is the panel's colour in each.
     func apply(appIsDark: Bool) {
-        webView.appearance = NSAppearance(named: appIsDark ? .darkAqua : .aqua)
+        self.appIsDark = appIsDark
+        webView?.appearance = NSAppearance(named: appIsDark ? .darkAqua : .aqua)
         call("window.opengrind.setTheme(value)", ["value": appIsDark ? "dark" : "light"])
     }
 
@@ -243,7 +282,7 @@ final class BoardController {
     }
 
     func focus() {
-        webView.window?.makeFirstResponder(webView)
+        if let webView { webView.window?.makeFirstResponder(webView) }
         call("window.opengrind.focus()", [:])
     }
 
@@ -252,16 +291,18 @@ final class BoardController {
     func focusWhenReady() async {
         await whenReady()
         var waited = 0
-        while webView.window == nil, waited < Self.joinWait.count {
+        while webView?.window == nil, waited < Self.joinWait.count {
             try? await Task.sleep(for: Self.joinWait.step)
             waited += 1
         }
-        guard webView.window != nil, !webView.isHiddenOrHasHiddenAncestor else { return }
+        guard let webView, webView.window != nil, !webView.isHiddenOrHasHiddenAncestor else { return }
         focus()
     }
 
     /// How long `focusWhenReady` waits for the view to join a window: 40 looks, 25 ms apart.
     private static let joinWait = (count: 40, step: Duration.milliseconds(25))
+    /// How long `currentSnapshot` waits for a page it has just started: 80 looks, 50 ms apart.
+    private static let loadWait = (count: 80, step: Duration.milliseconds(50))
 
     /// Zooms the board a step, as the keys do in the page itself (they are Excalidraw's own: ⌘+, ⌘− and ⌘0). The app's menu and
     /// the room's hidden buttons are what catch the keys when the board hasn't the keyboard, so this sends the page the same key.
@@ -272,20 +313,21 @@ final class BoardController {
     /// The room's own key for it. With the board holding the keyboard the page answers the key itself, so a key that reached the room's
     /// shortcut as well (the web view and the window's shortcuts both see ⌘ keys) must not zoom a second time.
     func zoomKey(_ zoom: BoardZoom) {
-        if let responder = webView.window?.firstResponder as? NSView, responder === webView || responder.isDescendant(of: webView) { return }
+        if let webView, let responder = webView.window?.firstResponder as? NSView, responder === webView || responder.isDescendant(of: webView) { return }
         self.zoom(zoom)
     }
 
     /// The page's theme and background ("dark, rgb(19, 20, 25)") and its element count, for the
     /// snapshot tour's log.
     func pageState() async -> String {
-        guard isReady else { return "not ready" }
+        guard isReady, let webView else { return "not ready" }
         let script = "return (document.documentElement.dataset.theme || '?') + ', ' + getComputedStyle(document.body).backgroundColor + ', ' + window.opengrind.getElementCount() + ' elements'"
         return (try? await webView.callAsyncJavaScript(script, contentWorld: .page) as? String) ?? "unknown"
     }
 
     private func call(_ body: String, _ arguments: [String: Any]) {
-        guard isReady else {
+        guard !isClosed else { return }
+        guard isReady, let webView else {
             pending.append { [weak self] in self?.call(body, arguments) }
             return
         }
@@ -296,12 +338,17 @@ final class BoardController {
         }
     }
 
-    /// Unhooks the message handler; call when the session's room is closed.
+    /// Unhooks the message handler; call when the session's room is closed. Calls still waiting for a page that never started are let
+    /// go, so nothing is left suspended on it.
     func tearDown() {
+        isClosed = true
         engineChain?.cancel()
         themeObserver?.stop()
-        webView.configuration.userContentController.removeScriptMessageHandler(forName: "opengrind")
+        webView?.configuration.userContentController.removeScriptMessageHandler(forName: "opengrind")
         onEvent = nil
+        let calls = pending
+        pending = []
+        calls.forEach { $0() }
     }
 
     /// Forwards script messages to a weakly held controller.
@@ -339,16 +386,24 @@ enum BoardZoom: String, CaseIterable, Sendable {
     }
 }
 
+/// What stands for the board's web view in the window until the page starts, and holds it after: flipped and sized as a web view
+/// is, so the panel's rounding (`NSView.round`) means the same on it.
+final class BoardHostView: NSView {
+    override var isFlipped: Bool { true }
+}
+
 /// Hosts the board's web view in SwiftUI. Hidden rather than removed when its pane isn't shown:
 /// the view stays in the window, so nothing is ever reloaded, and a hidden page draws nothing.
+/// The page starts the first time the board is not hidden.
 struct BoardWebView: NSViewRepresentable {
     let controller: BoardController
     var isHidden = false
     var corners: PanelCorners = []
 
-    func makeNSView(context: Context) -> WKWebView { controller.webView }
-    func updateNSView(_ nsView: WKWebView, context: Context) {
+    func makeNSView(context: Context) -> BoardHostView { controller.host }
+    func updateNSView(_ nsView: BoardHostView, context: Context) {
         if nsView.isHidden != isHidden { nsView.isHidden = isHidden }
         nsView.round(corners)
+        if !isHidden { controller.start() }
     }
 }
