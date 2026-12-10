@@ -202,7 +202,7 @@ final class BoardController {
 
     /// One call to the page's board engine, after every call before it, once the page is ready. Nil when the page can't
     /// answer (logged); a response with ok false is returned as it came. A call starts the page, unless it is one the room makes
-    /// whether or not anything is drawn (`startsPage` false: the open, a reply heard): those wait, in order, for a page started
+    /// whether or not anything is drawn (`startsPage` false: a reply heard): those wait, in order, for a page started
     /// by the board being shown or by a call that does.
     func engineCall(_ op: BoardRequest.Op, startsPage: Bool = true) async -> BoardResponse? {
         if startsPage { start() }
@@ -219,10 +219,10 @@ final class BoardController {
         return await task.value
     }
 
-    /// Opens a board session on a question's board data, in a lesson's or an interview's room. `startsPage` false leaves the page
-    /// unstarted until something else needs it (an interview opens its board in every room, drawn on or not).
-    func openEngine(room: BoardRoom, board: BoardData, startsPage: Bool = true) async -> BoardResponse? {
-        await engineCall(BoardRequest.openOp(room: room, board: board), startsPage: startsPage)
+    /// Opens a board session on a question's board data, in a lesson's or an interview's room, and starts the page: its
+    /// interviewer will draw, and a drawing's pre-flight trial can't wait for a page still loading.
+    func openEngine(room: BoardRoom, board: BoardData) async -> BoardResponse? {
+        await engineCall(BoardRequest.openOp(room: room, board: board))
     }
 
     private func send(_ request: BoardRequest) async -> BoardResponse? {
