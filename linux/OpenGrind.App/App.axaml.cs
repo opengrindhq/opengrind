@@ -47,6 +47,8 @@ public sealed partial class App : Application
             return;
         }
 
+        WebPage.DataRoot = options.DataRoot;
+        if (options.IsTour) WebPage.BrowserArguments = Environment.GetEnvironmentVariable("OPENGRIND_WEBVIEW_ARGS") ?? "";
         OnConfigureWebViews?.Invoke(options);
         SystemVoice.Factory = identifier => new SystemVoiceEngine(identifier);
         MicrophonePrivacy.Install();
