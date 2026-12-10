@@ -169,8 +169,10 @@ extension AppModel {
         guard canStartSomethingNew, let listing = systemDesign.listing(id) else { return }
         let practice = SystemDesignPractice(listing: listing, root: paths.root, trackName: systemDesign.trackName(listing.track))
         systemDesignPractice = practice
-        let repo = repo
-        Task { await practice.load(repo: repo) }
+        Task {
+            await pagesReady()
+            await practice.load(repo: repo)
+        }
     }
 
     /// The start sheet for Learn or Interview on a question that has them, over the page it was asked from; the

@@ -1,12 +1,12 @@
 namespace OpenGrind.Speech;
 
-/// Speech probability for 256 ms windows of 16 kHz audio, on several independent streams (`SpeechPipeline` runs `streams` copies offset by
-/// `WindowSamples / streams` so a fresh probability arrives every 64 ms; each stream keeps its own recurrent state and sees contiguous audio).
+/// Speech probability for 256 ms windows of 16 kHz audio. `SpeechPipeline` asks for one every `WindowSamples / VadStreams` samples (64 ms),
+/// so a window overlaps the one before; `end` is the sample the window ends at, so the model can score only the audio it hasn't seen.
 public interface IVoiceProbabilityModel
 {
     /// Samples per window (4096).
     int WindowSamples { get; }
-    Task<float> Probability(float[] window, int stream);
+    Task<float> Probability(float[] window, int end);
 }
 
 public sealed record StreamingTranscript(string Text, bool EndOfUtterance);

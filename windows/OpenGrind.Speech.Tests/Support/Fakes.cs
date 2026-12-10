@@ -26,7 +26,7 @@ public sealed class FakeVoice(float score = 1.0f) : IVoiceProbabilityModel
 {
     public int WindowSamples => 4096;
 
-    public Task<float> Probability(float[] window, int stream)
+    public Task<float> Probability(float[] window, int end)
     {
         // The test tone is above 0.02 for ~90% of its samples, so 1000 loud samples ≈ 70 ms of it.
         var loud = window.Count(s => Math.Abs(s) > 0.02f);

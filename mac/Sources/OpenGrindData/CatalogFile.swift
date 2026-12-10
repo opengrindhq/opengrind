@@ -57,6 +57,8 @@ public struct CatalogConfig: Sendable {
 public final class CatalogFile: @unchecked Sendable {
     public let config: CatalogConfig
     private let lock = NSLock()
+    /// Held by `fillPages`, so two fills never write the same pages at once.
+    private let fillLock = NSLock()
     private var generationCounter = 0
     private var onReplaced: (@Sendable () -> Void)?
 
@@ -208,11 +210,12 @@ public final class CatalogFile: @unchecked Sendable {
         try? FileManager.default.removeItem(at: config.scratch)
     }
 
-    /// Everything a pointer names, from the bundle: its compressed bytes, checked against the hash in the pointer.
-    func bundledShards(of pointer: VerifiedPointer) -> [ShardFile]? {
+    /// Everything a pointer names, from the bundle: its compressed bytes, checked against the hash in the pointer. `only` keeps the
+    /// shards it names.
+    func bundledShards(of pointer: VerifiedPointer, only: ((String) -> Bool)? = nil) -> [ShardFile]? {
         guard let bundle = config.bundled else { return nil }
         var files: [ShardFile] = []
-        for (name, entry) in pointer.payload.shards.sorted(by: { $0.key < $1.key }) where config.rules.rule(for: name) != nil {
+        for (name, entry) in pointer.payload.shards.sorted(by: { $0.key < $1.key }) where config.rules.rule(for: name) != nil && only?(name) != false {
             guard let data = try? Data(contentsOf: bundle.file(hash: entry.h)), fileHash(data) == entry.h,
                   let shard = try? unpack(name: name, hash: entry.h, compressed: data) else { return nil }
             files.append(shard)
@@ -238,11 +241,16 @@ public final class CatalogFile: @unchecked Sendable {
 
     /// Makes catalog.db usable now, from the bundle when there is one (the first launch, a damaged file, a schema change).
     /// Without a bundle an empty file is made, and the first sync fills it. Returns the seq of the bundled pointer.
+    ///
+    /// `pagesLater` leaves the question pages out: they are nine tenths of the build, so the app's first screen shows in about a second
+    /// and `fillPages` adds them after it, in the background.
     @discardableResult
-    public func ensureUsable() throws -> Int? {
+    public func ensureUsable(pagesLater: Bool = false) throws -> Int? {
         if isUsable() { return nil }
         try? FileManager.default.removeItem(at: config.file)
-        if let bundle = config.bundled, let pointer = bundle.pointer(config.verifier), let shards = bundledShards(of: pointer) {
+        if let bundle = config.bundled, let pointer = bundle.pointer(config.verifier),
+           let shards = bundledShards(of: pointer, only: pagesLater ? { ShardRules.bucket(of: $0) == nil } : nil)
+        {
             defer { clearScratch() }
             try rebuild(from: shards)
             var state = SyncState.load(config.stateFile)
@@ -256,6 +264,35 @@ public final class CatalogFile: @unchecked Sendable {
         }
         try makeEmpty()
         return nil
+    }
+
+    /// Adds the question pages the bundle has and catalog.db lacks, in one transaction: what `ensureUsable(pagesLater:)` left out, or
+    /// what a fill cut short by a quit left. Pages a sync has applied are never put back to the bundle's. Returns whether it added any.
+    @discardableResult
+    public func fillPages() throws -> Bool {
+        fillLock.lock()
+        defer { fillLock.unlock() }
+        guard let bundle = config.bundled, let pointer = bundle.pointer(config.verifier), isUsable() else { return false }
+        let applied = appliedShards()
+        let missing = Set(pointer.payload.shards.keys.filter { ShardRules.bucket(of: $0) != nil && !applied.contains($0) })
+        guard !missing.isEmpty else { return false }
+        defer { clearScratch() }
+        guard let shards = bundledShards(of: pointer, only: { missing.contains($0) }) else { throw ApplyError.missingPart("the question pages that came with the app") }
+        let db = try openWriter()
+        defer { db.close() }
+        try ShardApplier(rules: config.rules, schemaVersion: config.schema.version, now: config.now).apply(shards, to: db, scratch: config.scratch)
+        // The pages went through catalog.db-wal, a log as big as they are: copied in and emptied now, as a sync's apply does.
+        try? db.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+        return true
+    }
+
+    /// The shards catalog.db holds, by name.
+    private func appliedShards() -> Set<String> {
+        guard let db = try? SQLiteDatabase(path: config.file.path, queryOnly: true) else { return [] }
+        defer { db.close() }
+        var names: Set<String> = []
+        try? db.forEachRow("SELECT name FROM shard_state") { names.insert($0.text(0)) }
+        return names
     }
 }
 

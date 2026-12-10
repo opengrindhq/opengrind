@@ -133,6 +133,9 @@ struct HelpBuildRoomTests {
         let store = SessionStore(root: temp.url.appending(path: "sessions"))
         let app = RoomFixtures.app(root: temp.url, questionsOnDisk: false)
         let practice = Self.model(.classic)
+        // The test plays the page's part (its changes below), so the real page, which starts when a picture of the sketch is asked for,
+        // must not send its own scene in between.
+        practice.board.silencePageForTest()
         app.showPractice(practice)
         practice.board.handle(.change(scene: "{\"sketch\":1}", elementCount: 2))
         practice.revealNext()
@@ -143,6 +146,7 @@ struct HelpBuildRoomTests {
         #expect(seed.build == HelpSeed.BuildAttempt(format: .classic, drawnOut: ["Where do books go?"]))
 
         let room = try await Self.helpRoom(over: practice, app: app, store: store)
+        room.board.silencePageForTest()
         #expect(room.board.latestScene == "{\"sketch\":1}", "the help room's board opens on the sketch")
         #expect(room.panel.shown == .board)
         #expect(room.snapshot.buildStage == nil)

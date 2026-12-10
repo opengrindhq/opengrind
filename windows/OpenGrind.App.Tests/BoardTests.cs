@@ -173,6 +173,21 @@ public class BoardControllerTests
         board.TearDown();
     }
 
+    /// A room whose board nobody showed closes with calls still waiting for its page (the open, a reply heard): they are let go, not left suspended.
+    [Fact]
+    public async Task ACallWaitingForAPageThatNeverStartedIsLetGoWhenTheRoomCloses()
+    {
+        var board = new BoardController(new BoardConfiguration());
+        board.Apply(appIsDark: true);
+        board.SetBottomInset(40);
+        var waiting = board.EngineCall(new BoardRequest.OpType.ReportCase(), startsPage: false);
+        await Task.Delay(100, TestContext.Current.CancellationToken);
+        Assert.False(waiting.IsCompleted, "no page, so no answer yet");
+        board.TearDown();
+        Assert.Null(await waiting.WaitAsync(TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken));
+        Assert.Null(await board.EngineCall(new BoardRequest.OpType.ReportCase()).WaitAsync(TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken));
+    }
+
     [Fact]
     public void BoardZoomSendsThePagesOwnKeys()
     {

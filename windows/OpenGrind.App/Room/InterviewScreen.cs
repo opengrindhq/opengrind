@@ -866,6 +866,8 @@ public sealed partial class DesignBoardArea : UserControl
         var body = new Grid();
         body.Children.Add(new EditorWebView(model.Editor) { Width = 1, Height = 1, Opacity = 0, IsHitTestVisible = false, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top });
         body.Children.Add(new BoardWebView(model.Board, showsProblem: false));
+        // The board is all there is here, so its page starts with the room.
+        model.Board.EnsureStarted();
         // The board's load problem and, with the interviewer's panel collapsed, the button that brings it back, top right as the Mac has them.
         var corner = Ui.Row(8, problem, accessory);
         corner.HorizontalAlignment = HorizontalAlignment.Right;

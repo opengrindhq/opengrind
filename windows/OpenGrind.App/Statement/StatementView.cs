@@ -79,6 +79,8 @@ public sealed partial class StatementWebView : Grid
     private readonly WebPage.Rebuilds rebuilds = new();
     private readonly bool fitsContent;
     private readonly PageThemeFollower follower = new();
+    private readonly WebPage.Leaving leaving = new();
+    private bool starting;
     private string? loadedHTML;
     private bool loadedDark;
     private string html;
@@ -114,11 +116,20 @@ public sealed partial class StatementWebView : Grid
         this.html = html;
         this.fitsContent = fitsContent;
         Children.Add(view);
-        Loaded += async (_, _) => await Start();
+        Loaded += async (_, _) =>
+        {
+            leaving.Cancel();
+            await Start();
+        };
         Unloaded += (_, _) =>
         {
             Palette.Changed -= Restyle;
             Done();
+            // The page's own web view is closed once the view has stayed out of the tree (a question page or room closing), and made again if it returns.
+            leaving.Begin(this, () => starting, () =>
+            {
+                if (core is not null) Renew();
+            });
         };
     }
 
@@ -126,10 +137,13 @@ public sealed partial class StatementWebView : Grid
     {
         Palette.Changed -= Restyle;
         Palette.Changed += Restyle;
-        if (core is not null) return;
+        if (core is not null || starting) return;
         Begin();
         var shown = view;
-        var page = await WebPage.Prepare(shown, "Problem statement", Received);
+        starting = true;
+        CoreWebView2? page;
+        try { page = await WebPage.Prepare(shown, "Problem statement", Received); }
+        finally { starting = false; }
         if (page is null) { Done(); return; }
         core = page;
         page.NavigationCompleted += async (_, _) =>
@@ -175,6 +189,18 @@ public sealed partial class StatementWebView : Grid
         Load();
     }
 
+    /// A web view that hasn't started in place of the one in use, which is closed with its browser's renderer. The page is drawn again when
+    /// the view next loads (`Start`).
+    private void Renew()
+    {
+        core = null;
+        loadedHTML = null;
+        Children.Remove(view);
+        try { view.Close(); } catch { }
+        view = new WebView2();
+        Children.Add(view);
+    }
+
     /// A new web view for the page, after the browser behind the old one ended. When the browser keeps ending it is given up on, and the
     /// page is left as it is.
     private void Rebuild()
@@ -193,11 +219,7 @@ public sealed partial class StatementWebView : Grid
             try
             {
                 await Task.Delay(300);
-                Children.Remove(view);
-                try { view.Close(); } catch { }
-                view = new WebView2();
-                Children.Add(view);
-                loadedHTML = null;
+                Renew();
                 if (IsLoaded) await Start();
                 else Done();
             }

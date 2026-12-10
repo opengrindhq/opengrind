@@ -102,11 +102,14 @@ public class RealModelTests
         var folder = ModelsFolder.Require("silero", "silero_vad.onnx");
         using var model = new SileroVoiceModel(Path.Combine(folder, "silero_vad.onnx"));
         var clip = Read16k(Load("samantha")[0].File);
-        var silent = await model.Probability(new float[4096], 0);
+        var silent = await model.Probability(new float[4096], 4096);
         Assert.True(silent < 0.2f, $"silence scored {silent}");
+        // As the pipeline asks: a 256 ms window every 64 ms, each scoring only the 64 ms it adds.
         var scores = new List<float>();
-        for (var at = 4096; at + 4096 <= clip.Length; at += 4096) scores.Add(await model.Probability(clip[at..(at + 4096)], 1));
+        for (var end = 4096; end <= clip.Length; end += 1024) scores.Add(await model.Probability(clip[(end - 4096)..end], end));
         Assert.True(scores.Count(s => s > 0.7f) >= scores.Count / 2, $"speech scored {string.Join(" ", scores.Select(s => s.ToString("F2")))}");
+        // A window that doesn't follow on starts the stream again, so silence after the speech still scores low.
+        Assert.True(await model.Probability(new float[4096], 4096) < 0.2f);
     }
 
     [Fact]

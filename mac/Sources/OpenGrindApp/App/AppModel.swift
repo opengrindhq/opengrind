@@ -169,8 +169,11 @@ final class AppModel {
     @ObservationIgnored var listsCache = CatalogListCache()
     /// What an online assessment draws from, read once per catalog revision (`assessmentEntries`).
     @ObservationIgnored var assessmentEntriesCache: (revision: Int, entries: [CatalogEntry])?
-    /// catalog.db is being made from the bundled shards (first launch, a damaged file): a few seconds.
+    /// catalog.db is being made from the bundled shards (first launch, a damaged file): about a second, without the question pages.
     var isPreparingCatalog = false
+    /// The question pages a first launch adds after its first screen (`CatalogFile.fillPages`); true when it added any. A page's read
+    /// waits for it (`pagesReady`).
+    @ObservationIgnored var pagesFill: Task<Bool, Never>?
     /// `openCatalog` has come back, with a catalog or without one. Until then an empty answer from the catalog says nothing.
     var catalogOpenFinished = false
     /// The launch's own work is done: the catalog opened (and a selection it doesn't list let go), History read, the first sync

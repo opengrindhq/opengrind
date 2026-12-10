@@ -14,9 +14,13 @@ public sealed class OnnxModel : IDisposable
     /// The threads a model gets by default: as many as the machine has up to four, as on the Mac.
     public static int DefaultThreads => Math.Min(Environment.ProcessorCount, 4);
 
-    public OnnxModel(string path, int? threads = null)
+    /// `shrinkArena` hands the CPU arena's unused memory back to the system at the end of every run. By default the arena keeps the peak of the
+    /// largest run for as long as the model lives (about 1.2 GB after a 60 s decode); shrinking keeps the speed and gives that back.
+    /// Leave it off for a model that runs many tiny steps, where freeing and growing the arena each time only costs.
+    public OnnxModel(string path, int? threads = null, bool shrinkArena = false)
     {
         Path = path;
+        if (shrinkArena) this.options.AddRunConfigEntry("memory.enable_memory_arena_shrinkage", "cpu:0");
         var options = new SessionOptions
         {
             GraphOptimizationLevel = GraphOptimizationLevel.ORT_ENABLE_ALL,

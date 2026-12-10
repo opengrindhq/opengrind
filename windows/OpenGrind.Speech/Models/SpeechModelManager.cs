@@ -357,7 +357,7 @@ public sealed class SpeechModelManager : IDisposable
         {
             case ModelManager.Model.Vad:
                 silero = new SileroVoiceModel(Path.Combine(Root, "silero", "silero_vad.onnx"));
-                silero.Probability(new float[4096], 0).GetAwaiter().GetResult();
+                silero.Probability(new float[4096], 4096).GetAwaiter().GetResult();
                 smartTurn = new SmartTurnDetector(Path.Combine(Root, "smartturn", "smart-turn-v3.2-gpu.onnx"));
                 smartTurn.Predict(silence);
                 break;
