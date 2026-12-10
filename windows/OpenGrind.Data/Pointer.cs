@@ -68,6 +68,8 @@ public sealed record PointerPayload
 
     /// This app's entry (`mac` on the Mac).
     public App? Windows => Apps.GetValueOrDefault("windows");
+    public App? Linux => Apps.GetValueOrDefault("linux");
+    public App? CurrentApp => OperatingSystem.IsLinux() ? Linux : Windows;
 
     /// `planBase` as an address the app may use: https only. Anything else, or nothing, is no plan; it never makes the pointer
     /// unusable, since the catalog doesn't depend on it.

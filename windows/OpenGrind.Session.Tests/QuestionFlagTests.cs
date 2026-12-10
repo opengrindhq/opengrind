@@ -851,7 +851,7 @@ public class QuestionFlagWireTests
         Assert.Equal("/v1/question-flags", seen.Url.AbsolutePath);
         Assert.Equal("Bearer a-session", seen.Headers["Authorization"]);
         Assert.Equal("application/json", seen.Headers["Content-Type"]);
-        Assert.StartsWith("windows/", seen.Headers["OpenGrind-Client"]);
+        Assert.StartsWith($"{OpenGrind.Data.ClientVersion.Platform}/", seen.Headers["OpenGrind-Client"]);
         var json = Assert.IsType<JSONValue.Object>(seen.Json);
         Assert.Equal(id, json["client_id"]?.StringValue);
         Assert.Equal("two-sum", json["question_id"]?.StringValue);

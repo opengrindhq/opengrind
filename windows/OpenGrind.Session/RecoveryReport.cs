@@ -29,7 +29,7 @@ public sealed record RecoveryReport
     public async Task Send(string step)
     {
         using var request = new HttpRequestMessage(HttpMethod.Post, SessionHttp.Appending(ApiBase, "v1/recovery-reports"));
-        request.Headers.TryAddWithoutValidation("OpenGrind-Client", $"windows/{ClientVersion.Clean(Version)}");
+        request.Headers.TryAddWithoutValidation("OpenGrind-Client", $"{ClientVersion.Platform}/{ClientVersion.Clean(Version)}");
         request.Content = new ByteArrayContent(Encoding.UTF8.GetBytes(new JSONValue.Object(new() { ["step"] = Slug(step) }).CompactText));
         request.Content.Headers.TryAddWithoutValidation("Content-Type", "application/json");
         var reply = await SessionHttp.Send(Session, request, TimeSpan.FromSeconds(20)).ConfigureAwait(false);

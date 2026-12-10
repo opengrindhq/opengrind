@@ -143,11 +143,13 @@ public sealed class World : IDisposable
         public string? Base { get; set; }
         /// `apps.<platform>.update`: the updater's feed.
         public string? Update { get; set; }
+        /// Optional override for `apps` entries in the pointer payload.
+        public Dictionary<string, object?>? Apps { get; set; }
 
         public Release Copy() => this with { Shards = new Dictionary<string, byte[]>(Shards) };
     }
 
-    /// The signed envelope for a release, and the shard files by hash. The apps carry `mac` and `windows` alike, as the real
+    /// The signed envelope for a release, and the shard files by hash. The apps carry `mac`, `windows`, and `linux` alike, as the real
     /// pointer does (formats/latest.schema.json), so each app finds its own.
     public (byte[] Envelope, Dictionary<string, byte[]> Files) Pointer(Release release)
     {
@@ -172,7 +174,7 @@ public sealed class World : IDisposable
         {
             ["schema"] = release.Schema ?? Schema.Version, ["seq"] = release.Seq, ["data"] = UserTime.String(Clock.Date),
             ["expires"] = release.Expires ?? UserTime.String(Clock.Date.AddSeconds(14 * 86_400)),
-            ["apps"] = new Dictionary<string, object?> { ["mac"] = App(), ["windows"] = App() },
+            ["apps"] = release.Apps ?? new Dictionary<string, object?> { ["mac"] = App(), ["windows"] = App(), ["linux"] = App() },
             ["apiBase"] = "https://api.example.invalid", ["shardBase"] = "https://files.example.invalid", ["shards"] = shardEntries,
         };
         var payloadString = Json.Sorted(payload);

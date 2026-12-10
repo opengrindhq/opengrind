@@ -28,8 +28,11 @@ public static class ClientVersion
         }
     }
 
+    /// The platform slug sent in `OpenGrind-Client` (`linux` on Linux, `windows` on Windows).
+    public static string Platform => OperatingSystem.IsLinux() ? "linux" : "windows";
+
     /// The value of the `OpenGrind-Client` header.
-    public static string Header => $"windows/{Current}";
+    public static string Header => $"{Platform}/{Current}";
 
     /// The commit a development build was made from: what follows `+` in the informational version, as the SDK writes it.
     public static string? Commit

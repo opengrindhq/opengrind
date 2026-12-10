@@ -51,7 +51,7 @@ public sealed class SyncClient(CatalogFile catalog, IFetching fetcher, string ap
 
     public UpdateStatus GetUpdateStatus()
     {
-        if (CurrentPointer()?.Payload.Windows is not { } app) return new UpdateStatus.Current();
+        if (CurrentPointer()?.Payload.CurrentApp is not { } app) return new UpdateStatus.Current();
         static int[] Parts(string v) => v.Split('.', StringSplitOptions.RemoveEmptyEntries).Select(p => int.TryParse(p, out var n) ? n : 0).ToArray();
         var mine = Parts(AppVersion);
         static bool Older(int[] a, int[] b)
