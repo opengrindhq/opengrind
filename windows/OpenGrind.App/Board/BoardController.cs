@@ -106,10 +106,13 @@ public sealed class BoardController
         switch (message)
         {
             case BoardMessage.Ready:
-                IsReady = true;
+                List<Func<Task>> calls;
+                lock (gate)
+                {
+                    IsReady = true;
+                    calls = TakePending();
+                }
                 Log.Notice("Board ready");
-                var calls = pending.ToList();
-                pending.Clear();
                 _ = RunInOrder(calls);
                 ReadyChanged?.Invoke();
                 break;
@@ -171,7 +174,7 @@ public sealed class BoardController
         if (!started && LatestScene is not null && File.Exists(System.IO.Path.Combine(PageFolder, "index.html")))
         {
             EnsureStarted();
-            for (var waited = 0; !IsReady && !tornDown && waited < LoadLooks; waited++) await Task.Delay(LoadLook);
+            for (var waited = 0; !IsReady && !tornDown && LoadProblem is null && waited < LoadLooks; waited++) await Task.Delay(LoadLook);
         }
 #endif
         if (!IsReady) return LastSnapshot;
@@ -190,7 +193,7 @@ public sealed class BoardController
 
     /// One call to the page's board engine, after every call before it, once the page is ready. Null when the page can't answer (logged); a
     /// response with ok false is returned as it came. A call starts the page, unless it is one the room makes whether or not anything is drawn
-    /// (`startsPage` false: the open, a reply heard): those wait, in order, for a page started by the board being shown or by a call that does.
+    /// (`startsPage` false: a reply heard): those wait, in order, for a page started by the board being shown or by a call that does.
     public Task<BoardResponse?> EngineCall(BoardRequest.OpType op, bool startsPage = true)
     {
         if (startsPage) EnsureStarted();
@@ -215,10 +218,10 @@ public sealed class BoardController
         return await Send(request);
     }
 
-    /// Opens a board session on a question's board data, in a lesson's or an interview's room. `startsPage` false leaves the page unstarted until
-    /// something else needs it (an interview opens its board in every room, drawn on or not).
-    public Task<BoardResponse?> OpenEngine(BoardRoom room, BoardData board, bool startsPage = true) =>
-        EngineCall(BoardRequest.OpenOp(room, board), startsPage);
+    /// Opens a board session on a question's board data, in a lesson's or an interview's room, and starts the page: its interviewer will draw,
+    /// and a drawing's pre-flight trial can't wait for a page still loading.
+    public Task<BoardResponse?> OpenEngine(BoardRoom room, BoardData board) =>
+        EngineCall(BoardRequest.OpenOp(room, board));
 
     private async Task<BoardResponse?> Send(BoardRequest request)
     {
@@ -238,17 +241,30 @@ public sealed class BoardController
         }
     }
 
-    /// Returns once the page has said `ready`.
+    /// Returns once the page has said `ready`, failed to load, or been torn down. Runs on the engine's chain, off the UI thread, so `pending` is
+    /// read and written under `gate`, with the page's state checked inside it: a `ready` or a teardown between the check and the add would
+    /// otherwise leave the call waiting for good.
     private Task WhenReady()
     {
-        if (IsReady || tornDown) return Task.CompletedTask;
-        var done = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        pending.Add(() =>
+        lock (gate)
         {
-            done.TrySetResult();
-            return Task.CompletedTask;
-        });
-        return done.Task;
+            if (IsReady || tornDown || LoadProblem is not null) return Task.CompletedTask;
+            var done = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            pending.Add(() =>
+            {
+                done.TrySetResult();
+                return Task.CompletedTask;
+            });
+            return done.Task;
+        }
+    }
+
+    /// Everything waiting for the page, taken out. Under `gate`.
+    private List<Func<Task>> TakePending()
+    {
+        var calls = pending.ToList();
+        pending.Clear();
+        return calls;
     }
 
     /// Replaces the drawing (clears undo history). Sends no picture: the loaded scene is the baseline.
@@ -340,10 +356,13 @@ public sealed class BoardController
 
     private void Call(string script)
     {
-        if (!IsReady)
+        lock (gate)
         {
-            pending.Add(async () => await Evaluate(script, script[..Math.Min(40, script.Length)]));
-            return;
+            if (!IsReady)
+            {
+                pending.Add(async () => await Evaluate(script, script[..Math.Min(40, script.Length)]));
+                return;
+            }
         }
         _ = Evaluate(script, script[..Math.Min(40, script.Length)]);
     }
@@ -352,10 +371,13 @@ public sealed class BoardController
     /// suspended on it.
     public void TearDown()
     {
-        tornDown = true;
+        List<Func<Task>> calls;
+        lock (gate)
+        {
+            tornDown = true;
+            calls = TakePending();
+        }
         OnEvent = null;
-        var calls = pending.ToList();
-        pending.Clear();
         foreach (var call in calls) _ = call();
 #if !OG_PURE
         Palette.Changed -= Restyle;
@@ -440,9 +462,16 @@ public sealed class BoardController
 
     private void Fail(string problem)
     {
-        LoadProblem = problem;
+        List<Func<Task>> calls;
+        lock (gate)
+        {
+            LoadProblem = problem;
+            calls = TakePending();
+        }
         Done();
         FinishWaiting();
+        // Nothing will say ready now: what waited for the page goes (an engine call gets no answer, as with no page), not left hanging.
+        foreach (var call in calls) _ = call();
         ReadyChanged?.Invoke();
     }
 

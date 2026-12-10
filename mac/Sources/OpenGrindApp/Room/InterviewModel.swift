@@ -255,8 +255,10 @@ final class InterviewModel: EditorPanelHost {
     // MARK: - The new board
 
     /// A session with board data opens the page's board engine once the page is ready, and hands its first report to the
-    /// session. Without board data nothing is called and the board is today's. The open doesn't start the page: a board nobody
-    /// looks at or draws on never loads, and the open goes first when something starts it.
+    /// session. Without board data nothing is called and the board is today's. The open starts the page: with board data the
+    /// interviewer draws, and each drawing is tried on the page first with a quarter of a second to answer after its word, which a
+    /// page still loading misses, so the first drawing went as read, its refused cues never repaired. A room with no board data
+    /// starts it only when shown.
     private func openBoardEngine() {
         guard let data = setup.board else { return }
         let room = CueRights.room(purpose: setup.purpose)
@@ -265,8 +267,8 @@ final class InterviewModel: EditorPanelHost {
         session.setBoardPage { [weak board] op in await board?.engineCall(op) }
         tasks.append(Task { [weak self] in
             guard let self else { return }
-            let response = await self.board.openEngine(room: room, board: data, startsPage: false)
-            // The room closed before anything started the page: the open was let go, not refused.
+            let response = await self.board.openEngine(room: room, board: data)
+            // The room closed before the page was ready: the open was let go, not refused.
             guard !self.closed else { return }
             // A failed or refused open: every cue after it is refused by the page (or its call fails) and told as such.
             if let reason = await BoardPageAnswer.opened(response, feedback: session) {

@@ -93,6 +93,8 @@ public sealed partial class InterviewRoomView : UserControl
     private readonly DesignBoardArea? designArea;
     private RoomTopBar? topBar;
     private bool showInterviewer;
+    /// The interviewer's pane last made, for Ctrl+T.
+    private SamPane? samPane;
     private bool showStatement;
     private bool? finishingShown;
 
@@ -114,7 +116,7 @@ public sealed partial class InterviewRoomView : UserControl
         columns = new RoomColumns(app, Panel(statementHost), Panel(middle), StatementShown,
             statementWidthKey: model.IsDesign ? RoomDefaults.DesignStatementWidthKey : RoomDefaults.StatementWidthKey,
             statementDefault: model.IsDesign ? RoomColumnLayout.DesignStatementDefault : RoomColumnLayout.StatementDefault,
-            side: isStrip => isStrip ? new SamStrip(model) : new SamPane(model), showSide: showInterviewer, sideName: model.Setup.InterviewerName,
+            side: isStrip => isStrip ? new SamStrip(model) : samPane = new SamPane(model), showSide: showInterviewer, sideName: model.Setup.InterviewerName,
             sideWidthKey: RoomDefaults.InterviewerWidthKey, sideCanBeStrip: true)
         {
             Margin = new Thickness(Metrics.Gutter, 0, Metrics.Gutter, Metrics.Gutter),
@@ -302,6 +304,9 @@ public sealed partial class InterviewRoomView : UserControl
             else if (model.IsLive) model.IsConfirmingEnd = true;
         });
         Add(VirtualKey.S, control | VirtualKeyModifiers.Shift, ToggleStatement);
+        // Interview → Collapse transcript (⌘T on the Mac). The pane made last is the one on screen, or the one the strip stands in for: either
+        // way the choice is kept and the next pane reads it.
+        Add(VirtualKey.T, control, () => samPane?.ToggleTranscript());
         Add(VirtualKey.I, control | VirtualKeyModifiers.Menu, () => SetShowInterviewer(!showInterviewer));
         // A lesson's speed (the room's control). With Ctrl, so typing never changes it; Ctrl+Shift+. and , are the board's font size.
         Add((VirtualKey)190, control | VirtualKeyModifiers.Menu, model.SpeedUp);
