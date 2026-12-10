@@ -216,6 +216,7 @@ public sealed partial class SystemDesignScreen : UserControl
         boardPanel.Visibility = shown && model.Expanded is null && !model.ShowsFinish ? Visibility.Visible : Visibility.Collapsed;
         finishLayer.Visibility = shown && model.ShowsFinish ? Visibility.Visible : Visibility.Collapsed;
         boardPanel.IsHitTestVisible = shown;
+        if (boardPanel.Visibility == Visibility.Visible) model.Board.EnsureStarted();
     }
 
     /// Finish practice's card over the faded drawing. A click around it puts it away and the board comes back; Finished brings it again.
