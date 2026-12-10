@@ -9,7 +9,7 @@ namespace OpenGrind.Runner;
 /// run folder. It reads what Windows lets every app package read (the system's own files), and the runtimes, which are granted
 /// read and execute once. Process creation is left to the Job Object's process count, which also stops a fork bomb. The threat
 /// model is the Mac's: the user's own code, not malware.
-internal static class Sandbox
+internal static partial class Sandbox
 {
     public const string ContainerName = "OpenGrind.CodeRunner";
 
@@ -153,6 +153,7 @@ internal static class Sandbox
     /// one difference from the Mac. A project that names its own mock maker keeps it.
     public static void PrepareJavaClasses(string classes)
     {
+        if (!OperatingSystem.IsWindows()) return;
         var file = Path.Combine(classes, "mockito-extensions", "org.mockito.plugins.MockMaker");
         if (File.Exists(file)) return;
         Directory.CreateDirectory(Path.GetDirectoryName(file)!);
@@ -208,9 +209,10 @@ internal static class Sandbox
         }
     }
 
-    /// True if programs start in the container here. Null when the check didn't answer in time (a busy machine): not known either way.
+    /// True if programs start in the sandbox here. Null when the check didn't answer in time (a busy machine): not known either way.
     public static async Task<bool?> IsAvailable()
     {
+        if (OperatingSystem.IsLinux()) return await IsAvailableOnLinux();
         if (!OperatingSystem.IsWindows() || ContainerSid == 0) return false;
         var cmd = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), "cmd.exe");
         var folder = Path.Combine(Path.GetTempPath(), "opengrind-sandbox-check-" + Guid.NewGuid().ToString("N"));

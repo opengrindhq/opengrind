@@ -110,6 +110,12 @@ internal static unsafe partial class Posix
     [LibraryImport("libc", EntryPoint = "close")]
     public static partial int CloseFd(int fd);
 
+    [LibraryImport("libc", EntryPoint = "pipe", SetLastError = true)]
+    public static partial int Pipe(int* fds);
+
+    [LibraryImport("libc", EntryPoint = "write", SetLastError = true)]
+    public static partial nint WriteFd(int fd, byte* buf, nuint count);
+
     public static string ErrorMessage(int errnum) =>
         Marshal.PtrToStringUTF8(StrErrorRaw(errnum)) ?? $"errno {errnum}";
 

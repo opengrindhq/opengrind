@@ -5,13 +5,26 @@ namespace OpenGrind.Runner;
 /// AppContainer, both set as the process is created, so no wrapper process sits between the runner and the code.
 internal sealed record Launcher(bool Sandboxed, int StackKB)
 {
-    /// The main-thread stack the runner asks for, in KB: 64 MB, as on the Mac. Windows fixes a program's main stack in its file, so
-    /// this is what the C++ build links in (`Executables.LinkFlags`); Python and Java run tests on threads of their own size, and
-    /// Node's is read from node.exe (`Executables.MainThreadStackKB`).
-    public static int AvailableStackKB() => 64 * 1024;
+    /// The main-thread stack the runner asks for, in KB: 64 MB, as on the Mac.
+    public static int AvailableStackKB() => OperatingSystem.IsLinux() ? Posix.AvailableStackKB() : 64 * 1024;
+
+    private const string LinuxLimitScript = "ulimit -H -t \"$(($1 + 1))\" 2>/dev/null; ulimit -S -t \"$1\" || exit 125; [ \"$2\" = 0 ] || ulimit -s \"$2\" 2>/dev/null; shift 2; exec nice -n 10 \"$@\"";
 
     public Dictionary<string, string> Environment(Command command, Workspace workspace)
     {
+        if (OperatingSystem.IsLinux())
+        {
+            var posix = new Dictionary<string, string>(StringComparer.Ordinal)
+            {
+                ["PATH"] = "/usr/local/bin:/usr/bin:/bin",
+                ["HOME"] = workspace.Path,
+                ["TMPDIR"] = workspace.Path,
+                ["LANG"] = "en_US.UTF-8",
+                ["LC_ALL"] = "en_US.UTF-8",
+            };
+            foreach (var (key, value) in command.Environment) posix[key] = value;
+            return posix;
+        }
         // A clean environment: nothing from the app (API keys, NODE_OPTIONS, JAVA_TOOL_OPTIONS, PYTHONPATH) reaches the candidate's
         // process. HOME, TEMP and TMP point into the workspace, the one place the sandbox lets it write. SystemRoot is what every
         // runtime needs to start (Python's random, Node's crypto, the JVM's own DLLs).
@@ -41,6 +54,7 @@ internal sealed record Launcher(bool Sandboxed, int StackKB)
 
     public ChildProcess Launch(Command command, Workspace workspace, bool allowProcessCreation, int cpuSeconds, string stdout, string? stderr)
     {
+        if (OperatingSystem.IsLinux()) return LaunchOnLinux(command, workspace, allowProcessCreation, cpuSeconds, stdout, stderr);
         nint container = 0;
         // The C++ compiler can start neither in the container nor at low integrity (Sandbox.RunsOutsideTheContainer): it runs in its
         // job alone. It compiles the candidate's code and runs none of it; the program it builds runs in the container.
@@ -71,6 +85,46 @@ internal sealed record Launcher(bool Sandboxed, int StackKB)
             Limits = new ChildProcess.JobLimits { CpuSeconds = Math.Max(1, cpuSeconds), ActiveProcesses = allowProcessCreation ? 64 : 1 },
             AppContainerSid = container,
         });
+    }
+
+    private ChildProcess LaunchOnLinux(Command command, Workspace workspace, bool allowProcessCreation, int cpuSeconds, string stdout, string? stderr)
+    {
+        List<string> arguments =
+        [
+            "-c", LinuxLimitScript, "opengrind",
+            Math.Max(1, cpuSeconds).ToString(System.Globalization.CultureInfo.InvariantCulture),
+            StackKB.ToString(System.Globalization.CultureInfo.InvariantCulture),
+        ];
+        int? seccompFd = null;
+        try
+        {
+            if (Sandboxed && Sandbox.LinuxBwrapExecutable() is { } bwrap)
+            {
+                if (!allowProcessCreation) seccompFd = Sandbox.CreateNoForkSeccompFd();
+                arguments.Add(bwrap);
+                // ChildProcess.SpawnOnLinux dup2s PreserveFd onto fd 3 before exec.
+                arguments.AddRange(Sandbox.BuildLinuxBwrapArgs(workspace.Path, command, seccompFd is not null ? 3 : null));
+            }
+            else
+            {
+                arguments.Add(command.Executable);
+                arguments.AddRange(command.Arguments);
+            }
+            return ChildProcess.Spawn(new ChildProcess.Launch
+            {
+                Executable = "/bin/sh",
+                Arguments = arguments,
+                Environment = Environment(command, workspace),
+                Directory = workspace.Path,
+                StdoutPath = workspace.File(stdout),
+                StderrPath = stderr is null ? null : workspace.File(stderr),
+                PreserveFd = seccompFd,
+            });
+        }
+        finally
+        {
+            if (seccompFd is { } fd) Posix.CloseFd(fd);
+        }
     }
 
     /// Runs a command to completion with combined output in `log`.
