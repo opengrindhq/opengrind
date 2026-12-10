@@ -29,6 +29,8 @@ internal sealed partial class ChildProcess
         public nint AppContainerSid { get; init; }
         /// Linux only: an optional file descriptor (>= 3, dup2'd to fd 3 in child) preserved across closefrom (e.g. bwrap --seccomp 3).
         public int? PreserveFd { get; init; }
+        /// Linux only: translate shell/bwrap exit codes 128+signal back to Exit.Signaled(signal).
+        public bool UnwrapSignalExit { get; init; }
     }
 
     /// What the job allows.
@@ -63,13 +65,15 @@ internal sealed partial class ChildProcess
     public int Pid { get; }
     private readonly Lock gate = new();
     private nint process, job;
+    private readonly bool unwrapSignalExit;
     private Exit? state;
 
-    private ChildProcess(int pid, nint process, nint job)
+    private ChildProcess(int pid, nint process, nint job, bool unwrapSignalExit = false)
     {
         Pid = pid;
         this.process = process;
         this.job = job;
+        this.unwrapSignalExit = unwrapSignalExit;
     }
 
     ~ChildProcess() => Close();

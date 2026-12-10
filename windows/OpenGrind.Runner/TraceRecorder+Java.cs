@@ -245,7 +245,7 @@ internal sealed class JavaRecorderCache
             workspace, allowProcessCreation: true, TimeSpan.FromSeconds(60), memoryLimitMB: 4096, log: "harness.log");
         var (recorderResult, compiledResult) = (await recorder, await compiled);
         if (recorderResult != Clean || compiledResult != Clean) return null;
-        var jar = Path.Combine(bin, "jar.exe");
+        var jar = Path.Combine(bin, Executables.Name("jar"));
         if (File.Exists(jar))
         {
             var packed = await launcher.RunToCompletion(

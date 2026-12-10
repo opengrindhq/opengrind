@@ -1,12 +1,14 @@
+using System.Formats.Tar;
 using System.IO.Compression;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using OpenGrind.Core;
+using SharpCompress.Compressors.Xz;
 
 namespace OpenGrind.Runner;
 
 /// One official portable runtime the app may download for a language, pinned by version and by the SHA-256 its publisher lists: python.org's install-manager index for Python, Node's SHASUMS256.txt, the `.sha256sum.txt` beside each Microsoft
-/// Build of OpenJDK zip, and the digest GitHub keeps for each llvm-mingw release file.
+/// Build of OpenJDK zip/tarball, python-build-standalone's SHA256SUMS on Linux, and the digest GitHub keeps for each llvm-mingw release file.
 public sealed record RuntimePin(
     CodeLanguage Language, string Version, string Url, string Sha256, long Bytes,
     /// The program inside the unpacked folder, and the compiler when it is separate (javac).
@@ -15,7 +17,7 @@ public sealed record RuntimePin(
     public string Folder => Version;
 }
 
-/// The pins, for x64 and Arm64 Windows. Change a version here, with its hash and size from the publisher's own checksum file.
+/// The pins, for x64 and Arm64 Windows and Linux. Change a version here, with its hash and size from the publisher's own checksum file.
 public static class RuntimePins
 {
     public static readonly RuntimePin[] Arm64 =
@@ -42,13 +44,49 @@ public static class RuntimePins
             "4d002e330a0f703625aa5ccbc37e96f8f824413e163bfc7336774aabd2c3a412", 191_082_415, @"bin\clang++.exe"),
     ];
 
-    /// The pins for this machine's processor, or none (32-bit Windows, a processor nothing is published for).
-    public static RuntimePin[] ForThisMachine => !OperatingSystem.IsWindows() ? [] : RuntimeInformation.OSArchitecture switch
-    {
-        Architecture.Arm64 => Arm64,
-        Architecture.X64 => X64,
-        _ => [],
-    };
+    /// Linux x64 pins (Python, Node, OpenJDK). C++ uses the host clang++ + libc++ toolchain because upstream Linux LLVM lacks a C sysroot.
+    public static readonly RuntimePin[] LinuxX64 =
+    [
+        new(CodeLanguage.Python, "3.14.11",
+            "https://github.com/astral-sh/python-build-standalone/releases/download/20261210/cpython-3.14.11%2B20261210-x86_64-unknown-linux-gnu-install_only_stripped.tar.gz",
+            "bb027a7f0d408e7465158d1c3d43af78adc2316ea4479304888064fe5ed5cc0e", 32_759_869, "bin/python3"),
+        new(CodeLanguage.JavaScript, "26.13.1",
+            "https://nodejs.org/dist/v26.13.1/node-v26.13.1-linux-x64.tar.xz",
+            "5c063e46bab0fbc1c17cc445d7ff129cbdcd0471be6ed83b6ab864f8143bc864", 34_093_052, "bin/node"),
+        new(CodeLanguage.Java, "25.0.5.1",
+            "https://aka.ms/download-jdk/microsoft-jdk-25.0.5.1-1-linux-x64.tar.gz",
+            "324a459d9263a8d4dfb8984ab951cf85808c3a67cfc26d015ae691dea36980c3", 224_674_521, "bin/java", "bin/javac"),
+    ];
+
+    /// Linux Arm64 pins (Python, Node, OpenJDK).
+    public static readonly RuntimePin[] LinuxArm64 =
+    [
+        new(CodeLanguage.Python, "3.14.11",
+            "https://github.com/astral-sh/python-build-standalone/releases/download/20261210/cpython-3.14.11%2B20261210-aarch64-unknown-linux-gnu-install_only_stripped.tar.gz",
+            "88836ac078fa09dfc529bcf15bbd94956fb96000bd656cb1b5f78a01bffc1de2", 28_291_659, "bin/python3"),
+        new(CodeLanguage.JavaScript, "26.13.1",
+            "https://nodejs.org/dist/v26.13.1/node-v26.13.1-linux-arm64.tar.xz",
+            "89e1853138db51e8b82d3e98ba9c0d3f2956a28e5e55ea1b7e12d25aae92d5dd", 33_053_848, "bin/node"),
+        new(CodeLanguage.Java, "25.0.5.1",
+            "https://aka.ms/download-jdk/microsoft-jdk-25.0.5.1-1-linux-aarch64.tar.gz",
+            "bae16f414b940455a6642580e3ba1d24f27e043892ead6cdfb5641332f6ce60d", 222_518_805, "bin/java", "bin/javac"),
+    ];
+
+    /// The pins for this machine's OS and processor, or none.
+    public static RuntimePin[] ForThisMachine =>
+        OperatingSystem.IsWindows() ? RuntimeInformation.OSArchitecture switch
+        {
+            Architecture.Arm64 => Arm64,
+            Architecture.X64 => X64,
+            _ => [],
+        }
+        : OperatingSystem.IsLinux() ? RuntimeInformation.OSArchitecture switch
+        {
+            Architecture.Arm64 => LinuxArm64,
+            Architecture.X64 => LinuxX64,
+            _ => [],
+        }
+        : [];
 
     public static RuntimePin? For(CodeLanguage language) => ForThisMachine.FirstOrDefault(p => p.Language == language);
 }
@@ -188,14 +226,24 @@ public sealed class RuntimeStore
         }
     }
 
-    private static string Plain(Exception error) => error switch
+    internal static string Plain(Exception error) => error switch
     {
         HttpRequestException => "The download didn't finish: check the internet connection and try again.",
         TaskCanceledException => "The download took too long and was stopped. Try again.",
-        IOException io when io.HResult == unchecked((int)0x80070070) => "There isn't enough disk space for it.",
-        UnauthorizedAccessException => "OpenGrind couldn't write to its folder in AppData\\Local.",
+        IOException io when io.HResult is unchecked((int)0x80070070) or 28 => "There isn't enough disk space for it.",
+        UnauthorizedAccessException => OperatingSystem.IsLinux()
+            ? "OpenGrind couldn't write to its data folder."
+            : "OpenGrind couldn't write to its folder in AppData\\Local.",
         _ => error.Message,
     };
+
+    private static string ArchiveSuffix(string url)
+    {
+        if (url.EndsWith(".tar.xz", StringComparison.OrdinalIgnoreCase)) return ".tar.xz";
+        if (url.EndsWith(".tar.gz", StringComparison.OrdinalIgnoreCase)) return ".tar.gz";
+        if (url.EndsWith(".tgz", StringComparison.OrdinalIgnoreCase)) return ".tgz";
+        return ".zip";
+    }
 
     private async Task<RuntimeState> Download(RuntimePin pin)
     {
@@ -204,7 +252,7 @@ public sealed class RuntimeStore
         var parent = Path.GetDirectoryName(final)!;
         Directory.CreateDirectory(parent);
         var id = Guid.NewGuid().ToString("N");
-        var zip = Path.Combine(parent, $"{pin.Folder}.{id}.zip");
+        var archive = Path.Combine(parent, $"{pin.Folder}.{id}{ArchiveSuffix(pin.Url)}");
         var staging = Path.Combine(parent, $"{pin.Folder}.{id}.partial");
         try
         {
@@ -212,14 +260,14 @@ public sealed class RuntimeStore
             string? mismatch = null;
             for (var attempt = 0; attempt < 3; attempt++)
             {
-                mismatch = await DownloadOnce(pin, zip);
+                mismatch = await DownloadOnce(pin, archive);
                 if (mismatch is null) break;
             }
             if (mismatch is not null) return new RuntimeState.Failed(mismatch);
 
-            ZipFile.ExtractToDirectory(zip, staging);
+            ExtractArchive(archive, staging);
             Flatten(staging);
-            if (pin.Language == CodeLanguage.Python)
+            if (OperatingSystem.IsWindows() && pin.Language == CodeLanguage.Python)
             {
                 // The embeddable Python's ._pth fixes sys.path to the zip and its own folder, and leaves the script's folder off it:
                 // without it, Python finds its standard library the usual way and puts the run folder first, as the harness needs.
@@ -235,8 +283,55 @@ public sealed class RuntimeStore
         }
         finally
         {
-            try { File.Delete(zip); } catch { }
+            try { File.Delete(archive); } catch { }
             try { if (Directory.Exists(staging)) Directory.Delete(staging, recursive: true); } catch { }
+        }
+    }
+
+    /// Unpacks `.zip`, `.tar.gz`/`.tgz`, or `.tar.xz` into `destination`, rejecting path traversal and preserving POSIX mode bits.
+    internal static void ExtractArchive(string archivePath, string destination)
+    {
+        Directory.CreateDirectory(destination);
+        if (archivePath.EndsWith(".zip", StringComparison.OrdinalIgnoreCase))
+        {
+            ZipFile.ExtractToDirectory(archivePath, destination);
+            return;
+        }
+        using var file = File.OpenRead(archivePath);
+        Stream decompressed = archivePath.EndsWith(".tar.xz", StringComparison.OrdinalIgnoreCase)
+            ? new XZStream(file)
+            : new GZipStream(file, CompressionMode.Decompress);
+        using (decompressed)
+        using (var reader = new TarReader(decompressed))
+        {
+            var root = Path.GetFullPath(destination);
+            var rootPrefix = root.EndsWith(Path.DirectorySeparatorChar) ? root : root + Path.DirectorySeparatorChar;
+            TarEntry? entry;
+            while ((entry = reader.GetNextEntry()) is not null)
+            {
+                var rel = entry.Name.TrimStart('/');
+                if (rel.Length == 0 || rel == ".") continue;
+                var target = Path.GetFullPath(Path.Combine(root, rel));
+                if (!target.StartsWith(rootPrefix, StringComparison.Ordinal) && target != root)
+                    throw new InvalidDataException($"Archive entry escapes destination: {entry.Name}");
+                switch (entry.EntryType)
+                {
+                    case TarEntryType.Directory:
+                        Directory.CreateDirectory(target);
+                        break;
+                    case TarEntryType.RegularFile or TarEntryType.V7RegularFile:
+                        Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+                        entry.ExtractToFile(target, overwrite: true);
+                        if (!OperatingSystem.IsWindows() && entry.Mode != 0)
+                            File.SetUnixFileMode(target, entry.Mode);
+                        break;
+                    case TarEntryType.SymbolicLink when !string.IsNullOrEmpty(entry.LinkName):
+                        Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+                        if (File.Exists(target) || Directory.Exists(target)) File.Delete(target);
+                        File.CreateSymbolicLink(target, entry.LinkName);
+                        break;
+                }
+            }
         }
     }
 
@@ -269,8 +364,8 @@ public sealed class RuntimeStore
         return digest == pin.Sha256 ? null : $"The download didn't match its published checksum (got {digest[..12]}…).";
     }
 
-    /// A zip whose files sit in one top folder (`node-v26.13.1-win-arm64\`) is lifted out of it.
-    private static void Flatten(string folder)
+    /// An archive whose files sit in one top folder (`node-v26.13.1-linux-x64/`) is lifted out of it.
+    internal static void Flatten(string folder)
     {
         var entries = Directory.GetFileSystemEntries(folder);
         if (entries.Length != 1 || !Directory.Exists(entries[0])) return;

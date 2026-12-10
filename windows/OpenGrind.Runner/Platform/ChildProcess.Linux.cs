@@ -60,7 +60,7 @@ internal sealed partial class ChildProcess
 
             var err = Posix.PosixSpawn(out var pid, launch.Executable, actions, attr, argv, envp);
             if (err != 0) throw new SpawnError(launch.Executable, Posix.ErrorMessage(err));
-            return new ChildProcess(pid, 0, 0);
+            return new ChildProcess(pid, 0, 0, launch.UnwrapSignalExit);
         }
         finally
         {
@@ -105,7 +105,7 @@ internal sealed partial class ChildProcess
             if (state is not null) return state;
             var info = stackalloc byte[Posix.SigInfoBufferSize];
             NativeMemory.Clear(info, Posix.SigInfoBufferSize);
-            // WNOWAIT keeps the zombie alive so the pgid cannot be reused while we SIGKILL any remaining group members.
+            // WNOWAIT keeps the zombie alive so the pgid cannot be reused while we SIGKILL any remaining group/tree members.
             if (Posix.WaitId(Posix.P_PID, (uint)Pid, (nint)info, Posix.WEXITED | Posix.WNOHANG | Posix.WNOWAIT) != 0)
             {
                 if (Marshal.GetLastPInvokeError() == Posix.ECHILD) state = new Exit.Unknown();
@@ -113,13 +113,21 @@ internal sealed partial class ChildProcess
             }
             var siPid = *(int*)(info + Posix.SigInfoPidOffset);
             if (siPid != Pid) return null;
-            Posix.Kill(-Pid, Posix.SIGKILL);
+            KillTreeLocked();
             if (Posix.WaitPid(Pid, out var status, 0) < 0)
                 return state = new Exit.Unknown();
             var low = status & 0x7F;
-            state = low == 0
-                ? new Exit.Exited((status >> 8) & 0xFF)
-                : new Exit.Signaled(Signals.FromPosixSignal(low));
+            if (low == 0)
+            {
+                var code = (status >> 8) & 0xFF;
+                state = unwrapSignalExit && code > 128 && code <= 192
+                    ? new Exit.Signaled(Signals.FromPosixSignal(code - 128))
+                    : new Exit.Exited(code);
+            }
+            else
+            {
+                state = new Exit.Signaled(Signals.FromPosixSignal(low));
+            }
             return state;
         }
     }
@@ -128,12 +136,20 @@ internal sealed partial class ChildProcess
     {
         lock (gate)
         {
-            if (state is null && Pid > 0) Posix.Kill(-Pid, Posix.SIGKILL);
+            if (state is null && Pid > 0) KillTreeLocked();
         }
     }
 
-    /// Physical memory footprint of every process in `pgid == Pid`, in bytes, summed from `/proc/<p>/smaps_rollup` (PSS) with
-    /// `/proc/<p>/statm` fallback; retains the peak observed across polls so post-exit checks see it too.
+    private void KillTreeLocked()
+    {
+        // Kill descendants first (covers children placed in a new session by bwrap --new-session), then the process group.
+        foreach (var member in ProcessGroupMembers(Pid))
+            if (member != Pid) Posix.Kill(member, Posix.SIGKILL);
+        Posix.Kill(-Pid, Posix.SIGKILL);
+    }
+
+    /// Physical memory footprint of every process in `pgid == Pid` or descended from `Pid` (including inside `bwrap --new-session`),
+    /// in bytes, summed from `/proc/<p>/smaps_rollup` (PSS) with `/proc/<p>/statm` fallback; retains the peak observed across polls.
     private ulong GroupFootprintOnLinux()
     {
         ulong current = 0;
@@ -149,24 +165,36 @@ internal sealed partial class ChildProcess
         }
     }
 
-    private static List<int> ProcessGroupMembers(int pgid)
+    private static List<int> ProcessGroupMembers(int rootPid)
     {
-        var members = new List<int>();
+        var children = new Dictionary<int, List<int>>();
+        var result = new HashSet<int>();
         try
         {
             foreach (var dir in Directory.EnumerateDirectories("/proc"))
             {
                 var name = Path.GetFileName(dir);
-                if (!int.TryParse(name, NumberStyles.None, CultureInfo.InvariantCulture, out var memberPid)) continue;
-                if (ReadProcessGroupId(memberPid) == pgid) members.Add(memberPid);
+                if (!int.TryParse(name, NumberStyles.None, CultureInfo.InvariantCulture, out var pid)) continue;
+                if (ReadProcessParentAndGroup(pid) is not var (ppid, pgrp)) continue;
+                if (pid == rootPid || pgrp == rootPid) result.Add(pid);
+                if (!children.TryGetValue(ppid, out var list)) children[ppid] = list = [];
+                list.Add(pid);
             }
         }
         catch { }
-        if (members.Count == 0 && Directory.Exists($"/proc/{pgid}")) members.Add(pgid);
-        return members;
+        var queue = new Queue<int>(result);
+        while (queue.Count > 0)
+        {
+            var cur = queue.Dequeue();
+            if (!children.TryGetValue(cur, out var kids)) continue;
+            foreach (var kid in kids)
+                if (result.Add(kid)) queue.Enqueue(kid);
+        }
+        if (result.Count == 0 && Directory.Exists($"/proc/{rootPid}")) result.Add(rootPid);
+        return [.. result];
     }
 
-    private static int? ReadProcessGroupId(int pid)
+    private static (int Ppid, int Pgrp)? ReadProcessParentAndGroup(int pid)
     {
         try
         {
@@ -175,7 +203,11 @@ internal sealed partial class ChildProcess
             if (close < 0 || close + 2 >= stat.Length) return null;
             // After ") ", fields are: state(0), ppid(1), pgrp(2), ...
             var parts = stat[(close + 2)..].Split(' ', StringSplitOptions.RemoveEmptyEntries);
-            return parts.Length > 2 && int.TryParse(parts[2], NumberStyles.Integer, CultureInfo.InvariantCulture, out var pgrp) ? pgrp : null;
+            if (parts.Length > 2
+                && int.TryParse(parts[1], NumberStyles.Integer, CultureInfo.InvariantCulture, out var ppid)
+                && int.TryParse(parts[2], NumberStyles.Integer, CultureInfo.InvariantCulture, out var pgrp))
+                return (ppid, pgrp);
+            return null;
         }
         catch
         {

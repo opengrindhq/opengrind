@@ -178,14 +178,28 @@ internal sealed class CppRecorderSupport
     /// their own processes without asking.
     public Task<bool> DebuggingMayAsk() => Task.FromResult(false);
 
-    /// An lldb beside the runner's clang whose Python module imports, with the Python it names. llvm-mingw's has none.
+    /// An lldb beside the runner's clang (or on PATH on Linux) whose Python module imports, with the Python it names.
     private static async Task<DebuggerType?> Locate()
     {
+        if (OperatingSystem.IsLinux())
+        {
+            var env = System.Environment.GetEnvironmentVariables().Cast<System.Collections.DictionaryEntry>()
+                .ToDictionary(e => (string)e.Key, e => (string?)e.Value ?? "", StringComparer.Ordinal);
+            foreach (var lldb in ToolchainLocator.Candidates("lldb", env))
+            {
+                if (await ToolProbe.Run(lldb, ["-P"]) is not { Exit: ChildProcess.Exit.Exited { Code: 0 } } probe) continue;
+                var lldbPy = probe.FirstLine;
+                if (lldbPy.Length == 0 || !File.Exists(Path.Combine(lldbPy, "lldb", "__init__.py"))) continue;
+                var py = ToolchainLocator.PythonCandidates(env).FirstOrDefault();
+                if (py is not null) return new DebuggerType(py, lldbPy);
+            }
+            return null;
+        }
         var toolchain = RuntimeStore.Shared.ReadyToolchain(CodeLanguage.Cpp);
         if (toolchain is null) return null;
-        var lldb = Path.Combine(Path.GetDirectoryName(toolchain.Executable)!, "lldb.exe");
-        if (await ToolProbe.Run(lldb, ["-P"]) is not { Exit: ChildProcess.Exit.Exited { Code: 0 } } probe) return null;
-        if (!File.Exists(Path.Combine(probe.FirstLine, "lldb", "__init__.py"))) return null;
+        var winLldb = Path.Combine(Path.GetDirectoryName(toolchain.Executable)!, "lldb.exe");
+        if (await ToolProbe.Run(winLldb, ["-P"]) is not { Exit: ChildProcess.Exit.Exited { Code: 0 } } winProbe) return null;
+        if (!File.Exists(Path.Combine(winProbe.FirstLine, "lldb", "__init__.py"))) return null;
         return null;
     }
 

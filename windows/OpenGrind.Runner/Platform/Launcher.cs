@@ -96,10 +96,12 @@ internal sealed record Launcher(bool Sandboxed, int StackKB)
             StackKB.ToString(System.Globalization.CultureInfo.InvariantCulture),
         ];
         int? seccompFd = null;
+        var usingBwrap = false;
         try
         {
             if (Sandboxed && Sandbox.LinuxBwrapExecutable() is { } bwrap)
             {
+                usingBwrap = true;
                 if (!allowProcessCreation) seccompFd = Sandbox.CreateNoForkSeccompFd();
                 arguments.Add(bwrap);
                 // ChildProcess.SpawnOnLinux dup2s PreserveFd onto fd 3 before exec.
@@ -119,6 +121,7 @@ internal sealed record Launcher(bool Sandboxed, int StackKB)
                 StdoutPath = workspace.File(stdout),
                 StderrPath = stderr is null ? null : workspace.File(stderr),
                 PreserveFd = seccompFd,
+                UnwrapSignalExit = usingBwrap,
             });
         }
         finally

@@ -13,6 +13,14 @@
 // failed check is a bare trap again, and the runner's tests say so.
 #pragma once
 #include <__config>
-#define _LIBCPP___VERBOSE_TRAP
-#include <__verbose_abort>
-#define _LIBCPP_VERBOSE_TRAP(message) _LIBCPP_VERBOSE_ABORT("%s", message)
+#if _LIBCPP_VERSION < 190000
+// libc++ 18 (e.g. Ubuntu 24.04) defines _LIBCPP_ASSERTION_HANDLER directly in <__assertion_handler>
+// without <__verbose_trap>; prepend "libc++ Hardening assertion " so Diagnostics parses it identically.
+#  define _LIBCPP___ASSERTION_HANDLER
+#  include <__verbose_abort>
+#  define _LIBCPP_ASSERTION_HANDLER(message) _LIBCPP_VERBOSE_ABORT("libc++ Hardening assertion %s", message)
+#else
+#  define _LIBCPP___VERBOSE_TRAP
+#  include <__verbose_abort>
+#  define _LIBCPP_VERBOSE_TRAP(message) _LIBCPP_VERBOSE_ABORT("%s", message)
+#endif

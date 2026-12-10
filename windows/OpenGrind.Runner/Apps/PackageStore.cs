@@ -154,8 +154,10 @@ public sealed class PackageStore
         Failure failure => failure.Message,
         HttpRequestException => "The download didn't finish: check the internet connection and try again.",
         TaskCanceledException => "The download took too long and was stopped. Try again.",
-        IOException io when io.HResult == unchecked((int)0x80070070) => "There isn't enough disk space for it.",
-        UnauthorizedAccessException => "OpenGrind couldn't write to its folder in AppData\\Local.",
+        IOException io when io.HResult is unchecked((int)0x80070070) or 28 => "There isn't enough disk space for it.",
+        UnauthorizedAccessException => OperatingSystem.IsLinux()
+            ? "OpenGrind couldn't write to its data folder."
+            : "OpenGrind couldn't write to its folder in AppData\\Local.",
         _ => error.Message,
     };
 

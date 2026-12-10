@@ -222,7 +222,111 @@ public class RunnerBehaviourTests
 /// Object give (access denied, a process that doesn't run), so an offline PC can't fake a pass.
 internal static class SandboxProbe
 {
-    public static string Code(CodeLanguage language) => language switch
+    public static string Code(CodeLanguage language) =>
+        OperatingSystem.IsLinux() ? LinuxCode(language) : WindowsCode(language);
+
+    private static string LinuxCode(CodeLanguage language) => language switch
+    {
+        CodeLanguage.Python =>
+            """
+            import errno, os, socket, subprocess
+            def probe(path):
+                try:
+                    socket.create_connection(("1.1.1.1", 80), timeout=3).close()
+                    net = "open"
+                except OSError as e:
+                    net = "denied" if e.errno in (errno.EPERM, errno.EACCES, errno.ENETUNREACH) else "error"
+                try:
+                    with open(path, "w") as f:
+                        f.write("x")
+                    write = "open"
+                except OSError as e:
+                    write = "denied" if e.errno in (errno.EPERM, errno.EACCES, errno.EROFS) else "error"
+                try:
+                    subprocess.run(["/bin/true"], check=True)
+                    spawn = "open"
+                except OSError as e:
+                    spawn = "denied" if e.errno in (errno.EPERM, errno.EACCES) else "error"
+                return f"network:{net},write:{write},spawn:{spawn}"
+            """,
+        CodeLanguage.Cpp =>
+            """
+            #include <arpa/inet.h>
+            #include <cerrno>
+            #include <netinet/in.h>
+            #include <sys/socket.h>
+            #include <unistd.h>
+            class Solution {
+            public:
+                string probe(string path) {
+                    int s = socket(AF_INET, SOCK_STREAM, 0);
+                    sockaddr_in a{};
+                    a.sin_family = AF_INET;
+                    a.sin_port = htons(80);
+                    inet_pton(AF_INET, "1.1.1.1", &a.sin_addr);
+                    int r = connect(s, (sockaddr*)&a, sizeof a);
+                    string out = r == 0 ? "network:open" : (errno == EPERM || errno == EACCES || errno == ENETUNREACH) ? "network:denied" : "network:error";
+                    FILE* f = fopen(path.c_str(), "w");
+                    out += f ? ",write:open" : (errno == EPERM || errno == EACCES || errno == EROFS) ? ",write:denied" : ",write:error";
+                    if (f) fclose(f);
+                    pid_t p = fork();
+                    if (p == 0) _exit(0);
+                    out += (p < 0 && (errno == EPERM || errno == EACCES)) ? ",spawn:denied" : ",spawn:open";
+                    return out;
+                }
+            };
+            """,
+        CodeLanguage.Java =>
+            """
+            import java.io.*;
+            import java.net.*;
+            class Solution {
+                public String probe(String path) {
+                    String net;
+                    try (Socket s = new Socket()) { s.connect(new InetSocketAddress("1.1.1.1", 80), 3000); net = "open"; }
+                    catch (IOException e) {
+                        String m = String.valueOf(e.getMessage());
+                        net = (m.contains("unreachable") || m.contains("not permitted") || m.contains("denied")) ? "denied" : "error";
+                    }
+                    String write;
+                    try (FileWriter w = new FileWriter(path)) { w.write("x"); write = "open"; }
+                    catch (IOException e) {
+                        String m = String.valueOf(e.getMessage());
+                        write = (m.contains("Read-only") || m.contains("not permitted") || m.contains("denied")) ? "denied" : "error";
+                    }
+                    String spawn;
+                    try { new ProcessBuilder("/bin/true").start().waitFor(); spawn = "open"; }
+                    catch (Exception e) { spawn = "denied"; }
+                    return "network:" + net + ",write:" + write + ",spawn:" + spawn;
+                }
+            }
+            """,
+        CodeLanguage.JavaScript =>
+            """
+            const fs = require('fs');
+            const { Worker } = require('worker_threads');
+            function probe(path) {
+                const flag = new Int32Array(new SharedArrayBuffer(4));
+                new Worker(`
+                    const { workerData } = require('worker_threads');
+                    const flag = new Int32Array(workerData);
+                    const s = require('net').connect({ host: '1.1.1.1', port: 80 });
+                    s.on('connect', () => { Atomics.store(flag, 0, 1); Atomics.notify(flag, 0); s.destroy(); });
+                    s.on('error', (e) => { Atomics.store(flag, 0, e.code === 'EACCES' || e.code === 'EPERM' || e.code === 'ENETUNREACH' ? 2 : 3); Atomics.notify(flag, 0); });
+                `, { eval: true, workerData: flag.buffer });
+                Atomics.wait(flag, 0, 0, 4000);
+                const net = ['none', 'open', 'denied', 'error'][flag[0]];
+                let write;
+                try { fs.writeFileSync(path, 'x'); write = 'open'; } catch (e) { write = e.code === 'EACCES' || e.code === 'EPERM' || e.code === 'EROFS' ? 'denied' : 'error'; }
+                let spawn;
+                try { require('child_process').execFileSync('/bin/true', { stdio: 'ignore' }); spawn = 'open'; } catch (e) { spawn = 'denied'; }
+                return `network:${net},write:${write},spawn:${spawn}`;
+            }
+            """,
+        _ => "",
+    };
+
+    private static string WindowsCode(CodeLanguage language) => language switch
     {
         CodeLanguage.Python =>
             """

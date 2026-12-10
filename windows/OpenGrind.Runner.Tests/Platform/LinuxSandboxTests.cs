@@ -142,4 +142,24 @@ print(f"write:{w},net:{n},fork:{p},thread:{th}")
             workspace.Remove();
         }
     }
+
+    [Fact]
+    public async Task SandboxedSignalExitIsUnwrappedToSignaled()
+    {
+        RequireLinux();
+        if (await Sandbox.IsAvailable() != true) Assert.Skip("bwrap user namespaces are unavailable in this environment");
+        var workspace = Workspace.Create(TestCaches.Runs);
+        try
+        {
+            var launcher = new Launcher(Sandboxed: true, StackKB: Launcher.AvailableStackKB());
+            var child = launcher.Launch(new Command("/bin/sh", ["-c", "kill -SEGV $$"]), workspace, allowProcessCreation: true,
+                cpuSeconds: 15, stdout: "out.log", stderr: null);
+            var termination = await Supervision.Supervise(child, new Watch { Deadline = MonotonicClock.Now + TimeSpan.FromSeconds(15) });
+            Assert.Equal(new Termination.Finished(new ChildProcess.Exit.Signaled(Signals.SIGSEGV)), termination);
+        }
+        finally
+        {
+            workspace.Remove();
+        }
+    }
 }

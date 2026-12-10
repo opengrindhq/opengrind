@@ -95,33 +95,43 @@ internal static class ToolchainLocator
 
     internal static async Task<Toolchain?> Python(Dictionary<string, string> environment)
     {
-        const string script = "import sys; print(sys.version.split()[0]); sys.exit(0 if sys.version_info >= (3, 8) else 1)";
+        const string script = "import os, sys; print(sys.version.split()[0]); print(os.path.realpath(sys.executable)); sys.exit(0 if sys.version_info >= (3, 8) else 1)";
         foreach (var candidate in PythonCandidates(environment))
         {
             if (await ToolProbe.Run(candidate, ["-c", script]) is not { Exit: ChildProcess.Exit.Exited { Code: 0 } } probe) continue;
-            return new Toolchain(CodeLanguage.Python, "Python " + probe.FirstLine, candidate);
+            var lines = probe.Output.Split('\n', StringSplitOptions.RemoveEmptyEntries).Select(l => l.Trim()).Where(l => l.Length > 0).ToArray();
+            if (lines.Length == 0) continue;
+            var executable = OperatingSystem.IsLinux() && lines.Length > 1 && File.Exists(lines[1]) ? lines[1] : candidate;
+            return new Toolchain(CodeLanguage.Python, "Python " + lines[0], executable);
         }
         return null;
     }
 
     internal static IEnumerable<string> PythonCandidates(Dictionary<string, string> environment)
     {
+        if (OperatingSystem.IsLinux())
+        {
+            var found = Candidates("python3", environment).Concat(Candidates("python", environment)).ToList();
+            found.AddRange(["/usr/local/bin/python3", "/usr/bin/python3", "/bin/python3"]);
+            found.AddRange(Downloaded(CodeLanguage.Python));
+            return Unique(found).Where(File.Exists);
+        }
         var local = environment.GetValueOrDefault("LOCALAPPDATA") ?? "";
         var programs = environment.GetValueOrDefault("ProgramFiles") ?? @"C:\Program Files";
-        var found = Candidates("python.exe", environment).ToList();
-        found.AddRange(Versioned(Path.Combine(local, "Programs", "Python"), "Python3").Select(d => Path.Combine(d, "python.exe")));
-        found.AddRange(Versioned(Path.Combine(local, "Python"), "pythoncore-3").Select(d => Path.Combine(d, "python.exe")));
-        found.AddRange(Versioned(programs, "Python3").Select(d => Path.Combine(d, "python.exe")));
-        found.AddRange(Downloaded(CodeLanguage.Python));
-        return Unique(found).Where(File.Exists);
+        var winFound = Candidates("python.exe", environment).ToList();
+        winFound.AddRange(Versioned(Path.Combine(local, "Programs", "Python"), "Python3").Select(d => Path.Combine(d, "python.exe")));
+        winFound.AddRange(Versioned(Path.Combine(local, "Python"), "pythoncore-3").Select(d => Path.Combine(d, "python.exe")));
+        winFound.AddRange(Versioned(programs, "Python3").Select(d => Path.Combine(d, "python.exe")));
+        winFound.AddRange(Downloaded(CodeLanguage.Python));
+        return Unique(winFound).Where(File.Exists);
     }
 
     // MARK: C++
 
-    /// llvm-mingw's clang (or another clang that targets MinGW with libc++): the runner's flags need libc++'s hardening and UBSan,
-    /// which Visual Studio's clang doesn't give.
+    /// llvm-mingw's clang on Windows, or host clang++ with libc++ and UBSan runtime on Linux.
     internal static async Task<Toolchain?> Cpp(Dictionary<string, string> environment)
     {
+        if (OperatingSystem.IsLinux()) return await CppLinux(environment);
         foreach (var candidate in Unique([.. Candidates("clang++.exe", environment), .. Downloaded(CodeLanguage.Cpp)]).Where(File.Exists))
         {
             if (await ToolProbe.Run(candidate, ["--version"]) is not { Exit: ChildProcess.Exit.Exited { Code: 0 } } probe) continue;
@@ -137,20 +147,76 @@ internal static class ToolchainLocator
         return null;
     }
 
+    private static async Task<Toolchain?> CppLinux(Dictionary<string, string> environment)
+    {
+        var candidates = Candidates("clang++", environment).ToList();
+        foreach (var ver in new[] { "21", "20", "19", "18", "17" })
+            candidates.AddRange(Candidates($"clang++-{ver}", environment));
+        candidates.AddRange(["/usr/local/bin/clang++", "/usr/bin/clang++"]);
+        candidates.AddRange(Downloaded(CodeLanguage.Cpp));
+        foreach (var candidate in Unique(candidates).Where(File.Exists))
+        {
+            if (await ToolProbe.Run(candidate, ["--version"]) is not { Exit: ChildProcess.Exit.Exited { Code: 0 } } probe) continue;
+            if (!probe.Output.Contains("clang version", StringComparison.OrdinalIgnoreCase)) continue;
+            if (!await LinuxClangSupportsLibcxxUbsan(candidate)) continue;
+            var name = probe.FirstLine.Split(" (")[0];
+            var idx = name.IndexOf("clang version ", StringComparison.Ordinal);
+            var version = idx >= 0 ? "clang " + name[(idx + 14)..] : name;
+            return new Toolchain(CodeLanguage.Cpp, version.Trim(), candidate);
+        }
+        return null;
+    }
+
+    /// Verifies that `clang++` on Linux can compile and link with `-stdlib=libc++`, extensive hardening, and UBSan.
+    private static async Task<bool> LinuxClangSupportsLibcxxUbsan(string clang)
+    {
+        var dir = Path.Combine(Path.GetTempPath(), $"opengrind-cpp-probe-{Guid.NewGuid():N}");
+        try
+        {
+            Directory.CreateDirectory(dir);
+            var src = Path.Combine(dir, "probe.cpp");
+            var bin = Path.Combine(dir, "probe");
+            File.WriteAllText(src, "#include <vector>\nint main() { std::vector<int> v{1}; return v[0] - 1; }\n");
+            var probe = await ToolProbe.Run(clang, [
+                "-std=c++17", "-stdlib=libc++", "-D_LIBCPP_HARDENING_MODE=_LIBCPP_HARDENING_MODE_EXTENSIVE",
+                "-fsanitize=undefined", "-fno-sanitize-recover=all", "-o", bin, src,
+            ]);
+            return probe is { Exit: ChildProcess.Exit.Exited { Code: 0 } } && File.Exists(bin);
+        }
+        catch
+        {
+            return false;
+        }
+        finally
+        {
+            try { Directory.Delete(dir, recursive: true); } catch { }
+        }
+    }
+
     // MARK: Java
 
     internal static async Task<Toolchain?> Java(Dictionary<string, string> environment)
     {
         var homes = new List<string>();
         if (environment.GetValueOrDefault("JAVA_HOME") is { Length: > 0 } home) homes.Add(home);
-        homes.AddRange(Candidates("java.exe", environment).Select(j => Path.GetDirectoryName(Path.GetDirectoryName(j))!));
-        var programs = environment.GetValueOrDefault("ProgramFiles") ?? @"C:\Program Files";
-        foreach (var vendor in new[] { "Java", "Microsoft", "Eclipse Adoptium", "Zulu", "Amazon Corretto", "BellSoft" })
-            homes.AddRange(Versioned(Path.Combine(programs, vendor), ""));
+        var javaExe = Executables.Name("java");
+        var javacExe = Executables.Name("javac");
+        homes.AddRange(Candidates(javaExe, environment).Select(j => Path.GetDirectoryName(Path.GetDirectoryName(Posix.RealPath(j) ?? j))!));
+        if (OperatingSystem.IsLinux())
+        {
+            homes.AddRange(Versioned("/usr/lib/jvm", ""));
+            homes.AddRange(Versioned("/usr/local/lib/jvm", ""));
+        }
+        else
+        {
+            var programs = environment.GetValueOrDefault("ProgramFiles") ?? @"C:\Program Files";
+            foreach (var vendor in new[] { "Java", "Microsoft", "Eclipse Adoptium", "Zulu", "Amazon Corretto", "BellSoft" })
+                homes.AddRange(Versioned(Path.Combine(programs, vendor), ""));
+        }
         homes.AddRange(Downloaded(CodeLanguage.Java).Select(j => Path.GetDirectoryName(Path.GetDirectoryName(j))!));
         foreach (var javaHome in Unique(homes))
         {
-            string java = Path.Combine(javaHome, "bin", "java.exe"), javac = Path.Combine(javaHome, "bin", "javac.exe");
+            string java = Path.Combine(javaHome, "bin", javaExe), javac = Path.Combine(javaHome, "bin", javacExe);
             if (!File.Exists(java) || !File.Exists(javac)) continue;
             if (await ToolProbe.Run(java, ["-version"]) is not { Exit: ChildProcess.Exit.Exited { Code: 0 } } probe) continue;
             if (JavaVersion(probe.Output) is not { } version || (JavaMajor(version) ?? 0) < 11) continue;
@@ -181,33 +247,56 @@ internal static class ToolchainLocator
 
     internal static async Task<Toolchain?> Node(Dictionary<string, string> environment)
     {
-        var programs = environment.GetValueOrDefault("ProgramFiles") ?? @"C:\Program Files";
-        var appData = environment.GetValueOrDefault("APPDATA") ?? "";
-        var local = environment.GetValueOrDefault("LOCALAPPDATA") ?? "";
-        var found = Candidates("node.exe", environment).ToList();
-        found.Add(Path.Combine(programs, "nodejs", "node.exe"));
-        found.AddRange(Versioned(Path.Combine(appData, "nvm"), "v").Select(d => Path.Combine(d, "node.exe")));
-        found.Add(Path.Combine(local, "Volta", "bin", "node.exe"));
-        found.AddRange(Downloaded(CodeLanguage.JavaScript));
+        var found = new List<string>();
+        if (OperatingSystem.IsLinux())
+        {
+            var home = environment.GetValueOrDefault("HOME") ?? System.Environment.GetFolderPath(System.Environment.SpecialFolder.UserProfile);
+            found.AddRange(Candidates("node", environment));
+            if (home.Length > 0)
+            {
+                found.AddRange(Versioned(Path.Combine(home, ".nvm", "versions", "node"), "v").Select(d => Path.Combine(d, "bin", "node")));
+                found.Add(Path.Combine(home, ".volta", "bin", "node"));
+            }
+            found.AddRange(["/usr/local/bin/node", "/usr/bin/node"]);
+            found.AddRange(Downloaded(CodeLanguage.JavaScript));
+        }
+        else
+        {
+            var programs = environment.GetValueOrDefault("ProgramFiles") ?? @"C:\Program Files";
+            var appData = environment.GetValueOrDefault("APPDATA") ?? "";
+            var local = environment.GetValueOrDefault("LOCALAPPDATA") ?? "";
+            found.AddRange(Candidates("node.exe", environment));
+            found.Add(Path.Combine(programs, "nodejs", "node.exe"));
+            found.AddRange(Versioned(Path.Combine(appData, "nvm"), "v").Select(d => Path.Combine(d, "node.exe")));
+            found.Add(Path.Combine(local, "Volta", "bin", "node.exe"));
+            found.AddRange(Downloaded(CodeLanguage.JavaScript));
+        }
         foreach (var candidate in Unique(found).Where(File.Exists))
         {
-            if (await ToolProbe.Run(candidate, ["--version"]) is not { Exit: ChildProcess.Exit.Exited { Code: 0 } } probe) continue;
-            if (!probe.FirstLine.StartsWith('v')) continue;
-            var digits = new string(probe.FirstLine.Skip(1).TakeWhile(char.IsAsciiDigit).ToArray());
+            var probeArgs = OperatingSystem.IsLinux()
+                ? new List<string> { "-e", "console.log(process.version); console.log(require('fs').realpathSync(process.execPath));" }
+                : new List<string> { "--version" };
+            if (await ToolProbe.Run(candidate, probeArgs) is not { Exit: ChildProcess.Exit.Exited { Code: 0 } } probe) continue;
+            var lines = probe.Output.Split('\n', StringSplitOptions.RemoveEmptyEntries).Select(l => l.Trim()).Where(l => l.Length > 0).ToArray();
+            if (lines.Length == 0 || !lines[0].StartsWith('v')) continue;
+            var digits = new string(lines[0].Skip(1).TakeWhile(char.IsAsciiDigit).ToArray());
             if (!int.TryParse(digits, out var major) || major < 16) continue;
-            return new Toolchain(CodeLanguage.JavaScript, "Node " + probe.FirstLine[1..], candidate);
+            var executable = OperatingSystem.IsLinux() && lines.Length > 1 && File.Exists(lines[1]) ? lines[1] : candidate;
+            return new Toolchain(CodeLanguage.JavaScript, "Node " + lines[0][1..], executable);
         }
         return null;
     }
 
     // MARK: Search helpers
 
-    /// `PATH` entries, in order, without the Store's app-execution aliases (WindowsApps), which open the Store instead of running.
+    /// `PATH` entries, in order, without the Store's app-execution aliases (WindowsApps) on Windows.
     internal static IEnumerable<string> Candidates(string name, Dictionary<string, string> environment)
     {
         var path = environment.GetValueOrDefault("PATH") ?? environment.GetValueOrDefault("Path") ?? "";
-        return path.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-            .Where(d => !d.Contains(@"\WindowsApps", StringComparison.OrdinalIgnoreCase))
+        var windowsStyle = OperatingSystem.IsWindows() || name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase);
+        var sep = windowsStyle ? ';' : Path.PathSeparator;
+        return path.Split(sep, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Where(d => !windowsStyle || !d.Contains(@"\WindowsApps", StringComparison.OrdinalIgnoreCase))
             .Select(d => Path.Combine(d.Trim('"'), name))
             .Where(File.Exists);
     }
@@ -246,7 +335,7 @@ internal static class ToolchainLocator
 
     private static List<string> Unique(IEnumerable<string> items)
     {
-        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var seen = new HashSet<string>(OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
         return items.Where(i => seen.Add(Path.GetFullPath(i))).ToList();
     }
 }
@@ -350,15 +439,29 @@ internal static class ToolProbe
         var outputPath = Path.Combine(temp, $"opengrind-probe-{Guid.NewGuid():N}.txt");
         try
         {
-            var root = System.Environment.GetEnvironmentVariable("SystemRoot") ?? @"C:\Windows";
-            var environment = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+            Dictionary<string, string> environment;
+            if (OperatingSystem.IsLinux())
             {
-                ["PATH"] = $@"{root}\System32;{root}",
-                ["SystemRoot"] = root,
-                ["TEMP"] = temp,
-                ["TMP"] = temp,
-                ["LANG"] = "en_US.UTF-8",
-            };
+                environment = new Dictionary<string, string>(StringComparer.Ordinal)
+                {
+                    ["PATH"] = "/usr/local/bin:/usr/bin:/bin",
+                    ["HOME"] = temp,
+                    ["TMPDIR"] = temp,
+                    ["LANG"] = "en_US.UTF-8",
+                };
+            }
+            else
+            {
+                var root = System.Environment.GetEnvironmentVariable("SystemRoot") ?? @"C:\Windows";
+                environment = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+                {
+                    ["PATH"] = $@"{root}\System32;{root}",
+                    ["SystemRoot"] = root,
+                    ["TEMP"] = temp,
+                    ["TMP"] = temp,
+                    ["LANG"] = "en_US.UTF-8",
+                };
+            }
             ChildProcess child;
             try
             {
