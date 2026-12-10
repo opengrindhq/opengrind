@@ -150,6 +150,13 @@ if [ "$SIGN_APPCAST" = 1 ]; then
   ARGS=(--download-url-prefix "$PREFIX" --maximum-versions 3)
   [ "$ROLLOUT" = 0 ] || ARGS+=(--phased-rollout-interval "$ROLLOUT")
   sparkle generate_appcast "${ARGS[@]}" "$OUT"
+  # generate_appcast points every item's DMG at this release's folder, which would re-upload every older DMG with each
+  # release. Each older DMG already sits in its own release, so its item goes back to that one. Only this release's DMG,
+  # its deltas and the appcast go up with it.
+  if [[ "$PREFIX" == */v$VERSION/ ]]; then
+    BASE="${PREFIX%v$VERSION/}"
+    perl -pi -e 's{\Q'"$PREFIX"'\EOpenGrind-([0-9][0-9.]*)\.dmg}{$1 eq "'"$VERSION"'" ? $& : "'"$BASE"'v$1/OpenGrind-$1.dmg"}ge' "$OUT/appcast.xml"
+  fi
   grep -Eq "sparkle:shortVersionString(>|=\")$VERSION" "$OUT/appcast.xml" || fail "the appcast has no item for $VERSION"
   grep -q 'sparkle:edSignature=' "$OUT/appcast.xml" || fail "the appcast's item is not signed"
   sparkle sign_update --verify "$DMG" \
@@ -161,8 +168,8 @@ echo "DMG: $DMG ($(du -h "$DMG" | cut -f1))"
 if [ "$DRY" = 1 ]; then
   echo "Dry run: ad-hoc signed, not notarized. Nothing to publish."
 else
-  # The appcast points every file it names (this DMG, the delta updates from older versions, the older DMGs it keeps) at this
-  # release's folder, so all of them go up with it, or an older Mac's update 404s.
+  # Every file the appcast names in this release's folder (this DMG and the delta updates from older versions) goes up with
+  # it, or an older Mac's update 404s. Older DMGs stay in their own releases.
   FILES=("$OUT/appcast.xml")
   while read -r name; do FILES+=("$OUT/$name"); done < <(grep -o "url=\"${PREFIX//./\\.}[^\"]*\"" "$OUT/appcast.xml" | sed "s|^url=\"$PREFIX||; s|\"$||" | sort -u)
   for f in "${FILES[@]}"; do [ -f "$f" ] || fail "the appcast names $(basename "$f"), which isn't in $OUT"; done
