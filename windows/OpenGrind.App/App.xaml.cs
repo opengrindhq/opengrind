@@ -11,9 +11,27 @@ public partial class App : Application
     {
         StartupTimer.Mark("app");
         InitializeComponent();
-        UnhandledException += (_, e) => Log.Error($"Unhandled: {e.Message} {e.Exception}");
+        UnhandledException += OnUnhandled;
         AppDomain.CurrentDomain.UnhandledException += (_, e) => Log.Error($"Unhandled (domain): {e.ExceptionObject}");
         TaskScheduler.UnobservedTaskException += (_, e) => Log.Error($"Unobserved: {e.Exception}");
+    }
+
+    private AppModel? model;
+    private readonly Queue<DateTime> recentFailures = new();
+
+    /// An exception nothing caught on the UI thread, most often from an event handler that awaits. Left alone, WinUI closes the app on the
+    /// spot, losing what was on screen, where the Mac's code has no such path. The app keeps going and says so in its banner, unless the same
+    /// thing is failing over and over (three in ten seconds), which is a loop that would only fill the log. A tour still stops, so its run shows it.
+    private void OnUnhandled(object sender, Microsoft.UI.Xaml.UnhandledExceptionEventArgs e)
+    {
+        Log.Error($"Unhandled: {e.Message} {e.Exception}");
+        if (model is not { } app || app.Options.IsTour) return;
+        var now = DateTime.UtcNow;
+        recentFailures.Enqueue(now);
+        while (recentFailures.Count > 0 && now - recentFailures.Peek() > TimeSpan.FromSeconds(10)) recentFailures.Dequeue();
+        if (recentFailures.Count >= 3) return;
+        e.Handled = true;
+        app.AppProblem = "Something went wrong and OpenGrind carried on. If anything looks off, quit and open it again.";
     }
 
     protected override async void OnLaunched(LaunchActivatedEventArgs args)
@@ -46,6 +64,7 @@ public partial class App : Application
         OpenGrind.Speech.SystemVoice.Factory = identifier => new SystemVoiceEngine(identifier);
         OpenGrind.Speech.MicrophonePrivacy.Install();
         var app = new AppModel(options);
+        model = app;
         SystemAccent.Apply(app.ColorTheme);
         app.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(AppModel.ColorTheme)) SystemAccent.Apply(app.ColorTheme); };
         window = new MainWindow(app);
