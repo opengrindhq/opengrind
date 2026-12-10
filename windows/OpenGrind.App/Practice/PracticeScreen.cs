@@ -339,7 +339,7 @@ public sealed partial class PracticeScreen : UserControl
         };
     }
 
-    /// Ctrl+Enter runs, Ctrl+1 and Ctrl+2 show the code and the board, Ctrl+. finishes, Ctrl+Shift+S shows or hides the problem, Ctrl+J folds or
+    /// Ctrl+Enter runs, Ctrl+1 and Ctrl+2 show the code and the board, Ctrl+. finishes, Ctrl+→ goes on to the next question once finished, Ctrl+Shift+S shows or hides the problem, Ctrl+J folds or
     /// opens the results; in a project,
     /// Ctrl+Shift+F searches the files, Ctrl+P goes to a file, F12 and Shift+F12 go to a definition and find usages, and Ctrl+- and
     /// Ctrl+Shift+- go back and forward.
@@ -366,6 +366,16 @@ public sealed partial class PracticeScreen : UserControl
         });
         Add(VirtualKey.S, VirtualKeyModifiers.Control | VirtualKeyModifiers.Shift, ToggleStatement);
         Add(VirtualKey.I, VirtualKeyModifiers.Control | VirtualKeyModifiers.Menu, () => { if (HasAssistant) SetShowAssistant(!showAssistant); });
+        // The Mac's Go → Next question (⌘→), once the attempt is saved: the editor is read-only then. Until then the key is left to whatever has
+        // the keyboard (a field's next word).
+        var next = new KeyboardAccelerator { Key = VirtualKey.Right, Modifiers = VirtualKeyModifiers.Control };
+        next.Invoked += (_, e) =>
+        {
+            if (!model.IsFinished || model.IsFlagSheetOpen || app.PracticeStep?.Next is null || app.PracticeOpening is not null) return;
+            app.PracticeGoNext();
+            e.Handled = true;
+        };
+        root.KeyboardAccelerators.Add(next);
         // The results panel under the code: folded to its one line, or open (the Mac's Interview menu, ⌘J).
         Add(VirtualKey.J, VirtualKeyModifiers.Control, () => ResultsPanel.ToggleCollapsed(app.Defaults));
         // A Codebase room's call (an Interview's interviewer, help's teacher while help is on): Ctrl+M mutes, Ctrl+Shift+C switches the captions,

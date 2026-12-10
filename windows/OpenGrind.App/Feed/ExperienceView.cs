@@ -131,7 +131,7 @@ public sealed partial class ExperienceDetail : UserControl
         if (XamlRoot is null) return false;
         var dialog = new ContentDialog
         {
-            XamlRoot = XamlRoot, Title = "Replace your draft?", Content = "You've started another post. Editing this one takes its place.",
+            XamlRoot = XamlRoot, RequestedTheme = Palette.IsDark ? ElementTheme.Dark : ElementTheme.Light, Title = "Replace your draft?", Content = "You've started another post. Editing this one takes its place.",
             PrimaryButtonText = "Replace draft", CloseButtonText = "Keep draft", DefaultButton = ContentDialogButton.Close,
         };
         return await dialog.ShowAsync() == ContentDialogResult.Primary;
@@ -298,7 +298,7 @@ public sealed partial class ExperienceDetail : UserControl
         if (XamlRoot is null) return;
         var dialog = new ContentDialog
         {
-            XamlRoot = XamlRoot, Title = "Report this post?", Content = $"Reason: {reason}", PrimaryButtonText = "Report", CloseButtonText = "Cancel", DefaultButton = ContentDialogButton.Close,
+            XamlRoot = XamlRoot, RequestedTheme = Palette.IsDark ? ElementTheme.Dark : ElementTheme.Light, Title = "Report this post?", Content = $"Reason: {reason}", PrimaryButtonText = "Report", CloseButtonText = "Cancel", DefaultButton = ContentDialogButton.Close,
         };
         if (await dialog.ShowAsync() == ContentDialogResult.Primary) await app.Report(experience.Id, reason);
     }
@@ -308,7 +308,7 @@ public sealed partial class ExperienceDetail : UserControl
         if (XamlRoot is null) return;
         var dialog = new ContentDialog
         {
-            XamlRoot = XamlRoot, Title = "Delete your post?",
+            XamlRoot = XamlRoot, RequestedTheme = Palette.IsDark ? ElementTheme.Dark : ElementTheme.Light, Title = "Delete your post?",
             Content = experience.Id < 0 ? "It was never sent, so nobody has seen it. This can't be undone." : "It leaves the feed for everyone. This can't be undone.",
             PrimaryButtonText = "Delete post", CloseButtonText = "Cancel", DefaultButton = ContentDialogButton.Close,
         };

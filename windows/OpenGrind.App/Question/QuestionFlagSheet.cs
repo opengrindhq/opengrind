@@ -53,6 +53,7 @@ public sealed partial class QuestionFlagSheet : ContentDialog
         smallPrint.Margin = new Thickness(0, 12, 0, 0);
 
         Background = Palette.Panel;
+        RequestedTheme = Palette.IsDark ? ElementTheme.Dark : ElementTheme.Light;
         Padding = new Thickness(26);
         Resources["ContentDialogPadding"] = new Thickness(26);
         Resources["ContentDialogMaxWidth"] = 520.0;

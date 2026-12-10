@@ -116,18 +116,9 @@ public sealed class WasapiBackend : IAudioBackend
         var capture = devices.GetDefaultAudioEndpoint(DataFlow.Capture, Role.Communications);
         var render = withReference ? RenderDevice() : null;
         var wasapi = Recorder(capture, render);
-        systemEchoControl = wasapi.AcousticEchoCancellationControl is not null;
         var rate = wasapi.WaveFormat.SampleRate;
         var channels = wasapi.WaveFormat.Channels;
         var isFloat = wasapi.WaveFormat.Encoding == WaveFormatEncoding.IeeeFloat || wasapi.WaveFormat.BitsPerSample == 32;
-        // A headset or headphones can't echo into the microphone: nothing to cancel. Speakers on an endpoint with no system control get the
-        // software canceller.
-        var needsSoftware = !systemEchoControl && Route != OutputRoute.Headphones;
-        EchoMode = systemEchoControl ? "system" : needsSoftware ? "software" : "none";
-        string? why = null;
-        canceller = needsSoftware ? SoftwareEchoCanceller.TryCreate(out why) : null;
-        if (needsSoftware && canceller is null) EchoMode = $"none (the software canceller failed: {why})";
-        provider?.SetCanceller(canceller);
         wasapi.DataAvailable += (buffer, flags, position, qpc) =>
         {
             var frames = isFloat ? buffer.Length / (4 * channels) : buffer.Length / (2 * channels);
@@ -141,7 +132,7 @@ public sealed class WasapiBackend : IAudioBackend
             }
             // Never `gate`: StopRecording, called with it held, waits for this thread to finish.
             if (Volatile.Read(ref onBlock) is not { } sink) return;
-            if (canceller is { } software)
+            if (Volatile.Read(ref canceller) is { } software)
             {
                 if (software.Process(mono, rate) is { } cleaned) sink(cleaned, 16_000);
             }
@@ -164,7 +155,20 @@ public sealed class WasapiBackend : IAudioBackend
             StopCaptureLocked();
             StartCaptureLocked(withReference: false);
             EchoMode += $" (no system echo reference: {error.Message})";
+            return;
         }
+        // Which canceller, decided once the stream is up: NAudio offers the endpoint's echo control only after `StartRecording` has initialised
+        // the stream, and before that it is always null, which ran the software canceller over the system's. A headset or headphones can't
+        // echo into the microphone: nothing to cancel. Speakers on an endpoint with no system control get the software canceller. The few
+        // blocks heard before it is in place go through as they are.
+        systemEchoControl = wasapi.AcousticEchoCancellationControl is not null;
+        var needsSoftware = !systemEchoControl && Route != OutputRoute.Headphones;
+        EchoMode = systemEchoControl ? "system" : needsSoftware ? "software" : "none";
+        string? why = null;
+        var made = needsSoftware ? SoftwareEchoCanceller.TryCreate(out why) : null;
+        if (needsSoftware && made is null) EchoMode = $"none (the software canceller failed: {why})";
+        Volatile.Write(ref canceller, made);
+        provider?.SetCanceller(made);
     }
 
     private static WasapiRecorder Recorder(MMDevice capture, MMDevice? reference)

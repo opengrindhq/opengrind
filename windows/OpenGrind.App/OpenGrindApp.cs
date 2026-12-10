@@ -26,11 +26,19 @@ public sealed partial class MainWindow : Window
         SetContentSize(size.Width, size.Height);
         if (AppWindow.Presenter is OverlappedPresenter presenter)
         {
-            presenter.PreferredMinimumWidth = Scaled(1100);
-            presenter.PreferredMinimumHeight = Scaled(680);
+            // The Mac's least size, or the display's work area where that is smaller: a laptop at 150% has about 1280 × 670 to give, and a
+            // window that can't fit its screen hides its own bottom edge.
+            var area = DisplayArea.GetFromWindowId(AppWindow.Id, DisplayAreaFallback.Primary).WorkArea;
+            presenter.PreferredMinimumWidth = Math.Min(Scaled(1100), area.Width);
+            presenter.PreferredMinimumHeight = Math.Min(Scaled(680), area.Height);
         }
+        // Where the window was left, kept as the Mac keeps a window's frame (a tour always opens at its own size).
+        AppWindow.Changed += (_, e) =>
+        {
+            if ((e.DidPositionChange || e.DidSizeChange || e.DidPresenterChange) && placementReady && !app.Options.IsTour) NotePlacement();
+        };
         var icon = System.IO.Path.Combine(AppContext.BaseDirectory, "Assets", "OpenGrind.ico");
-        if (System.IO.File.Exists(icon)) AppWindow.SetIcon(icon);
+        if (System.IO.File.Exists(icon)) SetIcons(icon);
         // The icon follows the colour theme when Settings → Appearance says so.
         app.PropertyChanged += (_, e) => { if (e.PropertyName is nameof(AppModel.ColorTheme) or nameof(AppModel.Settings)) _ = ApplyIcon(); };
         _ = ApplyIcon();
@@ -44,15 +52,102 @@ public sealed partial class MainWindow : Window
         AppWindow.Closing += async (_, e) =>
         {
             if (quitPrepared || app.Options.IsTour) return;
+            KeepPlacement();
             e.Cancel = true;
             quitPrepared = true;
-            try { await app.PrepareForQuit(); } catch (Exception error) { Log.Error($"Saving before quitting failed: {error.Message}"); }
+            var go = true;
+            try { go = await app.ShouldQuit(); } catch (Exception error) { Log.Error($"Saving before quitting failed: {error.Message}"); }
+            // Cancel on the draft's question: the window stays, with the room and its reason on screen.
+            if (!go) { quitPrepared = false; return; }
             Close();
         };
+        app.ConfirmQuitWithoutDraft = AskToQuitWithoutDraft;
     }
 
     /// The room was saved for quitting: the next close goes through.
     private bool quitPrepared;
+
+    /// The Mac's quit confirmation for a Build draft that couldn't be saved, over the window. Cancel is the default. With another dialog up (WinUI
+    /// shows one at a time) the window stays open, so nothing is lost behind it.
+    private async Task<bool> AskToQuitWithoutDraft(string reason)
+    {
+        if (Root.XamlRoot is not { } root) return true;
+        var dialog = new Microsoft.UI.Xaml.Controls.ContentDialog
+        {
+            XamlRoot = root, RequestedTheme = Palette.IsDark ? ElementTheme.Dark : ElementTheme.Light,
+            Title = "Quit without saving your draft?", Content = AppModel.QuitWithoutDraftText(reason),
+            PrimaryButtonText = "Quit anyway", CloseButtonText = "Cancel", DefaultButton = Microsoft.UI.Xaml.Controls.ContentDialogButton.Close,
+        };
+        try { return await dialog.ShowAsync() == Microsoft.UI.Xaml.Controls.ContentDialogResult.Primary; }
+        catch (Exception error)
+        {
+            Log.Error($"The quit question couldn't be shown: {error.Message}");
+            return false;
+        }
+    }
+
+    private const string PlacementKey = "window.placement";
+    /// The window has its first place: from here a move or a resize is the person's and is kept.
+    private bool placementReady;
+    /// The last size and place the window had while neither maximized nor minimized, in screen pixels: a maximized window reopens maximized,
+    /// and goes back to these.
+    private RectInt32? restoredBounds;
+
+    /// Notes the window's restored size and place as it moves (written down only when it closes, not on every step of a drag).
+    private void NotePlacement()
+    {
+        if (AppWindow.Presenter is OverlappedPresenter { State: OverlappedPresenterState.Restored })
+            restoredBounds = new RectInt32(AppWindow.Position.X, AppWindow.Position.Y, AppWindow.Size.Width, AppWindow.Size.Height);
+    }
+
+    private void KeepPlacement()
+    {
+        if (!placementReady || App.Options.IsTour || AppWindow.Presenter is not OverlappedPresenter presenter) return;
+        NotePlacement();
+        if (restoredBounds is not { } r) return;
+        var maximized = presenter.State == OverlappedPresenterState.Maximized ? 1 : 0;
+        App.Defaults.Set(PlacementKey, string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{r.X},{r.Y},{r.Width},{r.Height},{maximized}"));
+    }
+
+    /// Puts the window where it was left, if that still lies on a display. False when there is nothing kept or it fits no display now.
+    public bool RestorePlacement()
+    {
+        try
+        {
+            if (App.Defaults.Get(PlacementKey)?.Split(',') is not { Length: 5 } parts) return false;
+            var n = parts.Select(p => int.Parse(p, System.Globalization.CultureInfo.InvariantCulture)).ToArray();
+            var rect = new RectInt32(n[0], n[1], n[2], n[3]);
+            if (rect.Width <= 0 || rect.Height <= 0) return false;
+            // On a display still, and no bigger than its work area (the display may have changed since).
+            if (DisplayArea.GetFromRect(rect, DisplayAreaFallback.None) is not { } display) return false;
+            var area = display.WorkArea;
+            rect.Width = Math.Min(rect.Width, area.Width);
+            rect.Height = Math.Min(rect.Height, area.Height);
+            rect.X = Math.Clamp(rect.X, area.X, area.X + area.Width - rect.Width);
+            rect.Y = Math.Clamp(rect.Y, area.Y, area.Y + area.Height - rect.Height);
+            AppWindow.MoveAndResize(rect);
+            restoredBounds = rect;
+            if (n[4] == 1 && AppWindow.Presenter is OverlappedPresenter presenter) presenter.Maximize();
+            return true;
+        }
+        catch { return false; }
+    }
+
+    /// From here on the window's moves and resizes are kept.
+    public void PlacementSettled()
+    {
+        placementReady = true;
+        NotePlacement();
+    }
+
+    /// The window made no bigger than the display's work area: the default 1512 × 945 is taller than a laptop at 125% or 150% has room for.
+    public void FitToDisplay()
+    {
+        var area = DisplayArea.GetFromWindowId(AppWindow.Id, DisplayAreaFallback.Primary).WorkArea;
+        var size = AppWindow.Size;
+        if (size.Width <= area.Width && size.Height <= area.Height) return;
+        AppWindow.Resize(new SizeInt32(Math.Min(size.Width, area.Width), Math.Min(size.Height, area.Height)));
+    }
 
     /// The icon in the colour theme's colours, or the original (`AppIcon`). A tour never changes it.
     private async Task ApplyIcon()
@@ -61,7 +156,14 @@ public sealed partial class MainWindow : Window
         var original = System.IO.Path.Combine(AppContext.BaseDirectory, "Assets", "OpenGrind.ico");
         var theme = App.Settings.AppIconMatchesAccent ? App.ColorTheme : ColorTheme.Default;
         var path = theme.Id == ColorTheme.Default.Id ? original : await AppIcon.File(theme, System.IO.Path.Combine(App.Paths.Root, "icons"));
-        if (path is not null && System.IO.File.Exists(path)) AppWindow.SetIcon(path);
+        if (path is not null && System.IO.File.Exists(path)) SetIcons(path);
+    }
+
+    /// The window's icon and, apart from it, the taskbar's: `SetIcon` alone leaves the taskbar button on the package's or the program's own icon.
+    private void SetIcons(string path)
+    {
+        AppWindow.SetIcon(path);
+        try { AppWindow.SetTaskbarIcon(path); } catch (Exception e) { Log.Error($"Taskbar icon: {e.Message}"); }
     }
 
     /// The window's content at `width` × `height` DIPs, whatever the display's scaling.

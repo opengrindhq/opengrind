@@ -331,7 +331,7 @@ public static class CodebaseKickoffExtensions
             return CodebaseKickoffPlan.Make(
                 room.Session.Question, room.Format, CodebaseKickoffPlan.Setting.Interview, minutes, setup.Problem.CodebaseRound?.Minutes, setup.InterviewerName,
                 hears ? CodebaseKickoffPlan.Talk.Voice : CodebaseKickoffPlan.Talk.Typed, hears && settings.Hearing.HoldToTalk ? settings.Hearing.TalkKey.Symbol : null,
-                steps: steps, started: started);
+                muteKey: KeyHint.Windows("⌘M"), steps: steps, started: started);
         }
     }
 }
