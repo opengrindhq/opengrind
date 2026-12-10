@@ -21,7 +21,7 @@ public sealed class SpeechIdleReleaseTests
         var first = idle.Hold();
         var second = idle.Hold();
         first.Release();
-        await FixtureWaiting.Settle(80);
+        await FixtureWaiting.Settle(80); // quiet: one hold is still out, so nothing may be released
         Assert.Equal(0, Releases);
         Assert.False(idle.IsIdle);
         second.Release();
@@ -35,7 +35,7 @@ public sealed class SpeechIdleReleaseTests
         var idle = Idle();
         idle.Hold().Release();
         var again = idle.Hold();
-        await FixtureWaiting.Settle(80);
+        await FixtureWaiting.Settle(80); // quiet: the new hold must stop the pending release
         Assert.Equal(0, Releases);
         again.Release();
     }
@@ -48,7 +48,7 @@ public sealed class SpeechIdleReleaseTests
         var second = idle.Hold();
         first.Release();
         first.Release();
-        await FixtureWaiting.Settle(80);
+        await FixtureWaiting.Settle(80); // quiet: the second hold is still out, so nothing may be released
         Assert.Equal(0, Releases);
         second.Release();
         await FixtureWaiting.Eventually("the release", () => Releases == 1);
@@ -70,7 +70,7 @@ public sealed class SpeechIdleReleaseTests
         var idle = Idle();
         var hold = idle.Hold();
         idle.Touch();
-        await FixtureWaiting.Settle(80);
+        await FixtureWaiting.Settle(80); // quiet: a touch while held must not release
         Assert.Equal(0, Releases);
         hold.Release();
     }
@@ -80,7 +80,7 @@ public sealed class SpeechIdleReleaseTests
     {
         var idle = Idle(TimeSpan.FromSeconds(60));
         idle.Touch();
-        await FixtureWaiting.Settle(80);
+        await FixtureWaiting.Settle(80); // quiet: nothing may be released before the delay
         Assert.Equal(0, Releases);
     }
 }
