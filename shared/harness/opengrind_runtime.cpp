@@ -12,6 +12,9 @@
 // Windows (llvm-mingw): descriptors are opened in binary mode, so a "\n" never becomes "\r\n", and there is no
 // pread, which seeking and reading stand in for (the capture file is closed right after).
 #include <io.h>
+#define WIN32_LEAN_AND_MEAN
+#define NOMINMAX
+#include <windows.h>
 #define OPENGRIND_BINARY O_BINARY
 static ssize_t pread(int fd, void* buffer, std::size_t count, off_t offset) {
     if (::lseek(fd, offset, SEEK_SET) < 0) return -1;
@@ -19,6 +22,26 @@ static ssize_t pread(int fd, void* buffer, std::size_t count, off_t offset) {
 }
 #else
 #define OPENGRIND_BINARY 0
+#endif
+
+#ifdef _WIN32
+namespace {
+// Windows ends a program whose stack ran out with STATUS_STACK_OVERFLOW, which the runner explains as a stack overflow (UBSan has
+// no handler for it there). Only a few KB of stack are left when it is raised, and the exception's dispatch, the unhandled-exception
+// filter and error reporting all run on them. When they need more (how much varies by machine), they fault past the stack's end
+// and the program dies with STATUS_ACCESS_VIOLATION, which reads as a segmentation fault: CI's x64 runners did, now and then. So
+// 64 KB is kept back for the handler, and the first handler ends the program at once with the overflow's own code.
+LONG CALLBACK end_on_stack_overflow(EXCEPTION_POINTERS* info) {
+    if (info->ExceptionRecord->ExceptionCode == EXCEPTION_STACK_OVERFLOW) ::TerminateProcess(::GetCurrentProcess(), EXCEPTION_STACK_OVERFLOW);
+    return EXCEPTION_CONTINUE_SEARCH;
+}
+
+void report_stack_overflow_reliably() {
+    ULONG reserve = 64 * 1024;
+    ::SetThreadStackGuarantee(&reserve);
+    ::AddVectoredExceptionHandler(1, end_on_stack_overflow);
+}
+}  // namespace
 #endif
 
 namespace opengrind {
@@ -764,6 +787,9 @@ CaseFailure current_failure() {
 
 int run_main(int argc, char** argv, Json (*run_case)(const Json&)) {
     if (argc < 4) return 2;
+#ifdef _WIN32
+    report_stack_overflow_reliably();
+#endif
     std::FILE* specFile = std::fopen(argv[1], "rb");
     if (!specFile) return 3;
     std::string specText;
