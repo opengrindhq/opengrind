@@ -146,7 +146,7 @@ struct BoardControllerTests {
         board.setBottomInset(40)
         board.load(scene: DemoBoard.scene)
         let waiting = Task { await board.engineCall(.report, startsPage: false) }
-        try? await Task.sleep(for: .milliseconds(100))
+        try? await Task.sleep(for: .milliseconds(100)) // quiet: no web view is made for a board nobody shows
         #expect(!board.isStarted && board.webView == nil && board.host.subviews.isEmpty, "no web view, so no renderer and no page load")
         #expect(board.latestScene == DemoBoard.scene)
         board.tearDown()
