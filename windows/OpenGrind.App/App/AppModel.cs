@@ -481,9 +481,10 @@ public sealed partial class AppModel : Observable
     public OpenGrindSettings Settings => settings;
 
     /// Whether the app's decoration stays still (Settings → Appearance → Reduce animations): your choice, else whether this is a low-end
-    /// machine. A tour never asks the machine, so its pictures are the same on every one. `Motion` keeps a copy for the views.
-    public bool ReducesAnimations => settings.ReducesAnimations(lowEnd: !Options.IsTour && lowEndMachine);
-    private static readonly bool lowEndMachine = LowEndMachine.Current;
+    /// machine. A tour never asks the machine, so its pictures are the same on every one. `Motion` keeps a copy for the views. A PC that
+    /// draws in software counts as low-end here too, whatever its cores (`GraphicsAdapter`).
+    public bool ReducesAnimations => settings.ReducesAnimations(lowEnd: !Options.IsTour && lowEndMachine.Value);
+    private static readonly Lazy<bool> lowEndMachine = new(() => LowEndMachine.Current || GraphicsAdapter.DrawsInSoftware());
 
     /// A problem reading or writing settings, shown as a banner. The next settings save that works clears it.
     public string? SettingsProblem { get; private set; }

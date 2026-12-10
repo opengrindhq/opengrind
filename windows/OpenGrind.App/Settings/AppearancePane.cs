@@ -46,7 +46,8 @@ public sealed class AppearanceSettingsView : SettingsPaneBody
 
 public static class ReduceAnimationsWords
 {
-    public const string Detail = "Keeps Home's drawings and other effects still, which spares a slower computer. It starts on for one with four cores or less than 6 GB of memory.";
+    // The Mac's words, and the graphics card, which every Mac has (`GraphicsAdapter`).
+    public const string Detail = "Keeps Home's drawings and other effects still, which spares a slower computer. It starts on for one with four cores, less than 6 GB of memory or no graphics card in use.";
 }
 
 public static class EditorThemeWords
