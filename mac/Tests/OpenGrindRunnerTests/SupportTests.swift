@@ -134,14 +134,11 @@ struct SupportTests {
             Command(executable: "/bin/sleep", arguments: ["600"]), in: workspace, allowProcessCreation: false, cpuSeconds: 60,
             stdout: "out.txt", stderr: nil)
         // sh then nice exec, so the pid is the sleep's once its name says so.
-        var name = ""
-        for _ in 0..<200 where name != "sleep" {
+        try await eventually("the run to become the sleep") {
             var buffer = [CChar](repeating: 0, count: 64)
             proc_name(child.pid, &buffer, 64)
-            name = String(cString: buffer)
-            if name != "sleep" { try await Task.sleep(for: .milliseconds(10)) }
+            return String(cString: buffer) == "sleep"
         }
-        #expect(name == "sleep")
         #expect(getpriority(PRIO_PROCESS, id_t(child.pid)) == min(getpriority(PRIO_PROCESS, 0) + 10, 20))
         let termination = await supervise(child, Watch(deadline: .now + .milliseconds(100)))
         #expect(termination == .killed(.timeout))
