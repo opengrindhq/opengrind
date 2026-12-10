@@ -19,8 +19,16 @@ public struct SpeechInputConfiguration: Sendable {
     /// Level meter rate (15 Hz).
     public var levelIntervalSeconds = 1.0 / 15
     /// Turns longer than this re-decode only the audio since the last pause and reuse the text
-    /// decoded before it, which bounds the re-decode to a fraction of a second.
+    /// decoded before it, which bounds the re-decode to a fraction of a second. Live, a decoder
+    /// too slow for that much makes the window shorter (`redecodeBudgetSeconds`).
     public var maxRedecodeSeconds = 30.0
+    /// How long a whole re-decode may take. The engine waits 0.5 s after a pause for its
+    /// transcript (`EngineSettings.transcriptWait`) before it takes the streaming text instead,
+    /// so the window shrinks until, at the decoder's measured speed, a full re-decode fits in
+    /// this. nil keeps `maxRedecodeSeconds` (file input: results don't depend on machine speed).
+    public var redecodeBudgetSeconds: Double? = 0.4
+    /// The shortest the window gets: shorter pieces lose more context than the time they save.
+    public var minRedecodeSeconds = 3.0
     /// Audio kept for one turn. A turn longer than this (no commit, no pause to anchor on) keeps
     /// only its most recent part; ten minutes of monologue is 38 MB of samples.
     public var maxTurnSeconds = 600.0
@@ -94,8 +102,14 @@ actor SpeechPipeline {
         case interviewerSpeaking(Bool)
         case vocabulary([String])
         case scored(generation: Int, Double?)
-        case transcribed(generation: Int, analysedUntil: Int, RecognizedTurn?)
+        case transcribed(generation: Int, turn: Int, analysedUntil: Int, Recognition?)
         case barrier(@Sendable () -> Void)
+    }
+
+    /// A pause's transcript, and how long the recogniser took over how many samples when it ran.
+    struct Recognition: Sendable {
+        var text: RecognizedTurn
+        var timing: (samples: Int, seconds: Double)?
     }
 
     private let models: SpeechModels
@@ -117,6 +131,8 @@ actor SpeechPipeline {
     private let windowHop: Int
 
     // Turn.
+    /// Counts turns, so a re-decode that finishes after its turn has ended is known.
+    private var turnNumber = 0
     private var turnStart: Int?
     private var turnSpeechStart = 0
     private var stretchStart = 0
@@ -142,6 +158,12 @@ actor SpeechPipeline {
     /// paused → turnScore → transcript.
     private var heldTranscript: (analysedUntil: Int, text: RecognizedTurn?)?
     private var scoredWithEndOfUtterance = false
+    /// The re-decodes started in this turn (live input). They stop when it ends: their text is
+    /// no use to the next turn.
+    private var turnDecodes: [Task<Void, Never>] = []
+    /// The re-decode's measured speed: seconds taken over seconds of audio, summed over recent
+    /// decodes with older ones fading, so the window follows the machine's load.
+    private var decodeSpeed: (audioSeconds: Double, seconds: Double)?
 
     // Evidence (`SpeechEvidence`): the turn's stretches of speech, and recent Silero windows and
     // frame levels, from which each transcript's evidence is computed.
@@ -187,6 +209,9 @@ actor SpeechPipeline {
         commands.finish()
     }
 
+    /// Where the turn's anchors are, for tests.
+    var anchorSamples: [Int] { anchors.map(\.sample) }
+
     // MARK: - Commands (callable from anywhere, applied in order)
 
     /// - Parameter afterGap: capture restarted before this block (see `AudioIO.CaptureHandler`).
@@ -229,8 +254,8 @@ actor SpeechPipeline {
             await models.transcriber?.setVocabulary(terms)
         case .scored(let generation, let score):
             deliverScore(score, generation: generation)
-        case .transcribed(let generation, let end, let text):
-            deliverTranscript(text, analysedUntil: end, generation: generation)
+        case .transcribed(let generation, let turn, let end, let recognition):
+            receive(recognition, analysedUntil: end, generation: generation, turn: turn)
         case .barrier(let done):
             done()
         }
@@ -288,6 +313,7 @@ actor SpeechPipeline {
         switch transition {
         case .speechStarted(let sample):
             generation += 1
+            endTurnDecodes()
             pauseSample = nil
             stretchStart = sample
             turnSpeechStart = sample
@@ -392,34 +418,78 @@ actor SpeechPipeline {
             turnAudio: turnAudio, decodeAudio: decodeAudio, prefix: prefix, streamingText: currentStreamingText,
             turnEnd: models.turnEnd, transcriber: models.transcriber
         )
-        let generation = self.generation
+        let generation = self.generation, turn = turnNumber
         let report: @Sendable (String) async -> Void = { [self] in await self.report($0) }
         switch config.analysis {
         case .inline:
             async let score = job.score(report: report)
             async let text = job.recognized(report: report)
             deliverScore(await score, generation: generation)
-            deliverTranscript(await text, analysedUntil: end, generation: generation)
+            receive(await text, analysedUntil: end, generation: generation, turn: turn)
         case .concurrent:
             // Separate tasks: the score (~10 ms) shouldn't wait for the re-decode (~50–150 ms).
             let commands = self.commands
             Task.detached(priority: .userInitiated) {
                 commands.yield(.scored(generation: generation, await job.score(report: report)))
             }
-            Task.detached(priority: .userInitiated) {
-                commands.yield(.transcribed(generation: generation, analysedUntil: end, await job.recognized(report: report)))
-            }
+            turnDecodes.append(Task.detached(priority: .userInitiated) {
+                commands.yield(.transcribed(generation: generation, turn: turn, analysedUntil: end, await job.recognized(report: report)))
+            })
         }
     }
 
     /// Long turns decode only since the latest pause and reuse the text decoded up to it: pauses
-    /// are silence, so no word straddles the seam.
+    /// are silence, so no word straddles the seam. So does a turn whose start has left the
+    /// history, which a window that has since grown back can't reach.
     private func decodeStart(at end: Int) -> (sample: Int, prefix: String) {
         guard let turnStart else { return (end, "") }
-        if Double(end - turnStart) / Double(rate) > config.maxRedecodeSeconds, let anchor = anchors.last, anchor.sample > turnStart {
+        if Double(end - turnStart) / Double(rate) > redecodeWindowSeconds || turnStart < historyStart,
+            let anchor = anchors.last, anchor.sample > turnStart
+        {
             return (anchor.sample, anchor.text)
         }
         return (turnStart, "")
+    }
+
+    /// The configured window, or less where the decoder measured too slow to re-decode that much
+    /// within the budget. Until a decode has finished it can't matter: no anchor exists yet.
+    private var redecodeWindowSeconds: Double {
+        guard let budget = config.redecodeBudgetSeconds, let speed = decodeSpeed, speed.seconds > 0 else {
+            return config.maxRedecodeSeconds
+        }
+        return min(config.maxRedecodeSeconds, max(config.minRedecodeSeconds, budget * speed.audioSeconds / speed.seconds))
+    }
+
+    /// Each decode's weight in the speed falls by this at every later one, so a change in load
+    /// shows within a few pauses.
+    private static let decodeSpeedFade = 0.7
+
+    /// A re-decode finished. Its text anchors later decodes even if its pause is over (the
+    /// speaker went on before it came): it covers the turn up to a pause just as one in time
+    /// does. Only a pause still going on gets it as its transcript.
+    private func receive(_ recognition: Recognition?, analysedUntil end: Int, generation analysed: Int, turn: Int) {
+        guard let recognition else { return }
+        if let timing = recognition.timing {
+            let fade = Self.decodeSpeedFade
+            decodeSpeed = (
+                audioSeconds: (decodeSpeed?.audioSeconds ?? 0) * fade + Double(timing.samples) / Double(rate),
+                seconds: (decodeSpeed?.seconds ?? 0) * fade + timing.seconds)
+        }
+        guard turn == turnNumber else { return }
+        if let turnStart, end > turnStart {
+            // Decodes can finish out of order, so the anchors stay in sample order.
+            anchors.insert((end, recognition.text.text), at: anchors.firstIndex { $0.sample > end } ?? anchors.count)
+        }
+        deliverTranscript(recognition.text, analysedUntil: end, generation: analysed)
+    }
+
+    /// The turn ended (a commit, or speech after one): its re-decodes can't help the next, so
+    /// they stop. The Neural Engine can't be stopped mid-prediction, so on the Mac this skips
+    /// only work that hasn't started.
+    private func endTurnDecodes() {
+        turnNumber += 1
+        for decode in turnDecodes { decode.cancel() }
+        turnDecodes = []
     }
 
     private func deliverScore(_ score: Double?, generation analysed: Int) {
@@ -442,7 +512,6 @@ actor SpeechPipeline {
             return
         }
         guard let recognized else { return }
-        anchors.append((end, recognized.text))
         emit(.evidence(evidence(confidence: recognized.confidence)))
         emit(.transcript(
             text: recognized.text, start: clock.time(ofSample: max(turnStart, turnSpeechStart)), end: clock.time(ofSample: pauseSample)))
@@ -535,6 +604,7 @@ actor SpeechPipeline {
 
     private func commit() async {
         generation += 1
+        endTurnDecodes()
         tracker.commitTurn()
         anchors = []
         pauseSample = nil
@@ -626,14 +696,21 @@ private struct AnalysisJob: Sendable {
         }
     }
 
-    func recognized(report: @Sendable (String) async -> Void) async -> RecognizedTurn? {
-        guard let transcriber else { return RecognizedTurn(text: streamingText, confidence: nil) }
+    /// nil when its turn ended first (the task was cancelled).
+    func recognized(report: @Sendable (String) async -> Void) async -> SpeechPipeline.Recognition? {
+        guard let transcriber else { return .init(text: RecognizedTurn(text: streamingText, confidence: nil), timing: nil) }
+        guard !Task.isCancelled else { return nil }
+        let started = ContinuousClock.now
         do {
             let decoded = try await transcriber.recognize(decodeAudio)
-            return RecognizedTurn(text: [prefix, decoded.text].filter { !$0.isEmpty }.joined(separator: " "), confidence: decoded.confidence)
+            let took = started.duration(to: .now).components
+            return .init(
+                text: RecognizedTurn(text: [prefix, decoded.text].filter { !$0.isEmpty }.joined(separator: " "), confidence: decoded.confidence),
+                timing: (decodeAudio.count, Double(took.seconds) + Double(took.attoseconds) / 1e18))
         } catch {
+            if Task.isCancelled { return nil }
             await report("Transcription failed: \(error.localizedDescription)")
-            return RecognizedTurn(text: streamingText, confidence: nil)
+            return .init(text: RecognizedTurn(text: streamingText, confidence: nil), timing: nil)
         }
     }
 }

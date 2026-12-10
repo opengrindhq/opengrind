@@ -131,6 +131,9 @@ public actor ParakeetTDTTranscriber: TurnTranscriber {
     /// average softmax of the emitted tokens). The confidence is the plain decode's; boosting
     /// can only change words, not how sure the decoder was of what it heard.
     public func recognize(_ samples: [Float]) async throws -> RecognizedTurn {
+        // A re-decode whose turn ended before it got here is skipped; once it is on the Neural
+        // Engine it runs to the end.
+        try Task.checkCancellation()
         // The decoder rejects < 0.3 s; a one-word "yes" can be that short once trimmed.
         let minimum = ASRConstants.minimumRequiredSamples(forSampleRate: 16_000)
         let audio = samples.count >= minimum ? samples : samples + [Float](repeating: 0, count: minimum - samples.count)

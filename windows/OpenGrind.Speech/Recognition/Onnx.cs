@@ -50,6 +50,12 @@ public sealed class OnnxModel : IDisposable
         return binding.GetOutputValues();
     }
 
+    /// Ends the run under way and fails any that start, until `Resume`: ONNX Runtime checks the flag between kernels. For a model whose runs
+    /// one caller serialises (`ParakeetTdtTranscriber`).
+    public void Terminate() => options.Terminate = true;
+
+    public void Resume() => options.Terminate = false;
+
     public void Dispose()
     {
         Session.Dispose();

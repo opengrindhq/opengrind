@@ -147,6 +147,66 @@ public class SpeechPipelineTests
     }
 
     [Fact]
+    public async Task AReDecodeThatComesBackAfterItsPauseStillAnchorsTheNext()
+    {
+        var transcriber = new GatedTranscriber();
+        var events = new List<SpeechInputEvent>();
+        using var pipeline = new SpeechPipeline(new SpeechModels(new FakeVoice(), new FakeStreaming(), new FixedTurnEnd(0.7), transcriber),
+            PipelineConfiguration.FileInput with { Analysis = PipelineConfiguration.AnalysisMode.Concurrent, MaxRedecodeSeconds = 2.0 },
+            e => { lock (events) events.Add(e); });
+        // The first pause is decided at 2.2 s, and the speech goes on at 2.5 s while its re-decode still runs.
+        pipeline.Ingest(Concat(Silence(0.5), Tone(1.5), Silence(0.5), Tone(1.5)), 4.0);
+        await pipeline.Drain();
+        await Hang.Eventually("the first re-decode", () => Task.FromResult(transcriber.Calls.Count == 1));
+        transcriber.Open();
+        await Hang.Eventually("the late text kept as an anchor", async () => (await pipeline.AnchorSamples()).SequenceEqual([35_200]));
+        pipeline.Ingest(Silence(1.0), 5.0);
+        await Hang.Eventually("the second pause's transcript", () => { lock (events) return Task.FromResult(events.Any(e => e.Kind() == "transcript")); });
+
+        // The turn is 4.0 s at the second pause, past the 2 s window, so only the 2.0 s since the late decode's end (2.2…4.2 s) is decoded and
+        // its text follows the late one's. Without the anchor it would be the whole turn, 64 000 samples.
+        Assert.Equal([32_000, 32_000], transcriber.Calls);
+        lock (events) Assert.Equal(["audio 32000 audio 32000"], events.OfType<SpeechInputEvent.Transcript>().Select(t => t.Text));
+    }
+
+    [Fact]
+    public async Task AReDecodeStopsWhenItsTurnEnds()
+    {
+        var transcriber = new GatedTranscriber();
+        var events = new List<SpeechInputEvent>();
+        using var pipeline = new SpeechPipeline(new SpeechModels(new FakeVoice(), new FakeStreaming(), new FixedTurnEnd(0.7), transcriber),
+            PipelineConfiguration.FileInput with { Analysis = PipelineConfiguration.AnalysisMode.Concurrent },
+            e => { lock (events) events.Add(e); });
+        pipeline.Ingest(Concat(Silence(0.5), Tone(1.0), Silence(1.0)), 2.5);
+        await pipeline.Drain();
+        await Hang.Eventually("the re-decode", () => Task.FromResult(transcriber.Calls.Count == 1));
+        pipeline.CommitTurn();
+        await Hang.Eventually("the re-decode stopped", () => Task.FromResult(transcriber.Cancelled == 1));
+        await pipeline.Drain();
+
+        lock (events) Assert.DoesNotContain(events, e => e.Kind() == "transcript");
+        Assert.Empty(await pipeline.AnchorSamples());
+    }
+
+    [Fact]
+    public async Task ASlowDecoderShortensTheReDecodeWindow()
+    {
+        // A decoder taking 0.1 s per second of audio redoes 2 s within a 0.2 s budget.
+        async Task<List<int>> SecondDecode(double minimum)
+        {
+            var transcriber = new SlowTranscriber(0.1);
+            await Run(MakeInput(transcriber: transcriber, configuration: PipelineConfiguration.FileInput with { RedecodeBudgetSeconds = 0.2, MinRedecodeSeconds = minimum }),
+                Concat(Silence(0.5), Tone(1.5), Silence(0.5), Tone(1.0), Silence(1.0)));
+            return transcriber.Calls;
+        }
+        // The second pause comes 3.5 s into the turn, past the measured 2 s window (the 12 s one would decode it whole): only the 1.5 s since
+        // the first pause's decode point is decoded.
+        Assert.Equal([32_000, 24_000], await SecondDecode(1.0));
+        // The window never goes below its minimum, here 4 s: the whole 3.5 s turn.
+        Assert.Equal([32_000, 56_000], await SecondDecode(4.0));
+    }
+
+    [Fact]
     public async Task TheWindowsReDecodeWindowIsTwelveSecondsNotThirty()
     {
         // The CPU's re-decode grows with the turn (411 ms at 16 s), so a turn decodes only since its last pause beyond 12 s.

@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Text.Json;
 using OpenGrind.Core;
 using OpenGrind.Session;
@@ -265,6 +266,134 @@ public class RealModelTests
         Assert.InRange(score, 0, 1);
         Assert.Contains(events, e => e is SpeechInputEvent.Evidence);
         Assert.Contains(events, e => e is SpeechInputEvent.Partial);
+    }
+
+    [Fact]
+    public async Task AStoppedReDecodeEndsAndTheNextOneReadsAsBefore()
+    {
+        var folder = ModelsFolder.Require("tdt", "encoder-model.int8.onnx");
+        using var tdt = new ParakeetTdtTranscriber(folder);
+        var clips = Load("samantha");
+        var line = Read16k(clips[0].File);
+        var before = await tdt.Recognize(line);
+        // About 30 s of the lines in a row: a decode long enough to stop part way.
+        var answer = new List<float>();
+        foreach (var clip in clips.TakeWhile(_ => answer.Count < 30 * 16_000)) answer.AddRange(Concat(Read16k(clip.File), Silence(0.5)));
+        var started = Stopwatch.GetTimestamp();
+        _ = await tdt.Recognize([.. answer]);
+        var whole = Stopwatch.GetElapsedTime(started);
+
+        using var cancel = new CancellationTokenSource();
+        cancel.CancelAfter(whole / 10);
+        started = Stopwatch.GetTimestamp();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => tdt.Recognize([.. answer], cancel.Token));
+        var stopped = Stopwatch.GetElapsedTime(started);
+        Budgets.WithinBudget(stopped < whole / 2, $"stopped after {stopped.TotalMilliseconds:F0} ms of a {whole.TotalMilliseconds:F0} ms decode");
+        // The models run again once the stop is over.
+        Assert.Equal(before.Text, (await tdt.Recognize(line)).Text);
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => tdt.Recognize(line, cancel.Token));
+    }
+
+    /// A slow machine re-decodes a long answer from its last pause in pieces as short as `MinRedecodeSeconds`, where a fast one takes up to
+    /// 12 s at once. The pieces must read about as well: within two words in a hundred.
+    [Fact]
+    public async Task ALongAnswerReDecodedInShortPiecesReadsAsWellAsInLongOnes()
+    {
+        var root = ModelsFolder.Root ?? SkipModels();
+        ModelsFolder.Require("silero", "silero_vad.onnx");
+        ModelsFolder.Require("tdt", "encoder-model.int8.onnx");
+        using var manager = new SpeechModelManager(root);
+        var models = new SpeechModels(await manager.VadModel(), null, null, await manager.TurnTranscriber());
+        // One answer: every line in a row, a breath between them.
+        var clips = Load("samantha");
+        var answer = Concat([Silence(0.5), .. clips.Select(c => Concat(Read16k(c.File), Silence(0.5))), Silence(1.0)]);
+        var reference = string.Join(" ", clips.Select(c => c.Text));
+
+        async Task<(int Errors, int Length, string Text)> Heard(double window)
+        {
+            using var input = new FileSpeechInput(models, PipelineConfiguration.FileInput with { MaxRedecodeSeconds = window });
+            var log = new EventLog<SpeechInputEvent>();
+            log.Follow(input.Events);
+            await input.Start();
+            input.Inject(answer);
+            await input.WaitUntilIdle();
+            await log.CatchUp(input.EventsSent);
+            var text = log.Events.OfType<SpeechInputEvent.Transcript>().Last().Text;
+            var (errors, length) = Wer(reference, text);
+            return (errors, length, text);
+        }
+        var pieces12 = await Heard(12);
+        var pieces3 = await Heard(3);
+        Assert.True(pieces12.Errors / (double)pieces12.Length < 0.1, $"12 s pieces: “{pieces12.Text}”");
+        Assert.True(pieces3.Errors <= pieces12.Errors + pieces12.Length / 50,
+            $"3 s pieces: {pieces3.Errors} of {pieces3.Length} words wrong, 12 s pieces {pieces12.Errors}\n“{pieces3.Text}”");
+    }
+
+    /// The ears on four answers at real pace, as in an interview: when each answer's last transcript arrives after its last pause, against
+    /// the engine's 0.5 s wait. A measurement for slow machines, run on request: `OG_SPEECH_TIMING` names a file for the results. In the VM,
+    /// `start /b /wait /affinity 1` (or `3`) holds it to one core (or two).
+    [Fact]
+    public async Task LongAnswersAtRealPaceGetTheirLastTranscriptInTime()
+    {
+        var output = Environment.GetEnvironmentVariable("OG_SPEECH_TIMING");
+        if (output is not { Length: > 0 }) Assert.Skip("a measurement run on request: set OG_SPEECH_TIMING to a file for the results");
+        var root = ModelsFolder.Root ?? SkipModels();
+        foreach (var (set, file) in new[] { ("silero", "silero_vad.onnx"), ("smartturn", "smart-turn-v3.2-gpu.onnx"), ("eou", "parakeet-eou-encoder.onnx"), ("tdt", "encoder-model.int8.onnx") })
+            ModelsFolder.Require(set, file);
+        using var manager = new SpeechModelManager(root);
+        var models = new SpeechModels(await manager.VadModel(), await manager.StreamingTranscriber(), await manager.SmartTurnModel(), await manager.TurnTranscriber());
+        var samantha = Load("samantha");
+        var rishi = Load("rishi");
+        var clips = samantha.Zip(rishi, (a, b) => new[] { a, b }).SelectMany(p => p).ToList();
+        // Breaths the speaker goes on after (0.25–0.45 s, shorter than a slow re-decode) and longer pauses, in a fixed order.
+        double[] gaps = [0.3, 0.35, 1.0, 0.25, 0.4, 0.3, 1.2, 0.45, 0.3, 0.35, 0.9, 0.25];
+        using var input = new FileSpeechInput(models, new PipelineConfiguration { RoomMeasurement = null }, FileSpeechInput.PaceKind.RealTime);
+        var wall = Stopwatch.StartNew();
+        var arrivals = new List<(double At, SpeechInputEvent Event)>();
+        _ = Task.Run(async () =>
+        {
+            await foreach (var e in input.Events) lock (arrivals) arrivals.Add((wall.Elapsed.TotalSeconds, e));
+        });
+        await input.Start();
+        var rows = new List<string> { $"{Environment.ProcessorCount} cores" };
+        int next = 0, gap = 0;
+        foreach (var lines in new[] { 3, 4, 8, 16 })
+        {
+            var parts = new List<float[]>();
+            var said = new List<string>();
+            for (var i = 0; i < lines; i++, next++)
+            {
+                var clip = clips[next % clips.Count];
+                parts.Add(Read16k(clip.File));
+                said.Add(clip.Text);
+                if (i < lines - 1) parts.Add(Silence(gaps[gap++ % gaps.Length]));
+            }
+            var speech = parts.Sum(p => p.Length) / 16_000.0;
+            parts.Add(Silence(2.0));
+            int from;
+            lock (arrivals) from = arrivals.Count;
+            input.Inject(Concat([.. parts]));
+            await input.WaitUntilIdle();
+            List<(double At, SpeechInputEvent Event)> seen;
+            (double At, SpeechInputEvent.Paused Event) last;
+            var deadline = DateTime.UtcNow + Hang.Limit;
+            while (true)
+            {
+                lock (arrivals) seen = arrivals.Skip(from).ToList();
+                last = seen.Where(a => a.Event is SpeechInputEvent.Paused).Select(a => (a.At, (SpeechInputEvent.Paused)a.Event)).Last();
+                var pausedAt = last.Event.At;
+                if (seen.Any(a => a.Event is SpeechInputEvent.Transcript t && t.End == pausedAt) || DateTime.UtcNow > deadline) break;
+                await Task.Delay(20);
+            }
+            var transcript = seen.First(a => a.Event is SpeechInputEvent.Transcript t && t.End == last.Event.At);
+            var pauses = seen.Count(a => a.Event is SpeechInputEvent.Paused);
+            var transcripts = seen.Count(a => a.Event is SpeechInputEvent.Transcript);
+            var (errors, length) = Wer(string.Join(" ", said), ((SpeechInputEvent.Transcript)transcript.Event).Text);
+            rows.Add($"{lines} lines, {speech:F1} s: last transcript {(transcript.At - last.At) * 1000:F0} ms after its pause; " +
+                $"{transcripts} of {pauses} pauses got one; {errors} of {length} words wrong");
+            await input.CommitTurn();
+        }
+        File.WriteAllLines(output, rows);
     }
 
     private static string SkipModels()

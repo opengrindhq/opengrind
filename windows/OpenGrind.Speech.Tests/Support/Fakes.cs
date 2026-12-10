@@ -8,6 +8,17 @@ namespace OpenGrind.Speech.Tests;
 public static class Hang
 {
     public static readonly TimeSpan Limit = TimeSpan.FromSeconds(240);
+
+    /// Polls `condition` until it holds, failing the test as hung after `Limit`. The Mac's `eventually`.
+    public static async Task Eventually(string what, Func<Task<bool>> condition)
+    {
+        var deadline = DateTime.UtcNow + Limit;
+        while (!await condition())
+        {
+            if (DateTime.UtcNow > deadline) throw new TimeoutException($"Waited for {what} and it never came.");
+            await Task.Delay(10);
+        }
+    }
 }
 
 public static class Audio
@@ -109,6 +120,54 @@ public sealed class FakeTranscriber : ITurnTranscriber
         Vocabulary = terms;
         return Task.CompletedTask;
     }
+}
+
+/// `FakeTranscriber`, but no call finishes until the test opens it, so a test decides when a re-decode comes back. A call whose turn ends
+/// while it waits gives up.
+public sealed class GatedTranscriber : ITurnTranscriber
+{
+    private readonly List<int> calls = [];
+    private readonly TaskCompletionSource opened = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private int cancelled;
+    public List<int> Calls { get { lock (calls) return [.. calls]; } }
+    public int Cancelled => Volatile.Read(ref cancelled);
+
+    public void Open() => opened.TrySetResult();
+
+    public async Task<string> Transcribe(float[] samples) => (await Recognize(samples, CancellationToken.None)).Text;
+
+    public Task<RecognizedTurn> Recognize(float[] samples) => Recognize(samples, CancellationToken.None);
+
+    public async Task<RecognizedTurn> Recognize(float[] samples, CancellationToken cancel)
+    {
+        lock (calls) calls.Add(samples.Length);
+        try
+        {
+            await opened.Task.WaitAsync(cancel);
+        }
+        catch (OperationCanceledException)
+        {
+            Interlocked.Increment(ref cancelled);
+            throw;
+        }
+        return new RecognizedTurn($"audio {samples.Length}", null);
+    }
+}
+
+/// `FakeTranscriber` taking `secondsPerSecond` of real time per second of audio, as a slow machine's decoder does.
+public sealed class SlowTranscriber(double secondsPerSecond) : ITurnTranscriber
+{
+    private readonly List<int> calls = [];
+    public List<int> Calls { get { lock (calls) return [.. calls]; } }
+
+    public async Task<string> Transcribe(float[] samples)
+    {
+        lock (calls) calls.Add(samples.Length);
+        await Task.Delay(TimeSpan.FromSeconds(samples.Length / 16_000.0 * secondsPerSecond));
+        return $"audio {samples.Length}";
+    }
+
+    public async Task<RecognizedTurn> Recognize(float[] samples) => new(await Transcribe(samples), null);
 }
 
 /// A TTS engine that "speaks" a 300 Hz tone, 60 ms per character, in 80 ms pieces like Pocket TTS, with 40 ms of leading silence.
