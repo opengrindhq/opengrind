@@ -52,7 +52,9 @@ public sealed class WindowsSpeechStack : SpeechStack, IDisposable
         Manager = manager ?? new SpeechModelManager(paths.Models);
         phraseCache = new PhraseCache(paths.PhraseCache);
         cloned = new ClonedVoiceFiles(paths);
-        BackendFactory = backend ?? (() => OperatingSystem.IsWindows() ? new WasapiBackend() : new OfflineAudioBackend());
+        BackendFactory = backend ?? (() => OperatingSystem.IsWindows()
+            ? new WasapiBackend()
+            : OperatingSystem.IsLinux() ? new PipeWirePulseBackend() : new OfflineAudioBackend());
         var statuses = Manager.AllStatuses();
         board.Yield(statuses);
         Manager.StatusChanged += (model, status) =>

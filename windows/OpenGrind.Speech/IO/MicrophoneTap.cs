@@ -8,7 +8,7 @@ namespace OpenGrind.Speech;
 /// the recorder behind Add a voice, where noise suppression and gain control would be cloned along with the voice. It opens only when
 /// `Start` is called, delivers mono blocks at the device's rate, and comes back by itself when the default microphone changes.
 [SupportedOSPlatform("windows")]
-public sealed class MicrophoneTap : IDisposable
+public sealed class MicrophoneTap : IMicrophoneTap
 {
     private readonly Lock gate = new();
     private WasapiRecorder? recorder;
