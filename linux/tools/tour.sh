@@ -230,7 +230,11 @@ PY
 fi
 
 if [ "$BUILD" -eq 1 ]; then
-  dotnet build "$REPO_ROOT/linux/OpenGrind.App/OpenGrind.App.csproj" --no-restore -v q
+  if [ -f "$REPO_ROOT/linux/OpenGrind.App/obj/project.assets.json" ]; then
+    dotnet build "$REPO_ROOT/linux/OpenGrind.App/OpenGrind.App.csproj" --no-restore -v q
+  else
+    dotnet build "$REPO_ROOT/linux/OpenGrind.App/OpenGrind.App.csproj" -v q
+  fi
 fi
 
 APP_BIN="$REPO_ROOT/linux/OpenGrind.App/bin/Debug/net10.0/OpenGrind"

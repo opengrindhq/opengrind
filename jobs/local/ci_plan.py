@@ -10,6 +10,7 @@ Prints key=value lines, which CI appends to $GITHUB_OUTPUT:
                or the board and the teacher's instructions the bench reads, changed. A question's own change is `check <ids>`'s.
     mac        "true" when the Swift suite must run: the Mac app, what it embeds or reads, or a Codebase question changed
     windows    "true" when the Windows tests must run: the paths `local.sh check` runs them for
+    linux      "true" when the Linux suite and headless shell tour must run: `linux/` or the shared .NET/asset paths
 """
 import json
 import subprocess
@@ -26,6 +27,7 @@ MAC = ("mac/", "shared/", "formats/", "catalog/questions/codebase/", "catalog/ap
 CATALOG = ("formats/", "jobs/build/", "jobs/verify/", "mac/Sources/OpenGrindRunner/Resources/Harness/", "shared/harness/", "mac/board/", "shared/web/board/",
            "mac/Sources/OpenGrindCore/Resources/Prompts/", "jobs/local/local.sh", ".github/workflows/ci.yml")
 WINDOWS = ("windows/", "shared/", "formats/", "mac/Sources/OpenGrindCore/Resources/Prompts/", ".github/workflows/ci.yml")
+LINUX = ("linux/", "windows/", "shared/", "formats/", "mac/Sources/OpenGrindCore/Resources/Prompts/", ".github/workflows/ci.yml")
 
 
 def git(*args):
@@ -46,7 +48,7 @@ def question_of(path):
 
 def plan(base):
     if base == "all":
-        return {"base": "", "questions": [], "verify": list(range(VERIFY_SHARDS)), "catalog": True, "mac": True, "windows": True}
+        return {"base": "", "questions": [], "verify": list(range(VERIFY_SHARDS)), "catalog": True, "mac": True, "windows": True, "linux": True}
     files = git("diff", "--name-only", f"{base}...HEAD").split()
     ids = sorted({q for q in map(question_of, files) if q})
     groups = [" ".join(ids[i:i + GROUP]) for i in range(0, len(ids), GROUP)]
@@ -61,6 +63,7 @@ def plan(base):
         "catalog": any(f.startswith(CATALOG) or (f.startswith("catalog/") and not f.startswith("catalog/questions/")) for f in files),
         "mac": any(f.startswith(MAC) for f in files),
         "windows": any(f.startswith(WINDOWS) for f in files),
+        "linux": any(f.startswith(LINUX) for f in files),
     }
 
 

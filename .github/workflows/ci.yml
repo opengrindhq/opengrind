@@ -33,6 +33,7 @@ jobs:
       catalog: ${{ steps.plan.outputs.catalog }}
       mac: ${{ steps.plan.outputs.mac }}
       windows: ${{ steps.plan.outputs.windows }}
+      linux: ${{ steps.plan.outputs.linux }}
     steps:
       - uses: actions/checkout@v7
         with: {fetch-depth: 0}
@@ -210,9 +211,47 @@ jobs:
       - name: dotnet test
         run: dotnet test --solution OpenGrind.slnx
 
+  # The Linux app and its tests on ubuntu-latest: unit tests under Avalonia.Headless plus the offline xvfb-run shell tour.
+  linux:
+    needs: plan
+    if: needs.plan.outputs.linux == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+      DOTNET_NOLOGO: "1"
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with: {python-version: "3.14"}
+      - *java
+      - uses: actions/setup-node@v7
+        with: {node-version: "22"}
+      - uses: actions/setup-dotnet@v6
+        with: {global-json-file: linux/global.json}
+      - name: Install Linux runtime packages for headless Avalonia, bubblewrap, and audio
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq xvfb bubblewrap libfontconfig1 libice6 libsm6 libx11-6 libxext6 libxrender1 libxrandr2 libxi6 libxcursor1 libgl1 libpulse0
+      - uses: actions/cache@v6
+        with:
+          path: ~/.nuget/packages
+          key: nuget-${{ runner.os }}-${{ hashFiles('linux/**/*.csproj', 'windows/**/*.csproj', 'windows/Directory.Build.props', 'linux/global.json') }}
+          restore-keys: nuget-${{ runner.os }}-
+      - name: dotnet test (Linux solution)
+        working-directory: linux
+        run: dotnet test --solution OpenGrind.Linux.slnx
+      - name: dotnet test (Linux runner and speech)
+        working-directory: windows
+        run: |
+          dotnet test --project OpenGrind.Runner.Tests -- --filter-class "*Linux*"
+          dotnet test --project OpenGrind.Speech.Tests
+      - name: Headless shell tour (xvfb-run)
+        run: linux/tools/tour.sh --shell
+
   # One check to require on main: passes when every job that ran passed, and the ones a change didn't need were skipped.
   ci:
-    needs: [plan, checks, catalog, questions, verify, mac, windows]
+    needs: [plan, checks, catalog, questions, verify, mac, windows, linux]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 2

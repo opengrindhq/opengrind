@@ -38,6 +38,8 @@
 #   jobs/local/local.sh windows [push|build|tour|pull|all]  the Windows app on the Windows 11 build VM (windows/tools/vm/win.sh), all four by
 #                                          default: copy windows/, shared/ and formats/ in, build OpenGrind.App, run shared/tour.json on it, and
 #                                          pull the pictures to ~/.cache/opengrind-tour/windows/. Starts the VM if it is off; never stops it.
+#   jobs/local/local.sh linux [test|tour|shared|all]  the Linux app locally: dotnet test on linux/OpenGrind.Linux.slnx, the headless xvfb-run
+#                                          shell tour (`linux/tools/tour.sh --shell`), and the shared tour (`linux/tools/tour.sh --shared`).
 #   jobs/local/local.sh release [--dry-run] the Mac release: app and DMG signed with Developer ID, notarized and stapled, and the
 #                                          Sparkle appcast, in mac/build/release/; nothing uploaded. --dry-run needs no certificate: ad-hoc signed,
 #                                          not notarized, in mac/build/release-dry-run/. Never run by anything else. See mac/scripts/release.sh.
@@ -91,6 +93,29 @@ windows_app() {
     mkdir -p "$out"
     for name in $("$win" ssh "dir /b $root\.vm\tour" | tr -d '\r'); do "$win" pull "$root\.vm\tour\\$name" "$out/$name"; done
     echo "pictures in $out" ;;
+  esac
+}
+
+# The Linux Avalonia app locally: tests, headless shell tour, and shared tour.
+linux_app() {
+  local dotnet_bin
+  dotnet_bin=$(command -v dotnet || true)
+  if [ -x "$HOME/.dotnet/dotnet" ]; then dotnet_bin="$HOME/.dotnet/dotnet"; export DOTNET_ROOT="$HOME/.dotnet"; fi
+  case "$1" in
+    test|all)
+      [ -n "$dotnet_bin" ] || { echo "linux: no dotnet in ~/.dotnet or on PATH" >&2; exit 1; }
+      local lin_status=0
+      (cd linux && MSBUILDDISABLENODEREUSE=1 DOTNET_CLI_TELEMETRY_OPTOUT=1 DOTNET_NOLOGO=1 "$dotnet_bin" test --solution OpenGrind.Linux.slnx) || lin_status=$?
+      "$dotnet_bin" build-server shutdown >/dev/null 2>&1 || true
+      rm -rf linux/TestResults
+      [ "$lin_status" -eq 0 ] || exit "$lin_status"
+      ;;
+  esac
+  case "$1" in
+    tour|all) linux/tools/tour.sh --shell ;;
+  esac
+  case "$1" in
+    shared|all) linux/tools/tour.sh --shared ;;
   esac
 }
 
@@ -346,6 +371,7 @@ case "${1:-}" in
     "$PY" -m unittest discover -s jobs/verify -p 'test_*.py'
     "$PY" -m unittest discover -s jobs/check-prompts -p 'test_*.py'
     "$PY" -m unittest discover -s jobs/check-parity -p 'test_*.py'
+    "$PY" -m unittest discover -s jobs/local -p 'test_*.py'
     "$PY" -m unittest discover -s mac/tools/board-bench -p 'test_*.py'
     # A test that waits on the clock or sleeps instead of waiting for the thing fails on a busy Mac (docs/mac/testing.md).
     "$PY" jobs/check-tests/check_waits.py
@@ -385,6 +411,13 @@ case "${1:-}" in
         echo "windows/ changed, but no dotnet in ~/.dotnet or on PATH: the Windows tests did not run"
       fi
     fi
+    # The Linux Avalonia app tests on Linux hosts when linux/ or shared .NET/asset paths changed.
+    linux_paths="linux windows formats shared mac/Sources/OpenGrindCore/Resources/Prompts"
+    if [ -n "${CHECK_NO_APP_SUITES:-}" ]; then
+      echo "skipped: the Linux tests run in the Linux job"
+    elif [ "$(uname -s)" = Linux ] && { ! git diff --quiet "${CHECK_BASE:-origin/main}" -- $linux_paths || [ -n "$(git ls-files -o --exclude-standard -- $linux_paths)" ]; }; then
+      linux_app test
+    fi
     # CHECK_VERIFY_ELSEWHERE=1: CI verifies the DSA questions in its own sharded jobs; here only the lists are checked.
     if [ -n "${CHECK_VERIFY_ELSEWHERE:-}" ]; then "$PY" jobs/verify/verify.py --lists-only
     elif [ "$ids" = all ] || [ "${1:-}" = all ]; then "$PY" jobs/verify/verify.py --jobs="$cores"
@@ -404,6 +437,7 @@ case "${1:-}" in
   smoke) shift; smoke "$@" ;;
   release) shift; mac/scripts/release.sh "$@" ;;
   windows) shift; windows_app "${1:-all}" ;;
+  linux) shift; linux_app "${1:-all}" ;;
   windows-release) shift; windows/tools/package.sh "$@" ;;
-  *) sed -n 2,48p "$0"; exit 2 ;;
+  *) sed -n 2,50p "$0"; exit 2 ;;
 esac

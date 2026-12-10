@@ -117,6 +117,20 @@ What makes it a Windows app lives in `windows/OpenGrind.App/Platform/`, which ha
 - **State**: `Observable` (a hand-written `INotifyPropertyChanged`, read by compiled `x:Bind`) and `LocalDefaults` (`AppModel.Defaults`, `defaults.json` in the data root) stand in for `@Observable` and UserDefaults. `AppModel.Settings` is the Mac's `settings`, the same `settings.json` on both.
 - **Packages** (`OpenGrind.App.csproj`): the Windows App SDK and the Windows SDK build tools; and Markdig 0.41.3 for the question page's Markdown (CommonMark with tables, BSD-2, pure managed and AOT friendly), since the Mac parses with Foundation's cmark-gfm, which .NET lacks.
 
+### Build, test and tour the Linux app
+
+The Linux app (`linux/OpenGrind.App`, Avalonia 11 + Skia + Chromium CEF OSR) reuses the cross-platform `net10.0` libraries (`OpenGrind.Core`, `Data`, `Dossier`, `LLM`, `Runner`, `Session`, `Speech`) and links the strictly UI-free model files from `windows/OpenGrind.App`.
+
+```bash
+cd linux
+dotnet test --solution OpenGrind.Linux.slnx
+../linux/tools/tour.sh --shell          # headless xvfb-run ShellTour + NavigationCheck + caption overlap check
+../linux/tools/tour.sh --shared         # headless xvfb-run SharedTour against shared/tour.json
+jobs/local/local.sh linux               # runs tests, --shell, and --shared
+```
+
+`linux/tools/tour.sh` runs under `xvfb-run` and seeds an offline SQLite catalog from `formats/catalog.sql` when no bundled shards exist, then verifies `navigation-check.txt` (zero `FAIL` lines) and `caption-check.txt` (zero controls overlapping the custom CSD caption buttons; set `OPENGRIND_NO_CSD=1` or run under a tiling WM to hide CSD).
+
 ### Build a Windows release
 
 The release is an MSIX package for x64 and Arm64. It is built on Windows, by `windows/tools/package.ps1`, and the Mac drives that on the build VM. Nothing here signs with a real certificate, uploads or submits: those are the maintainer's steps at release.
