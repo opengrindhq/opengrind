@@ -7,6 +7,8 @@ namespace OpenGrind.App;
 /// adopt the active OpenGrind Signal theme accent rather than the desktop's default blue.
 public static partial class SystemAccent
 {
+    public static void Apply(ColorTheme theme) => ApplyColors(theme.Light.Accent.Color, theme.Dark.Accent.Color);
+
     public static void ApplyColors(Color light, Color dark)
     {
         try
