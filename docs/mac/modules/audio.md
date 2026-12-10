@@ -72,9 +72,11 @@ The model hears intonation, and that cuts both ways. A cut-off sentence is relia
 
 **Long turns.** Re-decoding the whole turn at every pause is accurate and cheap up to ~30 s (≤ 200 ms). Beyond that only the audio since the previous pause's decode point is decoded and the earlier text reused; pauses are silence, so no word straddles the seam.
 
+**The window follows the machine.** 30 s (12 s on Windows) is the most. Live, each re-decode's time per second of audio is measured, older decodes fading, and the window shrinks until a whole re-decode takes 0.4 s, inside the engine's 0.5 s wait for a transcript; it never goes below 3 s. It only matters once a decode has finished, since before that there is nothing to anchor on, so no measurement is needed up front. On the Neural Engine it stays at 30 s. On Windows on two slow cores (8.9 s of audio in 0.68 s) it comes to about 5 s; with 12 s there, a turn of 9–12 s gets its transcript 0.9–1.1 s after the speech stops, past the wait, and the interviewer gets the streaming recogniser's rougher text. File input keeps the fixed window, so a test's events don't depend on the machine.
+
 ### Ordering and staleness
 
-Score and transcript are computed by separate tasks so the ~10 ms score doesn't wait for the 45–140 ms re-decode (a transcript that wins the race is held so the order stays `paused` → `turnScore` → `transcript`). Measured in real time: `paused` → `turnScore` takes 15 ms (about 70 ms when the score waits for the re-decode). Results for a pause that has already ended are dropped: a turn-end probability for a pause that is over could start a speculative talker call.
+Score and transcript are computed by separate tasks so the ~10 ms score doesn't wait for the 45–140 ms re-decode (a transcript that wins the race is held so the order stays `paused` → `turnScore` → `transcript`). Measured in real time: `paused` → `turnScore` takes 15 ms (about 70 ms when the score waits for the re-decode). Results for a pause that has already ended are dropped: a turn-end probability for a pause that is over could start a speculative talker call. A re-decode that comes back after its pause ended still anchors the next decode of the same turn: it covers the turn up to a pause as one in time does. On a slow PC the speaker often goes on before the decode is back; dropping it would leave long turns with no recent anchor, so each re-decode would run from far back and come back later still. Simulated on 3,000 answers with the measured window, keeping late text put every last transcript inside the 0.5 s wait on two slow cores, where stopping late decodes instead left half of them late. What is stopped is a re-decode whose turn has ended (a commit, or speech after one): Windows ends a run under way (ONNX Runtime's `RunOptions.Terminate`), and both apps skip one that hasn't started; Core ML can't stop a prediction once it has started.
 
 ### Time
 
@@ -496,7 +498,9 @@ Onset delivery varies run to run between ~100 and ~150 ms with where the onset f
 | A second `AVAudioEngine` for playback | The echo canceller would lose its reference. |
 | `AVAudioSourceNode` for TTS instead of a player node | Sample-exact fades and positions from our own render callback, but real-time-safe Swift is fragile and the player node with explicit-time scheduling measured exact enough in offline tests. Kept as the fix if fades ever click. |
 | PocketTTS sessions per line | No first-audio gain measured; complicates mixing cached sentences. |
-| Re-decode only the new audio at every pause | Loses cross-pause context and punctuation; whole-turn re-decode is ≤ 200 ms up to 30 s. Used only beyond 30 s. |
+| Re-decode only the new audio at every pause | Loses cross-pause context and punctuation; whole-turn re-decode is ≤ 200 ms up to 30 s. Used only beyond the window (30 s, or less on a slow machine). |
+| Stopping a re-decode as soon as the speaker goes on | Its text is the next decode's anchor; without it a long turn's decodes start from far back on a slow PC and miss the wait. |
+| Measuring the decoder's speed at warm-up | A decode of silence at load, under the load's own contention, says less than the turn's own decodes, and the window matters only after one of those has finished. |
 | Yielding `[Float]` from the tap into an `AsyncStream` | A lock and an allocation per callback on a CoreAudio thread. |
 | Phonon as the default voice | Faster, but no cloning and unheard by a human here. |
 | Re-anchoring the clock on `graphRebuilt` | Not ordered with the audio: it goes out on another queue after capture has restarted. |
