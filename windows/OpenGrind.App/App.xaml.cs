@@ -18,6 +18,11 @@ public partial class App : Application
 
     protected override async void OnLaunched(LaunchActivatedEventArgs args)
     {
+        // The pool starts with one thread per core and adds about one a second. A session keeps several busy for long stretches (the
+        // ears, the voice, the models' calls), and on two cores the rest queued behind them for up to a second: Sam's finished audio
+        // waited and the voice broke up. A higher floor costs only idle threads.
+        ThreadPool.GetMinThreads(out var workers, out var io);
+        ThreadPool.SetMinThreads(Math.Max(workers, 16), io);
         var launchArguments = Environment.GetCommandLineArgs().Skip(1).ToArray();
         // Google's sign-in answer arrives as a second launch: it is passed to the running app and this one ends.
         if (ProtocolActivation.TryForward(launchArguments))

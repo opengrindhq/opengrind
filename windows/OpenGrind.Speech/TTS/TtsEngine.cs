@@ -44,11 +44,13 @@ public static class SpeechEngineExtensions
     {
         var channel = Channel.CreateUnbounded<float[]>(new UnboundedChannelOptions { SingleReader = true, SingleWriter = true });
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        var worker = Task.Run(() =>
+        // Its own thread: a sentence's synthesis blocks for seconds, and on a thread-pool thread it leaves one fewer for the work that
+        // hands its audio on (on two cores the pool ran short and finished pieces waited up to a second, and the voice broke up).
+        var worker = Task.Factory.StartNew(() =>
         {
             try { body(piece => channel.Writer.TryWrite(piece), stop.Token); channel.Writer.TryComplete(); }
             catch (Exception error) { channel.Writer.TryComplete(error); }
-        }, CancellationToken.None);
+        }, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
         try
         {
             while (await channel.Reader.WaitToReadAsync(cancellationToken).ConfigureAwait(false))
