@@ -859,11 +859,52 @@ public sealed partial class RevealRow : UserControl
             button.KeyboardAccelerators.Add(accelerator);
         }
         AutomationProperties.SetName(button, "Reveal the answer");
-        var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10 };
-        row.Children.Add(button);
-        if (showsKey) row.Children.Add(new KeyHint("Space") { VerticalAlignment = VerticalAlignment.Center });
-        Content = row;
+        Content = new ButtonAndKey(button, showsKey ? new KeyHint("Space") { VerticalAlignment = VerticalAlignment.Center } : null);
         IsTabStop = false;
+    }
+
+    /// The button, and its key beside it only while the key fits whole: at the window's least width the card's panel is narrower than the
+    /// button, its key and Ask Sam, and a StackPanel cut the key in half.
+    private sealed partial class ButtonAndKey : Panel
+    {
+        private const double Spacing = 10;
+        private readonly FrameworkElement button;
+        private readonly FrameworkElement? key;
+
+        public ButtonAndKey(FrameworkElement button, FrameworkElement? key)
+        {
+            this.button = button;
+            this.key = key;
+            Children.Add(button);
+            if (key is not null) Children.Add(key);
+        }
+
+        private bool KeyFits(double width) => key is not null && button.DesiredSize.Width + Spacing + key.DesiredSize.Width <= width + 0.5;
+
+        protected override Size MeasureOverride(Size available)
+        {
+            button.Measure(available);
+            key?.Measure(new Size(double.PositiveInfinity, available.Height));
+            var width = button.DesiredSize.Width;
+            var height = button.DesiredSize.Height;
+            if (KeyFits(available.Width))
+            {
+                width += Spacing + key!.DesiredSize.Width;
+                height = Math.Max(height, key.DesiredSize.Height);
+            }
+            return new Size(width, height);
+        }
+
+        protected override Size ArrangeOverride(Size final)
+        {
+            button.Arrange(new Rect(0, (final.Height - button.DesiredSize.Height) / 2, button.DesiredSize.Width, button.DesiredSize.Height));
+            if (key is null) return final;
+            if (KeyFits(final.Width))
+                key.Arrange(new Rect(button.DesiredSize.Width + Spacing, (final.Height - key.DesiredSize.Height) / 2, key.DesiredSize.Width, key.DesiredSize.Height));
+            else
+                key.Arrange(new Rect(0, 0, 0, 0));
+            return final;
+        }
     }
 }
 #endif
