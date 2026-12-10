@@ -224,13 +224,17 @@ private struct StepBoardSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
+            // A step's title can be a whole question: it wraps in what is left beside the time and Done, so Done is always on screen.
             HStack(alignment: .firstTextBaseline, spacing: 10) {
                 Text(step.title).font(.ui(17, .semibold)).foregroundStyle(Palette.label)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 Text("\(Format.clock(step.start))–\(Format.clock(step.end))").font(.mono(12)).foregroundStyle(Palette.label3)
-                Spacer()
+                    .fixedSize()
                 Button("Done") { dismiss() }
                     .buttonStyle(.opengrind(.primary))
                     .keyboardShortcut(.defaultAction)
+                    .fixedSize()
             }
             if case .picture(let png, let unchanged) = step.board {
                 if unchanged {
@@ -257,6 +261,7 @@ private struct StepBoardSheet: View {
         .padding(24)
         .frame(minWidth: 560, maxWidth: 880, alignment: .leading)
         .background(Palette.panel)
+        .onExitCommand { dismiss() }
     }
 }
 

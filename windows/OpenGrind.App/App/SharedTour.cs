@@ -29,8 +29,11 @@ public static partial class SharedTour
         return new TourFile(window.GetProperty("width").GetDouble(), window.GetProperty("height").GetDouble(), stops);
     }
 
+    private static MainWindow? tourWindow;
+
     public static async Task Run(AppModel app, MainWindow window)
     {
+        tourWindow = window;
         var notes = new List<string>();
         var directory = app.Options.SnapshotDirectory;
         if (app.Options.SharedTour is not { } path || directory is null)
@@ -290,6 +293,40 @@ public static partial class SharedTour
                 else app.OpenReport(id);
                 return true;
             }
+            case "step-board-sheet":
+            {
+                // For the checks of our own (not in shared/tour.json): a lesson step's larger board under a title as long as a whole question,
+                // held open for `win.sh screen`; Done must stay on screen beside it.
+                if (tourWindow?.Root.XamlRoot is not { } root) return false;
+                var step = new LearnStep("Built from everyone a reader follows, a page reads hundreds of lists. How do you make a page one cheap read, and what does that cost when a post is written?", 277, 366, []);
+                var dialog = new SheetDialog(root);
+                dialog.Present(new StepBoardSheet(step, [], dialog.Hide, root.Size));
+                _ = dialog.ShowAsync();
+                await Task.Delay(int.TryParse(Environment.GetEnvironmentVariable("OG_HOLD_SECONDS"), out var hold) ? hold * 1000 : 3000);
+                dialog.Hide();
+                notes.Add($"{screen}: shown");
+                return true;
+            }
+            case "add-voice-record":
+            {
+                // For the checks of our own (not in shared/tour.json): Add a voice records three seconds from the real microphone (the VM's hears
+                // silence), then Cancel must take the sheet away.
+                app.Go(AppModel.Section.Home);
+                app.PresentAddVoice(null);
+                for (var i = 0; i < 50 && AccountSheets.Showing is not AddVoiceSheet; i++) await Task.Delay(100);
+                if (AccountSheets.Showing is not AddVoiceSheet sheet || app.AddVoice is not { } adding) { notes.Add($"{screen}: the sheet didn't open"); return false; }
+                var recorder = adding.Recorder;
+                _ = recorder.Record();
+                for (var i = 0; i < 50 && recorder.Phase is VoiceRecorder.PhaseType.Idle or VoiceRecorder.PhaseType.Asking; i++) await Task.Delay(100);
+                await Task.Delay(3000);
+                notes.Add($"{screen}: after 3 s: {recorder.Phase}, {recorder.Elapsed:0.0} s, problem {recorder.Problem ?? "none"}");
+                recorder.Stop();
+                notes.Add($"{screen}: stopped: {recorder.Phase}, {recorder.Elapsed:0.0} s, problem {recorder.Problem ?? "none"}");
+                sheet.Cancel();
+                await Task.Delay(1000);
+                notes.Add($"{screen}: after Cancel: sheet {(AccountSheets.Showing is null ? "closed" : "STILL OPEN")}, adding {(app.AddVoice is null ? "none" : "STILL SET")}");
+                return true;
+            }
             case "home":
                 // A fresh page, as the Mac's tour gets by going elsewhere first.
                 app.Go(AppModel.Section.History);
@@ -429,6 +466,7 @@ public static partial class SharedTour
             case "learn-board":
             case "design":
             case "learn-walkthrough":
+            case "learn-walkthrough-voice-live":
             case "learn-code-step":
             case "failure":
             case "interview-report":
@@ -869,13 +907,14 @@ public static partial class SharedTour
     private static async Task<bool> OpenRoom(string screen, string id, AppModel app, List<string> notes)
     {
         // A system design question has no catalog entry of a coding question's kind: its room starts from its listing.
-        var design = screen is "design" or "learn-walkthrough";
+        var design = screen is "design" or "learn-walkthrough" or "learn-walkthrough-voice-live";
         if (design ? app.SystemDesign.Listing(id) is not { HasRooms: true } : app.Entry(id) is null) return false;
         // `interview-report:<id>` is for the checks of our own (not in shared/tour.json): the interview runs to its end and its report opens.
         var kind = screen is "learn" or "learn-board" or "learn-code-step" || design ? SessionKind.Learn : SessionKind.Interview;
         // `interview-voice-live:<id>` is for the checks of our own (not in shared/tour.json): the interview in voice mode, on the scripted models,
         // with the real speech stack: Sam speaks, and what is heard is `OG_SPEECH_INPUT` (see `SpeechTestHooks`).
-        var voice = screen == "interview-voice-live";
+        // `learn-walkthrough-voice-live:<id>` likewise: a walkthrough in voice mode, paused while the teacher speaks and then gone on.
+        var voice = screen is "interview-voice-live" or "learn-walkthrough-voice-live";
         app.Go(AppModel.Section.Explore);
         app.OpenQuestion(id);
         // `OG_SPEECH_DOWNLOAD=1` (with `OG_SPEECH_MODELS` an empty folder): the voice's models are fetched first, by the app's own download, from the
@@ -905,7 +944,7 @@ public static partial class SharedTour
             setup.Kind = kind;
             setup.Mode = voice ? IOMode.Voice : IOMode.Text;
             // The Learn and board stops keep the Socratic lesson they show; the walkthroughs have their own.
-            setup.Teaching = screen is "learn-walkthrough" or "learn-code-step" ? TeachingStyle.Walkthrough : TeachingStyle.Socratic;
+            setup.Teaching = screen is "learn-walkthrough" or "learn-walkthrough-voice-live" or "learn-code-step" ? TeachingStyle.Walkthrough : TeachingStyle.Socratic;
             _ = setup.Start();
             for (var i = 0; i < 600 && app.Interview is null; i++)
             {
@@ -961,6 +1000,20 @@ public static partial class SharedTour
                 case "learn-walkthrough":
                     await DemoLearnTour.WalkThrough(room);
                     break;
+                case "learn-walkthrough-voice-live":
+                {
+                    string State() => $"interviewer {room.Snapshot.Interviewer}, engine paused {room.Snapshot.IsPaused}, learner's pause {room.IsPausedByLearner}, Go on {room.CanGoOn}, walks {room.WalksNow}, covered {room.IsRoomCovered}";
+                    for (var i = 0; i < 600 && room.Snapshot.Interviewer != InterviewerState.Speaking; i++) await Task.Delay(100);
+                    await Task.Delay(1500);
+                    notes.Add($"{screen}: before Pause: {State()}");
+                    room.PauseLesson();
+                    await Task.Delay(2000);
+                    notes.Add($"{screen}: 2 s after Pause: {State()}");
+                    room.GoOn();
+                    for (var i = 0; i < 100 && room.Snapshot.Interviewer != InterviewerState.Speaking; i++) await Task.Delay(100);
+                    notes.Add($"{screen}: after Go on: {State()}");
+                    break;
+                }
                 case "learn-code-step":
                     await DemoLearnTour.WalkToCode(room);
                     break;

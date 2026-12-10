@@ -316,17 +316,19 @@ internal sealed partial class StepBoardSheet : UserControl, ISheetView
     public StepBoardSheet(LearnStep step, List<LearnSummary.MistakeType> mistakes, Action close, Size window)
     {
         this.close = close;
+        // A step's title can be a whole question: it wraps in what is left beside the time and Done, so Done is always on screen.
         var title = Ui.Text(step.Title, 17, Palette.Label, FontWeights.SemiBold);
+        title.TextWrapping = TextWrapping.Wrap;
         var time = Ui.Text($"{Format.Clock(step.Start)}–{Format.Clock(step.End)}", 12, Palette.Label3, mono: true);
         time.VerticalAlignment = VerticalAlignment.Center;
         title.VerticalAlignment = VerticalAlignment.Center;
         var done = new OpenGrindButton(OpenGrindButton.Words("Done", OpenGrindButton.Kind.Primary), OpenGrindButton.Kind.Primary);
         done.Click += (_, _) => close();
-        done.HorizontalAlignment = HorizontalAlignment.Right;
+        done.VerticalAlignment = VerticalAlignment.Center;
         var header = new Grid { ColumnSpacing = 10 };
-        header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         header.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         header.Children.Add(title);
         Grid.SetColumn(time, 1);
         header.Children.Add(time);

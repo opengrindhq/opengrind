@@ -11,7 +11,8 @@ namespace OpenGrind.Speech;
 /// **Echo.** The microphone is opened in the communications category with the speaker as the echo reference
 /// (`WithEchoCancellationReferenceEndpoint`); when the capture endpoint offers an acoustic echo cancellation control, the system
 /// cancels. When it doesn't, `SoftwareEchoCanceller` (the Voice Capture DSP) does, with the reference being what this backend itself
-/// hands the speaker. `EchoFilter` in the engine is the net under both.
+/// hands the speaker. `EchoFilter` in the engine is the net under both. An endpoint whose echo effect refuses a reference (Windows before 11
+/// 22621, and many drivers after it) has the microphone opened again without one, never left closed.
 ///
 /// **Playback** is a pull: the device asks for frames at its own rate, the source (24 kHz mono) is resampled to the device's mix rate and
 /// spread over its channels. The render position the rest of the app sees is the count of source samples handed over.
@@ -108,15 +109,13 @@ public sealed class WasapiBackend : IAudioBackend
         }
     }
 
-    private void StartCaptureLocked()
+    private void StartCaptureLocked(bool withReference = true)
     {
         StopCaptureLocked();
         devices ??= new MMDeviceEnumerator();
         var capture = devices.GetDefaultAudioEndpoint(DataFlow.Capture, Role.Communications);
-        var render = RenderDevice();
-        var builder = new WasapiRecorderBuilder().WithDevice(capture).WithCommunicationsMode().WithEventSync().WithLowLatency(false);
-        if (render is not null) builder = builder.WithEchoCancellationReferenceEndpoint(render);
-        var wasapi = builder.Build();
+        var render = withReference ? RenderDevice() : null;
+        var wasapi = Recorder(capture, render);
         systemEchoControl = wasapi.AcousticEchoCancellationControl is not null;
         var rate = wasapi.WaveFormat.SampleRate;
         var channels = wasapi.WaveFormat.Channels;
@@ -153,7 +152,26 @@ public sealed class WasapiBackend : IAudioBackend
             if (e.Exception is not null) Problem?.Invoke($"The microphone stopped: {e.Exception.Message}");
         };
         recorder = wasapi;
-        wasapi.StartRecording();
+        try
+        {
+            wasapi.StartRecording();
+        }
+        catch (NotSupportedException error) when (render is not null)
+        {
+            // The capture endpoint's echo effect can't take the speaker as its reference: it needs Windows 11 22621 and a driver whose
+            // effect allows it, and many don't (seen 10 Dec 2026 on a laptop's own microphone). Open the microphone without the
+            // reference rather than not at all; the software canceller covers speakers, as on any endpoint with no system control.
+            StopCaptureLocked();
+            StartCaptureLocked(withReference: false);
+            EchoMode += $" (no system echo reference: {error.Message})";
+        }
+    }
+
+    private static WasapiRecorder Recorder(MMDevice capture, MMDevice? reference)
+    {
+        var builder = new WasapiRecorderBuilder().WithDevice(capture).WithCommunicationsMode().WithEventSync().WithLowLatency(false);
+        if (reference is not null) builder = builder.WithEchoCancellationReferenceEndpoint(reference);
+        return builder.Build();
     }
 
     public void StopCapture()
