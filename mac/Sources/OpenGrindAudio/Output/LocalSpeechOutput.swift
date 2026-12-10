@@ -11,7 +11,9 @@ private let log = Logger(subsystem: "OpenGrind", category: "SpeechOutput")
 ///   engine and scheduled piece by piece as audio arrives (~35 ms to the first PocketTTS frame).
 /// - Lines play one after another; `speak` returns as soon as the line is queued.
 /// - Audio is stretched to the pace and scheduled only `aheadSeconds` ahead of the speaker, so a new pace
-///   (`setPace`) is heard within that, mid-sentence, as in a video player.
+///   (`setPace`) is heard within that, mid-sentence, as in a video player. Only the monitor, at high priority, stretches
+///   and schedules once a line has begun: on a busy Windows PC a late tick or a producer holding the voice up ran the
+///   speaker dry, and the Windows twin's fix keeps both apps alike.
 /// - Every buffer is scheduled at an explicit sample time (`PlaybackTimeline`), so the player's
 ///   position says exactly which chunk and which part of it is coming out of the speaker. A 20 ms
 ///   monitor turns that into `started` (first audible sample), `progress` (heard text, word by
@@ -199,7 +201,7 @@ public actor LocalSpeechOutput: SpeechOutput {
         current = Line(id: next.id, epoch: epoch, openedAt: clock.now, timeline: PlaybackTimeline(after: after))
         current?.producer = Task { await self.produce(next.id, next.chunks) }
         if monitor == nil {
-            monitor = Task { await self.monitorLoop() }
+            monitor = Task(priority: .high) { await self.monitorLoop() }
         }
     }
 
@@ -303,16 +305,17 @@ public actor LocalSpeechOutput: SpeechOutput {
         return current!.chunks.count - 1
     }
 
-    /// Takes `tts`'s audio for the sentence: it waits, and `feed` schedules it as the speaker nears it.
+    /// Takes `tts`'s audio for the sentence: it waits, and the monitor's `feed` schedules it as the speaker nears it. A
+    /// line's first audio is scheduled at once, so the line starts without waiting for a tick.
     private func schedule(_ samples: [Float], rate sourceRate: Double, chunk index: Int, line id: UUID) {
         guard current?.id == id, !samples.isEmpty else { return }
         current!.chunks[index].sourceRate = sourceRate
         current!.chunks[index].waiting += samples
-        feed()
+        if current!.timeline.endSample == nil { feed() }
     }
 
     /// Stretches and schedules waiting audio, sentence after sentence, until it reaches `aheadSeconds` past the render
-    /// position; a sentence with nothing waiting and its synthesis done is closed. Runs as audio arrives and on every tick.
+    /// position; a sentence with nothing waiting and its synthesis done is closed. Runs on every tick, and for a line's first audio.
     private func feed() {
         guard current != nil else { return }
         let horizon = (audio.playbackSampleTime ?? 0) + Int64(config.aheadSeconds * rate)
@@ -400,7 +403,6 @@ public actor LocalSpeechOutput: SpeechOutput {
     private func finishChunk(_ index: Int, line id: UUID) {
         guard current?.id == id else { return }
         current!.chunks[index].synthesized = true
-        feed()
     }
 
     // MARK: - Monitoring
@@ -413,7 +415,7 @@ public actor LocalSpeechOutput: SpeechOutput {
         }
         monitor = nil
         // A line may have arrived between the last tick and clearing `monitor`.
-        if current != nil || !pending.isEmpty { monitor = Task { await self.monitorLoop() } }
+        if current != nil || !pending.isEmpty { monitor = Task(priority: .high) { await self.monitorLoop() } }
     }
 
     private func playedPosition() -> Int64 {

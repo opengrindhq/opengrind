@@ -38,6 +38,14 @@ public sealed class OnnxModel : IDisposable
         return results;
     }
 
+    /// Runs the model on bound inputs and outputs, as `Run` does; returns every output, the pre-bound ones too.
+    public IDisposableReadOnlyCollection<OrtValue> RunBound(OrtIoBinding binding)
+    {
+        Session.RunWithBinding(options, binding);
+        GC.KeepAlive(options);
+        return binding.GetOutputValues();
+    }
+
     public void Dispose()
     {
         Session.Dispose();

@@ -9,7 +9,8 @@ namespace OpenGrind.Speech;
 ///   audio arrives.
 /// - Lines play one after another; `Speak` returns as soon as the line is queued.
 /// - Audio is stretched to the pace and scheduled only `AheadSeconds` ahead of the speaker, so a new pace (`SetPace`) is heard within
-///   that, mid-sentence, as in a video player.
+///   that, mid-sentence, as in a video player. Only the monitor's own thread, at high priority, stretches and schedules once a line has
+///   begun: on a busy PC a thread-pool tick ran 0.2 s late and a preempted producer held the lock for 0.6 s, and the speaker ran dry.
 /// - Every buffer is scheduled at an explicit sample time (`PlaybackTimeline`), so the player's position says exactly which chunk and
 ///   which part of it is coming out of the speaker. A 20 ms monitor turns that into `Started` (first audible sample), `Progress` (heard
 ///   text, word by word) and `Finished`.
@@ -197,6 +198,7 @@ public sealed class LocalSpeechOutput : ISpeechOutput, IDisposable
     {
         Line line;
         IAsyncEnumerable<string> chunks;
+        bool startMonitor;
         lock (gate)
         {
             if (current is not null || stopping || pending.Count == 0) return;
@@ -206,12 +208,10 @@ public sealed class LocalSpeechOutput : ISpeechOutput, IDisposable
             var after = lastEnd.Epoch == epoch ? lastEnd.Sample : 0;
             line = current = new Line(next.Id, epoch, clock.Now, new PlaybackTimeline(after));
             chunks = next.Chunks;
-            if (!monitorRunning)
-            {
-                monitorRunning = true;
-                _ = Task.Run(MonitorLoop);
-            }
+            startMonitor = !monitorRunning;
+            monitorRunning = true;
         }
+        if (startMonitor) new Thread(MonitorLoop) { Name = "OpenGrind voice", IsBackground = true, Priority = ThreadPriority.Highest }.Start();
         _ = Task.Run(() => Produce(line, chunks));
     }
 
@@ -345,7 +345,8 @@ public sealed class LocalSpeechOutput : ISpeechOutput, IDisposable
         if (isNew) audio.ReportProblem(message);
     }
 
-    /// Takes `tts`'s audio for the sentence: it waits, and `Feed` schedules it as the speaker nears it.
+    /// Takes `tts`'s audio for the sentence: it waits, and the monitor's `Feed` schedules it as the speaker nears it. A line's first
+    /// audio is scheduled at once, so the line starts without waiting for a tick.
     private void Schedule(float[] samples, double sourceRate, int index, Line line)
     {
         if (samples.Length == 0) return;
@@ -355,12 +356,12 @@ public sealed class LocalSpeechOutput : ISpeechOutput, IDisposable
             var chunk = line.Chunks[index];
             chunk.SourceRate = sourceRate;
             chunk.Waiting.AddRange(samples);
-            Feed();
+            if (line.Timeline.EndSample is null) Feed();
         }
     }
 
     /// Stretches and schedules waiting audio, sentence after sentence, until it reaches `AheadSeconds` past the render position; a
-    /// sentence with nothing waiting and its synthesis done is closed. Runs as audio arrives and on every tick. Under the lock.
+    /// sentence with nothing waiting and its synthesis done is closed. Runs on every tick, and for a line's first audio. Under the lock.
     private void Feed()
     {
         if (current is not { } line) return;
@@ -461,13 +462,13 @@ public sealed class LocalSpeechOutput : ISpeechOutput, IDisposable
         {
             if (!IsCurrent(line)) return;
             line.Chunks[index].Synthesized = true;
-            Feed();
         }
     }
 
     // Monitoring
 
-    private async Task MonitorLoop()
+    /// On its own thread: a pool thread waits behind whatever else is busy.
+    private void MonitorLoop()
     {
         while (true)
         {
@@ -480,7 +481,7 @@ public sealed class LocalSpeechOutput : ISpeechOutput, IDisposable
                     return;
                 }
             }
-            await Task.Delay(TimeSpan.FromSeconds(config.TickSeconds)).ConfigureAwait(false);
+            Thread.Sleep(TimeSpan.FromSeconds(config.TickSeconds));
         }
     }
 

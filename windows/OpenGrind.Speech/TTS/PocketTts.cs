@@ -11,6 +11,10 @@ public sealed class TensorState
     public required string Dtype;
     public required long[] Shape;
     public required Array Data;
+    /// For a large tensor whose shape never changes (a transformer's key-value cache): the buffer the model writes the next value into,
+    /// swapped with `Data` after the run. Copying the cache out instead moved about 50 MB for every 80 ms frame.
+    public float[]? Spare;
+    public bool WrittenInPlace => Data is float[] { Length: >= 1 << 16 };
 
     public static TensorState Create(JsonElement entry)
     {
@@ -32,6 +36,14 @@ public sealed class TensorState
     }
 
     public TensorState Clone() => new() { Name = Name, Dtype = Dtype, Shape = (long[])Shape.Clone(), Data = (Array)Data.Clone() };
+
+    /// Becomes a copy of `other`, in its own arrays where they fit: a sentence starts from the voice's state without allocating it again.
+    public void Assign(TensorState other)
+    {
+        Shape = (long[])other.Shape.Clone();
+        if (Data.GetType() == other.Data.GetType() && Data.Length == other.Data.Length) Array.Copy(other.Data, Data, Data.Length);
+        else Data = (Array)other.Data.Clone();
+    }
 
     public OrtValue Wrap() => Data switch
     {
@@ -84,6 +96,7 @@ public sealed class PocketTts : IDisposable
     /// The pack these weights are (`bundle.json`'s language), part of every cached embedding's and phrase's key.
     public string Pack { get; }
     private readonly SemaphoreSlim one = new(1, 1);
+    private List<TensorState>? mimiFresh;
 
     /// `temperature` 0.3 is what the pack was tuned for. `seed` makes a take repeatable (tests).
     public PocketTts(string directory, float temperature = 0.3f, int? seed = null)
@@ -121,20 +134,53 @@ public sealed class PocketTts : IDisposable
     }
 
     private List<TensorState> NewState(List<JsonElement> manifest) => manifest.Select(TensorState.Create).ToList();
-    private static List<TensorState> Clone(List<TensorState> s) => s.Select(x => x.Clone()).ToList();
+    /// The working copies a sentence speaks from, kept between sentences (under `one`).
+    private List<TensorState>? flowWork, mimiWork;
 
-    /// Runs `m` with `inputs` and `state`, and takes the state outputs (those after the first `lead`) back.
+    private static List<TensorState> Reuse(ref List<TensorState>? work, List<TensorState> from)
+    {
+        if (work is null || work.Count != from.Count) work = from.Select(x => x.Clone()).ToList();
+        else for (var i = 0; i < from.Count; i++) work[i].Assign(from[i]);
+        return work;
+    }
+
+    /// Runs `m` with `inputs` and `state`, and takes the state outputs (those after the first `lead`) back. A large state tensor is
+    /// written by the model straight into its spare buffer, which then becomes the state (`TensorState.Spare`).
     private static IDisposableReadOnlyCollection<OrtValue> Run(OnnxModel m, Dictionary<string, OrtValue> inputs, List<TensorState> state, int lead)
     {
         var wrapped = state.Select(s => (s.Name, Value: s.Wrap())).ToList();
         foreach (var (name, value) in wrapped) inputs[name] = value;
+        var spares = new List<OrtValue>();
         try
         {
-            var results = m.Run(inputs, m.Session.OutputNames);
-            for (var i = 0; i < state.Count; i++) state[i].Take(results[lead + i]);
+            using var binding = m.Session.CreateIoBinding();
+            foreach (var (name, value) in inputs) binding.BindInput(name, value);
+            var names = m.Session.OutputNames;
+            for (var i = 0; i < names.Count; i++)
+            {
+                if (i >= lead && state[i - lead] is { WrittenInPlace: true } s)
+                {
+                    s.Spare ??= new float[s.Data.Length];
+                    var spare = OrtValue.CreateTensorValueFromMemory(s.Spare, s.Shape);
+                    spares.Add(spare);
+                    binding.BindOutput(names[i], spare);
+                }
+                else binding.BindOutputToDevice(names[i], OrtMemoryInfo.DefaultInstance);
+            }
+            var results = m.RunBound(binding);
+            for (var i = 0; i < state.Count; i++)
+            {
+                var s = state[i];
+                if (s.WrittenInPlace) (s.Data, s.Spare) = (s.Spare!, (float[])s.Data);
+                else s.Take(results[lead + i]);
+            }
             return results;
         }
-        finally { foreach (var (_, v) in wrapped) v.Dispose(); }
+        finally
+        {
+            foreach (var (_, v) in wrapped) v.Dispose();
+            foreach (var v in spares) v.Dispose();
+        }
     }
 
     /// What the voice encoder makes of `audio` (24 kHz mono, clean speech of up to about ten seconds): the embedding a cloned voice keeps
@@ -262,8 +308,8 @@ public sealed class PocketTts : IDisposable
             var ids = tokenizer.EncodeToIds(text, addBeginningOfSentence: false, addEndOfSentence: false).Select(i => (long)i).ToArray();
             var words = text.Split(' ', StringSplitOptions.RemoveEmptyEntries).Length;
             var framesAfterEos = (words <= 4 ? 3 : 1) + 2;
-            var state = Clone(voice);
-            var mimi = NewState(mimiManifest);
+            var state = Reuse(ref flowWork, voice);
+            var mimi = Reuse(ref mimiWork, mimiFresh ??= NewState(mimiManifest));
 
             float[] embeddings;
             using (var tokens = Ort.Longs(ids, 1, ids.Length))
