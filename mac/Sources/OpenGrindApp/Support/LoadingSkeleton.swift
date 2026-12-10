@@ -46,7 +46,7 @@ struct LoadingSkeleton: View {
     var delay = LoadingTiming.appearsAfter
 
     @State private var shown = false
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.reducesMotion) private var reduceMotion
     @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {

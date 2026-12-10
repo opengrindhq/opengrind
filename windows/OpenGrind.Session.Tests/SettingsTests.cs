@@ -213,6 +213,31 @@ public class SettingsTests
         Assert.False(chosen.AppIconMatchesAccent);
     }
 
+    /// Reduce animations arrived on 10 Dec: an older file has no choice, so the machine decides; a saved choice wins on any machine.
+    [Fact]
+    public void ReduceAnimationsFollowsTheMachineUntilChosen()
+    {
+        var old = Decode("""{"appearance": "dark"}""");
+        Assert.Null(old.ReduceAnimations);
+        Assert.True(old.ReducesAnimations(lowEnd: true));
+        Assert.False(old.ReducesAnimations(lowEnd: false));
+        var on = Decode("""{"reduceAnimations": true}""");
+        Assert.True(on.ReducesAnimations(lowEnd: false));
+        var off = Decode("""{"reduceAnimations": false}""");
+        Assert.False(off.ReducesAnimations(lowEnd: true));
+        Assert.DoesNotContain("reduceAnimations", System.Text.Encoding.UTF8.GetString(SettingsStore.Encode(old)));
+    }
+
+    [Fact]
+    public void ALowEndMachineHasFourCoresOrUnderSixGigabytes()
+    {
+        const ulong gb = 1UL << 30;
+        Assert.True(LowEndMachine.IsLowEnd(processors: 4, memoryBytes: 16 * gb));
+        Assert.True(LowEndMachine.IsLowEnd(processors: 8, memoryBytes: 4 * gb));
+        Assert.False(LowEndMachine.IsLowEnd(processors: 8, memoryBytes: 8 * gb));
+        Assert.False(LowEndMachine.IsLowEnd(processors: 6, memoryBytes: 0), "memory unknown: the cores decide");
+    }
+
     [Fact]
     public void MissingKeysAtAnyDepthKeepTheirDefaults()
     {

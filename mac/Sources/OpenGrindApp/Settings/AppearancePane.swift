@@ -30,7 +30,18 @@ struct AppearanceSettingsView: View {
         } header: {
             Text("Editor")
         }
+        // On by default on a low-end Mac (`LowEndMachine`); the system's Reduce Motion stills everything either way.
+        Section("Motion") {
+            Toggle(isOn: Binding(get: { app.reducesAnimations }, set: { app.settings.reduceAnimations = $0 })) {
+                Text("Reduce animations")
+                Text(ReduceAnimationsWords.detail)
+            }
+        }
     }
+}
+
+enum ReduceAnimationsWords {
+    static let detail = "Keeps Home's drawings and other effects still, which spares a slower computer. It starts on for one with four cores or less than 6 GB of memory."
 }
 
 extension EditorTheme {

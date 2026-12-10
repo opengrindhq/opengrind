@@ -204,8 +204,8 @@ public sealed partial class SamOrb : UserControl
         }
     }
 
-    /// Windows' animation effects are off: the Mac's Reduce Motion.
-    private static bool ReduceMotion => !settings.AnimationsEnabled;
+    /// Windows' animation effects are off, or the app's own Reduce animations is on (`Motion.Enabled`, read here from one `UISettings`).
+    private static bool ReduceMotion => Motion.Reduced || !settings.AnimationsEnabled;
 
     private double Side => size + CanvasMargin(size, showsAura) * 2;
 

@@ -101,6 +101,9 @@ public sealed partial record OpenGrindSettings
     public EditorSettings Editor { get; set; } = new();
     /// Interviewer captions in the interview room (on by default; docs/mac/ui.md).
     public bool ShowCaptions { get; set; } = true;
+    /// Settings → Appearance → Reduce animations: Home's drawings and the app's other decoration stay still. Null until you choose, and
+    /// then it is on only on a low-end machine (`LowEndMachine`). The system's own Reduce Motion stills them either way.
+    public bool? ReduceAnimations { get; set; }
     public DebugSettings Debug { get; set; } = new();
     /// Where the catalog is read from and where posts go.
     public CommunitySettings Community { get; set; } = new();
@@ -109,6 +112,9 @@ public sealed partial record OpenGrindSettings
     /// A copy that shares nothing with this one, as a Swift value copy (written and read back).
     public OpenGrindSettings Copy() =>
         JsonSerializer.Deserialize(JsonSerializer.SerializeToUtf8Bytes(this, SessionJson.Default.OpenGrindSettings), SessionJson.Default.OpenGrindSettings)!;
+
+    /// Whether the decoration stays still: your choice in Settings, else whether the machine is `lowEnd`.
+    public bool ReducesAnimations(bool lowEnd) => ReduceAnimations ?? lowEnd;
 
     /// The engine's settings for an interview: models and efforts from `models`, end-of-turn
     /// thresholds from `turnTaking`, everything else from `base` (the defaults when null).
@@ -683,6 +689,16 @@ public sealed record CommunitySettings
     /// Empty, or an address the app will use: what the field has to say something about.
     [JsonIgnore]
     public bool ServerURLIsUsable => ServerURL.Trim(' ').Length == 0 || ApiOverride is not null;
+}
+
+/// A machine slow enough that the app keeps its decoration still until you choose otherwise (`OpenGrindSettings.ReduceAnimations`):
+/// four cores or fewer, or under 6 GB of memory. On two slow cores Home's moving drawings alone kept about a third of a core busy.
+public static class LowEndMachine
+{
+    public static bool IsLowEnd(int processors, ulong memoryBytes) => processors <= 4 || (memoryBytes > 0 && memoryBytes < 6UL << 30);
+
+    /// This machine. The memory is what .NET sees of it, which is the machine's own outside a container.
+    public static bool Current => IsLowEnd(Environment.ProcessorCount, (ulong)Math.Max(0, GC.GetGCMemoryInfo().TotalAvailableMemoryBytes));
 }
 
 /// `URL(string:)` with an http or https scheme and a host, as the settings check one. No twin: Foundation's parsing in one place.

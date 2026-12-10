@@ -45,7 +45,7 @@ struct SamOrb: View {
     /// A still frame: the brand mark.
     var animated = true
 
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.reducesMotion) private var reduceMotion
     @Environment(\.colorScheme) private var colorScheme
 
     /// The canvas around the sphere: room for the halo, or a sliver for the surface's movement.

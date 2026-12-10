@@ -13,7 +13,7 @@ struct LoadingOrb: View {
     var delay = LoadingTiming.appearsAfter
 
     @State private var shown = false
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.reducesMotion) private var reduceMotion
 
     var body: some View {
         Group {

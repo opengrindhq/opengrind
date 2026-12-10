@@ -188,6 +188,27 @@ struct SettingsTests {
         #expect(!chosen.appIconMatchesAccent)
     }
 
+    /// Reduce animations arrived on 10 Dec: an older file has no choice, so the machine decides; a saved choice wins on any machine.
+    @Test func reduceAnimationsFollowsTheMachineUntilChosen() throws {
+        let old = try SettingsStore.decode(Data(#"{"appearance": "dark"}"#.utf8))
+        #expect(old.reduceAnimations == nil)
+        #expect(old.reducesAnimations(lowEnd: true))
+        #expect(!old.reducesAnimations(lowEnd: false))
+        let on = try SettingsStore.decode(Data(#"{"reduceAnimations": true}"#.utf8))
+        #expect(on.reducesAnimations(lowEnd: false))
+        let off = try SettingsStore.decode(Data(#"{"reduceAnimations": false}"#.utf8))
+        #expect(!off.reducesAnimations(lowEnd: true))
+        #expect(!String(decoding: try SettingsStore.encode(old), as: UTF8.self).contains("reduceAnimations"))
+    }
+
+    @Test func aLowEndMachineHasFourCoresOrUnderSixGigabytes() {
+        let gb: UInt64 = 1 << 30
+        #expect(LowEndMachine.isLowEnd(processors: 4, memoryBytes: 16 * gb))
+        #expect(LowEndMachine.isLowEnd(processors: 8, memoryBytes: 4 * gb))
+        #expect(!LowEndMachine.isLowEnd(processors: 8, memoryBytes: 8 * gb))
+        #expect(!LowEndMachine.isLowEnd(processors: 6, memoryBytes: 0), "memory unknown: the cores decide")
+    }
+
     @Test func missingKeysAtAnyDepthKeepTheirDefaults() throws {
         let data = Data(#"{"turnTaking": "patient", "models": {"talker": {"model": "claude-haiku-5-5-20261015"}}, "future": 3}"#.utf8)
         let settings = try SettingsStore.decode(data)
