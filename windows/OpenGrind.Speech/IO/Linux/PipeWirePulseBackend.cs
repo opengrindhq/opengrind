@@ -24,8 +24,12 @@ public sealed unsafe class PipeWirePulseBackend : IAudioBackend
     private const int CaptureRate = 16_000;
     private const int PullFrames = 480; // 20 ms at 24 kHz
 
-    /// Hook wired by `WebRtcEchoCanceller` (or tests) to construct the software AEC when PulseAudio/PipeWire lacks server-side AEC.
-    internal static Func<(ILinuxEchoCanceller? Canceller, string? Why)>? SoftwareCancellerFactory { get; set; }
+    /// Hook used to construct the software AEC when PulseAudio/PipeWire lacks server-side AEC; defaults to `WebRtcEchoCanceller`.
+    internal static Func<(ILinuxEchoCanceller? Canceller, string? Why)>? SoftwareCancellerFactory { get; set; } = () =>
+    {
+        var made = WebRtcEchoCanceller.TryCreate(out var why);
+        return (made, why);
+    };
 
     private readonly Lock gate = new();
     private nint mainloop, context;

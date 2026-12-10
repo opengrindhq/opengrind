@@ -25,7 +25,7 @@ public class LinuxAudioTests
     [Fact]
     public void PipeWirePulseBackendDegradesGracefullyWithoutAudioServer()
     {
-        if (!OperatingSystem.IsLinux()) Assert.Skip("Linux audio backend tests run on Linux only");
+        if (!OperatingSystem.IsLinux()) { Assert.Skip("Linux audio backend tests run on Linux only"); return; }
         var previous = Environment.GetEnvironmentVariable("PULSE_SERVER");
         Environment.SetEnvironmentVariable("PULSE_SERVER", "unix:/tmp/opengrind-nonexistent-pulse-socket");
         try
@@ -64,7 +64,7 @@ public class LinuxAudioTests
     [Fact]
     public void MicrophoneTapFactoryReturnsLinuxImplementationOnLinux()
     {
-        if (!OperatingSystem.IsLinux()) Assert.Skip("Linux audio backend tests run on Linux only");
+        if (!OperatingSystem.IsLinux()) { Assert.Skip("Linux audio backend tests run on Linux only"); return; }
         using var tap = MicrophoneTapFactory.Create();
         Assert.IsType<LinuxMicrophoneTap>(tap);
         tap.Stop();
@@ -74,7 +74,7 @@ public class LinuxAudioTests
     [Fact]
     public void AudioIOTimelineWorksWithPipeWirePulsePlaybackResampling()
     {
-        if (!OperatingSystem.IsLinux()) Assert.Skip("Linux audio backend tests run on Linux only");
+        if (!OperatingSystem.IsLinux()) { Assert.Skip("Linux audio backend tests run on Linux only"); return; }
         var source = new ToneSource(24_000, 440, 0.5f);
         var scratch = new float[480]; // 20 ms at 24 kHz
         var outResampler = new StreamingResampler(24_000, 48_000);
@@ -101,7 +101,7 @@ public class LinuxAudioTests
     [Fact]
     public void WindowsSpeechStackSelectsPipeWirePulseBackendOnLinux()
     {
-        if (!OperatingSystem.IsLinux()) Assert.Skip("Linux audio backend tests run on Linux only");
+        if (!OperatingSystem.IsLinux()) { Assert.Skip("Linux audio backend tests run on Linux only"); return; }
         var root = Path.Combine(Path.GetTempPath(), $"opengrind-speech-{Guid.NewGuid():N}");
         Directory.CreateDirectory(root);
         try

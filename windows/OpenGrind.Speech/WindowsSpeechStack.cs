@@ -8,7 +8,10 @@ public static class SystemVoice
 {
     /// Makes the engine for a voice identifier (null: the best installed voice). The app sets the real one at launch; the default says
     /// nothing, so a stack with no system voice stays quiet rather than failing.
-    public static Func<string?, ISpeechEngine> Factory { get; set; } = identifier => new SilentVoice(identifier);
+    public static Func<string?, ISpeechEngine> Factory { get; set; } = identifier =>
+        OperatingSystem.IsLinux() && LinuxSystemVoiceEngine.IsAvailable
+            ? new LinuxSystemVoiceEngine(identifier)
+            : new SilentVoice(identifier);
 
     /// A voice that renders half a second of silence for any text: what a build with no system voice speaks with.
     private sealed class SilentVoice(string? identifier) : ISpeechEngine
