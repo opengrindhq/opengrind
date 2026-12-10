@@ -214,6 +214,8 @@ public sealed class WasapiBackend : IAudioBackend
         private readonly Queue<float> queued = new();
         private readonly StreamingResampler referenceResampler = new(24_000, 16_000);
         private SoftwareEchoCanceller? canceller;
+        /// 20 ms of the source, read into the same array every time: the speaker's thread allocates as little as it can.
+        private readonly float[] block = new float[480];
         public WaveFormat WaveFormat { get; }
 
         public PlaybackProvider(IPlaybackSource source, int rate, int channels, SoftwareEchoCanceller? canceller)
@@ -230,7 +232,6 @@ public sealed class WasapiBackend : IAudioBackend
         public int Read(Span<byte> buffer)
         {
             var frames = buffer.Length / (4 * channels);
-            var block = new float[480];
             while (queued.Count < frames)
             {
                 source.Read(block);
