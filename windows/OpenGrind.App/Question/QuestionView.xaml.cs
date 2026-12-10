@@ -390,14 +390,15 @@ public sealed partial class QuestionHeader : UserControl
             Margin = new Thickness(0, 0, -OpenGrindButton.Inset(OpenGrindButton.Size.Small), 0),
         };
         button.Help("Topics can give the approach away");
-        button.Click += (_, _) =>
+        button.Click += (_, _) => app.ToggleShowTopics();
+        // The button and Ctrl+Alt+T (the Mac's View → Show topics, ⌥⌘T) both flip it; the page follows either.
+        WhileShown.Attach(this, app, (_, e) =>
         {
-            app.Defaults.ShowTopics = !app.Defaults.ShowTopics;
-            if (!app.Options.IsTour) app.Defaults.Save();
+            if (e.PropertyName != nameof(AppModel.ShowTopics)) return;
             glyph.Text = Symbols.Glyph(app.Defaults.ShowTopics ? "eye.slash" : "eye");
             words.Text = app.Defaults.ShowTopics ? "Hide topics" : "Show topics";
             ShowTopics();
-        };
+        });
         return button;
     }
 

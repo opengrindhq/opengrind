@@ -51,6 +51,14 @@ public sealed partial class AppModel : Observable
     }
 
     public LocalDefaults Defaults { get; }
+    /// Topics on a question's page (View → Show topics on the Mac, an `@AppStorage` every view reads): the page's button and Ctrl+Alt+T flip it.
+    public bool ShowTopics => Defaults.ShowTopics;
+    public void ToggleShowTopics()
+    {
+        Defaults.ShowTopics = !Defaults.ShowTopics;
+        if (!Options.IsTour) Defaults.Save();
+        Changed(nameof(ShowTopics));
+    }
     public OpenGrindPaths Paths { get; }
     public APIKeyStore Keys { get; }
     /// Where the signed-in account is kept (`Secrets`): the Credential Manager, or memory for tours and tests.
@@ -495,7 +503,8 @@ public sealed partial class AppModel : Observable
     /// Whether the app's decoration stays still (Settings → Appearance → Reduce animations): your choice, else whether this is a low-end
     /// machine. A tour never asks the machine, so its pictures are the same on every one. `Motion` keeps a copy for the views. A PC that
     /// draws in software counts as low-end here too, whatever its cores (`GraphicsAdapter`).
-    public bool ReducesAnimations => settings.ReducesAnimations(lowEnd: !Options.IsTour && lowEndMachine.Value);
+    /// A choice made skips the machine's check, which asks DXGI for the adapter on the launch path.
+    public bool ReducesAnimations => settings.ReduceAnimations ?? settings.ReducesAnimations(lowEnd: !Options.IsTour && lowEndMachine.Value);
     private static readonly Lazy<bool> lowEndMachine = new(() => LowEndMachine.Current || GraphicsAdapter.DrawsInSoftware());
 
     /// A problem reading or writing settings, shown as a banner. The next settings save that works clears it.
