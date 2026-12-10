@@ -151,6 +151,69 @@ import Testing
         #expect(await transcriber.calls == [32_000, 32_000])  // not 64 000: the whole turn
     }
 
+    @Test func aReDecodeThatComesBackAfterItsPauseStillAnchorsTheNext() async throws {
+        var configuration = SpeechInputConfiguration.fileInput
+        configuration.analysis = .concurrent
+        configuration.maxRedecodeSeconds = 2.0
+        let transcriber = GatedTranscriber()
+        let events = Recorder<SpeechInputEvent>()
+        let pipeline = SpeechPipeline(
+            models: SpeechModels(voice: FakeVoice(), streaming: FakeStreaming(), turnEnd: FixedTurnEnd(value: 0.7), transcriber: transcriber),
+            configuration: configuration) { events.append($0) }
+        // The first pause is decided at 2.2 s, and the speech goes on at 2.5 s while its re-decode still runs.
+        pipeline.ingest(silence(seconds: 0.5) + tone(seconds: 1.5) + silence(seconds: 0.5) + tone(seconds: 1.5), capturedBy: 4.0)
+        await pipeline.drain()
+        try await eventually("the first re-decode") { await transcriber.calls.count == 1 }
+        await transcriber.open()
+        try await eventually("the late text kept as an anchor") { await pipeline.anchorSamples == [35_200] }
+        pipeline.ingest(silence(seconds: 1.0), capturedBy: 5.0)
+        try await eventually("the second pause's transcript") { events.items.contains { $0.kind == "transcript" } }
+
+        // The turn is 4.0 s at the second pause, past the 2 s window, so only the 2.0 s since the late decode's end (2.2…4.2 s) is
+        // decoded and its text follows the late one's. Without the anchor it would be the whole turn, 64 000 samples.
+        #expect(await transcriber.calls == [32_000, 32_000])
+        let transcripts = events.items.compactMap { if case .transcript(let text, _, _) = $0 { text } else { nil } }
+        #expect(transcripts == ["audio 32000 audio 32000"])
+    }
+
+    @Test func aReDecodeStopsWhenItsTurnEnds() async throws {
+        var configuration = SpeechInputConfiguration.fileInput
+        configuration.analysis = .concurrent
+        let transcriber = GatedTranscriber()
+        let events = Recorder<SpeechInputEvent>()
+        let pipeline = SpeechPipeline(
+            models: SpeechModels(voice: FakeVoice(), streaming: FakeStreaming(), turnEnd: FixedTurnEnd(value: 0.7), transcriber: transcriber),
+            configuration: configuration) { events.append($0) }
+        pipeline.ingest(silence(seconds: 0.5) + tone(seconds: 1.0) + silence(seconds: 1.0), capturedBy: 2.5)
+        await pipeline.drain()
+        try await eventually("the re-decode") { await transcriber.calls.count == 1 }
+        pipeline.commitTurn()
+        try await eventually("the re-decode stopped") { await transcriber.cancelled == 1 }
+        await pipeline.drain()
+
+        #expect(!events.items.contains { $0.kind == "transcript" })
+        #expect(await pipeline.anchorSamples.isEmpty)
+    }
+
+    @Test func aSlowDecoderShortensTheReDecodeWindow() async {
+        // A decoder taking 0.1 s per second of audio redoes 2 s within a 0.2 s budget.
+        func secondDecode(minimum: Double) async -> [Int] {
+            var configuration = SpeechInputConfiguration.fileInput
+            configuration.redecodeBudgetSeconds = 0.2
+            configuration.minRedecodeSeconds = minimum
+            let transcriber = SlowTranscriber(secondsPerSecond: 0.1)
+            _ = await run(
+                makeInput(transcriber: transcriber, configuration: configuration),
+                silence(seconds: 0.5) + tone(seconds: 1.5) + silence(seconds: 0.5) + tone(seconds: 1.0) + silence(seconds: 1.0))
+            return await transcriber.calls
+        }
+        // The second pause comes 3.5 s into the turn, past the measured 2 s window (the 30 s one would decode it whole): only the 1.5 s
+        // since the first pause's decode point is decoded.
+        #expect(await secondDecode(minimum: 1.0) == [32_000, 24_000])
+        // The window never goes below its minimum, here 4 s: the whole 3.5 s turn.
+        #expect(await secondDecode(minimum: 4.0) == [32_000, 56_000])
+    }
+
     @Test func vocabularyReachesBothRecognisers() async {
         let transcriber = FakeTranscriber()
         let streaming = FakeStreaming()

@@ -32,9 +32,38 @@ public sealed class ParakeetTdtTranscriber : ITurnTranscriber, IDisposable
 
     public async Task<string> Transcribe(float[] samples) => (await Recognize(samples).ConfigureAwait(false)).Text;
 
-    public Task<RecognizedTurn> Recognize(float[] samples)
+    public Task<RecognizedTurn> Recognize(float[] samples) => Recognize(samples, CancellationToken.None);
+
+    /// Stops once `cancel` fires: a decode still waiting for the one before it never starts, and one under way ends at ONNX Runtime's next
+    /// kernel (`RunOptions.Terminate`).
+    public Task<RecognizedTurn> Recognize(float[] samples, CancellationToken cancel)
     {
-        lock (gate) return Task.FromResult(Decode(samples));
+        lock (gate)
+        {
+            cancel.ThrowIfCancellationRequested();
+            var stop = cancel.Register(() =>
+            {
+                front.Terminate();
+                encoder.Terminate();
+                step.Terminate();
+            });
+            try
+            {
+                return Task.FromResult(Decode(samples));
+            }
+            catch (Exception error) when (cancel.IsCancellationRequested && error is not OperationCanceledException)
+            {
+                throw new OperationCanceledException("The re-decode was stopped.", error, cancel);
+            }
+            finally
+            {
+                // Once the registration is gone no stop can land, so the next decode starts with the models running.
+                stop.Dispose();
+                front.Resume();
+                encoder.Resume();
+                step.Resume();
+            }
+        }
     }
 
     private RecognizedTurn Decode(float[] samples)

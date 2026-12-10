@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Threading.Channels;
 using OpenGrind.Core;
@@ -6,7 +7,7 @@ using OpenGrind.Session;
 namespace OpenGrind.Speech;
 
 /// Tunables for the ears. Defaults are the Mac's measured-good values (docs/mac/modules/audio.md), but for `MaxRedecodeSeconds`: the
-/// Windows re-decode costs 411 ms at 16 s and 2 s at 65 s on the CPU, so a turn longer than 12 s decodes only since its
+/// Windows re-decode costs 411 ms at 16 s and 2 s at 65 s on the CPU, so a turn longer than 12 s at most decodes only since its
 /// last pause, where the Mac waits for 30 s.
 public sealed record PipelineConfiguration
 {
@@ -20,7 +21,15 @@ public sealed record PipelineConfiguration
     public double StreamingTailSeconds { get; init; } = 0.6;
     /// Level meter rate (15 Hz).
     public double LevelIntervalSeconds { get; init; } = 1.0 / 15;
+    /// Turns longer than this re-decode only since their last pause. Live, a decoder too slow for that much makes the window shorter
+    /// (`RedecodeBudgetSeconds`).
     public double MaxRedecodeSeconds { get; init; } = 12;
+    /// How long a whole re-decode may take. The engine waits 0.5 s after a pause for its transcript (`EngineSettings.TranscriptWait`)
+    /// before it takes the streaming text instead, so the window shrinks until, at the decoder's measured speed, a full re-decode fits in
+    /// this. null keeps `MaxRedecodeSeconds` (file input: results don't depend on machine speed).
+    public double? RedecodeBudgetSeconds { get; init; } = 0.4;
+    /// The shortest the window gets: shorter pieces lose more context than the time they save.
+    public double MinRedecodeSeconds { get; init; } = 3;
     /// Audio kept for one turn: a longer one (no commit, no pause to anchor on) keeps only its most recent part.
     public double MaxTurnSeconds { get; init; } = 600;
     /// How much an end-of-utterance token from Parakeet EOU raises the Smart Turn score: p' = p + (1 − p) · weight.
@@ -37,8 +46,9 @@ public sealed record PipelineConfiguration
 
     public enum AnalysisMode { Concurrent, Inline }
 
-    /// File input: pause analysis inline, so a test's events are the same on any machine, and no room measurement, so the gate is the same in every test.
-    public static PipelineConfiguration FileInput => new() { Analysis = AnalysisMode.Inline, RoomMeasurement = null };
+    /// File input: pause analysis inline and a fixed re-decode window, so a test's events are the same on any machine, and no room
+    /// measurement, so the gate is the same in every test.
+    public static PipelineConfiguration FileInput => new() { Analysis = AnalysisMode.Inline, RedecodeBudgetSeconds = null, RoomMeasurement = null };
 
     /// What a room's setting changes, on the measured defaults.
     public static PipelineConfiguration From(SpeechInputConfiguration listening) => new() { VoiceActivity = listening.VoiceActivity };
@@ -74,9 +84,12 @@ public sealed class SpeechPipeline : IDisposable
         public sealed record InterviewerSpeaking(bool Speaking) : Command;
         public sealed record Vocabulary(List<string> Terms) : Command;
         public sealed record Scored(int Generation, double? Score) : Command;
-        public sealed record Transcribed(int Generation, int AnalysedUntil, RecognizedTurn? Turn) : Command;
+        public sealed record Transcribed(int Generation, int Turn, int AnalysedUntil, Recognition? Recognition) : Command;
         public sealed record Barrier(Action Done) : Command;
     }
+
+    /// A pause's transcript, and how long the recogniser took over how many samples when it ran.
+    private sealed record Recognition(RecognizedTurn Text, (int Samples, double Seconds)? Timing);
 
     private readonly SpeechModels models;
     private readonly PipelineConfiguration config;
@@ -98,6 +111,8 @@ public sealed class SpeechPipeline : IDisposable
     private readonly int windowHop;
 
     // Turn.
+    /// Counts turns, so a re-decode that finishes after its turn has ended is known.
+    private int turnNumber;
     private int? turnStart;
     private int turnSpeechStart;
     private int stretchStart;
@@ -119,6 +134,11 @@ public sealed class SpeechPipeline : IDisposable
     private bool scoreDelivered;
     private (int AnalysedUntil, RecognizedTurn? Turn)? heldTranscript;
     private bool scoredWithEndOfUtterance;
+    /// Stops the re-decodes started in this turn (live input) when it ends: their text is no use to the next turn.
+    private CancellationTokenSource turnDecodes = new();
+    /// The re-decode's measured speed: seconds taken over seconds of audio, summed over recent decodes with older ones fading, so the
+    /// window follows the machine's load.
+    private (double AudioSeconds, double Seconds)? decodeSpeed;
 
     // Evidence.
     private List<(int Start, int? End)> stretches = [];
@@ -162,6 +182,14 @@ public sealed class SpeechPipeline : IDisposable
             await foreach (var command in commands.Reader.ReadAllAsync(stop.Token).ConfigureAwait(false)) await Handle(command).ConfigureAwait(false);
         }
         catch (OperationCanceledException) { }
+    }
+
+    /// Where the turn's anchors are, read on the pipeline's loop, for tests.
+    internal Task<List<int>> AnchorSamples()
+    {
+        var done = new TaskCompletionSource<List<int>>(TaskCreationOptions.RunContinuationsAsynchronously);
+        commands.Writer.TryWrite(new Command.Barrier(() => done.TrySetResult([.. anchors.Select(a => a.Sample)])));
+        return done.Task;
     }
 
     // Commands (callable from anywhere, applied in order)
@@ -215,7 +243,7 @@ public sealed class SpeechPipeline : IDisposable
                 DeliverScore(scored.Score, scored.Generation);
                 break;
             case Command.Transcribed transcribed:
-                DeliverTranscript(transcribed.Turn, transcribed.AnalysedUntil, transcribed.Generation);
+                Receive(transcribed.Recognition, transcribed.AnalysedUntil, transcribed.Generation, transcribed.Turn);
                 break;
             case Command.Barrier barrier:
                 barrier.Done();
@@ -285,6 +313,7 @@ public sealed class SpeechPipeline : IDisposable
             {
                 var sample = started.Sample;
                 generation++;
+                EndTurnDecodes();
                 pauseSample = null;
                 stretchStart = sample;
                 turnSpeechStart = sample;
@@ -405,35 +434,75 @@ public sealed class SpeechPipeline : IDisposable
         var decodeAudio = history.GetRange(decodeFrom - historyStart, end - decodeFrom).ToArray();
         var job = new AnalysisJob(turnAudio, decodeAudio, prefix, CurrentStreamingText, models.TurnEnd, models.Transcriber);
         var current = generation;
+        var turn = turnNumber;
         Func<string, Task> report = message => { Report(message); return Task.CompletedTask; };
         switch (config.Analysis)
         {
             case PipelineConfiguration.AnalysisMode.Inline:
             {
                 var score = job.Score(report);
-                var text = job.Recognized(report);
+                var text = job.Recognized(report, CancellationToken.None);
                 DeliverScore(await score.ConfigureAwait(false), current);
-                DeliverTranscript(await text.ConfigureAwait(false), end, current);
+                Receive(await text.ConfigureAwait(false), end, current, turn);
                 break;
             }
             default:
             {
                 // Separate tasks: the score (~10 ms) shouldn't wait for the re-decode (~50–150 ms).
                 var queue = commands.Writer;
+                var cancel = turnDecodes.Token;
                 _ = Task.Run(async () => queue.TryWrite(new Command.Scored(current, await job.Score(report).ConfigureAwait(false))));
-                _ = Task.Run(async () => queue.TryWrite(new Command.Transcribed(current, end, await job.Recognized(report).ConfigureAwait(false))));
+                _ = Task.Run(async () => queue.TryWrite(new Command.Transcribed(current, turn, end, await job.Recognized(report, cancel).ConfigureAwait(false))));
                 break;
             }
         }
     }
 
     /// Long turns decode only since the latest pause and reuse the text decoded up to it: pauses are silence, so no word straddles the seam.
+    /// So does a turn whose start has left the history, which a window that has since grown back can't reach.
     private (int Sample, string Prefix) DecodeStart(int end)
     {
         if (turnStart is not { } start) return (end, "");
-        if ((double)(end - start) / Rate > config.MaxRedecodeSeconds && anchors.Count > 0 && anchors[^1].Sample > start)
+        if (((double)(end - start) / Rate > RedecodeWindowSeconds || start < historyStart) && anchors.Count > 0 && anchors[^1].Sample > start)
             return (anchors[^1].Sample, anchors[^1].Text);
         return (start, "");
+    }
+
+    /// The configured window, or less where the decoder measured too slow to re-decode that much within the budget. Until a decode has
+    /// finished it can't matter: no anchor exists yet.
+    private double RedecodeWindowSeconds =>
+        config.RedecodeBudgetSeconds is { } budget && decodeSpeed is { Seconds: > 0 } speed
+            ? Math.Min(config.MaxRedecodeSeconds, Math.Max(config.MinRedecodeSeconds, budget * speed.AudioSeconds / speed.Seconds))
+            : config.MaxRedecodeSeconds;
+
+    /// Each decode's weight in the speed falls by this at every later one, so a change in load shows within a few pauses.
+    private const double DecodeSpeedFade = 0.7;
+
+    /// A re-decode finished. Its text anchors later decodes even if its pause is over (the speaker went on before it came): it covers the
+    /// turn up to a pause just as one in time does. Only a pause still going on gets it as its transcript.
+    private void Receive(Recognition? recognition, int analysedUntil, int analysed, int turn)
+    {
+        if (recognition is null) return;
+        if (recognition.Timing is { } timing)
+            decodeSpeed = ((decodeSpeed?.AudioSeconds ?? 0) * DecodeSpeedFade + (double)timing.Samples / Rate,
+                (decodeSpeed?.Seconds ?? 0) * DecodeSpeedFade + timing.Seconds);
+        if (turn != turnNumber) return;
+        if (turnStart is { } start && analysedUntil > start)
+        {
+            // Decodes can finish out of order, so the anchors stay in sample order.
+            var at = anchors.FindIndex(a => a.Sample > analysedUntil);
+            anchors.Insert(at < 0 ? anchors.Count : at, (analysedUntil, recognition.Text.Text));
+        }
+        DeliverTranscript(recognition.Text, analysedUntil, analysed);
+    }
+
+    /// The turn ended (a commit, or speech after one): its re-decodes can't help the next, so they stop, a decode under way included
+    /// (`ParakeetTdtTranscriber`).
+    private void EndTurnDecodes()
+    {
+        turnNumber++;
+        turnDecodes.Cancel();
+        turnDecodes = new CancellationTokenSource();
     }
 
     private void DeliverScore(double? score, int analysed)
@@ -460,7 +529,6 @@ public sealed class SpeechPipeline : IDisposable
             return;
         }
         if (recognized is null) return;
-        anchors.Add((analysedUntil, recognized.Text));
         emit(new SpeechInputEvent.Evidence(Evidence(recognized.Confidence)));
         emit(new SpeechInputEvent.Transcript(recognized.Text, clock.TimeOfSample(Math.Max(start, turnSpeechStart)), clock.TimeOfSample(pause)));
     }
@@ -546,6 +614,7 @@ public sealed class SpeechPipeline : IDisposable
     private async Task Commit()
     {
         generation++;
+        EndTurnDecodes();
         tracker.CommitTurn();
         anchors.Clear();
         pauseSample = null;
@@ -637,18 +706,23 @@ public sealed class SpeechPipeline : IDisposable
             }
         }
 
-        public async Task<RecognizedTurn?> Recognized(Func<string, Task> report)
+        /// null when its turn ended first (`cancel`).
+        public async Task<Recognition?> Recognized(Func<string, Task> report, CancellationToken cancel)
         {
-            if (Transcriber is null) return new RecognizedTurn(StreamingText, null);
+            if (Transcriber is null) return new Recognition(new RecognizedTurn(StreamingText, null), null);
+            if (cancel.IsCancellationRequested) return null;
+            var started = Stopwatch.GetTimestamp();
             try
             {
-                var decoded = await Transcriber.Recognize(DecodeAudio).ConfigureAwait(false);
-                return new RecognizedTurn(string.Join(" ", new[] { Prefix, decoded.Text }.Where(s => s.Length > 0)), decoded.Confidence);
+                var decoded = await Transcriber.Recognize(DecodeAudio, cancel).ConfigureAwait(false);
+                return new Recognition(new RecognizedTurn(string.Join(" ", new[] { Prefix, decoded.Text }.Where(s => s.Length > 0)), decoded.Confidence),
+                    (DecodeAudio.Length, Stopwatch.GetElapsedTime(started).TotalSeconds));
             }
             catch (Exception error)
             {
+                if (cancel.IsCancellationRequested) return null;
                 await report($"Transcription failed: {error.Message}").ConfigureAwait(false);
-                return new RecognizedTurn(StreamingText, null);
+                return new Recognition(new RecognizedTurn(StreamingText, null), null);
             }
         }
     }

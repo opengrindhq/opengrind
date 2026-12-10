@@ -41,7 +41,8 @@ public struct StreamingTranscript: Sendable, Equatable {
 public protocol TurnTranscriber: Sendable {
     func transcribe(_ samples: [Float]) async throws -> String
     /// The text and how sure the recogniser was of it (mean token probability, 0…1), when it
-    /// says; the noise filter uses it (`SpeechEvidence.recognizerConfidence`).
+    /// says; the noise filter uses it (`SpeechEvidence.recognizerConfidence`). Given up
+    /// (`CancellationError`) once its task is cancelled, where the recogniser can stop.
     func recognize(_ samples: [Float]) async throws -> RecognizedTurn
     /// Terms to bias recognition toward, most important first: the user's dictionary, the
     /// problem's vocabulary, general interview terms, identifiers from the code

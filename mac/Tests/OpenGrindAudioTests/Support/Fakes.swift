@@ -80,6 +80,45 @@ actor FakeTranscriber: TurnTranscriber {
     func setVocabulary(_ terms: [String]) async { vocabulary = terms }
 }
 
+/// `FakeTranscriber`, but no call finishes until the test opens it, so a test decides when a
+/// re-decode comes back. A call whose task is cancelled while it waits gives up.
+actor GatedTranscriber: TurnTranscriber {
+    private(set) var calls: [Int] = []
+    private(set) var cancelled = 0
+    private var isOpen = false
+
+    func open() { isOpen = true }
+
+    func transcribe(_ samples: [Float]) async throws -> String {
+        calls.append(samples.count)
+        do {
+            while !isOpen { try await Task.sleep(for: .milliseconds(5)) }
+        } catch {
+            cancelled += 1
+            throw error
+        }
+        return "audio \(samples.count)"
+    }
+
+    func setVocabulary(_ terms: [String]) async {}
+}
+
+/// `FakeTranscriber` taking `secondsPerSecond` of real time per second of audio, as a slow
+/// machine's decoder does.
+actor SlowTranscriber: TurnTranscriber {
+    let secondsPerSecond: Double
+    private(set) var calls: [Int] = []
+    init(secondsPerSecond: Double) { self.secondsPerSecond = secondsPerSecond }
+
+    func transcribe(_ samples: [Float]) async throws -> String {
+        calls.append(samples.count)
+        try await Task.sleep(for: .seconds(Double(samples.count) / 16_000 * secondsPerSecond))
+        return "audio \(samples.count)"
+    }
+
+    func setVocabulary(_ terms: [String]) async {}
+}
+
 /// A TTS engine that "speaks" a 300 Hz tone, 60 ms per character, in 80 ms pieces like PocketTTS,
 /// with 40 ms of leading silence.
 struct ToneTTS: TTSEngine {

@@ -30,6 +30,8 @@ public interface ITurnTranscriber
     Task<string> Transcribe(float[] samples);
     /// The text and how sure the recogniser was of it (mean token probability, 0…1), when it says.
     Task<RecognizedTurn> Recognize(float[] samples);
+    /// The same, given up (OperationCanceledException) once `cancel` fires, where the recogniser can stop.
+    Task<RecognizedTurn> Recognize(float[] samples, CancellationToken cancel) => Recognize(samples);
     /// Terms to bias recognition toward. Parakeet TDT keeps the list but doesn't boost (measured worse on the Mac).
     Task SetVocabulary(List<string> terms) => Task.CompletedTask;
 }

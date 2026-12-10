@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Text.Json;
 using OpenGrind.Core;
 using OpenGrind.Session;
@@ -265,6 +266,67 @@ public class RealModelTests
         Assert.InRange(score, 0, 1);
         Assert.Contains(events, e => e is SpeechInputEvent.Evidence);
         Assert.Contains(events, e => e is SpeechInputEvent.Partial);
+    }
+
+    [Fact]
+    public async Task AStoppedReDecodeEndsAndTheNextOneReadsAsBefore()
+    {
+        var folder = ModelsFolder.Require("tdt", "encoder-model.int8.onnx");
+        using var tdt = new ParakeetTdtTranscriber(folder);
+        var clips = Load("samantha");
+        var line = Read16k(clips[0].File);
+        var before = await tdt.Recognize(line);
+        // About 30 s of the lines in a row: a decode long enough to stop part way.
+        var answer = new List<float>();
+        foreach (var clip in clips.TakeWhile(_ => answer.Count < 30 * 16_000)) answer.AddRange(Concat(Read16k(clip.File), Silence(0.5)));
+        var started = Stopwatch.GetTimestamp();
+        _ = await tdt.Recognize([.. answer]);
+        var whole = Stopwatch.GetElapsedTime(started);
+
+        using var cancel = new CancellationTokenSource();
+        cancel.CancelAfter(whole / 10);
+        started = Stopwatch.GetTimestamp();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => tdt.Recognize([.. answer], cancel.Token));
+        var stopped = Stopwatch.GetElapsedTime(started);
+        Budgets.WithinBudget(stopped < whole / 2, $"stopped after {stopped.TotalMilliseconds:F0} ms of a {whole.TotalMilliseconds:F0} ms decode");
+        // The models run again once the stop is over.
+        Assert.Equal(before.Text, (await tdt.Recognize(line)).Text);
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => tdt.Recognize(line, cancel.Token));
+    }
+
+    /// A slow machine re-decodes a long answer from its last pause in pieces as short as `MinRedecodeSeconds`, where a fast one takes up to
+    /// 12 s at once. The pieces must read about as well.
+    [Fact]
+    public async Task ALongAnswerReDecodedInShortPiecesReadsAsWellAsInLongOnes()
+    {
+        var root = ModelsFolder.Root ?? SkipModels();
+        ModelsFolder.Require("silero", "silero_vad.onnx");
+        ModelsFolder.Require("tdt", "encoder-model.int8.onnx");
+        using var manager = new SpeechModelManager(root);
+        var models = new SpeechModels(await manager.VadModel(), null, null, await manager.TurnTranscriber());
+        // One answer: every line in a row, a breath between them.
+        var clips = Load("samantha");
+        var answer = Concat([Silence(0.5), .. clips.Select(c => Concat(Read16k(c.File), Silence(0.5))), Silence(1.0)]);
+        var reference = string.Join(" ", clips.Select(c => c.Text));
+
+        async Task<(int Errors, int Length, string Text)> Heard(double window)
+        {
+            using var input = new FileSpeechInput(models, PipelineConfiguration.FileInput with { MaxRedecodeSeconds = window, MinRedecodeSeconds = window });
+            var log = new EventLog<SpeechInputEvent>();
+            log.Follow(input.Events);
+            await input.Start();
+            input.Inject(answer);
+            await input.WaitUntilIdle();
+            await log.CatchUp(input.EventsSent);
+            var text = log.Events.OfType<SpeechInputEvent.Transcript>().Last().Text;
+            var (errors, length) = Wer(reference, text);
+            return (errors, length, text);
+        }
+        var whole = await Heard(600);
+        var long12 = await Heard(12);
+        var short3 = await Heard(3);
+        var report = $"whole {whole.Errors}/{whole.Length}, 12 s {long12.Errors}, 3 s {short3.Errors}\n12 s: {long12.Text}\n3 s: {short3.Text}";
+        Assert.Fail(report);
     }
 
     private static string SkipModels()

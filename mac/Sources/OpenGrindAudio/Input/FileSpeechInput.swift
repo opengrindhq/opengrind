@@ -180,11 +180,12 @@ public actor FileSpeechInput: SpeechInput {
 }
 
 extension SpeechInputConfiguration {
-    /// File input: pause analysis inline, so a test's events are the same on any machine, and
-    /// no room measurement, so the gate is the same in every test.
+    /// File input: pause analysis inline and a fixed re-decode window, so a test's events are
+    /// the same on any machine, and no room measurement, so the gate is the same in every test.
     public static var fileInput: SpeechInputConfiguration {
         var configuration = SpeechInputConfiguration()
         configuration.analysis = .inline
+        configuration.redecodeBudgetSeconds = nil
         configuration.roomMeasurement = nil
         return configuration
     }
