@@ -390,7 +390,7 @@ public sealed class LocalCodeRunner : ICodeRunner
     {
         CodeLanguage.Sql => "SQL is built into OpenGrind.",
         _ when reason is not null => $"OpenGrind couldn't download it: {reason}",
-        CodeLanguage.Cpp when OperatingSystem.IsLinux() => "Install clang and libc++ (for example: sudo apt install clang libc++-dev libc++abi-dev libclang-rt-dev).",
+        CodeLanguage.Cpp when OperatingSystem.IsLinux() => "Install clang and libc++ (for example: sudo apt install clang libc++-dev libc++abi-dev).",
         _ => "OpenGrind has no download of it for this PC's processor.",
     };
 }

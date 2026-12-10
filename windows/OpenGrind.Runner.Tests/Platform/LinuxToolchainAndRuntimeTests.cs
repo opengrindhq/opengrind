@@ -145,4 +145,84 @@ public class LinuxToolchainAndRuntimeTests
             Assert.True(result.Status == RunResult.StatusType.Passed, $"{toolchain.Language} ({toolchain.Version}): {result.DebugText}");
         }
     }
+
+    [Fact]
+    public async Task DetectAllHandlesCaseDifferingLinuxEnvironmentVariables()
+    {
+        RequireLinux();
+        Environment.SetEnvironmentVariable("opengrind_case_probe", "lower");
+        Environment.SetEnvironmentVariable("OPENGRIND_CASE_PROBE", "upper");
+        try
+        {
+            var detection = await ToolchainLocator.DetectAll();
+            Assert.NotNull(detection);
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("opengrind_case_probe", null);
+            Environment.SetEnvironmentVariable("OPENGRIND_CASE_PROBE", null);
+        }
+    }
+
+    [Fact]
+    public void ExtractArchiveRejectsTarSlipSymlinkAndExtractsHardLink()
+    {
+        var root = Path.Combine(Path.GetTempPath(), $"opengrind-tarslip-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(root);
+        try
+        {
+            // 1) Absolute/escaping symlink must be rejected.
+            var evilArchive = Path.Combine(root, "evil.tar.gz");
+            using (var fs = File.Create(evilArchive))
+            using (var gz = new System.IO.Compression.GZipStream(fs, System.IO.Compression.CompressionMode.Compress))
+            using (var writer = new System.Formats.Tar.TarWriter(gz, System.Formats.Tar.TarEntryFormat.Pax))
+            {
+                var link = new System.Formats.Tar.PaxTarEntry(System.Formats.Tar.TarEntryType.SymbolicLink, "sub")
+                {
+                    LinkName = "/tmp",
+                };
+                writer.WriteEntry(link);
+            }
+            Assert.Throws<InvalidDataException>(() => RuntimeStore.ExtractArchive(evilArchive, Path.Combine(root, "out-evil")));
+
+            // 2) Relative escaping symlink must be rejected.
+            var relEvil = Path.Combine(root, "rel-evil.tar.gz");
+            using (var fs = File.Create(relEvil))
+            using (var gz = new System.IO.Compression.GZipStream(fs, System.IO.Compression.CompressionMode.Compress))
+            using (var writer = new System.Formats.Tar.TarWriter(gz, System.Formats.Tar.TarEntryFormat.Pax))
+            {
+                var link = new System.Formats.Tar.PaxTarEntry(System.Formats.Tar.TarEntryType.SymbolicLink, "a/escape")
+                {
+                    LinkName = "../../outside",
+                };
+                writer.WriteEntry(link);
+            }
+            Assert.Throws<InvalidDataException>(() => RuntimeStore.ExtractArchive(relEvil, Path.Combine(root, "out-rel-evil")));
+
+            // 3) HardLink inside destination extracts cleanly.
+            var hardArchive = Path.Combine(root, "hard.tar.gz");
+            using (var fs = File.Create(hardArchive))
+            using (var gz = new System.IO.Compression.GZipStream(fs, System.IO.Compression.CompressionMode.Compress))
+            using (var writer = new System.Formats.Tar.TarWriter(gz, System.Formats.Tar.TarEntryFormat.Pax))
+            {
+                var orig = new System.Formats.Tar.PaxTarEntry(System.Formats.Tar.TarEntryType.RegularFile, "bin/a.txt")
+                {
+                    DataStream = new MemoryStream(System.Text.Encoding.UTF8.GetBytes("hello")),
+                };
+                writer.WriteEntry(orig);
+                var hl = new System.Formats.Tar.PaxTarEntry(System.Formats.Tar.TarEntryType.HardLink, "bin/b.txt")
+                {
+                    LinkName = "bin/a.txt",
+                };
+                writer.WriteEntry(hl);
+            }
+            var outHard = Path.Combine(root, "out-hard");
+            RuntimeStore.ExtractArchive(hardArchive, outHard);
+            Assert.Equal("hello", File.ReadAllText(Path.Combine(outHard, "bin", "b.txt")));
+        }
+        finally
+        {
+            try { Directory.Delete(root, recursive: true); } catch { }
+        }
+    }
 }

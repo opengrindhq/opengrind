@@ -288,7 +288,7 @@ internal sealed partial class ChildProcess
     /// Closes the handles; closing the job kills anything still in it.
     public void Close()
     {
-        if (OperatingSystem.IsLinux()) { KillGroupOnLinux(); return; }
+        if (OperatingSystem.IsLinux()) { CloseOnLinux(); return; }
         lock (gate)
         {
             if (process != 0) { Win32.CloseHandle(process); process = 0; }

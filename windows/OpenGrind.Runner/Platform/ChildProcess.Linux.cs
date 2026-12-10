@@ -34,33 +34,51 @@ internal sealed partial class ChildProcess
                 CheckPosix(Posix.SpawnFileActionsAddDup2(actions, 1, 2), launch.Executable, "dup2 stderr");
 
             var closeFrom = 3;
-            if (launch.PreserveFd is { } keepFd && keepFd >= 3)
+            int? dupTempFd = null;
+            try
             {
-                if (keepFd != 3) CheckPosix(Posix.SpawnFileActionsAddDup2(actions, keepFd, 3), launch.Executable, "dup2 preserved fd");
-                closeFrom = 4;
+                if (launch.PreserveFd is { } keepFd && keepFd >= 3)
+                {
+                    var srcFd = keepFd;
+                    // Since PreserveFd is created with O_CLOEXEC, dup2(3, 3) would be a no-op and leave O_CLOEXEC set;
+                    // dup to a higher fd first so adddup2(srcFd, 3) always clears FD_CLOEXEC in the child.
+                    if (srcFd == 3)
+                    {
+                        var duped = Posix.Dup(srcFd);
+                        if (duped < 0) throw new SpawnError(launch.Executable, $"dup preserved fd: {Posix.ErrorMessage(Marshal.GetLastPInvokeError())}");
+                        dupTempFd = duped;
+                        srcFd = duped;
+                    }
+                    CheckPosix(Posix.SpawnFileActionsAddDup2(actions, srcFd, 3), launch.Executable, "dup2 preserved fd");
+                    closeFrom = 4;
+                }
+                CheckPosix(Posix.SpawnFileActionsAddCloseFrom(actions, closeFrom), launch.Executable, "closefrom");
+                CheckPosix(Posix.SpawnFileActionsAddChdir(actions, launch.Directory), launch.Executable, "chdir");
+
+                CheckPosix(Posix.SpawnAttrInit(attr), launch.Executable, "spawnattr init");
+                attrInit = true;
+                short flags = Posix.POSIX_SPAWN_SETPGROUP | Posix.POSIX_SPAWN_SETSIGDEF | Posix.POSIX_SPAWN_SETSIGMASK;
+                CheckPosix(Posix.SpawnAttrSetFlags(attr, flags), launch.Executable, "setflags");
+                CheckPosix(Posix.SpawnAttrSetPGroup(attr, 0), launch.Executable, "setpgroup");
+
+                Posix.SigFillSet(defaults);
+                Posix.SigDelSet(defaults, Posix.SIGKILL);
+                Posix.SigDelSet(defaults, Posix.SIGSTOP);
+                CheckPosix(Posix.SpawnAttrSetSigDefault(attr, defaults), launch.Executable, "setsigdefault");
+                Posix.SigEmptySet(mask);
+                CheckPosix(Posix.SpawnAttrSetSigMask(attr, mask), launch.Executable, "setsigmask");
+
+                var argv = BuildNullTerminated(launch.Arguments.Prepend(launch.Executable), allocs);
+                var envp = BuildNullTerminated(launch.Environment.Select(kv => $"{kv.Key}={kv.Value}"), allocs);
+
+                var err = Posix.PosixSpawn(out var pid, launch.Executable, actions, attr, argv, envp);
+                if (err != 0) throw new SpawnError(launch.Executable, Posix.ErrorMessage(err));
+                return new ChildProcess(pid, 0, 0, launch.UnwrapSignalExit);
             }
-            CheckPosix(Posix.SpawnFileActionsAddCloseFrom(actions, closeFrom), launch.Executable, "closefrom");
-            CheckPosix(Posix.SpawnFileActionsAddChdir(actions, launch.Directory), launch.Executable, "chdir");
-
-            CheckPosix(Posix.SpawnAttrInit(attr), launch.Executable, "spawnattr init");
-            attrInit = true;
-            short flags = Posix.POSIX_SPAWN_SETPGROUP | Posix.POSIX_SPAWN_SETSIGDEF | Posix.POSIX_SPAWN_SETSIGMASK;
-            CheckPosix(Posix.SpawnAttrSetFlags(attr, flags), launch.Executable, "setflags");
-            CheckPosix(Posix.SpawnAttrSetPGroup(attr, 0), launch.Executable, "setpgroup");
-
-            Posix.SigFillSet(defaults);
-            Posix.SigDelSet(defaults, Posix.SIGKILL);
-            Posix.SigDelSet(defaults, Posix.SIGSTOP);
-            CheckPosix(Posix.SpawnAttrSetSigDefault(attr, defaults), launch.Executable, "setsigdefault");
-            Posix.SigEmptySet(mask);
-            CheckPosix(Posix.SpawnAttrSetSigMask(attr, mask), launch.Executable, "setsigmask");
-
-            var argv = BuildNullTerminated(launch.Arguments.Prepend(launch.Executable), allocs);
-            var envp = BuildNullTerminated(launch.Environment.Select(kv => $"{kv.Key}={kv.Value}"), allocs);
-
-            var err = Posix.PosixSpawn(out var pid, launch.Executable, actions, attr, argv, envp);
-            if (err != 0) throw new SpawnError(launch.Executable, Posix.ErrorMessage(err));
-            return new ChildProcess(pid, 0, 0, launch.UnwrapSignalExit);
+            finally
+            {
+                if (dupTempFd is { } tmp) Posix.CloseFd(tmp);
+            }
         }
         finally
         {
@@ -104,32 +122,43 @@ internal sealed partial class ChildProcess
         {
             if (state is not null) return state;
             var info = stackalloc byte[Posix.SigInfoBufferSize];
-            NativeMemory.Clear(info, Posix.SigInfoBufferSize);
-            // WNOWAIT keeps the zombie alive so the pgid cannot be reused while we SIGKILL any remaining group/tree members.
-            if (Posix.WaitId(Posix.P_PID, (uint)Pid, (nint)info, Posix.WEXITED | Posix.WNOHANG | Posix.WNOWAIT) != 0)
+            while (true)
             {
-                if (Marshal.GetLastPInvokeError() == Posix.ECHILD) state = new Exit.Unknown();
+                NativeMemory.Clear(info, Posix.SigInfoBufferSize);
+                // WNOWAIT keeps the zombie alive so the pgid cannot be reused while we SIGKILL any remaining group/tree members.
+                if (Posix.WaitId(Posix.P_PID, (uint)Pid, (nint)info, Posix.WEXITED | Posix.WNOHANG | Posix.WNOWAIT) == 0) break;
+                var err = Marshal.GetLastPInvokeError();
+                if (err == Posix.EINTR) continue;
+                if (err == Posix.ECHILD) state = new Exit.Unknown();
                 return state;
             }
             var siPid = *(int*)(info + Posix.SigInfoPidOffset);
             if (siPid != Pid) return null;
             KillTreeLocked();
-            if (Posix.WaitPid(Pid, out var status, 0) < 0)
+            int status;
+            while (true)
+            {
+                var w = Posix.WaitPid(Pid, out status, 0);
+                if (w >= 0) break;
+                if (Marshal.GetLastPInvokeError() == Posix.EINTR) continue;
                 return state = new Exit.Unknown();
-            var low = status & 0x7F;
-            if (low == 0)
-            {
-                var code = (status >> 8) & 0xFF;
-                state = unwrapSignalExit && code > 128 && code <= 192
-                    ? new Exit.Signaled(Signals.FromPosixSignal(code - 128))
-                    : new Exit.Exited(code);
             }
-            else
-            {
-                state = new Exit.Signaled(Signals.FromPosixSignal(low));
-            }
+            state = DecodeStatus(status, unwrapSignalExit);
             return state;
         }
+    }
+
+    private static Exit DecodeStatus(int status, bool unwrapSignal)
+    {
+        var low = status & 0x7F;
+        if (low == 0)
+        {
+            var code = (status >> 8) & 0xFF;
+            return unwrapSignal && code > 128 && code <= 192
+                ? new Exit.Signaled(Signals.FromPosixSignal(code - 128))
+                : new Exit.Exited(code);
+        }
+        return new Exit.Signaled(Signals.FromPosixSignal(low));
     }
 
     private void KillGroupOnLinux()
@@ -137,6 +166,29 @@ internal sealed partial class ChildProcess
         lock (gate)
         {
             if (state is null && Pid > 0) KillTreeLocked();
+        }
+    }
+
+    /// Kills any remaining tree members and reaps `Pid` so a `Close()` without `PollExit()` never leaks a zombie.
+    private void CloseOnLinux()
+    {
+        lock (gate)
+        {
+            if (state is not null || Pid <= 0) return;
+            KillTreeLocked();
+            int status;
+            while (true)
+            {
+                var w = Posix.WaitPid(Pid, out status, 0);
+                if (w >= 0)
+                {
+                    state = DecodeStatus(status, unwrapSignalExit);
+                    return;
+                }
+                if (Marshal.GetLastPInvokeError() == Posix.EINTR) continue;
+                state = new Exit.Unknown();
+                return;
+            }
         }
     }
 
@@ -152,8 +204,10 @@ internal sealed partial class ChildProcess
     /// in bytes, summed from `/proc/<p>/smaps_rollup` (PSS) with `/proc/<p>/statm` fallback; retains the peak observed across polls.
     private ulong GroupFootprintOnLinux()
     {
+        bool alive;
+        lock (gate) alive = state is null && Pid > 0;
         ulong current = 0;
-        if (state is null && Pid > 0)
+        if (alive)
         {
             foreach (var member in ProcessGroupMembers(Pid))
                 current += ReadProcessFootprintBytes(member);
@@ -165,10 +219,15 @@ internal sealed partial class ChildProcess
         }
     }
 
+    /// Walks `/proc/<pid>/task/*/children` directly from `rootPid` (O(tree size) instead of scanning all host PIDs), falling back to a
+    /// `/proc` scan only when `/proc/<pid>/task/*/children` is unavailable.
     private static List<int> ProcessGroupMembers(int rootPid)
     {
-        var children = new Dictionary<int, List<int>>();
         var result = new HashSet<int>();
+        if (TryWalkTaskChildren(rootPid, result) && result.Count > 0)
+            return [.. result];
+
+        var children = new Dictionary<int, List<int>>();
         try
         {
             foreach (var dir in Directory.EnumerateDirectories("/proc"))
@@ -192,6 +251,36 @@ internal sealed partial class ChildProcess
         }
         if (result.Count == 0 && Directory.Exists($"/proc/{rootPid}")) result.Add(rootPid);
         return [.. result];
+    }
+
+    private static bool TryWalkTaskChildren(int rootPid, HashSet<int> result)
+    {
+        if (!Directory.Exists($"/proc/{rootPid}/task")) return false;
+        var queue = new Queue<int>();
+        result.Add(rootPid);
+        queue.Enqueue(rootPid);
+        var sawChildrenFile = false;
+        while (queue.Count > 0)
+        {
+            var cur = queue.Dequeue();
+            try
+            {
+                foreach (var tidDir in Directory.EnumerateDirectories($"/proc/{cur}/task"))
+                {
+                    var childrenPath = Path.Combine(tidDir, "children");
+                    if (!File.Exists(childrenPath)) continue;
+                    sawChildrenFile = true;
+                    var text = File.ReadAllText(childrenPath);
+                    foreach (var tok in text.Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+                    {
+                        if (int.TryParse(tok, NumberStyles.None, CultureInfo.InvariantCulture, out var kid) && result.Add(kid))
+                            queue.Enqueue(kid);
+                    }
+                }
+            }
+            catch { }
+        }
+        return sawChildrenFile;
     }
 
     private static (int Ppid, int Pgrp)? ReadProcessParentAndGroup(int pid)

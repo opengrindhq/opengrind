@@ -288,7 +288,12 @@ public sealed class RuntimeStore
         }
     }
 
-    /// Unpacks `.zip`, `.tar.gz`/`.tgz`, or `.tar.xz` into `destination`, rejecting path traversal and preserving POSIX mode bits.
+    private const UnixFileMode StandardPermissionMask =
+        UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute |
+        UnixFileMode.GroupRead | UnixFileMode.GroupWrite | UnixFileMode.GroupExecute |
+        UnixFileMode.OtherRead | UnixFileMode.OtherWrite | UnixFileMode.OtherExecute;
+
+    /// Unpacks `.zip`, `.tar.gz`/`.tgz`, or `.tar.xz` into `destination`, rejecting path/symlink traversal and preserving POSIX mode bits.
     internal static void ExtractArchive(string archivePath, string destination)
     {
         Directory.CreateDirectory(destination);
@@ -314,6 +319,7 @@ public sealed class RuntimeStore
                 var target = Path.GetFullPath(Path.Combine(root, rel));
                 if (!target.StartsWith(rootPrefix, StringComparison.Ordinal) && target != root)
                     throw new InvalidDataException($"Archive entry escapes destination: {entry.Name}");
+                EnsureParentInsideRoot(root, rootPrefix, target);
                 switch (entry.EntryType)
                 {
                     case TarEntryType.Directory:
@@ -321,18 +327,66 @@ public sealed class RuntimeStore
                         break;
                     case TarEntryType.RegularFile or TarEntryType.V7RegularFile:
                         Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+                        RemoveExistingEntry(target);
                         entry.ExtractToFile(target, overwrite: true);
                         if (!OperatingSystem.IsWindows() && entry.Mode != 0)
-                            File.SetUnixFileMode(target, entry.Mode);
+                        {
+                            var safeMode = entry.Mode & StandardPermissionMask;
+                            if (safeMode != 0) File.SetUnixFileMode(target, safeMode);
+                        }
                         break;
                     case TarEntryType.SymbolicLink when !string.IsNullOrEmpty(entry.LinkName):
+                        ValidateSymlinkTarget(root, rootPrefix, target, entry.LinkName);
                         Directory.CreateDirectory(Path.GetDirectoryName(target)!);
-                        if (File.Exists(target) || Directory.Exists(target)) File.Delete(target);
+                        RemoveExistingEntry(target);
                         File.CreateSymbolicLink(target, entry.LinkName);
+                        break;
+                    case TarEntryType.HardLink when !string.IsNullOrEmpty(entry.LinkName):
+                        var linkSource = Path.GetFullPath(Path.Combine(root, entry.LinkName.TrimStart('/')));
+                        if (!linkSource.StartsWith(rootPrefix, StringComparison.Ordinal))
+                            throw new InvalidDataException($"Archive hardlink escapes destination: {entry.LinkName}");
+                        Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+                        RemoveExistingEntry(target);
+                        if (File.Exists(linkSource))
+                            File.Copy(linkSource, target, overwrite: true);
                         break;
                 }
             }
         }
+    }
+
+    private static void ValidateSymlinkTarget(string root, string rootPrefix, string linkPath, string linkTarget)
+    {
+        if (Path.IsPathRooted(linkTarget))
+            throw new InvalidDataException($"Archive symlink uses absolute target: {linkTarget}");
+        var linkDir = Path.GetDirectoryName(linkPath) ?? root;
+        var resolved = Path.GetFullPath(Path.Combine(linkDir, linkTarget));
+        if (!resolved.StartsWith(rootPrefix, StringComparison.Ordinal) && resolved != root)
+            throw new InvalidDataException($"Archive symlink escapes destination: {linkTarget}");
+    }
+
+    private static void EnsureParentInsideRoot(string root, string rootPrefix, string target)
+    {
+        var current = Path.GetDirectoryName(target);
+        while (!string.IsNullOrEmpty(current) && current.Length > root.Length)
+        {
+            var info = new FileInfo(current);
+            if (info.LinkTarget is not null)
+                ValidateSymlinkTarget(root, rootPrefix, current, info.LinkTarget);
+            current = Path.GetDirectoryName(current);
+        }
+    }
+
+    private static void RemoveExistingEntry(string path)
+    {
+        var fileInfo = new FileInfo(path);
+        if (fileInfo.LinkTarget is not null)
+        {
+            fileInfo.Delete();
+            return;
+        }
+        if (File.Exists(path)) File.Delete(path);
+        else if (Directory.Exists(path)) Directory.Delete(path, recursive: true);
     }
 
     /// One download into `zip`, hashed as it arrives. Null when it is complete and its hash is the pinned one, else why not.

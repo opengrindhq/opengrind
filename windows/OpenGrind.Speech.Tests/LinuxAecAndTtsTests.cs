@@ -64,6 +64,10 @@ public class LinuxAecAndTtsTests
         var outputRms = Rms(cleaned);
         var attenuationDb = 20.0 * Math.Log10(inputRms / Math.Max(outputRms, 1e-9));
         Assert.True(attenuationDb >= 10.0, $"Expected >= 10 dB echo attenuation, got {attenuationDb:F2} dB (in={inputRms:F4}, out={outputRms:F4})");
+
+        // Double Dispose must be idempotent (no double dlclose).
+        canceller.Dispose();
+        canceller.Dispose();
     }
 
     [Fact]
@@ -80,13 +84,25 @@ public class LinuxAecAndTtsTests
         Assert.InRange(decoded.Length, 2370, 2430); // ~0.1 s at 24 kHz
         var peak = decoded.Max(MathF.Abs);
         Assert.InRange(peak, 0.45f, 0.55f);
+
+        // Streamed WAVs often carry 0xFFFFFFFF as the data chunk length; DecodeWav must clamp to buffer length.
+        var streamed = (byte[])wav.Clone();
+        BinaryPrimitives.WriteUInt32LittleEndian(streamed.AsSpan(40, 4), uint.MaxValue);
+        var decodedStreamed = LinuxSystemVoiceEngine.DecodeWav(streamed);
+        Assert.Equal(decoded.Length, decodedStreamed.Length);
+
+        // Malformed huge non-data chunk size must terminate cleanly without overflowing.
+        var bad = (byte[])wav.Clone();
+        Encoding.ASCII.GetBytes("JUNK").CopyTo(bad, 36);
+        BinaryPrimitives.WriteUInt32LittleEndian(bad.AsSpan(40, 4), 0x7FFF_FFF0u);
+        Assert.Empty(LinuxSystemVoiceEngine.DecodeWav(bad));
     }
 
     [Fact]
     public async Task LinuxSystemVoiceEngineSynthesizesNonEmptyAudioWithEspeakNg()
     {
-        if (!OperatingSystem.IsLinux()) Assert.Skip("espeak-ng synthesis test runs on Linux only");
-        if (!LinuxSystemVoiceEngine.IsAvailable) Assert.Skip("espeak-ng is not installed");
+        if (!OperatingSystem.IsLinux()) { Assert.Skip("espeak-ng synthesis test runs on Linux only"); return; }
+        if (!LinuxSystemVoiceEngine.IsAvailable) { Assert.Skip("espeak-ng is not installed"); return; }
 
         var engine = new LinuxSystemVoiceEngine();
         await engine.Prepare();

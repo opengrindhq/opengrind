@@ -43,99 +43,121 @@ public sealed unsafe class LinuxMicrophoneTap : IMicrophoneTap
         }
 
         selfHandle = GCHandle.Alloc(this);
-        PulseAudioNative.ThreadedMainloopLock(mainloop);
-        PulseAudioNative.ContextSetStateCallback(context, &PulseAudioNative.SignalMainloopOnContext, mainloop);
-
-        if (PulseAudioNative.ContextConnect(context, null, PulseAudioNative.PA_CONTEXT_NOAUTOSPAWN, 0) < 0
-            || PulseAudioNative.ThreadedMainloopStart(mainloop) < 0
-            || !PulseAudioNative.WaitContextReady(mainloop, context, TimeSpan.FromSeconds(3)))
-        {
-            var err = PulseAudioNative.ErrorText(PulseAudioNative.ContextErrno(context));
-            PulseAudioNative.ThreadedMainloopUnlock(mainloop);
-            StopLocked();
-            throw new InvalidOperationException($"Linux microphone unavailable: {err}");
-        }
-
-        var spec = new PulseAudioNative.PaSampleSpec
-        {
-            Format = PulseAudioNative.PA_SAMPLE_FLOAT32LE,
-            Rate = SampleRate,
-            Channels = 1,
-        };
-        var proplist = PulseAudioNative.ProplistNew();
-        if (proplist != 0) PulseAudioNative.ProplistSets(proplist, "application.name", "OpenGrind");
+        var locked = false;
         try
         {
-            stream = PulseAudioNative.StreamNewWithProplist(context, "OpenGrind Raw Mic", &spec, 0, proplist);
+            PulseAudioNative.ThreadedMainloopLock(mainloop);
+            locked = true;
+            PulseAudioNative.ContextSetStateCallback(context, &PulseAudioNative.SignalMainloopOnContext, mainloop);
+
+            if (PulseAudioNative.ContextConnect(context, null, PulseAudioNative.PA_CONTEXT_NOAUTOSPAWN, 0) < 0
+                || PulseAudioNative.ThreadedMainloopStart(mainloop) < 0
+                || !PulseAudioNative.WaitContextReady(mainloop, context, TimeSpan.FromSeconds(3)))
+            {
+                var err = PulseAudioNative.ErrorText(PulseAudioNative.ContextErrno(context));
+                throw new InvalidOperationException($"Linux microphone unavailable: {err}");
+            }
+
+            var spec = new PulseAudioNative.PaSampleSpec
+            {
+                Format = PulseAudioNative.PA_SAMPLE_FLOAT32LE,
+                Rate = SampleRate,
+                Channels = 1,
+            };
+            var proplist = PulseAudioNative.ProplistNew();
+            if (proplist != 0) PulseAudioNative.ProplistSets(proplist, "application.name", "OpenGrind");
+            try
+            {
+                stream = PulseAudioNative.StreamNewWithProplist(context, "OpenGrind Raw Mic", &spec, 0, proplist);
+            }
+            finally
+            {
+                if (proplist != 0) PulseAudioNative.ProplistFree(proplist);
+            }
+            if (stream == 0)
+                throw new InvalidOperationException("Could not create raw Linux microphone stream.");
+
+            PulseAudioNative.StreamSetStateCallback(stream, &OnStreamState, GCHandle.ToIntPtr(selfHandle));
+            PulseAudioNative.StreamSetReadCallback(stream, &OnRead, GCHandle.ToIntPtr(selfHandle));
+
+            var attr = new PulseAudioNative.PaBufferAttr
+            {
+                MaxLength = uint.MaxValue,
+                TargetLength = uint.MaxValue,
+                Prebuf = uint.MaxValue,
+                MinReq = uint.MaxValue,
+                FragSize = (uint)(SampleRate / 50 * sizeof(float)), // 20 ms
+            };
+            if (PulseAudioNative.StreamConnectRecord(stream, null, &attr, PulseAudioNative.PA_STREAM_ADJUST_LATENCY) < 0
+                || !PulseAudioNative.WaitStreamReady(mainloop, stream, TimeSpan.FromSeconds(3)))
+            {
+                var err = PulseAudioNative.ErrorText(PulseAudioNative.ContextErrno(context));
+                throw new InvalidOperationException($"Linux microphone failed to start: {err}");
+            }
+        }
+        catch
+        {
+            if (locked && mainloop != 0)
+            {
+                PulseAudioNative.ThreadedMainloopUnlock(mainloop);
+                locked = false;
+            }
+            StopLocked();
+            throw;
         }
         finally
         {
-            if (proplist != 0) PulseAudioNative.ProplistFree(proplist);
+            if (locked && mainloop != 0) PulseAudioNative.ThreadedMainloopUnlock(mainloop);
         }
-        if (stream == 0)
-        {
-            PulseAudioNative.ThreadedMainloopUnlock(mainloop);
-            StopLocked();
-            throw new InvalidOperationException("Could not create raw Linux microphone stream.");
-        }
-
-        PulseAudioNative.StreamSetStateCallback(stream, &OnStreamState, GCHandle.ToIntPtr(selfHandle));
-        PulseAudioNative.StreamSetReadCallback(stream, &OnRead, GCHandle.ToIntPtr(selfHandle));
-
-        var attr = new PulseAudioNative.PaBufferAttr
-        {
-            MaxLength = uint.MaxValue,
-            TargetLength = uint.MaxValue,
-            Prebuf = uint.MaxValue,
-            MinReq = uint.MaxValue,
-            FragSize = (uint)(SampleRate / 50 * sizeof(float)), // 20 ms
-        };
-        if (PulseAudioNative.StreamConnectRecord(stream, null, &attr, PulseAudioNative.PA_STREAM_ADJUST_LATENCY) < 0
-            || !PulseAudioNative.WaitStreamReady(mainloop, stream, TimeSpan.FromSeconds(3)))
-        {
-            var err = PulseAudioNative.ErrorText(PulseAudioNative.ContextErrno(context));
-            PulseAudioNative.ThreadedMainloopUnlock(mainloop);
-            StopLocked();
-            throw new InvalidOperationException($"Linux microphone failed to start: {err}");
-        }
-        PulseAudioNative.ThreadedMainloopUnlock(mainloop);
     }
 
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
     private static void OnStreamState(nint stream, nint userdata)
     {
-        if (userdata == 0) return;
-        var tap = (LinuxMicrophoneTap?)GCHandle.FromIntPtr(userdata).Target;
-        if (tap is null) return;
-        if (tap.mainloop != 0) PulseAudioNative.ThreadedMainloopSignal(tap.mainloop, 0);
-        var state = PulseAudioNative.StreamGetState(stream);
-        if (state == PulseAudioNative.PA_STREAM_FAILED && !tap.disposed)
-            Volatile.Read(ref tap.onProblem)?.Invoke("The microphone stream failed.");
+        try
+        {
+            if (userdata == 0) return;
+            var tap = (LinuxMicrophoneTap?)GCHandle.FromIntPtr(userdata).Target;
+            if (tap is null) return;
+            if (tap.mainloop != 0) PulseAudioNative.ThreadedMainloopSignal(tap.mainloop, 0);
+            var state = PulseAudioNative.StreamGetState(stream);
+            if (state == PulseAudioNative.PA_STREAM_FAILED && !tap.disposed && Volatile.Read(ref tap.onProblem) is { } handler)
+            {
+                // Dispatch off the PulseAudio mainloop thread so the handler can safely call Stop() or Dispose().
+                ThreadPool.QueueUserWorkItem(_ => handler("The microphone stream failed."));
+            }
+        }
+        catch { }
     }
 
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
     private static void OnRead(nint stream, nuint nbytes, nint userdata)
     {
-        if (userdata == 0) return;
-        var tap = (LinuxMicrophoneTap?)GCHandle.FromIntPtr(userdata).Target;
-        if (tap is null || tap.disposed) return;
-        while (PulseAudioNative.StreamPeek(stream, out var data, out var length) == 0 && length > 0)
+        try
         {
-            try
+            if (userdata == 0) return;
+            var tap = (LinuxMicrophoneTap?)GCHandle.FromIntPtr(userdata).Target;
+            if (tap is null || tap.disposed) return;
+            while (PulseAudioNative.StreamPeek(stream, out var data, out var length) == 0 && length > 0)
             {
-                if (data != 0 && length >= sizeof(float))
+                try
                 {
-                    var samples = (int)(length / sizeof(float));
-                    var block = new float[samples];
-                    new ReadOnlySpan<float>((void*)data, samples).CopyTo(block);
-                    Volatile.Read(ref tap.onBlock)?.Invoke(block, SampleRate);
+                    if (data != 0 && length >= sizeof(float))
+                    {
+                        var samples = (int)(length / sizeof(float));
+                        var block = new float[samples];
+                        new ReadOnlySpan<float>((void*)data, samples).CopyTo(block);
+                        if (Volatile.Read(ref tap.onBlock) is { } sink)
+                            ThreadPool.QueueUserWorkItem(_ => sink(block, SampleRate));
+                    }
+                }
+                finally
+                {
+                    PulseAudioNative.StreamDrop(stream);
                 }
             }
-            finally
-            {
-                PulseAudioNative.StreamDrop(stream);
-            }
         }
+        catch { }
     }
 
     public void Stop()

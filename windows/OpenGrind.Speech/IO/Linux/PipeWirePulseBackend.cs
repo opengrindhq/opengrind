@@ -5,7 +5,7 @@ using OpenGrind.Core;
 
 namespace OpenGrind.Speech;
 
-/// Internal contract shared between `PipeWirePulseBackend` and `WebRtcEchoCanceller` (Task 6).
+/// Internal contract shared between `PipeWirePulseBackend` and `WebRtcEchoCanceller`.
 internal interface ILinuxEchoCanceller : IDisposable
 {
     void AddReference(float[] samples16k);
@@ -31,6 +31,7 @@ public sealed unsafe class PipeWirePulseBackend : IAudioBackend
         return (made, why);
     };
 
+    private readonly string? serverOverride;
     private readonly Lock gate = new();
     private nint mainloop, context;
     private nint playbackStream, captureStream;
@@ -39,11 +40,17 @@ public sealed unsafe class PipeWirePulseBackend : IAudioBackend
     private Action<float[], int>? onBlock;
     private ILinuxEchoCanceller? canceller;
     private readonly float[] pullScratch = new float[PullFrames];
-    private readonly StreamingResampler referenceResampler = new(PlaybackRate, CaptureRate);
+    private float[] playbackBuffer = new float[PullFrames * 2];
+    private StreamingResampler referenceResampler = new(PlaybackRate, CaptureRate);
     private readonly Queue<float> queuedOutput = new();
     private string? activeSinkName;
+    private bool systemEchoControl;
     private double latencySeconds = 0.04;
     private volatile bool disposed;
+
+    public PipeWirePulseBackend() : this(null) { }
+
+    internal PipeWirePulseBackend(string? server) => serverOverride = server;
 
     public OutputRoute Route { get; private set; } = OutputRoute.Speakers;
     public double OutputLatencySeconds => Volatile.Read(ref latencySeconds);
@@ -54,7 +61,7 @@ public sealed unsafe class PipeWirePulseBackend : IAudioBackend
     public event Action<string>? Problem;
     public event Action? Rebuilt;
 
-    /// Pulls one 24 kHz mono block from `source`, optionally feeds its 16 kHz resampled reference to `onEchoReference` right at render
+    /// Pulls one mono block from `source`, optionally feeds its 16 kHz resampled reference to `onEchoReference` right at render
     /// time (never early at schedule time), and optionally resamples to the output stream's rate.
     internal static float[] PullBlock(
         IPlaybackSource source,
@@ -74,12 +81,25 @@ public sealed unsafe class PipeWirePulseBackend : IAudioBackend
 
     public void StartPlayback(IPlaybackSource source)
     {
-        lock (gate)
+        OutputRoute route;
+        string? problem = null;
+        try
         {
-            ObjectDisposedException.ThrowIf(disposed, this);
-            this.source = source;
-            StartPlaybackLocked();
+            lock (gate)
+            {
+                ObjectDisposedException.ThrowIf(disposed, this);
+                this.source = source;
+                StartPlaybackLocked();
+                route = Route;
+            }
         }
+        catch (InvalidOperationException ex)
+        {
+            problem = ex.Message;
+            Problem?.Invoke(problem);
+            throw;
+        }
+        RouteChanged?.Invoke(route);
     }
 
     private void StartPlaybackLocked()
@@ -92,11 +112,12 @@ public sealed unsafe class PipeWirePulseBackend : IAudioBackend
             var (sinkName, route) = LinuxOutputRoutes.QueryDefaultSinkLocked(mainloop, context, TimeSpan.FromSeconds(2));
             activeSinkName = sinkName;
             Route = route;
+            referenceResampler = new StreamingResampler(source!.Rate, CaptureRate);
 
             var spec = new PulseAudioNative.PaSampleSpec
             {
                 Format = PulseAudioNative.PA_SAMPLE_FLOAT32LE,
-                Rate = (uint)source!.Rate,
+                Rate = (uint)source.Rate,
                 Channels = 1,
             };
             var proplist = PulseAudioNative.ProplistNew();
@@ -145,14 +166,13 @@ public sealed unsafe class PipeWirePulseBackend : IAudioBackend
 
             queuedOutput.Clear();
             playbackStream = stream;
-            if (PulseAudioNative.StreamGetLatency(stream, out var usec, out var negative) == 0 && negative == 0)
-                Volatile.Write(ref latencySeconds, usec / 1_000_000.0);
+            if (PulseAudioNative.StreamGetLatency(stream, out var usec, out var negative) == 0)
+                Volatile.Write(ref latencySeconds, negative != 0 ? 0.0 : usec / 1_000_000.0);
         }
         finally
         {
             PulseAudioNative.ThreadedMainloopUnlock(mainloop);
         }
-        RouteChanged?.Invoke(Route);
     }
 
     public void StopPlayback()
@@ -184,11 +204,19 @@ public sealed unsafe class PipeWirePulseBackend : IAudioBackend
 
     public void StartCapture(Action<float[], int> onBlock)
     {
-        lock (gate)
+        try
         {
-            ObjectDisposedException.ThrowIf(disposed, this);
-            this.onBlock = onBlock;
-            StartCaptureLocked();
+            lock (gate)
+            {
+                ObjectDisposedException.ThrowIf(disposed, this);
+                this.onBlock = onBlock;
+                StartCaptureLocked();
+            }
+        }
+        catch (InvalidOperationException ex)
+        {
+            Problem?.Invoke(ex.Message);
+            throw;
         }
     }
 
@@ -196,10 +224,16 @@ public sealed unsafe class PipeWirePulseBackend : IAudioBackend
     {
         StopCaptureLocked();
         EnsureContextLocked();
-        bool systemEchoControl;
         PulseAudioNative.ThreadedMainloopLock(mainloop);
         try
         {
+            if (activeSinkName is null)
+            {
+                var (sinkName, route) = LinuxOutputRoutes.QueryDefaultSinkLocked(mainloop, context, TimeSpan.FromSeconds(2));
+                activeSinkName = sinkName;
+                Route = route;
+            }
+
             var spec = new PulseAudioNative.PaSampleSpec
             {
                 Format = PulseAudioNative.PA_SAMPLE_FLOAT32LE,
@@ -261,31 +295,53 @@ public sealed unsafe class PipeWirePulseBackend : IAudioBackend
             PulseAudioNative.ThreadedMainloopUnlock(mainloop);
         }
 
-        var needsSoftware = !systemEchoControl && Route != OutputRoute.Headphones;
+        UpdateSoftwareCancellerLocked();
+    }
+
+    /// Evaluates whether software AEC is needed for the current `(systemEchoControl, Route)` and swaps `canceller` while holding
+    /// the PulseAudio mainloop lock so `OnPlaybackWrite` / `OnCaptureRead` never touch a disposed instance.
+    private void UpdateSoftwareCancellerLocked()
+    {
+        var needsSoftware = captureStream != 0 && !systemEchoControl && Route != OutputRoute.Headphones;
+        ILinuxEchoCanceller? desired = null;
         if (systemEchoControl)
         {
             EchoMode = "system";
-            Volatile.Write(ref canceller, null);
         }
         else if (needsSoftware)
         {
+            if (Volatile.Read(ref canceller) is not null)
+            {
+                EchoMode = "software";
+                return;
+            }
             if (SoftwareCancellerFactory is { } factory)
             {
                 var (made, why) = factory();
-                Volatile.Write(ref canceller, made);
+                desired = made;
                 EchoMode = made is not null ? "software" : $"none (the software canceller failed: {why})";
             }
             else
             {
-                Volatile.Write(ref canceller, null);
                 EchoMode = "none (no software canceller registered)";
             }
         }
         else
         {
             EchoMode = "none";
-            Volatile.Write(ref canceller, null);
         }
+
+        ILinuxEchoCanceller? old = null;
+        if (mainloop != 0) PulseAudioNative.ThreadedMainloopLock(mainloop);
+        try
+        {
+            old = Interlocked.Exchange(ref canceller, desired);
+        }
+        finally
+        {
+            if (mainloop != 0) PulseAudioNative.ThreadedMainloopUnlock(mainloop);
+        }
+        old?.Dispose();
     }
 
     public void StopCapture()
@@ -299,10 +355,11 @@ public sealed unsafe class PipeWirePulseBackend : IAudioBackend
 
     private void StopCaptureLocked()
     {
-        if (captureStream != 0)
+        ILinuxEchoCanceller? old = null;
+        if (mainloop != 0) PulseAudioNative.ThreadedMainloopLock(mainloop);
+        try
         {
-            if (mainloop != 0) PulseAudioNative.ThreadedMainloopLock(mainloop);
-            try
+            if (captureStream != 0)
             {
                 PulseAudioNative.StreamSetStateCallback(captureStream, null, 0);
                 PulseAudioNative.StreamSetReadCallback(captureStream, null, 0);
@@ -310,12 +367,12 @@ public sealed unsafe class PipeWirePulseBackend : IAudioBackend
                 PulseAudioNative.StreamUnref(captureStream);
                 captureStream = 0;
             }
-            finally
-            {
-                if (mainloop != 0) PulseAudioNative.ThreadedMainloopUnlock(mainloop);
-            }
+            old = Interlocked.Exchange(ref canceller, null);
         }
-        var old = Interlocked.Exchange(ref canceller, null);
+        finally
+        {
+            if (mainloop != 0) PulseAudioNative.ThreadedMainloopUnlock(mainloop);
+        }
         old?.Dispose();
     }
 
@@ -336,25 +393,33 @@ public sealed unsafe class PipeWirePulseBackend : IAudioBackend
         }
 
         if (!selfHandle.IsAllocated) selfHandle = GCHandle.Alloc(this);
-        PulseAudioNative.ThreadedMainloopLock(mainloop);
-        PulseAudioNative.ContextSetStateCallback(context, &PulseAudioNative.SignalMainloopOnContext, mainloop);
-        PulseAudioNative.ContextSetSubscribeCallback(context, &OnSubscriptionEvent, GCHandle.ToIntPtr(selfHandle));
-
-        if (PulseAudioNative.ContextConnect(context, null, PulseAudioNative.PA_CONTEXT_NOAUTOSPAWN, 0) < 0
-            || PulseAudioNative.ThreadedMainloopStart(mainloop) < 0
-            || !PulseAudioNative.WaitContextReady(mainloop, context, TimeSpan.FromSeconds(3)))
+        var locked = false;
+        try
         {
-            var err = PulseAudioNative.ErrorText(PulseAudioNative.ContextErrno(context));
-            PulseAudioNative.ThreadedMainloopUnlock(mainloop);
-            TeardownContextLocked();
-            Problem?.Invoke($"No Linux audio server is available: {err}");
-            throw new InvalidOperationException($"No Linux audio server is available: {err}");
-        }
+            PulseAudioNative.ThreadedMainloopLock(mainloop);
+            locked = true;
+            PulseAudioNative.ContextSetStateCallback(context, &PulseAudioNative.SignalMainloopOnContext, mainloop);
+            PulseAudioNative.ContextSetSubscribeCallback(context, &OnSubscriptionEvent, GCHandle.ToIntPtr(selfHandle));
 
-        var subOp = PulseAudioNative.ContextSubscribe(context,
-            PulseAudioNative.PA_SUBSCRIPTION_MASK_SINK | PulseAudioNative.PA_SUBSCRIPTION_MASK_SERVER, null, 0);
-        if (subOp != 0) PulseAudioNative.OperationUnref(subOp);
-        PulseAudioNative.ThreadedMainloopUnlock(mainloop);
+            if (PulseAudioNative.ContextConnect(context, serverOverride, PulseAudioNative.PA_CONTEXT_NOAUTOSPAWN, 0) < 0
+                || PulseAudioNative.ThreadedMainloopStart(mainloop) < 0
+                || !PulseAudioNative.WaitContextReady(mainloop, context, TimeSpan.FromSeconds(3)))
+            {
+                var err = PulseAudioNative.ErrorText(PulseAudioNative.ContextErrno(context));
+                PulseAudioNative.ThreadedMainloopUnlock(mainloop);
+                locked = false;
+                TeardownContextLocked();
+                throw new InvalidOperationException($"No Linux audio server is available: {err}");
+            }
+
+            var subOp = PulseAudioNative.ContextSubscribe(context,
+                PulseAudioNative.PA_SUBSCRIPTION_MASK_SINK | PulseAudioNative.PA_SUBSCRIPTION_MASK_SERVER, null, 0);
+            if (subOp != 0) PulseAudioNative.OperationUnref(subOp);
+        }
+        finally
+        {
+            if (locked && mainloop != 0) PulseAudioNative.ThreadedMainloopUnlock(mainloop);
+        }
     }
 
     private void TeardownContextLocked()
@@ -367,107 +432,135 @@ public sealed unsafe class PipeWirePulseBackend : IAudioBackend
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
     private static void OnPlaybackWrite(nint stream, nuint nbytes, nint userdata)
     {
-        if (userdata == 0 || nbytes == 0) return;
-        var backend = (PipeWirePulseBackend?)GCHandle.FromIntPtr(userdata).Target;
-        if (backend is null || backend.disposed) return;
-        var src = Volatile.Read(ref backend.source);
-        if (src is null) return;
+        try
+        {
+            if (userdata == 0 || nbytes == 0) return;
+            var backend = (PipeWirePulseBackend?)GCHandle.FromIntPtr(userdata).Target;
+            if (backend is null || backend.disposed) return;
+            var src = Volatile.Read(ref backend.source);
+            if (src is null) return;
 
-        var framesNeeded = (int)(nbytes / sizeof(float));
-        if (framesNeeded <= 0) return;
-        var activeCanceller = Volatile.Read(ref backend.canceller);
-        while (backend.queuedOutput.Count < framesNeeded)
-        {
-            var block = PullBlock(src, backend.pullScratch, outputResampler: null, backend.referenceResampler,
-                activeCanceller is not null ? activeCanceller.AddReference : null);
-            foreach (var sample in block) backend.queuedOutput.Enqueue(sample);
+            var framesNeeded = (int)(nbytes / sizeof(float));
+            if (framesNeeded <= 0) return;
+            var activeCanceller = Volatile.Read(ref backend.canceller);
+            while (backend.queuedOutput.Count < framesNeeded)
+            {
+                var block = PullBlock(src, backend.pullScratch, outputResampler: null, backend.referenceResampler,
+                    activeCanceller is not null ? activeCanceller.AddReference : null);
+                foreach (var sample in block) backend.queuedOutput.Enqueue(sample);
+            }
+            if (backend.playbackBuffer.Length < framesNeeded)
+                backend.playbackBuffer = new float[framesNeeded];
+            for (var i = 0; i < framesNeeded; i++) backend.playbackBuffer[i] = backend.queuedOutput.Dequeue();
+            fixed (float* ptr = backend.playbackBuffer)
+            {
+                PulseAudioNative.StreamWrite(stream, ptr, (nuint)(framesNeeded * sizeof(float)), 0, 0, PulseAudioNative.PA_SEEK_RELATIVE);
+            }
+            if (PulseAudioNative.StreamGetLatency(stream, out var usec, out var negative) == 0)
+                Volatile.Write(ref backend.latencySeconds, negative != 0 ? 0.0 : usec / 1_000_000.0);
         }
-        var outSamples = new float[framesNeeded];
-        for (var i = 0; i < framesNeeded; i++) outSamples[i] = backend.queuedOutput.Dequeue();
-        fixed (float* ptr = outSamples)
-        {
-            PulseAudioNative.StreamWrite(stream, ptr, (nuint)(framesNeeded * sizeof(float)), 0, 0, PulseAudioNative.PA_SEEK_RELATIVE);
-        }
-        if (PulseAudioNative.StreamGetLatency(stream, out var usec, out var negative) == 0 && negative == 0)
-            Volatile.Write(ref backend.latencySeconds, usec / 1_000_000.0);
+        catch { }
     }
 
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
     private static void OnCaptureRead(nint stream, nuint nbytes, nint userdata)
     {
-        if (userdata == 0) return;
-        var backend = (PipeWirePulseBackend?)GCHandle.FromIntPtr(userdata).Target;
-        if (backend is null || backend.disposed) return;
-
-        while (PulseAudioNative.StreamPeek(stream, out var data, out var length) == 0 && length > 0)
+        try
         {
-            try
+            if (userdata == 0) return;
+            var backend = (PipeWirePulseBackend?)GCHandle.FromIntPtr(userdata).Target;
+            if (backend is null || backend.disposed) return;
+
+            while (PulseAudioNative.StreamPeek(stream, out var data, out var length) == 0 && length > 0)
             {
-                if (data != 0 && length >= sizeof(float))
+                try
                 {
-                    var samples = (int)(length / sizeof(float));
-                    var block = new float[samples];
-                    new ReadOnlySpan<float>((void*)data, samples).CopyTo(block);
-                    if (Volatile.Read(ref backend.onBlock) is { } sink)
+                    if (data != 0 && length >= sizeof(float))
                     {
-                        if (Volatile.Read(ref backend.canceller) is { } software)
+                        var samples = (int)(length / sizeof(float));
+                        var block = new float[samples];
+                        new ReadOnlySpan<float>((void*)data, samples).CopyTo(block);
+                        if (Volatile.Read(ref backend.onBlock) is { } sink)
                         {
-                            if (software.Process(block, CaptureRate) is { } cleaned) sink(cleaned, CaptureRate);
-                        }
-                        else
-                        {
-                            sink(block, CaptureRate);
+                            if (Volatile.Read(ref backend.canceller) is { } software)
+                            {
+                                if (software.Process(block, CaptureRate) is { } cleaned) sink(cleaned, CaptureRate);
+                            }
+                            else
+                            {
+                                sink(block, CaptureRate);
+                            }
                         }
                     }
                 }
-            }
-            finally
-            {
-                PulseAudioNative.StreamDrop(stream);
+                finally
+                {
+                    PulseAudioNative.StreamDrop(stream);
+                }
             }
         }
+        catch { }
     }
 
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
     private static void OnSubscriptionEvent(nint context, int type, uint idx, nint userdata)
     {
-        if (userdata == 0) return;
-        var facility = type & PulseAudioNative.PA_SUBSCRIPTION_EVENT_FACILITY_MASK;
-        if (facility is not (PulseAudioNative.PA_SUBSCRIPTION_EVENT_SINK or PulseAudioNative.PA_SUBSCRIPTION_EVENT_SERVER)) return;
-        var backend = (PipeWirePulseBackend?)GCHandle.FromIntPtr(userdata).Target;
-        if (backend is null || backend.disposed) return;
-        ThreadPool.QueueUserWorkItem(_ => backend.HandleTopologyChange());
+        try
+        {
+            if (userdata == 0) return;
+            var facility = type & PulseAudioNative.PA_SUBSCRIPTION_EVENT_FACILITY_MASK;
+            if (facility is not (PulseAudioNative.PA_SUBSCRIPTION_EVENT_SINK or PulseAudioNative.PA_SUBSCRIPTION_EVENT_SERVER)) return;
+            var backend = (PipeWirePulseBackend?)GCHandle.FromIntPtr(userdata).Target;
+            if (backend is null || backend.disposed) return;
+            ThreadPool.QueueUserWorkItem(_ => backend.HandleTopologyChange());
+        }
+        catch { }
     }
 
     private void HandleTopologyChange()
     {
         OutputRoute? newRoute = null;
-        var sinkChanged = false;
+        var rebuilt = false;
         lock (gate)
         {
             if (disposed || mainloop == 0 || context == 0) return;
+            string? sinkName;
+            OutputRoute route;
             PulseAudioNative.ThreadedMainloopLock(mainloop);
             try
             {
-                var (sinkName, route) = LinuxOutputRoutes.QueryDefaultSinkLocked(mainloop, context, TimeSpan.FromSeconds(2));
-                if (route != Route)
-                {
-                    Route = route;
-                    newRoute = route;
-                }
-                if (sinkName is not null && activeSinkName is not null && !string.Equals(sinkName, activeSinkName, StringComparison.Ordinal))
-                {
-                    activeSinkName = sinkName;
-                    sinkChanged = true;
-                }
+                (sinkName, route) = LinuxOutputRoutes.QueryDefaultSinkLocked(mainloop, context, TimeSpan.FromSeconds(2));
             }
             finally
             {
                 PulseAudioNative.ThreadedMainloopUnlock(mainloop);
             }
+
+            if (route != Route)
+            {
+                Route = route;
+                newRoute = route;
+            }
+            var sinkChanged = sinkName is not null && activeSinkName is not null
+                && !string.Equals(sinkName, activeSinkName, StringComparison.Ordinal);
+            if (sinkChanged)
+            {
+                activeSinkName = sinkName;
+                try
+                {
+                    if (source is not null) StartPlaybackLocked();
+                    if (onBlock is not null) StartCaptureLocked();
+                    rebuilt = true;
+                }
+                catch { }
+            }
+            else if (newRoute is not null && captureStream != 0)
+            {
+                UpdateSoftwareCancellerLocked();
+            }
         }
         if (newRoute is { } r) RouteChanged?.Invoke(r);
-        if (sinkChanged) Rebuilt?.Invoke();
+        if (rebuilt) Rebuilt?.Invoke();
     }
 
     public void Dispose()

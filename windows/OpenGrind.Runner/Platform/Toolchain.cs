@@ -50,8 +50,12 @@ internal static class ToolchainLocator
 {
     public static async Task<ToolchainDetection> DetectAll(Dictionary<string, string>? environment = null)
     {
-        environment ??= System.Environment.GetEnvironmentVariables().Cast<System.Collections.DictionaryEntry>()
-            .ToDictionary(e => (string)e.Key, e => (string?)e.Value ?? "", StringComparer.OrdinalIgnoreCase);
+        if (environment is null)
+        {
+            environment = new Dictionary<string, string>(OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
+            foreach (System.Collections.DictionaryEntry entry in System.Environment.GetEnvironmentVariables())
+                environment[(string)entry.Key] = (string?)entry.Value ?? "";
+        }
         var python = ProbeWatch.WatchingTools(() => Python(environment));
         var cpp = ProbeWatch.WatchingTools(() => Cpp(environment));
         var java = ProbeWatch.WatchingTools(() => Java(environment));
@@ -201,7 +205,10 @@ internal static class ToolchainLocator
         if (environment.GetValueOrDefault("JAVA_HOME") is { Length: > 0 } home) homes.Add(home);
         var javaExe = Executables.Name("java");
         var javacExe = Executables.Name("javac");
-        homes.AddRange(Candidates(javaExe, environment).Select(j => Path.GetDirectoryName(Path.GetDirectoryName(Posix.RealPath(j) ?? j))!));
+        homes.AddRange(Candidates(javaExe, environment)
+            .Select(j => OperatingSystem.IsLinux() ? Posix.RealPath(j) ?? j : j)
+            .Select(j => Path.GetDirectoryName(Path.GetDirectoryName(j)))
+            .OfType<string>());
         if (OperatingSystem.IsLinux())
         {
             homes.AddRange(Versioned("/usr/lib/jvm", ""));

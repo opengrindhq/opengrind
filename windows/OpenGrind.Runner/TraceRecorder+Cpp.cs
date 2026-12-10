@@ -183,15 +183,23 @@ internal sealed class CppRecorderSupport
     {
         if (OperatingSystem.IsLinux())
         {
-            var env = System.Environment.GetEnvironmentVariables().Cast<System.Collections.DictionaryEntry>()
-                .ToDictionary(e => (string)e.Key, e => (string?)e.Value ?? "", StringComparer.Ordinal);
-            foreach (var lldb in ToolchainLocator.Candidates("lldb", env))
+            var env = new Dictionary<string, string>(StringComparer.Ordinal);
+            foreach (System.Collections.DictionaryEntry entry in System.Environment.GetEnvironmentVariables())
+                env[(string)entry.Key] = (string?)entry.Value ?? "";
+            var lldbCandidates = ToolchainLocator.Candidates("lldb", env).ToList();
+            foreach (var ver in new[] { "21", "20", "19", "18", "17" })
+                lldbCandidates.AddRange(ToolchainLocator.Candidates($"lldb-{ver}", env));
+            foreach (var lldb in lldbCandidates.Distinct(StringComparer.Ordinal).Where(File.Exists))
             {
                 if (await ToolProbe.Run(lldb, ["-P"]) is not { Exit: ChildProcess.Exit.Exited { Code: 0 } } probe) continue;
                 var lldbPy = probe.FirstLine;
                 if (lldbPy.Length == 0 || !File.Exists(Path.Combine(lldbPy, "lldb", "__init__.py"))) continue;
-                var py = ToolchainLocator.PythonCandidates(env).FirstOrDefault();
-                if (py is not null) return new DebuggerType(py, lldbPy);
+                const string importCheck = "import sys; sys.path.insert(0, sys.argv[1]); import lldb";
+                foreach (var py in ToolchainLocator.PythonCandidates(env))
+                {
+                    if (await ToolProbe.Run(py, ["-B", "-c", importCheck, lldbPy]) is { Exit: ChildProcess.Exit.Exited { Code: 0 } })
+                        return new DebuggerType(py, lldbPy);
+                }
             }
             return null;
         }

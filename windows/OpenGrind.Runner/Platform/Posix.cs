@@ -10,6 +10,7 @@ internal static unsafe partial class Posix
     public const int O_WRONLY = 1;
     public const int O_CREAT = 0x40;
     public const int O_TRUNC = 0x200;
+    public const int O_CLOEXEC = 0x80000;
 
     public const int P_PID = 1;
     public const int WNOHANG = 1;
@@ -23,6 +24,7 @@ internal static unsafe partial class Posix
     public const int RLIMIT_STACK = 3;
     public const int SIGKILL = 9;
     public const int SIGSTOP = 19;
+    public const int EINTR = 4;
     public const int ECHILD = 10;
 
     public const int FileActionsBufferSize = 128; // glibc sizeof(posix_spawn_file_actions_t) == 80
@@ -104,20 +106,19 @@ internal static unsafe partial class Posix
     [LibraryImport("libc", EntryPoint = "free")]
     private static partial void Free(nint ptr);
 
-    [LibraryImport("libc", EntryPoint = "strerror")]
-    private static partial nint StrErrorRaw(int errnum);
-
     [LibraryImport("libc", EntryPoint = "close")]
     public static partial int CloseFd(int fd);
 
-    [LibraryImport("libc", EntryPoint = "pipe", SetLastError = true)]
-    public static partial int Pipe(int* fds);
+    [LibraryImport("libc", EntryPoint = "dup", SetLastError = true)]
+    public static partial int Dup(int oldFd);
+
+    [LibraryImport("libc", EntryPoint = "pipe2", SetLastError = true)]
+    public static partial int Pipe2(int* fds, int flags);
 
     [LibraryImport("libc", EntryPoint = "write", SetLastError = true)]
     public static partial nint WriteFd(int fd, byte* buf, nuint count);
 
-    public static string ErrorMessage(int errnum) =>
-        Marshal.PtrToStringUTF8(StrErrorRaw(errnum)) ?? $"errno {errnum}";
+    public static string ErrorMessage(int errnum) => Marshal.GetPInvokeErrorMessage(errnum);
 
     public static string? RealPath(string path)
     {

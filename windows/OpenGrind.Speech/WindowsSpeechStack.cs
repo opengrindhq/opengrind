@@ -161,7 +161,7 @@ public sealed class WindowsSpeechStack : SpeechStack, IDisposable
         if (TtsModel(settings.Engine) is { } model)
         {
             if (!Manager.IsAvailable(model))
-                fallbackReason = $"{settings.Engine.DisplayName} isn't on Windows yet; using the system voice.";
+                fallbackReason = $"{settings.Engine.DisplayName} isn't on {(OperatingSystem.IsLinux() ? "Linux" : "Windows")} yet; using the system voice.";
             else if (Manager.IsDownloaded(model))
             {
                 try

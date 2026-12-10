@@ -38,6 +38,7 @@ public class LinuxSandboxTests
         RequireLinux();
         var args = Sandbox.BuildLinuxBwrapArgs("/tmp/og-ws", new Command("/usr/bin/python3", ["-c", "print(1)"]), seccompFd: 3);
         Assert.Contains("--unshare-net", args);
+        Assert.Contains("--unshare-pid", args);
         Assert.Contains("--die-with-parent", args);
         Assert.Contains("--new-session", args);
         Assert.Contains("--ro-bind", args);

@@ -131,6 +131,9 @@ internal static unsafe partial class PulseAudioNative
     internal static partial void ContextSetSubscribeCallback(nint c, delegate* unmanaged[Cdecl]<nint, int, uint, nint, void> cb, nint userdata);
 
     // Operation
+    [LibraryImport(Lib, EntryPoint = "pa_operation_cancel")]
+    internal static partial void OperationCancel(nint o);
+
     [LibraryImport(Lib, EntryPoint = "pa_operation_unref")]
     internal static partial void OperationUnref(nint o);
 

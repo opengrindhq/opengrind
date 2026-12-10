@@ -135,7 +135,35 @@ public class LinuxChildProcessTests
     {
         RequireLinux();
         Assert.Equal(Signals.SIGBUS, Signals.FromPosixSignal(7));
+        Assert.NotEqual(Signals.SIGBUS, Signals.FromPosixSignal(10)); // Linux SIGUSR1 must not collide with canonical SIGBUS
         Assert.Equal(Signals.SIGSEGV, Signals.FromPosixSignal(11));
         Assert.Contains("-stdlib=libc++", Executables.CompileFlags);
+    }
+
+    [Fact]
+    public void CloseReapsChildWithoutPollExit()
+    {
+        RequireLinux();
+        var workspace = Workspace.Create(TestCaches.Runs);
+        try
+        {
+            var child = ChildProcess.Spawn(new ChildProcess.Launch
+            {
+                Executable = "/bin/sleep",
+                Arguments = ["60"],
+                Environment = new Dictionary<string, string> { ["PATH"] = "/usr/bin:/bin" },
+                Directory = workspace.Path,
+                StdoutPath = workspace.File("out.txt"),
+            });
+            var pid = child.Pid;
+            Assert.True(Directory.Exists($"/proc/{pid}"));
+            child.Close();
+            // After Close(), the child must be killed AND reaped (not lingering as a zombie in /proc).
+            Assert.False(Directory.Exists($"/proc/{pid}"), $"pid {pid} leaked as a zombie after Close()");
+        }
+        finally
+        {
+            workspace.Remove();
+        }
     }
 }

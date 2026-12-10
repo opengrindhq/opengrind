@@ -57,7 +57,7 @@ public sealed class LinuxSystemVoiceEngine : ISpeechEngine
     }
 
     /// Parses an uncompressed RIFF/WAVE PCM (16-bit integer or 32-bit IEEE float) buffer of any channel count and sample rate,
-    /// downmixes to mono, and resamples to 24 kHz float in `[-1, 1]`.
+    /// including streamed WAVs whose `data` chunk size is `0xFFFFFFFF` (`uint.MaxValue`), downmixes to mono, and resamples to 24 kHz.
     public static float[] DecodeWav(byte[] wav)
     {
         if (wav.Length < 44) return [];
@@ -69,28 +69,29 @@ public sealed class LinuxSystemVoiceEngine : ISpeechEngine
         var dataOffset = -1;
         var dataLength = 0;
 
-        var pos = 12;
+        long pos = 12;
         while (pos + 8 <= wav.Length)
         {
-            var id = Encoding.ASCII.GetString(wav, pos, 4);
-            var size = BinaryPrimitives.ReadInt32LittleEndian(wav.AsSpan(pos + 4, 4));
+            var id = Encoding.ASCII.GetString(wav, (int)pos, 4);
+            var size = BinaryPrimitives.ReadUInt32LittleEndian(wav.AsSpan((int)pos + 4, 4));
             pos += 8;
-            if (size < 0) break;
             if (id == "fmt " && size >= 16 && pos + 16 <= wav.Length)
             {
-                audioFormat = BinaryPrimitives.ReadUInt16LittleEndian(wav.AsSpan(pos, 2));
-                channels = BinaryPrimitives.ReadUInt16LittleEndian(wav.AsSpan(pos + 2, 2));
-                sampleRate = BinaryPrimitives.ReadInt32LittleEndian(wav.AsSpan(pos + 4, 4));
-                bitsPerSample = BinaryPrimitives.ReadUInt16LittleEndian(wav.AsSpan(pos + 14, 2));
+                audioFormat = BinaryPrimitives.ReadUInt16LittleEndian(wav.AsSpan((int)pos, 2));
+                channels = BinaryPrimitives.ReadUInt16LittleEndian(wav.AsSpan((int)pos + 2, 2));
+                sampleRate = BinaryPrimitives.ReadInt32LittleEndian(wav.AsSpan((int)pos + 4, 4));
+                bitsPerSample = BinaryPrimitives.ReadUInt16LittleEndian(wav.AsSpan((int)pos + 14, 2));
             }
             else if (id == "data")
             {
-                dataOffset = pos;
-                // espeak-ng --stdout writes 0x7FFFFFFF or actual length into the data chunk size; clamp to buffer length.
-                dataLength = Math.Min(size, wav.Length - pos);
+                dataOffset = (int)pos;
+                var available = (long)wav.Length - pos;
+                dataLength = (int)Math.Min(size, available);
                 break;
             }
-            pos += size + (size & 1);
+            var step = (long)size + (size & 1u);
+            if (step < 0 || pos + step > wav.Length) break;
+            pos += step;
         }
 
         if (dataOffset < 0 || channels == 0 || sampleRate <= 0) return [];
@@ -130,11 +131,12 @@ public sealed class LinuxSystemVoiceEngine : ISpeechEngine
         return sampleRate == OutputSampleRate ? mono : StreamingResampler.Resample(mono, sampleRate, OutputSampleRate);
     }
 
-    /// Lists English voices installed for `espeak-ng`.
+    /// Lists English voices installed for `espeak-ng`, bounded by a 3 s timeout with concurrent stderr draining.
     public static List<(string Id, string Name)> ListVoices(string? executable = null)
     {
         var exe = executable ?? FindExecutable();
         if (exe is null || !File.Exists(exe)) return [];
+        Process? proc = null;
         try
         {
             var psi = new ProcessStartInfo(exe)
@@ -145,10 +147,18 @@ public sealed class LinuxSystemVoiceEngine : ISpeechEngine
                 CreateNoWindow = true,
             };
             psi.ArgumentList.Add("--voices=en");
-            using var proc = Process.Start(psi);
+            proc = Process.Start(psi);
             if (proc is null) return [];
-            var stdout = proc.StandardOutput.ReadToEnd();
-            proc.WaitForExit(3000);
+            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(3));
+            var outTask = proc.StandardOutput.ReadToEndAsync(cts.Token);
+            var errTask = proc.StandardError.ReadToEndAsync(cts.Token);
+            if (!proc.WaitForExit(3000))
+            {
+                try { proc.Kill(entireProcessTree: true); } catch { }
+                return [];
+            }
+            var stdout = outTask.GetAwaiter().GetResult();
+            _ = errTask.GetAwaiter().GetResult();
             var voices = new List<(string Id, string Name)>();
             foreach (var raw in stdout.Split('\n', StringSplitOptions.RemoveEmptyEntries).Skip(1))
             {
@@ -164,13 +174,19 @@ public sealed class LinuxSystemVoiceEngine : ISpeechEngine
         }
         catch
         {
+            try { if (proc is { HasExited: false }) proc.Kill(entireProcessTree: true); } catch { }
             return [];
+        }
+        finally
+        {
+            proc?.Dispose();
         }
     }
 
     private async Task<byte[]?> RunEspeakAsync(string text, CancellationToken cancellationToken)
     {
         if (string.IsNullOrEmpty(executable) || !File.Exists(executable)) return null;
+        Process? proc = null;
         try
         {
             var psi = new ProcessStartInfo(executable)
@@ -187,21 +203,29 @@ public sealed class LinuxSystemVoiceEngine : ISpeechEngine
             psi.ArgumentList.Add("--");
             psi.ArgumentList.Add(text);
 
-            using var proc = Process.Start(psi);
+            proc = Process.Start(psi);
             if (proc is null) return null;
             proc.StandardInput.Close();
             using var ms = new MemoryStream();
-            await proc.StandardOutput.BaseStream.CopyToAsync(ms, cancellationToken).ConfigureAwait(false);
+            var copyOut = proc.StandardOutput.BaseStream.CopyToAsync(ms, cancellationToken);
+            var drainErr = proc.StandardError.ReadToEndAsync(cancellationToken);
+            await Task.WhenAll(copyOut, drainErr).ConfigureAwait(false);
             await proc.WaitForExitAsync(cancellationToken).ConfigureAwait(false);
             return proc.ExitCode == 0 ? ms.ToArray() : null;
         }
         catch (OperationCanceledException)
         {
+            try { if (proc is { HasExited: false }) proc.Kill(entireProcessTree: true); } catch { }
             throw;
         }
         catch
         {
+            try { if (proc is { HasExited: false }) proc.Kill(entireProcessTree: true); } catch { }
             return null;
+        }
+        finally
+        {
+            proc?.Dispose();
         }
     }
 

@@ -29,6 +29,7 @@ internal static partial class Sandbox
         List<string> args =
         [
             "--unshare-net",
+            "--unshare-pid",
             "--die-with-parent",
             "--new-session",
             "--ro-bind", "/", "/",
@@ -48,8 +49,8 @@ internal static partial class Sandbox
         return args;
     }
 
-    /// Opens a pipe holding a classic BPF seccomp filter that denies process creation (`fork`/`vfork`/non-thread `clone`) while
-    /// allowing `pthread_create` worker threads (`clone` with `CLONE_THREAD`, and `clone3` → `ENOSYS` so glibc falls back to `clone`).
+    /// Opens an `O_CLOEXEC` pipe holding a classic BPF seccomp filter that verifies `seccomp_data.arch` and denies process creation
+    /// (`fork`/`vfork`/non-thread `clone`) while allowing `pthread_create` worker threads (`clone` with `CLONE_THREAD`, and `clone3` → `ENOSYS`).
     /// Caller owns the returned read-end fd and must close it after `ChildProcess.Spawn`.
     internal static unsafe int? CreateNoForkSeccompFd()
     {
@@ -57,7 +58,7 @@ internal static partial class Sandbox
         var bytecode = NoForkBpfBytecode(RuntimeInformation.ProcessArchitecture);
         if (bytecode is null) return null;
         var fds = stackalloc int[2];
-        if (Posix.Pipe(fds) != 0) return null;
+        if (Posix.Pipe2(fds, Posix.O_CLOEXEC) != 0) return null;
         try
         {
             fixed (byte* ptr = bytecode)
@@ -66,6 +67,7 @@ internal static partial class Sandbox
                 while (written < bytecode.Length)
                 {
                     var n = Posix.WriteFd(fds[1], ptr + written, (nuint)(bytecode.Length - written));
+                    if (n < 0 && Marshal.GetLastPInvokeError() == Posix.EINTR) continue;
                     if (n <= 0) { Posix.CloseFd(fds[0]); return null; }
                     written += (int)n;
                 }
@@ -84,6 +86,8 @@ internal static partial class Sandbox
         const ushort BPF_JMP_JEQ_K = 0x15;
         const ushort BPF_JMP_JSET_K = 0x45;
         const ushort BPF_RET_K = 0x06;
+        const uint AUDIT_ARCH_X86_64 = 0xc000_003e;
+        const uint AUDIT_ARCH_AARCH64 = 0xc000_00b7;
         const uint CLONE_THREAD = 0x0001_0000;
         const uint SECCOMP_RET_ALLOW = 0x7fff_0000;
         const uint SECCOMP_RET_ERRNO_EPERM = 0x0005_0001;
@@ -93,27 +97,31 @@ internal static partial class Sandbox
         {
             Architecture.X64 =>
             [
-                (BPF_LD_W_ABS, 0, 0, 0),            // 0: load seccomp_data.nr
-                (BPF_JMP_JEQ_K, 6, 0, 435),         // 1: clone3 -> 8 (ENOSYS)
-                (BPF_JMP_JEQ_K, 6, 0, 57),          // 2: fork -> 9 (EPERM)
-                (BPF_JMP_JEQ_K, 5, 0, 58),          // 3: vfork -> 9 (EPERM)
-                (BPF_JMP_JEQ_K, 0, 2, 56),          // 4: clone -> 5, else -> 7 (ALLOW)
-                (BPF_LD_W_ABS, 0, 0, 16),           // 5: load args[0] low 32 bits (flags)
-                (BPF_JMP_JSET_K, 0, 2, CLONE_THREAD), // 6: CLONE_THREAD -> 7 (ALLOW), else -> 9 (EPERM)
-                (BPF_RET_K, 0, 0, SECCOMP_RET_ALLOW), // 7: ALLOW
-                (BPF_RET_K, 0, 0, SECCOMP_RET_ERRNO_ENOSYS), // 8: ENOSYS
-                (BPF_RET_K, 0, 0, SECCOMP_RET_ERRNO_EPERM),  // 9: EPERM
+                (BPF_LD_W_ABS, 0, 0, 4),             // 0: load seccomp_data.arch
+                (BPF_JMP_JEQ_K, 0, 9, AUDIT_ARCH_X86_64), // 1: native x86_64 -> 2, else -> 11 (EPERM; blocks IA32/x32 compat)
+                (BPF_LD_W_ABS, 0, 0, 0),             // 2: load seccomp_data.nr
+                (BPF_JMP_JEQ_K, 6, 0, 435),          // 3: clone3 -> 10 (ENOSYS)
+                (BPF_JMP_JEQ_K, 6, 0, 57),           // 4: fork -> 11 (EPERM)
+                (BPF_JMP_JEQ_K, 5, 0, 58),           // 5: vfork -> 11 (EPERM)
+                (BPF_JMP_JEQ_K, 0, 2, 56),           // 6: clone -> 7, else -> 9 (ALLOW)
+                (BPF_LD_W_ABS, 0, 0, 16),            // 7: load args[0] low 32 bits (flags)
+                (BPF_JMP_JSET_K, 0, 2, CLONE_THREAD),// 8: CLONE_THREAD -> 9 (ALLOW), else -> 11 (EPERM)
+                (BPF_RET_K, 0, 0, SECCOMP_RET_ALLOW),// 9: ALLOW
+                (BPF_RET_K, 0, 0, SECCOMP_RET_ERRNO_ENOSYS), // 10: ENOSYS
+                (BPF_RET_K, 0, 0, SECCOMP_RET_ERRNO_EPERM),  // 11: EPERM
             ],
             Architecture.Arm64 =>
             [
-                (BPF_LD_W_ABS, 0, 0, 0),            // 0: load seccomp_data.nr
-                (BPF_JMP_JEQ_K, 4, 0, 435),         // 1: clone3 -> 6 (ENOSYS)
-                (BPF_JMP_JEQ_K, 0, 2, 220),         // 2: clone -> 3, else -> 5 (ALLOW)
-                (BPF_LD_W_ABS, 0, 0, 16),           // 3: load args[0] low 32 bits (flags)
-                (BPF_JMP_JSET_K, 0, 2, CLONE_THREAD), // 4: CLONE_THREAD -> 5 (ALLOW), else -> 7 (EPERM)
-                (BPF_RET_K, 0, 0, SECCOMP_RET_ALLOW), // 5: ALLOW
-                (BPF_RET_K, 0, 0, SECCOMP_RET_ERRNO_ENOSYS), // 6: ENOSYS
-                (BPF_RET_K, 0, 0, SECCOMP_RET_ERRNO_EPERM),  // 7: EPERM
+                (BPF_LD_W_ABS, 0, 0, 4),             // 0: load seccomp_data.arch
+                (BPF_JMP_JEQ_K, 0, 7, AUDIT_ARCH_AARCH64), // 1: native aarch64 -> 2, else -> 9 (EPERM)
+                (BPF_LD_W_ABS, 0, 0, 0),             // 2: load seccomp_data.nr
+                (BPF_JMP_JEQ_K, 4, 0, 435),          // 3: clone3 -> 8 (ENOSYS)
+                (BPF_JMP_JEQ_K, 0, 2, 220),          // 4: clone -> 5, else -> 7 (ALLOW)
+                (BPF_LD_W_ABS, 0, 0, 16),            // 5: load args[0] low 32 bits (flags)
+                (BPF_JMP_JSET_K, 0, 2, CLONE_THREAD),// 6: CLONE_THREAD -> 7 (ALLOW), else -> 9 (EPERM)
+                (BPF_RET_K, 0, 0, SECCOMP_RET_ALLOW),// 7: ALLOW
+                (BPF_RET_K, 0, 0, SECCOMP_RET_ERRNO_ENOSYS), // 8: ENOSYS
+                (BPF_RET_K, 0, 0, SECCOMP_RET_ERRNO_EPERM),  // 9: EPERM
             ],
             _ => null,
         };

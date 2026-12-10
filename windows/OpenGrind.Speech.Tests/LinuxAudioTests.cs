@@ -8,57 +8,38 @@ public class LinuxAudioTests
 {
 
     [Theory]
-    [InlineData("analog-output-headphones", null, null, OutputRoute.Headphones)]
-    [InlineData("headset-output", null, null, OutputRoute.Headphones)]
-    [InlineData("bluez-output", "audio-headset", "Bluetooth Headset", OutputRoute.Headphones)]
-    [InlineData("a2dp-sink", "audio-headphones", "WH-1000XM5", OutputRoute.Headphones)]
-    [InlineData("analog-output-speaker", null, "Built-in Audio Speakers", OutputRoute.Speakers)]
-    [InlineData("hdmi-output-0", null, "HDMI / DisplayPort", OutputRoute.Speakers)]
-    [InlineData("analog-output-lineout", null, null, OutputRoute.Unknown)]
-    [InlineData(null, null, null, OutputRoute.Unknown)]
+    [InlineData("analog-output-headphones", null, null, null, null, OutputRoute.Headphones)]
+    [InlineData("headset-output", null, null, null, null, OutputRoute.Headphones)]
+    [InlineData("bluez-output", "audio-headset", "Bluetooth Headset", null, null, OutputRoute.Headphones)]
+    [InlineData("a2dp-sink", "audio-headphones", "WH-1000XM5", null, null, OutputRoute.Headphones)]
+    [InlineData("analog-output", null, "Analog Output", "alsa_output.usb-Logitech_Headset", "USB Headset", OutputRoute.Headphones)]
+    [InlineData("analog-output-speaker", null, "Built-in Audio Speakers", null, null, OutputRoute.Speakers)]
+    [InlineData("bluez-output", "audio-speakers", "JBL Bluetooth Speaker", "bluez_output.speaker", "JBL Speaker", OutputRoute.Speakers)]
+    [InlineData("hdmi-output-0", null, "HDMI / DisplayPort", null, null, OutputRoute.Speakers)]
+    [InlineData("analog-output-lineout", null, null, null, null, OutputRoute.Unknown)]
+    [InlineData(null, null, null, null, null, OutputRoute.Unknown)]
     public void ClassifyPortIdentifiesHeadphonesHeadsetBluetoothSpeakersAndUnknown(
-        string? portName, string? iconName, string? description, OutputRoute expected)
+        string? portName, string? iconName, string? description, string? sinkName, string? sinkDescription, OutputRoute expected)
     {
-        Assert.Equal(expected, LinuxOutputRoutes.ClassifyPort(portName, iconName, description));
+        Assert.Equal(expected, LinuxOutputRoutes.ClassifyPort(portName, iconName, description, sinkName, sinkDescription));
     }
 
     [Fact]
     public void PipeWirePulseBackendDegradesGracefullyWithoutAudioServer()
     {
         if (!OperatingSystem.IsLinux()) { Assert.Skip("Linux audio backend tests run on Linux only"); return; }
-        var previous = Environment.GetEnvironmentVariable("PULSE_SERVER");
-        Environment.SetEnvironmentVariable("PULSE_SERVER", "unix:/tmp/opengrind-nonexistent-pulse-socket");
-        try
-        {
-            using var backend = new PipeWirePulseBackend();
-            var problems = new List<string>();
-            backend.Problem += problems.Add;
-            var source = new ConstantSource(24_000, 0.25f);
-            try
-            {
-                backend.StartPlayback(source);
-            }
-            catch (InvalidOperationException ex)
-            {
-                Assert.False(string.IsNullOrWhiteSpace(ex.Message));
-            }
-            try
-            {
-                backend.StartCapture((_, _) => { });
-            }
-            catch (InvalidOperationException ex)
-            {
-                Assert.False(string.IsNullOrWhiteSpace(ex.Message));
-            }
-            backend.StopCapture();
-            backend.StopPlayback();
-            backend.Dispose();
-            backend.Dispose();
-        }
-        finally
-        {
-            Environment.SetEnvironmentVariable("PULSE_SERVER", previous);
-        }
+        using var backend = new PipeWirePulseBackend("unix:/tmp/opengrind-nonexistent-pulse-socket");
+        IAudioBackend audio = backend;
+        var problems = new List<string>();
+        audio.Problem += problems.Add;
+        var source = new ConstantSource(24_000, 0.25f);
+        Assert.Throws<InvalidOperationException>(() => audio.StartPlayback(source));
+        Assert.Throws<InvalidOperationException>(() => audio.StartCapture((_, _) => { }));
+        Assert.NotEmpty(problems);
+        audio.StopCapture();
+        audio.StopPlayback();
+        audio.Dispose();
+        audio.Dispose();
     }
 
     [Fact]

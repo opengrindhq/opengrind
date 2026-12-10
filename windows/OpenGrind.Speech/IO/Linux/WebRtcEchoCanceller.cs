@@ -13,7 +13,7 @@ public sealed unsafe class WebRtcEchoCanceller : ILinuxEchoCanceller
     private const int Frame = 160;
     private const int MaxReferenceSamples = 3200; // 200 ms at 16 kHz
 
-    private readonly nint libraryHandle;
+    private nint libraryHandle;
     private nint nativeHandle;
     private readonly delegate* unmanaged[Cdecl]<nint, float*, int> processRender;
     private readonly delegate* unmanaged[Cdecl]<nint, float*, float*, int> processCapture;
@@ -185,10 +185,12 @@ public sealed unsafe class WebRtcEchoCanceller : ILinuxEchoCanceller
                 destroy(nativeHandle);
                 nativeHandle = 0;
             }
-        }
-        if (libraryHandle != 0)
-        {
-            try { NativeLibrary.Free(libraryHandle); } catch { }
+            if (libraryHandle != 0)
+            {
+                var lib = libraryHandle;
+                libraryHandle = 0;
+                try { NativeLibrary.Free(lib); } catch { }
+            }
         }
     }
 }
