@@ -86,7 +86,7 @@ public class SyncTests
         w.Fetcher.Clear();
         var outcome = await client.Sync();
         Assert.Equal<SyncOutcome>(new SyncOutcome.Updated(2, ["content-05", "content-06"]), outcome);
-        Assert.Single(w.Fetcher.Urls.Where(u => u.Contains("/s/")));  // content-06 came from the bundle
+        Assert.Single(w.Fetcher.Urls, u => u.Contains("/s/"));  // content-06 came from the bundle
         Assert.False(file.FillPages());
         var r = Reader(file);
         Assert.Equal("""{"id":"lru-cache-fixed"}""", Page(r, 69));
