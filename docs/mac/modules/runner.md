@@ -276,6 +276,7 @@ Unwinding a stack overflow out of JIT-compiled frames costs about seven times th
 - **`setrlimit(RLIMIT_AS / RLIMIT_DATA / RLIMIT_RSS)` fails with `EINVAL` on macOS 27**, not just "is ignored".
 - **`URL.resolvingSymlinksInPath()` strips `/private`**: `/private/var/folders/…` comes back as `/var/folders/…`, which the sandbox (matching real paths) wouldn't match. `realpath(3)` is used instead.
 - **UBSan turns a `SIGSEGV` into an abort**, so "exit by SIGSEGV" never happens for C++; the sanitizer log has to be read.
+- **On Windows a stack overflow can end as an access violation.** UBSan has no handler there; the runner reads the exit code, `STATUS_STACK_OVERFLOW`. Only a few KB of stack are left when it is raised, and the dispatch, the unhandled-exception filter and error reporting run on them: a handler that needs 12 KB after the overflow ends the program with `STATUS_ACCESS_VIOLATION` (measured on the build VM), and CI's x64 runners did so now and then on their own (3 of the last 100 CI runs). So the harness keeps 64 KB back (`SetThreadStackGuarantee`) and its first vectored handler ends the program with the overflow's code at once.
 - **libc++ hardening `EXTENSIVE` traps silently**; only `DEBUG` prints the failed check.
 - **Node's out-of-memory report** is followed by ~7 KB of native stack trace and ends with `SIGABRT`.
 - **`posix_spawn_file_actions_addchdir_np`** is deprecated in macOS 26 for the POSIX 2024 `posix_spawn_file_actions_addchdir`, which doesn't exist before 26; the new one is used when available.
