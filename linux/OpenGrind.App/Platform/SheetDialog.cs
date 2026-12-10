@@ -61,6 +61,7 @@ public sealed class SheetDialog
             Children = { card },
         };
         overlay.AddHandler(InputElement.KeyDownEvent, OnKeyDown, RoutingStrategies.Tunnel);
+        overlay.DetachedFromVisualTree += (_, _) => Hide();
     }
 
     public void Present(Control content)

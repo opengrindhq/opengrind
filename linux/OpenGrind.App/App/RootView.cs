@@ -317,7 +317,7 @@ public sealed class LibraryScreen : Grid
             AppModel.Section.Feed => MakeFeed?.Invoke(app) ?? Pending("Interview feed", "waveform.path.ecg"),
             AppModel.Section.History => MakeHistory?.Invoke(app) ?? Pending("History", "clock.arrow.circlepath"),
             AppModel.Section.Share => MakeShare?.Invoke(app) ?? Pending("Share your interview", "plus"),
-            AppModel.Section.Settings => MakeSettings?.Invoke(app) ?? Pending("Settings", "gearshape"),
+            AppModel.Section.Settings => MakeSettings?.Invoke(app) ?? new SettingsScreen(app),
             var other => Pending(other.Title(), other.SystemImage()),
         };
     }
@@ -389,6 +389,45 @@ public sealed class LibraryScreen : Grid
             else await ClearGoalDialog.Show(app, host);
         }
     }
+}
+
+/// "Use my own key" over a room, holding Settings: Keys as a modal sheet.
+public sealed class KeySheetView : UserControl, ISheetView
+{
+    private readonly Action close;
+
+    public KeySheetView(AppModel app, Action close)
+    {
+        this.close = close;
+        var pane = new SettingsPaneView(app, SettingsPane.Keys);
+        var note = Ui.Text("Your own keys are used from the next session.", 12, Palette.Label3);
+        note.VerticalAlignment = VerticalAlignment.Center;
+        var done = new OpenGrindButton(OpenGrindButton.Words("Done", OpenGrindButton.Kind.Primary, OpenGrindButton.Size.Medium), OpenGrindButton.Kind.Primary, OpenGrindButton.Size.Medium);
+        done.Click += (_, _) => close();
+        var footRow = new Grid();
+        footRow.ColumnDefinitions.Add(new ColumnDefinition(1, GridUnitType.Star));
+        footRow.ColumnDefinitions.Add(new ColumnDefinition(GridLength.Auto));
+        Grid.SetColumn(done, 1);
+        footRow.Children.Add(note);
+        footRow.Children.Add(done);
+        var foot = new Border { Padding = new Thickness(14), Child = footRow };
+
+        var grid = new Grid { Width = 720, Height = 600, Background = Palette.Panel };
+        grid.RowDefinitions.Add(new RowDefinition(1, GridUnitType.Star));
+        grid.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
+        var bottom = new StackPanel();
+        bottom.Children.Add(Hairline.Make());
+        bottom.Children.Add(foot);
+        Grid.SetRow(bottom, 1);
+        grid.Children.Add(pane);
+        grid.Children.Add(bottom);
+        Content = grid;
+        Focusable = false;
+    }
+
+    public void Cancel() => close();
+    public void Confirm() { }
+    public void Opened() { }
 }
 
 public static class SignOutWords

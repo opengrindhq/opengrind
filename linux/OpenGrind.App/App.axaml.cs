@@ -93,9 +93,10 @@ public sealed partial class App : Application
         app.FirstScreenShown();
         StartupTimer.Mark("screen");
 
-        var sync = app.SyncCatalog();
-        if (options.ShellTour && OnRunShellTour is not null) await OnRunShellTour(app, window);
-        else if (options.IsTour && OnRunSharedTour is not null) await OnRunSharedTour(app, window);
+        var offlineTour = options.IsTour && string.Equals(Environment.GetEnvironmentVariable("OPENGRIND_OFFLINE_TOUR"), "1", StringComparison.Ordinal);
+        var sync = offlineTour ? Task.CompletedTask : app.SyncCatalog();
+        if (options.ShellTour) await (OnRunShellTour ?? ShellTour.Run)(app, window);
+        else if (options.IsTour) await (OnRunSharedTour ?? SharedTour.Run)(app, window);
         await sync;
     }
 }

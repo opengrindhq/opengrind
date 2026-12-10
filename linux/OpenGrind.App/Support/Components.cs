@@ -472,6 +472,14 @@ public sealed class OpenGrindButton : PlainButton
         return block;
     }
 
+    public static IBrush InkFor(Kind kind) => kind switch
+    {
+        Kind.Primary => Palette.OnAccent,
+        Kind.Secondary => Palette.Label,
+        Kind.Ghost => Palette.Label2,
+        _ => Palette.End,
+    };
+
     private void Restyle(bool hovering, bool pressed)
     {
         switch (kind)

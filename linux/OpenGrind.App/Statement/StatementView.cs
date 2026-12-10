@@ -281,6 +281,7 @@ public sealed partial class StatementWebView : Grid
 
     private void ShowFallback()
     {
+        Height = double.NaN;
         Children.Clear();
         var column = new StackPanel { Spacing = 10, Margin = fitsContent ? default : new Thickness(20, 12, 20, 24) };
         if (fallbackContent is { } c)
@@ -300,11 +301,7 @@ public sealed partial class StatementWebView : Grid
                 });
             }
             if (c.Markdown.Length > 0)
-            {
-                var text = Ui.Text(c.Markdown, 13.5, Palette.Label);
-                text.TextWrapping = TextWrapping.Wrap;
-                column.Children.Add(text);
-            }
+                AddMarkdownBlocks(column, c.Markdown);
             for (var i = 0; i < c.Examples.Count; i++)
             {
                 var ex = c.Examples[i];
@@ -337,6 +334,69 @@ public sealed partial class StatementWebView : Grid
             column.Children.Add(text);
         }
         Children.Add(fitsContent ? column : new ScrollViewer { Content = column });
+    }
+
+    private static void AddMarkdownBlocks(StackPanel column, string markdown)
+    {
+        var lines = markdown.Replace("\r\n", "\n", StringComparison.Ordinal).Split('\n');
+        var i = 0;
+        while (i < lines.Length)
+        {
+            var line = lines[i].TrimEnd();
+            if (line.Length == 0) { i++; continue; }
+            if (line.StartsWith("```", StringComparison.Ordinal))
+            {
+                i++;
+                var code = new List<string>();
+                while (i < lines.Length && !lines[i].TrimStart().StartsWith("```", StringComparison.Ordinal))
+                {
+                    code.Add(lines[i]);
+                    i++;
+                }
+                if (i < lines.Length) i++;
+                var block = Ui.Text(string.Join("\n", code), 12.5, Palette.Label, mono: true);
+                block.TextWrapping = TextWrapping.Wrap;
+                column.Children.Add(new Border
+                {
+                    Background = Palette.Sunken,
+                    BorderBrush = Palette.Line,
+                    BorderThickness = new Thickness(1),
+                    CornerRadius = new CornerRadius(8),
+                    Padding = new Thickness(12, 10, 12, 10),
+                    Child = block,
+                });
+            }
+            else if (line.StartsWith('#'))
+            {
+                var heading = line.TrimStart('#').Trim();
+                var label = Ui.Text(heading, 14.5, Palette.Label, FontWeight.SemiBold);
+                label.TextWrapping = TextWrapping.Wrap;
+                label.Margin = new Thickness(0, 6, 0, 0);
+                column.Children.Add(label);
+                i++;
+            }
+            else if (line.StartsWith("- ", StringComparison.Ordinal) || line.StartsWith("* ", StringComparison.Ordinal))
+            {
+                var bullet = Ui.Text("•  " + line[2..].Replace("`", "", StringComparison.Ordinal), 13, Palette.Label2);
+                bullet.TextWrapping = TextWrapping.Wrap;
+                bullet.Margin = new Thickness(6, 0, 0, 0);
+                column.Children.Add(bullet);
+                i++;
+            }
+            else
+            {
+                var para = new List<string> { line };
+                i++;
+                while (i < lines.Length && lines[i].Trim().Length > 0 && !lines[i].StartsWith('#') && !lines[i].StartsWith("```", StringComparison.Ordinal) && !lines[i].StartsWith("- ", StringComparison.Ordinal))
+                {
+                    para.Add(lines[i].TrimEnd());
+                    i++;
+                }
+                var text = Ui.Text(string.Join(" ", para).Replace("`", "", StringComparison.Ordinal), 13.5, Palette.Label);
+                text.TextWrapping = TextWrapping.Wrap;
+                column.Children.Add(text);
+            }
+        }
     }
 
     [GeneratedRegex("<[^>]+>")]

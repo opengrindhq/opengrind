@@ -15,6 +15,7 @@ internal static class TestCatalog
         {
             PreloadsSpeech = false,
         };
+        app.CompleteOnboarding();
         app.StopWatchingNetwork();
         var config = new CatalogConfig(tempDir, new ServerConfig("x.invalid", null, [], null), CatalogSchema.Bundled(), ShardRules.Bundled(), null);
         var file = new CatalogFile(config);
@@ -139,7 +140,7 @@ internal static class TestCatalog
                   (8, 1, 9, NULL, 1);
 
                 INSERT INTO question_page
-                SELECT rid, CAST('{"id":"' || id || '","title":"' || title || '","question":"' || summary || '","answer":"Sample answer"}' AS BLOB)
+                SELECT rid, CAST('{"id":"' || id || '","title":"' || title || '","statement":"' || summary || '","question":"' || summary || '","answer":"Sample answer.","points":["Key mechanism","Trade-off"],"theme":"' || track_id || '","difficulty":"' || CASE difficulty WHEN 1 THEN 'easy' WHEN 2 THEN 'medium' ELSE 'hard' END || '"}' AS BLOB)
                 FROM question;
 
                 INSERT INTO question_fts(question_fts) VALUES ('rebuild');

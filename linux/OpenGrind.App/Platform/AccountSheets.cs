@@ -13,13 +13,13 @@ public static class AccountSheets
     private static SheetDialog? onboarding;
     internal static SheetDialog? StartSheet { get; set; }
 
-    /// Registered by Tasks 8 / M5 as each sheet view lands.
-    internal static Func<AppModel, Action, Control>? MakeOnboarding { get; set; }
+    /// Sheet factories wired by default for M2 and extensible by M5.
+    internal static Func<AppModel, Action, Control>? MakeOnboarding { get; set; } = (app, close) => new OnboardingView(app, close);
     internal static Func<AppModel, Action, Control>? MakeSignIn { get; set; }
     internal static Func<AppModel, PlanBuyRequest, Action, Control>? MakePlanBuy { get; set; }
-    internal static Func<AppModel, PlanSheetRequest, Action, Control>? MakePlanChoice { get; set; }
-    internal static Func<AppModel, Action, Control>? MakeKeySheet { get; set; }
-    internal static Func<AppModel, AddVoiceModel, Action, Control>? MakeAddVoice { get; set; }
+    internal static Func<AppModel, PlanSheetRequest, Action, Control>? MakePlanChoice { get; set; } = (app, req, close) => new PlanChoiceSheetView(app, req, close);
+    internal static Func<AppModel, Action, Control>? MakeKeySheet { get; set; } = (app, close) => new KeySheetView(app, close);
+    internal static Func<AppModel, AddVoiceModel, Action, Control>? MakeAddVoice { get; set; } = (app, model, close) => new AddVoiceSheet(app, model, close);
 
     private static SheetDialog? Host() =>
         onboarding is { IsOpen: true } ? onboarding
@@ -223,5 +223,77 @@ public static class AccountSheets
         public void Cancel() => cancelAction();
         public void Confirm() => confirmAction();
         public void Opened() { }
+    }
+
+    /// Presents a Signal-styled single-field prompt sheet over `host` and returns the submitted string, or null when cancelled.
+    public static async Task<string?> PromptDialog(
+        Panel host, string title, string initialText, string placeholder, string primaryText, string closeText)
+    {
+        var dialog = new SheetDialog(host);
+        string? result = null;
+        var view = new PromptSheetView(
+            title,
+            initialText,
+            placeholder,
+            primaryText,
+            closeText,
+            onConfirm: text => { result = text; dialog.Hide(); },
+            onClose: dialog.Hide);
+        Showing = view;
+        hide = dialog.Hide;
+        dialog.Present(view);
+        try { await dialog.ShowAsync(); }
+        finally { Showing = null; hide = null; }
+        return result;
+    }
+
+    private sealed class PromptSheetView : UserControl, ISheetView
+    {
+        private readonly PromptedField field;
+        private readonly Action<string> onConfirm;
+        private readonly Action onClose;
+
+        public PromptSheetView(string title, string initialText, string placeholder, string primaryText, string closeText, Action<string> onConfirm, Action onClose)
+        {
+            this.onConfirm = onConfirm;
+            this.onClose = onClose;
+
+            var head = Ui.Text(title, 16, Palette.Label, FontWeight.SemiBold);
+            field = new PromptedField(title, placeholder);
+            field.Box.Text = initialText;
+            field.Box.KeyDown += (_, e) =>
+            {
+                if (e.Key != Avalonia.Input.Key.Enter) return;
+                e.Handled = true;
+                Confirm();
+            };
+
+            var buttons = new StackPanel
+            {
+                Orientation = Orientation.Horizontal,
+                Spacing = 8,
+                HorizontalAlignment = HorizontalAlignment.Right,
+                Margin = new Thickness(0, 8, 0, 0),
+            };
+            var closeBtn = new OpenGrindButton(OpenGrindButton.Words(closeText, OpenGrindButton.Kind.Secondary, OpenGrindButton.Size.Medium), OpenGrindButton.Kind.Secondary, OpenGrindButton.Size.Medium);
+            closeBtn.Click += (_, _) => onClose();
+            var primaryBtn = new OpenGrindButton(OpenGrindButton.Words(primaryText, OpenGrindButton.Kind.Primary, OpenGrindButton.Size.Medium), OpenGrindButton.Kind.Primary, OpenGrindButton.Size.Medium);
+            primaryBtn.Click += (_, _) => Confirm();
+            buttons.Children.Add(closeBtn);
+            buttons.Children.Add(primaryBtn);
+
+            Content = new Border
+            {
+                Width = 380,
+                Padding = new Thickness(24, 22, 24, 22),
+                Background = Palette.Panel,
+                Child = Ui.Column(12, head, field, buttons),
+            };
+            Focusable = false;
+        }
+
+        public void Cancel() => onClose();
+        public void Confirm() => onConfirm(field.Box.Text ?? "");
+        public void Opened() => field.Box.Focus();
     }
 }
