@@ -54,7 +54,8 @@ public sealed class LoadingSkeleton : UserControl
         Opacity = delay > 0 ? 0 : 1;
         Motion.Ease(this, TimeSpan.FromMilliseconds(250));
         SizeChanged += (_, e) => band = Math.Max(e.NewSize.Width * 0.45, 160);
-        AttachedToVisualTree += async (_, _) =>
+        IDisposable? revealTimer = null;
+        AttachedToVisualTree += (_, _) =>
         {
             Palette.Changed += Recolor;
             Recolor();
@@ -66,13 +67,15 @@ public sealed class LoadingSkeleton : UserControl
             }
             if (delay > 0)
             {
-                await Task.Delay(TimeSpan.FromSeconds(delay));
-                Opacity = 1;
+                revealTimer?.Dispose();
+                revealTimer = DispatcherTimer.RunOnce(() => Opacity = 1, TimeSpan.FromSeconds(delay));
             }
         };
         DetachedFromVisualTree += (_, _) =>
         {
             Palette.Changed -= Recolor;
+            revealTimer?.Dispose();
+            revealTimer = null;
             timer?.Stop();
             timer = null;
         };

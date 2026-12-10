@@ -57,7 +57,8 @@ public sealed class LoadingOrb : UserControl
 
         Opacity = delay > 0 ? 0 : 1;
         Motion.Ease(this, TimeSpan.FromMilliseconds(300));
-        AttachedToVisualTree += async (_, _) =>
+        IDisposable? revealTimer = null;
+        AttachedToVisualTree += (_, _) =>
         {
             if (Motion.Enabled)
             {
@@ -67,12 +68,14 @@ public sealed class LoadingOrb : UserControl
             }
             if (delay > 0)
             {
-                await Task.Delay(TimeSpan.FromSeconds(delay));
-                Opacity = 1;
+                revealTimer?.Dispose();
+                revealTimer = DispatcherTimer.RunOnce(() => Opacity = 1, TimeSpan.FromSeconds(delay));
             }
         };
         DetachedFromVisualTree += (_, _) =>
         {
+            revealTimer?.Dispose();
+            revealTimer = null;
             timer?.Stop();
             timer = null;
         };

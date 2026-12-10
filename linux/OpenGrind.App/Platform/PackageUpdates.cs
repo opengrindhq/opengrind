@@ -26,7 +26,14 @@ public static class PackageUpdates
     /// Opens an http/https URI in the user's browser via `xdg-open` without invoking a shell.
     public static Task OpenUrl(Uri address)
     {
-        if (address.Scheme is not ("https" or "http")) return Task.CompletedTask;
+        TryOpenUrl(address);
+        return Task.CompletedTask;
+    }
+
+    /// Launches an http/https URI via `xdg-open` and returns true if the process started.
+    public static bool TryOpenUrl(Uri address)
+    {
+        if (address.Scheme is not ("https" or "http")) return false;
         try
         {
             var psi = new ProcessStartInfo("xdg-open")
@@ -37,9 +44,12 @@ public static class PackageUpdates
                 CreateNoWindow = true,
             };
             psi.ArgumentList.Add(address.AbsoluteUri);
-            Process.Start(psi);
+            return Process.Start(psi) is not null;
         }
-        catch (Exception e) { Log.Error($"updater: couldn't open URL: {e.Message}"); }
-        return Task.CompletedTask;
+        catch (Exception e)
+        {
+            Log.Error($"updater: couldn't open URL: {e.Message}");
+            return false;
+        }
     }
 }
