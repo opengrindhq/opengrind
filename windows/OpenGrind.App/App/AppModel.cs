@@ -613,6 +613,8 @@ public sealed partial class AppModel : Observable
 
     /// When the last sync began, so a failed one is tried again after a while (`BecameActive`).
     public DateTimeOffset? LastSyncAttempt { get; private set; }
+    /// When this launch last asked the API about the account (AccountCheck).
+    public DateTimeOffset? LastAccountCheck { get; private set; }
 
     /// The system sees a network (`NetworkWatch`).
     public bool HasNetwork { get; private set; } = true;

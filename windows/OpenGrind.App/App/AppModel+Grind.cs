@@ -352,6 +352,8 @@ public sealed partial class AppModel
     public async Task RefreshAccount()
     {
         if (Account is not { } current) return;
+        var previous = LastAccountCheck;
+        LastAccountCheck = DateTimeOffset.Now;
         try
         {
             var state = await Community.Me(current.Session);
@@ -377,8 +379,16 @@ public sealed partial class AppModel
         {
             SignOut();
         }
-        catch (Exception e) { Log.Error($"Account refresh: {e.Message}"); }
+        catch (Exception e)
+        {
+            // Not reached: the next sync asks again.
+            LastAccountCheck = previous;
+            Log.Error($"Account refresh: {e.Message}");
+        }
     }
+
+    /// Whether a post or flag of this account waits for the server's answer, so the hourly sync keeps asking.
+    public bool AccountIsWaiting => AccountCheck.IsWaiting(progress.MyPosts.Select(p => p.Status), QuestionFlags);
 }
 
 public sealed partial class AppModel

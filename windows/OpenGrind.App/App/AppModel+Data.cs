@@ -171,6 +171,8 @@ public sealed partial class AppModel
         // The pointer may have brought the plan's address, or an update to offer.
         RefreshPlanBase();
         RefreshUpdateStatus();
+        // The account's answer changes by itself only while a post or flag waits for the server (AccountCheck).
+        if (Account is not null && AccountCheck.IsDue(LastAccountCheck, AccountIsWaiting, DateTimeOffset.Now)) _ = RefreshAccount();
         if (outcome is SyncOutcome.Updated or SyncOutcome.Rebuilt)
         {
             CatalogRevision += 1;

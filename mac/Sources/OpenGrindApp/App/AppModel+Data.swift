@@ -171,7 +171,8 @@ extension AppModel {
         refreshPlanBase()
         await flushOutbox()
         await flushFlags()
-        await refreshAccount()
+        // The account's answer changes by itself only while a post or flag waits for the server (AccountCheck).
+        if AccountCheck.isDue(lastCheck: lastAccountCheck, waiting: accountIsWaiting, now: Date()) { await refreshAccount() }
     }
 
     func afterCatalogChanged() async {
