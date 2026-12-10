@@ -17,8 +17,9 @@ public sealed class ParakeetTdtTranscriber : ITurnTranscriber, IDisposable
 
     public ParakeetTdtTranscriber(string directory)
     {
-        front = new OnnxModel(Path.Combine(directory, "nemo128.onnx"), threads: 2);
-        encoder = new OnnxModel(Path.Combine(directory, "encoder-model.int8.onnx"));
+        // The front end and the encoder run once per decode on the whole turn, so their arenas swell with its length; they give it back after each run.
+        front = new OnnxModel(Path.Combine(directory, "nemo128.onnx"), threads: 2, shrinkArena: true);
+        encoder = new OnnxModel(Path.Combine(directory, "encoder-model.int8.onnx"), shrinkArena: true);
         step = new OnnxModel(Path.Combine(directory, "decoder_joint-model.int8.onnx"), threads: 1);
         words = new string[Vocabulary];
         foreach (var line in File.ReadLines(Path.Combine(directory, "vocab.txt")))
