@@ -87,17 +87,22 @@ public sealed class WindowsSpeechStack : SpeechStack, IDisposable
 
     public override async Task DownloadModels(HashSet<ModelManager.Model>? models = null)
     {
-        foreach (var model in models ?? ModelManager.Model.Essential)
+        // Held while it loads, as `Voice` is: a release due now would dispose a model `Ensure` is building.
+        var hold = Idle.Hold();
+        try
         {
-            if (!Manager.IsAvailable(model)) continue;
-            try
+            foreach (var model in models ?? ModelManager.Model.Essential)
             {
-                await Manager.Download(model).ConfigureAwait(false);
-                await Manager.Ensure(model).ConfigureAwait(false);
+                if (!Manager.IsAvailable(model)) continue;
+                try
+                {
+                    await Manager.Download(model).ConfigureAwait(false);
+                    await Manager.Ensure(model).ConfigureAwait(false);
+                }
+                catch { }
             }
-            catch { }
         }
-        Idle.Touch();
+        finally { hold.Release(); }
     }
 
     public override Task Download(ModelManager.Model model) => Manager.Download(model);
@@ -140,9 +145,12 @@ public sealed class WindowsSpeechStack : SpeechStack, IDisposable
 
     public override async Task<VoiceChoice> Voice(VoiceSettings settings)
     {
-        // A sample in Settings uses the voice without a hold; a session holds already, and this changes nothing for it.
+        // Held while the voice is made: a sample in Settings has no hold of its own, and a release due in the middle of `Prepare` would
+        // dispose the model it runs on and cache an engine on a disposed model. Letting go starts the delay, as a touch does; a session
+        // holds already, and this changes nothing for it.
+        var hold = Idle.Hold();
         try { return await MakeVoice(settings).ConfigureAwait(false); }
-        finally { Idle.Touch(); }
+        finally { hold.Release(); }
     }
 
     private async Task<VoiceChoice> MakeVoice(VoiceSettings settings)
@@ -244,6 +252,14 @@ public sealed class WindowsSpeechStack : SpeechStack, IDisposable
 
     public override async Task<ITTSEngine> CloneVoice(Guid id, Func<VoiceCloneStep, Task>? progress = null)
     {
+        // Held while it encodes, as `Voice` is.
+        var hold = Idle.Hold();
+        try { return await EncodeClone(id, progress).ConfigureAwait(false); }
+        finally { hold.Release(); }
+    }
+
+    private async Task<ITTSEngine> EncodeClone(Guid id, Func<VoiceCloneStep, Task>? progress)
+    {
         if (!Manager.IsDownloaded(ModelManager.Model.PocketTTS)) throw new VoiceCloneError.PocketNotDownloaded();
         var clip = cloned.Clip(id);
         if (!File.Exists(clip)) throw new VoiceCloneError.ClipMissing();
@@ -263,7 +279,6 @@ public sealed class WindowsSpeechStack : SpeechStack, IDisposable
         var engine = new PocketTtsEngine(await Manager.Pocket().ConfigureAwait(false), new PocketTtsEngine.Voice.Cloned(clip), Paths, Manager.Root);
         await engine.Prepare().ConfigureAwait(false);
         lock (gate) engines[EngineKey(VoiceSettings.CloneVoice(id))] = engine;
-        Idle.Touch();
         return engine;
     }
 
