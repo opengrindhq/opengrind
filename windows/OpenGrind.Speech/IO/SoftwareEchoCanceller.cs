@@ -11,6 +11,8 @@ public sealed class SoftwareEchoCanceller : IDisposable
     private const int Frame = 160;
     private readonly VoiceCaptureDsp dsp;
     private readonly Lock gate = new();
+    /// The reference has a lock of its own: the speaker's thread adds to it, and must never wait while a frame is being cleaned.
+    private readonly Lock referenceGate = new();
     private readonly Queue<short> reference = new();
     private readonly List<float> pending = [];
     private StreamingResampler? resampler;
@@ -32,7 +34,7 @@ public sealed class SoftwareEchoCanceller : IDisposable
     /// What the speaker was handed (16 kHz mono).
     public void AddReference(float[] samples)
     {
-        lock (gate)
+        lock (referenceGate)
         {
             foreach (var s in samples) reference.Enqueue((short)Math.Clamp((int)Math.Round(s * 32767), short.MinValue, short.MaxValue));
             while (reference.Count > 3200) reference.Dequeue();
@@ -53,10 +55,10 @@ public sealed class SoftwareEchoCanceller : IDisposable
             var cleaned = new List<float>();
             while (pending.Count >= Frame)
             {
-                for (var i = 0; i < Frame; i++)
+                for (var i = 0; i < Frame; i++) mic[i] = (short)Math.Clamp((int)Math.Round(pending[i] * 32767), short.MinValue, short.MaxValue);
+                lock (referenceGate)
                 {
-                    mic[i] = (short)Math.Clamp((int)Math.Round(pending[i] * 32767), short.MinValue, short.MaxValue);
-                    far[i] = reference.Count > 0 ? reference.Dequeue() : (short)0;
+                    for (var i = 0; i < Frame; i++) far[i] = reference.Count > 0 ? reference.Dequeue() : (short)0;
                 }
                 pending.RemoveRange(0, Frame);
                 output.Clear();
