@@ -59,6 +59,36 @@ public static class WebPage
         }
     }
 
+    /// What a page's view does when it leaves the tree: its web view is closed, as a room's editor and board are at TearDown. A web view left
+    /// open keeps its browser's renderer for as long as the app runs, nothing frees it once the page is gone: a question page left about 27 MB
+    /// behind, a room 65 MB. The close waits a moment, so a view that is moved from one parent to another, or a panel put back at once, keeps its page.
+    public sealed class Leaving
+    {
+        private static readonly TimeSpan Grace = TimeSpan.FromSeconds(1);
+        private DispatcherQueueTimer? timer;
+
+        /// `element` has left the tree: `release` runs once it has stayed out for a moment and `busy` is false (a web view that is still starting isn't closed under its start).
+        public void Begin(FrameworkElement element, Func<bool> busy, Action release)
+        {
+            if (timer is null)
+            {
+                var wait = element.DispatcherQueue.CreateTimer();
+                wait.Interval = Grace;
+                wait.IsRepeating = false;
+                wait.Tick += (_, _) =>
+                {
+                    if (element.IsLoaded) return;
+                    if (busy()) wait.Start(); else release();
+                };
+                timer = wait;
+            }
+            timer.Start();
+        }
+
+        /// `element` is back in the tree: its page stays.
+        public void Cancel() => timer?.Stop();
+    }
+
     /// Pages on screen that haven't drawn yet: the tour waits for none before a picture.
     public static int Loading { get; set; }
 
