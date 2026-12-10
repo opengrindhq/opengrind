@@ -23,13 +23,16 @@ public sealed partial class AddVoiceSheet : UserControl, ISheetView
 {
     private readonly AppModel app;
     private readonly AddVoiceModel model;
+    /// Hides the dialog the sheet is in. The app's own record of the sheet (`CloseAddVoice`) doesn't: the dialog is already up.
+    private readonly Action close;
     /// The choosing stage's own column: made once, so the name field and the slider survive the sheet drawing again.
     private readonly UIElement choosing;
 
-    public AddVoiceSheet(AppModel app, AddVoiceModel model)
+    public AddVoiceSheet(AppModel app, AddVoiceModel model, Action close)
     {
         this.app = app;
         this.model = model;
+        this.close = close;
         var title = new TextBlock { Text = "Add a voice", Foreground = Palette.Label };
         Font.Display(title, 24, FontWeights.Bold);
         var lead = Ui.Text("The interviewer can speak in a voice cloned from 5 to 10 seconds of clear speech. PocketTTS makes it on this PC; nothing is uploaded.", 13, Palette.Label2);
@@ -51,8 +54,8 @@ public sealed partial class AddVoiceSheet : UserControl, ISheetView
         grid.Children.Add(foot);
         Content = grid;
         IsTabStop = false;
-        // Closed any way but Save: let go of the microphone and of a voice made but not kept.
-        Unloaded += (_, _) => _ = model.Cancel();
+        // Closed any way but Save lets go of the microphone and of a voice made but not kept: `AccountSheets` does it when the dialog has
+        // gone, not `Unloaded`, which the dialog raises while it puts the sheet up and which would end a recording as it starts.
     }
 
     private UIElement Body() => model.Stage switch
@@ -467,12 +470,17 @@ public sealed partial class AddVoiceSheet : UserControl, ISheetView
     {
         _ = model.Cancel();
         app.CloseAddVoice(null);
+        close();
     }
 
     /// Return: Save once the voice is ready, else Clone voice when it can be.
     public void Confirm()
     {
-        if (model.Stage is AddVoiceModel.StageType.Preview) app.CloseAddVoice(model.Finish());
+        if (model.Stage is AddVoiceModel.StageType.Preview)
+        {
+            app.CloseAddVoice(model.Finish());
+            close();
+        }
         else if (model.CanClone) _ = model.Clone();
     }
 

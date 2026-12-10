@@ -327,11 +327,13 @@ public final class AudioIO: @unchecked Sendable {
                 }
                 try startPlayerLocked()
             } catch {
-                // The engine was stopped for this; leaving it stopped would silence the
-                // interviewer along with the microphone.
+                // Some input devices can't take voice processing. The microphone still opens
+                // without it: the pipeline's echo filter is the net, and on speakers the room
+                // warns that the mic can hear the interviewer. The engine was stopped for this;
+                // leaving it stopped would silence the interviewer along with the microphone.
+                log.error("Voice processing couldn't start, so the microphone opens without echo cancellation: \(error.localizedDescription, privacy: .public)")
                 try? input.setVoiceProcessingEnabled(false)
-                do { try startPlayerLocked() } catch { running = false }
-                throw error
+                do { try startPlayerLocked() } catch { running = false; throw error }
             }
             publish(.graphRebuilt)
         }

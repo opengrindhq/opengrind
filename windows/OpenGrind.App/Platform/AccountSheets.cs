@@ -49,7 +49,11 @@ public static class AccountSheets
                     app.OnboardingDismissed();
                 }, onboardingSheet: true);
                 else if (Account(app) is var (make, closed)) await Show(app, root, make, closed);
-                else if (app.AddVoice is not null) await Show(app, root, close => new AddVoiceSheet(app, app.AddVoice!), () => app.CloseAddVoice(null));
+                else if (app.AddVoice is not null) await Show(app, root, close => new AddVoiceSheet(app, app.AddVoice!, close), () =>
+                {
+                    _ = app.AddVoice?.Cancel();
+                    app.CloseAddVoice(null);
+                });
                 else if (app.IsSignOutConfirmPresented || app.LinkConflict is not null) await Alerts(app, root);
                 else break;
             }

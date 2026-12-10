@@ -1004,7 +1004,8 @@ public sealed partial class InterviewModel : Observable, IEditorPanelHost
         if (open) roomCovers.Add(cover); else roomCovers.Remove(cover);
         if (cover == RoomCover.Pause) Changed(nameof(IsPausedByLearner));
         if (IsRoomCovered != wasCovered) Changed(nameof(IsRoomCovered));
-        if ((roomCovers.Count == 0) == wasHeld) return;
+        // Only the first cover holds the session, and only the last one off lets it go.
+        if ((roomCovers.Count > 0) == wasHeld) return;
         if (open) SetTalkHeld(false);
         editorQueue.Writer.TryWrite(new QueueItem.Paused(open));
     }
