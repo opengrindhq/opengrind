@@ -34,6 +34,7 @@ internal sealed record Workspace(string Path)
     {
         try
         {
+            if (OperatingSystem.IsLinux()) return Posix.RealPath(path);
             var full = System.IO.Path.GetFullPath(path);
             if (!Directory.Exists(full) && !System.IO.File.Exists(full)) return null;
             var info = new DirectoryInfo(full);

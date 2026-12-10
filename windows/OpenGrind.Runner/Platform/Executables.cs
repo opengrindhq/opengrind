@@ -12,9 +12,11 @@ internal static class Executables
     /// The C++ build's link flags: the 64 MB main-thread stack the Mac gets from `ulimit -s`.
     public static List<string> LinkFlags(int stackKB) => OperatingSystem.IsWindows() ? [$"-Wl,--stack,{stackKB * 1024}"] : [];
 
-    /// Flags every C++ compilation gets on Windows: libc++, libunwind and the threading library linked in, so the program needs no
-    /// DLL from the toolchain's folder. It changes the predefined macros, so the precompiled runtime has it too.
-    public static List<string> CompileFlags => OperatingSystem.IsWindows() ? ["-static"] : [];
+    /// Flags every C++ compilation gets: `-static` on Windows, `-stdlib=libc++` on Linux (so opengrind_hardening.hpp uses libc++).
+    public static List<string> CompileFlags =>
+        OperatingSystem.IsWindows() ? ["-static"]
+        : OperatingSystem.IsLinux() ? ["-stdlib=libc++"]
+        : [];
 
     /// Environment the C++ program needs to start: the toolchain's runtime DLLs (UBSan's) on `PATH`.
     public static Dictionary<string, string> RunEnvironment(Toolchain toolchain)

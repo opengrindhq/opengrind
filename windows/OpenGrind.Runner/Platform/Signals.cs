@@ -25,6 +25,10 @@ internal static class Signals
         _ => $"Unknown signal {signal}",
     };
 
+    /// Normalizes a raw host POSIX signal to OpenGrind's canonical signal constants (Linux SIGBUS is 7; macOS/canonical is 10).
+    public static int FromPosixSignal(int raw) =>
+        OperatingSystem.IsLinux() && raw == 7 ? SIGBUS : raw;
+
     /// The signal a Windows exit code stands for, or null for a plain exit.
     public static int? FromExitCode(uint code) => code switch
     {

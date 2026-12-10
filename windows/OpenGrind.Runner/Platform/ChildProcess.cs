@@ -27,6 +27,8 @@ internal sealed partial class ChildProcess
         public JobLimits Limits { get; init; } = new();
         /// The AppContainer to run in, or 0 for none.
         public nint AppContainerSid { get; init; }
+        /// Linux only: an optional file descriptor (>= 3, dup2'd to fd 3 in child) preserved across closefrom (e.g. bwrap --seccomp 3).
+        public int? PreserveFd { get; init; }
     }
 
     /// What the job allows.
@@ -82,7 +84,8 @@ internal sealed partial class ChildProcess
 
     public static ChildProcess Spawn(Launch launch)
     {
-        if (!OperatingSystem.IsWindows()) throw new SpawnError(launch.Executable, "the runner starts programs on Windows only");
+        if (OperatingSystem.IsLinux()) return SpawnOnLinux(launch);
+        if (!OperatingSystem.IsWindows()) throw new SpawnError(launch.Executable, "the runner starts programs on Windows and Linux only");
         return SpawnOnWindows(launch);
     }
 
@@ -209,6 +212,7 @@ internal sealed partial class ChildProcess
     /// fast allocator between two polls.
     public unsafe void CapMemory(ulong bytes)
     {
+        if (OperatingSystem.IsLinux()) return;
         lock (gate)
         {
             if (job == 0) return;
@@ -224,6 +228,7 @@ internal sealed partial class ChildProcess
     /// Reads the exit if the process has ended, without blocking; null while it runs. Whatever else the job holds is killed then.
     public Exit? PollExit()
     {
+        if (OperatingSystem.IsLinux()) return PollExitOnLinux();
         lock (gate)
         {
             if (state is not null) return state;
@@ -243,6 +248,7 @@ internal sealed partial class ChildProcess
     /// Kills every process in the job. A no-op once the process has been reaped.
     public void KillGroup()
     {
+        if (OperatingSystem.IsLinux()) { KillGroupOnLinux(); return; }
         lock (gate)
         {
             if (state is null && job != 0) Win32.TerminateJobObject(job, 1);
@@ -252,6 +258,7 @@ internal sealed partial class ChildProcess
     /// The most memory the job's processes have had committed together, in bytes: the Windows reading of the Mac's footprint.
     public unsafe ulong GroupFootprint()
     {
+        if (OperatingSystem.IsLinux()) return GroupFootprintOnLinux();
         lock (gate)
         {
             if (job == 0) return 0;
@@ -264,6 +271,7 @@ internal sealed partial class ChildProcess
     /// The user-mode CPU time the job's processes have used, in seconds.
     public unsafe double CpuSeconds()
     {
+        if (OperatingSystem.IsLinux()) return 0;
         lock (gate)
         {
             if (job == 0) return 0;
@@ -276,6 +284,7 @@ internal sealed partial class ChildProcess
     /// Closes the handles; closing the job kills anything still in it.
     public void Close()
     {
+        if (OperatingSystem.IsLinux()) { KillGroupOnLinux(); return; }
         lock (gate)
         {
             if (process != 0) { Win32.CloseHandle(process); process = 0; }
