@@ -288,7 +288,7 @@ private struct CardPanel: View {
     let nextSet: () -> Void
     @State private var askedAt: AskedAtRead?
     @FocusState private var answerFocused: Bool
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.reducesMotion) private var reduceMotion
 
     var body: some View {
         // A catalog read, so once for each drawing.

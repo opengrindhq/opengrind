@@ -8,6 +8,7 @@ import SwiftUI
 struct RootView: View {
     @Bindable var app: AppModel
     @Environment(\.openWindow) private var openWindow
+    @Environment(\.accessibilityReduceMotion) private var systemReducesMotion
 
     var body: some View {
         let screen = app.windowScreen
@@ -71,7 +72,14 @@ struct RootView: View {
             Text(words.message)
         }
         .accountSheets(app: app, over: .window)
+        // Every view that moves on its own reads this, not the system's setting alone.
+        .environment(\.reducesMotion, systemReducesMotion || app.reducesAnimations)
     }
+}
+
+extension EnvironmentValues {
+    /// Whether motion stays still: the system's Reduce Motion, or the app's own Reduce animations (`AppModel.reducesAnimations`).
+    @Entry var reducesMotion = false
 }
 
 /// Where the account's sheets open from. A window shows one sheet at a time and keeps a second waiting until the first closes, so while

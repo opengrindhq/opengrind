@@ -83,10 +83,16 @@ public struct OpenGrindSettings: Codable, Sendable, Hashable {
     public var editor = EditorSettings()
     /// Interviewer captions in the interview room (on by default; docs/mac/ui.md).
     public var showCaptions = true
+    /// Settings → Appearance → Reduce animations: Home's drawings and the app's other decoration stay still. Nil until you choose, and
+    /// then it is on only on a low-end machine (`LowEndMachine`). The system's own Reduce Motion stills them either way.
+    public var reduceAnimations: Bool?
     public var debug = DebugSettings()
     /// Where the catalog is read from and where posts go.
     public var community = CommunitySettings()
     public init() {}
+
+    /// Whether the decoration stays still: your choice in Settings, else whether the machine is `lowEnd`.
+    public func reducesAnimations(lowEnd: Bool) -> Bool { reduceAnimations ?? lowEnd }
 
     /// The engine's settings for an interview: models and efforts from `models`, end-of-turn
     /// thresholds from `turnTaking`, everything else from `base`.
@@ -606,4 +612,17 @@ public struct CommunitySettings: Codable, Sendable, Hashable {
 
     /// Empty, or an address the app will use: what the field has to say something about.
     public var serverURLIsUsable: Bool { serverURL.trimmingCharacters(in: .whitespaces).isEmpty || apiOverride != nil }
+}
+
+/// A machine slow enough that the app keeps its decoration still until you choose otherwise (`OpenGrindSettings.reduceAnimations`):
+/// four cores or fewer, or under 6 GB of memory. On two slow cores Home's moving drawings alone kept about a third of a core busy.
+public enum LowEndMachine {
+    public static func isLowEnd(processors: Int, memoryBytes: UInt64) -> Bool {
+        processors <= 4 || (memoryBytes > 0 && memoryBytes < 6 << 30)
+    }
+
+    /// This machine.
+    public static var current: Bool {
+        isLowEnd(processors: ProcessInfo.processInfo.activeProcessorCount, memoryBytes: ProcessInfo.processInfo.physicalMemory)
+    }
 }

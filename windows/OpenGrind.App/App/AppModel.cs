@@ -95,6 +95,7 @@ public sealed partial class AppModel : Observable
         var (loaded, problem) = settingsStore.LoadOrDefaults();
         settings = loaded;
         SettingsProblem = problem;
+        Motion.SetReduced(ReducesAnimations);
         appearance = Options.Appearance ?? settings.Appearance;
         colorTheme = OpenGrind.App.ColorTheme.Named(Options.Accent ?? (settings.Accent.Length == 0 ? null : settings.Accent));
         OpenGrind.App.ColorTheme.Current = colorTheme;
@@ -479,6 +480,12 @@ public sealed partial class AppModel : Observable
     /// the editor, the sign-in's server. A pane reads it and changes it only through `UpdateSettings`.
     public OpenGrindSettings Settings => settings;
 
+    /// Whether the app's decoration stays still (Settings → Appearance → Reduce animations): your choice, else whether this is a low-end
+    /// machine. A tour never asks the machine, so its pictures are the same on every one. `Motion` keeps a copy for the views. A PC that
+    /// draws in software counts as low-end here too, whatever its cores (`GraphicsAdapter`).
+    public bool ReducesAnimations => settings.ReducesAnimations(lowEnd: !Options.IsTour && lowEndMachine.Value);
+    private static readonly Lazy<bool> lowEndMachine = new(() => LowEndMachine.Current || GraphicsAdapter.DrawsInSoftware());
+
     /// A problem reading or writing settings, shown as a banner. The next settings save that works clears it.
     public string? SettingsProblem { get; private set; }
 
@@ -504,6 +511,7 @@ public sealed partial class AppModel : Observable
         if ((settings.Recognition.Model != recogniser || settings.Voice.Engine != engine) && speechDownloadsTracker is { } downloads) ForgetUnneededVoiceModels(downloads);
         if (settings.Appearance != appearance && Options.Appearance is null) Appearance = settings.Appearance;
         if (Options.Accent is null && settings.Accent != colorTheme.Id && ColorTheme.All.Any(t => t.Id == settings.Accent)) ColorTheme = ColorTheme.Named(settings.Accent);
+        Motion.SetReduced(ReducesAnimations);
         Changed(nameof(Settings));
     }
 

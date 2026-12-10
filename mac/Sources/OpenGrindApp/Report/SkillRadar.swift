@@ -95,7 +95,7 @@ struct SkillRadar: View {
     var maxScore = 5
     /// An earlier attempt's scores by skill id, drawn as a dashed outline under this one when it scored every skill.
     var earlier: [String: Int]? = nil
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.reducesMotion) private var reduceMotion
     @State private var progress = 0.0
 
     /// The chart's radius, and how far out its labels stand: with five skills' names the whole chart is about 270 points across, a

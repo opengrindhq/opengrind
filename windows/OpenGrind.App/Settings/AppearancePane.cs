@@ -38,7 +38,16 @@ public sealed class AppearanceSettingsView : SettingsPaneBody
         var track = ChoiceTrack.Make(Enum.GetValues<EditorTheme>(), App.Settings.Editor.Theme, t => App.UpdateSettings(p => p.Editor.Theme = t), t => t.Title, compact: true);
         yield return new SettingsSection("Editor",
             SettingsRows.Labeled(SettingsRows.Label("Editor theme", "Matches the app unless you pin it, say to keep code dark in a light app."), track));
+        // On by default on a low-end PC (`LowEndMachine`); Windows' own animation effects still everything either way.
+        yield return new SettingsSection("Motion", SettingsRows.Toggle("Reduce animations", ReduceAnimationsWords.Detail,
+            App.ReducesAnimations, on => App.UpdateSettings(p => p.ReduceAnimations = on)));
     }
+}
+
+public static class ReduceAnimationsWords
+{
+    // The Mac's words, and the graphics card, which every Mac has (`GraphicsAdapter`).
+    public const string Detail = "Keeps Home's drawings and other effects still, which spares a slower computer. It starts on for one with four cores, less than 6 GB of memory or no graphics card in use.";
 }
 
 public static class EditorThemeWords

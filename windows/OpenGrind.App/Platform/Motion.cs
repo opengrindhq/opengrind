@@ -10,8 +10,21 @@ namespace OpenGrind.App;
 /// the compositor's thread, as the Mac's run in Core Animation, so the UI thread does no work per frame.
 public static class Motion
 {
-    /// Whether the person has animations on (Settings, Accessibility, Animation effects). Off is the Mac's Reduce Motion.
-    public static bool Enabled => new Windows.UI.ViewManagement.UISettings().AnimationsEnabled;
+    /// Whether motion runs: Windows' animation effects are on (Settings, Accessibility, Animation effects; off is the Mac's Reduce Motion) and
+    /// the app's own Reduce animations is off (Settings → Appearance; on by default on a low-end PC).
+    public static bool Enabled => !Reduced && new Windows.UI.ViewManagement.UISettings().AnimationsEnabled;
+
+    /// The app's own Reduce animations, as `AppModel` reads it from the settings and the machine. The Mac's root view puts it in the environment.
+    public static bool Reduced { get; private set; }
+    /// `Reduced` changed: what moves on its own (Home's drawings) stops or starts. Anything else reads `Enabled` when it next draws.
+    public static event Action? Changed;
+
+    public static void SetReduced(bool reduced)
+    {
+        if (Reduced == reduced) return;
+        Reduced = reduced;
+        Changed?.Invoke();
+    }
 
     /// SwiftUI's `.spring(duration:bounce:)`: the period is the duration, the damping one less the bounce.
     private static SpringVector3NaturalMotionAnimation Spring(Compositor compositor, double duration, double bounce)

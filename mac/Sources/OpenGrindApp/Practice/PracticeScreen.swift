@@ -191,7 +191,7 @@ private struct PracticeEditorArea: View {
     @AppStorage(EditorPanelDefaults.stackedBoardFirstKey) private var stackedBoardFirst = EditorPanelDefaults.stackedBoardFirstDefault
     @AppStorage(RoomDefaults.showAssistantKey) private var showAssistant = true
     @AppStorage(RoomDefaults.showStatementKey) private var showStatement = true
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.reducesMotion) private var reduceMotion
     @State private var width: CGFloat = 0
     /// The heights the code and the results share: the code's pane when the results are in it, else everything under the tab rows.
     @State private var paneHeight: CGFloat = 0

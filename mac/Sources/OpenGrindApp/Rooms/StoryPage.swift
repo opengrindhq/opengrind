@@ -15,7 +15,7 @@ struct StoryPage: View {
     /// Where the story's column is scrolled to, and where it was once its card had come: scrolling on from there dismisses the card.
     @State private var scrolled: CGFloat = 0
     @State private var writtenAt: CGFloat?
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.reducesMotion) private var reduceMotion
 
     var body: some View {
         let model: RoomsModel = app.rooms

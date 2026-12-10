@@ -23,7 +23,7 @@ final class HomeArtClock {
 struct HomeArt: NSViewRepresentable {
     let kind: HomeArtKind
     let clock: HomeArtClock
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.reducesMotion) private var reduceMotion
 
     func makeNSView(context: Context) -> HomeArtLayerView { HomeArtLayerView(kind: kind, clock: clock) }
 

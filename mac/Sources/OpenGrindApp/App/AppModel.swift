@@ -296,6 +296,11 @@ final class AppModel {
             }
         }
     }
+    /// Whether the app's decoration stays still (Settings → Appearance → Reduce animations): your choice, else whether this is a low-end
+    /// machine. A tour never asks the machine, so its pictures are the same on every one. The root view puts it in the environment.
+    var reducesAnimations: Bool { settings.reducesAnimations(lowEnd: !options.isTour && Self.lowEndMachine) }
+    private static let lowEndMachine = LowEndMachine.current
+
     /// A problem reading or writing settings, shown as a banner. The next settings save that works clears it.
     var settingsProblem: String?
     /// Something that went wrong with what you did: progress, a vote, a report or a flag that couldn't be saved, a post the server

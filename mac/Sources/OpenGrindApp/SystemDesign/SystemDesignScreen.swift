@@ -15,7 +15,7 @@ struct SystemDesignScreen: View {
     @AppStorage("systemDesign.showsBoard") private var showsBoard = true
     @State private var liveWidth: CGFloat?
     @State private var dragStart: CGFloat?
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.reducesMotion) private var reduceMotion
 
     private static let leftMin: CGFloat = 380
     private static let boardMin: CGFloat = 420

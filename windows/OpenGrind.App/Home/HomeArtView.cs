@@ -1,5 +1,8 @@
+using System.Numerics;
+using Microsoft.UI.Composition;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Hosting;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Media.Animation;
 using Microsoft.UI.Xaml.Shapes;
@@ -34,13 +37,18 @@ public sealed class HomeArtClock
 
     /// The drawings move only on a window in front, on a page that is showing, with animations on. Anything else stops them.
     public static bool Runs(bool visible, bool active, bool reduceMotion) => visible && active && !reduceMotion && !Still;
+
+    /// Stopped for good rather than paused: with animations off, and in the tour, the drawing shows its finished frame (the Mac takes its
+    /// motion away with Reduce Motion).
+    public static bool ShowsStill(bool reduceMotion) => reduceMotion || Still;
 }
 
 /// A Home card's drawing: one XAML shape for each element of the design's SVG, a group's children in a canvas of its own so a group's
 /// opacity composites as SVG's does. Each shape's own values are the drawing's finished frame, which is what shows with animations off,
 /// before the motion starts and in the tour's pictures. The motion is a storyboard of the design's keyframes on top, paused, not taken
-/// away, whenever it must stop. Opacity and transforms run on the compositor; only the two dashes (the comet and the wires) are drawn
-/// each frame.
+/// away, whenever it must stop. All of it runs on the compositor, so the UI thread does nothing per frame: opacity and transforms as the
+/// storyboard's independent animations, and the two dashes (the comet and the wires) as composition shapes of their own (`DashMotion`),
+/// since XAML can only step a dash's offset on the UI thread, redrawing the path every frame.
 public sealed partial class HomeArt : UserControl
 {
     public HomeArtKind Kind { get; }
@@ -48,6 +56,7 @@ public sealed partial class HomeArt : UserControl
     private readonly Canvas canvas = new();
     private readonly List<(Path Shape, HomeArtStyle Style)> shapes = [];
     private readonly Storyboard motion = new() { RepeatBehavior = RepeatBehavior.Forever, Duration = TimeSpan.FromSeconds(HomeArtMotion.Duration) };
+    private readonly List<DashMotion> dashes = [];
     private bool started;
 
     public HomeArt(HomeArtKind kind, HomeArtClock clock)
@@ -67,6 +76,7 @@ public sealed partial class HomeArt : UserControl
         {
             Palette.Changed += Paint;
             HomeArtClock.RunningChanged += UpdateRunning;
+            Motion.Changed += UpdateRunning;
             Paint();
             UpdateRunning();
         };
@@ -74,8 +84,8 @@ public sealed partial class HomeArt : UserControl
         {
             Palette.Changed -= Paint;
             HomeArtClock.RunningChanged -= UpdateRunning;
-            motion.Stop();
-            started = false;
+            Motion.Changed -= UpdateRunning;
+            Stop();
         };
     }
 
@@ -103,10 +113,20 @@ public sealed partial class HomeArt : UserControl
                 var unit = outline.Length / 100 / path.StrokeThickness;
                 path.StrokeDashArray = [dash * unit, 1000];
                 path.StrokeDashOffset = (style.DashOffset ?? 0) * unit;
-                path.Tag = unit;
             }
             shapes.Add((path, style));
             made = path;
+            if (DashMotion.Keys(node) is { } keys)
+            {
+                // The path shows the finished frame (a XAML picture can't see a composition visual); the moving dash is drawn over it, in
+                // the same space, while the motion runs. Opacity and transforms go on the pair.
+                var host = new Canvas { Width = canvas.Width, Height = canvas.Height, IsHitTestVisible = false };
+                var pair = new Canvas();
+                pair.Children.Add(path);
+                pair.Children.Add(host);
+                dashes.Add(new DashMotion(path, host, outline, node, keys));
+                made = pair;
+            }
         }
         else
         {
@@ -146,21 +166,23 @@ public sealed partial class HomeArt : UserControl
             shape.Fill = style.Fill is HomeArtStyle.Paint.Token f ? new SolidColorBrush(f.Value.Color(dark, ColorTheme.Current)) : null;
             shape.Stroke = style.Stroke is HomeArtStyle.Paint.Token s ? new SolidColorBrush(s.Value.Color(dark, ColorTheme.Current)) : null;
         }
+        foreach (var dash in dashes) dash.Paint(dark);
     }
 
     // Motion
 
-    /// The element's keyframes, as the storyboard's: the same key times and timings, started where the shared clock says.
+    /// The element's keyframes, as the storyboard's: the same key times and timings, started where the shared clock says. A dash's offset is
+    /// `DashMotion`'s.
     private void AddMotion(FrameworkElement element, CompositeTransform transform, HomeArtNode node, HomeArtStyle style)
     {
         if (style.Animation is not { } name || !HomeArtMotion.All.TryGetValue(name, out var m)) return;
         var timing = style.Timing ?? HomeArtTiming.EaseInOut;
         var still = HomeArtFrame.Still(style);
-        void Add(DependencyObject target, string property, List<(double Time, double Value)> keys, Func<double, double>? map = null, bool dependent = false)
+        void Add(DependencyObject target, string property, List<(double Time, double Value)> keys)
         {
             if (keys.Count < 2) return;
-            var animation = new DoubleAnimationUsingKeyFrames { EnableDependentAnimation = dependent };
-            foreach (var frame in Rotated(keys, timing, node.Delay)) animation.KeyFrames.Add(frame.Make(map ?? (v => v)));
+            var animation = new DoubleAnimationUsingKeyFrames();
+            foreach (var frame in Rotated(keys, timing, node.Delay)) animation.KeyFrames.Add(frame.Make(v => v));
             Storyboard.SetTarget(animation, target);
             Storyboard.SetTargetProperty(animation, property);
             motion.Children.Add(animation);
@@ -172,10 +194,6 @@ public sealed partial class HomeArt : UserControl
         if (xs.Any(k => k.Value != 0) || still.Translate.X != 0) Add(transform, "TranslateX", xs);
         if (ys.Any(k => k.Value != 0) || still.Translate.Y != 0) Add(transform, "TranslateY", ys);
         if (sys.Any(k => k.Value != 1)) Add(transform, "ScaleY", sys);
-        if (style.Dash is not null && element is Path path && path.Tag is double unit)
-        {
-            Add(path, "StrokeDashOffset", m.Keys(HomeArtProperty.DashOffset, style.DashOffset ?? 0), v => v * unit, dependent: true);
-        }
     }
 
     /// One key of the storyboard: its time in the loop, its value, and how the motion reaches it.
@@ -240,7 +258,8 @@ public sealed partial class HomeArt : UserControl
 
     private void UpdateRunning()
     {
-        var runs = HomeArtClock.Runs(Visibility == Visibility.Visible, HomeArtClock.WindowActive, !Motion.Enabled);
+        var reduceMotion = !Motion.Enabled;
+        var runs = HomeArtClock.Runs(Visibility == Visibility.Visible, HomeArtClock.WindowActive, reduceMotion);
         if (runs)
         {
             if (!started)
@@ -249,9 +268,170 @@ public sealed partial class HomeArt : UserControl
                 motion.Begin();
                 var elapsed = (DateTimeOffset.Now - clock.StartIfNeeded()).TotalSeconds % HomeArtMotion.Duration;
                 motion.Seek(TimeSpan.FromSeconds(elapsed));
+                foreach (var dash in dashes) dash.Start(elapsed);
             }
-            else motion.Resume();
+            else
+            {
+                motion.Resume();
+                foreach (var dash in dashes) dash.Resume();
+            }
         }
-        else if (started) motion.Pause();
+        else if (started && HomeArtClock.ShowsStill(reduceMotion)) Stop();
+        else if (started)
+        {
+            motion.Pause();
+            foreach (var dash in dashes) dash.Pause();
+        }
+    }
+
+    /// Back to the finished frame, with nothing left running.
+    private void Stop()
+    {
+        motion.Stop();
+        foreach (var dash in dashes) dash.Stop();
+        started = false;
+    }
+
+    /// A dashed line's moving dash on the compositor. Composition has no curve without Direct2D, so the outline is drawn as its straight
+    /// pieces (each curve in 16), one line shape each, and each piece's dash offset is the line's own plus how far along the line the piece
+    /// starts: so the one dash crosses from piece to piece as it would along the whole line. The offset itself is one keyframe animation
+    /// on a property set, the line's keys as the storyboard's are; every piece follows it by an expression. Round caps at the pieces'
+    /// ends make the corners round, as the design's round joins are. Built the first time the motion starts, so a still Home makes none.
+    private sealed class DashMotion(Path path, Canvas host, HomeArtOutline outline, HomeArtNode node, List<(double Time, double Value)> keys)
+    {
+        private const int CurveSteps = 16;
+        private ShapeVisual? visual;
+        private CompositionColorBrush? brush;
+        private CompositionPropertySet? line;
+        private AnimationController? controller;
+        private Windows.UI.Color color;
+
+        /// The keys of a dashed element whose dash moves; null for anything else.
+        public static List<(double Time, double Value)>? Keys(HomeArtNode node)
+        {
+            var style = node.Style;
+            if (style.Dash is null || style.Animation is not { } name || !HomeArtMotion.All.TryGetValue(name, out var m)) return null;
+            var keys = m.Keys(HomeArtProperty.DashOffset, style.DashOffset ?? 0);
+            return keys.Count < 2 ? null : keys;
+        }
+
+        public void Paint(bool dark)
+        {
+            if (node.Style.Stroke is HomeArtStyle.Paint.Token s) color = s.Value.Color(dark, ColorTheme.Current);
+            brush?.Color = color;
+        }
+
+        /// Starts the dash `elapsed` seconds into the drawings' loop, as the storyboard is sought there.
+        public void Start(double elapsed)
+        {
+            var set = line ?? Build();
+            var compositor = set.Compositor;
+            var animation = compositor.CreateScalarKeyFrameAnimation();
+            animation.Duration = TimeSpan.FromSeconds(HomeArtMotion.Duration);
+            animation.IterationBehavior = AnimationIterationBehavior.Forever;
+            var timing = node.Style.Timing ?? HomeArtTiming.EaseInOut;
+            var last = -1.0;
+            foreach (var key in Rotated(keys, timing, node.Delay - elapsed))
+            {
+                // A jump is two keys at one time; composition keeps one key per time, so the second comes a moment later.
+                var time = Math.Min(1, Math.Max(key.Time, last + 1e-4));
+                last = time;
+                animation.InsertKeyFrame((float)time, (float)key.Value, Easing(compositor, key.Arrival));
+            }
+            set.StartAnimation("Offset", animation);
+            controller = set.TryGetAnimationController("Offset");
+            path.Visibility = Visibility.Collapsed;
+            visual!.IsVisible = true;
+        }
+
+        public void Pause() => controller?.Pause();
+        public void Resume() => controller?.Resume();
+
+        public void Stop()
+        {
+            if (line is null) return;
+            line.StopAnimation("Offset");
+            controller = null;
+            visual!.IsVisible = false;
+            path.Visibility = Visibility.Visible;
+        }
+
+        private static CompositionEasingFunction Easing(Compositor compositor, HomeArtTiming? arrival) => arrival switch
+        {
+            HomeArtTiming.Linear => compositor.CreateLinearEasingFunction(),
+            HomeArtTiming.EaseInOut => compositor.CreateCubicBezierEasingFunction(new Vector2(0.42f, 0), new Vector2(0.58f, 1)),
+            _ => compositor.CreateStepEasingFunction(),
+        };
+
+        private CompositionPropertySet Build()
+        {
+            var style = node.Style;
+            var compositor = ElementCompositionPreview.GetElementVisual(host).Compositor;
+            var pieces = Pieces(outline);
+            var length = pieces.Sum(p => Vector2.Distance(p.From, p.To));
+            var thickness = (float)(style.StrokeWidth ?? 1);
+            // Hundredths of the line (`pathLength="100"`) in pixels: composition counts a shape's dashes and their offset in pixels, where
+            // XAML counts them in stroke widths. In stroke widths each piece's dash came out short and several pieces showed one at once.
+            var unit = (float)(length / 100);
+            line = compositor.CreatePropertySet();
+            line.InsertScalar("Offset", (float)(style.DashOffset ?? 0));
+            brush = compositor.CreateColorBrush(color);
+            visual = compositor.CreateShapeVisual();
+            visual.Size = new Vector2((float)host.Width, (float)host.Height);
+            var cap = style.RoundCap == true ? CompositionStrokeCap.Round : CompositionStrokeCap.Flat;
+            var along = 0f;
+            foreach (var (from, to) in pieces)
+            {
+                var geometry = compositor.CreateLineGeometry();
+                geometry.Start = from;
+                geometry.End = to;
+                var shape = compositor.CreateSpriteShape(geometry);
+                shape.StrokeBrush = brush;
+                shape.StrokeThickness = thickness;
+                shape.StrokeStartCap = shape.StrokeEndCap = shape.StrokeDashCap = cap;
+                shape.StrokeDashArray.Add((float)style.Dash!.Value * unit);
+                shape.StrokeDashArray.Add(1000);
+                var follow = compositor.CreateExpressionAnimation("(line.Offset + start) * unit");
+                follow.SetReferenceParameter("line", line);
+                follow.SetScalarParameter("start", along / length * 100);
+                follow.SetScalarParameter("unit", unit);
+                shape.StartAnimation("StrokeDashOffset", follow);
+                visual.Shapes.Add(shape);
+                along += Vector2.Distance(from, to);
+            }
+            visual.IsVisible = false;
+            ElementCompositionPreview.SetElementChildVisual(host, visual);
+            return line;
+        }
+
+        /// The outline as straight pieces, in order along it.
+        private static List<(Vector2 From, Vector2 To)> Pieces(HomeArtOutline outline)
+        {
+            static Vector2 V(Point p) => new((float)p.X, (float)p.Y);
+            var pieces = new List<(Vector2, Vector2)>();
+            foreach (var figure in outline.Figures)
+            {
+                var at = figure.Start;
+                foreach (var s in figure.Segments)
+                {
+                    if (s.Control1 is { } c1 && s.Control2 is { } c2)
+                    {
+                        var previous = at;
+                        for (var i = 1; i <= CurveSteps; i++)
+                        {
+                            double t = (double)i / CurveSteps, u = 1 - t;
+                            var p = new Point(u * u * u * at.X + 3 * u * u * t * c1.X + 3 * u * t * t * c2.X + t * t * t * s.End.X,
+                                              u * u * u * at.Y + 3 * u * u * t * c1.Y + 3 * u * t * t * c2.Y + t * t * t * s.End.Y);
+                            pieces.Add((V(previous), V(p)));
+                            previous = p;
+                        }
+                    }
+                    else pieces.Add((V(at), V(s.End)));
+                    at = s.End;
+                }
+                if (figure.Closed) pieces.Add((V(at), V(figure.Start)));
+            }
+            return pieces;
+        }
     }
 }
