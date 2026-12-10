@@ -12,6 +12,7 @@ public sealed partial class AppModel
         var id = document.Problem.Id;
         var format = document.Format;
         if (id.StartsWith(ReportLookTour.SamplePrefix, StringComparison.Ordinal)) return ReportLookTour.SampleReferenceFigure(format);
+        await PagesReady();
         var repo = Repo;
         return await Task.Run(() => repo?.Page(id) is { } page ? global::OpenGrind.App.ReferenceFigure.Svg(page, format) : null);
     }

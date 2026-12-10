@@ -66,7 +66,7 @@ public sealed partial class AppModel
             var ready = await Task.Run(() =>
             {
                 if (freshStart) { try { System.IO.File.Delete(config.File); } catch { } }
-                try { file.EnsureUsable(); } catch (Exception e) { Log.Error($"catalog.db: {e.Message}"); }
+                try { file.EnsureUsable(pagesLater: true); } catch (Exception e) { Log.Error($"catalog.db: {e.Message}"); }
                 return file.IsUsable();
             });
             IsPreparingCatalog = false;
@@ -85,6 +85,32 @@ public sealed partial class AppModel
             RefreshPlanBase();
             CatalogRevision += 1;
             await SystemDesign.Load(Repo);
+            // The question pages a first launch left out: seconds on a slow PC, so after the first screen, on a thread below what the person
+            // is doing. Unpacking them leaves a few hundred MB the collector would keep: given back as soon as they are in.
+            var fill = Task.Factory.StartNew(() =>
+            {
+                Thread.CurrentThread.Priority = ThreadPriority.BelowNormal;
+                try
+                {
+                    if (!file.FillPages()) return false;
+                    GC.Collect(2, GCCollectionMode.Aggressive, blocking: true, compacting: true);
+                    return true;
+                }
+                catch (Exception e)
+                {
+                    Log.Error($"catalog.db: the question pages couldn't be added ({e.Message}); the next sync adds them");
+                    GC.Collect(2, GCCollectionMode.Aggressive, blocking: true, compacting: true);
+                    return false;
+                }
+            }, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
+            PagesFill = fill;
+            _ = AfterFill();
+            async Task AfterFill()
+            {
+                if (!await fill) return;
+                CatalogRevision += 1;
+                await SystemDesign.Load(Repo);
+            }
         }
         finally
         {
@@ -106,6 +132,12 @@ public sealed partial class AppModel
         }
     }
 
+    /// Waits for the question pages a first launch adds after its first screen; at once on any other launch.
+    public async Task PagesReady()
+    {
+        if (PagesFill is { } fill) await fill;
+    }
+
     private static byte[] ReadAll(Stream stream)
     {
         using var copy = new MemoryStream();
@@ -125,6 +157,8 @@ public sealed partial class AppModel
     /// Asks the server for a newer catalog. A sync never blocks a page: every page reads the copy on this PC.
     public async Task SyncCatalog()
     {
+        // The first sync would apply the same pages again from the bundle: it starts once they are in.
+        await PagesReady();
         if (!SyncsCatalog || SyncClient is null || CatalogSync is CatalogSyncState.Syncing) return;
         CatalogSync = new CatalogSyncState.Syncing();
         LastSyncAttempt = DateTimeOffset.Now;
@@ -195,6 +229,7 @@ public sealed partial class AppModel
     /// The question as published (statement, editorial, solutions). Reads the page in catalog.db.
     public async Task<CatalogQuestion> LoadCatalogQuestion(string id, bool fetch = true)
     {
+        await PagesReady();
         if (Repo is not { } repo) throw new ProblemLibraryError.NotFound(id);
         return await Task.Run(() => repo.CatalogQuestionFor(id, null));
     }
@@ -206,6 +241,7 @@ public sealed partial class AppModel
     /// without them the dossier has the examples only, and `TestsMissing` says so. A system design question's is its interview dossier.
     public async Task<ProblemDossier> LoadDossier(string id, bool fetch = true)
     {
+        await PagesReady();
         if (Repo is not { } repo || Entry(id) is not { } entry) throw new ProblemLibraryError.NotFound(id);
         if (entry.Domain == "system-design")
         {

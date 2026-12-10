@@ -89,6 +89,7 @@ struct SystemDesignQuestionView: View {
         .onChange(of: revealed) { app.setMemo("revealed", revealed ? "1" : nil) }
         // Again when the catalog is replaced: an update to this question shows without leaving the page.
         .task(id: "\(id)@\(app.catalogRevision)") {
+            await app.pagesReady()
             await page.load(id: id, repo: app.repo)
         }
         .task(id: id) { sightings = await app.sightings(for: id, fetch: false) }

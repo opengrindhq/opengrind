@@ -208,7 +208,12 @@ public sealed partial class AppModel
         if (!CanStartSomethingNew || SystemDesign.Listing(id) is not { } listing) return;
         var opened = new SystemDesignPractice(listing, Paths.Root, SystemDesign.TrackName(listing.Track));
         SystemDesignPractice = opened;
-        _ = opened.Load(Repo);
+        _ = Load();
+        async Task Load()
+        {
+            await PagesReady();
+            await opened.Load(Repo);
+        }
     }
 
     /// The start sheet for Learn or Interview on a question that has them, over the page it was asked from; the question's page

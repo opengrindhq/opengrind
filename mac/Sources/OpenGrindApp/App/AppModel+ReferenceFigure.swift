@@ -12,6 +12,7 @@ extension AppModel {
         let format = document.format
         if id.hasPrefix(ReportLookTour.samplePrefix) { return ReportLookTour.sampleReferenceFigure(format: format) }
         let library = paths.problemLibrary()
+        await pagesReady()
         let repo = repo
         return await Task.detached {
             let page = library.catalogFile(id: id).flatMap { try? Data(contentsOf: $0) } ?? repo?.page(id: id)

@@ -542,13 +542,17 @@ public sealed partial class AppModel : Observable
         private set => Set(ref catalogRevision, value);
     }
 
-    /// catalog.db is being made from the bundled shards (first launch, a damaged file): a few seconds.
+    /// catalog.db is being made from the bundled shards (first launch, a damaged file): about a second, without the question pages.
     private bool isPreparingCatalog;
     public bool IsPreparingCatalog
     {
         get => isPreparingCatalog;
         private set => Set(ref isPreparingCatalog, value);
     }
+
+    /// The question pages a first launch adds after its first screen (`CatalogFile.FillPages`); true when it added any. A page's read waits
+    /// for it (`PagesReady`).
+    public Task<bool>? PagesFill { get; private set; }
 
     private bool isCatalogOpening = true;
     public bool IsCatalogOpening
