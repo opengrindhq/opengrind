@@ -87,7 +87,7 @@ public final class SpeechHold: Sendable {
     private let onRelease: Mutex<(@Sendable () -> Void)?>
 
     init(onRelease: @escaping @Sendable () -> Void) {
-        self.onRelease = Mutex(onRelease)
+        self.onRelease = Mutex(Optional(onRelease))
     }
 
     public func release() {

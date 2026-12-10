@@ -126,7 +126,7 @@ public actor ModelManager {
     public init(settings: Settings = .init()) {
         self.settings = settings
         (updates, updatesContinuation) = AsyncStream.makeStream(of: (Model, Status).self, bufferingPolicy: .bufferingNewest(64))
-        voices = Mutex((PocketTtsManager(), KokoroAneManager()))
+        voices = Mutex((pocket: PocketTtsManager(), kokoro: KokoroAneManager()))
     }
 
     public func status(of model: Model) -> Status { statuses[model] ?? .idle }
