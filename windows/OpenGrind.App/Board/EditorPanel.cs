@@ -209,6 +209,8 @@ public sealed partial class EditorPanelBody : Canvas
         var boardFirst = EditorPanelCommands.BoardFirst(layout);
         var placement = PanelArrangement.Place(layout, panel.Shown, boardFirst, liveSplit ?? EditorPanelCommands.SplitOf(layout), size);
         Put(boardView, placement.Board, placement.BoardVisible, 1);
+        // The board's page starts the first time it is shown.
+        if (placement.BoardVisible) board.EnsureStarted();
         Put(code, placement.Code, placement.CodeVisible, 1);
         stackedDivider.Visibility = sideDivider.Visibility = Visibility.Collapsed;
         if (placement.Divider is { } divider) Put(layout == PanelLayout.Stacked ? stackedDivider : sideDivider, divider, true, 2);

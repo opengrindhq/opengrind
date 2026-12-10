@@ -91,7 +91,8 @@ extension BoardController {
     /// controller ends up with depends on timing (28 Nov). Calls to the page still go; a page that never said it was ready is read
     /// from what the test sent.
     func silencePageForTest() {
-        webView.configuration.userContentController.removeScriptMessageHandler(forName: "opengrind")
+        start()
+        webView?.configuration.userContentController.removeScriptMessageHandler(forName: "opengrind")
     }
 }
 

@@ -298,7 +298,8 @@ public sealed partial class InterviewModel : Observable, IEditorPanelHost
     // MARK: - The new board
 
     /// A session with board data opens the page's board engine once the page is ready, and hands its first report to the session. Without
-    /// board data nothing is called and the board is today's.
+    /// board data nothing is called and the board is today's. The open doesn't start the page: a board nobody looks at or draws on never loads,
+    /// and the open goes first when something starts it.
     private void OpenBoardEngine()
     {
         if (Setup.Board is not { } data) return;
@@ -308,7 +309,9 @@ public sealed partial class InterviewModel : Observable, IEditorPanelHost
         session.SetBoardPage(op => Board.EngineCall(op));
         tasks.Add(Task.Run(async () =>
         {
-            var response = await Board.OpenEngine(room, data);
+            var response = await Board.OpenEngine(room, data, startsPage: false);
+            // The room closed before anything started the page: the open was let go, not refused.
+            if (closed) return;
             // A failed or refused open: every cue after it is refused by the page (or its call fails) and told as such.
             if (await BoardPageAnswer.Opened(response, session) is { } reason)
                 Log.Error($"Board: the new board did not open ({reason}); its cues will be refused");
@@ -543,7 +546,8 @@ public sealed partial class InterviewModel : Observable, IEditorPanelHost
         var session = Session;
         tasks.Add(Task.Run(async () =>
         {
-            var response = await Board.EngineCall(new BoardRequest.OpType.Reply(heard, aimed));
+            // Heard, drawn or not: told to the page in order once it starts, and no reason to start it.
+            var response = await Board.EngineCall(new BoardRequest.OpType.Reply(heard, aimed), startsPage: false);
             await BoardPageAnswer.Replied(response, session);
         }));
     }
