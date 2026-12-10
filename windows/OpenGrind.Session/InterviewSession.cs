@@ -59,6 +59,8 @@ public sealed class InterviewSession : IBoardFeedback
     /// The turn recogniser preparation settled on (voice mode).
     private RecognizerChoice? recognizerChoice;
     private SpeechIO? io;
+    /// Keeps the speech models loaded from preparation until the audio is let go (`SpeechStack.Hold()`).
+    private SpeechHold? speechHold;
     private InterviewEngine? engine;
     private SessionRecorder? recorder;
     private SessionDirectory? directory;
@@ -434,6 +436,10 @@ public sealed class InterviewSession : IBoardFeedback
                 Step(kind, new PreparationProgress.StepState.Failed(unavailable.Message));
             return unavailable;
         }
+        // A second preparation (after a blocker) takes a new hold; the old one goes.
+        var previousHold = speechHold;
+        speechHold = speech.Hold();
+        previousHold?.Release();
         if (mode.HearsSpeech)
         {
             // The recogniser in Settings, or a downloaded stand-in with a notice; never a download.
@@ -1187,9 +1193,17 @@ public sealed class InterviewSession : IBoardFeedback
                 prepareTask?.Cancel();
                 if (prepareTask is { } running) await running.Value;
                 SetStatus(new SessionStatus.Cancelled());
+                LetGoOfSpeech();
                 break;
         }
     });
+
+    /// The speech models may go once nothing else holds them (`SpeechIdleRelease`).
+    private void LetGoOfSpeech()
+    {
+        speechHold?.Release();
+        speechHold = null;
+    }
 
     /// Leaves a session where nothing happened yet: it ends without a report, then its folder is
     /// deleted, as a start that failed deletes it, so History doesn't list an interview nobody did.
@@ -1280,6 +1294,7 @@ public sealed class InterviewSession : IBoardFeedback
         Publish();
         io?.Shutdown();
         io = null;
+        LetGoOfSpeech();
         state.IsMicrophoneMuted = false;
         state.IsTalkHeld = false;
 

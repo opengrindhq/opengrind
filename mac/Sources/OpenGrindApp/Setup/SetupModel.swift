@@ -42,6 +42,7 @@ final class SetupModel: Identifiable {
             // Learn and Interview never run a format that is a round alone: the sheet moves to the first that has an Interview, so
             // the Interview tile is never off where the format can't be changed (Learn has no Format row).
             if kind != .practice { leavePracticeOnlyFormat() }
+            app?.preloadSpeech(kind: kind, mode: mode, voice: voice)
         }
     }
     var language: CodeLanguage
@@ -62,7 +63,9 @@ final class SetupModel: Identifiable {
     var strictness: Strictness
     /// How Learn's teacher runs the lesson, as last chosen. Start sends `teachingToStart`, never this alone.
     var teaching: TeachingStyle
-    var mode: IOMode
+    var mode: IOMode {
+        didSet { if mode != oldValue { app?.preloadSpeech(kind: kind, mode: mode, voice: voice) } }
+    }
     var voice: VoiceSettings
     private(set) var stage = Stage.choosing
     private(set) var preparation: PreparationProgress?
@@ -133,6 +136,8 @@ final class SetupModel: Identifiable {
         // The run is fixed: part 1 in Practice's room, part 2 in the Assessment format, which is a round alone.
         if run != nil { kind = .practice }
         if kind != .practice { leavePracticeOnlyFormat() }
+        // The person is about to start: the speech models load while they choose (`AppModel.preloadSpeech`).
+        app.preloadSpeech(kind: kind, mode: mode, voice: voice)
     }
 
     // MARK: - Teaching style

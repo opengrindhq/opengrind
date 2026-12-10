@@ -204,8 +204,9 @@ public interface IAudioIO
     void Stop();
 }
 
-/// The app's speech machinery, shared by every interview: the model manager (models stay
-/// loaded and warm for the app's lifetime), the phrase cache, and prepared TTS engines.
+/// The app's speech machinery, shared by every interview: the model manager, the phrase cache, and prepared TTS engines.
+/// Models stay loaded and warm while anything holds them (`Hold()`), and go a few minutes after the last use
+/// (`SpeechIdleRelease`); `Preload` loads them again ahead of a session, so its start doesn't wait.
 ///
 /// One per app. Each interview asks it for a `SpeechIO`: a fresh audio engine with the ears and
 /// mouth on it. Nothing here touches the microphone until a voice interview starts its ears; text
@@ -214,6 +215,77 @@ public interface IAudioIO
 /// The members that need an audio engine are abstract: Windows' own comes with the voice phase.
 public abstract class SpeechStack
 {
+    /// When the models go: a few minutes after the last session lets go of them.
+    public SpeechIdleRelease Idle { get; }
+    /// A preload is under way (`Preload`), so a second one waits for nothing.
+    private bool preloading;
+    private readonly Lock preloadGate = new();
+
+    /// - Parameters:
+    ///   - releaseAfter: how long the models stay loaded once nothing uses them.
+    protected SpeechStack(TimeSpan? releaseAfter = null)
+    {
+        Idle = new SpeechIdleRelease(releaseAfter);
+        Idle.SetRelease(() =>
+        {
+            lock (preloadGate) if (preloading) return;
+            ReleaseModels();
+        });
+    }
+
+    // MARK: - Keeping the models
+
+    /// Keeps the models loaded until the hold is released: a session takes one as it prepares and lets go as it ends.
+    public SpeechHold Hold() => Idle.Hold();
+
+    /// Starts loading, in the background, what a session in `mode` would load (the ears' models, the voice), so a session
+    /// started soon after finds them warm. Only models on disk; a mode without speech loads nothing.
+    public void Preload(IOMode mode, VoiceSettings voice, RecognitionSettings recognition)
+    {
+        if (mode == IOMode.Text) return;
+        // Taken outside `preloadGate`: the release takes `Idle`'s lock, then this one.
+        var hold = Idle.Hold();
+        bool started;
+        lock (preloadGate)
+        {
+            started = !preloading;
+            preloading = true;
+        }
+        if (!started)
+        {
+            hold.Release();
+            return;
+        }
+        _ = Task.Run(async () =>
+        {
+            try { await RunPreload(mode, voice, recognition).ConfigureAwait(false); }
+            catch { }
+            finally
+            {
+                lock (preloadGate) preloading = false;
+                hold.Release();
+            }
+        });
+    }
+
+    private async Task RunPreload(IOMode mode, VoiceSettings settings, RecognitionSettings recognition)
+    {
+        var recognizer = TurnRecognizer.Recommended;
+        if (mode.HearsSpeech)
+        {
+            var choice = await Recognizer(recognition).ConfigureAwait(false);
+            recognizer = choice.Recognizer ?? choice.Requested;
+            if (MissingRequiredModels(mode, recognizer).Count > 0) return;
+        }
+        await LoadModels(mode, settings, recognizer).ConfigureAwait(false);
+        if (mode.HearsSpeech && recognizer == TurnRecognizer.Apple) await WarmAppleSpeech().ConfigureAwait(false);
+        if (mode.SpeaksAloud) await Voice(settings).ConfigureAwait(false);
+    }
+
+    /// Lets go of the models and the voices made from them, when nothing has held them for a while (`Idle`). Runs inside
+    /// `Idle`'s lock, so no hold is taken while it does.
+    protected abstract void ReleaseModels();
+
     /// Models a mode can't run without. Voice needs Silero (voice activity) and the turn
     /// recogniser's model (the transcript the talker reads; Apple's has none of ours); the
     /// streaming recogniser and Smart Turn make it better but the ears degrade without them

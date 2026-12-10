@@ -4,7 +4,8 @@ using OpenGrind.Session;
 namespace OpenGrind.Speech;
 
 /// The speech models: what is on disk, downloads with progress and a SHA-256 check, and loading (the Mac's `ModelManager`, with our own
-/// files and no FluidAudio). Models are loaded once and shared; every interview gets the same loaded engines.
+/// files and no FluidAudio). Models are loaded once and shared; every interview gets the same loaded engines, until `Release`
+/// disposes them a few minutes after the last session.
 ///
 /// A download writes `<name>.part` beside the file and moves it into place only when its size and hash are right; an interrupted one
 /// carries on from where it stopped. A file OpenGrind hosts comes from the files host in parts, each checked, with its pinned upstream address as
@@ -377,6 +378,54 @@ public sealed class SpeechModelManager : IDisposable
             default:
                 throw new InvalidOperationException($"{model.DisplayName} isn't available on Windows");
         }
+    }
+
+    /// Disposes every model that is loaded and not loading now, so its memory goes back (about 1 GB of a voice interview's 1.4 GB;
+    /// ONNX Runtime keeps the rest); the next `Ensure` loads it again, as the first did. Status goes back to `Idle`. Nothing handed
+    /// out may still be in use: `SpeechStack` calls this only when nothing holds the models.
+    public void Release()
+    {
+        List<IDisposable?> gone = [];
+        List<ModelManager.Model> released = [];
+        lock (gate)
+        {
+            bool Releasable(ModelManager.Model model) => statuses.GetValueOrDefault(model) is ModelManager.Status.Ready && !loading.ContainsKey(model);
+            if (Releasable(ModelManager.Model.Vad))
+            {
+                gone.Add(silero);
+                gone.Add(smartTurn);
+                silero = null;
+                smartTurn = null;
+                released.Add(ModelManager.Model.Vad);
+            }
+            if (Releasable(ModelManager.Model.StreamingASR))
+            {
+                gone.Add(streaming);
+                streaming = null;
+                released.Add(ModelManager.Model.StreamingASR);
+            }
+            if (Releasable(ModelManager.Model.BatchASR))
+            {
+                gone.Add(turn);
+                turn = null;
+                released.Add(ModelManager.Model.BatchASR);
+            }
+            if (Releasable(ModelManager.Model.PocketTTS))
+            {
+                gone.Add(pocket);
+                pocket = null;
+                released.Add(ModelManager.Model.PocketTTS);
+            }
+            // Inside the lock, so an `Ensure` from here on loads again rather than hand out what is going.
+            foreach (var model in released) statuses[model] = new ModelManager.Status.Idle();
+        }
+        if (released.Count == 0) return;
+        foreach (var model in gone) model?.Dispose();
+        foreach (var model in released) StatusChanged?.Invoke(model, new ModelManager.Status.Idle());
+        // The managed side (weights read into arrays, the voices' states) is mostly in the large object heap: compact it once, so the
+        // memory goes back to Windows now rather than at some later collection.
+        System.Runtime.GCSettings.LargeObjectHeapCompactionMode = System.Runtime.GCLargeObjectHeapCompactionMode.CompactOnce;
+        GC.Collect();
     }
 
     // Handing out

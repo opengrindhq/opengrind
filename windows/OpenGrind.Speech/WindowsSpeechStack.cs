@@ -26,8 +26,8 @@ public static class SystemVoice
 }
 
 /// The speech stack on Windows: ONNX Runtime on the CPU for the ears and Pocket TTS, WASAPI for the devices, our own
-/// downloads for the models. The Mac's `SpeechStack` actor, with the same behaviour: models stay loaded for the app's lifetime, one
-/// stack per app, a fresh audio engine for each interview, and the system voice for whatever the chosen voice can't do.
+/// downloads for the models. The Mac's `SpeechStack` actor, with the same behaviour: models stay loaded while a session holds them
+/// and go a few minutes after the last (`SpeechIdleRelease`), one stack per app, a fresh audio engine for each interview, and the system voice for whatever the chosen voice can't do.
 public sealed class WindowsSpeechStack : SpeechStack, IDisposable
 {
     public AudioPaths Paths { get; }
@@ -45,7 +45,8 @@ public sealed class WindowsSpeechStack : SpeechStack, IDisposable
     /// Null is the real microphone.
     public Func<SpeechModels, IInterviewClock, ISpeechInput>? InputOverride { get; set; }
 
-    public WindowsSpeechStack(AudioPaths paths, SpeechModelManager? manager = null, Func<IAudioBackend>? backend = null)
+    public WindowsSpeechStack(AudioPaths paths, SpeechModelManager? manager = null, Func<IAudioBackend>? backend = null, TimeSpan? releaseAfter = null)
+        : base(releaseAfter)
     {
         Paths = paths;
         Manager = manager ?? new SpeechModelManager(paths.Models);
@@ -65,6 +66,16 @@ public sealed class WindowsSpeechStack : SpeechStack, IDisposable
     }
 
     // Models
+
+    /// Disposes the loaded models (about 1 GB back) and forgets the voices made from them; the next session loads them again.
+    protected override void ReleaseModels()
+    {
+        lock (gate)
+        {
+            foreach (var key in engines.Keys.Where(key => !key.StartsWith("system|", StringComparison.Ordinal)).ToList()) engines.Remove(key);
+        }
+        Manager.Release();
+    }
 
     public override bool IsDownloaded(ModelManager.Model model) => Manager.IsDownloaded(model);
 
@@ -86,6 +97,7 @@ public sealed class WindowsSpeechStack : SpeechStack, IDisposable
             }
             catch { }
         }
+        Idle.Touch();
     }
 
     public override Task Download(ModelManager.Model model) => Manager.Download(model);
@@ -127,6 +139,13 @@ public sealed class WindowsSpeechStack : SpeechStack, IDisposable
     // Voice
 
     public override async Task<VoiceChoice> Voice(VoiceSettings settings)
+    {
+        // A sample in Settings uses the voice without a hold; a session holds already, and this changes nothing for it.
+        try { return await MakeVoice(settings).ConfigureAwait(false); }
+        finally { Idle.Touch(); }
+    }
+
+    private async Task<VoiceChoice> MakeVoice(VoiceSettings settings)
     {
         if (settings.IsClone) return await ClonedVoice(settings).ConfigureAwait(false);
         var key = EngineKey(settings);
@@ -244,6 +263,7 @@ public sealed class WindowsSpeechStack : SpeechStack, IDisposable
         var engine = new PocketTtsEngine(await Manager.Pocket().ConfigureAwait(false), new PocketTtsEngine.Voice.Cloned(clip), Paths, Manager.Root);
         await engine.Prepare().ConfigureAwait(false);
         lock (gate) engines[EngineKey(VoiceSettings.CloneVoice(id))] = engine;
+        Idle.Touch();
         return engine;
     }
 

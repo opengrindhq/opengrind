@@ -35,8 +35,9 @@ public struct VoiceChoice: Sendable {
     public var isFallback: Bool { fallbackReason != nil }
 }
 
-/// The app's speech machinery, shared by every interview: the model manager (models stay
-/// loaded and warm for the app's lifetime), the phrase cache, and prepared TTS engines.
+/// The app's speech machinery, shared by every interview: the model manager, the phrase cache, and prepared TTS engines.
+/// Models stay loaded and warm while anything holds them (`hold()`), and go a few minutes after the last use
+/// (`SpeechIdleRelease`); `preload` loads them again ahead of a session, so its start doesn't wait.
 ///
 /// One per app (or per CLI run). Each interview asks it for a `SpeechIO`: a fresh `AudioIO`
 /// with the ears and mouth on it. Nothing here touches the microphone until a voice interview
@@ -52,6 +53,10 @@ public actor SpeechStack {
     public nonisolated let paths: OpenGrindPaths
     nonisolated let phraseCache: PhraseCache
     private nonisolated let board: ModelStatusBoard
+    /// When the models go: a few minutes after the last session lets go of them.
+    public nonisolated let idle: SpeechIdleRelease
+    /// A preload under way (`preload`), so a second one waits for nothing.
+    private var preloading: Task<Void, Never>?
     private var engines: [String: any TTSEngine] = [:]
     /// The locale Apple's recogniser mapped `appleLocale` to, once seen installed.
     private var appleInstalledLocale: Locale?
@@ -62,7 +67,11 @@ public actor SpeechStack {
     /// - Parameters:
     ///   - paths: where OpenGrind's own models, voices and phrase cache live.
     ///   - modelSettings: `ModelManager` options; its `paths` is replaced by `paths.audio`.
-    public init(paths: OpenGrindPaths = .standard, modelSettings: ModelManager.Settings = .init()) {
+    ///   - releaseAfter: how long the models stay loaded once nothing uses them.
+    public init(
+        paths: OpenGrindPaths = .standard, modelSettings: ModelManager.Settings = .init(),
+        releaseAfter: Duration = SpeechIdleRelease.defaultDelay
+    ) {
         var settings = modelSettings
         settings.paths = paths.audio
         let manager = ModelManager(settings: settings)
@@ -70,6 +79,48 @@ public actor SpeechStack {
         self.paths = paths
         phraseCache = PhraseCache(directory: paths.audio.phraseCache)
         board = ModelStatusBoard(watching: manager)
+        idle = SpeechIdleRelease(after: releaseAfter)
+        idle.setRelease { [weak self] in await self?.releaseModels() }
+    }
+
+    // MARK: - Keeping the models
+
+    /// Keeps the models loaded until the hold is released: a session takes one as it prepares and lets go as it ends.
+    public nonisolated func hold() -> SpeechHold {
+        idle.hold()
+    }
+
+    /// Starts loading, in the background, what a session in `mode` would load (the ears' models, the voice), so a session
+    /// started soon after finds them warm. Only models on disk; a mode without speech loads nothing.
+    public func preload(mode: IOMode, voice: VoiceSettings, recognition: RecognitionSettings) {
+        guard mode != .text, preloading == nil else { return }
+        let hold = idle.hold()
+        preloading = Task(priority: .utility) { [weak self] in
+            await self?.runPreload(mode: mode, voice: voice, recognition: recognition)
+            await self?.preloaded()
+            hold.release()
+        }
+    }
+
+    private func runPreload(mode: IOMode, voice settings: VoiceSettings, recognition: RecognitionSettings) async {
+        var recognizer = TurnRecognizer.recommended
+        if mode.hearsSpeech {
+            let choice = await self.recognizer(for: recognition)
+            recognizer = choice.recognizer ?? choice.requested
+            guard missingRequiredModels(for: mode, recognizer: recognizer).isEmpty else { return }
+        }
+        _ = await loadModels(for: mode, voice: settings, recognizer: recognizer)
+        if mode.hearsSpeech, recognizer == .apple { try? await warmAppleSpeech() }
+        if mode.speaksAloud { _ = await voice(for: settings) }
+    }
+
+    private func preloaded() { preloading = nil }
+
+    /// Lets go of the models and the voices made from them, when nothing has held them for a while (`idle`).
+    func releaseModels() async {
+        guard idle.isIdle, preloading == nil else { return }
+        engines = engines.filter { $0.key.hasPrefix("system|") }
+        await modelManager.releaseAll()
     }
 
     // MARK: - Models
@@ -125,6 +176,7 @@ public actor SpeechStack {
     /// `modelStatusUpdates()`. For the onboarding screen; can take minutes on first run.
     public func downloadModels(_ models: Set<Model> = Model.essential) async {
         await modelManager.prepare(models)
+        idle.touch()
     }
 
     /// Downloads one model without loading it where FluidAudio allows (the Parakeet TDT
@@ -237,6 +289,8 @@ public actor SpeechStack {
     /// A cloned voice whose clip is missing or won't load falls back to the default voice
     /// (Michael, `PocketVoices.defaultVoice`), never to silence, and says why.
     public func voice(for settings: VoiceSettings) async -> VoiceChoice {
+        // A sample in Settings uses the voice without a hold; a session holds already, and this changes nothing for it.
+        defer { idle.touch() }
         if settings.isClone { return await clonedVoice(for: settings) }
         let key = Self.engineKey(settings)
         if let engine = engines[key] { return VoiceChoice(engine: engine, requested: settings.engine) }
@@ -349,6 +403,7 @@ public actor SpeechStack {
         let engine = PocketTTSEngine(voice: .cloned(from: clip), manager: modelManager.pocket, paths: paths.audio)
         try await engine.prepare()
         engines[Self.engineKey(.clone(id))] = engine
+        idle.touch()
         return engine
     }
 
