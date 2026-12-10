@@ -6,8 +6,9 @@ import Testing
 /// The Java recorder, on small code written for these tests, under the runner's sandbox.
 @Suite("Trace recorder, Java", .serialized)
 struct TraceRecorderJavaTests {
-    // Room for a JVM's start when other suites' compilers and debuggers run beside these (the app records one at a time).
-    let recorder = TraceRecorder(runner: sharedRunner, limits: .init(seconds: 3, wall: .seconds(8)))
+    // The wall is a hang catcher, not a budget: the recorder's own 3 s clock must end a run that never stops, and it only starts
+    // once the JVMs are up, which on a busy PC (a CI runner, another suite's compilers and debuggers) can take longer than 8 s.
+    let recorder = TraceRecorder(runner: sharedRunner, limits: .init(seconds: 3, wall: .seconds(60)))
     let dossier = makeDossier("total", function("total", [("nums", "list<int>")], returns: "int"))
     let nums: [JSONValue] = [.array([.int(1), .int(2), .int(3)])]
 

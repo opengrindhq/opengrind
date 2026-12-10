@@ -7,8 +7,9 @@ namespace OpenGrind.Runner.Tests;
 /// The Java recorder, on small code written for these tests. On Windows it runs in its job without the AppContainer. The tests of a class run one at a time.
 public class TraceRecorderJavaTests
 {
-    // Room for a JVM's start when other suites' compilers and debuggers run beside these (the app records one at a time).
-    private readonly TraceRecorder recorder = new(Fixtures.SharedRunner, new TraceRecorder.LimitsType { Seconds = 3, Wall = TimeSpan.FromSeconds(8) });
+    // The wall is a hang catcher, not a budget: the recorder's own 3 s clock must end a run that never stops, and it only starts once
+    // the JVMs are up, which on a busy PC (a CI runner, another suite's compilers and debuggers) can take longer than 8 s.
+    private readonly TraceRecorder recorder = new(Fixtures.SharedRunner, new TraceRecorder.LimitsType { Seconds = 3, Wall = TimeSpan.FromSeconds(60) });
     // Roomy time limits, so that under load only the frame limit can end a run that steps for ever.
     private readonly TraceRecorder roomy = new(Fixtures.SharedRunner, new TraceRecorder.LimitsType { Seconds = 20, Wall = TimeSpan.FromSeconds(40) });
     private readonly ProblemDossier dossier = Fixtures.MakeDossier("total", Fixtures.Function("total", [("nums", "list<int>")], returns: "int"));
