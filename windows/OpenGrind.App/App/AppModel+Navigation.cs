@@ -354,6 +354,9 @@ public sealed partial class AppModel
         AfterMemo();
         // After the memo: putting the list back settles the card this place has open.
         if (there.Explore is { } saved) ExploreModel?.Restore(saved);
+        // A voice session started from this page finds the speech models loaded, as a start sheet would.
+        if (there.Top is Route.Question or Route.SystemDesignQuestion)
+            PreloadSpeech(Settings.Interview.Kind, Settings.Interview.Mode.OfferedOrNearest, Settings.Voice);
         Changed(nameof(CurrentSection));
         Changed(nameof(SidebarLit));
         Changed(nameof(Path));

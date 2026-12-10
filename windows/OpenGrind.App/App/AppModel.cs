@@ -60,6 +60,9 @@ public sealed partial class AppModel : Observable
 
     /// The only ways the app builds the AI side (`AIFactories`): tests swap them, as the Mac's do.
     public AIFactories Factories { get; set; } = AIFactories.Live;
+    /// Whether a question page and the start sheet load the speech models ahead of Start (`PreloadSpeech`). Off in tests, which would
+    /// otherwise load this PC's real models.
+    public bool PreloadsSpeech { get; set; } = true;
     private SpeechStack? speechStack;
 
     public AppModel(LaunchOptions options)
@@ -114,6 +117,15 @@ public sealed partial class AppModel : Observable
     /// The speech stack, made on first use: only voice modes, onboarding's model downloads and the voice settings need it, and a text-only
     /// session should never create one.
     public SpeechStack Speech() => speechStack ??= Factories.SpeechStack(Paths);
+
+    /// Starts loading the speech models a `kind` session in `mode` would use, so its Start finds them warm: they are let go a few minutes
+    /// after the last voice session (`SpeechIdleRelease`). Only for Learn, Interview and help in a mode with speech; practice and typed
+    /// sessions never make the speech stack. Only models already on disk.
+    public void PreloadSpeech(SessionKind kind, IOMode mode, VoiceSettings voice)
+    {
+        if (!PreloadsSpeech || Options.Demo || kind == SessionKind.Practice || mode == IOMode.Text) return;
+        Speech().Preload(mode, voice, Settings.Recognition);
+    }
 
     private VoiceSamplePlayer? voiceSamplePlayer;
     private SpeechDownloads? speechDownloadsTracker;

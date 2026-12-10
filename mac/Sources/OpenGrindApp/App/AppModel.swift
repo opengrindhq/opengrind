@@ -427,6 +427,9 @@ final class AppModel {
     @ObservationIgnored var cardRevealedInHelp: String?
     /// What builds the AI side; practice never calls it (`AIFactories`). Tests replace it.
     @ObservationIgnored var factories = AIFactories.live
+    /// Whether a question page and the start sheet load the speech models ahead of Start (`preloadSpeech`). Off in tests,
+    /// which would otherwise load this Mac's real models.
+    @ObservationIgnored var preloadsSpeech = true
     /// Questions a test lists without a catalog database, found by `entry(_:)` before the catalog. Always empty in the app.
     @ObservationIgnored var listedForTests: [String: CatalogEntry] = [:]
     /// Keys the provider accepted at a Start this run, with the key's change count then: not asked about again.
@@ -615,6 +618,16 @@ final class AppModel {
         let stack = factories.speechStack(paths)
         speechStack = stack
         return stack
+    }
+
+    /// Starts loading the speech models a `kind` session in `mode` would use, so its Start finds them warm: they are let go a
+    /// few minutes after the last voice session (`SpeechIdleRelease`). Only for Learn, Interview and help in a mode with
+    /// speech; practice and typed sessions never make the speech stack. Only models already on disk.
+    func preloadSpeech(kind: SessionKind, mode: IOMode, voice: VoiceSettings) {
+        guard preloadsSpeech, !options.demo, kind != .practice, mode != .text else { return }
+        let stack = speech()
+        let recognition = settings.recognition
+        Task { await stack.preload(mode: mode, voice: voice, recognition: recognition) }
     }
 
     /// The one voice sample player, made on first use. The demo's plays nothing (the demo

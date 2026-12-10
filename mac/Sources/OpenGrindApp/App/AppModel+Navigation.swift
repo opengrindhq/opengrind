@@ -417,6 +417,13 @@ extension AppModel {
         if case .question(let question)? = there.top {
             Task { try? await ensureQuestion(question) }
         }
+        // A voice session started from this page finds the speech models loaded, as a start sheet would.
+        switch there.top {
+        case .question?, .systemDesignQuestion?:
+            preloadSpeech(kind: settings.interview.kind, mode: settings.interview.mode.offeredOrNearest, voice: settings.voice)
+        default:
+            break
+        }
     }
 
     // MARK: - What a page keeps

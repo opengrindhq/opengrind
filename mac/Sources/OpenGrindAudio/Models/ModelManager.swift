@@ -2,6 +2,7 @@
 import FluidAudio
 import Foundation
 import OSLog
+import Synchronization
 
 private let log = Logger(subsystem: "OpenGrind", category: "ModelManager")
 
@@ -10,7 +11,8 @@ private let log = Logger(subsystem: "OpenGrind", category: "ModelManager")
 ///
 /// "Warm" means loaded *and* run once: CoreML specialises a model on its first prediction, which
 /// cost 2.3 s for PocketTTS and 1.1 s for Kokoro on the M5 Pro, so a cold model would make the
-/// interviewer's first line late. Loaded models stay referenced here for the app's lifetime.
+/// interviewer's first line late. Loaded models stay referenced here until `releaseAll()`, which `SpeechStack` calls a few
+/// minutes after the last voice session.
 public actor ModelManager {
     public enum Model: String, CaseIterable, Sendable, Codable {
         /// Silero VAD (1 MB).
@@ -115,14 +117,16 @@ public actor ModelManager {
     private var ctc: CtcModels?
     /// Smart Turn ships in the app, so it is loaded on first use, not downloaded.
     private var turnDetector: Task<SmartTurnDetector, Error>?
-    public nonisolated let pocket: PocketTtsManager
-    public nonisolated let kokoro: KokoroAneManager
+    /// The voices' managers. Replaced by `releaseAll()`: FluidAudio's PocketTTS has no way to unload its models, so a new
+    /// manager is how they go.
+    private nonisolated let voices: Mutex<(pocket: PocketTtsManager, kokoro: KokoroAneManager)>
+    public nonisolated var pocket: PocketTtsManager { voices.withLock { $0.pocket } }
+    public nonisolated var kokoro: KokoroAneManager { voices.withLock { $0.kokoro } }
 
     public init(settings: Settings = .init()) {
         self.settings = settings
         (updates, updatesContinuation) = AsyncStream.makeStream(of: (Model, Status).self, bufferingPolicy: .bufferingNewest(64))
-        pocket = PocketTtsManager()
-        kokoro = KokoroAneManager()
+        voices = Mutex((PocketTtsManager(), KokoroAneManager()))
     }
 
     public func status(of model: Model) -> Status { statuses[model] ?? .idle }
@@ -359,6 +363,33 @@ public actor ModelManager {
             asr[model] = nil
             set(model, .idle)
             log.notice("Released \(model.rawValue, privacy: .public)")
+        }
+    }
+
+    /// Lets go of every model that is loaded and not loading now, so its memory goes back; the next `ensure` (or hand-out)
+    /// loads it again, as the first did. Status goes back to `.idle`. Whatever was handed out keeps its own reference until
+    /// it goes, so an engine still in use works on. The voice cloning encoder is files only and stays `.ready`.
+    public func releaseAll() {
+        var released: [Model] = []
+        for model in Model.allCases where model != .voiceEncoder && status(of: model) == .ready && loading[model] == nil {
+            switch model {
+            case .vad: vad = nil
+            case .streamingASR:
+                streamingManager = nil
+                streamingHandedOut = false
+            case .batchASR, .batchASRv3, .batchASRUltra: asr[model] = nil
+            case .vocabularyBoost: ctc = nil
+            case .pocketTTS: voices.withLock { $0.pocket = PocketTtsManager() }
+            case .kokoro: voices.withLock { $0.kokoro = KokoroAneManager() }
+            case .voiceEncoder: break
+            }
+            set(model, .idle)
+            released.append(model)
+        }
+        // Smart Turn has no status: it loads again on its next use.
+        turnDetector = nil
+        if !released.isEmpty {
+            log.notice("Released \(released.map(\.rawValue).joined(separator: ", "), privacy: .public)")
         }
     }
 

@@ -53,6 +53,7 @@ public sealed partial class SetupModel : Observable
             // Learn and Interview never run a format that is a round alone: the sheet moves to the first that has an Interview, so the
             // Interview tile is never off where the format can't be changed (Learn has no Format row).
             if (value != SessionKind.Practice) LeavePracticeOnlyFormat();
+            app?.PreloadSpeech(value, mode, voice);
             Changed(nameof(Kind));
         }
     }
@@ -82,7 +83,14 @@ public sealed partial class SetupModel : Observable
     private TeachingStyle teaching;
     public TeachingStyle Teaching { get => teaching; set => Set(ref teaching, value); }
     private IOMode mode;
-    public IOMode Mode { get => mode; set => Set(ref mode, value); }
+    public IOMode Mode
+    {
+        get => mode;
+        set
+        {
+            if (Set(ref mode, value)) app?.PreloadSpeech(kind, value, voice);
+        }
+    }
     private VoiceSettings voice;
     public VoiceSettings Voice { get => voice; set => Set(ref voice, value); }
     private StageType stage = new StageType.Choosing();
@@ -165,6 +173,8 @@ public sealed partial class SetupModel : Observable
         // The run is fixed: part 1 in Practice's room, part 2 in the Assessment format, which is a round alone.
         if (run is not null) this.kind = SessionKind.Practice;
         if (this.kind != SessionKind.Practice) LeavePracticeOnlyFormat();
+        // The person is about to start: the speech models load while they choose (`AppModel.PreloadSpeech`).
+        app.PreloadSpeech(this.kind, mode, voice);
     }
 
     // Teaching style

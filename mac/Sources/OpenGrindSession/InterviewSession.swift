@@ -56,6 +56,8 @@ public actor InterviewSession {
     /// The turn recogniser preparation settled on (voice mode).
     private var recognizerChoice: RecognizerChoice?
     private var io: SpeechIO?
+    /// Keeps the speech models loaded from preparation until the audio is let go (`SpeechStack.hold()`).
+    private var speechHold: SpeechHold?
     private var engine: InterviewEngine?
     private var recorder: SessionRecorder?
     private var directory: SessionDirectory?
@@ -393,6 +395,10 @@ public actor InterviewSession {
             }
             return .speechUnavailable
         }
+        // A second preparation (after a blocker) takes a new hold; the old one goes.
+        let previousHold = speechHold
+        speechHold = speech.hold()
+        previousHold?.release()
         if mode.hearsSpeech {
             // The recogniser in Settings, or a downloaded stand-in with a notice; never a download.
             let recognition = await speech.recognizer(for: settings.recognition)
@@ -1060,7 +1066,14 @@ public actor InterviewSession {
             prepareTask?.cancel()
             await prepareTask?.value
             setStatus(.cancelled)
+            letGoOfSpeech()
         }
+    }
+
+    /// The speech models may go once nothing else holds them (`SpeechIdleRelease`).
+    private func letGoOfSpeech() {
+        speechHold?.release()
+        speechHold = nil
     }
 
     /// Leaves a session where nothing happened yet: it ends without a report, then its folder is
@@ -1149,6 +1162,7 @@ public actor InterviewSession {
         publish()
         io?.shutdown()
         io = nil
+        letGoOfSpeech()
         state.isMicrophoneMuted = false
         state.isTalkHeld = false
 

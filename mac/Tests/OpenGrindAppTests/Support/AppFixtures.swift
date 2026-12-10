@@ -135,6 +135,7 @@ enum TestApp {
         if let root = options.resolvedDataRoot { FixtureCatalog.seed(root) }
         let app = AppModel(options: options, runner: runner, defaults: defaults)
         app.demoAssistantPacing = .instant
+        app.preloadsSpeech = false
         app.codebaseKeepPause = nil
         app.roomCodeReadTimeout = hangLimit
         return app
