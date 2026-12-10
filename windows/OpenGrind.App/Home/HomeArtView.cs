@@ -370,8 +370,9 @@ public sealed partial class HomeArt : UserControl
             var pieces = Pieces(outline);
             var length = pieces.Sum(p => Vector2.Distance(p.From, p.To));
             var thickness = (float)(style.StrokeWidth ?? 1);
-            // Hundredths of the line (`pathLength="100"`) in stroke widths, which composition counts dashes in, as XAML does.
-            var unit = (float)(length / 100 / thickness);
+            // Hundredths of the line (`pathLength="100"`) in pixels: composition counts a shape's dashes and their offset in pixels, where
+            // XAML counts them in stroke widths. In stroke widths each piece's dash came out short and several pieces showed one at once.
+            var unit = (float)(length / 100);
             line = compositor.CreatePropertySet();
             line.InsertScalar("Offset", (float)(style.DashOffset ?? 0));
             brush = compositor.CreateColorBrush(color);
