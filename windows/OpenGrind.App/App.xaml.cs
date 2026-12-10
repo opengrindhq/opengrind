@@ -28,6 +28,12 @@ public partial class App : Application
         var options = LaunchOptions.Parse(launchArguments);
         Log.File = System.IO.Path.Combine(options.DataRoot, "log.txt");
         foreach (var problem in options.Problems) Log.Error(problem);
+        // One app on a data root: a second launch brings the first to the front and ends.
+        if (!options.IsTour && await SingleWindow.HandOff(options.DataRoot))
+        {
+            Exit();
+            return;
+        }
         // WebView2's folder goes in the launch's data root, set before the first page.
         WebPage.DataRoot = options.DataRoot;
         if (options.IsTour) WebPage.BrowserArguments = Environment.GetEnvironmentVariable("OPENGRIND_WEBVIEW_ARGS") ?? "";
@@ -35,7 +41,10 @@ public partial class App : Application
         OpenGrind.Speech.SystemVoice.Factory = identifier => new SystemVoiceEngine(identifier);
         OpenGrind.Speech.MicrophonePrivacy.Install();
         var app = new AppModel(options);
+        SystemAccent.Apply(app.ColorTheme);
+        app.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(AppModel.ColorTheme)) SystemAccent.Apply(app.ColorTheme); };
         window = new MainWindow(app);
+        if (!options.IsTour) SingleWindow.BringForwardOnRelaunch(window);
         window.Activate();
         StartupTimer.Mark("window");
         StartupTimer.WatchFirstFrame();
@@ -49,9 +58,15 @@ public partial class App : Application
         }
         // The catalog opens while the window settles on its size, which takes 0.4 to 1.2 s of waiting: Home is empty until it is open.
         var opening = app.IsRecovery ? Task.CompletedTask : app.OpenCatalog();
-        var size = options.Size ?? (1512, 945);
-        await window.SetContentSizeExactly(size.Width, size.Height);
-        window.Center();
+        // Where the window was left; else the Mac's first size, as much of it as the display has room for, in the middle.
+        if (options.IsTour || options.Size is not null || !window.RestorePlacement())
+        {
+            var size = options.Size ?? (1512, 945);
+            await window.SetContentSizeExactly(size.Width, size.Height);
+            if (!options.IsTour) window.FitToDisplay();
+            window.Center();
+        }
+        window.PlacementSettled();
         if (app.IsRecovery)
         {
             Log.Error($"Recovery screen: the last launch stopped at {app.PreviousLaunchStep}");

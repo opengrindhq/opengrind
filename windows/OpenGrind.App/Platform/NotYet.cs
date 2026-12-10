@@ -17,7 +17,7 @@ public static class NotYet
         {
             var dialog = new ContentDialog
             {
-                XamlRoot = root, Title = what, Content = "This isn't on Windows yet. It comes with the next part of the app.", CloseButtonText = "OK",
+                XamlRoot = root, RequestedTheme = Palette.IsDark ? ElementTheme.Dark : ElementTheme.Light, Title = what, Content = "This isn't on Windows yet. It comes with the next part of the app.", CloseButtonText = "OK",
                 DefaultButton = ContentDialogButton.Close,
             };
             await dialog.ShowAsync();

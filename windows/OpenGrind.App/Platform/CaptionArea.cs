@@ -47,7 +47,9 @@ public static class CaptionArea
             // Where its right end would be with no extra margin, and how far past the buttons' left edge (less the gap) that is.
             var natural = box.Right + extra;
             var wanted = box.Bottom > 0 && box.Top < Height ? Math.Max(0, natural - (root.ActualWidth - ButtonsWidth - Gap)) : 0;
-            wanted = Math.Ceiling(wanted);
+            // Never more than the buttons and the gap: an element whose row can't give it the room (a card's actions in a narrow panel) stays
+            // where it is however much margin it gets, and adding more on every layout pass ran away into WinUI's layout cycle and the app's crash.
+            wanted = Math.Min(Math.Ceiling(wanted), Math.Ceiling(ButtonsWidth + Gap));
             if (Math.Abs(wanted - extra) < 0.5) return;
             extra = wanted;
             var m = element.Margin;

@@ -384,7 +384,7 @@ public sealed partial class ReportView : UserControl
     private async Task Problem(string title, string message)
     {
         if (XamlRoot is not { } root) return;
-        var dialog = new ContentDialog { XamlRoot = root, Title = title, Content = message, CloseButtonText = "OK", DefaultButton = ContentDialogButton.Close };
+        var dialog = new ContentDialog { XamlRoot = root, RequestedTheme = Palette.IsDark ? ElementTheme.Dark : ElementTheme.Light, Title = title, Content = message, CloseButtonText = "OK", DefaultButton = ContentDialogButton.Close };
         try { await dialog.ShowAsync(); } catch { }
     }
 

@@ -100,6 +100,7 @@ public sealed partial class QuestionTapSheet : ContentDialog
         column.Width = 520 - 52;
         Content = column;
         Background = Palette.Panel;
+        RequestedTheme = Palette.IsDark ? ElementTheme.Dark : ElementTheme.Light;
         Resources["ContentDialogPadding"] = new Thickness(26);
         Resources["ContentDialogMaxWidth"] = 520.0;
         ShowFooter();

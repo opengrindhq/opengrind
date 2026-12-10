@@ -601,11 +601,30 @@ public sealed partial class AppModel : Observable
 
     // Quitting
 
+    /// How long a report already being written gets to finish when the app quits.
+    public static readonly TimeSpan QuitReportGrace = TimeSpan.FromSeconds(12);
+
+    /// Whether the app may go: everything is saved for quitting, and a Build draft that couldn't be saved asks first.
+    public async Task<bool> ShouldQuit()
+    {
+        if (await PrepareForQuit() is not { } reason) return true;
+        if (Options.IsTour || Options.SnapshotDirectory is not null) return true;
+        return await ConfirmQuitWithoutDraft(reason);
+    }
+
+    /// The question's words: the reason as one sentence, then what quitting loses.
+    public static string QuitWithoutDraftText(string reason) =>
+        $"{PracticeModel.AsSentence(reason)} If you quit now, what you changed since it was last saved is lost.";
+
+    /// Asks before quitting when a Build draft couldn't be saved; the room promised the draft is kept. Cancel is the default, so Enter and Esc
+    /// keep the app open. Swapped in tests.
+    public Func<string, Task<bool>> ConfirmQuitWithoutDraft { get; set; } = _ => Task.FromResult(true);
+
     /// What closing the window does before the app goes, as the Mac's quit does: help still connecting is given up, help on ends so its
     /// practice is back, and a practice attempt is saved as it stands (a Build project stays a draft); an online assessment's clock stops
-    /// first. The last strokes of a system design drawing are kept. A running interview has no end-for-quit here yet. Returns why a Build
-    /// draft couldn't be kept, or null.
-    public async Task<string?> PrepareForQuit()
+    /// first. The last strokes of a system design drawing are kept. A live interview is ended without a report, and a report being written
+    /// gets `QuitReportGrace`. Returns why a Build draft couldn't be kept, or null.
+    public async Task<string?> PrepareForQuit(TimeSpan? grace = null)
     {
         // A story typed and not yet saved waits in user.db for the next visit.
         Rooms?.KeepDraftsNow();
@@ -629,6 +648,7 @@ public sealed partial class AppModel : Observable
             }
         }
         await CloseSystemDesign();
+        if (Interview is { } interview) await interview.EndForQuit(grace ?? QuitReportGrace);
         return null;
     }
 }
