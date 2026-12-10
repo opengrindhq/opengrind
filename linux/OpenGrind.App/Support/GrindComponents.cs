@@ -39,17 +39,20 @@ public sealed class ScreenTitle : UserControl
 
     private void Build()
     {
-        var title = new TextBlock { Text = Title, Foreground = Palette.Label };
+        var title = new TextBlock { Text = Title, Foreground = Palette.Label, HorizontalAlignment = HorizontalAlignment.Left };
         Font.Display(title, 26, FontWeight.Bold);
         var column = Ui.Column(5, title);
+        column.HorizontalAlignment = HorizontalAlignment.Left;
         if (!string.IsNullOrEmpty(Subtitle))
         {
             var line = Ui.Text(Subtitle, 13, Palette.Label2);
             line.MaxWidth = 720;
             line.TextWrapping = TextWrapping.Wrap;
+            line.HorizontalAlignment = HorizontalAlignment.Left;
             column.Children.Add(line);
         }
         Content = column;
+        HorizontalAlignment = HorizontalAlignment.Left;
         Focusable = false;
         AutomationProperties.SetName(this, Title);
     }

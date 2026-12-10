@@ -53,10 +53,15 @@ public sealed class MainWindow : Window
 
         Activated += (_, _) =>
         {
+            HomeArtClock.SetWindowActive(true);
             OnWindowActiveChanged?.Invoke(true);
             app.BecameActive();
         };
-        Deactivated += (_, _) => OnWindowActiveChanged?.Invoke(false);
+        Deactivated += (_, _) =>
+        {
+            HomeArtClock.SetWindowActive(false);
+            OnWindowActiveChanged?.Invoke(false);
+        };
 
         OpenGrindCommands.Register(Root, app, Root.Screen.ToggleSidebarFromKeyboard);
 

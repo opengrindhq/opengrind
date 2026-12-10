@@ -23,3 +23,17 @@ public static class DoubleClick
         return 400;
     }
 }
+
+/// Drops the second click of a double-click on a row or button that changes in place after the first click.
+public static class RowClick
+{
+    private static long lastTicks;
+
+    public static bool IsSecond()
+    {
+        var now = Environment.TickCount64;
+        var second = lastTicks > 0 && now - lastTicks < DoubleClick.Milliseconds;
+        lastTicks = second ? 0 : now;
+        return second;
+    }
+}

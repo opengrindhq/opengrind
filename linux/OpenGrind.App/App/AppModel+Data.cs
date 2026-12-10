@@ -99,6 +99,18 @@ public sealed partial class AppModel
         }
     }
 
+    internal void LoadCatalogForTest(CatalogFile file)
+    {
+        CatalogFile = file;
+        var user = UserStore;
+        var userFile = user is { CanWrite: true } or { Mode: UserMode.ReadOnly } ? user.Config.File : null;
+        Repo = new CatalogRepository(file, userFile);
+        IsPreparingCatalog = false;
+        IsCatalogOpening = false;
+        Changed(nameof(CatalogWait));
+        CatalogRevision += 1;
+    }
+
     public CatalogWait? CatalogWait
     {
         get

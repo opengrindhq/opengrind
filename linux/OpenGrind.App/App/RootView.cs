@@ -318,8 +318,8 @@ public sealed class LibraryScreen : Grid
         }
         section.Content = app.Path.Count > 0 ? RoutePage(app.Path[^1]) : app.CurrentSection switch
         {
-            AppModel.Section.Home => !app.ShowsHome ? new Grid() : MakeHome?.Invoke(app) ?? Pending("Home", "house"),
-            AppModel.Section.Explore => MakeExplore?.Invoke(app) ?? Pending("Explore", "list.bullet.rectangle"),
+            AppModel.Section.Home => !app.ShowsHome ? new Grid() : MakeHome?.Invoke(app) ?? new HomeScreen(app),
+            AppModel.Section.Explore => MakeExplore?.Invoke(app) ?? new ExploreScreen(app),
             AppModel.Section.Lists => MakeLists?.Invoke(app) ?? Pending("Lists", "square.stack.3d.up"),
             AppModel.Section.Companies => MakeCompanies?.Invoke(app) ?? Pending("Companies", "building.2"),
             AppModel.Section.Feed => MakeFeed?.Invoke(app) ?? Pending("Interview feed", "waveform.path.ecg"),
@@ -349,8 +349,13 @@ public sealed class LibraryScreen : Grid
         };
     }
 
-    private Control RoutePage(AppModel.Route route) =>
-        MakeRoutePage?.Invoke(app, route) ?? Pending("This page", "doc", withBack: true);
+    private Control RoutePage(AppModel.Route route)
+    {
+        if (MakeRoutePage?.Invoke(app, route) is { } custom) return custom;
+        if (route is AppModel.Route.List list && app.ShowsGoalPage(list.Id) && app.Progress.Goal is { } goal)
+            return new GoalPage(app, goal);
+        return Pending("This page", "doc", withBack: true);
+    }
 
     private Control Pending(string title, string systemImage, bool withBack = false)
     {
