@@ -178,7 +178,11 @@ internal sealed partial class ChildProcess
     {
         var extended = new Win32.JOBOBJECT_EXTENDED_LIMIT_INFORMATION();
         // A crash ends the process at once instead of waiting on Windows Error Reporting; the job's last handle kills what is left.
-        extended.BasicLimitInformation.LimitFlags = Win32.JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE | Win32.JOB_OBJECT_LIMIT_DIE_ON_UNHANDLED_EXCEPTION;
+        // Below normal: the compiler and everything it starts yield to the app's own threads, the voice's above all. On a slow PC a
+        // run at normal priority starves the speaker's playback and the speech re-decodes.
+        extended.BasicLimitInformation.LimitFlags = Win32.JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE | Win32.JOB_OBJECT_LIMIT_DIE_ON_UNHANDLED_EXCEPTION
+            | Win32.JOB_OBJECT_LIMIT_PRIORITY_CLASS;
+        extended.BasicLimitInformation.PriorityClass = Win32.BELOW_NORMAL_PRIORITY_CLASS;
         if (limits.CpuSeconds > 0)
         {
             extended.BasicLimitInformation.LimitFlags |= Win32.JOB_OBJECT_LIMIT_JOB_TIME;
