@@ -346,6 +346,8 @@ extension AppModel {
     /// posts, and what came of your flags.
     func refreshAccount() async {
         guard let account else { return }
+        let previous = lastAccountCheck
+        lastAccountCheck = Date()
         do {
             let state = try await community.me(account.session)
             var updated = account
@@ -366,7 +368,15 @@ extension AppModel {
             checkShareNotices()
         } catch CommunityClient.CommunityError.server(let status, _) where status == 401 {
             signOut()
-        } catch {}
+        } catch {
+            // Not reached: the next sync asks again.
+            lastAccountCheck = previous
+        }
+    }
+
+    /// Whether a post or flag of this account waits for the server's answer, so the hourly sync keeps asking.
+    var accountIsWaiting: Bool {
+        AccountCheck.isWaiting(postStatuses: progress.myPosts.map(\.status), flags: questionFlags)
     }
 
     // MARK: - Posting

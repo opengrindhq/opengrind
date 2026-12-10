@@ -195,6 +195,8 @@ final class AppModel {
     var catalogSync = CatalogSyncState.idle
     /// When the last sync began, so a failed one is tried again after a while (`becameActive`).
     @ObservationIgnored var lastSyncAttempt: Date?
+    /// When this launch last asked the API about the account (AccountCheck).
+    @ObservationIgnored var lastAccountCheck: Date?
     /// The system sees a network path (`NetworkWatch`).
     var hasNetwork = true
     /// The last catalog request couldn't reach the server. Cleared when one gets through or
