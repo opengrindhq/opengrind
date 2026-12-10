@@ -11,7 +11,8 @@ namespace OpenGrind.Speech;
 public sealed record PipelineConfiguration
 {
     public VoiceActivityConfiguration VoiceActivity { get; init; } = new();
-    /// Interleaved Silero streams: a fresh probability every 64 ms.
+    /// Silero windows per window length: a fresh probability every 64 ms. The Mac runs that many interleaved streams; Windows' Silero
+    /// runs one and scores each 32 ms once (`SileroVoiceModel`).
     public int VadStreams { get; init; } = 4;
     /// Audio kept before a confirmed onset and handed to the recognisers, so the first phoneme isn't clipped by the energy gate's 60 ms run.
     public double PrerollSeconds { get; init; } = 0.3;
@@ -254,10 +255,9 @@ public sealed class SpeechPipeline : IDisposable
                 var end = nextWindowEnd;
                 nextWindowEnd += windowHop;
                 var window = history.GetRange(end - models.Voice.WindowSamples - historyStart, models.Voice.WindowSamples).ToArray();
-                var stream = (end - models.Voice.WindowSamples) / windowHop % Math.Max(1, config.VadStreams);
                 try
                 {
-                    var probability = await models.Voice.Probability(window, stream).ConfigureAwait(false);
+                    var probability = await models.Voice.Probability(window, end).ConfigureAwait(false);
                     recentWindows.Add((end - window.Length, end, probability));
                     if (!roomDone && end - window.Length >= Samples(config.RoomMeasurement?.SettleSeconds ?? 0))
                     {
