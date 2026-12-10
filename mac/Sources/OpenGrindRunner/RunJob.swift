@@ -11,7 +11,7 @@ struct RunJob: Sendable {
     let launcher: Launcher
 
     /// Extra time before the first test may start: JVM start-up on a busy machine.
-    static let startupAllowance: Duration = .seconds(3)
+    static let startupAllowance: Duration = .seconds(5)
 
     /// One file, as every question but a Build one has. The project rules are not applied: what this path
     /// accepts stays what it has always accepted.

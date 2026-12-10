@@ -97,7 +97,7 @@ public static partial class DemoAutoplay
     /// The board's page on its own, from the web view's snapshot, to tell what the page draws from what the window picture composites over it.
     public static async Task SavePage(BoardController board, string name)
     {
-        if (Snapshots is not { } directory || board.WebView.CoreWebView2 is not { } core) return;
+        if (Snapshots is not { } directory || board.WebView?.CoreWebView2 is not { } core) return;
         try
         {
             using var stream = new InMemoryRandomAccessStream();
@@ -110,7 +110,7 @@ public static partial class DemoAutoplay
                 reader.ReadBytes(bytes);
             }
             await File.WriteAllBytesAsync(System.IO.Path.Combine(directory, $"{name}.png"), bytes);
-            Step($"saved {name}.png ({board.WebView.ActualWidth:0} × {board.WebView.ActualHeight:0})");
+            Step($"saved {name}.png ({board.WebView?.ActualWidth:0} × {board.WebView?.ActualHeight:0})");
         }
         catch (Exception e)
         {

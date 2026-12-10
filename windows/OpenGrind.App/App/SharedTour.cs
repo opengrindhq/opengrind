@@ -1033,7 +1033,7 @@ public static partial class SharedTour
             await Task.Delay(2500);
             if (screen == "design") await DemoAutoplay.SavePage(room.Board, "design-room-page");
             notes.Add($"{screen}:{id}: {room.Snapshot.Transcript.Count} lines, phase {room.Snapshot.Phase}");
-            if (screen is "design" or "learn-board" or "learn") notes.Add($"{screen}:{id}: board page {await room.Board.PageState()}, drawn by the teacher {room.Snapshot.BoardDrawings.Count}, view {room.Board.WebView.ActualWidth:0} x {room.Board.WebView.ActualHeight:0} {room.Board.WebView.Visibility}");
+            if (screen is "design" or "learn-board" or "learn") notes.Add($"{screen}:{id}: board page {await room.Board.PageState()}, drawn by the teacher {room.Snapshot.BoardDrawings.Count}, view {room.Board.WebView?.ActualWidth:0} x {room.Board.WebView?.ActualHeight:0} {room.Board.WebView?.Visibility}");
             return true;
         }
         finally

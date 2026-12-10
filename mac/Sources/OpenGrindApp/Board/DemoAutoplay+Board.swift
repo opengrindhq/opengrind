@@ -94,7 +94,7 @@ extension DemoAutoplay {
     /// page draws from what the window picture composites over it.
     private static func savePage(_ board: BoardController, as name: String) async {
         guard let directory = AppModel.current?.options.snapshotDirectory,
-              let image = try? await board.webView.takeSnapshot(configuration: nil),
+              let image = try? await board.webView?.takeSnapshot(configuration: nil),
               let tiff = image.tiffRepresentation, let bitmap = NSBitmapImageRep(data: tiff),
               let png = bitmap.representation(using: .png, properties: [:]) else { return }
         try? png.write(to: directory.appending(path: "\(name).png"))
