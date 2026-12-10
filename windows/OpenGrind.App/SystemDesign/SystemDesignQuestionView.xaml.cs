@@ -60,8 +60,15 @@ public sealed partial class SystemDesignQuestionView : UserControl
             app.SystemDesign.PropertyChanged -= Listed;
             QuestionTabRequest.Shared.PropertyChanged -= Requested;
         };
-        _ = page.Load(id, app.Repo);
+        _ = LoadPage();
         _ = LoadSightings();
+    }
+
+    /// The question, once the pages a first launch adds after its first screen are in.
+    private async Task LoadPage()
+    {
+        await app.PagesReady();
+        await page.Load(id, app.Repo);
     }
 
     private async Task LoadSightings()
@@ -73,7 +80,7 @@ public sealed partial class SystemDesignQuestionView : UserControl
     private void Changed(object? sender, PropertyChangedEventArgs e)
     {
         // Again when the catalog is replaced: an update to this question shows without leaving the page.
-        if (e.PropertyName == nameof(AppModel.CatalogRevision)) _ = page.Load(id, app.Repo);
+        if (e.PropertyName == nameof(AppModel.CatalogRevision)) _ = LoadPage();
         // Flag's button and the line under the summary say where a flag stands.
         else if (AppModel.FlagStateMayHaveChanged(e.PropertyName) && app.SystemDesign.Listing(id) is { } listing && Head.Content is SystemDesignQuestionHeader)
             Head.Content = new SystemDesignQuestionHeader(app, listing);

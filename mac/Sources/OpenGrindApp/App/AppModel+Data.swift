@@ -76,7 +76,7 @@ extension AppModel {
         isPreparingCatalog = true
         let ready = await Task.detached { () -> Bool in
             if freshStart { try? FileManager.default.removeItem(at: config.file) }
-            return (try? file.ensureUsable()) != nil || file.isUsable()
+            return (try? file.ensureUsable(pagesLater: true)) != nil || file.isUsable()
         }.value
         isPreparingCatalog = false
         guard ready else { Log.error("catalog.db could not be made"); return }
@@ -94,8 +94,25 @@ extension AppModel {
         await repointFormerIDs()
         refreshUpdateStatus()
         refreshPlanBase()
-        // The whole-file check takes seconds on a big file: after launch, off the main thread. A damaged file is made again.
-        Task.detached(priority: .utility) { file.repairIfDamaged() }
+        // The question pages a first launch left out (seconds on a slow Mac), then the whole-file check (seconds on a big file): after
+        // launch, off the main thread, below what the person is doing. A damaged file is made again.
+        let fill = Task.detached(priority: .utility) { () -> Bool in
+            do { return try file.fillPages() } catch {
+                Log.error("catalog.db: the question pages couldn't be added (\(error.localizedDescription)); the next sync adds them")
+                return false
+            }
+        }
+        pagesFill = fill
+        Task.detached(priority: .utility) {
+            _ = await fill.value
+            file.repairIfDamaged()
+        }
+        Task { if await fill.value { await afterCatalogChanged() } }
+    }
+
+    /// Waits for the question pages a first launch adds after its first screen; at once on any other launch.
+    func pagesReady() async {
+        _ = await pagesFill?.value
     }
 
     /// What the library waits for before its pages can be read: the question library being made (a first launch, a damaged file),
@@ -127,6 +144,8 @@ extension AppModel {
 
     /// Asks whether the signed pointer changed and applies what did, in the background; never in front of a page.
     func syncCatalog() async {
+        // The first sync would apply the same pages again from the bundle: it starts once they are in.
+        await pagesReady()
         guard syncsCatalog, let syncClient, catalogSync != .syncing else { return }
         catalogSync = .syncing
         lastSyncAttempt = Date()
@@ -475,6 +494,7 @@ extension AppModel {
 
     /// The question as published (statement, editorial, solutions). Reads the page in catalog.db.
     func loadCatalogQuestion(_ id: String, fetch: Bool = true) async throws -> CatalogQuestion {
+        await pagesReady()
         guard let repo else { throw ProblemLibraryError.notFound(id: id) }
         return try await Task.detached { try repo.catalogQuestion(id: id, hiddenTests: nil) }.value
     }
@@ -485,6 +505,7 @@ extension AppModel {
     func loadDossier(id: String, fetch: Bool = true) async throws -> ProblemDossier {
         let library = paths.problemLibrary()
         if let local = try? await Task.detached(operation: { try library.load(id: id) }).value { return local }
+        await pagesReady()
         guard let repo, let entry = entry(id) else { throw ProblemLibraryError.notFound(id: id) }
         if entry.domain == "system-design" {
             let question = try await Task.detached { try repo.systemDesignQuestion(id: id) }.value
