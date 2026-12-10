@@ -172,13 +172,15 @@ These strings reach the interviewer models as well as the candidate, so they are
 - `POSIX_SPAWN_SETSIGDEF` for every signal: ignored signals survive `exec`, and apps commonly ignore `SIGPIPE`.
 - A clean environment, so nothing from the app's (API keys, `NODE_OPTIONS`, `JAVA_TOOL_OPTIONS`, `PYTHONPATH`) reaches the candidate.
 
-Resource limits can't be set through `posix_spawn`, and Swift can't `fork`, so a constant `/bin/sh -c 'ulimit …; exec "$@"'` script sets them, with the values as positional arguments (nothing interpolated into shell text). Every step `exec`s, so the pid and the process group stay the same from the shell to the harness.
+Resource limits can't be set through `posix_spawn`, and Swift can't `fork`, so a constant `/bin/sh -c 'ulimit …; exec nice -n 10 "$@"'` script sets them, with the values as positional arguments (nothing interpolated into shell text). Every step `exec`s, so the pid and the process group stay the same from the shell to the harness.
+
+**The run is below the app.** The script nices it by 10, which everything it starts inherits: a compile or a busy test at the app's own priority can starve the voice's playback on a slow Mac. The Windows app does the same with a below-normal Job Object. Rejected: starting the child at utility QoS. On a busy Mac it starved the runs themselves (measured on a loaded Mac: the runner's timing tests failed every round with it, 23 to 27 failures or a hang, and passed every round with `nice` alone).
 
 Limits and why:
 
 - **CPU time** (`ulimit -t`) is 2 × the run limit + 5 s: a backstop so an orphaned infinite loop dies even if the app does. Java's JIT and GC threads use more CPU than wall time, hence the factor 2.
 - **Stack** is 64 MB (the hard limit here is 65,520 KB). macOS sizes the main thread's stack from `RLIMIT_STACK` at `exec`; 300,000-deep C++ recursion works with it.
-- **The first test gets 3 s extra** for JVM start-up on a busy machine.
+- **The first test gets 5 s extra** for JVM start-up on a busy machine.
 - **Memory is polled**, every 5 ms, as the process group's physical footprint (`proc_pid_rusage` `ri_phys_footprint`, what Activity Monitor shows). macOS 27 doesn't just ignore `RLIMIT_AS`: `setrlimit` for `RLIMIT_AS`, `RLIMIT_DATA` and `RLIMIT_RSS` fails with `EINVAL`. Between polls a fast allocator overshoots: measured 343–371 MB at the kill for Python allocating 10 MB chunks against 320 MB, 294–323 MB for C++ against 288 MB.
 - **Runtime allowances** on top of the candidate's limit, from measured empty-program peaks (Python 7–10 MB, Node 12 MB, JVM 20 MB, UBSan C++ 11 MB): Python 64 MB, C++ 32 MB, Node 160 MB (V8's young generation and the native stack deep recursion touches), Java 512 MB, because unwinding runaway recursion out of JIT-compiled frames is memory-hungry ([below](#measured-numbers)) and `-Xmx` already caps the heap exactly.
 

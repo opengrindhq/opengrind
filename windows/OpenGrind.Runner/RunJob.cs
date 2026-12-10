@@ -9,7 +9,7 @@ namespace OpenGrind.Runner;
 internal sealed record RunJob(LocalCodeRunner.ConfigurationType Configuration, Toolchain Toolchain, Toolchain? CheckerPython, Launcher Launcher)
 {
     /// Extra time before the first test may start: JVM start-up on a busy machine.
-    public static readonly TimeSpan StartupAllowance = TimeSpan.FromSeconds(3);
+    public static readonly TimeSpan StartupAllowance = TimeSpan.FromSeconds(5);
 
     /// One file, as every question but a Build one has. The project rules are not applied: what this path accepts stays what it
     /// has always accepted.

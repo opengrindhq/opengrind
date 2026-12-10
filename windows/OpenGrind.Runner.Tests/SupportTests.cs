@@ -185,6 +185,8 @@ public class SupportTests
             {
                 Assert.Null(child.PollExit());
                 await Fixtures.Eventually(() => Task.FromResult(child.GroupFootprint() > 0), "the job to count the process's memory");
+                using (var process = Process.GetProcessById(child.Pid))
+                    Assert.Equal(ProcessPriorityClass.BelowNormal, process.PriorityClass);
                 var started = Stopwatch.GetTimestamp();
                 var termination = await Supervision.Supervise(child, new Watch { Deadline = MonotonicClock.Now + TimeSpan.FromMilliseconds(200) });
                 Assert.Equal(new Termination.Killed(new KillReason.Timeout()), termination);

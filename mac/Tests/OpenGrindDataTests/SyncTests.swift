@@ -45,6 +45,45 @@ final class SyncTests: XCTestCase {
         XCTAssertEqual(r.database.applicationID, CatalogSchema.applicationID)
     }
 
+    func testAFirstLaunchOpensBeforeThePagesAndAddsThemAfter() async throws {
+        let w = try World()
+        try w.bundle(try release1(w))
+        let (_, file) = w.client()
+        w.fetcher.offline = true
+        XCTAssertEqual(try file.ensureUsable(pagesLater: true), 1)
+        let r = try reader(file)
+        XCTAssertEqual(try r.database.scalarInt("SELECT count(*) FROM question"), 3, "every list and search works at once")
+        XCTAssertEqual(try r.database.scalarInt("SELECT n_all FROM q_stats WHERE rid = 5"), 10)
+        XCTAssertNil(try page(r, 5), "the pages come after the first screen")
+        XCTAssertEqual(try r.database.scalarInt("SELECT count(*) FROM shard_state"), 5)
+        XCTAssertTrue(try file.fillPages())
+        XCTAssertEqual(try page(r, 5), #"{"id":"two-sum"}"#)
+        XCTAssertEqual(try page(r, 70), #"{"id":"lis"}"#)
+        XCTAssertEqual(try r.database.scalarInt("SELECT count(*) FROM shard_state"), 7)
+        XCTAssertFalse(try file.fillPages(), "nothing is left to add, so a later launch does nothing")
+        XCTAssertEqual(w.fetcher.urls, [], "nothing was asked of the network")
+    }
+
+    func testASyncAddsThePagesAFillLeftAndAFillNeverUndoesASync() async throws {
+        let w = try World()
+        var r1 = try release1(w)
+        try w.bundle(r1)
+        let (client, file) = w.client()
+        try file.ensureUsable(pagesLater: true)
+        // The app quit before its fill. The live release has fixed a page since.
+        r1.seq = 2
+        r1.shards["content-05"] = try w.content(5, pages: [5: "two-sum", 69: "lru-cache-fixed"])
+        try w.publish(r1)
+        w.fetcher.clear()
+        let outcome = await client.sync()
+        XCTAssertEqual(outcome, .updated(seq: 2, shards: ["content-05", "content-06"]))
+        XCTAssertEqual(w.fetcher.urls.filter { $0.contains("/s/") }.count, 1, "content-06 came from the bundle")
+        XCTAssertFalse(try file.fillPages())
+        let r = try reader(file)
+        XCTAssertEqual(try page(r, 69), #"{"id":"lru-cache-fixed"}"#)
+        XCTAssertEqual(try page(r, 70), #"{"id":"lis"}"#)
+    }
+
     func testSearchWorksAfterTheCoreIsApplied() async throws {
         let w = try World()
         try w.bundle(try release1(w))

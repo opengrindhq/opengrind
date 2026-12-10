@@ -49,6 +49,8 @@ public sealed class CatalogFile(CatalogConfig config)
 {
     public CatalogConfig Config { get; } = config;
     private readonly Lock gate = new();
+    /// Held by `FillPages`, so two fills never write the same pages at once.
+    private readonly Lock fillGate = new();
     private int generationCounter;
     private Action? onReplaced;
 
@@ -266,23 +268,30 @@ public sealed class CatalogFile(CatalogConfig config)
 
     internal void ClearScratch() => TryDeleteAny(Config.Scratch);
 
-    /// Everything a pointer names, from the bundle: its compressed bytes, checked against the hash in the pointer. Unpacked in parallel:
-    /// .NET's xz decoder is managed and was half of a first launch's catalog build, one shard at a time.
-    internal List<ShardFile>? BundledShards(VerifiedPointer pointer)
+    /// Everything a pointer names, from the bundle: its compressed bytes, checked against the hash in the pointer. `only` keeps the
+    /// shards it names. Unpacked in parallel: .NET's xz decoder is managed and was half of a first launch's catalog build, one shard at a
+    /// time. `background` unpacks below normal priority and leaves a core free, for the pages a fill adds while the app is in use.
+    internal List<ShardFile>? BundledShards(VerifiedPointer pointer, Func<string, bool>? only = null, bool background = false)
     {
         if (Config.Bundled is not { } bundle) return null;
-        var wanted = pointer.Payload.Shards.OrderBy(p => p.Key, StringComparer.Ordinal).Where(p => Config.Rules.RuleFor(p.Key) is not null).ToList();
+        var wanted = pointer.Payload.Shards.OrderBy(p => p.Key, StringComparer.Ordinal)
+            .Where(p => Config.Rules.RuleFor(p.Key) is not null && only?.Invoke(p.Key) != false).ToList();
         var files = new ShardFile?[wanted.Count];
-        Parallel.For(0, wanted.Count, (index, loop) =>
+        var options = new ParallelOptions { MaxDegreeOfParallelism = background ? Math.Max(1, Environment.ProcessorCount - 1) : -1 };
+        Parallel.For(0, wanted.Count, options, (index, loop) =>
         {
             var (name, entry) = wanted[index];
+            var thread = Thread.CurrentThread;
+            var priority = thread.Priority;
             try
             {
+                if (background) thread.Priority = ThreadPriority.BelowNormal;
                 var data = System.IO.File.ReadAllBytes(bundle.File(entry.H));
                 if (OpenGrind.Data.Pointer.FileHash(data) != entry.H) { loop.Stop(); return; }
                 files[index] = Unpack(name, entry.H, data);
             }
             catch { loop.Stop(); }
+            finally { if (background) thread.Priority = priority; }
         });
         return files.All(f => f is not null) ? [.. files.Select(f => f!)] : null;
     }
@@ -308,12 +317,16 @@ public sealed class CatalogFile(CatalogConfig config)
 
     /// Makes catalog.db usable now, from the bundle when there is one (the first launch, a damaged file, a schema change).
     /// Without a bundle an empty file is made, and the first sync fills it. Returns the seq of the bundled pointer.
-    public int? EnsureUsable()
+    ///
+    /// `pagesLater` leaves the question pages out: they are nine tenths of the build, so the app's first screen shows in about a second
+    /// and `FillPages` adds them after it, in the background.
+    public int? EnsureUsable(bool pagesLater = false)
     {
         if (IsUsable()) return null;
         ClearReadOnly(Config.File);
         TryDelete(Config.File);
-        if (Config.Bundled is { } bundle && bundle.Pointer(Config.Verifier) is { } pointer && BundledShards(pointer) is { } shards)
+        if (Config.Bundled is { } bundle && bundle.Pointer(Config.Verifier) is { } pointer
+            && BundledShards(pointer, pagesLater ? name => ShardRules.Bucket(name) is null : null) is { } shards)
         {
             try
             {
@@ -334,6 +347,46 @@ public sealed class CatalogFile(CatalogConfig config)
         }
         MakeEmpty();
         return null;
+    }
+
+    /// Adds the question pages the bundle has and catalog.db lacks, in one transaction: what `EnsureUsable(pagesLater:)` left out, or
+    /// what a fill cut short by a quit left. Pages a sync has applied are never put back to the bundle's. Returns whether it added any.
+    /// Unpacks below normal priority, leaving a core free (`BundledShards`).
+    public bool FillPages()
+    {
+        lock (fillGate)
+        {
+            if (Config.Bundled is not { } bundle || bundle.Pointer(Config.Verifier) is not { } pointer || !IsUsable()) return false;
+            var applied = AppliedShards();
+            var missing = pointer.Payload.Shards.Keys.Where(name => ShardRules.Bucket(name) is not null && !applied.Contains(name)).ToHashSet();
+            if (missing.Count == 0) return false;
+            try
+            {
+                if (BundledShards(pointer, missing.Contains, background: true) is not { } shards)
+                    throw new ApplyError.MissingPart("the question pages that came with the app");
+                var db = OpenWriter();
+                try
+                {
+                    new ShardApplier(Config.Rules, Config.Schema.Version, Config.Now).Apply(shards, db, Config.Scratch);
+                    // The pages went through catalog.db-wal, a log as big as they are: copied in and emptied now, as a sync's apply does.
+                    try { db.Execute("PRAGMA wal_checkpoint(TRUNCATE)"); } catch { }
+                }
+                finally { db.Close(); }
+                return true;
+            }
+            finally { ClearScratch(); }
+        }
+    }
+
+    /// The shards catalog.db holds, by name.
+    private HashSet<string> AppliedShards()
+    {
+        var names = new HashSet<string>();
+        SQLiteDatabase db;
+        try { db = new SQLiteDatabase(Config.File, queryOnly: true); } catch { return names; }
+        try { db.ForEachRow("SELECT name FROM shard_state", row => names.Add(row.Text(0))); } catch { }
+        finally { db.Close(); }
+        return names;
     }
 
     /// A read-only file can't be deleted on Windows.

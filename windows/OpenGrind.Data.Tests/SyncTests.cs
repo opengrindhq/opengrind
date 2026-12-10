@@ -51,6 +51,49 @@ public class SyncTests
     }
 
     [Fact]
+    public void TestAFirstLaunchOpensBeforeThePagesAndAddsThemAfter()
+    {
+        using var w = new World();
+        w.Bundle(Release1(w));
+        var (_, file) = w.Client();
+        w.Fetcher.Offline = true;
+        Assert.Equal(1, file.EnsureUsable(pagesLater: true));
+        var r = Reader(file);
+        Assert.Equal(3, r.Database.ScalarInt("SELECT count(*) FROM question"));  // every list and search works at once
+        Assert.Equal(10, r.Database.ScalarInt("SELECT n_all FROM q_stats WHERE rid = 5"));
+        Assert.Null(Page(r, 5));  // the pages come after the first screen
+        Assert.Equal(5, r.Database.ScalarInt("SELECT count(*) FROM shard_state"));
+        Assert.True(file.FillPages());
+        Assert.Equal("""{"id":"two-sum"}""", Page(r, 5));
+        Assert.Equal("""{"id":"lis"}""", Page(r, 70));
+        Assert.Equal(7, r.Database.ScalarInt("SELECT count(*) FROM shard_state"));
+        Assert.False(file.FillPages());  // nothing is left to add, so a later launch does nothing
+        Assert.Empty(w.Fetcher.Urls);  // nothing was asked of the network
+    }
+
+    [Fact]
+    public async Task TestASyncAddsThePagesAFillLeftAndAFillNeverUndoesASync()
+    {
+        using var w = new World();
+        var r1 = Release1(w);
+        w.Bundle(r1);
+        var (client, file) = w.Client();
+        file.EnsureUsable(pagesLater: true);
+        // The app quit before its fill. The live release has fixed a page since.
+        r1.Seq = 2;
+        r1.Shards["content-05"] = w.Content(5, new() { [5] = "two-sum", [69] = "lru-cache-fixed" });
+        w.Publish(r1);
+        w.Fetcher.Clear();
+        var outcome = await client.Sync();
+        Assert.Equal<SyncOutcome>(new SyncOutcome.Updated(2, ["content-05", "content-06"]), outcome);
+        Assert.Single(w.Fetcher.Urls, u => u.Contains("/s/"));  // content-06 came from the bundle
+        Assert.False(file.FillPages());
+        var r = Reader(file);
+        Assert.Equal("""{"id":"lru-cache-fixed"}""", Page(r, 69));
+        Assert.Equal("""{"id":"lis"}""", Page(r, 70));
+    }
+
+    [Fact]
     public void TestSearchWorksAfterTheCoreIsApplied()
     {
         using var w = new World();

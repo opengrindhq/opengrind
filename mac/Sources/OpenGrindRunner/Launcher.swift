@@ -3,11 +3,11 @@ import Foundation
 
 /// Starts commands inside a workspace with the runner's limits and sandbox:
 ///
-///     /bin/sh -c 'ulimit -t CPU; ulimit -s STACK; exec "$@"' … sandbox-exec -p PROFILE <command>
+///     /bin/sh -c 'ulimit -t CPU; ulimit -s STACK; exec nice -n 10 "$@"' … sandbox-exec -p PROFILE <command>
 ///
 /// `posix_spawn` cannot set resource limits on the child, and Swift cannot `fork`, so a
 /// tiny shell sets them and then `exec`s: the pid, and so the process group, stays the
-/// same through sh → sandbox-exec → the command.
+/// same through sh → nice → sandbox-exec → the command.
 struct Launcher: Sendable {
     var sandboxed: Bool
     /// Main-thread stack for the child, in KB. macOS honours RLIMIT_STACK for the main
@@ -15,7 +15,10 @@ struct Launcher: Sendable {
     /// interview solutions and the default 8 MB runs out around 100k frames.
     var stackKB: Int
 
-    static let limitScript = #"ulimit -t "$1" || exit 125; [ "$2" = 0 ] || ulimit -s "$2" 2>/dev/null; shift 2; exec "$@""#
+    /// `nice -n 10` keeps the run, and everything it starts, below the app's own threads, so a
+    /// compile can't starve the voice; it execs the command, so the pid stays the same.
+    /// Not utility QoS: on a busy Mac it starved runs into false timeouts.
+    static let limitScript = #"ulimit -t "$1" || exit 125; [ "$2" = 0 ] || ulimit -s "$2" 2>/dev/null; shift 2; exec /usr/bin/nice -n 10 "$@""#
 
     /// The largest main-thread stack this process may give its children, capped at 64 MB.
     static func availableStackKB() -> Int {
