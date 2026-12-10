@@ -21,7 +21,12 @@ public sealed class AccountPane : SettingsPaneBody
     public AccountPane(AppModel app) : base(app)
     {
         shownSession = app.Account?.Session;
-        app.PropertyChanged += Changed;
+    }
+
+    public override void Attach()
+    {
+        App.PropertyChanged -= Changed;
+        App.PropertyChanged += Changed;
         LookAtPlan();
     }
 

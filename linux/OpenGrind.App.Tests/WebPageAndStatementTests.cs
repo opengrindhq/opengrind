@@ -30,38 +30,62 @@ public sealed class WebPageAndStatementTests
     [Fact]
     public void ForScheme_SwitchesDarkAndLightMediaEmbedsMonoWoff2AndUsesInter()
     {
-        var html = StatementHTML.Page(new StatementContent(
-            title: "Two Sum",
-            markdown: "Return indices of two numbers that add up to `target`.",
-            examples: [new Example("nums = [2,7,11,15], target = 9", "[0,1]")],
-            constraints: ["2 <= nums.length <= 10^4"]),
-            StatementHTML.Style.Inline);
+        HeadlessFixture.OnUi(() =>
+        {
+            var html = StatementHTML.Page(new StatementContent(
+                title: "Two Sum",
+                markdown: "Return indices of two numbers that add up to `target`.",
+                examples: [new Example("nums = [2,7,11,15], target = 9", "[0,1]")],
+                constraints: ["2 <= nums.length <= 10^4"]),
+                StatementHTML.Style.Inline);
 
-        Palette.Apply(dark: true);
-        var dark = WebPage.ForScheme(html, dark: true);
-        Assert.Contains("@media all", dark);
-        Assert.DoesNotContain("@media (prefers-color-scheme: dark)", dark);
-        Assert.Contains("<meta name=\"color-scheme\" content=\"dark\">", dark);
-        Assert.Contains("font-src data:", dark);
-        Assert.Contains("data:font/woff2;base64,", dark);
-        Assert.Contains("font-family: \"Cascadia Mono\"", dark);
-        Assert.Contains("\"Inter\"", dark);
-        Assert.Contains($"background: #{Palette.Panel.Color.R:X2}{Palette.Panel.Color.G:X2}{Palette.Panel.Color.B:X2}", dark);
+            Palette.Apply(dark: true);
+            var dark = WebPage.ForScheme(html, dark: true);
+            Assert.Contains("@media all", dark);
+            Assert.DoesNotContain("@media (prefers-color-scheme: dark)", dark);
+            Assert.Contains("<meta name=\"color-scheme\" content=\"dark\">", dark);
+            Assert.Contains("font-src data:", dark);
+            Assert.Contains("data:font/woff2;base64,", dark);
+            Assert.Contains("font-family: \"Cascadia Mono\"", dark);
+            Assert.Contains("\"Inter\"", dark);
+            Assert.Contains($"background: #{Palette.Panel.Color.R:X2}{Palette.Panel.Color.G:X2}{Palette.Panel.Color.B:X2}", dark);
 
-        Palette.Apply(dark: false);
-        var light = WebPage.ForScheme(html, dark: false);
-        Assert.Contains("@media not all", light);
-        Assert.Contains("<meta name=\"color-scheme\" content=\"light\">", light);
-        Assert.Contains("data:font/woff2;base64,", light);
+            Palette.Apply(dark: false);
+            var light = WebPage.ForScheme(html, dark: false);
+            Assert.Contains("@media not all", light);
+            Assert.Contains("<meta name=\"color-scheme\" content=\"light\">", light);
+            Assert.Contains("data:font/woff2;base64,", light);
+        });
     }
 
     [Fact]
-    public void Shim_ProxiesWebkitMessageHandlers()
+    public void Shim_ProxiesWebkitMessageHandlersAndQueuesEarlyMessages()
     {
         Assert.Contains("window.webkit", WebPage.Shim);
         Assert.Contains("messageHandlers", WebPage.Shim);
         Assert.Contains("new Proxy", WebPage.Shim);
         Assert.Contains("postMessage", WebPage.Shim);
+        Assert.Contains("checkObjectBound", WebPage.Shim);
+        Assert.Contains("pending.push", WebPage.Shim);
+    }
+
+    [Fact]
+    public void InjectInitScriptTag_InsertsSameOriginScriptBeforeAppBundle()
+    {
+        const string html = "<!doctype html><html><head><title>Editor</title></head><body><script src=\"editor.js\"></script></body></html>";
+        var injected = WebPage.InjectInitScriptTag(html, "tok-42");
+        var initIdx = injected.IndexOf("<script src=\"/__opengrind_init.js?og=tok-42\"></script>", StringComparison.Ordinal);
+        var bundleIdx = injected.IndexOf("<script src=\"editor.js\"></script>", StringComparison.Ordinal);
+        Assert.True(initIdx >= 0 && bundleIdx > initIdx);
+        Assert.Equal("tok-42", WebPage.QueryToken("?foo=1&og=tok-42&bar=2"));
+    }
+
+    [Fact]
+    public void SystemDesignPageView_ExposesCodeAndExpandScripts()
+    {
+        Assert.Contains("codeLanguage", SystemDesignPageView.CodeScript);
+        Assert.Contains("copyCode", SystemDesignPageView.CodeScript);
+        Assert.Contains("expandFigure", SystemDesignPageView.ExpandScript);
     }
 
     [Fact]

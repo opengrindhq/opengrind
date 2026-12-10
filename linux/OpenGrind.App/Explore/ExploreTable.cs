@@ -291,7 +291,13 @@ public sealed class ExploreTableController
         View.Clicked += RowClicked;
         View.ContextAsked += ShowMenu;
         View.KeyPressed += Key;
-        Palette.Changed += RedrawRows;
+        View.AttachedToVisualTree += (_, _) =>
+        {
+            Palette.Changed -= RedrawRows;
+            Palette.Changed += RedrawRows;
+            RedrawRows();
+        };
+        View.DetachedFromVisualTree += (_, _) => Palette.Changed -= RedrawRows;
     }
 
     public void Show(List<long> ids, bool resetScroll)

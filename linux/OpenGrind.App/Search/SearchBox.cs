@@ -108,6 +108,14 @@ public sealed class SearchBox : Grid
             var text = field.Box.Text ?? "";
             if (model.Text != text) model.Text = text;
         };
+        AddHandler(InputElement.KeyDownEvent, (_, e) =>
+        {
+            if (e.Key == Key.Escape)
+            {
+                e.Handled = true;
+                app.CloseSearch();
+            }
+        }, RoutingStrategies.Tunnel);
         field.Box.AddHandler(InputElement.KeyDownEvent, (_, e) => OnBoxKey(e), RoutingStrategies.Tunnel);
         field.Box.GotFocus += (_, _) => model.FieldIsNowLive();
         void OnModelChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
@@ -132,16 +140,17 @@ public sealed class SearchBox : Grid
             if (Dispatcher.UIThread.CheckAccess()) Handle();
             else Dispatcher.UIThread.Post(Handle);
         }
-        model.PropertyChanged += OnModelChanged;
-        DetachedFromVisualTree += (_, _) => model.PropertyChanged -= OnModelChanged;
         SizeChanged += (_, e) => Fit(e.NewSize);
         AttachedToVisualTree += (_, _) =>
         {
+            model.PropertyChanged -= OnModelChanged;
+            model.PropertyChanged += OnModelChanged;
             field.Box.Text = model.Text;
             field.Box.CaretIndex = model.Text.Length;
             Dispatcher.UIThread.Post(() => field.Box.Focus());
             Rebuild();
         };
+        DetachedFromVisualTree += (_, _) => model.PropertyChanged -= OnModelChanged;
         Rebuild();
     }
 

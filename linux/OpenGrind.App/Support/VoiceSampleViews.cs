@@ -41,7 +41,11 @@ public sealed class VoiceSampleButton : UserControl
         DetachedFromVisualTree += (_, _) =>
         {
             player.PropertyChanged -= Changed;
-            if (onScreen.TryGetValue(player, out var buttons)) buttons.Remove(this);
+            if (onScreen.TryGetValue(player, out var buttons))
+            {
+                buttons.Remove(this);
+                if (buttons.Count == 0) onScreen.Remove(player);
+            }
             Dispatcher.UIThread.Post(() =>
             {
                 if (player.IsBusy(voice) && !(onScreen.GetValueOrDefault(player)?.Any(b => b.voice == voice && b.enabled) ?? false)) player.Stop();

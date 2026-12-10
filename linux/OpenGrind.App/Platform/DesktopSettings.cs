@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.Text.RegularExpressions;
 using Avalonia;
 using Avalonia.Platform;
@@ -30,34 +29,30 @@ public static class DesktopSettings
         }
     }
 
-    /// Best-effort dark/light desktop preference: Avalonia's XDG portal first, then `GTK_THEME`, then GTK `settings.ini`.
+    /// Best-effort non-blocking dark/light desktop preference: explicit `GTK_THEME` / GTK `settings.ini` dark hints
+    /// plus Avalonia's XDG portal `PlatformSettings`.
     public static DesktopColorScheme ColorScheme()
     {
-        try
-        {
-            if (Application.Current?.PlatformSettings?.GetColorValues() is { } values)
-            {
-                return values.ThemeVariant switch
-                {
-                    PlatformThemeVariant.Dark => DesktopColorScheme.Dark,
-                    PlatformThemeVariant.Light => DesktopColorScheme.Light,
-                    _ => DesktopColorScheme.NoPreference,
-                };
-            }
-        }
-        catch { }
-
         if (Environment.GetEnvironmentVariable("GTK_THEME") is { Length: > 0 } gtkTheme
             && gtkTheme.Contains(":dark", StringComparison.OrdinalIgnoreCase))
             return DesktopColorScheme.Dark;
 
-        if (ReadGtkSettingsIni() is { } ini)
+        try
         {
-            if (ParseGtkPreferDark(ini)) return DesktopColorScheme.Dark;
+            if (Application.Current?.PlatformSettings?.GetColorValues() is { } values)
+            {
+                if (values.ThemeVariant == PlatformThemeVariant.Dark)
+                    return DesktopColorScheme.Dark;
+                if (ReadGtkSettingsIni() is { } iniDark && ParseGtkPreferDark(iniDark))
+                    return DesktopColorScheme.Dark;
+                if (values.ThemeVariant == PlatformThemeVariant.Light)
+                    return DesktopColorScheme.Light;
+            }
         }
+        catch { }
 
-        if (QueryPortalColorScheme() is { } portal && portal != DesktopColorScheme.NoPreference)
-            return portal;
+        if (ReadGtkSettingsIni() is { } ini && ParseGtkPreferDark(ini))
+            return DesktopColorScheme.Dark;
 
         return DesktopColorScheme.NoPreference;
     }
@@ -128,39 +123,4 @@ public static class DesktopSettings
     }
 
     private static bool ReadGtkAnimationsEnabled() => ParseGtkEnableAnimations(ReadGtkSettingsIni());
-
-    private static DesktopColorScheme? QueryPortalColorScheme()
-    {
-        if (string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("DBUS_SESSION_BUS_ADDRESS"))) return null;
-        try
-        {
-            var psi = new ProcessStartInfo("gdbus")
-            {
-                UseShellExecute = false,
-                RedirectStandardOutput = true,
-                RedirectStandardError = true,
-                CreateNoWindow = true,
-            };
-            foreach (var arg in new[]
-            {
-                "call", "--session",
-                "--dest", "org.freedesktop.portal.Desktop",
-                "--object-path", "/org/freedesktop/portal/desktop",
-                "--method", "org.freedesktop.portal.Settings.Read",
-                "org.freedesktop.appearance", "color-scheme",
-            })
-                psi.ArgumentList.Add(arg);
-
-            using var proc = Process.Start(psi);
-            if (proc is null) return null;
-            if (!proc.WaitForExit(350))
-            {
-                try { proc.Kill(entireProcessTree: true); } catch { }
-                return null;
-            }
-            if (proc.ExitCode != 0) return null;
-            return ParsePortalColorScheme(proc.StandardOutput.ReadToEnd());
-        }
-        catch { return null; }
-    }
 }

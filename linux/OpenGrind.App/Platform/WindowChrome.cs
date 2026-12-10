@@ -61,8 +61,13 @@ public sealed class WindowChrome
         };
 
         root.AddHandler(InputElement.PointerPressedEvent, OnPointerPressed, RoutingStrategies.Bubble);
-        root.DoubleTapped += OnDoubleTapped;
+        root.AddHandler(InputElement.PointerMovedEvent, OnPointerMoved, RoutingStrategies.Bubble);
+        root.AddHandler(InputElement.PointerReleasedEvent, OnPointerReleased, RoutingStrategies.Bubble);
     }
+
+    private PointerPressedEventArgs? pendingDrag;
+    private Point pendingDragStart;
+    private const double DragThreshold = 4.0;
 
     public static bool ShouldUseCsdFromEnvironment() => ShouldUseCsd(
         Environment.GetEnvironmentVariable("XDG_CURRENT_DESKTOP"),
@@ -161,7 +166,7 @@ public sealed class WindowChrome
     private void ToggleMaximize() =>
         window.WindowState = window.WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized;
 
-    private bool IsInDragRegion(Point position, object? source)
+    internal bool IsInDragRegion(Point position, object? source)
     {
         if (source is Visual visual && IsInsideInteractive(visual)) return false;
         if (position.Y < Metrics.ToolbarHeight) return true;
@@ -169,14 +174,15 @@ public sealed class WindowChrome
         return side > 0 && position.X < side;
     }
 
-    private bool IsInsideInteractive(Visual source)
+    internal bool IsInsideInteractive(Visual source)
     {
         var controls = new HashSet<Visual>(interactive());
         foreach (var top in TopRow.Alive()) controls.Add(top);
         Visual? cursor = source;
         while (cursor is not null)
         {
-            if (controls.Contains(cursor) || cursor is Button or TextBox or ScrollBar or Slider)
+            if (controls.Contains(cursor)
+                || cursor is Button or ToggleButton or TextBox or ScrollBar or Slider or SelectingItemsControl or SelectableTextBlock or NumericUpDown)
                 return true;
             cursor = cursor.GetVisualParent();
         }
@@ -185,21 +191,33 @@ public sealed class WindowChrome
 
     private void OnPointerPressed(object? sender, PointerPressedEventArgs e)
     {
+        pendingDrag = null;
         if (e.Handled || !e.GetCurrentPoint(root).Properties.IsLeftButtonPressed) return;
-        if (e.ClickCount >= 2) return;
         var pos = e.GetPosition(root);
         if (!IsInDragRegion(pos, e.Source)) return;
-        try { window.BeginMoveDrag(e); } catch { }
-    }
-
-    private void OnDoubleTapped(object? sender, TappedEventArgs e)
-    {
-        if (e.Handled) return;
-        var pos = e.GetPosition(root);
-        if (pos.Y < Metrics.ToolbarHeight && IsInDragRegion(pos, e.Source))
+        if (e.ClickCount >= 2 && pos.Y < Metrics.ToolbarHeight)
         {
             ToggleMaximize();
             e.Handled = true;
+            return;
         }
+        pendingDrag = e;
+        pendingDragStart = pos;
     }
+
+    private void OnPointerMoved(object? sender, PointerEventArgs e)
+    {
+        if (pendingDrag is not { } press) return;
+        if (!e.GetCurrentPoint(root).Properties.IsLeftButtonPressed)
+        {
+            pendingDrag = null;
+            return;
+        }
+        var delta = e.GetPosition(root) - pendingDragStart;
+        if (Math.Abs(delta.X) < DragThreshold && Math.Abs(delta.Y) < DragThreshold) return;
+        pendingDrag = null;
+        try { window.BeginMoveDrag(press); } catch { }
+    }
+
+    private void OnPointerReleased(object? sender, PointerReleasedEventArgs e) => pendingDrag = null;
 }

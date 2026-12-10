@@ -60,7 +60,7 @@ public sealed class SheetDialog
             Focusable = true,
             Children = { card },
         };
-        overlay.AddHandler(InputElement.KeyDownEvent, OnKeyDown, RoutingStrategies.Tunnel);
+        overlay.AddHandler(InputElement.KeyDownEvent, OnKeyDown, RoutingStrategies.Bubble);
         overlay.DetachedFromVisualTree += (_, _) => Hide();
     }
 
@@ -143,13 +143,16 @@ public sealed class SheetDialog
 
     private void OnKeyDown(object? sender, KeyEventArgs e)
     {
+        if (e.Handled) return;
         if (e.Key == Key.Escape)
         {
             e.Handled = true;
             TriggerCancel();
         }
-        else if (e.Key == Key.Enter)
+        else if (e.Key == Key.Enter && e.KeyModifiers == KeyModifiers.None)
         {
+            if (e.Source is Button || e.Source is TextBox { AcceptsReturn: true })
+                return;
             e.Handled = true;
             TriggerConfirm();
         }

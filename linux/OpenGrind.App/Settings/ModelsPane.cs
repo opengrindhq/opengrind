@@ -22,18 +22,23 @@ public sealed class ModelsPane : SettingsPaneBody
 
     public ModelsPane(AppModel app) : base(app)
     {
-        foreach (var account in Enum.GetValues<APIKeyAccount>())
-        {
-            var controller = app.KeyController(account);
-            if (controller.Status is APIKeyController.StatusType.Unknown) controller.Refresh();
-            controller.PropertyChanged += ControllerChanged;
-        }
-        app.PropertyChanged += AppChanged;
-        if (app.UsesPlan && app.OffersPlan && app.Account is not null && !app.IsPlanBusy) _ = app.RefreshPlan();
         servers.Changed += () => Dispatcher.UIThread.Post(() =>
         {
             foreach (var dropdown in modelDropdowns) dropdown.Refresh();
         });
+    }
+
+    public override void Attach()
+    {
+        Release();
+        foreach (var account in Enum.GetValues<APIKeyAccount>())
+        {
+            var controller = App.KeyController(account);
+            if (controller.Status is APIKeyController.StatusType.Unknown) controller.Refresh();
+            controller.PropertyChanged += ControllerChanged;
+        }
+        App.PropertyChanged += AppChanged;
+        if (App.UsesPlan && App.OffersPlan && App.Account is not null && !App.IsPlanBusy) _ = App.RefreshPlan();
     }
 
     public override void Release()

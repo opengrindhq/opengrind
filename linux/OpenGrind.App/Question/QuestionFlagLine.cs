@@ -68,13 +68,22 @@ public sealed class QuestionFlagButton : UserControl
             Content = button;
         }
         Focusable = false;
-        QuestionTabRequest.Shared.PropertyChanged += Requested;
+        AttachedToVisualTree += (_, _) =>
+        {
+            QuestionTabRequest.Shared.PropertyChanged -= Requested;
+            QuestionTabRequest.Shared.PropertyChanged += Requested;
+        };
         DetachedFromVisualTree += (_, _) => QuestionTabRequest.Shared.PropertyChanged -= Requested;
     }
 
     private async void Requested(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName == nameof(QuestionTabRequest.ShowsFlagSheet) && QuestionTabRequest.Shared.ShowsFlagSheet) await Present();
+        try
+        {
+            if (e.PropertyName == nameof(QuestionTabRequest.ShowsFlagSheet) && QuestionTabRequest.Shared.ShowsFlagSheet)
+                await Present();
+        }
+        catch (Exception ex) { Log.Error($"Flag sheet request failed: {ex.Message}"); }
     }
 
     private async Task Present()

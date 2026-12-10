@@ -30,21 +30,20 @@ public static class PackageUpdates
         return Task.CompletedTask;
     }
 
-    /// Launches an http/https URI via `xdg-open` and returns true if the process started.
+    /// Launches an http/https/mailto URI via `xdg-open` and returns true if the process started.
     public static bool TryOpenUrl(Uri address)
     {
-        if (address.Scheme is not ("https" or "http")) return false;
+        if (address.Scheme is not ("https" or "http" or "mailto")) return false;
         try
         {
             var psi = new ProcessStartInfo("xdg-open")
             {
                 UseShellExecute = false,
-                RedirectStandardOutput = true,
-                RedirectStandardError = true,
                 CreateNoWindow = true,
             };
             psi.ArgumentList.Add(address.AbsoluteUri);
-            return Process.Start(psi) is not null;
+            using var proc = Process.Start(psi);
+            return proc is not null;
         }
         catch (Exception e)
         {

@@ -1,4 +1,5 @@
 using Avalonia;
+using Xilium.CefGlue.BrowserProcess;
 
 namespace OpenGrind.App;
 
@@ -7,6 +8,7 @@ public static class Program
     [STAThread]
     public static int Main(string[] args)
     {
+        CefSubProcess.Run(args);
         StartupTimer.Mark("main");
         return BuildAvaloniaApp().StartWithClassicDesktopLifetime(args);
     }

@@ -71,13 +71,34 @@ public static class SingleWindow
     internal static async Task<(bool HandedOff, InstanceHandle? Handle)> TryHandOff(string dataRoot, Action? activate = null)
     {
         var path = SocketPath(dataRoot);
-        if (await TryNotifyExisting(path).ConfigureAwait(false)) return (true, null);
+        var lockPath = path + ".lock";
+        EnsureSocketDirectory(path);
 
         for (var attempt = 0; attempt < 2; attempt++)
         {
+            FileStream? lockFile = null;
             try
             {
-                EnsureSocketDirectory(path);
+                lockFile = new FileStream(lockPath, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+            }
+            catch (IOException)
+            {
+                // Another instance holds the lockfile: ask it to come forward (retry briefly if it is still binding its socket).
+                for (var wait = 0; wait < 10; wait++)
+                {
+                    if (await TryNotifyExisting(path).ConfigureAwait(false)) return (true, null);
+                    await Task.Delay(50).ConfigureAwait(false);
+                }
+                return (true, null);
+            }
+            catch (Exception e)
+            {
+                Log.Error($"Single window lock: {e.Message}");
+                return (false, null);
+            }
+
+            try
+            {
                 if (Path.Exists(path))
                 {
                     try { File.Delete(path); } catch { }
@@ -95,15 +116,16 @@ public static class SingleWindow
                     listener.Dispose();
                     throw;
                 }
-                return (false, new InstanceHandle(listener, path, activate));
+                return (false, new InstanceHandle(listener, path, lockFile, lockPath, activate));
             }
             catch (SocketException ex) when (ex.SocketErrorCode == SocketError.AddressAlreadyInUse && attempt == 0)
             {
-                // Lost a launch race with another process starting at the exact same instant.
+                lockFile.Dispose();
                 if (await TryNotifyExisting(path).ConfigureAwait(false)) return (true, null);
             }
             catch (Exception e)
             {
+                lockFile.Dispose();
                 Log.Error($"Single window: {e.Message}");
                 return (false, null);
             }
@@ -182,45 +204,59 @@ public static class SingleWindow
     {
         private readonly Socket listener;
         private readonly string socketPath;
+        private readonly FileStream lockFile;
+        private readonly string lockPath;
         private readonly Action? onActivate;
         private readonly CancellationTokenSource stop = new();
+        private readonly Task acceptTask;
         private int disposed;
 
-        public InstanceHandle(Socket listener, string socketPath, Action? onActivate)
+        public InstanceHandle(Socket listener, string socketPath, FileStream lockFile, string lockPath, Action? onActivate)
         {
             this.listener = listener;
             this.socketPath = socketPath;
+            this.lockFile = lockFile;
+            this.lockPath = lockPath;
             this.onActivate = onActivate;
-            _ = Task.Run(AcceptLoop);
+            acceptTask = Task.Run(AcceptLoop);
         }
 
         private async Task AcceptLoop()
         {
             var buffer = new byte[64];
-            while (!stop.IsCancellationRequested)
+            var token = stop.Token;
+            try
             {
-                Socket? client = null;
-                try
+                while (Volatile.Read(ref disposed) == 0 && !token.IsCancellationRequested)
                 {
-                    client = await listener.AcceptAsync(stop.Token).ConfigureAwait(false);
-                    using var readCts = CancellationTokenSource.CreateLinkedTokenSource(stop.Token);
-                    readCts.CancelAfter(TimeSpan.FromMilliseconds(500));
-                    var received = await client.ReceiveAsync(buffer, SocketFlags.None, readCts.Token).ConfigureAwait(false);
-                    if (received > 0)
+                    Socket? client = null;
+                    try
                     {
-                        var command = Encoding.UTF8.GetString(buffer, 0, received).Trim();
-                        if (string.Equals(command, "ACTIVATE", StringComparison.Ordinal))
-                            onActivate?.Invoke();
+                        client = await listener.AcceptAsync(token).ConfigureAwait(false);
+                        using var readCts = CancellationTokenSource.CreateLinkedTokenSource(token);
+                        readCts.CancelAfter(TimeSpan.FromMilliseconds(500));
+                        var received = await client.ReceiveAsync(buffer, SocketFlags.None, readCts.Token).ConfigureAwait(false);
+                        if (received > 0)
+                        {
+                            var command = Encoding.UTF8.GetString(buffer, 0, received).Trim();
+                            if (string.Equals(command, "ACTIVATE", StringComparison.Ordinal))
+                                onActivate?.Invoke();
+                        }
+                    }
+                    catch (OperationCanceledException) { break; }
+                    catch (ObjectDisposedException) { break; }
+                    catch (SocketException) when (Volatile.Read(ref disposed) != 0 || token.IsCancellationRequested) { break; }
+                    catch { }
+                    finally
+                    {
+                        try { client?.Dispose(); } catch { }
                     }
                 }
-                catch (OperationCanceledException) { break; }
-                catch (ObjectDisposedException) { break; }
-                catch (SocketException) when (stop.IsCancellationRequested) { break; }
-                catch { }
-                finally
-                {
-                    try { client?.Dispose(); } catch { }
-                }
+            }
+            catch (ObjectDisposedException) { }
+            finally
+            {
+                try { stop.Dispose(); } catch { }
             }
         }
 
@@ -230,7 +266,9 @@ public static class SingleWindow
             try { stop.Cancel(); } catch { }
             try { listener.Dispose(); } catch { }
             try { if (Path.Exists(socketPath)) File.Delete(socketPath); } catch { }
-            stop.Dispose();
+            try { lockFile.Dispose(); } catch { }
+            try { if (Path.Exists(lockPath)) File.Delete(lockPath); } catch { }
+            _ = acceptTask;
         }
     }
 }

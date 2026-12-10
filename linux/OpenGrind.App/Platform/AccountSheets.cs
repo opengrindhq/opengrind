@@ -170,11 +170,13 @@ public static class AccountSheets
             primaryIsDefault,
             onPrimary: () => { confirmed = true; dialog.Hide(); },
             onClose: dialog.Hide);
+        var prevShowing = Showing;
+        var prevHide = hide;
         Showing = view;
         hide = dialog.Hide;
         dialog.Present(view);
         try { await dialog.ShowAsync(); }
-        finally { Showing = null; hide = null; }
+        finally { Showing = prevShowing; hide = prevHide; }
         return confirmed;
     }
 
@@ -239,11 +241,13 @@ public static class AccountSheets
             closeText,
             onConfirm: text => { result = text; dialog.Hide(); },
             onClose: dialog.Hide);
+        var prevShowing = Showing;
+        var prevHide = hide;
         Showing = view;
         hide = dialog.Hide;
         dialog.Present(view);
         try { await dialog.ShowAsync(); }
-        finally { Showing = null; hide = null; }
+        finally { Showing = prevShowing; hide = prevHide; }
         return result;
     }
 

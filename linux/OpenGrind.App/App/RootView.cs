@@ -26,14 +26,20 @@ public sealed class RootView : UserControl
     private readonly ContentControl library = new() { HorizontalContentAlignment = HorizontalAlignment.Stretch, VerticalContentAlignment = VerticalAlignment.Stretch };
     private readonly ContentControl solutionLayer = new() { HorizontalContentAlignment = HorizontalAlignment.Stretch, VerticalContentAlignment = VerticalAlignment.Stretch };
     private readonly ContentControl room = new() { HorizontalContentAlignment = HorizontalAlignment.Stretch, VerticalContentAlignment = VerticalAlignment.Stretch };
-    private readonly ContentControl searchLayer = new() { HorizontalContentAlignment = HorizontalAlignment.Stretch, VerticalContentAlignment = VerticalAlignment.Stretch };
-    private readonly Grid sheetLayer = new();
     private readonly ContentControl topRowItem = new()
     {
         HorizontalAlignment = HorizontalAlignment.Left,
         VerticalAlignment = VerticalAlignment.Top,
         Margin = new Thickness(Metrics.Gutter + 10, (Metrics.ToolbarHeight - 28) / 2.0, 0, 0),
     };
+    private readonly ContentControl searchLayer = new() { HorizontalContentAlignment = HorizontalAlignment.Stretch, VerticalContentAlignment = VerticalAlignment.Stretch };
+    private readonly Border dimLayer = new()
+    {
+        Background = new SolidColorBrush(Palette.Rgba(0, 0, 0, SheetDim)),
+        IsHitTestVisible = false,
+        IsVisible = false,
+    };
+    private readonly Grid sheetLayer = new();
     private readonly ContentControl captionLayer = new()
     {
         HorizontalAlignment = HorizontalAlignment.Right,
@@ -49,6 +55,9 @@ public sealed class RootView : UserControl
     /// Overlay panel for modal sheets (`SheetDialog` / `AccountSheets`).
     public Panel SheetLayer => sheetLayer;
 
+    /// True when real CSD caption buttons are already mounted in `captionChromeLayer`.
+    public bool HasCaptionChrome => captionChromeLayer.Content is not null;
+
     /// Registered by Task 7 so Ctrl+K opens the real SearchBox overlay.
     internal static Func<AppModel, SearchBoxModel, Control>? MakeSearchBox { get; set; }
 
@@ -63,9 +72,10 @@ public sealed class RootView : UserControl
         root.Children.Add(library);
         root.Children.Add(solutionLayer);
         root.Children.Add(room);
-        root.Children.Add(searchLayer);
-        root.Children.Add(sheetLayer);
         root.Children.Add(topRowItem);
+        root.Children.Add(searchLayer);
+        root.Children.Add(dimLayer);
+        root.Children.Add(sheetLayer);
         root.Children.Add(captionLayer);
         root.Children.Add(captionChromeLayer);
         Content = root;
@@ -88,7 +98,7 @@ public sealed class RootView : UserControl
 
         ActualThemeVariantChanged += (_, _) =>
         {
-            if (App.Appearance == AppAppearance.System) Palette.Apply(ActualThemeVariant == ThemeVariant.Dark);
+            if (App.Appearance == AppAppearance.System) ApplyAppearance();
         };
         ApplyAppearance();
     }
@@ -103,10 +113,10 @@ public sealed class RootView : UserControl
         topRowItem.IsVisible = false;
     }
 
-    public void Dim(bool on) =>
-        searchLayer.Content = on ? new Border { Background = new SolidColorBrush(Palette.Rgba(0, 0, 0, SheetDim)), IsHitTestVisible = false } : null;
+    public void Dim(bool on) => dimLayer.IsVisible = on;
 
-    public void ShowCaptionButtons(bool on) => captionLayer.Content = on ? CaptionArea.StandIn() : null;
+    public void ShowCaptionButtons(bool on) =>
+        captionLayer.Content = on && !HasCaptionChrome ? CaptionArea.StandIn() : null;
 
     private void ShowRoom()
     {
@@ -147,7 +157,7 @@ public sealed class RootView : UserControl
         {
             AppAppearance.Light => false,
             AppAppearance.Dark => true,
-            _ => ActualThemeVariant == ThemeVariant.Dark,
+            _ => ActualThemeVariant == ThemeVariant.Dark || DesktopSettings.ColorScheme() == DesktopColorScheme.Dark,
         };
         Palette.Apply(isDark);
     }

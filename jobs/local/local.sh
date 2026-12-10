@@ -98,12 +98,23 @@ windows_app() {
 
 # The Linux Avalonia app locally: tests, headless shell tour, and shared tour.
 linux_app() {
-  local dotnet_bin
+  local action="$1" optional="${2:-}" dotnet_bin
   dotnet_bin=$(command -v dotnet || true)
   if [ -x "$HOME/.dotnet/dotnet" ]; then dotnet_bin="$HOME/.dotnet/dotnet"; export DOTNET_ROOT="$HOME/.dotnet"; fi
-  case "$1" in
+  case "$action" in
+    test|tour|shared|all) ;;
+    *) echo "linux: unknown subcommand '$action' (expected test, tour, shared, or all)" >&2; exit 2 ;;
+  esac
+  case "$action" in
     test|all)
-      [ -n "$dotnet_bin" ] || { echo "linux: no dotnet in ~/.dotnet or on PATH" >&2; exit 1; }
+      if [ -z "$dotnet_bin" ]; then
+        if [ "$optional" = --optional ]; then
+          echo "linux/ changed, but no dotnet in ~/.dotnet or on PATH: the Linux tests did not run"
+          return 0
+        fi
+        echo "linux: no dotnet in ~/.dotnet or on PATH" >&2
+        exit 1
+      fi
       local lin_status=0
       (cd linux && MSBUILDDISABLENODEREUSE=1 DOTNET_CLI_TELEMETRY_OPTOUT=1 DOTNET_NOLOGO=1 "$dotnet_bin" test --solution OpenGrind.Linux.slnx) || lin_status=$?
       "$dotnet_bin" build-server shutdown >/dev/null 2>&1 || true
@@ -111,10 +122,10 @@ linux_app() {
       [ "$lin_status" -eq 0 ] || exit "$lin_status"
       ;;
   esac
-  case "$1" in
+  case "$action" in
     tour|all) linux/tools/tour.sh --shell ;;
   esac
-  case "$1" in
+  case "$action" in
     shared|all) linux/tools/tour.sh --shared ;;
   esac
 }
@@ -416,7 +427,7 @@ case "${1:-}" in
     if [ -n "${CHECK_NO_APP_SUITES:-}" ]; then
       echo "skipped: the Linux tests run in the Linux job"
     elif [ "$(uname -s)" = Linux ] && { ! git diff --quiet "${CHECK_BASE:-origin/main}" -- $linux_paths || [ -n "$(git ls-files -o --exclude-standard -- $linux_paths)" ]; }; then
-      linux_app test
+      linux_app test --optional
     fi
     # CHECK_VERIFY_ELSEWHERE=1: CI verifies the DSA questions in its own sharded jobs; here only the lists are checked.
     if [ -n "${CHECK_VERIFY_ELSEWHERE:-}" ]; then "$PY" jobs/verify/verify.py --lists-only

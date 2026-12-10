@@ -229,11 +229,21 @@ conn.close()
 PY
 fi
 
+DOTNET_BIN="$(command -v dotnet || true)"
+if [ -x "$HOME/.dotnet/dotnet" ]; then
+  DOTNET_BIN="$HOME/.dotnet/dotnet"
+  export DOTNET_ROOT="$HOME/.dotnet"
+fi
+if [ -z "$DOTNET_BIN" ]; then
+  echo "tour.sh: no dotnet in ~/.dotnet or on PATH" >&2
+  exit 1
+fi
+
 if [ "$BUILD" -eq 1 ]; then
-  if [ -f "$REPO_ROOT/linux/OpenGrind.App/obj/project.assets.json" ]; then
-    dotnet build "$REPO_ROOT/linux/OpenGrind.App/OpenGrind.App.csproj" --no-restore -v q
+  if [ "${OPENGRIND_NO_RESTORE:-0}" = "1" ] && [ -f "$REPO_ROOT/linux/OpenGrind.App/obj/project.assets.json" ]; then
+    "$DOTNET_BIN" build "$REPO_ROOT/linux/OpenGrind.App/OpenGrind.App.csproj" --no-restore -v q
   else
-    dotnet build "$REPO_ROOT/linux/OpenGrind.App/OpenGrind.App.csproj" -v q
+    "$DOTNET_BIN" build "$REPO_ROOT/linux/OpenGrind.App/OpenGrind.App.csproj" -v q
   fi
 fi
 
@@ -248,7 +258,7 @@ run_app() {
   export OPENGRIND_OFFLINE_TOUR=1
   export LIBGL_ALWAYS_SOFTWARE=1
   if [[ "$APP_BIN" == *.dll ]]; then
-    xvfb-run -a -s "-screen 0 1920x1080x24" dotnet "$APP_BIN" "${args[@]}"
+    xvfb-run -a -s "-screen 0 1920x1080x24" "$DOTNET_BIN" "$APP_BIN" "${args[@]}"
   else
     xvfb-run -a -s "-screen 0 1920x1080x24" "$APP_BIN" "${args[@]}"
   fi

@@ -27,9 +27,12 @@ public abstract record ListSheet
 
 public static class ListSheetHost
 {
+    private static bool running;
+
     public static async Task Show(AppModel app, Panel host)
     {
-        if (app.ListSheet is not { } start) return;
+        if (running || app.ListSheet is not { } start) return;
+        running = true;
         var page = start;
         var dialog = new SheetDialog(host);
         void Go(ListSheet next)
@@ -50,6 +53,7 @@ public static class ListSheetHost
         {
             app.PropertyChanged -= Changed;
             app.ListSheet = null;
+            running = false;
         }
     }
 
@@ -1351,8 +1355,12 @@ internal sealed class ConfirmPanel : UserControl, ISheetView
 
 public static class ClearGoalDialog
 {
+    private static bool running;
+
     public static async Task Show(AppModel app, Panel host)
     {
+        if (running) return;
+        running = true;
         var dialog = new SheetDialog(host);
         var goal = app.Progress.Goal;
         dialog.Present(new ConfirmPanel(
@@ -1364,7 +1372,11 @@ public static class ClearGoalDialog
             },
             dialog.Hide));
         try { await dialog.ShowAsync(); }
-        finally { app.AsksToClearGoal = false; }
+        finally
+        {
+            app.AsksToClearGoal = false;
+            running = false;
+        }
     }
 }
 

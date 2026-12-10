@@ -68,18 +68,9 @@ public sealed partial class AppModel : Observable
     /// The update address the pointer this PC holds names, read from files only (no database), so the updater can start before anything else opens.
     private static string? HeldUpdateAddress(string root)
     {
-        try
-        {
-            using var stream = typeof(AppModel).Assembly.GetManifestResourceStream("formats/server.json");
-            if (stream is null) return null;
-            using var copy = new MemoryStream();
-            stream.CopyTo(copy);
-            // M5 adds Linux release keys and update feed URL in formats/linux-update.schema.json + PointerPayload.Linux.
-            return ServerConfig.Decode(copy.ToArray()) is { } server
-                ? CatalogConfig.Standard(root, server).HeldPointer()?.Payload.Windows?.Update
-                : null;
-        }
-        catch { return null; }
+        // M5 adds Linux release keys and update feed URL in formats/linux-update.schema.json + PointerPayload.Linux.
+        _ = root;
+        return null;
     }
 
     public LocalDefaults Defaults { get; }
@@ -280,16 +271,26 @@ public sealed partial class AppModel : Observable
 
     public async void ReloadHistory()
     {
-        var sessions = Store;
-        var read = await Task.Run(() =>
+        try
         {
-            try { return sessions.History(); }
-            catch (Exception e) { Log.Error($"History couldn't be read: {e.Message}"); return []; }
-        });
-        History = read;
-        HistoryRead = true;
-        historyRevision += 1;
-        Changed(nameof(History));
+            var sessions = Store;
+            var read = await Task.Run(() =>
+            {
+                try { return sessions.History(); }
+                catch (Exception e) { Log.Error($"History couldn't be read: {e.Message}"); return []; }
+            }).ConfigureAwait(false);
+            OnWindowThread()(() =>
+            {
+                History = read;
+                HistoryRead = true;
+                historyRevision += 1;
+                Changed(nameof(History));
+            });
+        }
+        catch (Exception e)
+        {
+            Log.Error($"ReloadHistory failed: {e.Message}");
+        }
     }
 
     private List<string> historyPath = [];

@@ -70,6 +70,7 @@ public abstract class SettingsPaneBody
     public event Action? Rebuilt;
     public abstract IEnumerable<SettingsSection> Sections();
     protected void Rebuild() => Rebuilt?.Invoke();
+    public virtual void Attach() { }
     public virtual void Release() { }
 }
 
@@ -99,7 +100,12 @@ public sealed class SettingsPaneList : Grid
         SetRow(list, 1);
         Children.Add(list);
         Show();
-        app.PropertyChanged += Changed;
+        AttachedToVisualTree += (_, _) =>
+        {
+            app.PropertyChanged -= Changed;
+            app.PropertyChanged += Changed;
+            Show();
+        };
         DetachedFromVisualTree += (_, _) => app.PropertyChanged -= Changed;
         KeyDown += (_, e) =>
         {
@@ -157,8 +163,18 @@ public sealed class SettingsPaneView : Grid
         SetRow(form, 1);
         Children.Add(form);
         Fill();
-        body.Rebuilt += Rebuild;
-        DetachedFromVisualTree += (_, _) => body.Release();
+        AttachedToVisualTree += (_, _) =>
+        {
+            body.Attach();
+            body.Rebuilt -= Rebuild;
+            body.Rebuilt += Rebuild;
+            Fill();
+        };
+        DetachedFromVisualTree += (_, _) =>
+        {
+            body.Rebuilt -= Rebuild;
+            body.Release();
+        };
         AutomationProperties.SetName(this, pane.Title);
     }
 
@@ -338,9 +354,12 @@ public sealed class Stepper : UserControl
 
 public sealed class LanguagesSettingsView : SettingsPaneBody
 {
-    public LanguagesSettingsView(AppModel app) : base(app)
+    public LanguagesSettingsView(AppModel app) : base(app) { }
+
+    public override void Attach()
     {
-        app.PropertyChanged += Changed;
+        App.PropertyChanged -= Changed;
+        App.PropertyChanged += Changed;
     }
 
     public override void Release() => App.PropertyChanged -= Changed;
@@ -393,7 +412,12 @@ public sealed class ToolchainCheck : UserControl
         else { row.Children.Add(checkedAt); row.Children.Add(button); }
         Content = row;
         Focusable = false;
-        app.PropertyChanged += Changed;
+        AttachedToVisualTree += (_, _) =>
+        {
+            app.PropertyChanged -= Changed;
+            app.PropertyChanged += Changed;
+            Show();
+        };
         DetachedFromVisualTree += (_, _) => app.PropertyChanged -= Changed;
         Show();
     }

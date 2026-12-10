@@ -13,10 +13,13 @@ namespace OpenGrind.App;
 /// Settings -> Advanced: servers you run, your own OpenGrind server, why each model is recommended, fine print, speech benches, debug drawer, and data folder.
 public sealed class AdvancedPane : SettingsPaneBody
 {
-    public AdvancedPane(AppModel app) : base(app)
+    public AdvancedPane(AppModel app) : base(app) { }
+
+    public override void Attach()
     {
-        var custom = app.KeyController(APIKeyAccount.Custom);
+        var custom = App.KeyController(APIKeyAccount.Custom);
         if (custom.Status is APIKeyController.StatusType.Unknown) custom.Refresh();
+        custom.PropertyChanged -= ControllerChanged;
         custom.PropertyChanged += ControllerChanged;
     }
 

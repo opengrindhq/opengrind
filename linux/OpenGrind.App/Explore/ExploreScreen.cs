@@ -33,8 +33,15 @@ public sealed class ExploreScreen : UserControl
         Focusable = false;
         Content = host;
 
-        model.Updated += OnUpdated;
-        app.PropertyChanged += AppChanged;
+        AttachedToVisualTree += (_, _) =>
+        {
+            model.Updated -= OnUpdated;
+            model.Updated += OnUpdated;
+            app.PropertyChanged -= AppChanged;
+            app.PropertyChanged += AppChanged;
+            model.RefreshIfNeeded();
+            Build();
+        };
         DetachedFromVisualTree += (_, _) =>
         {
             model.Updated -= OnUpdated;

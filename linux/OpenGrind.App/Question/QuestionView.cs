@@ -63,9 +63,16 @@ public sealed class QuestionView : UserControl
         Content = layout;
 
         Build();
-        page.PropertyChanged += OnPageChanged;
-        QuestionTabRequest.Shared.PropertyChanged += Requested;
-        app.PropertyChanged += Changed;
+        AttachedToVisualTree += (_, _) =>
+        {
+            page.PropertyChanged -= OnPageChanged;
+            page.PropertyChanged += OnPageChanged;
+            QuestionTabRequest.Shared.PropertyChanged -= Requested;
+            QuestionTabRequest.Shared.PropertyChanged += Requested;
+            app.PropertyChanged -= Changed;
+            app.PropertyChanged += Changed;
+            Refresh();
+        };
         DetachedFromVisualTree += (_, _) =>
         {
             page.PropertyChanged -= OnPageChanged;

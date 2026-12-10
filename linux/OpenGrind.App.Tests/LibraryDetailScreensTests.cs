@@ -230,13 +230,26 @@ public sealed class LibraryDetailScreensTests : IDisposable
                 Assert.NotNull(box);
                 Assert.NotNull(app.SearchBox);
 
-                app.SearchBox!.Text = "Two Sum";
-                var deadline = Environment.TickCount64 + 3000;
-                while (app.SearchBox.Groups.Count == 0 && Environment.TickCount64 < deadline)
+                var hitsReady = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                void OnSearchChanged(object? _, System.ComponentModel.PropertyChangedEventArgs e)
                 {
-                    Dispatcher.UIThread.RunJobs();
-                    Thread.Sleep(15);
+                    if (e.PropertyName == nameof(SearchBoxModel.Groups) && app.SearchBox!.Groups.Count > 0)
+                        hitsReady.TrySetResult();
                 }
+                app.SearchBox!.PropertyChanged += OnSearchChanged;
+                try
+                {
+                    app.SearchBox.Text = "Two Sum";
+                    if (app.SearchBox.Groups.Count == 0)
+                    {
+                        var frame = new DispatcherFrame();
+                        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+                        using var reg = cts.Token.Register(() => Dispatcher.UIThread.Post(() => frame.Continue = false));
+                        _ = hitsReady.Task.ContinueWith(_ => Dispatcher.UIThread.Post(() => frame.Continue = false), TaskScheduler.Default);
+                        Dispatcher.UIThread.PushFrame(frame);
+                    }
+                }
+                finally { app.SearchBox.PropertyChanged -= OnSearchChanged; }
                 Dispatcher.UIThread.RunJobs();
                 root.UpdateLayout();
                 var rows = box.GetVisualDescendants().OfType<SearchRow>().ToList();

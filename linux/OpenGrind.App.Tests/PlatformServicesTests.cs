@@ -7,6 +7,7 @@ using Xunit;
 
 namespace OpenGrind.App.Tests;
 
+[Collection("AvaloniaHeadless")]
 public sealed class PlatformServicesTests : IDisposable
 {
     private readonly string tempDir;

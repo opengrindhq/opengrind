@@ -260,13 +260,17 @@ public sealed record HomeArtScene((double Width, double Height) ViewBox, List<Ho
 {
     public IEnumerable<HomeArtNode> All => Nodes.SelectMany(n => n.All);
 
+    private static readonly Lock cacheGate = new();
     private static readonly Dictionary<HomeArtKind, HomeArtScene> cache = [];
 
     /// Each drawing, read once per launch.
     public static HomeArtScene Of(HomeArtKind kind)
     {
-        if (!cache.TryGetValue(kind, out var scene)) cache[kind] = scene = Parse(HomeArtScenes.Svg(kind));
-        return scene;
+        lock (cacheGate)
+        {
+            if (!cache.TryGetValue(kind, out var scene)) cache[kind] = scene = Parse(HomeArtScenes.Svg(kind));
+            return scene;
+        }
     }
 
     public static HomeArtScene Parse(string svg)

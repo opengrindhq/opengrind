@@ -13,12 +13,63 @@ using Xilium.CefGlue.Avalonia;
 namespace OpenGrind.App;
 
 /// A diagram opened in its modal over the app.
-public sealed record ExpandedFigure(string Svg, string Caption);
+public sealed record ExpandedFigure(string Svg, string Caption)
+{
+    public string Id => Svg;
+}
 
 /// Embedded CEF OSR view for a System Design, Build, Codebase, or Approach solution HTML page,
 /// with live theme/appearance syncing, code-language/copy/expandFigure JS bridge, and headless fallback.
 public sealed partial class SystemDesignPageView : Grid
 {
+    public const string CodeScript = """
+        document.querySelectorAll('.codeblock').forEach((block) => {
+          block.querySelectorAll('.langs button').forEach((button) => {
+            button.addEventListener('click', () => {
+              const lang = button.dataset.lang;
+              document.querySelectorAll('.codeblock').forEach((other) => {
+                const lacks = other.querySelector('.lacks');
+                if (!other.querySelector('pre.sol[data-lang="' + lang + '"]')) {
+                  const shown = other.querySelector('.langs button.on, .one');
+                  if (lacks && shown) {
+                    lacks.textContent = 'No ' + button.textContent + ' version; shown in ' + shown.textContent;
+                    lacks.hidden = false;
+                  }
+                  return;
+                }
+                if (lacks) { lacks.hidden = true; }
+                other.querySelectorAll('pre.sol, .langs button').forEach((el) => el.classList.toggle('on', el.dataset.lang === lang));
+              });
+              window.webkit.messageHandlers.codeLanguage.postMessage(lang);
+            });
+          });
+          const copy = block.querySelector('.copy');
+          if (!copy) { return; }
+          copy.addEventListener('click', () => {
+            const shown = block.querySelector('pre.sol.on');
+            if (!shown) { return; }
+            window.webkit.messageHandlers.copyCode.postMessage(shown.innerText);
+            copy.textContent = 'Copied';
+            setTimeout(() => { copy.textContent = 'Copy'; }, 1500);
+          });
+        });
+        """;
+
+    public const string ExpandScript = """
+        document.querySelectorAll('figure').forEach((figure) => {
+          const svg = figure.querySelector('svg.sd');
+          if (!svg) { return; }
+          const button = document.createElement('button');
+          button.className = 'expand';
+          button.textContent = 'Expand';
+          button.addEventListener('click', () => {
+            const caption = figure.querySelector('figcaption');
+            window.webkit.messageHandlers.expandFigure.postMessage({ svg: svg.outerHTML, caption: caption ? caption.textContent : '' });
+          });
+          figure.appendChild(button);
+        });
+        """;
+
     private readonly string pageId = $"solution-{Guid.NewGuid():N}.html";
     private readonly WebPage.Rebuilds rebuilds = new();
     private readonly PageThemeFollower follower = new();
@@ -30,6 +81,7 @@ public sealed partial class SystemDesignPageView : Grid
     private string html;
     private string? loadedHtml;
     private bool loadedDark;
+    private int loadVersion;
     private double zoom;
     private bool counted;
 
@@ -82,19 +134,24 @@ public sealed partial class SystemDesignPageView : Grid
             Children.Clear();
             Children.Add(made);
 
-            made.LoadEnd += async (_, e) =>
+            made.LoadEnd += (_, e) =>
             {
-                if (!e.Frame.IsMain || !ReferenceEquals(browser, made)) return;
-                follower.IsLoading = false;
-                try
+                if (!e.Frame.IsMain) return;
+                Dispatcher.UIThread.Post(async () =>
                 {
-                    made.ExecuteJavaScript(WebPage.Shim);
-                    await WebPage.FontsReady(made);
-                    if (Math.Abs(zoom - 1) > 0.001) ApplyZoom(zoom);
-                }
-                catch { }
-                Dispatcher.UIThread.Post(() =>
-                {
+                    if (!ReferenceEquals(browser, made)) return;
+                    follower.IsLoading = false;
+                    try
+                    {
+                        made.ExecuteJavaScript(WebPage.Shim);
+                        if (ScrollBars.WebScript is { } sb) made.ExecuteJavaScript(sb);
+                        await WebPage.FontsReady(made);
+                        if (!ReferenceEquals(browser, made)) return;
+                        made.ExecuteJavaScript(ExpandScript);
+                        made.ExecuteJavaScript(CodeScript);
+                        if (Math.Abs(zoom - 1) > 0.001) ApplyZoom(zoom);
+                    }
+                    catch (Exception ex) { Log.Error($"Solution page scripts failed: {ex.Message}"); }
                     if (!ReferenceEquals(browser, made)) return;
                     follower.Sync(made, SystemDesignChapter.ThemeCSS);
                     Done();
@@ -102,6 +159,13 @@ public sealed partial class SystemDesignPageView : Grid
             };
 
             Load();
+        }
+        catch (Exception ex)
+        {
+            Log.Error($"Solution page CEF creation failed: {ex.Message}");
+            ReleaseBrowser();
+            Done();
+            ShowFallback();
         }
         finally
         {
@@ -122,6 +186,11 @@ public sealed partial class SystemDesignPageView : Grid
 
     private void Rebuild()
     {
+        if (!Dispatcher.UIThread.CheckAccess())
+        {
+            Dispatcher.UIThread.Post(Rebuild);
+            return;
+        }
         if (!rebuilds.Allowed())
         {
             Log.Error("Solution page's browser keeps ending; leaving as-is");
@@ -141,7 +210,7 @@ public sealed partial class SystemDesignPageView : Grid
     {
         html = page;
         if (browser is not null) Load();
-        else if (Children.Count > 0 && !WebPage.UseEmbeddedBrowser) ShowFallback();
+        else if (Children.Count > 0) ShowFallback();
     }
 
     public double Zoom
@@ -173,7 +242,8 @@ public sealed partial class SystemDesignPageView : Grid
         follower.Loaded(ColorTheme.Current);
         follower.IsLoading = true;
         var rendered = WebPage.ForScheme(PageTheme.Fill(html, SystemDesignChapter.ThemeCSS(ColorTheme.Current)), loadedDark);
-        browser.Address = WebPage.RegisterPage(pageId, rendered);
+        var url = WebPage.RegisterPage(pageId, rendered);
+        browser.Address = $"{url}?v={++loadVersion}";
     }
 
     private void Restyle()
@@ -239,6 +309,7 @@ public sealed class ExpandedFigureView : Grid
 
     public ExpandedFigureView(ExpandedFigure figure, Action close)
     {
+        Focusable = true;
         var dim = new Border { Background = new SolidColorBrush(Palette.Rgba(0, 0, 0, 0.45)) };
         dim.PointerPressed += (_, _) => close();
         Children.Add(dim);
@@ -279,6 +350,7 @@ public sealed class ExpandedFigureView : Grid
         panel.Margin = new Thickness(56, 44, 56, 44);
         Children.Add(panel);
 
+        AttachedToVisualTree += (_, _) => Dispatcher.UIThread.Post(() => Focus());
         KeyDown += (_, e) =>
         {
             if (e.Key == Key.Escape) { close(); e.Handled = true; }

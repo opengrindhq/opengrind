@@ -39,6 +39,7 @@ public static class WebPage
     private static bool initialized;
 
     private static readonly ConcurrentDictionary<string, string> InMemoryPages = new();
+    private static readonly ConcurrentDictionary<string, string> InitScripts = new();
 
     /// Where CEF keeps its browser process's private cache: `<DataRoot>/CEF`. Set once at launch.
     public static string DataRoot { get; set; } = OpenGrind.Runner.DataHome.Root;
@@ -52,18 +53,49 @@ public static class WebPage
     /// Pages on screen that haven't drawn yet: the tour waits for zero before snapping a picture.
     public static int Loading { get; set; }
 
-    /// Whether CEF is ready to render embedded web views in this process.
-    public static bool IsReady => initialized && CefRuntimeLoader.IsLoaded;
+    /// Whether CEF has been configured and is ready to construct embedded web views in this process.
+    public static bool IsReady => initialized;
 
-    /// `window.webkit.messageHandlers.<name>.postMessage(body)` bridged to CEF's registered native object (`__ogBridge`).
+    /// `window.webkit.messageHandlers.<name>.postMessage(body)` bridged to CEF's registered native object (`__ogBridge`),
+    /// queuing early messages (such as `{ type: 'ready' }` at document boot) until `__ogBridge` finishes binding.
     public const string Shim = """
         (() => {
           if (window.webkit && window.webkit.messageHandlers) { return; }
+          const pending = [];
+          let checking = false;
+          const flush = () => {
+            if (!(window.__ogBridge && typeof window.__ogBridge.postMessage === 'function')) { return false; }
+            while (pending.length) {
+              const pair = pending.shift();
+              window.__ogBridge.postMessage(pair[0], pair[1]);
+            }
+            return true;
+          };
+          const scheduleFlush = () => {
+            if (checking) { return; }
+            checking = true;
+            const retry = () => {
+              if (flush()) { checking = false; return; }
+              if (window.cefglue && typeof window.cefglue.checkObjectBound === 'function') {
+                window.cefglue.checkObjectBound('__ogBridge')
+                  .then(() => { checking = false; flush(); })
+                  .catch(() => { checking = false; });
+                return;
+              }
+              setTimeout(retry, 15);
+            };
+            retry();
+          };
           const post = (name) => ({
             postMessage: (body) => {
-              if (window.__ogBridge && typeof window.__ogBridge.postMessage === 'function') {
-                window.__ogBridge.postMessage(String(name), JSON.stringify(body === undefined ? null : body));
+              const key = String(name);
+              const payload = JSON.stringify(body === undefined ? null : body);
+              if (!flush()) {
+                pending.push([key, payload]);
+                scheduleFlush();
+                return;
               }
+              window.__ogBridge.postMessage(key, payload);
             }
           });
           window.webkit = { messageHandlers: new Proxy({}, { get: (_, name) => post(String(name)) }) };
@@ -117,12 +149,13 @@ public static class WebPage
         }
     }
 
-    /// Parses `--flag` / `--key=value` switches and always prepends `--disable-lcd-text`.
+    /// Parses `--flag` / `--key=value` switches and always prepends `--disable-lcd-text` and `--disable-dev-shm-usage`.
     public static KeyValuePair<string, string>[] BuildCommandLineFlags(string? extraArguments)
     {
         var list = new List<KeyValuePair<string, string>>
         {
             new("disable-lcd-text", ""),
+            new("disable-dev-shm-usage", ""),
         };
         if (string.IsNullOrWhiteSpace(extraArguments)) return [.. list];
         foreach (var raw in extraArguments.Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
@@ -132,13 +165,19 @@ public static class WebPage
             var eq = trimmed.IndexOf('=');
             var key = eq < 0 ? trimmed : trimmed[..eq];
             var val = eq < 0 ? "" : trimmed[(eq + 1)..];
-            if (key.Equals("disable-lcd-text", StringComparison.OrdinalIgnoreCase)) continue;
+            if (key.Equals("disable-lcd-text", StringComparison.OrdinalIgnoreCase)
+                || key.Equals("disable-dev-shm-usage", StringComparison.OrdinalIgnoreCase)) continue;
             list.Add(new KeyValuePair<string, string>(key, val));
         }
         return [.. list];
     }
 
-    /// Initializes CEF OSR once per process. Returns false when running in headless tests or if native CEF libraries are unavailable.
+    /// True when the native CEF runtime (`libcef.so`) is present beside the application binary.
+    public static bool HasNativeRuntime() =>
+        File.Exists(Path.Combine(AppContext.BaseDirectory, "libcef.so"));
+
+    /// Configures CEF OSR once per process. Returns false in headless tests or when `libcef.so` is absent.
+    /// Note: `CefRuntimeLoader.Initialize` registers delayed initialization that completes on the first `new AvaloniaCefBrowser()`.
     public static bool EnsureInitialized()
     {
         if (!UseEmbeddedBrowser) return false;
@@ -148,6 +187,12 @@ public static class WebPage
             initAttempted = true;
             try
             {
+                if (!HasNativeRuntime())
+                {
+                    Log.Error("CEF initialization skipped: libcef.so not found beside the application.");
+                    initialized = false;
+                    return false;
+                }
                 var cacheRoot = Path.Combine(DataRoot, "CEF");
                 Directory.CreateDirectory(cacheRoot);
                 var settings = new CefSettings
@@ -155,6 +200,7 @@ public static class WebPage
                     RootCachePath = cacheRoot,
                     WindowlessRenderingEnabled = true,
                     NoSandbox = true,
+                    BrowserSubprocessPath = Xilium.CefGlue.BrowserProcess.CefSubProcess.GetSubProcessPath(),
                     LogSeverity = CefLogSeverity.Warning,
                     LogFile = Path.Combine(DataRoot, "cef.log"),
                 };
@@ -166,7 +212,7 @@ public static class WebPage
                     MakeScheme("page.opengrind.invalid", new PageSchemeHandlerFactory()),
                 };
                 CefRuntimeLoader.Initialize(settings, flags, schemes);
-                initialized = CefRuntimeLoader.IsLoaded;
+                initialized = true;
             }
             catch (Exception e)
             {
@@ -188,6 +234,28 @@ public static class WebPage
         SchemeHandlerFactory = factory,
     };
 
+    /// Registers a document-start init script for `editor.opengrind.invalid` or `board.opengrind.invalid` (served via
+    /// same-origin `/__opengrind_init.js?og=<token>` so it runs before `editor.js`/`board.js` under `script-src 'self'`).
+    public static string RegisterInitScript(string token, string script)
+    {
+        InitScripts[token] = script;
+        return token;
+    }
+
+    /// Removes a previously registered document-start init script.
+    public static void UnregisterInitScript(string token) => InitScripts.TryRemove(token, out _);
+
+    /// Injects `<script src="/__opengrind_init.js?og=<token>"></script>` before the first `<script ` tag in `html`.
+    public static string InjectInitScriptTag(string html, string token)
+    {
+        var tag = $"<script src=\"/__opengrind_init.js?og={Uri.EscapeDataString(token)}\"></script>\n";
+        var scriptIndex = html.IndexOf("<script", StringComparison.OrdinalIgnoreCase);
+        if (scriptIndex >= 0) return html.Insert(scriptIndex, tag);
+        var headClose = html.IndexOf("</head>", StringComparison.OrdinalIgnoreCase);
+        if (headClose >= 0) return html.Insert(headClose, tag);
+        return tag + html;
+    }
+
     /// Registers an in-memory HTML document under `https://page.opengrind.invalid/<id>` and returns its URL.
     public static string RegisterPage(string pageId, string html)
     {
@@ -205,7 +273,10 @@ public static class WebPage
         Action<string, JsonElement>? received = null,
         string? origin = null,
         bool editor = false,
-        Action? onRenderProcessTerminated = null)
+        Action? onRenderProcessTerminated = null,
+        Func<bool>? offersSymbols = null,
+        Action? onGoToDefinition = null,
+        Action? onFindUsages = null)
     {
         AutomationProperties.SetName(view, accessibleName);
         if (!EnsureInitialized()) return false;
@@ -217,6 +288,7 @@ public static class WebPage
             revealTimer.Stop();
             view.Opacity = 1;
         };
+        view.DetachedFromVisualTree += (_, _) => revealTimer.Stop();
 
         var bridge = new MessageBridge((name, bodyJson) =>
         {
@@ -239,15 +311,18 @@ public static class WebPage
         });
 
         view.RegisterJavascriptObject(bridge, "__ogBridge");
-        view.RequestHandler = new ContainedRequestHandler(origin, onRenderProcessTerminated);
+        view.RequestHandler = new ContainedRequestHandler(origin, onRenderProcessTerminated is null
+            ? null
+            : () => Dispatcher.UIThread.Post(onRenderProcessTerminated));
         view.LifeSpanHandler = new ExternalPopupLifeSpanHandler();
-        view.ContextMenuHandler = new TrimmedContextMenuHandler(editor);
+        view.ContextMenuHandler = new TrimmedContextMenuHandler(editor, offersSymbols, onGoToDefinition, onFindUsages);
 
         view.LoadEnd += (_, e) =>
         {
             if (!e.Frame.IsMain) return;
             Dispatcher.UIThread.Post(() =>
             {
+                if (!view.IsAttachedToVisualTree()) return;
                 if (view.Opacity < 1) revealTimer.Start();
                 try
                 {
@@ -284,6 +359,28 @@ public static class WebPage
     private static readonly string LightFace = LoadMonoFace(400, 600);
     private static readonly string DarkFace = LoadMonoFace(340, 540);
     private static string MonoFace(bool dark) => dark ? DarkFace : LightFace;
+
+    /// Returns a JS snippet installing Cascadia Mono via `FontFace` for CodeMirror on `editor.opengrind.invalid`.
+    public static string EditorMonoFaceScript()
+    {
+        try
+        {
+            var sb = new StringBuilder("(() => { const load = (w, b64) => { try { const f = new FontFace('Cascadia Mono', 'url(data:font/woff2;base64,' + b64 + ') format(\"woff2\")', { weight: w, style: 'normal' }); document.fonts.add(f); f.load(); } catch {} }; ");
+            var any = false;
+            foreach (var (weight, range) in new[] { (400, "100 500"), (600, "550 900") })
+            {
+                var path = Path.Combine(AppContext.BaseDirectory, "Assets", "Fonts", $"CascadiaMono-Page-{weight}.woff2");
+                if (!File.Exists(path)) continue;
+                var b64 = Convert.ToBase64String(File.ReadAllBytes(path));
+                sb.Append($"load('{range}', '{b64}'); ");
+                any = true;
+            }
+            if (!any) return "";
+            sb.Append("const s = document.createElement('style'); s.textContent = '.cm-scroller, .cm-content { font-family: \"Cascadia Mono\", ui-monospace, monospace !important; }'; (document.head || document.documentElement).appendChild(s); })();");
+            return sb.ToString();
+        }
+        catch { return ""; }
+    }
 
     private static string LoadMonoFace(int regular, int semibold)
     {
@@ -343,6 +440,19 @@ public static class WebPage
             }
         }
         return out_.Append('"').ToString();
+    }
+
+    /// Extracts the `og` query parameter value from a URI query string, if present.
+    public static string? QueryToken(string? query)
+    {
+        if (string.IsNullOrEmpty(query)) return null;
+        foreach (var part in query.TrimStart('?').Split('&', StringSplitOptions.RemoveEmptyEntries))
+        {
+            var eq = part.IndexOf('=');
+            if (eq > 0 && part[..eq].Equals("og", StringComparison.Ordinal))
+                return Uri.UnescapeDataString(part[(eq + 1)..]);
+        }
+        return null;
     }
 
     /// Safely resolves a request path under `rootDirectory`, preventing directory traversal outside `rootDirectory`.
@@ -418,8 +528,15 @@ public static class WebPage
         }
     }
 
-    private sealed class TrimmedContextMenuHandler(bool editor) : ContextMenuHandler
+    private sealed class TrimmedContextMenuHandler(
+        bool editor,
+        Func<bool>? offersSymbols,
+        Action? onGoToDefinition,
+        Action? onFindUsages) : ContextMenuHandler
     {
+        private const int GoToDefinitionId = (int)CefMenuId.UserFirst + 1;
+        private const int FindUsagesId = (int)CefMenuId.UserFirst + 2;
+
         protected override void OnBeforeContextMenu(CefBrowser browser, CefFrame frame, CefContextMenuParams state, CefMenuModel model)
         {
             var count = (int)model.Count;
@@ -453,6 +570,28 @@ public static class WebPage
             var keep = WebMenu.Keep(names, editor);
             for (var i = count - 1; i >= 0; i--)
                 if (!keep.Contains(i)) model.RemoveAt((UIntPtr)i);
+
+            if (editor && offersSymbols?.Invoke() == true)
+            {
+                if (model.Count > 0) model.InsertSeparatorAt(0);
+                model.InsertItemAt(0, FindUsagesId, "Find usages");
+                model.InsertItemAt(0, GoToDefinitionId, "Go to definition");
+            }
+        }
+
+        protected override bool OnContextMenuCommand(CefBrowser browser, CefFrame frame, CefContextMenuParams state, int commandId, CefEventFlags eventFlags)
+        {
+            if (commandId == GoToDefinitionId && onGoToDefinition is not null)
+            {
+                Dispatcher.UIThread.Post(onGoToDefinition);
+                return true;
+            }
+            if (commandId == FindUsagesId && onFindUsages is not null)
+            {
+                Dispatcher.UIThread.Post(onFindUsages);
+                return true;
+            }
+            return base.OnContextMenuCommand(browser, frame, state, commandId, eventFlags);
         }
     }
 
@@ -461,21 +600,47 @@ public static class WebPage
         protected override CefResourceHandler Create(CefBrowser browser, CefFrame frame, string schemeName, CefRequest request)
         {
             var handler = new DefaultResourceHandler();
-            if (Uri.TryCreate(request.Url, UriKind.Absolute, out var uri) && ResolveAssetFile(rootDirectory, uri.AbsolutePath) is { } file)
+            if (Uri.TryCreate(request.Url, UriKind.Absolute, out var uri))
             {
-                handler.Response = new MemoryStream(File.ReadAllBytes(file));
-                handler.MimeType = MimeTypeFor(file);
-                handler.Status = 200;
-                handler.StatusText = "OK";
-                handler.Headers["Access-Control-Allow-Origin"] = "*";
+                var token = QueryToken(uri.Query);
+                if (uri.AbsolutePath.Equals("/__opengrind_init.js", StringComparison.Ordinal)
+                    && token is not null
+                    && InitScripts.TryGetValue(token, out var script))
+                {
+                    handler.Response = new MemoryStream(Encoding.UTF8.GetBytes(script));
+                    handler.MimeType = "application/javascript; charset=utf-8";
+                    handler.Status = 200;
+                    handler.StatusText = "OK";
+                    handler.Headers["Cache-Control"] = "no-store";
+                    return handler;
+                }
+                if (ResolveAssetFile(rootDirectory, uri.AbsolutePath) is { } file)
+                {
+                    var mime = MimeTypeFor(file);
+                    byte[] bytes;
+                    if (token is not null && file.EndsWith(".html", StringComparison.OrdinalIgnoreCase) && InitScripts.ContainsKey(token))
+                    {
+                        var html = InjectInitScriptTag(File.ReadAllText(file, Encoding.UTF8), token);
+                        bytes = Encoding.UTF8.GetBytes(html);
+                        handler.Headers["Cache-Control"] = "no-store";
+                    }
+                    else
+                    {
+                        bytes = File.ReadAllBytes(file);
+                    }
+                    handler.Response = new MemoryStream(bytes);
+                    handler.MimeType = mime;
+                    handler.Status = 200;
+                    handler.StatusText = "OK";
+                    handler.Headers["Access-Control-Allow-Origin"] = "*";
+                    return handler;
+                }
             }
-            else
-            {
-                handler.Response = new MemoryStream(Encoding.UTF8.GetBytes("Not found"));
-                handler.MimeType = "text/plain; charset=utf-8";
-                handler.Status = 404;
-                handler.StatusText = "Not Found";
-            }
+
+            handler.Response = new MemoryStream(Encoding.UTF8.GetBytes("Not found"));
+            handler.MimeType = "text/plain; charset=utf-8";
+            handler.Status = 404;
+            handler.StatusText = "Not Found";
             return handler;
         }
     }

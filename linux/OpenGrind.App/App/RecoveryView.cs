@@ -88,6 +88,7 @@ public sealed class RecoveryView : UserControl
     private void TryAgain()
     {
         app.ForgetCrashes();
+        SingleWindow.Release();
         var path = Environment.GetEnvironmentVariable("APPIMAGE") is { Length: > 0 } appImage ? appImage : Environment.ProcessPath;
         if (!string.IsNullOrEmpty(path))
         {

@@ -84,10 +84,13 @@ public static partial class SharedTour
                 var picture = Path.Combine(directory, $"{stop.Id}-{name}.png");
                 if (AccountSheets.Showing is { } sheet)
                 {
+                    window.Root.SheetLayer.IsVisible = false;
                     window.Root.Dim(true);
                     await Task.Delay(150);
                     await WindowSnapshot.Save(window.Root, picture, (int)file.Width, (int)file.Height, dim: RootView.SheetDim);
                     window.Root.Dim(false);
+                    window.Root.SheetLayer.IsVisible = true;
+                    await Task.Delay(50);
                     var (width, height) = sheet is Control { Bounds.Width: > 0 } drawn and not OnboardingView
                         ? ((int)Math.Ceiling(drawn.Bounds.Width), (int)Math.Ceiling(drawn.Bounds.Height))
                         : ((int)OnboardingView.SheetWidth, (int)OnboardingView.SheetHeight);

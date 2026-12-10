@@ -12,15 +12,18 @@ namespace OpenGrind.App;
 /// Settings -> Keys: one official API key per provider, in the system keyring.
 public sealed class KeysPane : SettingsPaneBody
 {
-    public KeysPane(AppModel app) : base(app)
+    public KeysPane(AppModel app) : base(app) { }
+
+    public override void Attach()
     {
+        Release();
         foreach (var account in Enum.GetValues<APIKeyAccount>())
         {
-            var controller = app.KeyController(account);
+            var controller = App.KeyController(account);
             if (controller.Status is APIKeyController.StatusType.Unknown) controller.Refresh();
             controller.PropertyChanged += ControllerChanged;
         }
-        app.PropertyChanged += AppChanged;
+        App.PropertyChanged += AppChanged;
     }
 
     public override void Release()

@@ -103,7 +103,7 @@ public sealed class MainWindow : Window
     private void NotePlacement()
     {
         if (WindowState == WindowState.Normal && Bounds.Width > 0 && Bounds.Height > 0)
-            restoredBounds = (Position.X, Position.Y, (int)Math.Round(Width), (int)Math.Round(Height));
+            restoredBounds = (Position.X, Position.Y, (int)Math.Round(Bounds.Width), (int)Math.Round(Bounds.Height));
     }
 
     private void KeepPlacement()
@@ -122,12 +122,28 @@ public sealed class MainWindow : Window
             if (App.Defaults.Get(PlacementKey)?.Split(',') is not { Length: 5 } parts) return false;
             var n = parts.Select(p => int.Parse(p, CultureInfo.InvariantCulture)).ToArray();
             if (n[2] <= 0 || n[3] <= 0) return false;
-            var screen = Screens?.Primary;
-            if (screen is not null)
+            var screens = Screens?.All;
+            var targetScreen = Screens?.Primary;
+            var isWayland = !string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("WAYLAND_DISPLAY"));
+            var positionOnScreen = false;
+            if (screens is { Count: > 0 })
             {
-                var scale = screen.Scaling > 0 ? screen.Scaling : 1.0;
-                var maxW = (int)Math.Floor(screen.WorkingArea.Width / scale);
-                var maxH = (int)Math.Floor(screen.WorkingArea.Height / scale);
+                var savedRect = new PixelRect(n[0], n[1], n[2], n[3]);
+                foreach (var s in screens)
+                {
+                    if (s.WorkingArea.Intersects(savedRect))
+                    {
+                        targetScreen = s;
+                        positionOnScreen = true;
+                        break;
+                    }
+                }
+            }
+            if (targetScreen is not null)
+            {
+                var scale = targetScreen.Scaling > 0 ? targetScreen.Scaling : 1.0;
+                var maxW = (int)Math.Floor(targetScreen.WorkingArea.Width / scale);
+                var maxH = (int)Math.Floor(targetScreen.WorkingArea.Height / scale);
                 Width = Math.Min(n[2], maxW);
                 Height = Math.Min(n[3], maxH);
             }
@@ -136,8 +152,11 @@ public sealed class MainWindow : Window
                 Width = n[2];
                 Height = n[3];
             }
-            Position = new PixelPoint(n[0], n[1]);
-            restoredBounds = (n[0], n[1], (int)Width, (int)Height);
+            if (!isWayland && (positionOnScreen || screens is null || screens.Count == 0))
+                Position = new PixelPoint(n[0], n[1]);
+            else
+                Center();
+            restoredBounds = (Position.X, Position.Y, (int)Width, (int)Height);
             if (n[4] == 1) WindowState = WindowState.Maximized;
             return true;
         }

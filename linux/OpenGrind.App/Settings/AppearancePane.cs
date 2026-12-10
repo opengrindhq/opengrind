@@ -13,9 +13,12 @@ namespace OpenGrind.App;
 /// Settings -> Appearance: the app's theme, its colour, the app icon's colour, the editor's theme, and motion.
 public sealed class AppearanceSettingsView : SettingsPaneBody
 {
-    public AppearanceSettingsView(AppModel app) : base(app)
+    public AppearanceSettingsView(AppModel app) : base(app) { }
+
+    public override void Attach()
     {
-        app.PropertyChanged += Changed;
+        App.PropertyChanged -= Changed;
+        App.PropertyChanged += Changed;
     }
 
     public override void Release() => App.PropertyChanged -= Changed;

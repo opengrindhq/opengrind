@@ -16,9 +16,12 @@ public sealed class VoiceSettingsView : SettingsPaneBody
 {
     private readonly Guid hostID = Guid.NewGuid();
 
-    public VoiceSettingsView(AppModel app) : base(app)
+    public VoiceSettingsView(AppModel app) : base(app) { }
+
+    public override void Attach()
     {
-        var downloads = app.SpeechDownloads;
+        var downloads = App.SpeechDownloads;
+        downloads.PropertyChanged -= Changed;
         downloads.PropertyChanged += Changed;
         _ = downloads.Refresh();
     }

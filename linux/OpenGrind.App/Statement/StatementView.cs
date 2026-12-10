@@ -102,9 +102,11 @@ public sealed partial class StatementWebView : Grid
     private string html;
     private string? loadedHtml;
     private bool loadedDark;
+    private int loadVersion;
     private DateTimeOffset? started;
     private bool counted;
     private double height;
+    private DispatcherTimer? heightTimeout;
 
     public event Action<double>? HeightChanged;
     public string CurrentHtml => html;
@@ -123,6 +125,8 @@ public sealed partial class StatementWebView : Grid
         DetachedFromVisualTree += (_, _) =>
         {
             Palette.Changed -= Restyle;
+            heightTimeout?.Stop();
+            heightTimeout = null;
             Done();
             leaving.Begin(this, () => starting, ReleaseBrowser);
         };
@@ -155,28 +159,32 @@ public sealed partial class StatementWebView : Grid
             Children.Clear();
             Children.Add(made);
 
-            made.LoadEnd += async (_, e) =>
+            made.LoadEnd += (_, e) =>
             {
-                if (!e.Frame.IsMain || !ReferenceEquals(browser, made)) return;
-                follower.IsLoading = false;
-                if (started is { } at)
+                if (!e.Frame.IsMain) return;
+                Dispatcher.UIThread.Post(async () =>
                 {
-                    Log.Notice($"Statement page drawn in {(int)(DateTimeOffset.Now - at).TotalMilliseconds} ms");
-                    started = null;
-                }
-                try
-                {
-                    made.ExecuteJavaScript(WebPage.Shim);
-                    await WebPage.FontsReady(made);
-                    if (fitsContent)
+                    if (!ReferenceEquals(browser, made)) return;
+                    follower.IsLoading = false;
+                    if (started is { } at)
                     {
-                        made.ExecuteJavaScript(MeasureScript);
-                        made.ExecuteJavaScript(WheelScript);
+                        Log.Notice($"Statement page drawn in {(int)(DateTimeOffset.Now - at).TotalMilliseconds} ms");
+                        started = null;
                     }
-                }
-                catch (Exception ex) { Log.Error($"Statement page scripts failed: {ex.Message}"); }
-                Dispatcher.UIThread.Post(() =>
-                {
+                    try
+                    {
+                        made.ExecuteJavaScript(WebPage.Shim);
+                        if (ScrollBars.WebScript is { } sb) made.ExecuteJavaScript(sb);
+                        await WebPage.FontsReady(made);
+                        if (!ReferenceEquals(browser, made)) return;
+                        if (fitsContent)
+                        {
+                            made.ExecuteJavaScript(MeasureScript);
+                            made.ExecuteJavaScript(WheelScript);
+                            ArmHeightTimeout();
+                        }
+                    }
+                    catch (Exception ex) { Log.Error($"Statement page scripts failed: {ex.Message}"); }
                     if (!ReferenceEquals(browser, made)) return;
                     follower.Sync(made, StatementHTML.ThemeCSS);
                     if (!fitsContent) Done();
@@ -185,14 +193,35 @@ public sealed partial class StatementWebView : Grid
 
             Load();
         }
+        catch (Exception ex)
+        {
+            Log.Error($"Statement page CEF creation failed: {ex.Message}");
+            ReleaseBrowser();
+            Done();
+            ShowFallback();
+        }
         finally
         {
             starting = false;
         }
     }
 
+    private void ArmHeightTimeout()
+    {
+        heightTimeout?.Stop();
+        heightTimeout = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
+        heightTimeout.Tick += (_, _) =>
+        {
+            heightTimeout?.Stop();
+            Done();
+        };
+        heightTimeout.Start();
+    }
+
     private void ReleaseBrowser()
     {
+        heightTimeout?.Stop();
+        heightTimeout = null;
         WebPage.UnregisterPage(pageId);
         if (browser is null) return;
         var old = browser;
@@ -204,6 +233,11 @@ public sealed partial class StatementWebView : Grid
 
     private void Rebuild()
     {
+        if (!Dispatcher.UIThread.CheckAccess())
+        {
+            Dispatcher.UIThread.Post(Rebuild);
+            return;
+        }
         if (!rebuilds.Allowed())
         {
             Log.Error("Statement page's browser keeps ending; leaving as-is");
@@ -223,7 +257,7 @@ public sealed partial class StatementWebView : Grid
     {
         html = page;
         if (browser is not null) Load();
-        else if (Children.Count > 0 && !WebPage.UseEmbeddedBrowser) ShowFallback();
+        else if (Children.Count > 0) ShowFallback();
     }
 
     private void Load()
@@ -241,7 +275,7 @@ public sealed partial class StatementWebView : Grid
         follower.IsLoading = true;
         var rendered = WebPage.ForScheme(PageTheme.Fill(html, StatementHTML.ThemeCSS(ColorTheme.Current)), loadedDark);
         var url = WebPage.RegisterPage(pageId, rendered);
-        browser.Address = url;
+        browser.Address = $"{url}?v={++loadVersion}";
     }
 
     private void Restyle()

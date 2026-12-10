@@ -55,8 +55,14 @@ public sealed class OnboardingView : UserControl, ISheetView
         Focusable = false;
 
         Show();
-        app.PropertyChanged += Changed;
-        app.ClaudeKey.PropertyChanged += KeyChanged;
+        AttachedToVisualTree += (_, _) =>
+        {
+            app.PropertyChanged -= Changed;
+            app.PropertyChanged += Changed;
+            app.ClaudeKey.PropertyChanged -= KeyChanged;
+            app.ClaudeKey.PropertyChanged += KeyChanged;
+            Show();
+        };
         DetachedFromVisualTree += (_, _) =>
         {
             app.PropertyChanged -= Changed;

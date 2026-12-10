@@ -33,70 +33,83 @@ public sealed partial class App : Application
 
     private async Task LaunchAsync(IClassicDesktopStyleApplicationLifetime desktop)
     {
-        ThreadPool.GetMinThreads(out var workers, out var io);
-        ThreadPool.SetMinThreads(Math.Max(workers, 16), io);
-
-        var launchArguments = desktop.Args ?? Environment.GetCommandLineArgs().Skip(1).ToArray();
-        var options = LaunchOptions.Parse(launchArguments);
-        Log.File = Path.Combine(options.DataRoot, "log.txt");
-        foreach (var problem in options.Problems) Log.Error(problem);
-
-        if (!options.IsTour && await SingleWindow.HandOff(options.DataRoot))
+        var isTour = false;
+        try
         {
-            desktop.Shutdown();
-            return;
+            ThreadPool.GetMinThreads(out var workers, out var io);
+            ThreadPool.SetMinThreads(Math.Max(workers, 16), io);
+
+            var launchArguments = desktop.Args ?? Environment.GetCommandLineArgs().Skip(1).ToArray();
+            var options = LaunchOptions.Parse(launchArguments);
+            isTour = options.IsTour;
+            Log.File = Path.Combine(options.DataRoot, "log.txt");
+            foreach (var problem in options.Problems) Log.Error(problem);
+
+            if (!options.IsTour && await SingleWindow.HandOff(options.DataRoot))
+            {
+                desktop.Shutdown();
+                return;
+            }
+
+            WebPage.DataRoot = options.DataRoot;
+            var offlineTour = options.IsTour && string.Equals(Environment.GetEnvironmentVariable("OPENGRIND_OFFLINE_TOUR"), "1", StringComparison.Ordinal);
+            var disableCef = string.Equals(Environment.GetEnvironmentVariable("OPENGRIND_DISABLE_CEF"), "1", StringComparison.Ordinal);
+            if (offlineTour || disableCef)
+                WebPage.UseEmbeddedBrowser = false;
+            if (options.IsTour) WebPage.BrowserArguments = Environment.GetEnvironmentVariable("OPENGRIND_WEBVIEW_ARGS") ?? "";
+            OnConfigureWebViews?.Invoke(options);
+            SystemVoice.Factory = identifier => new SystemVoiceEngine(identifier);
+            MicrophonePrivacy.Install();
+
+            var app = new AppModel(options);
+            SystemAccent.Apply(app.ColorTheme);
+            app.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(AppModel.ColorTheme)) SystemAccent.Apply(app.ColorTheme); };
+
+            window = new MainWindow(app);
+            desktop.MainWindow = window;
+            if (!options.IsTour) SingleWindow.BringForwardOnRelaunch(window);
+            window.Show();
+            window.Activate();
+            StartupTimer.Mark("window");
+            StartupTimer.WatchFirstFrame();
+
+            if (!app.IsRecovery)
+            {
+                _ = app.DetectToolchains();
+                if (!options.IsTour && app.Account is not null) _ = app.RefreshAccount();
+                if (!options.IsTour && app.Account is not null && app.OffersPlan) _ = app.RefreshPlan();
+            }
+
+            var opening = app.IsRecovery ? Task.CompletedTask : app.OpenCatalog();
+
+            if (options.IsTour || options.Size is not null || !window.RestorePlacement())
+            {
+                var size = options.Size ?? (1512, 945);
+                await window.SetContentSizeExactly(size.Width, size.Height);
+                if (!options.IsTour) window.FitToDisplay();
+                window.Center();
+            }
+            window.PlacementSettled();
+
+            if (app.IsRecovery)
+            {
+                Log.Error($"Recovery screen: the last launch stopped at {app.PreviousLaunchStep}");
+                return;
+            }
+
+            await opening;
+            app.FirstScreenShown();
+            StartupTimer.Mark("screen");
+
+            var sync = offlineTour ? Task.CompletedTask : app.SyncCatalog();
+            if (options.ShellTour) await (OnRunShellTour ?? ShellTour.Run)(app, window);
+            else if (options.IsTour) await (OnRunSharedTour ?? SharedTour.Run)(app, window);
+            await sync;
         }
-
-        WebPage.DataRoot = options.DataRoot;
-        if (options.IsTour) WebPage.BrowserArguments = Environment.GetEnvironmentVariable("OPENGRIND_WEBVIEW_ARGS") ?? "";
-        OnConfigureWebViews?.Invoke(options);
-        SystemVoice.Factory = identifier => new SystemVoiceEngine(identifier);
-        MicrophonePrivacy.Install();
-
-        var app = new AppModel(options);
-        SystemAccent.Apply(app.ColorTheme);
-        app.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(AppModel.ColorTheme)) SystemAccent.Apply(app.ColorTheme); };
-
-        window = new MainWindow(app);
-        desktop.MainWindow = window;
-        if (!options.IsTour) SingleWindow.BringForwardOnRelaunch(window);
-        window.Show();
-        window.Activate();
-        StartupTimer.Mark("window");
-        StartupTimer.WatchFirstFrame();
-
-        if (!app.IsRecovery)
+        catch (Exception e)
         {
-            _ = app.DetectToolchains();
-            if (!options.IsTour && app.Account is not null) _ = app.RefreshAccount();
-            if (!options.IsTour && app.Account is not null && app.OffersPlan) _ = app.RefreshPlan();
+            Log.Error($"Launch failed: {e}");
+            if (isTour) desktop.Shutdown(1);
         }
-
-        var opening = app.IsRecovery ? Task.CompletedTask : app.OpenCatalog();
-
-        if (options.IsTour || options.Size is not null || !window.RestorePlacement())
-        {
-            var size = options.Size ?? (1512, 945);
-            await window.SetContentSizeExactly(size.Width, size.Height);
-            if (!options.IsTour) window.FitToDisplay();
-            window.Center();
-        }
-        window.PlacementSettled();
-
-        if (app.IsRecovery)
-        {
-            Log.Error($"Recovery screen: the last launch stopped at {app.PreviousLaunchStep}");
-            return;
-        }
-
-        await opening;
-        app.FirstScreenShown();
-        StartupTimer.Mark("screen");
-
-        var offlineTour = options.IsTour && string.Equals(Environment.GetEnvironmentVariable("OPENGRIND_OFFLINE_TOUR"), "1", StringComparison.Ordinal);
-        var sync = offlineTour ? Task.CompletedTask : app.SyncCatalog();
-        if (options.ShellTour) await (OnRunShellTour ?? ShellTour.Run)(app, window);
-        else if (options.IsTour) await (OnRunSharedTour ?? SharedTour.Run)(app, window);
-        await sync;
     }
 }

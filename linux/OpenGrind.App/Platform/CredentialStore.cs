@@ -1,9 +1,13 @@
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using OpenGrind.Session;
 
 namespace OpenGrind.App;
+
+[JsonSerializable(typeof(Dictionary<string, string>))]
+internal sealed partial class FileSecretJsonContext : JsonSerializerContext;
 
 /// Linux secret storage (the Mac's Keychain and Windows' Credential Manager): uses the freedesktop Secret Service
 /// (`libsecret-1.so.0` via non-variadic `secret_password_*v_sync` calls so ABI is safe on both x64 and arm64), and
@@ -106,7 +110,10 @@ internal sealed class FileSecretStore
         try
         {
             var json = File.ReadAllText(path, Encoding.UTF8);
-            return JsonSerializer.Deserialize<Dictionary<string, string>>(json) ?? new Dictionary<string, string>(StringComparer.Ordinal);
+            var parsed = JsonSerializer.Deserialize(json, FileSecretJsonContext.Default.DictionaryStringString);
+            return parsed is not null
+                ? new Dictionary<string, string>(parsed, StringComparer.Ordinal)
+                : new Dictionary<string, string>(StringComparer.Ordinal);
         }
         catch (Exception e)
         {
@@ -126,7 +133,7 @@ internal sealed class FileSecretStore
         }
 
         var tmp = $"{path}.{Guid.NewGuid():N}.tmp";
-        var bytes = JsonSerializer.SerializeToUtf8Bytes(map);
+        var bytes = JsonSerializer.SerializeToUtf8Bytes(map, FileSecretJsonContext.Default.DictionaryStringString);
         try
         {
             var options = new FileStreamOptions
@@ -163,9 +170,9 @@ internal static unsafe class LibSecretNative
 
     private static readonly bool available;
     private static readonly delegate* unmanaged[Cdecl]<nint, int, nint, nint> schemaNewV;
-    private static readonly delegate* unmanaged[Cdecl]<nint, nint, nint, nint, nint, nint, out nint, int> passwordStoreV;
-    private static readonly delegate* unmanaged[Cdecl]<nint, nint, nint, out nint, nint> passwordLookupV;
-    private static readonly delegate* unmanaged[Cdecl]<nint, nint, nint, out nint, int> passwordClearV;
+    private static readonly delegate* unmanaged[Cdecl]<nint, nint, nint, nint, nint, nint, nint*, int> passwordStoreV;
+    private static readonly delegate* unmanaged[Cdecl]<nint, nint, nint, nint*, nint> passwordLookupV;
+    private static readonly delegate* unmanaged[Cdecl]<nint, nint, nint, nint*, int> passwordClearV;
     private static readonly delegate* unmanaged[Cdecl]<nint, void> passwordFree;
     private static readonly delegate* unmanaged[Cdecl]<nint, nint, nint> hashTableNew;
     private static readonly delegate* unmanaged[Cdecl]<nint, nint, nint, int> hashTableInsert;
@@ -198,9 +205,9 @@ internal static unsafe class LibSecretNative
             return;
 
         schemaNewV = (delegate* unmanaged[Cdecl]<nint, int, nint, nint>)pSchemaNewV;
-        passwordStoreV = (delegate* unmanaged[Cdecl]<nint, nint, nint, nint, nint, nint, out nint, int>)pStoreV;
-        passwordLookupV = (delegate* unmanaged[Cdecl]<nint, nint, nint, out nint, nint>)pLookupV;
-        passwordClearV = (delegate* unmanaged[Cdecl]<nint, nint, nint, out nint, int>)pClearV;
+        passwordStoreV = (delegate* unmanaged[Cdecl]<nint, nint, nint, nint, nint, nint, nint*, int>)pStoreV;
+        passwordLookupV = (delegate* unmanaged[Cdecl]<nint, nint, nint, nint*, nint>)pLookupV;
+        passwordClearV = (delegate* unmanaged[Cdecl]<nint, nint, nint, nint*, int>)pClearV;
         passwordFree = (delegate* unmanaged[Cdecl]<nint, void>)pFree;
         hashTableNew = (delegate* unmanaged[Cdecl]<nint, nint, nint>)pHashNew;
         hashTableInsert = (delegate* unmanaged[Cdecl]<nint, nint, nint, int>)pHashInsert;
@@ -240,7 +247,8 @@ internal static unsafe class LibSecretNative
         {
             hashTableInsert(attrs, attrServiceKey, pService);
             hashTableInsert(attrs, attrAccountKey, pAccount);
-            var ptr = passwordLookupV(schema, attrs, 0, out var error);
+            nint error = 0;
+            var ptr = passwordLookupV(schema, attrs, 0, &error);
             if (error != 0)
             {
                 errorFree(error);
@@ -272,7 +280,8 @@ internal static unsafe class LibSecretNative
         {
             hashTableInsert(attrs, attrServiceKey, pService);
             hashTableInsert(attrs, attrAccountKey, pAccount);
-            var ok = passwordStoreV(schema, attrs, collectionDefault, pLabel, pSecret, 0, out var error);
+            nint error = 0;
+            var ok = passwordStoreV(schema, attrs, collectionDefault, pLabel, pSecret, 0, &error);
             if (error != 0)
             {
                 errorFree(error);
@@ -301,7 +310,8 @@ internal static unsafe class LibSecretNative
         {
             hashTableInsert(attrs, attrServiceKey, pService);
             hashTableInsert(attrs, attrAccountKey, pAccount);
-            _ = passwordClearV(schema, attrs, 0, out var error);
+            nint error = 0;
+            _ = passwordClearV(schema, attrs, 0, &error);
             if (error != 0)
             {
                 errorFree(error);
@@ -370,11 +380,9 @@ public sealed class CredentialManagerAccountStore : IAccountStoring
     {
         if (overrideStore is not null)
         {
-            overrideStore.Delete(CommunityClient.Account.AccountService, Account);
             overrideStore.Write(value.ToJson(), CommunityClient.Account.AccountService, Account);
             return;
         }
-        CredentialManager.Delete(CommunityClient.Account.AccountService, Account);
         CredentialManager.Write(value.ToJson(), CommunityClient.Account.AccountService, Account, "OpenGrind (sign-in)");
     }
 
