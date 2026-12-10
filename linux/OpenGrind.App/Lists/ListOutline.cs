@@ -10,7 +10,7 @@ using OpenGrind.Session;
 
 namespace OpenGrind.App;
 
-/// A heading on the Lists gallery: Your lists, a category, or Across categories.
+/// A group of the gallery: your lists, or one category's.
 public abstract record ListGroup
 {
     public sealed record MineGroup : ListGroup;
@@ -19,47 +19,72 @@ public abstract record ListGroup
     public static readonly ListGroup Mine = new MineGroup();
     public static ListGroup Category(string id) => new CategoryGroup(id);
 
-    public string Key => this switch
+    /// How the group is kept in the page's memo.
+    public string Memo => this switch
     {
         MineGroup => "mine",
-        CategoryGroup c => "cat:" + c.Id,
+        CategoryGroup c => "category:" + c.Id,
         _ => "",
+    };
+
+    public static ListGroup? FromMemo(string memo) => memo switch
+    {
+        "mine" => Mine,
+        var text when text.StartsWith("category:", StringComparison.Ordinal) => Category(text[9..]),
+        _ => null,
     };
 }
 
+/// One group of the gallery with its lists, in order.
 public sealed record ListSection(ListGroup Group, List<ListView> Lists);
 
-public sealed record ListPickRow(ListSource Source, string Name, string ShownName, int Questions);
+/// A list or track that can be picked in a sheet. `ShownName` is what its row says under its heading; `Name` is what is searched.
+public sealed record ListPickRow(ListSource Source, string Name, string ShownName, int Count)
+{
+    public string? ListID => Source is ListSource.List list ? list.Id : null;
+}
 
+/// One heading of a sheet's picker.
 public sealed record ListPickGroup(ListGroup Group, string Title, List<ListPickRow> Rows);
 
-/// Pure grouping, ordering, and short-naming logic shared by the Lists screen, pickers, sidebar, and goal page.
+/// How the gallery groups and orders lists. Pure, matching macOS and Windows 1:1.
 public static class ListsGallery
 {
-    public static List<string> CategoryOrder(List<CatalogRepository.Category> categories, IEnumerable<string> ids)
+    public static readonly string[] Leading = ["dsa", "system-design", "build", "sql", "behavioural", "fundamentals"];
+
+    public static List<string> CategoryOrder(List<CatalogRepository.Category> categories, IEnumerable<string> others)
     {
-        var present = ids.ToHashSet();
-        var ordered = categories.Select(c => c.Id).Where(present.Contains).ToList();
-        ordered.AddRange(present.Where(id => !ordered.Contains(id)).Order(StringComparer.Ordinal));
-        return ordered;
+        var catalogOrder = categories.Select(c => c.Id).ToList();
+        return [.. Leading, .. catalogOrder.Where(id => !Leading.Contains(id)), .. others.Where(id => !Leading.Contains(id) && !catalogOrder.Contains(id)).Order(StringComparer.Ordinal)];
     }
 
     public static List<ListSection> Groups(List<ListView> lists, List<CatalogRepository.Category> categories, Func<ListView, string?> category)
     {
-        var mine = lists.Where(l => l.IsMine).ToList();
+        var mine = new List<ListView>();
         var byCategory = new Dictionary<string, List<ListView>>();
-        foreach (var list in lists.Where(l => !l.IsMine))
+        var other = new List<ListView>();
+        foreach (var list in lists)
         {
-            var key = category(list) ?? "";
-            if (!byCategory.TryGetValue(key, out var bucket)) byCategory[key] = bucket = [];
-            bucket.Add(list);
+            switch (list.Kind)
+            {
+                case CatalogLists.Kind.Mine: mine.Add(list); break;
+                case CatalogLists.Kind.Company or CatalogLists.Kind.Plan: break;
+                default:
+                    if (category(list) is { } id)
+                    {
+                        if (!byCategory.TryGetValue(id, out var inCategory)) byCategory[id] = inCategory = [];
+                        inCategory.Add(list);
+                    }
+                    else other.Add(list);
+                    break;
+            }
         }
+        var order = CategoryOrder(categories, byCategory.Keys);
         var output = new List<ListSection>();
-        if (mine.Count > 0) output.Add(new ListSection(ListGroup.Mine, Sorted(mine)));
-        foreach (var id in CategoryOrder(categories, byCategory.Keys.Where(k => k.Length > 0)))
-            output.Add(new ListSection(ListGroup.Category(id), Sorted(byCategory[id])));
-        if (byCategory.TryGetValue("", out var across) && across.Count > 0)
-            output.Add(new ListSection(ListGroup.Category(""), Sorted(across)));
+        if (mine.Count > 0) output.Add(new ListSection(ListGroup.Mine, mine));
+        foreach (var id in order)
+            if (byCategory.TryGetValue(id, out var inCategory) && inCategory.Count > 0) output.Add(new ListSection(ListGroup.Category(id), Sorted(inCategory)));
+        if (other.Count > 0) output.Add(new ListSection(ListGroup.Category(""), Sorted(other)));
         return output;
     }
 
@@ -174,9 +199,22 @@ public sealed partial class AppModel
         if (Repo?.TrackSource(track.Id)?.QuestionIDs is not { } questions) return false;
         return questions.ToHashSet().SetEquals(view.List.AllItems.Select(i => i.Id));
     }
+
+    public string ListLabel(ListView view)
+    {
+        switch (view.Kind)
+        {
+            case CatalogLists.Kind.Mine: return "Your list";
+            case CatalogLists.Kind.Plan: return "Loop plan";
+            case CatalogLists.Kind.Company: return "Company list";
+            default:
+                var name = Category(view) is { } id ? Repo?.Categories().FirstOrDefault(c => c.Id == id)?.Name : null;
+                return name is null ? "List" : $"{name} list";
+        }
+    }
 }
 
-/// Tree of sections, flattened rows, fold state, and Avalonia section header row for Lists & ListDetailView.
+/// A list's questions as a tree of sections, built from the placements in order.
 public static class ListOutline
 {
     public sealed class Node(string id, string name, int depth)
@@ -253,71 +291,88 @@ public static class ListOutline
         return rows;
     }
 
-    public static List<Line> Lines(Node root, Func<Node, bool> isOpen)
+    public static List<Line> Lines(Node root, Func<ListPlacement, bool> isVisible, Func<Node, bool> isOpen)
     {
-        var output = new List<Line>();
-        void EmitItems(List<ListPlacement> items, Node? section)
+        List<Line> Questions(Node node, Node? section)
         {
-            for (var i = 0; i < items.Count; i++)
-                output.Add(new Line(new QuestionContent(items[i], section, i == items.Count - 1)));
+            var shown = node.Items.Where(isVisible).ToList();
+            return [.. shown.Select((placement, i) => new Line(new QuestionContent(placement, section, i == shown.Count - 1)))];
         }
-        void Walk(Node node)
+        List<Line> Section(Node node)
         {
+            if (!node.AllItems.Any(isVisible)) return [];
             var open = isOpen(node);
-            output.Add(new Line(new SectionContent(node, open)));
-            if (!open) return;
-            EmitItems(node.Items, node);
-            foreach (var child in node.Children) Walk(child);
+            var head = new Line(new SectionContent(node, open));
+            return open ? [head, .. Questions(node, node), .. node.Children.SelectMany(Section)] : [head];
         }
-        EmitItems(root.Items, null);
-        foreach (var child in root.Children) Walk(child);
+        return [.. Questions(root, null), .. root.Children.SelectMany(Section)];
+    }
+
+    public static Dictionary<string, int> Numbers(List<ListPlacement> list)
+    {
+        var output = new Dictionary<string, int>();
+        if (HasSections(list)) return output;
+        for (var i = 0; i < list.Count; i++) output.TryAdd(list[i].Item.Id, i + 1);
         return output;
     }
 
-    public static List<Node> AllSections(Node root)
+    public static bool HasSections(List<ListPlacement> placements) => placements.Any(p => p.Groups.Count > 0);
+
+    public static bool ForgetsFolds(ListFolding folding, List<ListPlacement> placements) =>
+        placements.Count > 0 && !HasSections(placements) && !folding.IsClear;
+
+    public static HashSet<string> Path(List<string> groups)
     {
-        var output = new List<Node>();
-        void Walk(Node node)
+        var output = new HashSet<string>();
+        var id = "";
+        foreach (var name in groups)
         {
-            output.Add(node);
-            foreach (var child in node.Children) Walk(child);
+            id += "/" + name;
+            output.Add(id);
         }
-        foreach (var child in root.Children) Walk(child);
         return output;
     }
 }
 
+/// Which sections the person folded or opened.
 public sealed class ListFolds
 {
-    public HashSet<string> Opened { get; } = [];
-    public HashSet<string> Closed { get; } = [];
-    public bool? All { get; set; }
+    public HashSet<string> Opened { get; set; } = [];
+    public HashSet<string> Closed { get; set; } = [];
 
-    public bool IsEmpty => Opened.Count == 0 && Closed.Count == 0 && All is null;
-
-    public bool IsOpen(string id, bool defaultOpen, bool holdsCard = false)
+    public bool IsOpen(string id, bool fallback)
     {
-        if (holdsCard) return true;
-        if (Opened.Contains(id)) return true;
         if (Closed.Contains(id)) return false;
-        return All ?? defaultOpen;
+        if (Opened.Contains(id)) return true;
+        return fallback;
     }
 
-    public void Set(string id, bool open, bool defaultOpen)
+    public void Set(string id, bool open, bool fallback)
     {
         Opened.Remove(id);
         Closed.Remove(id);
-        if (open != (All ?? defaultOpen))
-        {
-            if (open) Opened.Add(id);
-            else Closed.Add(id);
-        }
+        if (open == fallback) return;
+        if (open) Opened.Add(id); else Closed.Add(id);
     }
 
-    public void SetAll(bool open)
+    public bool IsEmpty => Opened.Count == 0 && Closed.Count == 0;
+    public ListFolds Copy() => new() { Opened = [.. Opened], Closed = [.. Closed] };
+    public bool Same(ListFolds other) => Opened.SetEquals(other.Opened) && Closed.SetEquals(other.Closed);
+}
+
+/// How a list is folded on screen.
+public sealed class ListFolding(ListFolds remembered, bool? all)
+{
+    public ListFolds Remembered { get; set; } = remembered;
+    public bool? All { get; set; } = all;
+    public bool IsClear => Remembered.IsEmpty && All is null;
+
+    public bool IsOpen(string id, bool rule, bool holdsCard = false) => holdsCard || Remembered.IsOpen(id, All ?? rule);
+    public void Set(string id, bool open, bool rule) => Remembered.Set(id, open, All ?? rule);
+
+    public void FoldAll(bool open)
     {
-        Opened.Clear();
-        Closed.Clear();
+        Remembered = new ListFolds();
         All = open;
     }
 
@@ -325,6 +380,7 @@ public sealed class ListFolds
         ids.All(id => IsOpen(id, rule(id), holdsCard?.Invoke(id) ?? false));
 }
 
+/// Where folds are kept: a preference of this PC, remembered across launches (`settings.json`).
 public sealed class ListFoldMemory(string key, LocalDefaults settings)
 {
     public string Key { get; } = key;
@@ -367,6 +423,7 @@ public sealed class ListFoldMemory(string key, LocalDefaults settings)
     public void Forget() => settings.Set(Key, null);
 }
 
+/// A section's row: a chevron, its name and how much of it is done.
 public sealed class ListSectionRow : PlainButton
 {
     public ListSectionRow(string name, int solved, int total, bool open, bool top, Action toggle)

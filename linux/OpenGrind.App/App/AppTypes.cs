@@ -52,55 +52,6 @@ public static class SettingsPaneWords
     }
 }
 
-/// The sheets of the list and goal flows.
-public abstract record ListSheet
-{
-    public sealed record Combine(bool MakeGoal = false, string? With = null) : ListSheet;
-    public sealed record NewList(string Adding) : ListSheet;
-    public sealed record Duplicate(string Id) : ListSheet;
-    public sealed record Rename(string Id) : ListSheet;
-    public sealed record AddTo(string Id) : ListSheet;
-    public sealed record SetGoal(string? List = null, string Search = "") : ListSheet;
-    public sealed record Company(CompanyListDraft Draft) : ListSheet;
-}
-
-/// Company list creation draft shared by `AppModel+Work` and the company list sheet.
-public sealed record CompanyListDraft(string Company, string CompanyName, string? Family, string? Band, string Level, bool AtLevel, List<WorkKindSection> Sections, bool MakeGoal)
-{
-    public string Company { get; set; } = Company;
-    public string CompanyName { get; set; } = CompanyName;
-    public string? Family { get; set; } = Family;
-    public string? Band { get; set; } = Band;
-    public string Level { get; set; } = Level;
-    public bool AtLevel { get; set; } = AtLevel;
-    public List<WorkKindSection> Sections { get; set; } = Sections;
-    public bool MakeGoal { get; set; } = MakeGoal;
-
-    public int Total => Sections.Sum(s => s.Count);
-    public string SuggestedName => AtLevel && Level.Length > 0 ? $"{CompanyName} {Level}" : CompanyName;
-
-    public string Subtitle
-    {
-        get
-        {
-            if (Level.Length == 0) return $"Every question {CompanyName} asks, likeliest first.";
-            return AtLevel
-                ? $"Every question {CompanyName} asks at {Level}, likeliest first."
-                : $"No report names {Level} yet, so this is every {CompanyName} question, at every level.";
-        }
-    }
-
-    public string Name(string typed)
-    {
-        var name = typed.Trim();
-        return name.Length == 0 ? SuggestedName : name;
-    }
-
-    public string CopyNote => ListMaking.CopyNote($"{CompanyName}'s questions");
-
-    public static string ConfirmTitle(bool makeGoal) => makeGoal ? "Make this my goal" : "Create list";
-}
-
 /// The buy sheet as asked for: `Kind` null shows the two offers first.
 public sealed record PlanBuyRequest(PlanCheckoutKind? Kind)
 {
@@ -118,41 +69,6 @@ public sealed class PlanSessionError(string message, PlanFailure? failure = null
     /// Another account signed in while the plan was being asked: nothing of the answer is used.
     public static readonly PlanSessionError AccountChanged = new("You signed in as someone else while the plan was being checked. Start again.");
 }
-
-/// What a library screen's full-window solution overlay shows (`QuestionView` / `FullSolutionWindow`).
-public sealed record PageSolution(string Title, PageSolution.Kind KindValue, SolutionPlace Place)
-{
-    public abstract record Kind
-    {
-        public sealed record SystemDesign(string Html) : Kind;
-        public sealed record Build(CatalogEntry Entry, CatalogQuestion Question) : Kind;
-        public sealed record Codebase(CatalogEntry Entry) : Kind;
-    }
-}
-
-public sealed class SolutionPlace
-{
-    public const string StepKey = "solutionStep";
-    public const string AllKey = "solutionAll";
-
-    public int Step { get; set; }
-    public bool ShowsAll { get; set; }
-
-    public SolutionPlace(AppModel app)
-    {
-        Step = int.TryParse(app.Memo(StepKey), out var step) ? step : 1;
-        ShowsAll = app.Memo(AllKey) == "1";
-    }
-
-    public void Keep(AppModel app)
-    {
-        app.SetMemo(StepKey, Step == 1 ? null : Step.ToString(System.Globalization.CultureInfo.InvariantCulture));
-        app.SetMemo(AllKey, ShowsAll ? "1" : null);
-    }
-}
-
-/// The companies read for one question.
-public sealed record AskedAtRead(string Question, List<CatalogRepository.CompanyFact> Companies);
 
 /// What the set a card panel steps through is called where it was opened, and the set after it.
 public sealed record CardSetNaming(string? Name = null, CardNextSet? Next = null);
@@ -177,20 +93,6 @@ public static class StoryPartWords
         "What happened because of it, with a number if you have one, and what you would change next time.");
 }
 
-public static class GoalWords
-{
-    public static string Replacing(string name, string? @new = null)
-    {
-        var same = @new is not null && ListMaking.SameName(@new, name);
-        return same ? "This replaces your current goal. Your progress stays." : $"This replaces {name} as your goal. Your progress stays.";
-    }
-
-    public static string Moving(string name, string list, string? leaving) =>
-        $"{name} moves to {list}" + (leaving is null ? "" : $" and is no longer tied to {leaving}") + ". Your progress stays.";
-
-    public static string SheetTitle(bool hasGoal) => hasGoal ? "Change goal" : "Set a goal";
-}
-
 public sealed partial class ClipWaveform
 {
     /// Each bar's loudest sample, scaled so the loudest bar is 1.
@@ -210,5 +112,22 @@ public sealed partial class ClipWaveform
         }
         var loudest = peaks.Max();
         return loudest > 0 ? peaks.Select(p => p / loudest).ToArray() : [.. peaks];
+    }
+}
+
+public static class SessionHistoryEntryLanguage
+{
+    extension(SessionHistoryEntry entry)
+    {
+        public string LanguageLabel
+        {
+            get
+            {
+                if (entry.Practice?.LanguageSwitches is { Count: > 0 } switches)
+                    return string.Join(" \u2192 ", switches.Path(entry.Record.Language).Select(l => l.DisplayName));
+                if (entry.Language == entry.Record.Language) return entry.Record.Language.DisplayName;
+                return $"{entry.Record.Language.DisplayName} \u2192 {entry.Language.DisplayName}";
+            }
+        }
     }
 }

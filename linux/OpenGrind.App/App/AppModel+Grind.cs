@@ -85,6 +85,9 @@ public sealed partial class AppModel
     public string InterviewerName => "Sam";
 
     /// Starts a session on `id` (in M2 opens the question page; M3 replaces this with StartSheet).
+    private string? practiceOpening;
+    public string? PracticeOpening { get => practiceOpening; set => Set(ref practiceOpening, value); }
+
     public void StartSession(string id, SessionKind kind)
     {
         if (!CanStartSomethingNew || Entry(id) is not { } entry || !entry.Supports(kind)) return;

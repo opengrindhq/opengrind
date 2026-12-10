@@ -513,3 +513,51 @@ public sealed class CardPanel : UserControl
         return new Border { Padding = new Thickness(16), Child = reveal };
     }
 }
+
+/// A row's background where a card can be open beside the list: the open row is lit, and while any card is open it is the only one.
+public static class CardRowLight
+{
+    public static IBrush? Tint(AppModel app, string id, bool isUpNext, IBrush? hover)
+    {
+        var open = app.OpenCardID;
+        return open == id || (isUpNext && open is null) ? Palette.AccentTint : hover;
+    }
+}
+
+/// What sits above a list's rows in a `CardPanelSplit`. It stays as tall as it is with the panel shut, so opening a card moves no row under the pointer.
+public sealed class KeepsHeightBesidePanel : Panel
+{
+    public double Page { get; set; }
+
+    public Control? Child
+    {
+        get => Children.Count > 0 ? Children[0] : null;
+        set
+        {
+            Children.Clear();
+            if (value is not null) Children.Add(value);
+        }
+    }
+
+    protected override Size MeasureOverride(Size availableSize)
+    {
+        if (Child is not { } view) return new Size(0, 0);
+        view.Measure(availableSize);
+        var size = view.DesiredSize;
+        if (Page > 0 && Page > availableSize.Width)
+        {
+            view.Measure(new Size(Page, availableSize.Height));
+            var height = view.DesiredSize.Height;
+            view.Measure(availableSize);
+            return new Size(size.Width, height);
+        }
+        return size;
+    }
+
+    protected override Size ArrangeOverride(Size finalSize)
+    {
+        Child?.Arrange(new Rect(0, 0, finalSize.Width, finalSize.Height));
+        return finalSize;
+    }
+}
+

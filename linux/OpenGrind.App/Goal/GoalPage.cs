@@ -59,23 +59,8 @@ public sealed class GoalPage : UserControl
         headerRow.Content = new PageHeader(app, null, Ui.Row(10, Actions()));
         if (app.GoalList is { } list)
         {
-            if (MakeGoalListView is { } make)
-            {
-                body.Content = make(app, list.Id, goal, Chosen, app.GoalName(goal), Choose);
-                return;
-            }
-            var fallback = new StackPanel();
-            fallback.Children.Add(new Border
-            {
-                Margin = new Thickness(Metrics.PageMargin, GoalHeading.Top, Metrics.PageMargin, GoalHeading.Bottom),
-                Child = new GoalHeading(app, goal, Chosen, Choose),
-            });
-            body.Content = new ScrollViewer
-            {
-                HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
-                VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
-                Content = fallback,
-            };
+            body.Content = MakeGoalListView?.Invoke(app, list.Id, goal, Chosen, app.GoalName(goal), Choose)
+                ?? new ListDetailView(app, list.Id, new ListDetailView.AsGoal(goal, Chosen, app.GoalName(goal), Choose));
             return;
         }
         var column = new StackPanel();

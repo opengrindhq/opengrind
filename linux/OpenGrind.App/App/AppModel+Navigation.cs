@@ -119,25 +119,28 @@ public sealed partial class AppModel
     public SettingsPane SettingsPane => settingsPane;
     public void ShowSettings(SettingsPane pane) => Navigate(new LibraryPlace(Section.Settings, settingsPane: pane));
 
-    public void Open(Route route)
+    public void Open(Route route, Dictionary<string, string>? memo = null)
     {
         if (route is Route.Question card && IsCard(card.Id)) { OpenCardInExplore(card.Id); return; }
         route = AnsweredPage(route);
         if (Path.LastOrDefault() == route) return;
-        if (CurrentSection is Section.Settings or Section.History or Section.Share) Navigate(new LibraryPlace(route.Home, [route]));
-        else Navigate(new LibraryPlace(CurrentSection, [.. Path, route]));
+        if (CurrentSection is Section.Settings or Section.History or Section.Share) Navigate(new LibraryPlace(route.Home, [route], memo: memo));
+        else Navigate(new LibraryPlace(CurrentSection, [.. Path, route], memo: memo));
     }
 
-    public void Open(Route route, Section section)
+    public void Open(Route route, Section section, Dictionary<string, string>? memo = null)
     {
         if (route is Route.Question card && IsCard(card.Id)) { OpenCardInExplore(card.Id); return; }
-        Navigate(new LibraryPlace(section, [AnsweredPage(route)]));
+        Navigate(new LibraryPlace(section, [AnsweredPage(route)], memo: memo));
     }
 
     public void OpenCompany(string id, string tab = "What to expect", string? family = null, string? band = null, Section? section = null)
     {
         var isShowing = Path.LastOrDefault() is Route.Company shown && shown.Id == id;
-        if (section is { } other) Open(new Route.Company(id), other); else Open(new Route.Company(id));
+        var memo = new Dictionary<string, string> { ["tab"] = tab };
+        if (family is not null) memo["family"] = family;
+        if (band is not null) memo["band"] = band;
+        if (section is { } other) Open(new Route.Company(id), other, memo); else Open(new Route.Company(id), memo);
         SetMemo("tab", tab);
         SetMemo("family", family);
         SetMemo("band", band);
@@ -148,9 +151,10 @@ public sealed partial class AppModel
     public void OpenQuestion(string id, IReadOnlyList<string>? deck = null, string? deckTitle = null, bool showsBar = true, Dictionary<string, int>? places = null)
     {
         if (PageRoute(id) is not { } route) { OpenCardInExplore(id); return; }
-        Open(route);
-        if (deck is not null && deck.Contains(id) && Path.LastOrDefault() == route)
-            SetMemo(QuestionDeck.MemoKey, KeepDeck(new QuestionDeck(deck.Where(d => !IsCard(d)), id, deckTitle, showsBar, places)));
+        Dictionary<string, string>? memo = null;
+        if (deck is not null && deck.Contains(id))
+            memo = new Dictionary<string, string> { [QuestionDeck.MemoKey] = KeepDeck(new QuestionDeck(deck.Where(d => !IsCard(d)), id, deckTitle, showsBar, places)) };
+        Open(route, memo);
     }
 
     public void OpenQuestion(string id, string fromList)

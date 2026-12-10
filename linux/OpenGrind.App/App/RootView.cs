@@ -126,21 +126,13 @@ public sealed class RootView : UserControl
     private void ShowFullSolution()
     {
         var solution = App.FullSolution;
-        if (solution is null)
-        {
-            solutionLayer.Content = null;
-        }
-        else
-        {
-            var fallback = new EmptyDetail(solution.Title, "doc.text", "Full-window solution opens here.");
-            solutionLayer.Content = fallback;
-        }
+        solutionLayer.Content = solution is null ? null : new FullSolutionWindow(App, solution);
         library.IsHitTestVisible = solution is null;
         topRowItem.IsVisible = solution is null && App.CanStartSomethingNew && !App.IsRecovery;
     }
 
     private void ShowSearch() =>
-        searchLayer.Content = App.SearchBox is { } box && MakeSearchBox is { } make ? make(App, box) : null;
+        searchLayer.Content = App.SearchBox is { } box ? (MakeSearchBox?.Invoke(App, box) ?? new SearchBox(App, box)) : null;
 
     public void ApplyAppearance()
     {
@@ -320,8 +312,8 @@ public sealed class LibraryScreen : Grid
         {
             AppModel.Section.Home => !app.ShowsHome ? new Grid() : MakeHome?.Invoke(app) ?? new HomeScreen(app),
             AppModel.Section.Explore => MakeExplore?.Invoke(app) ?? new ExploreScreen(app),
-            AppModel.Section.Lists => MakeLists?.Invoke(app) ?? Pending("Lists", "square.stack.3d.up"),
-            AppModel.Section.Companies => MakeCompanies?.Invoke(app) ?? Pending("Companies", "building.2"),
+            AppModel.Section.Lists => MakeLists?.Invoke(app) ?? new ListsView(app),
+            AppModel.Section.Companies => MakeCompanies?.Invoke(app) ?? new CompaniesView(app),
             AppModel.Section.Feed => MakeFeed?.Invoke(app) ?? Pending("Interview feed", "waveform.path.ecg"),
             AppModel.Section.History => MakeHistory?.Invoke(app) ?? Pending("History", "clock.arrow.circlepath"),
             AppModel.Section.Share => MakeShare?.Invoke(app) ?? Pending("Share your interview", "plus"),
@@ -352,9 +344,16 @@ public sealed class LibraryScreen : Grid
     private Control RoutePage(AppModel.Route route)
     {
         if (MakeRoutePage?.Invoke(app, route) is { } custom) return custom;
-        if (route is AppModel.Route.List list && app.ShowsGoalPage(list.Id) && app.Progress.Goal is { } goal)
-            return new GoalPage(app, goal);
-        return Pending("This page", "doc", withBack: true);
+        return route switch
+        {
+            AppModel.Route.List list when app.ShowsGoalPage(list.Id) && app.Progress.Goal is { } goal => new GoalPage(app, goal),
+            AppModel.Route.List list => new ListDetailView(app, list.Id),
+            AppModel.Route.Company company => new CompanyScreen(app, company.Id),
+            AppModel.Route.Question question => new QuestionView(app, question.Id),
+            AppModel.Route.SystemDesignQuestion sd => new QuestionView(app, sd.Id),
+            AppModel.Route.Story story => new QuestionView(app, story.Id),
+            _ => Pending("This page", "doc", withBack: true),
+        };
     }
 
     private Control Pending(string title, string systemImage, bool withBack = false)
@@ -379,28 +378,15 @@ public sealed class LibraryScreen : Grid
         {
             await AccountSheets.ShowPending(app, host);
         }
-        else if (e.PropertyName == nameof(AppModel.ListSheet) && app.ListSheet is not null && ShowListSheet is not null)
+        else if (e.PropertyName == nameof(AppModel.ListSheet) && app.ListSheet is not null)
         {
-            await ShowListSheet(app, host);
+            if (ShowListSheet is not null) await ShowListSheet(app, host);
+            else await ListSheetHost.Show(app, host);
         }
         else if (e.PropertyName == nameof(AppModel.AsksToClearGoal) && app.AsksToClearGoal)
         {
-            if (ShowClearGoal is not null)
-            {
-                await ShowClearGoal(app, host);
-            }
-            else
-            {
-                var confirmed = await AccountSheets.ConfirmDialog(
-                    host,
-                    "Clear your goal?",
-                    "Your lists and progress stay. You can set a new goal any time.",
-                    "Clear goal",
-                    "Cancel",
-                    primaryIsDefault: false);
-                app.AsksToClearGoal = false;
-                if (confirmed) app.ClearGoal();
-            }
+            if (ShowClearGoal is not null) await ShowClearGoal(app, host);
+            else await ClearGoalDialog.Show(app, host);
         }
     }
 }

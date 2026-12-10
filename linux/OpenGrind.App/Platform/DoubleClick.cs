@@ -32,8 +32,13 @@ public static class RowClick
     public static bool IsSecond()
     {
         var now = Environment.TickCount64;
-        var second = lastTicks > 0 && now - lastTicks < DoubleClick.Milliseconds;
+        var second = lastTicks > 0 && now - lastTicks <= DoubleClick.Milliseconds;
         lastTicks = second ? 0 : now;
         return second;
+    }
+
+    public static void OnFirst(Action action)
+    {
+        if (!IsSecond()) action();
     }
 }
