@@ -1,15 +1,20 @@
+using System.Runtime.InteropServices;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Shapes;
 using Avalonia.Layout;
 using Avalonia.Media;
+using Avalonia.Media.Imaging;
+using Avalonia.Platform;
 using OpenGrind.Core;
 using OpenGrind.Session;
 
 namespace OpenGrind.App;
 
-/// The interviewer's presence: Signal's gradient sphere placeholder for Milestone 3 (Milestone 4 replaces the flat
-/// rendering with the live Skia `SKRuntimeEffect` SkSL shader matching macOS Metal and Windows HLSL).
+/// The interviewer's presence: a sphere of moving light in the brand colours driven by the shared `OrbMotion` springs
+/// and rendered with the SkSL shader (`SamOrbShader` / `SamOrbRenderer`) matching macOS Metal and Windows HLSL.
+/// Still marks (`animated: false`) render a settled frame from the exact same shader; if Skia shader compilation ever
+/// fails, the two-gradient flat stand-in draws in its place.
 public sealed partial class SamOrb : UserControl
 {
     public enum MoodType { Idle, Listening, Thinking, Speaking, Hearing }
@@ -30,147 +35,244 @@ public sealed partial class SamOrb : UserControl
     /// The canvas around the sphere: room for the halo, or a sliver for the surface's movement.
     public static double CanvasMargin(double size, bool aura) => aura ? size * 0.42 : size * 0.04;
 
+    /// The theme's two brand colours as the orb's own flat stand-in draws them.
+    public static Color[] Brand
+    {
+        get
+        {
+            var tones = ColorTheme.Current.Dark;
+            return [tones.Accent.Color, tones.Accent2.Color];
+        }
+    }
+
+    private readonly Grid host = new() { ClipToBounds = false };
     private readonly double size;
     private readonly bool showsAura;
-    private readonly Ellipse halo;
-    private readonly Ellipse sphere;
-    private readonly Ellipse pool;
+    private readonly bool animated;
     private MoodType mood;
     private double level;
     private VoiceLevelMeter? voice;
+    private OrbColors colors = new(ColorTheme.Current);
+    private SamOrbLayerView? live;
+    private Image? still;
+    private Grid? flat;
+    private bool built;
 
-    public MoodType Mood { get => mood; set => SetMood(value); }
-    public double Level { get => level; set => SetLevel(value); }
-    public VoiceLevelMeter? Voice { get => voice; set => SetVoice(value); }
+    private readonly RadialGradientBrush sphere = new()
+    {
+        Center = new RelativePoint(0.42, 0.4, RelativeUnit.Relative),
+        GradientOrigin = new RelativePoint(0.42, 0.4, RelativeUnit.Relative),
+        RadiusX = new RelativeScalar(0.66, RelativeUnit.Relative),
+        RadiusY = new RelativeScalar(0.66, RelativeUnit.Relative),
+    };
+    private readonly RadialGradientBrush pool = new()
+    {
+        Center = new RelativePoint(0.66, 0.68, RelativeUnit.Relative),
+        GradientOrigin = new RelativePoint(0.66, 0.68, RelativeUnit.Relative),
+        RadiusX = new RelativeScalar(0.4, RelativeUnit.Relative),
+        RadiusY = new RelativeScalar(0.4, RelativeUnit.Relative),
+    };
 
+    /// `size` is the sphere's diameter: the halo and ripples spill outside it without taking space.
     public SamOrb(MoodType mood = MoodType.Listening, double size = 132, bool showsAura = true, bool animated = true)
     {
-        _ = animated;
         this.mood = mood;
         this.size = size;
         this.showsAura = showsAura;
-
+        this.animated = animated;
         Width = size;
         Height = size;
-        Focusable = false;
         ClipToBounds = false;
-
-        halo = new Ellipse
-        {
-            Width = size * 1.38,
-            Height = size * 1.38,
-            HorizontalAlignment = HorizontalAlignment.Center,
-            VerticalAlignment = VerticalAlignment.Center,
-            IsHitTestVisible = false,
-            IsVisible = showsAura,
-        };
-        sphere = new Ellipse
-        {
-            Width = size,
-            Height = size,
-            HorizontalAlignment = HorizontalAlignment.Center,
-            VerticalAlignment = VerticalAlignment.Center,
-            IsHitTestVisible = false,
-        };
-        pool = new Ellipse
-        {
-            Width = size * 0.72,
-            Height = size * 0.72,
-            HorizontalAlignment = HorizontalAlignment.Center,
-            VerticalAlignment = VerticalAlignment.Center,
-            IsHitTestVisible = false,
-        };
-
-        var host = new Grid
-        {
-            Width = size,
-            Height = size,
-            ClipToBounds = false,
-            Children = { halo, sphere, pool },
-        };
         Content = host;
-
-        Paint();
+        Focusable = false;
+        PaintFlat();
+        Build();
         AttachedToVisualTree += (_, _) =>
         {
-            Palette.Changed -= Paint;
-            Palette.Changed += Paint;
-            Paint();
+            Palette.Changed -= Changed;
+            Palette.Changed += Changed;
+            Changed();
         };
-        DetachedFromVisualTree += (_, _) => Palette.Changed -= Paint;
+        DetachedFromVisualTree += (_, _) => Palette.Changed -= Changed;
     }
 
-    public void SetMood(MoodType value)
+    public MoodType Mood
     {
-        if (mood == value) return;
-        mood = value;
-        Paint();
-    }
-
-    public void SetLevel(double value)
-    {
-        level = Math.Clamp(value, 0, 1);
-        Paint();
-    }
-
-    public void SetVoice(VoiceLevelMeter? meter)
-    {
-        voice = meter;
-        _ = voice;
-    }
-
-    private void Paint()
-    {
-        var accent = AccentColors.Current;
-        var alpha = mood switch
+        get => mood;
+        set
         {
-            MoodType.Idle => 0.45,
-            MoodType.Speaking => 1.0,
-            MoodType.Thinking => 0.92,
-            MoodType.Hearing => 0.88,
-            _ => 0.78,
-        };
-        sphere.Opacity = alpha;
-        sphere.Fill = new RadialGradientBrush
-        {
-            Center = new RelativePoint(0.42, 0.38, RelativeUnit.Relative),
-            GradientOrigin = new RelativePoint(0.42, 0.38, RelativeUnit.Relative),
-            RadiusX = new RelativeScalar(0.68, RelativeUnit.Relative),
-            RadiusY = new RelativeScalar(0.68, RelativeUnit.Relative),
-            GradientStops =
-            {
-                new GradientStop(accent.Accent2, 0.0),
-                new GradientStop(accent.Accent, 0.55),
-                new GradientStop(accent.AccentDeep, 1.0),
-            },
-        };
-        pool.Fill = new RadialGradientBrush
-        {
-            Center = new RelativePoint(0.65, 0.68, RelativeUnit.Relative),
-            GradientOrigin = new RelativePoint(0.65, 0.68, RelativeUnit.Relative),
-            RadiusX = new RelativeScalar(0.55, RelativeUnit.Relative),
-            RadiusY = new RelativeScalar(0.55, RelativeUnit.Relative),
-            GradientStops =
-            {
-                new GradientStop(Color.FromArgb((byte)(120 + level * 80), accent.Accent2.R, accent.Accent2.G, accent.Accent2.B), 0.0),
-                new GradientStop(Color.FromArgb(0, accent.Accent2.R, accent.Accent2.G, accent.Accent2.B), 1.0),
-            },
-        };
-        if (showsAura)
-        {
-            var haloAlpha = (byte)Math.Clamp((mood == MoodType.Idle ? 18 : 42) + level * 45, 0, 120);
-            halo.Fill = new RadialGradientBrush
-            {
-                Center = new RelativePoint(0.5, 0.5, RelativeUnit.Relative),
-                GradientOrigin = new RelativePoint(0.5, 0.5, RelativeUnit.Relative),
-                RadiusX = new RelativeScalar(0.5, RelativeUnit.Relative),
-                RadiusY = new RelativeScalar(0.5, RelativeUnit.Relative),
-                GradientStops =
-                {
-                    new GradientStop(Color.FromArgb(haloAlpha, accent.Accent.R, accent.Accent.G, accent.Accent.B), 0.25),
-                    new GradientStop(Color.FromArgb(0, accent.Accent.R, accent.Accent.G, accent.Accent.B), 1.0),
-                },
-            };
+            if (mood == value) return;
+            mood = value;
+            Apply();
+            if (still is not null) DrawStill();
         }
     }
+
+    /// The microphone's level, 0…1, used only while hearing.
+    public double Level
+    {
+        get => level;
+        set
+        {
+            var clamped = Math.Clamp(value, 0, 1);
+            if (level == clamped) return;
+            level = clamped;
+            Apply();
+        }
+    }
+
+    /// The interviewer's voice as it plays; null (or a meter given no audio) leaves speaking moving without a level.
+    public VoiceLevelMeter? Voice
+    {
+        get => voice;
+        set
+        {
+            if (ReferenceEquals(voice, value)) return;
+            voice = value;
+            Apply();
+        }
+    }
+
+    public void SetMood(MoodType value) => Mood = value;
+    public void SetLevel(double value) => Level = value;
+    public void SetVoice(VoiceLevelMeter? meter) => Voice = meter;
+
+    private static bool ReduceMotion => Motion.Reduced;
+    private double Side => size + CanvasMargin(size, showsAura) * 2;
+
+    private OrbInputs Inputs() => new()
+    {
+        Mood = mood,
+        Microphone = level,
+        ReduceMotion = ReduceMotion,
+        Dark = Palette.IsDark,
+        Aura = showsAura,
+        Radius = (float)(size / Side),
+        Colors = colors,
+    };
+
+    private void Build()
+    {
+        if (built) return;
+        built = true;
+        var margin = CanvasMargin(size, showsAura);
+        var renderer = SamOrbRenderer.Shared;
+        if (renderer is not null && animated)
+        {
+            live = new SamOrbLayerView(renderer, Inputs())
+            {
+                Width = Side,
+                Height = Side,
+                Margin = new Thickness(-margin),
+                HorizontalAlignment = HorizontalAlignment.Center,
+                VerticalAlignment = VerticalAlignment.Center,
+            };
+            live.Watching += () =>
+            {
+                if (live is not null && live.ReduceMotionSeen != ReduceMotion) Apply();
+            };
+            host.Children.Add(live);
+            Apply();
+        }
+        else if (renderer is not null)
+        {
+            still = new Image
+            {
+                Width = Side,
+                Height = Side,
+                Margin = new Thickness(-margin),
+                Stretch = Stretch.Fill,
+                IsHitTestVisible = false,
+                HorizontalAlignment = HorizontalAlignment.Center,
+                VerticalAlignment = VerticalAlignment.Center,
+            };
+            host.Children.Add(still);
+            DrawStill();
+        }
+        else
+        {
+            ShowFlat();
+        }
+    }
+
+    private void Apply()
+    {
+        if (live is null) return;
+        live.ReduceMotionSeen = ReduceMotion;
+        live.Update(Inputs(), voice);
+    }
+
+    private void Changed()
+    {
+        PaintFlat();
+        if (colors.Id != ColorTheme.Current.Id) colors = new OrbColors(ColorTheme.Current);
+        Apply();
+        if (still is not null) DrawStill();
+    }
+
+    private void DrawStill()
+    {
+        if (still is null) return;
+        var scale = TopLevel.GetTopLevel(this)?.RenderScaling ?? 2.0;
+        var pixels = (int)Math.Max(1, Math.Round(Side * scale));
+        var picture = SamOrbRenderer.Shared?.Image(OrbMotion.Still(Inputs()), pixels, pixels);
+        if (picture is null)
+        {
+            ShowFlat();
+            return;
+        }
+        var bitmap = new WriteableBitmap(
+            new PixelSize(picture.Width, picture.Height),
+            new Vector(96 * scale, 96 * scale),
+            PixelFormat.Bgra8888,
+            AlphaFormat.Premul);
+        using (var fb = bitmap.Lock())
+        {
+            var stride = picture.Width * 4;
+            if (fb.RowBytes == stride)
+            {
+                Marshal.Copy(picture.Bgra, 0, fb.Address, picture.Bgra.Length);
+            }
+            else
+            {
+                for (var y = 0; y < picture.Height; y++)
+                    Marshal.Copy(picture.Bgra, y * stride, fb.Address + y * fb.RowBytes, stride);
+            }
+        }
+        still.Source = bitmap;
+    }
+
+    private void ShowFlat()
+    {
+        if (flat is not null) return;
+        if (live is not null) host.Children.Remove(live);
+        if (still is not null) host.Children.Remove(still);
+        live = null;
+        still = null;
+        flat = new Grid { Width = size, Height = size };
+        flat.Children.Add(new Ellipse { Width = size, Height = size, Fill = sphere, IsHitTestVisible = false });
+        flat.Children.Add(new Ellipse { Width = size, Height = size, Fill = pool, IsHitTestVisible = false });
+        host.Children.Add(flat);
+        PaintFlat();
+    }
+
+    private void PaintFlat()
+    {
+        var orb = ColorTheme.Current.OrbColors;
+        var body = orb.Body.Color;
+        var deep = Palette.IsDark ? Mix(orb.DeepLight.Color, orb.DeepDark.Color, 0.5) : orb.DeepLight.Color;
+        sphere.GradientStops.Clear();
+        (Color Color, double Offset)[] stops = [(Mix(body, orb.Ice.Color, 0.25), 0), (body, 0.42), (Mix(body, deep, 0.55), 0.74), (deep, 0.95)];
+        foreach (var (color, offset) in stops) sphere.GradientStops.Add(new GradientStop(color, offset));
+        var cool = Mix(body, orb.Highlight.Color, 0.55);
+        pool.GradientStops.Clear();
+        pool.GradientStops.Add(new GradientStop(Palette.WithAlpha(cool, 0.85), 0));
+        pool.GradientStops.Add(new GradientStop(Palette.WithAlpha(cool, 0), 1));
+    }
+
+    private static Color Mix(Color a, Color b, double t) => Color.FromArgb(
+        255,
+        (byte)Math.Round(a.R + (b.R - a.R) * t),
+        (byte)Math.Round(a.G + (b.G - a.G) * t),
+        (byte)Math.Round(a.B + (b.B - a.B) * t));
 }
