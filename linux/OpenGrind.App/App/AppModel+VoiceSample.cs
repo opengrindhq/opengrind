@@ -48,6 +48,7 @@ public sealed partial class AppModel
             p.ClonedVoices.RemoveAll(v => v.Id == id);
             if (p.Voice.CloneID == id) p.Voice = new VoiceSettings();
         });
+        if (Setup is { } open && open.Voice.CloneID == id) open.Voice = new VoiceSettings();
         ClonedVoiceFiles.Delete(voice);
         if (speechStack is { } stack) stack.ForgetClone(id);
     }

@@ -152,7 +152,7 @@ public sealed partial class AppModel : Observable
         }
     }
 
-    public bool CanPlayVoiceSample => CanStartSomethingNew;
+    public bool CanPlayVoiceSample => Interview is null && Practice is null;
     public void StopVoiceSample() => voiceSamplePlayer?.Stop();
 
     public SpeechDownloads SpeechDownloads
@@ -201,12 +201,25 @@ public sealed partial class AppModel : Observable
 
     public SessionServices Services(InterviewSetup setup) => Factories.SessionServices(this, setup);
 
-    public SessionServices LiveServices(InterviewSetup setup) => new(
-        new SessionServices.ModelsSource.Factory(Keys),
-        speech: setup.Mode == IOMode.Text ? null : Speech(),
-        runner: Runner,
-        store: Store,
-        plan: PlanAccess);
+    public SessionServices LiveServices(InterviewSetup setup)
+    {
+        if (Options.Demo)
+        {
+            return new SessionServices(
+                new SessionServices.ModelsSource.Provided(DemoFailures.Models(setup.Problem, setup.Language, setup.IsLearn, setup.Board, setup.Walks)),
+                runner: Runner,
+                store: Store,
+                baseEngineSettings: DemoInterview.EngineSettings,
+                modelCheck: DemoFailures.ModelCheck,
+                modelSwitch: DemoFailures.ModelSwitch(setup.Problem, setup.Language, setup.Board));
+        }
+        return new SessionServices(
+            new SessionServices.ModelsSource.Factory(Keys),
+            speech: setup.Mode == IOMode.Text ? null : Speech(),
+            runner: Runner,
+            store: Store,
+            plan: PlanAccess);
+    }
 
     public void RememberChoices(CodeLanguage language, double durationMinutes, Strictness strictness, TeachingStyle teaching, IOMode mode, VoiceSettings voice) =>
         UpdateSettings(s =>
@@ -227,49 +240,7 @@ public sealed partial class AppModel : Observable
             id => Entry(id)?.Topics.Select(TopicName).ToList() ?? []);
     }
 
-    // Runner, sessions, rooms & explore state (Core room state lives in linked AppModel+Practice / AppModel+RoomLeaving / AppModel+AssessmentRun)
-
-    private List<string> historyPath = [];
-    public List<string> HistoryPath
-    {
-        get => historyPath;
-        set
-        {
-            historyPath = [.. value];
-            Changed(nameof(HistoryPath));
-        }
-    }
-
-    public void OpenReport(string sessionID)
-    {
-        if (History.FirstOrDefault(e => e.Id == sessionID) is { Kept: not null } kept)
-        {
-            ResumeCodebase(kept);
-            return;
-        }
-        var reports = CurrentSection == Section.History ? [.. HistoryPath] : new List<string>();
-        if (reports.LastOrDefault() != sessionID) reports.Add(sessionID);
-        Navigate(new LibraryPlace(Section.History, reports: reports));
-    }
-
-    public void ForgetReport(string id) => HistoryPath = [.. HistoryPath.Where(open => open != id)];
-
-    public bool IsGone(string id) => Repo is { } repo && repo.Rid(id) is null && SystemDesign.Listing(id) is null;
-
-    public void PractiseAgain(string problemID, string? sessionID = null)
-    {
-        if (!CanStartSomethingNew || Entry(problemID) is not { } entry) return;
-        var attempt = sessionID is null ? null : History.FirstOrDefault(e => e.Id == sessionID);
-        ShowStartSheet(entry, null, attempt is null ? null : StartPrefill.Of(attempt));
-    }
-
-    public void InterviewOn(string problemID)
-    {
-        if (!CanStartSomethingNew || Entry(problemID) is not { } entry) return;
-        ShowStartSheet(entry, SessionKind.Interview);
-    }
-
-    // Explore & Cards
+    // Explore & Cards (HistoryPath, OpenReport, ForgetReport, IsGone, PractiseAgain, Planned, EstimateReport, DeleteSession, WriteReport, PractiseNow, InterviewOn live in linked AppModel+HistoryView.cs and ReportWriting.cs)
 
     public ExploreModel? ExploreModel { get; private set; }
 
@@ -295,8 +266,14 @@ public sealed partial class AppModel : Observable
         if (!IsWindowFree) return;
         var pool = among.Where(e => e.Supports(kind)).ToList();
         var last = History.FirstOrDefault(e => e.IsComplete)?.Problem.Id;
-        if (RandomPick.Choose([.. pool.Select(e => (e.Id, Status(e.Id)))], kind, last) is not { } id) return;
-        OpenQuestion(id);
+        if (RandomPick.Choose([.. pool.Select(e => (e.Id, Status(e.Id)))], kind, last) is not { } id
+            || pool.FirstOrDefault(e => e.Id == id) is not { } pick) return;
+        if (kind != SessionKind.Interview)
+        {
+            StartSession(pick.Id, kind);
+            return;
+        }
+        ReplaceSetup(new SetupModel(this, pick, isRandom: true, kind: SessionKind.Interview));
     }
 
     public const string OpenCardKey = "openCard";
@@ -650,23 +627,27 @@ public sealed partial class AppModel : Observable
 
     public async Task<string?> PrepareForQuit(TimeSpan? grace = null)
     {
-        _ = grace;
         Rooms?.KeepDraftsNow();
-        if (HelpTurnOff is { } turnOff) await turnOff;
-        if (Practice is { } practice && !practice.IsFinished)
+        if (HelpStart is not null) await CloseHelpStart();
+        if (Interview?.IsHelp == true || HelpTurnOff is not null) await TurnOffHelp(steppingOn: false);
+        if (Practice is { } practice)
         {
-            if (practice.KeepsToResume && !await practice.FlushCodebaseKeep())
-                return practice.SaveProblem ?? "Your codebase practice couldn't be saved.";
-            if (practice.Build is not null && !practice.SaveDraftNow())
-                return practice.SaveProblem ?? "Your draft couldn't be saved.";
+            practice.Assessment?.Stop();
+            if (practice.Build is not null)
+            {
+                if (!await practice.FlushBuildDraft()) return practice.SaveProblem ?? PracticeModel.DraftProblemPrefix;
+            }
+            else if (practice.KeepsToResume)
+            {
+                if (!await practice.FlushCodebaseKeep()) return practice.SaveProblem ?? PracticeModel.DraftProblemPrefix;
+            }
+            else
+            {
+                await practice.Finish();
+            }
         }
+        await CloseSystemDesign();
+        if (Interview is { } interview) await interview.EndForQuit(grace ?? QuitReportGrace);
         return null;
-    }
-
-    /// M5 replaces this with live report rewriting from disk.
-    public Task WriteReport(string sessionID)
-    {
-        _ = sessionID;
-        return Task.CompletedTask;
     }
 }

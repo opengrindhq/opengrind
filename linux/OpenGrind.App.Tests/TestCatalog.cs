@@ -8,10 +8,13 @@ namespace OpenGrind.App.Tests;
 /// companies, sightings, and questions across all domains for Avalonia screen tests.
 internal static class TestCatalog
 {
-    public static AppModel CreateAppWithCatalog(string tempDir, Action<SQLiteDatabase>? extraSql = null)
+    public static AppModel CreateAppWithCatalog(string tempDir, Action<SQLiteDatabase>? extraSql = null, bool demo = false)
     {
         BuildCatalogDb(tempDir, extraSql);
-        var app = new AppModel(LaunchOptions.Parse(["--data-root=" + tempDir, "--no-credential-store", "--appearance=light"]))
+        var args = demo
+            ? new[] { "--demo", "--data-root=" + tempDir, "--no-credential-store", "--appearance=light" }
+            : new[] { "--data-root=" + tempDir, "--no-credential-store", "--appearance=light" };
+        var app = new AppModel(LaunchOptions.Parse(args))
         {
             PreloadsSpeech = false,
         };

@@ -38,7 +38,7 @@ public sealed partial class AppModel
     private readonly NavigationTrail trail = new();
     private ExploreChoices? exploreAsLeft;
 
-    public bool IsNavigationHeld => !CanStartSomethingNew;
+    public bool IsNavigationHeld => !CanStartSomethingNew || Setup?.IsBusy == true;
     public Section? SidebarLit => LitGoal || LitPinnedList is not null ? null : CurrentSection;
     public bool ShowsGoalPage(string listID) => Progress.Goal?.List == listID;
     public bool LitGoal => Path.Count > 0 && Path[^1] is Route.List list && ShowsGoalPage(list.Id);

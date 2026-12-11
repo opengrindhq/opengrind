@@ -172,7 +172,8 @@ public sealed partial class AppModel
         if (CanStartSomethingNew && CatalogSyncState.IsDue(CatalogSync, LastSyncAttempt, DateTimeOffset.Now)) _ = SyncCatalog();
         if (Account is null || !OffersPlan) return;
         var planOnScreen = (CurrentSection == Section.Settings && SettingsPane is SettingsPane.Models or SettingsPane.Account)
-            || PlanSheet is not null || PlanBuy is not null || IsOnboardingPresented || IsAccountPopoverPresented;
+            || PlanSheet is not null || PlanBuy is not null || IsOnboardingPresented || IsAccountPopoverPresented
+            || (Setup is not null && UsesPlan);
         if (planOnScreen) _ = RefreshPlan();
     }
 }

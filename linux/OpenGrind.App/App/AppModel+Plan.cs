@@ -191,6 +191,7 @@ public sealed partial class AppModel
     {
         ChoosePlan(false);
         if (OwnKeysCanRun) return;
+        if (Setup is { IsHelp: false }) return;
         ShowSettings(SettingsPane.Keys);
     }
 
@@ -242,7 +243,8 @@ public sealed partial class AppModel
     public void SignInAgainForPlan() =>
         RequestSignIn("to go on with your plan", Account?.Logins.Cast<CommunityClient.Login?>().FirstOrDefault(l => CanSignIn(l!.Value)), again: Account is not null);
 
-    public bool IsPlanSessionRunning => SamplePlanSessionRunning;
+    public bool IsPlanSessionRunning => SamplePlanSessionRunning
+        || (Interview is { } room && (room.IsLive || room.IsFinishing) && room.RunsOnPlan);
 
     public async Task<PlanRoles> PlanRolesForSession(bool forReport = false)
     {
