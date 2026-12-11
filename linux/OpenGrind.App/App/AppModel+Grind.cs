@@ -84,15 +84,47 @@ public sealed partial class AppModel
     public List<CatalogLists.List> MyLists => progress.MyLists;
     public string InterviewerName => "Sam";
 
-    /// Starts a session on `id` (in M2 opens the question page; M3 replaces this with StartSheet).
-    private string? practiceOpening;
-    public string? PracticeOpening { get => practiceOpening; set => Set(ref practiceOpening, value); }
+    /// The start sheet: up while this is set, for one question or a random pick.
+    private SetupModel? setup;
+    public SetupModel? Setup
+    {
+        get => setup;
+        private set
+        {
+            if (ReferenceEquals(setup, value)) return;
+            setup?.Discard();
+            setup = value;
+            Changed(nameof(Setup));
+        }
+    }
 
+    /// Learn, Practice and Interview wherever they are offered: opens the question's start sheet (or page for design/story/card).
     public void StartSession(string id, SessionKind kind)
     {
         if (!CanStartSomethingNew || Entry(id) is not { } entry || !entry.Supports(kind)) return;
-        OpenQuestion(id);
+        ShowStartSheet(entry, kind);
     }
+
+    public void ShowStartSheet(CatalogEntry entry, SessionKind? kind, StartPrefill? prefill = null)
+    {
+        if (!CanStartSomethingNew) return;
+        switch (PageRoute(entry.Id))
+        {
+            case Route.SystemDesignQuestion:
+            case Route.Story:
+                OpenQuestion(entry.Id);
+                return;
+        }
+        Setup = new SetupModel(this, entry, false, kind: kind, prefill: prefill);
+    }
+
+    public void CloseStartSheet()
+    {
+        if (Setup is not { } sheet || sheet.Codebase?.IsStarting == true) return;
+        Setup = null;
+    }
+
+    public void ReplaceSetup(SetupModel? model) => Setup = model;
 
     public void TogglePin(string company) => UpdateProgress(p =>
         p with { PinnedCompanies = p.PinnedCompanies.Contains(company) ? [.. p.PinnedCompanies.Where(c => c != company)] : [.. p.PinnedCompanies, company] });

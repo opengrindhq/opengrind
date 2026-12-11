@@ -85,6 +85,33 @@ public static class SolveMoment
         return new(SolveFacts.Mark.Faster, $"Faster than your last solve ({then} → {now})");
     }
 
+    public static double? Delta(double seconds, List<PastSolve> past)
+    {
+        if (past.Count == 0 || past.MaxBy(p => p.Date)!.Seconds is not { } before) return null;
+        return seconds - before;
+    }
+
+    public static List<PastSolve> PastSolves(List<SessionHistoryEntry> history, string id, string? excluding, LocalProgress.Mark? mark)
+    {
+        var solves = history
+            .Where(e => e.Problem.Id == id && e.Id != excluding && e.IsComplete && !e.IsHelp && QuestionStatus.Of(e).IsSolved)
+            .Select(e => new PastSolve(e.Practice?.EndedAt ?? e.Outcome?.EndedAt ?? e.Date, e.Practice is { } p ? SolveSeconds(p) : null))
+            .ToList();
+        if (mark is not null && mark.Status.IsSolved) solves.Add(new PastSolve(mark.At, null));
+        return solves;
+    }
+
+    public static double? SolveSeconds(PracticeOutcome practice)
+    {
+        if (practice.BuildFormat is not null) return null;
+        if (practice.RunLog?.FirstOrDefault(r => r.PassedEveryTest) is { } first) return first.At;
+        return practice.TimeTaken > 0 ? practice.TimeTaken : null;
+    }
+
+    public static bool HelpedBefore(double solveAt, double? firstHelpAt) => firstHelpAt is { } at && at <= solveAt;
+
+    public static bool Animates(bool card, bool solveCelebrated, int celebratedRun, int runs) => card ? !solveCelebrated : celebratedRun < runs;
+
     public static SolveListProgress? ListProgress(string name, WorkTally tally)
     {
         if (tally.Total <= 0) return null;

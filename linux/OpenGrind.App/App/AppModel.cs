@@ -7,34 +7,6 @@ using OpenGrind.Speech;
 
 namespace OpenGrind.App;
 
-/// The only ways the app builds the AI side: an interview's collaborators, the speech stack, and the microphone level meter.
-public sealed record AIFactories
-{
-    public Func<AppModel, InterviewSetup, SessionServices> SessionServices { get; set; }
-    public Func<OpenGrindPaths, SpeechStack> SpeechStack { get; set; }
-    public Func<MicrophoneLevelMeter, Task> OpenMicrophone { get; set; }
-    public APIKeyVerifier? KeyVerifier { get; set; }
-
-    public AIFactories(
-        Func<AppModel, InterviewSetup, SessionServices> sessionServices,
-        Func<OpenGrindPaths, SpeechStack> speechStack,
-        Func<MicrophoneLevelMeter, Task> openMicrophone,
-        APIKeyVerifier? keyVerifier = null)
-    {
-        SessionServices = sessionServices;
-        SpeechStack = speechStack;
-        OpenMicrophone = openMicrophone;
-        KeyVerifier = keyVerifier;
-    }
-
-    static AIFactories() => MicrophonePrivacy.Install();
-
-    public static AIFactories Live => new(
-        sessionServices: (app, setup) => app.LiveServices(setup),
-        speechStack: paths => SpeechTestHooks.Stack(paths.Audio),
-        openMicrophone: meter => meter.Start());
-}
-
 /// The app's state, which every screen reads and changes. One per window.
 public sealed partial class AppModel : Observable
 {
@@ -51,8 +23,6 @@ public sealed partial class AppModel : Observable
         public sealed record SystemDesignQuestion(string Id) : Route;
         public sealed record Story(string Id) : Route;
     }
-
-    public static AppModel? Current { get; internal set; }
 
     public LaunchOptions Options { get; }
 
@@ -257,41 +227,7 @@ public sealed partial class AppModel : Observable
             id => Entry(id)?.Topics.Select(TopicName).ToList() ?? []);
     }
 
-    // Runner, sessions, rooms & explore state
-
-    private LocalCodeRunner? runner;
-    public LocalCodeRunner Runner => runner ??= new LocalCodeRunner();
-    private SessionStore? store;
-    public SessionStore Store => store ??= new SessionStore(Paths);
-    private BuildDraftStore? buildDrafts;
-    public BuildDraftStore BuildDrafts => buildDrafts ??= new BuildDraftStore(Paths);
-
-    public List<SessionHistoryEntry> History { get; private set; } = [];
-    private int historyRevision;
-
-    public async void ReloadHistory()
-    {
-        try
-        {
-            var sessions = Store;
-            var read = await Task.Run(() =>
-            {
-                try { return sessions.History(); }
-                catch (Exception e) { Log.Error($"History couldn't be read: {e.Message}"); return []; }
-            }).ConfigureAwait(false);
-            OnWindowThread()(() =>
-            {
-                History = read;
-                HistoryRead = true;
-                historyRevision += 1;
-                Changed(nameof(History));
-            });
-        }
-        catch (Exception e)
-        {
-            Log.Error($"ReloadHistory failed: {e.Message}");
-        }
-    }
+    // Runner, sessions, rooms & explore state (Core room state lives in linked AppModel+Practice / AppModel+RoomLeaving / AppModel+AssessmentRun)
 
     private List<string> historyPath = [];
     public List<string> HistoryPath
@@ -315,20 +251,6 @@ public sealed partial class AppModel : Observable
 
     public bool IsGone(string id) => Repo is { } repo && repo.Rid(id) is null && SystemDesign.Listing(id) is null;
 
-    /// Nothing is open over the library (rooms land in Milestones 3 & 4).
-    public bool CanStartSomethingNew => true;
-    public bool IsSheetUp =>
-        IsOnboardingPresented || ListSheet is not null || IsSignInPresented || PlanSheet is not null || IsKeySheetPresented || AsksToClearGoal;
-    public LibraryPlace? RoomStartedFrom { get; set; }
-
-    public bool CanGoBackCommand => FullSolution is not null || (!IsSheetUp && CanGoBack);
-
-    public void GoBackCommand()
-    {
-        if (FullSolution is not null) FullSolution = null;
-        else if (!IsSheetUp) Back();
-    }
-
     // Explore & Cards
 
     public ExploreModel? ExploreModel { get; private set; }
@@ -344,8 +266,6 @@ public sealed partial class AppModel : Observable
     private ExploreModel? RandomList => CurrentSection == Section.Explore && Path.Count == 0 ? ExploreModel : null;
     public List<CatalogEntry> RandomCandidates() => RandomList?.ListedEntries() ?? [];
     public bool CanStartRandom(SessionKind kind) => RandomList?.ListedModes.Contains(kind) ?? true;
-    public bool CanStartAssessmentRun() => false;
-    public void StartAssessmentRun() { }
 
     public void StartRandom(SessionKind kind, List<string>? from = null) =>
         StartRandom(kind, from is null ? RandomCandidates() : [.. from.Select(Entry).OfType<CatalogEntry>()]);
@@ -710,10 +630,25 @@ public sealed partial class AppModel : Observable
 
     public Func<string, Task<bool>> ConfirmQuitWithoutDraft { get; set; } = _ => Task.FromResult(true);
 
-    public Task<string?> PrepareForQuit(TimeSpan? grace = null)
+    public async Task<string?> PrepareForQuit(TimeSpan? grace = null)
     {
         _ = grace;
         Rooms?.KeepDraftsNow();
-        return Task.FromResult<string?>(null);
+        if (HelpTurnOff is { } turnOff) await turnOff;
+        if (Practice is { } practice && !practice.IsFinished)
+        {
+            if (practice.KeepsToResume && !await practice.FlushCodebaseKeep())
+                return practice.SaveProblem ?? "Your codebase practice couldn't be saved.";
+            if (practice.Build is not null && !practice.SaveDraftNow())
+                return practice.SaveProblem ?? "Your draft couldn't be saved.";
+        }
+        return null;
+    }
+
+    /// M5 replaces this with live report rewriting from disk.
+    public Task WriteReport(string sessionID)
+    {
+        _ = sessionID;
+        return Task.CompletedTask;
     }
 }
