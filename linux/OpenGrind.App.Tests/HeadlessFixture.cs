@@ -1,3 +1,4 @@
+using System.Runtime.ExceptionServices;
 using Avalonia;
 using Avalonia.Headless;
 using Avalonia.Styling;
@@ -7,11 +8,13 @@ using Xunit;
 
 namespace OpenGrind.App.Tests;
 
-/// Shared `Avalonia.Headless` + Skia fixture bootstrapped once per test run for UI control layout, font, and rendering tests.
+/// Shared `Avalonia.Headless` + Skia fixture running on a single dedicated UI thread with a live
+/// `Dispatcher.UIThread.MainLoop` so `OnUi` never deadlocks when xUnit schedules tests across ThreadPool threads.
 public sealed class HeadlessFixture
 {
     private static readonly Lock initGate = new();
     private static bool initialized;
+    private static Exception? initFailure;
 
     public HeadlessFixture()
     {
@@ -22,19 +25,45 @@ public sealed class HeadlessFixture
     {
         lock (initGate)
         {
-            if (initialized) return;
-            AppBuilder.Configure<HeadlessTestApp>()
-                .UseSkia()
-                .UseHeadless(new AvaloniaHeadlessPlatformOptions
+            if (initialized)
+            {
+                if (initFailure is not null) ExceptionDispatchInfo.Capture(initFailure).Throw();
+                return;
+            }
+            using var ready = new ManualResetEventSlim(false);
+            var thread = new Thread(() =>
+            {
+                try
                 {
-                    UseHeadlessDrawing = false,
-                })
-                .SetupWithoutStarting();
+                    AppBuilder.Configure<HeadlessTestApp>()
+                        .UseSkia()
+                        .UseHeadless(new AvaloniaHeadlessPlatformOptions
+                        {
+                            UseHeadlessDrawing = false,
+                        })
+                        .SetupWithoutStarting();
+                }
+                catch (Exception ex)
+                {
+                    initFailure = ex;
+                    ready.Set();
+                    return;
+                }
+                ready.Set();
+                Dispatcher.UIThread.MainLoop(CancellationToken.None);
+            })
+            {
+                IsBackground = true,
+                Name = "AvaloniaHeadlessUI",
+            };
+            thread.Start();
+            ready.Wait();
             initialized = true;
+            if (initFailure is not null) ExceptionDispatchInfo.Capture(initFailure).Throw();
         }
     }
 
-    /// Runs UI assertions synchronously on Avalonia's UI thread.
+    /// Runs UI assertions synchronously on the dedicated Avalonia UI thread.
     public static void OnUi(Action action)
     {
         EnsureInitialized();
@@ -46,7 +75,7 @@ public sealed class HeadlessFixture
         Dispatcher.UIThread.Invoke(action);
     }
 
-    /// Mounts `content` inside a real headless Avalonia `Window`, runs a full template + layout pass, and returns the window (caller disposes/closes).
+    /// Mounts `content` inside a real headless Avalonia `Window`, runs a full template + layout pass, and returns the window (caller closes).
     public static Avalonia.Controls.Window Mount(Avalonia.Controls.Control content, double width = 900, double height = 700)
     {
         EnsureInitialized();

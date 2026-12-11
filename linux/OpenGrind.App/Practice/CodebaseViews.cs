@@ -190,3 +190,54 @@ public sealed partial class CodebaseOutput
         return $"Output ({count}{(cut ? "+" : "")} {(count == 1 && !cut ? "line" : "lines")})";
     }
 }
+
+/// Adaptive multi-column layout panel: as many columns as fit at least `MinColumnWidth` wide, sharing the width.
+public sealed class AdaptiveColumns : Avalonia.Controls.Panel
+{
+    public double MinColumnWidth { get; set; } = 320;
+    public double ColumnSpacing { get; set; }
+    public double RowSpacing { get; set; }
+
+    private int ColumnsFor(double width)
+    {
+        if (double.IsInfinity(width) || width <= 0) return 1;
+        return Math.Max(1, (int)Math.Floor((width + ColumnSpacing) / (MinColumnWidth + ColumnSpacing)));
+    }
+
+    protected override Avalonia.Size MeasureOverride(Avalonia.Size available)
+    {
+        var columns = Math.Min(ColumnsFor(available.Width), Math.Max(1, Children.Count));
+        var cell = double.IsInfinity(available.Width) ? MinColumnWidth : (available.Width - ColumnSpacing * (columns - 1)) / columns;
+        double height = 0, rowHeight = 0;
+        for (var i = 0; i < Children.Count; i++)
+        {
+            Children[i].Measure(new Avalonia.Size(cell, double.PositiveInfinity));
+            rowHeight = Math.Max(rowHeight, Children[i].DesiredSize.Height);
+            if (i % columns == columns - 1 || i == Children.Count - 1)
+            {
+                height += rowHeight + (i == Children.Count - 1 ? 0 : RowSpacing);
+                rowHeight = 0;
+            }
+        }
+        return new Avalonia.Size(double.IsInfinity(available.Width) ? cell : available.Width, height);
+    }
+
+    protected override Avalonia.Size ArrangeOverride(Avalonia.Size final)
+    {
+        var columns = Math.Min(ColumnsFor(final.Width), Math.Max(1, Children.Count));
+        var cell = (final.Width - ColumnSpacing * (columns - 1)) / columns;
+        double y = 0, rowHeight = 0;
+        for (var i = 0; i < Children.Count; i++)
+        {
+            var column = i % columns;
+            Children[i].Arrange(new Avalonia.Rect(column * (cell + ColumnSpacing), y, cell, Children[i].DesiredSize.Height));
+            rowHeight = Math.Max(rowHeight, Children[i].DesiredSize.Height);
+            if (column == columns - 1)
+            {
+                y += rowHeight + RowSpacing;
+                rowHeight = 0;
+            }
+        }
+        return final;
+    }
+}
