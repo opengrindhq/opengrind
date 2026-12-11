@@ -1,0 +1,66 @@
+# The ladder from brute force to optimal, and the tempting wrong ideas.
+# Every approach must pass every test it isn't excused from; every wrong approach must fail its counterexample.
+approaches:
+- id: one-global-log
+  name: One list of every listener
+  idea: Keep a single list of every listener of every event, each with its event name, its id and a once flag, in
+    the order added. emit, off and listener_count each walk the whole list and look only at entries of the asked
+    event.
+  time: O(L) per call, where L is the number of listeners of all events together
+  space: O(L)
+  optimal: false
+  keyInsight: One list in the order added already gives the right order for every event; the only problem is that
+    every call has to step over the other events' listeners.
+  commonBugs:
+  - Stopping off at the first entry with the right id but the wrong event.
+  - Dropping the once listeners of every event on an emit, not only of the emitted one.
+  - Counting entries of every event in listener_count.
+  code:
+    python: one-global-log.py
+  tooSlowFor: [large-big-events, large-churn-one-event, large-many-events]
+- id: list-per-event
+  name: A map from each event to its own list
+  idea: Keep a map from event name to that event's listeners, in the order added, each with a flag saying whether it
+    is a once listener. subscribe and once append. off finds the first entry with the id and removes it. emit copies
+    out the ids, then builds a new list that keeps only the normal listeners. listener_count is the list's length.
+  time: O(1) for subscribe, once and listener_count; O(k) for off and emit, where k is the listeners of that event
+  space: O(L) for L listeners in all
+  optimal: true
+  keyInsight: Events never affect each other, so each needs only its own list, and an append-only list in the order
+    added is exactly the order emit must report. Repeated ids are fine because each add is its own entry.
+  commonBugs:
+  - Keying the listeners by id in a set or map, which loses repeated ids.
+  - Deleting once entries from the list while walking it by index, which skips the entry after each delete.
+  - Removing every entry with the id in off instead of only the earliest.
+  - Making a new empty list for an unknown event on emit or off and then counting it as an event.
+  code:
+    python: list-per-event.py
+    cpp: list-per-event.cpp
+    java: list-per-event.java
+    javascript: list-per-event.js
+wrongApproaches:
+- id: keyed-by-id
+  idea: For each event keep an ordered map from listener id to its once flag, so off and the once check are a single
+    lookup.
+  whyWrong: A map holds each id once, so adding the same id again doesn't add a second listener, and emit and
+    listener_count come out too small.
+  counterexample: same-id-three-times
+  say: Subscribe listener 5 to load three times, then emit load. It should run 5 three times.
+  probe: If the same id is added to one event three times, how many entries does your structure hold?
+  code: keyed-by-id.py
+- id: delete-while-walking
+  idea: After copying out the ids, walk the list by position and delete each once entry where it stands.
+  whyWrong: Each delete shifts the rest of the list left by one, so the walk steps over the entry right after a
+    deleted one. A once listener that follows another once listener survives the emit.
+  counterexample: adjacent-once
+  say: Add once listeners 1 and 2 to step, then a normal listener 3. Emit step twice. The second emit should run
+    only 3.
+  probe: When you delete the entry at position i, which entry is at position i now, and does your loop look at it?
+  code: delete-while-walking.py
+- id: off-removes-all
+  idea: Implement off as a filter that keeps every entry whose id doesn't match, and return whether the list shrank.
+  whyWrong: off must remove only the earliest matching listener. The filter removes every copy of the id.
+  counterexample: off-one-of-two
+  say: Subscribe listener 4 to pay twice, call off once, then emit pay. One 4 should still run.
+  probe: If the same id was added twice and off is called once, how many of them should be left?
+  code: off-removes-all.py
