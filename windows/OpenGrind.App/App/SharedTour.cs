@@ -523,6 +523,9 @@ public static partial class SharedTour
                 app.AskForHelp(practice);
                 return app.HelpStart is not null;
             }
+            case "help-on":
+            case "help-on-voice-live":
+                return await OpenHelpOn(screen, argument, app, notes);
             default:
                 return false;
         }
@@ -807,6 +810,57 @@ public static partial class SharedTour
                 await Task.Delay(1500);
             }
             notes.Add($"{screen}:{id}: run {practice.Runs}, {codebase.Session.Chat.Count} turns, {codebase.Session.LastRun?.Result.Summary ?? "no run"}");
+            return true;
+        }
+        finally
+        {
+            app.Factories = factories;
+        }
+    }
+
+    /// `help-on:<id>` and `help-on-voice-live:<id>` are checks of our own (not in shared/tour.json): Ask Sam over a C++ practice room, its
+    /// Start pressed on the scripted models (typed, or in voice with the real speech stack), then Turn off help. tour.txt says what the app
+    /// held and which room was on screen at each step: help's room over the practice, then the practice back, and nothing left in the banner.
+    private static async Task<bool> OpenHelpOn(string screen, string id, AppModel app, List<string> notes)
+    {
+        if (app.Entry(id) is null) return false;
+        app.Go(AppModel.Section.Explore);
+        app.OpenQuestion(id);
+        ProblemDossier dossier;
+        try { dossier = await app.LoadDossier(id, fetch: false); } catch { return false; }
+        app.EnterPractice(dossier, CodeLanguage.Cpp, false);
+        if (app.Practice is not { } practice) return false;
+        for (var i = 0; i < 60 && !practice.Editor.IsReady && practice.Editor.LoadProblem is null; i++) await Task.Delay(250);
+        await Task.Delay(1000);
+        string State() =>
+            $"room {(app.Interview is { } r ? (r.IsHelp ? "help" : "other") + (r.IsLive ? " live" : "") : "none")}, practice {(app.Practice is null ? "away" : ReferenceEquals(app.Practice, practice) ? "on" : "other")}, " +
+            $"on screen [{(tourWindow is { } w ? string.Join(", ", Floating<Microsoft.UI.Xaml.Controls.UserControl>(w.Root).Select(v => v.GetType().Name).Where(n => n is nameof(InterviewScreen) or nameof(PracticeScreen)).Distinct()) : "?")}], " +
+            $"banner {app.AppProblem ?? "none"}";
+        var factories = app.Factories;
+        app.Factories = factories with { SessionServices = (_, setup) => DemoServices(app, setup) };
+        try
+        {
+            app.AskForHelp(practice);
+            if (app.HelpStart is not { } sheet) return false;
+            sheet.Mode = screen == "help-on" ? IOMode.Text : IOMode.Voice;
+            // As the sheet's Start does.
+            _ = sheet.Start();
+            for (var i = 0; i < 600 && app.Interview is null; i++)
+            {
+                await Task.Delay(100);
+                if (sheet.Stage is SetupModel.StageType.Ready) _ = sheet.StartAnyway();
+                if (sheet.Stage is SetupModel.StageType.Failed or SetupModel.StageType.Blocked) break;
+            }
+            if (app.Interview is not { IsHelp: true } room)
+            {
+                notes.Add($"{screen}:{id}: help didn't start: {sheet.Stage}");
+                return false;
+            }
+            await Task.Delay(3000);
+            notes.Add($"{screen}:{id}: help on: {State()}, interviewer {room.Snapshot.Interviewer}");
+            await app.TurnOffHelp();
+            await Task.Delay(1500);
+            notes.Add($"{screen}:{id}: help off: {State()}");
             return true;
         }
         finally

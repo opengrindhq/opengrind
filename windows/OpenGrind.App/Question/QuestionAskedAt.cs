@@ -70,9 +70,7 @@ public sealed partial class QuestionAskedAtTab : UserControl
 
     private void Build()
     {
-        // The table's host is kept across builds (its width redraws the table); the column it was in lets go of it first, or adding it
-        // to the new one throws.
-        if (tableHost.Parent is Panel holder) holder.Children.Remove(tableHost);
+        // The table's host is kept across builds (its width redraws the table): it moves into the new column (`Rehost`).
         if (app.QuestionEvidenceFor(id) is { Total: > 0 } evidence)
         {
             // The company that asked it most opens with its times showing, so the rows read as something that opens.
@@ -80,7 +78,9 @@ public sealed partial class QuestionAskedAtTab : UserControl
             tableHost.Content = Table(evidence);
             var column = Ui.Column(18, Stats(evidence));
             if (YourTaps() is { } yours) column.Children.Add(yours);
-            column.Children.Add(Ui.Column(12, Heading(), tableHost));
+            var table = Ui.Column(12, Heading());
+            Rehost.Into(table, tableHost);
+            column.Children.Add(table);
             if (KnownAt.Make(app, id) is { } known) column.Children.Add(known);
             current = evidence;
             Content = column;

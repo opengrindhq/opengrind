@@ -275,8 +275,6 @@ public sealed partial class CodebaseSideStrip : UserControl
         var key = $"call|{Format.Clock(link.Remaining)}|{said}|{muted}|{link.IsLive}|{state.HasUnread}|{model.IsFinished}|{link.UsesMicrophone}";
         if (key == drawnFor) return;
         drawnFor = key;
-        if (callOrb.Parent is Panel oldOrb) oldOrb.Children.Remove(callOrb);
-        if (callCaption.Parent is Panel oldCaption) oldCaption.Children.Remove(callCaption);
         var grid = new Grid();
         for (var i = 0; i < 4; i++) grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         grid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
@@ -317,7 +315,8 @@ public sealed partial class CodebaseSideStrip : UserControl
         for (var i = 0; i < rows.Length; i++)
         {
             Grid.SetRow(rows[i], i);
-            grid.Children.Add(rows[i]);
+            // The orb and the caption are kept across draws: they move into the new grid.
+            Rehost.Into(grid, rows[i]);
         }
         var tap = new Grid { Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent) };
         tap.Children.Add(grid);

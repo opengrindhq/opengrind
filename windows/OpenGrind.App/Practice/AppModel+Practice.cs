@@ -182,6 +182,34 @@ public sealed partial class AppModel
         return under;
     }
 
+    /// The room on screen couldn't be drawn (WinUI can throw as a view is made; no twin, SwiftUI can't). A session never runs on with
+    /// nothing on screen: help is turned off and the practice under it comes back; any other room that never showed is closed, which stops
+    /// its session; a practice room is left with its draft kept; a design page is closed with its drawing kept. The banner says so.
+    public void RoomCouldNotBeDrawn(Exception error)
+    {
+        Log.Error($"The room couldn't be drawn: {error}");
+        if (Interview is { IsHelp: true } && AttemptUnderHelp is not null)
+        {
+            AppProblem = "Help couldn't open, so it was turned off. Your work is as you left it.";
+            _ = TurnOffHelp();
+        }
+        else if (Interview is not null)
+        {
+            AppProblem = "The room couldn't open, so that session was stopped.";
+            LeaveRoomQuietly();
+        }
+        else if (Practice is not null)
+        {
+            AppProblem = "The practice room couldn't open. Your code was kept.";
+            LeavePractice();
+        }
+        else if (SystemDesignPractice is not null)
+        {
+            AppProblem = "The question couldn't open. Your drawing was kept.";
+            _ = CloseSystemDesign();
+        }
+    }
+
     /// Takes a finished room off screen without opening its report (the summary's "Interview on this" goes to the setup instead).
     public void LeaveRoomQuietly()
     {

@@ -219,9 +219,8 @@ public sealed partial class StatementPane : UserControl
         }
         lead.VerticalAlignment = VerticalAlignment.Center;
         head.Children.Add(lead);
-        if (flag.Parent is Panel old) old.Children.Remove(flag);
         Grid.SetColumn(flag, 2);
-        head.Children.Add(flag);
+        Rehost.Into(head, flag);
         ShowFlag();
         if (layout is not null)
         {
