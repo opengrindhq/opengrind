@@ -233,7 +233,7 @@ if [ "$USE_DOCKER" = 1 ]; then
       arch="$1"; version="$2"; ai_arch="$3"; ai_ver="$4"; ai_sha="$5"; req_ai="$6"; req_deb="$7"
       export DEBIAN_FRONTEND=noninteractive
       apt-get update -qq
-      apt-get install -y -qq curl ca-certificates git python3 openssl dpkg-dev libicu70 libfontconfig1 libice6 libsm6 libx11-6 libxext6 libxrender1 libxrandr2 libxi6 libxcursor1 libgl1 libpulse0 libsecret-1-0 file
+      apt-get install -y -qq curl ca-certificates git python3 openssl dpkg-dev g++ pkg-config libwebrtc-audio-processing-dev libicu70 libfontconfig1 libice6 libsm6 libx11-6 libxext6 libxrender1 libxrandr2 libxi6 libxcursor1 libgl1 libpulse0 libsecret-1-0 file
       curl -fsSL https://dot.net/v1/dotnet-install.sh | bash -s -- --channel 10.0 --install-dir /usr/local/dotnet
       export DOTNET_ROOT=/usr/local/dotnet PATH="/usr/local/dotnet:$PATH"
       curl -fsSL -o /tmp/appimagetool "https://github.com/AppImage/appimagetool/releases/download/${ai_ver}/appimagetool-${ai_arch}.AppImage"
@@ -299,6 +299,13 @@ if ! find "$PUBLISH_DIR" -maxdepth 4 -name 'libonnxruntime*.so*' | grep -q .; th
   exit 1
 fi
 chmod +x "$PUBLISH_DIR/OpenGrind"
+
+# Bundle optional WebRTC software echo canceller (used when PipeWire/PulseAudio has no server-side AEC on speakers).
+if [ -x "$REPO_ROOT/linux/native/aec/build.sh" ] && command -v pkg-config >/dev/null 2>&1 && pkg-config --exists webrtc-audio-processing; then
+  "$REPO_ROOT/linux/native/aec/build.sh" "$PUBLISH_DIR"
+elif [ -f "$REPO_ROOT/linux/native/aec/build/libopengrind_aec.so" ]; then
+  cp "$REPO_ROOT/linux/native/aec/build/libopengrind_aec.so" "$PUBLISH_DIR/libopengrind_aec.so"
+fi
 
 mkdir -p "$OUT_DIR"
 cp "$REPO_ROOT/linux/tools/install.sh" "$OUT_DIR/install.sh"
@@ -393,7 +400,7 @@ Priority: optional
 Architecture: ${DEB_ARCH}
 Installed-Size: ${INSTALLED_KB}
 Depends: bubblewrap, libfontconfig1, libice6, libsm6, libx11-6, libxext6, libxrender1, libxrandr2, libxi6, libxcursor1, libxcomposite1, libxdamage1, libxfixes3, libxkbcommon0, libgl1, libdrm2, libgbm1, libnss3, libnspr4, libpango-1.0-0, libcairo2, libpulse0, libsecret-1-0, libasound2t64 | libasound2, libatk1.0-0t64 | libatk1.0-0, libatk-bridge2.0-0t64 | libatk-bridge2.0-0, libatspi2.0-0t64 | libatspi2.0-0, libcups2t64 | libcups2
-Recommends: speech-dispatcher | espeak-ng
+Recommends: libwebrtc-audio-processing1, speech-dispatcher | espeak-ng
 Maintainer: OpenGrind <maintainers@opengrind.dev>
 Homepage: https://opengrind.dev
 Description: Practise interview questions locally

@@ -281,6 +281,8 @@ public class PlainButton : Button
         new ContentPresenter
         {
             Name = "PART_ContentPresenter",
+            [!ContentPresenter.BackgroundProperty] = btn[!BackgroundProperty],
+            [!ContentPresenter.PaddingProperty] = btn[!PaddingProperty],
             [!ContentPresenter.ContentProperty] = btn[!ContentProperty],
             [!ContentPresenter.ContentTemplateProperty] = btn[!ContentTemplateProperty],
             [!ContentPresenter.HorizontalContentAlignmentProperty] = btn[!HorizontalContentAlignmentProperty],

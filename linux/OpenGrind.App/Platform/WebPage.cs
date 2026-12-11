@@ -3,6 +3,8 @@ using System.Text;
 using System.Text.Json;
 using Avalonia.Automation;
 using Avalonia.Controls;
+using Avalonia.Input;
+using Avalonia.Interactivity;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using Xilium.CefGlue;
@@ -300,6 +302,8 @@ public static class WebPage
         AutomationProperties.SetName(view, accessibleName);
         if (!EnsureInitialized()) return false;
 
+        view.Focusable = true;
+        view.AddHandler(InputElement.PointerPressedEvent, (_, _) => view.Focus(), RoutingStrategies.Tunnel, handledEventsToo: true);
         view.Opacity = 0;
         var loaded = false;
         var revealed = false;
