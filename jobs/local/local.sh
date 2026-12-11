@@ -29,7 +29,8 @@
 #                                          bench gives the same outcomes with the app's reader. DIR is a folder of
 #                                          saved replies to replay as well. A check whose script isn't there yet is skipped and says so.
 #   jobs/local/local.sh deploy-server     the write API (server/): its database migrations, its secrets, the Worker.
-#                                          Needs the account's token and OPENGRIND_API_ID_SALT / OPENGRIND_API_SESSION_KEY (and optionally OPENGRIND_API_ANTHROPIC_KEY), from the environment or from
+#                                          Needs the account's token and OPENGRIND_API_ID_SALT / OPENGRIND_API_SESSION_KEY (optionally OPENGRIND_API_ANTHROPIC_KEY and the website's
+#                                          OPENGRIND_API_GITHUB_WEB_SECRET / OPENGRIND_API_TURNSTILE_SECRET), from the environment or from
 #                                          the file OPENGRIND_ENV_FILE names. Nothing is printed. It is not run by `publish`, and not by itself.
 #   jobs/local/local.sh smoke [--rollback] [--resign] the smoke test: a clean client reads what is live; --rollback puts the earlier version back if it is broken.
 #                                          Exit 0 good, 1 broken and rolled back, 2 broken and not put right, 3 stale or expired (--resign signs it again), 4 host unreachable, 5 the test crashed, 6 rollback not tried (lease held)
@@ -117,6 +118,13 @@ deploy_server() {
     if [ "${OPENGRIND_ROTATE_SECRETS:-}" != 1 ] && printf '%s' "$have" | grep -q "\"${pair%%:*}\""; then echo "${pair%%:*} is already set"; continue; fi
     secret=$(value_of "${pair#*:}"); [ -n "$secret" ] || { echo "no value for ${pair#*:}" >&2; exit 1; }
     printf '%s' "$secret" | $WRANGLER secret put "${pair%%:*}" >/dev/null
+    echo "${pair%%:*} set"
+  done
+  # The share page on opengrind.dev needs its GitHub sign-in secret and its human-check secret; without them its routes answer 503.
+  for pair in GITHUB_WEB_CLIENT_SECRET:OPENGRIND_API_GITHUB_WEB_SECRET TURNSTILE_SECRET:OPENGRIND_API_TURNSTILE_SECRET; do
+    if [ "${OPENGRIND_ROTATE_SECRETS:-}" != 1 ] && printf '%s' "$have" | grep -q "\"${pair%%:*}\""; then echo "${pair%%:*} is already set"; continue; fi
+    if [ -z "$(value_of "${pair#*:}")" ]; then echo "${pair%%:*} not set: sharing from the website stays off until it is"; continue; fi
+    value_of "${pair#*:}" | $WRANGLER secret put "${pair%%:*}" >/dev/null
     echo "${pair%%:*} set"
   done
   # The model key for /v1/match is optional: without it that route answers 503 and the app falls back to its own search.

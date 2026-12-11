@@ -61,6 +61,6 @@ The catalog build uses every core. Set `OPENGRIND_BUILD_JOBS` to use fewer; the 
 
 ## Deploying the API
 
-`jobs/local/local.sh deploy-server` applies the database migrations, deploys the Worker in `server/`, and sets its secrets if they aren't set yet. It needs the Cloudflare token and the two secret values, from the environment or the file `OPENGRIND_ENV_FILE` names. A third, `OPENGRIND_API_ANTHROPIC_KEY`, is optional: without it the API's question matching answers 503 and the app falls back to its own search. It prints none of them.
+`jobs/local/local.sh deploy-server` applies the database migrations, deploys the Worker in `server/`, and sets its secrets if they aren't set yet. It needs the Cloudflare token and the two secret values, from the environment or the file `OPENGRIND_ENV_FILE` names. A third, `OPENGRIND_API_ANTHROPIC_KEY`, is optional: without it the API's question matching answers 503 and the app falls back to its own search. Two more are optional, for sharing from opengrind.dev: `OPENGRIND_API_GITHUB_WEB_SECRET` (the website's GitHub sign-in app) and `OPENGRIND_API_TURNSTILE_SECRET` (its human check); without them that page's sign-in and posts answer 503. It prints none of them.
 
 Publishing never deploys the API, and deploying never publishes. Do each one only when its part changed.
