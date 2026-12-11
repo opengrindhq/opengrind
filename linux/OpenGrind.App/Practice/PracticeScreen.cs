@@ -18,14 +18,6 @@ namespace OpenGrind.App;
 /// Interview's interviewer, help's teacher.
 public sealed class PracticeScreen : UserControl
 {
-    /// Plugged in by Task 5's Codebase room UI views.
-    internal static Func<PracticeModel, CodebaseRoom, Control>? MakePhaseSteps { get; set; }
-    internal static Func<PracticeModel, CodebaseRoom, AppModel, Action, bool, Control>? MakeSidePanel { get; set; }
-    internal static Func<PracticeModel, CodebaseRoom, Control>? MakeStepNotice { get; set; }
-    internal static Func<PracticeModel, CodebaseRoom, Action, Control>? MakeMiniAssistantTile { get; set; }
-    internal static Func<PracticeModel, CodebaseRoom, LocalDefaults, ResultsRoom, (Control View, Action<SolveSlot?> SetSolve)>? MakeCodebaseOutput { get; set; }
-    internal static Action<AppModel, CodebaseInterviewLink>? RememberInterviewer { get; set; }
-
     private readonly PracticeModel model;
     private readonly AppModel app;
     private readonly ContentPresenter topRow = new() { HorizontalContentAlignment = HorizontalAlignment.Stretch };
@@ -56,13 +48,13 @@ public sealed class PracticeScreen : UserControl
         var statementHost = new ContentPresenter { HorizontalContentAlignment = HorizontalAlignment.Stretch, VerticalContentAlignment = VerticalAlignment.Stretch };
         var statementPanel = Panel(statementHost);
 
-        if (model.Codebase is { } codebase && MakeSidePanel is not null)
+        if (model.Codebase is { } codebase)
         {
             var withAI = codebase.Format.WithAI;
             columns = new RoomColumns(app, statementPanel, editorPanel, showStatement,
                 statementWidthKey: withAI ? RoomDefaults.CodebaseStatementWidthKey : RoomDefaults.StatementWidthKey,
                 statementDefault: withAI ? RoomColumnLayout.CodebaseStatementDefault : RoomColumnLayout.StatementDefault,
-                side: isStrip => MakeSidePanel(model, codebase, app, Relayout, isStrip),
+                side: isStrip => isStrip ? new CodebaseSideStrip(model, codebase, app, Relayout) : new CodebaseSidePanel(model, codebase, app, Relayout),
                 showSide: SideShown,
                 sideName: withAI ? "the assistant" : model.CodebaseHelp is not null ? "the teacher" : "the interviewer",
                 sideWidthKey: withAI ? RoomDefaults.AssistantWidthKey : RoomDefaults.CodebasePanelWidthKey,
@@ -269,7 +261,7 @@ public sealed class PracticeScreen : UserControl
             TopRow.Register(assistantToggle);
             trailing = Ui.Row(8, trailing, assistantToggle);
         }
-        Control? centre = model.Codebase is { } room && MakePhaseSteps is not null ? MakePhaseSteps(model, room) : null;
+        Control? centre = model.Codebase is { } room ? new CodebasePhaseSteps(model, room) : null;
         topRow.Content = new RoomTopRow(new RoomBackLink(app), centre, trailing);
     }
 
@@ -351,7 +343,7 @@ public sealed class PracticeScreen : UserControl
         {
             if (Call is not { } call) return;
             call.TranscriptKey();
-            RememberInterviewer?.Invoke(app, call);
+            CodebaseInterviewerPane.Remember(app, call);
         });
 
         if (model.ProjectFiles is not null)
@@ -406,8 +398,7 @@ public sealed class PracticeScreen : UserControl
     }
 }
 
-/// The editor panel: the room's code and board tabs and layouts, Run in the tab row (nothing floats over the code), and, once there is a run to
-/// report, the room's results strip under the code.
+/// The editor panel: the room's code and board tabs and layouts, Run in the tab row, and the results strip under the code.
 public sealed class PracticeEditorArea : UserControl
 {
     private readonly PracticeModel model;
@@ -428,7 +419,7 @@ public sealed class PracticeEditorArea : UserControl
     private PanelLayout? lastLayout;
     private bool resultsInPane;
     private readonly Action<bool>? setShowAssistant;
-    private readonly (Control View, Action<SolveSlot?> SetSolve)? codebaseOutput;
+    private readonly CodebaseOutput? codebaseOutput;
     private (RunResult? Run, bool Running, CodeLanguage Language, string? Notice, string? Headline, int CustomTests)? resultsFor;
     private bool showAssistant;
     private bool solveDrawn;
@@ -459,8 +450,8 @@ public sealed class PracticeEditorArea : UserControl
             () => ResultsPanelLayout.Kept(boardAbove: !resultsInPane && Layout == PanelLayout.Stacked)
                 + (model.Build is not null || model.Codebase is not null ? ResultsPanelLayout.FileTabsRow : 0),
             [root, codeHost]);
-        if (model.Codebase is { } outputRoom && PracticeScreen.MakeCodebaseOutput is not null)
-            codebaseOutput = PracticeScreen.MakeCodebaseOutput(model, outputRoom, app.Defaults, resultsRoom);
+        if (model.Codebase is { } outputRoom)
+            codebaseOutput = new CodebaseOutput(model, outputRoom, app.Defaults, resultsRoom);
 
         tabRow = new EditorTabRow(Row);
         var grid = root;
@@ -477,8 +468,8 @@ public sealed class PracticeEditorArea : UserControl
         grid.Children.Add(line);
         Grid.SetRow(switchBar, 2);
         grid.Children.Add(switchBar);
-        if (model.Codebase is { } noticeRoom && PracticeScreen.MakeStepNotice is not null)
-            notice.Content = PracticeScreen.MakeStepNotice(model, noticeRoom);
+        if (model.Codebase is { } noticeRoom)
+            notice.Content = new CodebaseStepNotice(model, noticeRoom);
         var above = Ui.Column(0, runtime, notice);
         Grid.SetRow(above, 3);
         grid.Children.Add(above);
@@ -669,10 +660,9 @@ public sealed class PracticeEditorArea : UserControl
         }
         if (model.Codebase is { } codebase)
         {
-            if (codebase.Format.WithAI && !showAssistant && PracticeScreen.MakeMiniAssistantTile is not null)
+            if (codebase.Format.WithAI && !showAssistant)
             {
-                var tile = PracticeScreen.MakeMiniAssistantTile(model, codebase, () => setShowAssistant?.Invoke(true));
-                tile.VerticalAlignment = VerticalAlignment.Center;
+                var tile = new MiniAssistantTile(model, codebase, () => setShowAssistant?.Invoke(true)) { VerticalAlignment = VerticalAlignment.Center };
                 Grid.SetColumn(tile, 3);
                 row.Children.Add(tile);
             }
@@ -711,10 +701,10 @@ public sealed class PracticeEditorArea : UserControl
     private void DrawResults(bool force)
     {
         var solve = model.IsRunningCode ? null : SolveSlot;
-        if (model.Codebase is { } codebase && codebaseOutput is { } cbOut)
+        if (model.Codebase is { } codebase && codebaseOutput is not null)
         {
-            cbOut.SetSolve(solve);
-            results.Content = CodebaseOutput.HasNews(model.IsRunningCode, codebase) || solve?.Card is not null ? cbOut.View : null;
+            codebaseOutput.Solve = solve;
+            results.Content = CodebaseOutput.HasNews(model.IsRunningCode, codebase) || solve?.Card is not null ? codebaseOutput : null;
             return;
         }
         var summary = model.IsRunningCode ? null : model.RunSummary;

@@ -27,13 +27,6 @@ public static class PracticeDefaultsKeys
 /// while it is open.
 public sealed class BuildCodePane : UserControl
 {
-    /// Plugged in by Task 5's Codebase & project search/changes views.
-    internal static Func<PracticeModel, ProjectFinder, Action, (Control View, Action FilesChanged)>? MakeSearchPanel { get; set; }
-    internal static Func<PracticeModel, ProjectFinder, Action, (Control View, Action Draw)>? MakeChangesPanel { get; set; }
-    internal static Func<PracticeModel, ProjectFinder, Control>? MakeQuickOpen { get; set; }
-    internal static Func<CodebaseRoom, Control>? MakeTestsView { get; set; }
-    internal static Func<PracticeModel, CodebaseRoom, Control>? MakeSelectionRow { get; set; }
-
     private readonly PracticeModel model;
     private readonly AppModel app;
     private readonly CodebaseRoom? codebase;
@@ -44,8 +37,8 @@ public sealed class BuildCodePane : UserControl
     private readonly BuildFileTree fileTree;
     private readonly EditorWebView editor;
     private readonly ContentPresenter testsOver = new() { HorizontalContentAlignment = HorizontalAlignment.Stretch, VerticalContentAlignment = VerticalAlignment.Stretch };
-    private (Control View, Action FilesChanged)? searchPanel;
-    private (Control View, Action Draw)? changesPanel;
+    private ProjectSearchPanel? searchPanel;
+    private ProjectChangesPanel? changesPanel;
     private string? drawnChangesFor;
     private readonly Grid quickOpenLayer = new() { IsVisible = false };
     private bool showTree;
@@ -131,9 +124,9 @@ public sealed class BuildCodePane : UserControl
         Grid.SetRow(testsOver, 2);
         code.Children.Add(testsOver);
 
-        if (codebase is not null && MakeSelectionRow is not null)
+        if (codebase is not null)
         {
-            var selected = MakeSelectionRow(model, codebase);
+            var selected = new CodebaseSelectionRow(model, codebase);
             Grid.SetRow(selected, 3);
             code.Children.Add(selected);
         }
@@ -202,8 +195,8 @@ public sealed class BuildCodePane : UserControl
     {
         var shows = codebase?.ShowsTests == true;
         editor.IsVisible = !shows;
-        testsOver.Content = shows && codebase is not null && MakeTestsView is not null
-            ? (testsOver.Content ?? MakeTestsView(codebase))
+        testsOver.Content = shows && codebase is not null
+            ? (testsOver.Content as CodebaseTestsView ?? new CodebaseTestsView(codebase))
             : null;
     }
 
@@ -231,15 +224,16 @@ public sealed class BuildCodePane : UserControl
                 break;
             case nameof(ProjectFinder.QuickOpenShown):
                 quickOpenLayer.Children.Clear();
-                if (model.Finder.QuickOpenShown && MakeQuickOpen is not null)
+                if (model.Finder.QuickOpenShown)
                 {
-                    var palette = MakeQuickOpen(model, model.Finder);
-                    palette.HorizontalAlignment = HorizontalAlignment.Center;
-                    palette.VerticalAlignment = VerticalAlignment.Top;
-                    palette.Margin = new Thickness(16, 46, 16, 0);
-                    quickOpenLayer.Children.Add(palette);
+                    quickOpenLayer.Children.Add(new QuickOpenPalette(model, model.Finder)
+                    {
+                        HorizontalAlignment = HorizontalAlignment.Center,
+                        VerticalAlignment = VerticalAlignment.Top,
+                        Margin = new Thickness(16, 46, 16, 0),
+                    });
                 }
-                quickOpenLayer.IsVisible = model.Finder.QuickOpenShown && quickOpenLayer.Children.Count > 0;
+                quickOpenLayer.IsVisible = model.Finder.QuickOpenShown;
                 break;
         }
     }
@@ -248,14 +242,13 @@ public sealed class BuildCodePane : UserControl
     {
         switch (model.Finder.Column)
         {
-            case ProjectFinder.ColumnType.Search when MakeSearchPanel is not null:
-                searchPanel ??= MakeSearchPanel(model, model.Finder, ColumnChanged);
-                tree.Content = searchPanel.Value.View;
+            case ProjectFinder.ColumnType.Search:
+                tree.Content = searchPanel ??= new ProjectSearchPanel(model, model.Finder, ColumnChanged);
                 break;
-            case ProjectFinder.ColumnType.Changes when MakeChangesPanel is not null:
-                changesPanel ??= MakeChangesPanel(model, model.Finder, ColumnChanged);
-                changesPanel.Value.Draw();
-                tree.Content = changesPanel.Value.View;
+            case ProjectFinder.ColumnType.Changes:
+                changesPanel ??= new ProjectChangesPanel(model, model.Finder, ColumnChanged);
+                changesPanel.Draw();
+                tree.Content = changesPanel;
                 break;
             default:
                 tree.Content = fileTree;

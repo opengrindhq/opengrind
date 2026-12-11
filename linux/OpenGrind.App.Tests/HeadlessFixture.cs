@@ -75,6 +75,14 @@ public sealed class HeadlessFixture
         Dispatcher.UIThread.Invoke(action);
     }
 
+    /// Runs async UI assertions on the dedicated Avalonia UI thread without blocking its dispatcher.
+    public static Task OnUiAsync(Func<Task> action)
+    {
+        EnsureInitialized();
+        if (Dispatcher.UIThread.CheckAccess()) return action();
+        return Dispatcher.UIThread.InvokeAsync(action);
+    }
+
     /// Mounts `content` inside a real headless Avalonia `Window`, runs a full template + layout pass, and returns the window (caller closes).
     public static Avalonia.Controls.Window Mount(Avalonia.Controls.Control content, double width = 900, double height = 700)
     {

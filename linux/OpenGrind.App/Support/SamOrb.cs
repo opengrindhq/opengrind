@@ -39,8 +39,9 @@ public sealed partial class SamOrb : UserControl
     private double level;
     private VoiceLevelMeter? voice;
 
-    public MoodType Mood => mood;
-    public double Level => level;
+    public MoodType Mood { get => mood; set => SetMood(value); }
+    public double Level { get => level; set => SetLevel(value); }
+    public VoiceLevelMeter? Voice { get => voice; set => SetVoice(value); }
 
     public SamOrb(MoodType mood = MoodType.Listening, double size = 132, bool showsAura = true, bool animated = true)
     {

@@ -3,6 +3,47 @@ using OpenGrind.Session;
 
 namespace OpenGrind.App;
 
+/// One row of the room's transcript: a line, or the start of a phase.
+public abstract record TranscriptItem
+{
+    private TranscriptItem() { }
+
+    public sealed record Line(TranscriptEntry Entry) : TranscriptItem;
+    public sealed record PhaseStart(Phase Phase, double At) : TranscriptItem;
+
+    public string Id => this switch
+    {
+        Line line => line.Entry.Id.ToString().ToUpperInvariant(),
+        PhaseStart phase => $"phase-{RawEnum.Of(phase.Phase)}",
+        _ => "",
+    };
+
+    /// Lines and phase starts in time order; a divider goes before the first line at or after its phase began. The first phase (the intro) gets
+    /// no divider: it is where the transcript starts.
+    public static List<TranscriptItem> Merge(List<TranscriptEntry> lines, List<(Phase Phase, double At)> phaseStarts)
+    {
+        if (lines.Count == 0) return [];
+        List<TranscriptItem> items = [];
+        var pending = phaseStarts.Skip(1).GetEnumerator();
+        (Phase Phase, double At)? next = pending.MoveNext() ? pending.Current : null;
+        foreach (var line in lines)
+        {
+            while (next is { } phase && phase.At <= line.Start)
+            {
+                items.Add(new PhaseStart(phase.Phase, phase.At));
+                next = pending.MoveNext() ? pending.Current : null;
+            }
+            items.Add(new Line(line));
+        }
+        while (next is { } rest)
+        {
+            items.Add(new PhaseStart(rest.Phase, rest.At));
+            next = pending.MoveNext() ? pending.Current : null;
+        }
+        return items;
+    }
+}
+
 /// Help's ways out of its room, which the app sets as it puts the room on screen.
 public sealed record HelpRoomActions(Action TurnOff, Action Finish);
 
@@ -76,6 +117,9 @@ public sealed partial class InterviewModel : Observable
         if (open) covers.Add(cover); else covers.Remove(cover);
         Changed(nameof(IsRoomCovered));
     }
+
+    public bool IsTalkHeld => State.IsTalkHeld;
+    public void SetTalkHeld(bool held) { _ = Session.SetTalkHeld(held); }
 
     public Task<bool> HasCandidateWork() => Task.FromResult(false);
     public Task<string?> CodeSource() => Task.FromResult<string?>(Drafts.Code(Drafts.Language));

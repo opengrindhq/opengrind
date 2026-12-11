@@ -52,10 +52,6 @@ public sealed partial class PracticeModel : IStatementSource
 /// The problem statement, examples and constraints in the left panel, with Read toggle, Flag icon, Question/Solution tabs, and hints footer.
 public sealed class StatementPane : UserControl
 {
-    /// Plugged in by BuildStatementPane (Task 4) and CodebaseTaskPane (Task 5) once ported.
-    internal static Func<PracticeModel, BuildRoom, AppModel, RoomLayoutState?, Control>? BuildPaneFactory;
-    internal static Func<PracticeModel, CodebaseRoom, AppModel, RoomLayoutState?, Control>? CodebasePaneFactory;
-
     private readonly IStatementSource model;
     private readonly AppModel app;
     private readonly RoomLayoutState? layout;
@@ -79,9 +75,9 @@ public sealed class StatementPane : UserControl
         this.flagging = flagging;
         Focusable = false;
 
-        if (model is PracticeModel { Codebase: { } codebase } codebasePractice && CodebasePaneFactory is not null)
+        if (model is PracticeModel { Codebase: { } codebase } codebasePractice)
         {
-            Content = CodebasePaneFactory(codebasePractice, codebase, app, layout);
+            Content = new CodebaseTaskPane(codebasePractice, codebase, app, layout);
             return;
         }
         if (model is PracticeModel { Build: { } build } buildPractice)

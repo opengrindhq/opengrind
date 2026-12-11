@@ -306,12 +306,6 @@ public sealed class CodebaseKickoffView : UserControl
     }
 }
 
-public sealed partial class CodebaseRoom
-{
-    /// The phases as the step bar draws them.
-    public List<CodebaseStep> Steps => Session.Progress.Steps(AnsweredCount, phase => CodebaseProgress.Examples(phase, Session.Question, Session.LastRun), Question.IsApp ? "tests" : "examples");
-}
-
 public static class CodebaseKickoffExtensions
 {
     extension(PracticeModel model)
