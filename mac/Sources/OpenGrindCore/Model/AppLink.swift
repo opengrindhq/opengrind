@@ -40,7 +40,7 @@ public struct AppLink: Hashable, Sendable {
             case .company(let id, let family, let band):
                 (["companies", id] + (family.map { [$0] + (band.map { [$0] } ?? []) } ?? [])).joined(separator: "/")
             case .lists: "lists"
-            case .list(let id): "lists/\(id)"
+            case .list(let id): "lists/\(AppLink.listNames.first { $0.value == id }?.key ?? id)"
             case .experiences: "experiences"
             case .experience(let id): "experiences/\(id)"
             case .share: "experiences/share"
@@ -69,6 +69,9 @@ public struct AppLink: Hashable, Sendable {
     public static let webHosts: Set<String> = ["opengrind.dev", "www.opengrind.dev"]
     /// The first parts of a path on the web that the app claims. The landing page, pricing and the legal pages stay on the web.
     public static let claimed: Set<String> = ["q", "questions", "topics", "companies", "lists", "experiences"]
+    /// Lists the site shows under a name of its own (formats/links.json `listNames`): the site's id to the catalog's. A list's
+    /// address uses the site's id, and either id opens it.
+    public static let listNames: [String: String] = ["core-75": "blind-75"]
 
     /// Reads an address. Nil when it isn't the app's: another scheme or host, or a web page the app doesn't claim. A query string and
     /// a fragment are ignored; case, a trailing slash, `.html` and percent escapes don't matter.
@@ -127,7 +130,7 @@ public struct AppLink: Hashable, Sendable {
             }
         case "lists":
             guard let id = ids.first else { return link(.lists, using: 0) }
-            return link(.list(id), using: 1)
+            return link(.list(listNames[id] ?? id), using: 1)
         case "experiences":
             guard let id = ids.first else { return link(.experiences, using: 0) }
             if id == "share" { return link(.share, using: 1) }

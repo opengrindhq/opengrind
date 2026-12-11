@@ -49,6 +49,9 @@ import Testing
         #expect(format["webHost"] as? String == AppLink.webHost)
         #expect(Set(format["claimed"] as? [String] ?? []) == AppLink.claimed)
         #expect(Set([AppLink.webHost] + (format["otherHosts"] as? [String] ?? [])) == AppLink.webHosts)
+        var names = try #require(format["listNames"] as? [String: String])
+        names["description"] = nil
+        #expect(names == AppLink.listNames)
         let pages = try #require(format["pages"] as? [[String: String]])
         #expect(pages.count == 15)
         for page in pages {
@@ -59,6 +62,14 @@ import Testing
                 // `topics` alone is Explore, which writes itself as `questions`.
                 #expect(link.page.path == (example == "topics" ? "questions" : example), "\(address)")
             }
+        }
+    }
+
+    @Test func aListTheSiteRenamedOpensByEitherIDAndWritesTheSites() {
+        for (site, catalog) in AppLink.listNames {
+            #expect(AppLink.parse("https://opengrind.dev/lists/\(site)")?.page == .list(catalog))
+            #expect(AppLink.parse("opengrind://lists/\(catalog)")?.page == .list(catalog))
+            #expect(AppLink.Page.list(catalog).path == "lists/\(site)")
         }
     }
 

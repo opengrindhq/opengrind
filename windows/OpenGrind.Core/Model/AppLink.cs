@@ -43,7 +43,7 @@ public sealed record AppLink(AppLink.PageType Page, bool IsExact = true)
             Companies => "companies",
             Company c => c.Family is not { } family ? $"companies/{c.Id}" : c.Band is not { } band ? $"companies/{c.Id}/{family}" : $"companies/{c.Id}/{family}/{band}",
             Lists => "lists",
-            List l => $"lists/{l.Id}",
+            List l => $"lists/{AppLink.ListNames.FirstOrDefault(n => n.Value == l.Id).Key ?? l.Id}",
             Experiences => "experiences",
             Experience e => $"experiences/{e.Id}",
             Share => "experiences/share",
@@ -62,6 +62,9 @@ public sealed record AppLink(AppLink.PageType Page, bool IsExact = true)
     public static readonly HashSet<string> WebHosts = ["opengrind.dev", "www.opengrind.dev"];
     /// The first parts of a path on the web that the app claims. The landing page, pricing and the legal pages stay on the web.
     public static readonly HashSet<string> Claimed = ["q", "questions", "topics", "companies", "lists", "experiences"];
+    /// Lists the site shows under a name of its own (formats/links.json `listNames`): the site's id to the catalog's. A list's
+    /// address uses the site's id, and either id opens it.
+    public static readonly Dictionary<string, string> ListNames = new() { ["core-75"] = "blind-75" };
 
     /// Reads an address. Null when it isn't the app's: another scheme or host, or a web page the app doesn't claim. A query string and
     /// a fragment are ignored; case, a trailing slash, `.html` and percent escapes don't matter.
@@ -132,7 +135,7 @@ public sealed record AppLink(AppLink.PageType Page, bool IsExact = true)
                 };
             case "lists":
                 if (ids.Count == 0) return Link(new PageType.Lists(), 0);
-                return Link(new PageType.List(ids[0]), 1);
+                return Link(new PageType.List(ListNames.GetValueOrDefault(ids[0], ids[0])), 1);
             case "experiences":
                 if (ids.Count == 0) return Link(new PageType.Experiences(), 0);
                 if (ids[0] == "share") return Link(new PageType.Share(), 1);

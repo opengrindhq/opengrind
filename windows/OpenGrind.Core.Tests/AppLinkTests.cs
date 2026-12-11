@@ -36,6 +36,8 @@ public class AppLinkTests
         Assert.Equal(AppLink.WebHost, root.GetProperty("webHost").GetString());
         Assert.True(AppLink.Claimed.SetEquals(root.GetProperty("claimed").EnumerateArray().Select(x => x.GetString()!)));
         Assert.True(AppLink.WebHosts.SetEquals(root.GetProperty("otherHosts").EnumerateArray().Select(x => x.GetString()!).Append(AppLink.WebHost)));
+        var names = root.GetProperty("listNames").EnumerateObject().Where(x => x.Name != "description").ToDictionary(x => x.Name, x => x.Value.GetString()!);
+        Assert.Equal(AppLink.ListNames.OrderBy(x => x.Key), names.OrderBy(x => x.Key));
         var pages = root.GetProperty("pages").EnumerateArray().ToList();
         Assert.Equal(15, pages.Count);
         foreach (var page in pages)
@@ -49,6 +51,17 @@ public class AppLinkTests
                 // `topics` alone is Explore, which writes itself as `questions`.
                 Assert.Equal(example == "topics" ? "questions" : example, link.Page.Path);
             }
+        }
+    }
+
+    [Fact]
+    public void AListTheSiteRenamedOpensByEitherIDAndWritesTheSites()
+    {
+        foreach (var (site, catalog) in AppLink.ListNames)
+        {
+            Assert.Equal(new AppLink.PageType.List(catalog), AppLink.Parse($"https://opengrind.dev/lists/{site}")?.Page);
+            Assert.Equal(new AppLink.PageType.List(catalog), AppLink.Parse($"opengrind://lists/{catalog}")?.Page);
+            Assert.Equal($"lists/{site}", new AppLink.PageType.List(catalog).Path);
         }
     }
 
