@@ -152,8 +152,10 @@ public static partial class DemoInterview
         var counter = new Counter();
         var lines = Script(dossier, learn, board, walkthrough);
         var talker = new ScriptedChatModel(
-            new ScriptedChatModel.Script.Handler((_, _) =>
+            new ScriptedChatModel.Script.Handler((request, _) =>
             {
+                // The notes fallback asks the talker's model too: it writes no line, and leaves the script's next line for the talker.
+                if (request.Purpose == ChatRequest.PurposeType.LessonNote) return Task.FromResult(new ScriptedChatModel.Response("NONE"));
                 var index = counter.Next();
                 var line = lines[Math.Min(index, lines.Count - 1)];
                 return Task.FromResult(new ScriptedChatModel.Response(line, usage: new Usage(inputTokens: 2_400 + 300 * index, outputTokens: 30)));

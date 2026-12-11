@@ -131,7 +131,9 @@ enum DemoInterview {
         let counter = Counter()
         let lines = script(for: dossier, learn: learn, board: board, walkthrough: walkthrough)
         let talker = ScriptedChatModel(
-            script: .handler { _, _ in
+            script: .handler { request, _ in
+                // The notes fallback asks the talker's model too: it writes no line, and leaves the script's next line for the talker.
+                if request.purpose == .lessonNote { return ScriptedChatModel.Response("NONE") }
                 let index = counter.next()
                 let line = lines[min(index, lines.count - 1)]
                 return ScriptedChatModel.Response(line, usage: Usage(inputTokens: 2_400 + 300 * index, outputTokens: 30))
