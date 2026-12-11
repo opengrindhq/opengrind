@@ -1,3 +1,6 @@
+using OpenGrind.Core;
+using OpenGrind.Session;
+
 namespace OpenGrind.App.Tests;
 
 /// The loading states: the skeleton's sweep and the orb's breath keep their timing, and a session connecting says how far it has got from the
