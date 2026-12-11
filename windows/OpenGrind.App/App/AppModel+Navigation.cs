@@ -189,7 +189,10 @@ public sealed partial class AppModel
         SetMemo("family", family);
         SetMemo("band", band);
         SetMemo("kind", null);
-        if (isShowing) CompanyLandings += 1;
+        // The page is made as soon as the place changes, before the lines above set its memo (the Mac's view is made after this returns), so
+        // a page just opened reads its tab, role and level again too, as one already showing does.
+        _ = isShowing;
+        CompanyLandings += 1;
     }
 
     // Questions
