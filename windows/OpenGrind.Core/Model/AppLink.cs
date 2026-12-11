@@ -20,7 +20,7 @@ public sealed record AppLink(AppLink.PageType Page, bool IsExact = true)
         /// Explore on a track.
         public sealed record Track(string Id) : PageType;
         /// Explore on one topic of a track.
-        public sealed record Topic(string Track, string TopicID) : PageType;
+        public sealed record Topic(string TrackID, string TopicID) : PageType;
         public sealed record Companies : PageType;
         /// A company's page, with a role family and a level band chosen. A band comes only with a family.
         public sealed record Company(string Id, string? Family, string? Band) : PageType;
@@ -39,7 +39,7 @@ public sealed record AppLink(AppLink.PageType Page, bool IsExact = true)
             Question q => $"q/{q.Id}",
             Questions q => q.Category is { } category ? $"questions/{category}" : "questions",
             Track t => $"topics/{t.Id}",
-            Topic t => $"topics/{t.Track}/{t.TopicID}",
+            Topic t => $"topics/{t.TrackID}/{t.TopicID}",
             Companies => "companies",
             Company c => c.Family is not { } family ? $"companies/{c.Id}" : c.Band is not { } band ? $"companies/{c.Id}/{family}" : $"companies/{c.Id}/{family}/{band}",
             Lists => "lists",

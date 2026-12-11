@@ -31,7 +31,7 @@ import Testing
                 return Case(address: item.address, path: link?.page.path, exact: link?.isExact)
             }
             let encoder = JSONEncoder()
-            encoder.outputFormatting = [.prettyPrinted, .withoutEscapingSlashes]
+            encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
             try (encoder.encode(file) + Data("\n".utf8)).write(to: Self.fixture)
             return
         }

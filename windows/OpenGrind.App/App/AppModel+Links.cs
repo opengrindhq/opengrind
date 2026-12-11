@@ -175,7 +175,7 @@ public sealed partial class AppModel
             case AppLink.PageType.Track t:
                 return ShowExplore(t.Id, null);
             case AppLink.PageType.Topic t:
-                return ShowExplore(t.Track, t.TopicID);
+                return ShowExplore(t.TrackID, t.TopicID);
             case AppLink.PageType.Companies:
                 Show(Section.Companies);
                 return true;
