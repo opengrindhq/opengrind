@@ -16,6 +16,7 @@ TOUR_FILE="$REPO_ROOT/shared/tour.json"
 SNAPSHOTS=""
 DATA_ROOT=""
 BUILD=1
+LIVE_CEF=0
 
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -33,6 +34,7 @@ while [ $# -gt 0 ]; do
     --data-root=*) DATA_ROOT="${1#*=}" ;;
     --data-root) DATA_ROOT="$2"; shift ;;
     --no-build) BUILD=0 ;;
+    --live-cef) LIVE_CEF=1 ;;
     -h|--help)
       sed -n '2,12p' "$0"
       exit 0
@@ -138,7 +140,7 @@ INSERT INTO question (rid, id, category_id, track_id, topic_id, title, summary, 
   (16, 'card-page-fault', 'fundamentals', 'os', 'os/memory', 'What happens on a page fault?', 'Trace virtual memory fault handling in the OS.', '', 2, 'card', 'verified', 1),
   (17, 'card-deadlock', 'fundamentals', 'os', 'os/memory', 'Four Coffman conditions for deadlock', 'Mutual exclusion, hold and wait, no preemption, circular wait.', '', 1, 'card', 'verified', 1),
   (18, 'card-context-switch', 'fundamentals', 'os', 'os/memory', 'Process vs thread context switch', 'Compare kernel and TLB costs across process and thread switches.', '', 2, 'card', 'verified', 1),
-  (19, 'card-tcp-handshake', 'fundamentals', 'net', 'net/tcp', 'TCP three-way handshake', 'SYN, SYN-ACK, ACK connection setup.', '', 1, 'card', 'verified', 1),
+  (19, 'card-access-token-versus-refresh-token', 'fundamentals', 'net', 'net/tcp', 'Access token versus refresh token', 'Compare short-lived bearer access tokens with long-lived refresh tokens.', '', 1, 'card', 'verified', 1),
   (20, 'codebase-fix-leak', 'debug-review', 'codebase-fix', 'codebase-fix/perf', 'Fix Memory Leak in Worker Pool', 'Trace and fix a worker pool leak.', '', 2, 'fix', 'verified', 9),
   (21, 'codebase-slow-query', 'debug-review', 'codebase-fix', 'codebase-fix/perf', 'Speed Up Slow Report Query', 'Index and batch report queries.', '', 3, 'fix', 'verified', 1);
 
@@ -208,14 +210,57 @@ for rid, qid, cat, track, topic, title, summary, diff, answer in cur.execute(
     elif answer == "story":
         obj = {
             "id": qid, "title": title, "statement": summary,
-            "theme": track, "difficulty": diff_name[diff],
+            "themes": [track], "difficulty": diff_name[diff],
             "followUps": [{"ask": "What would you do differently next time?", "listenFor": "Reflection and concrete change."}],
             "rubric": [{"skill": "Ownership", "strong": "Clear personal actions and measurable outcome.", "weak": "Vague team generalities."}],
+        }
+    elif cat == "system-design":
+        obj = {
+            "id": qid, "title": title, "track": track, "category": topic,
+            "difficulty": diff_name[diff],
+            "statement": f"{summary}\n\nSupport 100M daily active users with low read latency and high availability.",
+            "solution": {"present": True},
+            "chapter": {
+                "steps": [
+                    {"step": 1, "title": "Requirements & API", "minutes": "5 min", "html": "<p>Define write and read endpoints, traffic estimates, and SLAs.</p>"},
+                    {"step": 2, "title": "Core Architecture", "minutes": "15 min", "html": "<p>Stateless API servers, Redis read-through cache, and partitioned storage.</p>"},
+                ]
+            },
+        }
+    elif qid == "two-sum":
+        obj = {
+            "id": qid, "title": title, "summary": summary, "difficulty": diff_name[diff],
+            "topics": {"primary": topic, "also": []},
+            "statement": "Given an integer array `nums` and an integer `target`, return the two indices whose values add up to `target`.\n\n### Constraints\n\n- `2 <= nums.length <= 10^4`\n- Exactly one valid answer exists.",
+            "signature": {
+                "kind": "function", "name": "two_sum",
+                "params": [{"name": "nums", "type": "list<int>"}, {"name": "target", "type": "int"}],
+                "returns": "list<int>",
+            },
+            "tests": {
+                "examples": [
+                    {"id": "ex1", "args": {"nums": [2, 7, 11, 15], "target": 9}, "expected": [0, 1], "explain": "nums[0] + nums[1] == 9."},
+                    {"id": "ex2", "args": {"nums": [3, 2, 4], "target": 6}, "expected": [1, 2], "explain": "nums[1] + nums[2] == 6."},
+                ],
+                "hidden": [],
+            },
+            "solutions": {
+                "approaches": [
+                    {
+                        "id": "hash-map", "name": "One-pass hash map",
+                        "idea": "Store each seen value's index and look up target - value in O(1).",
+                        "time": "O(n)", "space": "O(n)", "optimal": True,
+                        "code": {
+                            "python": "def two_sum(nums: list[int], target: int) -> list[int]:\n    seen = {}\n    for i, x in enumerate(nums):\n        need = target - x\n        if need in seen:\n            return [seen[need], i]\n        seen[x] = i\n    return []\n",
+                        },
+                    }
+                ]
+            },
         }
     else:
         obj = {
             "id": qid, "title": title, "summary": summary, "difficulty": diff_name[diff],
-            "topics": {"primary": topic, "secondary": []},
+            "topics": {"primary": topic, "also": []},
             "statement": f"{summary}\n\n### Example\n\n```\nInput: nums = [2, 7, 11, 15], target = 9\nOutput: [0, 1]\n```\n\n### Constraints\n\n- `2 <= nums.length <= 10^4`\n- Only one valid answer exists.",
         }
     cur.execute("INSERT INTO question_page (rid, page) VALUES (?, ?)", (rid, page_blob(obj)))
@@ -254,8 +299,13 @@ fi
 
 run_app() {
   local args=("$@")
-  # Disable embedded Chromium GPU/sandbox inside headless Xvfb tours; StatementView falls back cleanly when CEF is disabled.
   export OPENGRIND_OFFLINE_TOUR=1
+  if [ "$LIVE_CEF" -eq 1 ]; then
+    export OPENGRIND_LIVE_CEF=1
+    export OPENGRIND_WEBVIEW_ARGS="${OPENGRIND_WEBVIEW_ARGS:---disable-gpu --disable-gpu-compositing}"
+  else
+    unset OPENGRIND_LIVE_CEF || true
+  fi
   export LIBGL_ALWAYS_SOFTWARE=1
   if [[ "$APP_BIN" == *.dll ]]; then
     xvfb-run -a -s "-screen 0 1920x1080x24" "$DOTNET_BIN" "$APP_BIN" "${args[@]}"

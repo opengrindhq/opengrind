@@ -274,16 +274,13 @@ public sealed partial class SystemDesignPageView : Grid
     private void ShowFallback()
     {
         Children.Clear();
-        var plain = PlainTextRegex().Replace(html, " ").Trim();
-        if (plain.Length > 2000) plain = plain[..2000];
-        var text = Ui.Text(plain, 13.5, Palette.Label);
+        var plain = WebPage.ExtractFallbackText(html);
+        if (plain.Length > 4000) plain = plain[..4000];
+        var text = Ui.Text(plain, 14, Palette.Label);
         text.TextWrapping = TextWrapping.Wrap;
         text.Margin = new Thickness(26, 20, 26, 26);
         Children.Add(new ScrollViewer { Content = text });
     }
-
-    [GeneratedRegex("<[^>]+>")]
-    private static partial Regex PlainTextRegex();
 
     private void Begin()
     {

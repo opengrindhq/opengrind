@@ -289,25 +289,10 @@ public sealed class BoardController
         return Dispatcher.UIThread.InvokeAsync(work);
     }
 
-    private Task<JsonElement?> Evaluate(string script, string what) => OnWindowThread(async () =>
-    {
-        if (!IsReady || tornDown || browser is null) return (JsonElement?)null;
-        try
-        {
-            var wrapped = $"JSON.stringify((() => {{ const __r = ({script}); return __r === undefined ? null : __r; }})())";
-            var json = await browser.EvaluateJavaScript<string>(wrapped, timeout: TimeSpan.FromSeconds(4));
-            if (string.IsNullOrEmpty(json)) return null;
-            using var document = JsonDocument.Parse(json);
-            return document.RootElement.ValueKind == JsonValueKind.Null ? null : document.RootElement.Clone();
-        }
-        catch (Exception e)
-        {
-            Log.Error($"Board {what} failed: {e.Message}");
-            return null;
-        }
-    });
+    private Task<JsonElement?> Evaluate(string script, string what) => Await(script, what);
 
-    /// Awaits a JS Promise by posting the settled result back through `window.webkit.messageHandlers.opengrindReply`.
+    /// Evaluates a sync or async JS expression by posting its settled result back through `window.webkit.messageHandlers.opengrindReply`
+    /// (works reliably under strict `script-src 'self'` CSP where `EvaluateJavaScript` returns null).
     private Task<JsonElement?> Await(string expression, string what) => OnWindowThread(async () =>
     {
         if (!IsReady || tornDown || browser is null) return (JsonElement?)null;
@@ -337,7 +322,11 @@ public sealed class BoardController
             lock (waiting) waiting.Remove(id);
             return null;
         }
-        return await replyTask;
+        var done = await Task.WhenAny(replyTask, Task.Delay(TimeSpan.FromSeconds(4)));
+        if (done == replyTask) return await replyTask;
+        lock (waiting) waiting.Remove(id);
+        Log.Error($"Board {what} timed out");
+        return null;
     });
 
     public async Task<string?> CurrentScene()

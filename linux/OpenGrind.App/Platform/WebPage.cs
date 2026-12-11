@@ -195,12 +195,19 @@ public static class WebPage
                 }
                 var cacheRoot = Path.Combine(DataRoot, "CEF");
                 Directory.CreateDirectory(cacheRoot);
+                var baseHasIcu = File.Exists(Path.Combine(AppContext.BaseDirectory, "icudtl.dat"));
+                var resourcesDir = Path.Combine(AppContext.BaseDirectory, "Resources");
+                var cefResourcesDir = baseHasIcu ? AppContext.BaseDirectory
+                    : File.Exists(Path.Combine(resourcesDir, "icudtl.dat")) ? resourcesDir : AppContext.BaseDirectory;
+                var cefLocalesDir = Path.Combine(cefResourcesDir, "locales");
                 var settings = new CefSettings
                 {
                     RootCachePath = cacheRoot,
                     WindowlessRenderingEnabled = true,
                     NoSandbox = true,
                     BrowserSubprocessPath = Xilium.CefGlue.BrowserProcess.CefSubProcess.GetSubProcessPath(),
+                    ResourcesDirPath = cefResourcesDir,
+                    LocalesDirPath = cefLocalesDir,
                     LogSeverity = CefLogSeverity.Warning,
                     LogFile = Path.Combine(DataRoot, "cef.log"),
                 };
@@ -471,12 +478,26 @@ public static class WebPage
         return File.Exists(candidate) ? candidate : null;
     }
 
+    /// Extracts clean readable text from an HTML page for non-CEF fallback views (headless tests / offline tours),
+    /// removing `<style>`, `<script>`, and `<head>` blocks so raw CSS never leaks onto the screen.
+    public static string ExtractFallbackText(string html)
+    {
+        if (string.IsNullOrEmpty(html)) return "";
+        var s = System.Text.RegularExpressions.Regex.Replace(html, @"<(head|style|script)\b[^>]*>[\s\S]*?</\1>", " ", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+        s = System.Text.RegularExpressions.Regex.Replace(s, @"</(p|div|li|h[1-6]|tr|section|article|blockquote)>|<br\s*/?>", "\n", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+        s = System.Text.RegularExpressions.Regex.Replace(s, @"<[^>]+>", " ");
+        s = System.Net.WebUtility.HtmlDecode(s);
+        var lines = s.Split('\n').Select(line => System.Text.RegularExpressions.Regex.Replace(line, @"[ \t\r]+", " ").Trim()).Where(line => line.Length > 0);
+        return string.Join("\n\n", lines);
+    }
+
+    /// Bare MIME type without parameters: CEF's `CefResponse.SetMimeType` rejects `; charset=utf-8` and falls back to `text/plain`.
     public static string MimeTypeFor(string pathOrExtension) => Path.GetExtension(pathOrExtension).ToLowerInvariant() switch
     {
-        ".html" or ".htm" => "text/html; charset=utf-8",
-        ".js" or ".mjs" => "application/javascript; charset=utf-8",
-        ".css" => "text/css; charset=utf-8",
-        ".json" => "application/json; charset=utf-8",
+        ".html" or ".htm" => "text/html",
+        ".js" or ".mjs" => "application/javascript",
+        ".css" => "text/css",
+        ".json" => "application/json",
         ".svg" => "image/svg+xml",
         ".png" => "image/png",
         ".jpg" or ".jpeg" => "image/jpeg",
@@ -608,7 +629,7 @@ public static class WebPage
                     && InitScripts.TryGetValue(token, out var script))
                 {
                     handler.Response = new MemoryStream(Encoding.UTF8.GetBytes(script));
-                    handler.MimeType = "application/javascript; charset=utf-8";
+                    handler.MimeType = "application/javascript";
                     handler.Status = 200;
                     handler.StatusText = "OK";
                     handler.Headers["Cache-Control"] = "no-store";
@@ -638,7 +659,7 @@ public static class WebPage
             }
 
             handler.Response = new MemoryStream(Encoding.UTF8.GetBytes("Not found"));
-            handler.MimeType = "text/plain; charset=utf-8";
+            handler.MimeType = "text/plain";
             handler.Status = 404;
             handler.StatusText = "Not Found";
             return handler;
@@ -654,7 +675,7 @@ public static class WebPage
             if (InMemoryPages.TryGetValue(id, out var html))
             {
                 handler.Response = new MemoryStream(Encoding.UTF8.GetBytes(html));
-                handler.MimeType = "text/html; charset=utf-8";
+                handler.MimeType = "text/html";
                 handler.Status = 200;
                 handler.StatusText = "OK";
                 handler.Headers["Cache-Control"] = "no-store";
@@ -662,7 +683,7 @@ public static class WebPage
             else
             {
                 handler.Response = new MemoryStream(Encoding.UTF8.GetBytes("<!doctype html><html><body></body></html>"));
-                handler.MimeType = "text/html; charset=utf-8";
+                handler.MimeType = "text/html";
                 handler.Status = 404;
                 handler.StatusText = "Not Found";
             }

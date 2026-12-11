@@ -121,12 +121,18 @@ public sealed class WebPageAndStatementTests
             Assert.Null(WebPage.ResolveAssetFile(tempDir, "/../etc/passwd"));
             Assert.Null(WebPage.ResolveAssetFile(tempDir, "/%2e%2e/secret.txt"));
 
-            Assert.Equal("text/html; charset=utf-8", WebPage.MimeTypeFor(".html"));
-            Assert.Equal("application/javascript; charset=utf-8", WebPage.MimeTypeFor(".js"));
-            Assert.Equal("text/css; charset=utf-8", WebPage.MimeTypeFor(".css"));
+            Assert.Equal("text/html", WebPage.MimeTypeFor(".html"));
+            Assert.Equal("application/javascript", WebPage.MimeTypeFor(".js"));
+            Assert.Equal("text/css", WebPage.MimeTypeFor(".css"));
             Assert.Equal("font/woff2", WebPage.MimeTypeFor(".woff2"));
             Assert.Equal("image/svg+xml", WebPage.MimeTypeFor(".svg"));
             Assert.Equal("application/wasm", WebPage.MimeTypeFor(".wasm"));
+
+            var extracted = WebPage.ExtractFallbackText(
+                "<!doctype html><html><head><style>:root { color: red; }</style><script>alert(1)</script></head><body><p>Hello &amp; welcome.</p><p>Second line.</p></body></html>");
+            Assert.DoesNotContain(":root", extracted);
+            Assert.DoesNotContain("alert", extracted);
+            Assert.Equal("Hello & welcome.\n\nSecond line.", extracted);
         }
         finally
         {

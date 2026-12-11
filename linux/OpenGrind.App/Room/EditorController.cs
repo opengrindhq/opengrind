@@ -52,7 +52,9 @@ public sealed class EditorController
 
     private readonly EditorVersionGate gate = new();
     private readonly List<Func<Task>> pending = [];
+    private readonly Dictionary<string, TaskCompletionSource<JsonNode?>> waiting = [];
     private readonly string initToken = $"ed-{Guid.NewGuid():N}";
+    private int replies;
     private AvaloniaCefBrowser? browser;
     private bool wantsFocus;
     private bool counted;
@@ -182,6 +184,19 @@ public sealed class EditorController
 
     internal void HandleBridgeMessage(string name, JsonElement body)
     {
+        if (name == "opengrindReply")
+        {
+            if (body.ValueKind != JsonValueKind.Object || !body.TryGetProperty("id", out var idValue) || idValue.GetString() is not { } id) return;
+            TaskCompletionSource<JsonNode?>? done;
+            lock (waiting) waiting.Remove(id, out done);
+            if (done is null) return;
+            if (body.TryGetProperty("error", out var error)) Log.Error($"Editor call failed: {error.GetString()}");
+            var node = body.TryGetProperty("value", out var value) && value.ValueKind != JsonValueKind.Null
+                ? JsonNode.Parse(value.GetRawText())
+                : null;
+            done.TrySetResult(node);
+            return;
+        }
         if (name == "opengrindRoomKey")
         {
             if (body.ValueKind == JsonValueKind.String && RoomKeys.Parse(body.GetString() ?? "") is var (key, alt, shift))
@@ -263,18 +278,37 @@ public sealed class EditorController
     private async Task<JsonNode?> Evaluate(string script, string what)
     {
         if (!IsReady || tornDown || browser is null) return null;
+        string id;
+        Task<JsonNode?> replyTask;
+        lock (waiting)
+        {
+            id = $"e{++replies}";
+            var tcs = new TaskCompletionSource<JsonNode?>(TaskCreationOptions.RunContinuationsAsynchronously);
+            waiting[id] = tcs;
+            replyTask = tcs.Task;
+        }
+        var wrapped = $$"""
+            (async () => {
+              const post = (body) => window.webkit.messageHandlers.opengrindReply.postMessage(body);
+              try { const value = await ({{script}}); post({ id: {{WebPage.JsString(id)}}, value: value === undefined ? null : value }); }
+              catch (e) { post({ id: {{WebPage.JsString(id)}}, error: String(e) }); }
+            })();
+            """;
         try
         {
-            var wrapped = $"JSON.stringify((() => {{ const __r = ({script}); return __r === undefined ? null : __r; }})())";
-            var json = await browser.EvaluateJavaScript<string>(wrapped, timeout: TimeSpan.FromSeconds(4));
-            if (string.IsNullOrEmpty(json)) return null;
-            return JsonNode.Parse(json);
+            browser.ExecuteJavaScript(wrapped);
         }
         catch (Exception e)
         {
             Log.Error($"Editor {what} failed: {e.Message}");
+            lock (waiting) waiting.Remove(id);
             return null;
         }
+        var done = await Task.WhenAny(replyTask, Task.Delay(TimeSpan.FromSeconds(4)));
+        if (done == replyTask) return await replyTask;
+        lock (waiting) waiting.Remove(id);
+        Log.Error($"Editor {what} timed out");
+        return null;
     }
 
     public async Task<string?> CurrentCode() =>
@@ -448,6 +482,11 @@ public sealed class EditorController
         OnEvent = null;
         WebPage.UnregisterInitScript(initToken);
         Done();
+        lock (waiting)
+        {
+            foreach (var tcs in waiting.Values) tcs.TrySetResult(null);
+            waiting.Clear();
+        }
         if (browser is { } old)
         {
             browser = null;

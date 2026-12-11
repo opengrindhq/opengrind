@@ -362,7 +362,7 @@ public sealed partial class StatementWebView : Grid
         }
         else
         {
-            var plain = PlainTextRegex().Replace(html, " ").Trim();
+            var plain = WebPage.ExtractFallbackText(html);
             var text = Ui.Text(plain, 13.5, Palette.Label);
             text.TextWrapping = TextWrapping.Wrap;
             column.Children.Add(text);
@@ -432,9 +432,6 @@ public sealed partial class StatementWebView : Grid
             }
         }
     }
-
-    [GeneratedRegex("<[^>]+>")]
-    private static partial Regex PlainTextRegex();
 
     private void Begin()
     {

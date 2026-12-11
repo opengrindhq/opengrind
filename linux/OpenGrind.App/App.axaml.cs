@@ -53,8 +53,9 @@ public sealed partial class App : Application
 
             WebPage.DataRoot = options.DataRoot;
             var offlineTour = options.IsTour && string.Equals(Environment.GetEnvironmentVariable("OPENGRIND_OFFLINE_TOUR"), "1", StringComparison.Ordinal);
+            var liveCef = string.Equals(Environment.GetEnvironmentVariable("OPENGRIND_LIVE_CEF"), "1", StringComparison.Ordinal);
             var disableCef = string.Equals(Environment.GetEnvironmentVariable("OPENGRIND_DISABLE_CEF"), "1", StringComparison.Ordinal);
-            if (offlineTour || disableCef)
+            if ((offlineTour && !liveCef) || disableCef)
                 WebPage.UseEmbeddedBrowser = false;
             if (options.IsTour) WebPage.BrowserArguments = Environment.GetEnvironmentVariable("OPENGRIND_WEBVIEW_ARGS") ?? "";
             OnConfigureWebViews?.Invoke(options);
