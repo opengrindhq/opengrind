@@ -36,6 +36,87 @@ internal sealed class SpeakersHint : UserControl
     }
 }
 
+/// "44:37 left of 45 min" in mono, and under it a thin bar of the time used: the brand gradient, amber at 10 minutes and red at 5, never
+/// blinking.
+public sealed class ClockView : UserControl
+{
+    private readonly TextBlock time = Ui.Text("", 30, Palette.Label, mono: true);
+    private readonly TextBlock words = Ui.Text("", 11.5, Palette.Label3, FontWeight.Medium);
+    private readonly Border track = new() { Height = 3, CornerRadius = new CornerRadius(1.5), Background = Palette.Fill };
+    private readonly Border bar = new() { Height = 3, CornerRadius = new CornerRadius(1.5), HorizontalAlignment = HorizontalAlignment.Left };
+    private EngineSnapshot snapshot;
+    private ClockTone tone;
+    private double plannedMinutes;
+
+    public ClockView(EngineSnapshot snapshot, ClockTone tone, double plannedMinutes)
+    {
+        this.snapshot = snapshot;
+        this.tone = tone;
+        this.plannedMinutes = plannedMinutes;
+        time.LetterSpacing = Font.Tracking(-0.8, 30);
+        words.Margin = new Thickness(0, 4, 0, 0);
+        var line = new Grid { Height = 3, Margin = new Thickness(0, 12, 0, 0) };
+        line.Children.Add(track);
+        line.Children.Add(bar);
+        line.SizeChanged += (_, _) => Paint();
+        Content = Ui.Column(0, time, words, line);
+        Focusable = false;
+        Paint();
+    }
+
+    public void Update(EngineSnapshot snapshot, ClockTone tone, double plannedMinutes)
+    {
+        this.snapshot = snapshot;
+        this.tone = tone;
+        this.plannedMinutes = plannedMinutes;
+        Paint();
+    }
+
+    private void Paint()
+    {
+        time.Text = Format.Clock(snapshot.Remaining);
+        time.Foreground = Color(tone);
+        words.Text = Caption;
+        words.Foreground = tone == ClockTone.Critical ? Palette.Negative : Palette.Label3;
+        bar.Background = BarStyle;
+        bar.Width = Math.Max(3, track.Bounds.Width * Used);
+        AutomationProperties.SetName(this, $"{Format.Clock(snapshot.Remaining)} left");
+    }
+
+    private double Used
+    {
+        get
+        {
+            var total = plannedMinutes * 60;
+            if (total <= 0) return 0;
+            return Math.Min(Math.Max(1 - snapshot.Remaining / total, 0), 1);
+        }
+    }
+
+    private IBrush BarStyle => tone switch
+    {
+        ClockTone.Normal => Palette.BrandGradient,
+        ClockTone.Warning => Palette.Warning,
+        _ => Palette.Negative,
+    };
+
+    private string Caption
+    {
+        get
+        {
+            if (snapshot.IsPaused) return "paused";
+            return tone == ClockTone.Critical ? "left · start wrapping up" : $"left of {(int)plannedMinutes} min";
+        }
+    }
+
+    public static SolidColorBrush Color(ClockTone tone) => tone switch
+    {
+        ClockTone.Normal => Palette.Label,
+        ClockTone.Warning => Palette.Warning,
+        _ => Palette.Negative,
+    };
+}
+
 /// Sam's orb with the name, the role and what Sam is doing now.
 public sealed class InterviewerTile : UserControl
 {

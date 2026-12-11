@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
@@ -5,6 +6,7 @@ using Avalonia.Controls.Documents;
 using Avalonia.Controls.Primitives;
 using Avalonia.Controls.Shapes;
 using Avalonia.Input;
+using Avalonia.Interactivity;
 using Avalonia.Layout;
 using Avalonia.Media;
 using OpenGrind.Core;
@@ -13,8 +15,812 @@ using OpenGrind.Session;
 
 namespace OpenGrind.App;
 
-// M3 shared results strip and room case controls (`EditorArea`, `MiniInterviewerTile`, `ControlDock`, `LessonSpeedControl`
-// are added in M4 alongside the live Interview/Learn room).
+/// The editor panel, where the candidate spends most of the interview: a tab row with the code's tab (the language picker), the board's, the
+/// cursor and the layout control; the code and the whiteboard as tabs, stacked or side by side (`EditorPanel.cs`); the floating dock over the whole
+/// panel, and, once there is a run to report or the debug drawer is asked for, the results panel under the code.
+public sealed class EditorArea : UserControl
+{
+    private readonly InterviewModel model;
+    private readonly AppModel app;
+    private readonly Action<bool> setShowInterviewer;
+    private readonly EditorTabRow tabRow;
+    private readonly ContentControl switchBar = new() { HorizontalContentAlignment = HorizontalAlignment.Stretch };
+    private readonly ContentControl fileTabs = new() { HorizontalContentAlignment = HorizontalAlignment.Stretch };
+    private readonly ContentControl backToCode = new() { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Bottom };
+    private readonly ContentControl results = new() { HorizontalContentAlignment = HorizontalAlignment.Stretch };
+    private readonly EditorWebView codePane;
+    private readonly Grid codeHost = new();
+    private readonly EditorStatus status;
+    private readonly ResultsStrip.Choices resultsChoices = new();
+    private readonly ResultsRoom resultsRoom;
+    private readonly EditorPanelBody body;
+    private readonly Grid root = new();
+    private readonly ControlDock dock;
+    private double width;
+    private double stripHeight = 46;
+    private bool showInterviewer;
+    private (RunResult? Run, bool Running, CodeLanguage Language, bool Drawer)? resultsFor;
+    private CancellationTokenSource? backToCodeTimer;
+    private bool observing;
+
+    public EditorArea(InterviewModel model, AppModel app, bool showInterviewer, Action<bool> setShowInterviewer)
+    {
+        this.model = model;
+        this.app = app;
+        this.showInterviewer = showInterviewer;
+        this.setShowInterviewer = setShowInterviewer;
+        tabRow = new EditorTabRow(Row);
+        resultsRoom = new ResultsRoom(
+            () => resultsInPane ? codeHost.Bounds.Height : root.RowDefinitions[4].ActualHeight + root.RowDefinitions[5].ActualHeight + root.RowDefinitions[6].ActualHeight,
+            () => ResultsPanelLayout.Kept(boardAbove: !resultsInPane && Layout == PanelLayout.Stacked),
+            [root, codeHost]);
+        var grid = root;
+        for (var i = 0; i < 7; i++) grid.RowDefinitions.Add(i == 4 ? new RowDefinition(1, GridUnitType.Star) { MinHeight = 120 } : new RowDefinition(GridLength.Auto));
+        grid.Children.Add(tabRow);
+        var line = Hairline.Make();
+        Grid.SetRow(line, 1);
+        grid.Children.Add(line);
+        Grid.SetRow(switchBar, 2);
+        grid.Children.Add(switchBar);
+        Grid.SetRow(fileTabs, 3);
+        grid.Children.Add(fileTabs);
+        var bodyRow = new Grid();
+        codePane = new EditorWebView(model.Editor);
+        codeHost.RowDefinitions.Add(new RowDefinition(1, GridUnitType.Star));
+        codeHost.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
+        codeHost.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
+        codeHost.Children.Add(codePane);
+        status = new EditorStatus(app, model.Cursor);
+        Grid.SetRow(status, 1);
+        codeHost.Children.Add(status);
+        body = new EditorPanelBody(model.Panel, model.Board, codeHost);
+        bodyRow.Children.Add(body);
+        backToCode.Margin = new Thickness(0, 0, 0, PanelArrangement.DockInset + 14);
+        bodyRow.Children.Add(backToCode);
+        dock = new ControlDock(model) { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Bottom };
+        bodyRow.Children.Add(dock);
+        Grid.SetRow(bodyRow, 4);
+        grid.Children.Add(bodyRow);
+        Grid.SetRow(results, 6);
+        grid.Children.Add(results);
+        Content = grid;
+        Focusable = false;
+        DrawSwitchBar();
+        DrawFileTabs();
+        DrawResults();
+        DrawBackToCode();
+        Lay();
+        grid.PanelTabKeys(model, () => model.IsRoomCovered);
+        results.SizeChanged += (_, e) =>
+        {
+            if (!resultsHasNews || Math.Abs(stripHeight - e.NewSize.Height) < 0.5) return;
+            stripHeight = e.NewSize.Height;
+            Lay();
+        };
+        grid.SizeChanged += (_, e) =>
+        {
+            if (Math.Abs(width - e.NewSize.Width) < 0.5) return;
+            width = e.NewSize.Width;
+            EditorPanelSpace.Size = new PanelSize(e.NewSize.Width, e.NewSize.Height);
+            Lay();
+        };
+        AttachedToVisualTree += (_, _) =>
+        {
+            Observe(true);
+            DrawSwitchBar();
+            DrawFileTabs();
+            DrawResults();
+            DrawBackToCode();
+            Lay();
+        };
+        DetachedFromVisualTree += (_, _) =>
+        {
+            Observe(false);
+            backToCodeTimer?.Cancel();
+            backToCodeTimer = null;
+        };
+    }
+
+    private void Observe(bool on)
+    {
+        if (on == observing) return;
+        observing = on;
+        if (on)
+        {
+            model.PropertyChanged += Changed;
+            model.Panel.PropertyChanged += PanelChanged;
+            app.PropertyChanged += AppChanged;
+            EditorPanelCommands.Changed += Lay;
+        }
+        else
+        {
+            model.PropertyChanged -= Changed;
+            model.Panel.PropertyChanged -= PanelChanged;
+            app.PropertyChanged -= AppChanged;
+            EditorPanelCommands.Changed -= Lay;
+        }
+    }
+
+    private PanelLayout LayoutInForce =>
+        PanelArrangement.InForce(EditorPanelCommands.ChosenLayout, model.SolutionShown is not null && !model.Panel.BoardOnly, width);
+    private PanelLayout Layout => PanelArrangement.Effective(LayoutInForce, width);
+    private bool CodeShown => Layout != PanelLayout.Tabs || model.Panel.Shown == PanelPane.Code;
+    private bool StripInPane => Layout == PanelLayout.SideBySide || (Layout == PanelLayout.Stacked && !EditorPanelCommands.BoardFirst(PanelLayout.Stacked));
+    private bool resultsHasNews;
+    private PanelLayout? lastLayout;
+    private bool resultsInPane;
+
+    private void Lay()
+    {
+        var layout = Layout;
+        var inPane = StripInPane;
+        if (inPane && !resultsInPane)
+        {
+            resultsInPane = true;
+            root.Children.Remove(results);
+            Grid.SetRow(results, 2);
+            codeHost.Children.Add(results);
+        }
+        else if (!inPane && resultsInPane)
+        {
+            resultsInPane = false;
+            codeHost.Children.Remove(results);
+            Grid.SetRow(results, 6);
+            root.Children.Add(results);
+        }
+        var lift = layout == PanelLayout.SideBySide && resultsHasNews ? stripHeight : 0;
+        dock.Margin = new Thickness(0, 0, 0, 16 + lift);
+        body.Update(layout, PanelArrangement.DockInset + lift);
+        if (lastLayout != layout)
+        {
+            lastLayout = layout;
+            tabRow.Refresh();
+            DrawFileTabs();
+            DrawBackToCode();
+        }
+    }
+
+    /// The interviewer's panel is shown; collapsed, the mini interviewer sits in the tab row.
+    public bool ShowInterviewer
+    {
+        get => showInterviewer;
+        set
+        {
+            if (showInterviewer == value) return;
+            showInterviewer = value;
+            tabRow.Refresh();
+        }
+    }
+
+    private void Changed(object? sender, PropertyChangedEventArgs e)
+    {
+        switch (e.PropertyName)
+        {
+            case nameof(InterviewModel.Cursor):
+                status.Update(model.Cursor);
+                break;
+            case nameof(InterviewModel.IsRunningCode):
+            case nameof(InterviewModel.IsSwitchingLanguage):
+            case nameof(InterviewModel.State):
+                tabRow.Refresh();
+                DrawResults();
+                break;
+            case nameof(InterviewModel.SolutionShown):
+                Lay();
+                tabRow.Refresh();
+                DrawResults();
+                break;
+            case nameof(InterviewModel.Drafts):
+                tabRow.Refresh();
+                DrawSwitchBar();
+                DrawResults();
+                break;
+            case nameof(InterviewModel.Snapshot):
+                DrawResults();
+                break;
+            case nameof(InterviewModel.ShowDebugDrawer):
+                if (model.ShowDebugDrawer && ResultsPanel.Collapsed(app.Defaults)) ResultsPanel.SetCollapsed(app.Defaults, false);
+                DrawResults();
+                break;
+            case nameof(InterviewModel.BuildFiles):
+                DrawFileTabs();
+                break;
+        }
+    }
+
+    private void PanelChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        switch (e.PropertyName)
+        {
+            case nameof(EditorPanelState.Shown):
+                tabRow.Refresh();
+                DrawFileTabs();
+                DrawBackToCode();
+                break;
+            case nameof(EditorPanelState.BoardNews):
+                tabRow.Refresh();
+                break;
+            case nameof(EditorPanelState.BackToCode):
+                DrawBackToCode();
+                break;
+        }
+    }
+
+    private void AppChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(AppModel.Toolchains)) tabRow.Refresh();
+    }
+
+    private Control Row(bool showsLayout)
+    {
+        var row = new Grid { Margin = new Thickness(12, 0, 8, 0), ColumnSpacing = 10 };
+        row.ColumnDefinitions.Add(new ColumnDefinition(GridLength.Auto));
+        row.ColumnDefinitions.Add(new ColumnDefinition(1, GridUnitType.Star));
+        row.ColumnDefinitions.Add(new ColumnDefinition(GridLength.Auto));
+        row.ColumnDefinitions.Add(new ColumnDefinition(GridLength.Auto));
+        row.ColumnDefinitions.Add(new ColumnDefinition(GridLength.Auto));
+        row.ColumnDefinitions.Add(new ColumnDefinition(GridLength.Auto));
+        row.Children.Add(new PanelTabs(model, model, app.Toolchains, Layout, root) { VerticalAlignment = VerticalAlignment.Stretch });
+        if (!showInterviewer)
+        {
+            var tile = new MiniInterviewerTile(model, () => setShowInterviewer(true)) { VerticalAlignment = VerticalAlignment.Center };
+            Grid.SetColumn(tile, 3);
+            row.Children.Add(tile);
+        }
+        if (showsLayout)
+        {
+            var control = new PanelLayoutControl(Layout, LayoutInForce) { VerticalAlignment = VerticalAlignment.Center };
+            Grid.SetColumn(control, 4);
+            row.Children.Add(control);
+        }
+        if (!model.IsDesign)
+        {
+            var help = model.SolutionShown is null ? "Run the tests (Ctrl+Enter)" : "Run comes on when it's your turn";
+            var run = new RunButton(model.IsRunningCode, help, model.RunCode) { VerticalAlignment = VerticalAlignment.Center };
+            run.Button.IsEnabled = model.CanRunCode;
+            Grid.SetColumn(run, 5);
+            row.Children.Add(run);
+        }
+        return row;
+    }
+
+    private void DrawSwitchBar() => switchBar.Content = model.Drafts.Pending is not null ? new LanguageSwitchBar(model) : null;
+
+    private void DrawFileTabs()
+    {
+        var shows = model.BuildFiles is not null && CodeShown;
+        if (shows == fileTabs.Content is not null) return;
+        fileTabs.Content = shows ? Ui.Column(0, new BuildRoundFileTabs(model), Hairline.Make()) : null;
+    }
+
+    private void DrawResults()
+    {
+        var key = (model.Snapshot.LatestRun, model.IsRunningCode, model.Drafts.Language, model.ShowDebugDrawer);
+        if (resultsFor is { } drawn && ReferenceEquals(drawn.Run, key.LatestRun) && drawn.Running == key.IsRunningCode && drawn.Language == key.Language
+            && drawn.Drawer == key.ShowDebugDrawer) return;
+        resultsFor = key;
+        var inputs = new ResultsStrip.Inputs
+        {
+            Summary = model.RunSummary,
+            IsRunning = model.IsRunningCode,
+            RanAt = LastRunAt,
+            RanIn = model.Snapshot.LatestRun?.Language,
+            Current = model.Drafts.Language,
+            OrderedRows = model.Setup.Problem.Sql?.Ordered ?? false,
+            Links = new ResultsStrip.LineLinks(model.LinksErrorLine, model.RevealErrorLine),
+            DebugDrawer = model.ShowDebugDrawer ? new DebugDrawer(model) : null,
+            Cases = ShowsCases ? TestCaseInput.Examples(model.Setup.Problem) : [],
+            ProblemSignature = model.Setup.Problem.Signature,
+        };
+        results.Content = inputs.HasNews ? new ResultsStrip(inputs, app.Defaults, resultsRoom, resultsChoices) : null;
+        resultsHasNews = inputs.HasNews;
+        Lay();
+    }
+
+    private bool ShowsCases => !model.IsDesign && !model.IsLearn && model.BuildFiles is null;
+
+    private double? LastRunAt
+    {
+        get
+        {
+            if (model.Snapshot.LatestRun is null) return null;
+            return model.Snapshot.Transcript.LastOrDefault(t => t.Speaker == Speaker.Event && t.Text.StartsWith("[ran the tests", StringComparison.Ordinal))?.Start;
+        }
+    }
+
+    private void DrawBackToCode()
+    {
+        var shows = Layout == PanelLayout.Tabs && model.Panel.Shown == PanelPane.Board && model.Panel.BackToCode;
+        if (shows == backToCode.Content is not null) return;
+        backToCodeTimer?.Cancel();
+        backToCodeTimer = null;
+        if (!shows)
+        {
+            backToCode.Content = null;
+            return;
+        }
+        var hint = new BackToCodeHint(() => model.ShowPane(PanelPane.Code));
+        backToCode.Content = hint;
+        RoomFade.In(hint, 250, rise: 8);
+        var timer = new CancellationTokenSource();
+        backToCodeTimer = timer;
+        _ = Expire(timer.Token);
+    }
+
+    private async Task Expire(CancellationToken token)
+    {
+        try { await Task.Delay(TimeSpan.FromSeconds(BoardSwitchPolicy.BackToCodeFor), token); }
+        catch (OperationCanceledException) { return; }
+        model.Panel.BackToCode = false;
+    }
+}
+
+/// The interviewer when their panel is collapsed: the orb, time left and the caption on one line, at the right of the editor's tab row (never
+/// over the code). Clicking it brings the panel back.
+public sealed class MiniInterviewerTile : UserControl
+{
+    private readonly InterviewModel model;
+    private readonly Border face = new() { Height = 30, Padding = new Thickness(6, 0, 10, 0), CornerRadius = new CornerRadius(8), BorderBrush = Palette.Line, BorderThickness = new Thickness(1) };
+    private string? drawnFor;
+    private bool hovering;
+    private readonly SamOrb chipOrb = new(SamOrb.MoodType.Listening, 18, showsAura: false) { VerticalAlignment = VerticalAlignment.Center };
+
+    public MiniInterviewerTile(InterviewModel model, Action expand)
+    {
+        this.model = model;
+        var button = new PlainButton { Content = face, VerticalAlignment = VerticalAlignment.Center };
+        button.Click += (_, _) => expand();
+        Hover.Track(button, (h, _) =>
+        {
+            hovering = h;
+            face.Background = hovering ? Palette.Raised2 : Palette.Raised;
+        });
+        face.Background = Palette.Raised;
+        button.Help($"Show {model.Setup.InterviewerName} (Ctrl+Alt+I)");
+        AutomationProperties.SetName(button, $"Show {model.Setup.InterviewerName}");
+        Content = button;
+        Focusable = false;
+        Draw();
+        AttachedToVisualTree += (_, _) =>
+        {
+            model.PropertyChanged -= Changed;
+            model.PropertyChanged += Changed;
+            model.Panel.PropertyChanged -= Changed;
+            model.Panel.PropertyChanged += Changed;
+            Draw();
+        };
+        DetachedFromVisualTree += (_, _) =>
+        {
+            model.PropertyChanged -= Changed;
+            model.Panel.PropertyChanged -= Changed;
+        };
+    }
+
+    private void Changed(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName is nameof(InterviewModel.Snapshot) or nameof(InterviewModel.ShowCaptions) or nameof(InterviewModel.PreviewMode)
+            or nameof(EditorPanelState.BoardNews)) Draw();
+    }
+
+    public static SamOrb.MoodType Mood(InterviewerState state, bool candidateSpeaking) => SamOrb.MoodOf(state, candidateSpeaking);
+
+    private void Draw()
+    {
+        var mood = Mood(model.Snapshot.Interviewer, model.Snapshot.CandidateSpeaking);
+        var line = model.Caption?.Text ?? model.DrawingMention ?? StateLine;
+        var key = $"{mood}|{model.ClockText}|{model.ClockTone}|{model.DrawingMention}|{line}";
+        chipOrb.Mood = mood;
+        chipOrb.Level = model.MicrophoneLevel;
+        chipOrb.Voice = model.VoiceLevel;
+        if (key == drawnFor) return;
+        drawnFor = key;
+        if (face.Child is Panel old) old.Children.Remove(chipOrb);
+        var row = Ui.Row(8, chipOrb);
+        if (model.ClockText is { } time)
+        {
+            var clock = Ui.Text(time, 12.5, ClockView.Color(model.ClockTone), FontWeight.SemiBold, mono: true);
+            clock.VerticalAlignment = VerticalAlignment.Center;
+            row.Children.Add(clock);
+        }
+        if (model.DrawingMention is { } mention)
+        {
+            var pen = Ui.Image("pencil.and.scribble", 11, Palette.AccentText);
+            pen.FontWeight = FontWeight.SemiBold;
+            pen.Help(mention);
+            row.Children.Add(pen);
+        }
+        var words = Ui.Text(line, 12, Palette.Label2);
+        words.MaxLines = 1;
+        words.TextTrimming = TextTrimming.CharacterEllipsis;
+        words.MaxWidth = 280;
+        words.VerticalAlignment = VerticalAlignment.Center;
+        row.Children.Add(words);
+        row.Children.Add(Ui.Image("sidebar.right", 11, Palette.Label3));
+        face.Child = row;
+    }
+
+    private string StateLine => model.Snapshot.Interviewer switch
+    {
+        InterviewerState.Speaking => $"{model.Setup.InterviewerName} is speaking",
+        InterviewerState.Thinking => $"{model.Setup.InterviewerName} is thinking",
+        _ => $"{model.Setup.InterviewerName} is listening",
+    };
+}
+
+/// A lesson's speed, as a video player's: "1×", a slider from 0.75× to 2× heard as it moves, and Ctrl+Alt+. / Ctrl+Alt+, for a quarter
+/// faster or slower. One control for the room's life, brought up to date in place.
+public sealed class LessonSpeedControl
+{
+    private readonly InterviewModel model;
+    private readonly TextBlock label;
+    private readonly TextBlock value;
+    private readonly Slider slider;
+    private readonly PlainButton normal;
+    private readonly PlainButton button;
+    public Control View => button;
+
+    public LessonSpeedControl(InterviewModel model)
+    {
+        this.model = model;
+        label = Ui.Text("", 12.5, Palette.Label, FontWeight.SemiBold);
+        label.HorizontalAlignment = HorizontalAlignment.Center;
+        label.VerticalAlignment = VerticalAlignment.Center;
+        var face = new Border
+        {
+            MinWidth = 40,
+            Height = 36,
+            Padding = new Thickness(8, 0, 8, 0),
+            CornerRadius = new CornerRadius(9),
+            Background = Palette.Panel,
+            BorderBrush = Palette.Line,
+            BorderThickness = new Thickness(1),
+            Child = label,
+        };
+        button = new PlainButton { Content = face, Height = 36, VerticalAlignment = VerticalAlignment.Center };
+        button.Help("Lesson speed: faster Ctrl+Alt+. · slower Ctrl+Alt+,");
+
+        var title = Ui.Text("Speed", 12.5, Palette.Label, FontWeight.SemiBold);
+        value = Ui.Text("", 15, Palette.AccentText, FontWeight.SemiBold, mono: true);
+        var head = new Grid();
+        head.ColumnDefinitions.Add(new ColumnDefinition(1, GridUnitType.Star));
+        head.ColumnDefinitions.Add(new ColumnDefinition(GridLength.Auto));
+        Grid.SetColumn(value, 1);
+        head.Children.Add(title);
+        head.Children.Add(value);
+        slider = new Slider
+        {
+            Minimum = OpenGrind.Session.LessonSpeed.Slowest,
+            Maximum = OpenGrind.Session.LessonSpeed.Fastest,
+            TickFrequency = OpenGrind.Session.LessonSpeed.Step,
+            IsSnapToTickEnabled = true,
+            Value = model.LessonSpeed,
+            Foreground = Palette.AccentColor,
+            HorizontalAlignment = HorizontalAlignment.Stretch,
+        };
+        slider.PropertyChanged += (_, e) =>
+        {
+            if (e.Property == RangeBase.ValueProperty && Math.Abs(model.LessonSpeed - slider.Value) > 1e-9)
+                model.SetLessonSpeed(slider.Value);
+        };
+        AutomationProperties.SetName(slider, "Lesson speed");
+        normal = new PlainButton { Content = Ui.Text("Normal", 11.5, Palette.AccentText), HorizontalAlignment = HorizontalAlignment.Center };
+        normal.Click += (_, _) => model.SetLessonSpeed(1);
+        var ends = new Grid();
+        ends.ColumnDefinitions.Add(new ColumnDefinition(GridLength.Auto));
+        ends.ColumnDefinitions.Add(new ColumnDefinition(1, GridUnitType.Star));
+        ends.ColumnDefinitions.Add(new ColumnDefinition(GridLength.Auto));
+        var low = Ui.Text(OpenGrind.Session.LessonSpeed.Label(OpenGrind.Session.LessonSpeed.Slowest), 11.5, Palette.Label3, mono: true);
+        var high = Ui.Text(OpenGrind.Session.LessonSpeed.Label(OpenGrind.Session.LessonSpeed.Fastest), 11.5, Palette.Label3, mono: true);
+        Grid.SetColumn(normal, 1);
+        Grid.SetColumn(high, 2);
+        ends.Children.Add(low);
+        ends.Children.Add(normal);
+        ends.Children.Add(high);
+        var column = new StackPanel { Spacing = 10, Width = 240 };
+        column.Children.Add(head);
+        column.Children.Add(slider);
+        column.Children.Add(ends);
+        var flyoutBody = new Border
+        {
+            Padding = new Thickness(14),
+            CornerRadius = new CornerRadius(10),
+            Background = Palette.Raised,
+            BorderBrush = Palette.Line2,
+            BorderThickness = new Thickness(1),
+            Child = column,
+        };
+        button.Flyout = new Flyout { Content = flyoutBody, Placement = PlacementMode.Top };
+        Update();
+    }
+
+    public void Update()
+    {
+        var text = OpenGrind.Session.LessonSpeed.Label(model.LessonSpeed);
+        label.Text = text;
+        value.Text = text;
+        if (Math.Abs(slider.Value - model.LessonSpeed) > 1e-9) slider.Value = model.LessonSpeed;
+        normal.IsEnabled = model.LessonSpeed != 1;
+        normal.Opacity = normal.IsEnabled ? 1 : 0.45;
+        button.IsEnabled = model.IsLive;
+        button.Opacity = button.IsEnabled ? 1 : 0.45;
+        AutomationProperties.SetName(button, $"Lesson speed, {text}");
+    }
+}
+
+/// The floating control dock: the microphone (or the reply field in typed modes) and captions, in one raised bar over the editor.
+public sealed class ControlDock : UserControl
+{
+    private readonly InterviewModel model;
+    private readonly ContentControl input = new() { VerticalAlignment = VerticalAlignment.Center };
+    private readonly ContentControl captions = new() { VerticalAlignment = VerticalAlignment.Center };
+    private readonly ContentControl lessonControl = new() { VerticalAlignment = VerticalAlignment.Center };
+    private string? lessonFor;
+    private LessonSpeedControl? speedControl;
+    private Control? replyField;
+    private PromptedField? reply;
+    private string? microphoneFor;
+    private bool? captionsFor;
+
+    public ControlDock(InterviewModel model)
+    {
+        this.model = model;
+        var row = Ui.Row(6, input, lessonControl, captions);
+        var shape = new CornerRadius(14);
+        var face = new Border
+        {
+            Padding = new Thickness(7),
+            CornerRadius = shape,
+            Background = Palette.Raised,
+            BorderBrush = Palette.Line2,
+            BorderThickness = new Thickness(1),
+            BoxShadow = new BoxShadows(new BoxShadow { Blur = 24, OffsetY = 6, Color = Palette.WithAlpha(Palette.DropShadow.Color, 0.7) }),
+            Child = new Border
+            {
+                CornerRadius = new CornerRadius(13),
+                BorderBrush = Palette.Highlight,
+                BorderThickness = new Thickness(0, 1, 0, 0),
+                Margin = new Thickness(-6),
+                Padding = new Thickness(6),
+                Child = row,
+            },
+        };
+        Content = face;
+        Focusable = false;
+        Draw();
+        AttachedToVisualTree += (_, _) =>
+        {
+            model.PropertyChanged -= Changed;
+            model.PropertyChanged += Changed;
+            Draw();
+        };
+        DetachedFromVisualTree += (_, _) => model.PropertyChanged -= Changed;
+    }
+
+    private void Changed(object? sender, PropertyChangedEventArgs e)
+    {
+        switch (e.PropertyName)
+        {
+            case nameof(InterviewModel.State):
+            case nameof(InterviewModel.Snapshot):
+            case nameof(InterviewModel.IsPausedByLearner):
+            case nameof(InterviewModel.HandedOver):
+            case nameof(InterviewModel.PreviewMode):
+            case nameof(InterviewModel.ShowCaptions):
+            case nameof(InterviewModel.LessonSpeed):
+                Draw();
+                break;
+            case nameof(InterviewModel.Draft):
+                if (reply is { } field && (field.Box.Text ?? "") != model.Draft) field.Box.Text = model.Draft;
+                break;
+        }
+    }
+
+    private void Draw()
+    {
+        if (model.UsesTypedInput)
+        {
+            replyField ??= ReplyField();
+            if (!ReferenceEquals(input.Content, replyField)) input.Content = replyField;
+            if (reply is { } field) field.IsEnabled = model.IsLive;
+            microphoneFor = null;
+        }
+        else
+        {
+            var muted = model.State.IsMicrophoneMuted;
+            var key = $"{muted}|{model.IsLive}|{model.TalkKey}|{StateLine}|{Math.Round(model.MicrophoneLevel, 2)}";
+            if (key != microphoneFor)
+            {
+                microphoneFor = key;
+                input.Content = Microphone(muted);
+            }
+        }
+        DrawLessonControl();
+        var showsCaptions = !model.ReadsReplies;
+        bool? wanted = showsCaptions ? model.ShowCaptions : null;
+        if (captionsFor == wanted && (captions.Content is not null) == showsCaptions) return;
+        captionsFor = wanted;
+        if (!showsCaptions)
+        {
+            captions.Content = null;
+            return;
+        }
+        var divider = new Rectangle { Width = 1, Height = 22, Fill = Palette.Line2, Margin = new Thickness(3, 0, 3, 0), VerticalAlignment = VerticalAlignment.Center };
+        var toggle = new IconButton("captions.bubble", "Captions", () => model.ShowCaptions = !model.ShowCaptions,
+            help: model.ShowCaptions ? "Hide captions (Ctrl+Shift+C)" : "Show captions (Ctrl+Shift+C)", isOn: model.ShowCaptions, size: 36, iconSize: 15);
+        captions.Content = Ui.Row(6, divider, toggle);
+    }
+
+    private Control SpeedControl()
+    {
+        speedControl ??= new LessonSpeedControl(model);
+        if (speedControl.View.Parent is Panel parent) parent.Children.Remove(speedControl.View);
+        return speedControl.View;
+    }
+
+    private void DrawLessonControl()
+    {
+        var state = (!model.WalksNow ? "none" : model.CanGoOn ? "goOn" : model.IsLive ? "pause" : "pauseOff") + (model.OffersYourTurn ? "+yourTurn" : "");
+        speedControl?.Update();
+        var key = state;
+        if (key == lessonFor) return;
+        lessonFor = key;
+        var divider = new Rectangle { Width = 1, Height = 22, Fill = Palette.Line2, Margin = new Thickness(3, 0, 3, 0), VerticalAlignment = VerticalAlignment.Center };
+        if (state.StartsWith("none", StringComparison.Ordinal))
+        {
+            lessonControl.Content = model.HasLessonSpeed ? Ui.Row(6, divider, SpeedControl()) : null;
+            return;
+        }
+        Control control;
+        if (state.StartsWith("goOn", StringComparison.Ordinal))
+        {
+            var goOn = new OpenGrindButton(OpenGrindButton.Label("play.fill", "Go on", OpenGrindButton.Kind.Primary, OpenGrindButton.Size.Small),
+                OpenGrindButton.Kind.Primary, OpenGrindButton.Size.Small) { VerticalAlignment = VerticalAlignment.Center };
+            goOn.Click += (_, _) => model.GoOn();
+            goOn.Help(model.UsesTypedInput ? "Go on (Enter with nothing typed)" : "Go on");
+            control = goOn;
+        }
+        else
+        {
+            var pause = new IconButton("pause.fill", "Pause", () => model.PauseLesson(), help: $"Pause: {model.Setup.InterviewerName} stops until you go on", size: 36, iconSize: 14)
+            {
+                IsEnabled = state.StartsWith("pause+", StringComparison.Ordinal) || state == "pause",
+            };
+            control = pause;
+        }
+        var row = Ui.Row(6, divider, control);
+        if (model.HasLessonSpeed) row.Children.Add(SpeedControl());
+        if (model.OffersYourTurn)
+        {
+            var yourTurn = new OpenGrindButton(OpenGrindButton.Label("keyboard", "Your turn", OpenGrindButton.Kind.Secondary, OpenGrindButton.Size.Small),
+                OpenGrindButton.Kind.Secondary, OpenGrindButton.Size.Small) { VerticalAlignment = VerticalAlignment.Center };
+            yourTurn.Click += (_, _) => model.TakeYourTurn();
+            yourTurn.Help("Write it yourself: the starter code comes back and Run comes on");
+            row.Children.Add(yourTurn);
+        }
+        lessonControl.Content = row;
+    }
+
+    private Control Microphone(bool muted)
+    {
+        var glyph = Ui.Image(muted ? "mic.slash.fill" : "mic.fill", 14, muted ? Palette.End : Palette.Label);
+        glyph.FontWeight = FontWeight.Medium;
+        var face = new Border
+        {
+            Width = 36,
+            Height = 36,
+            CornerRadius = new CornerRadius(9),
+            Background = muted ? Palette.EndFill : Palette.Panel,
+            BorderBrush = muted ? Palette.Faded(Palette.End, 0.25) : Palette.Line,
+            BorderThickness = new Thickness(1),
+            Child = glyph,
+        };
+        var mute = new PlainButton { Content = face, Width = 36, Height = 36, IsEnabled = model.IsLive, VerticalAlignment = VerticalAlignment.Center };
+        mute.Opacity = mute.IsEnabled ? 1 : 0.45;
+        mute.Click += (_, _) => model.ToggleMute();
+        mute.Help(muted ? "Unmute (Ctrl+M)" : "Mute (Ctrl+M)");
+        AutomationProperties.SetName(mute, muted ? "Unmute microphone" : "Mute microphone");
+        var row = Ui.Row(10, mute, Meter(model.MicrophoneLevel, Palette.AccentText));
+        if (model.TalkKey is { } key)
+        {
+            row.Children.Add(new HoldToTalkControl(model, key));
+        }
+        else
+        {
+            var state = Ui.Text(StateLine, 12.5, Palette.Label, FontWeight.SemiBold);
+            var word = Ui.Text(muted ? "Muted" : "Mute", 11, muted ? Palette.End : Palette.Label3);
+            word.VerticalAlignment = VerticalAlignment.Center;
+            var hint = new KeyHint("Ctrl+M", KeyHint.StyleKind.Plain, muted ? Palette.End : Palette.Label3) { VerticalAlignment = VerticalAlignment.Center };
+            var block = Ui.Column(1, state, Ui.Row(5, word, hint));
+            block.Width = 132;
+            block.VerticalAlignment = VerticalAlignment.Center;
+            row.Children.Add(block);
+        }
+        return row;
+    }
+
+    private static Control Meter(double level, SolidColorBrush color)
+    {
+        const int count = 10;
+        var bars = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 2.5, Height = 22, VerticalAlignment = VerticalAlignment.Center };
+        for (var index = 0; index < count; index++)
+        {
+            var threshold = (double)index / count;
+            var lit = level > threshold;
+            bars.Children.Add(new Rectangle
+            {
+                Width = 3,
+                Height = lit ? 6 + 14 * Math.Min(1, (level - threshold) * 2 + 0.3) : 4,
+                RadiusX = 1.5,
+                RadiusY = 1.5,
+                Fill = Palette.Faded(color, lit ? 0.85 : 0.18),
+                VerticalAlignment = VerticalAlignment.Center,
+            });
+        }
+        AutomationProperties.SetName(bars, "Microphone level");
+        AutomationProperties.SetHelpText(bars, $"{(int)(level * 100)} percent");
+        return bars;
+    }
+
+    private string StateLine
+    {
+        get
+        {
+            var name = model.Setup.InterviewerName;
+            if (model.Snapshot.CandidateSpeaking) return $"{name} hears you";
+            return model.Snapshot.Interviewer switch
+            {
+                InterviewerState.Speaking => $"{name} is speaking",
+                InterviewerState.Thinking => $"{name} is thinking",
+                _ => $"{name} is listening",
+            };
+        }
+    }
+
+    private Control ReplyField()
+    {
+        var prompt = $"Reply to {model.Setup.InterviewerName}…";
+        var field = new PromptedField(prompt, prompt, well: false) { VerticalAlignment = VerticalAlignment.Center };
+        reply = field;
+        var box = field.Box;
+        box.AcceptsReturn = true;
+        box.TextWrapping = TextWrapping.Wrap;
+        box.MaxHeight = 4 * Math.Round(13 * 1.19) + 4;
+        box.Text = model.Draft;
+        box.IsEnabled = model.IsLive;
+        box.TextChanged += (_, _) => model.Draft = box.Text ?? "";
+        box.AddHandler(InputElement.KeyDownEvent, (_, e) =>
+        {
+            if (e.Key != Key.Enter) return;
+            if (e.KeyModifiers.HasFlag(KeyModifiers.Shift)) return;
+            e.Handled = true;
+            model.SubmitReply();
+        }, RoutingStrategies.Tunnel);
+        var hint = new KeyHint("Enter") { VerticalAlignment = VerticalAlignment.Center };
+        var row = new Grid { ColumnSpacing = 8 };
+        row.ColumnDefinitions.Add(new ColumnDefinition(1, GridUnitType.Star));
+        row.ColumnDefinitions.Add(new ColumnDefinition(GridLength.Auto));
+        row.Children.Add(field);
+        Grid.SetColumn(hint, 1);
+        row.Children.Add(hint);
+        var well = new Border
+        {
+            Padding = new Thickness(12, 9, 8, 9),
+            MinWidth = 170,
+            MaxWidth = 300,
+            Width = 300,
+            MinHeight = 36,
+            CornerRadius = new CornerRadius(9),
+            Background = Palette.Panel,
+            BorderBrush = Palette.Line,
+            BorderThickness = new Thickness(1),
+            Child = row,
+            VerticalAlignment = VerticalAlignment.Center,
+        };
+        box.GotFocus += (_, _) => { well.BorderBrush = Palette.AccentColor; well.BorderThickness = new Thickness(1.5); };
+        box.LostFocus += (_, _) => { well.BorderBrush = Palette.Line; well.BorderThickness = new Thickness(1); };
+        return well;
+    }
+}
 
 /// The results under the code, in the room's `ResultsPanel`, as Tests / Result / Debug tabs.
 public sealed class ResultsStrip : UserControl
