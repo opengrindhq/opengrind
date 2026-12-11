@@ -63,7 +63,11 @@ enum BuildRoomTour {
             build.solutionPlace.showsAll = true
             await snap("build-\(format.rawValue)-solution-all", wait: 2)
             build.solutionPlace.showsAll = false
-            model.hideSolution()
+            // Back to your code, clicked as the mouse clicks it.
+            if !(await SolutionTour.clickBack(app, closed: { !build.solutionOpen })) {
+                note("\(format.rawValue): Back didn't close the solution")
+                model.hideSolution()
+            }
             await snap("build-\(format.rawValue)-solution-back", wait: 1.5)
         }
         func leave(_ model: PracticeModel) {

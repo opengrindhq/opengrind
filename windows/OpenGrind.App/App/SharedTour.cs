@@ -82,6 +82,9 @@ public static partial class SharedTour
                 Log.Notice($"Tour: {stop.Id} opened");
                 await Settle();
                 Log.Notice($"Tour: {stop.Id} settled");
+                // For a check that acts on the window from outside the app (a real click), the stop stays this long before its picture.
+                if (double.TryParse(Environment.GetEnvironmentVariable("OG_TOUR_HOLD"), System.Globalization.CultureInfo.InvariantCulture, out var hold))
+                    await Task.Delay(TimeSpan.FromSeconds(hold));
                 if (name == (stop.Appearance?.FirstOrDefault() ?? "light"))
                     underCaption.AddRange(CaptionArea.Overlaps(window.Root).Select(o => $"{stop.Id}: {o}"));
                 var picture = System.IO.Path.Combine(directory, $"{stop.Id}-{name}.png");

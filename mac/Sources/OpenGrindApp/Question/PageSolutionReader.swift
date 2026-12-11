@@ -192,6 +192,9 @@ struct FullSolutionWindow: View {
                 if let book { controls(book) }
             }
             .titleBarRow()
+            // Above the reader: on macOS 26 the list's scroll view reaches up under the toolbar for its edge effect and, drawn
+            // over the row, took Back's clicks.
+            .zIndex(1)
             Group {
                 if let book, !book.steps.isEmpty {
                     reader(book)
