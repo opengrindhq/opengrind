@@ -117,6 +117,7 @@ public sealed class EditorArea : UserControl
         {
             Observe(false);
             backToCodeTimer?.Cancel();
+            backToCodeTimer?.Dispose();
             backToCodeTimer = null;
         };
     }
@@ -333,6 +334,7 @@ public sealed class EditorArea : UserControl
         var shows = Layout == PanelLayout.Tabs && model.Panel.Shown == PanelPane.Board && model.Panel.BackToCode;
         if (shows == backToCode.Content is not null) return;
         backToCodeTimer?.Cancel();
+        backToCodeTimer?.Dispose();
         backToCodeTimer = null;
         if (!shows)
         {
@@ -559,6 +561,8 @@ public sealed class ControlDock : UserControl
     private Control? replyField;
     private PromptedField? reply;
     private string? microphoneFor;
+    private Rectangle[]? meterBars;
+    private StackPanel? meterHost;
     private bool? captionsFor;
 
     public ControlDock(InterviewModel model)
@@ -573,7 +577,6 @@ public sealed class ControlDock : UserControl
             Background = Palette.Raised,
             BorderBrush = Palette.Line2,
             BorderThickness = new Thickness(1),
-            BoxShadow = new BoxShadows(new BoxShadow { Blur = 24, OffsetY = 6, Color = Palette.WithAlpha(Palette.DropShadow.Color, 0.7) }),
             Child = new Border
             {
                 CornerRadius = new CornerRadius(13),
@@ -584,6 +587,8 @@ public sealed class ControlDock : UserControl
                 Child = row,
             },
         };
+        void PaintShadow() => face.BoxShadow = new BoxShadows(new BoxShadow { Blur = 24, OffsetY = 6, Color = Palette.WithAlpha(Palette.DropShadow.Color, 0.7) });
+        PaintShadow();
         Content = face;
         Focusable = false;
         Draw();
@@ -591,9 +596,16 @@ public sealed class ControlDock : UserControl
         {
             model.PropertyChanged -= Changed;
             model.PropertyChanged += Changed;
+            Palette.Changed -= PaintShadow;
+            Palette.Changed += PaintShadow;
+            PaintShadow();
             Draw();
         };
-        DetachedFromVisualTree += (_, _) => model.PropertyChanged -= Changed;
+        DetachedFromVisualTree += (_, _) =>
+        {
+            model.PropertyChanged -= Changed;
+            Palette.Changed -= PaintShadow;
+        };
     }
 
     private void Changed(object? sender, PropertyChangedEventArgs e)
@@ -623,16 +635,19 @@ public sealed class ControlDock : UserControl
             if (!ReferenceEquals(input.Content, replyField)) input.Content = replyField;
             if (reply is { } field) field.IsEnabled = model.IsLive;
             microphoneFor = null;
+            meterBars = null;
+            meterHost = null;
         }
         else
         {
             var muted = model.State.IsMicrophoneMuted;
-            var key = $"{muted}|{model.IsLive}|{model.TalkKey}|{StateLine}|{Math.Round(model.MicrophoneLevel, 2)}";
+            var key = $"{muted}|{model.IsLive}|{model.TalkKey}|{StateLine}";
             if (key != microphoneFor)
             {
                 microphoneFor = key;
                 input.Content = Microphone(muted);
             }
+            UpdateMeter(model.MicrophoneLevel, Palette.AccentText);
         }
         DrawLessonControl();
         var showsCaptions = !model.ReadsReplies;
@@ -719,7 +734,8 @@ public sealed class ControlDock : UserControl
         mute.Click += (_, _) => model.ToggleMute();
         mute.Help(muted ? "Unmute (Ctrl+M)" : "Mute (Ctrl+M)");
         AutomationProperties.SetName(mute, muted ? "Unmute microphone" : "Mute microphone");
-        var row = Ui.Row(10, mute, Meter(model.MicrophoneLevel, Palette.AccentText));
+        var meter = CreateMeter(model.MicrophoneLevel, Palette.AccentText);
+        var row = Ui.Row(10, mute, meter);
         if (model.TalkKey is { } key)
         {
             row.Children.Add(new HoldToTalkControl(model, key));
@@ -738,27 +754,43 @@ public sealed class ControlDock : UserControl
         return row;
     }
 
-    private static Control Meter(double level, SolidColorBrush color)
+    private Control CreateMeter(double level, SolidColorBrush color)
     {
         const int count = 10;
         var bars = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 2.5, Height = 22, VerticalAlignment = VerticalAlignment.Center };
+        var rects = new Rectangle[count];
+        for (var index = 0; index < count; index++)
+        {
+            var rect = new Rectangle
+            {
+                Width = 3,
+                Height = 4,
+                RadiusX = 1.5,
+                RadiusY = 1.5,
+                VerticalAlignment = VerticalAlignment.Center,
+            };
+            rects[index] = rect;
+            bars.Children.Add(rect);
+        }
+        meterHost = bars;
+        meterBars = rects;
+        AutomationProperties.SetName(bars, "Microphone level");
+        UpdateMeter(level, color);
+        return bars;
+    }
+
+    private void UpdateMeter(double level, SolidColorBrush color)
+    {
+        if (meterBars is null || meterHost is null) return;
+        var count = meterBars.Length;
         for (var index = 0; index < count; index++)
         {
             var threshold = (double)index / count;
             var lit = level > threshold;
-            bars.Children.Add(new Rectangle
-            {
-                Width = 3,
-                Height = lit ? 6 + 14 * Math.Min(1, (level - threshold) * 2 + 0.3) : 4,
-                RadiusX = 1.5,
-                RadiusY = 1.5,
-                Fill = Palette.Faded(color, lit ? 0.85 : 0.18),
-                VerticalAlignment = VerticalAlignment.Center,
-            });
+            meterBars[index].Height = lit ? 6 + 14 * Math.Min(1, (level - threshold) * 2 + 0.3) : 4;
+            meterBars[index].Fill = Palette.Faded(color, lit ? 0.85 : 0.18);
         }
-        AutomationProperties.SetName(bars, "Microphone level");
-        AutomationProperties.SetHelpText(bars, $"{(int)(level * 100)} percent");
-        return bars;
+        AutomationProperties.SetHelpText(meterHost, $"{(int)(level * 100)} percent");
     }
 
     private string StateLine
@@ -779,19 +811,18 @@ public sealed class ControlDock : UserControl
     private Control ReplyField()
     {
         var prompt = $"Reply to {model.Setup.InterviewerName}…";
-        var field = new PromptedField(prompt, prompt, well: false) { VerticalAlignment = VerticalAlignment.Center };
+        var field = new PromptedField(prompt, prompt, well: false) { VerticalAlignment = VerticalAlignment.Center, IsEnabled = model.IsLive };
         reply = field;
         var box = field.Box;
         box.AcceptsReturn = true;
         box.TextWrapping = TextWrapping.Wrap;
         box.MaxHeight = 4 * Math.Round(13 * 1.19) + 4;
         box.Text = model.Draft;
-        box.IsEnabled = model.IsLive;
         box.TextChanged += (_, _) => model.Draft = box.Text ?? "";
         box.AddHandler(InputElement.KeyDownEvent, (_, e) =>
         {
-            if (e.Key != Key.Enter) return;
-            if (e.KeyModifiers.HasFlag(KeyModifiers.Shift)) return;
+            var mods = e.KeyModifiers & (KeyModifiers.Control | KeyModifiers.Shift | KeyModifiers.Alt | KeyModifiers.Meta);
+            if (e.Key != Key.Enter || mods != KeyModifiers.None) return;
             e.Handled = true;
             model.SubmitReply();
         }, RoutingStrategies.Tunnel);
@@ -1658,9 +1689,10 @@ public sealed class BackToCodeHint : UserControl
             Background = Palette.Raised,
             BorderBrush = Palette.Line2,
             BorderThickness = new Thickness(1),
-            BoxShadow = new BoxShadows(new BoxShadow { Blur = 12, OffsetY = 2, Color = Palette.PanelShadow.Color }),
             Child = Ui.Row(7, glyph, words, keys),
         };
+        void PaintShadow() => face.BoxShadow = new BoxShadows(new BoxShadow { Blur = 12, OffsetY = 2, Color = Palette.PanelShadow.Color });
+        PaintShadow();
         var button = new PlainButton { Content = face, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
         button.Click += (_, _) => show();
         Hover.Track(button, (hovering, _) =>
@@ -1674,6 +1706,8 @@ public sealed class BackToCodeHint : UserControl
         AutomationProperties.SetName(button, "Back to code");
         Content = button;
         Focusable = false;
+        AttachedToVisualTree += (_, _) => { Palette.Changed -= PaintShadow; Palette.Changed += PaintShadow; PaintShadow(); };
+        DetachedFromVisualTree += (_, _) => Palette.Changed -= PaintShadow;
     }
 }
 
@@ -1693,9 +1727,7 @@ public sealed class EndConfirmation : UserControl
         var buttons = Ui.Row(8, stay, stop);
         buttons.HorizontalAlignment = HorizontalAlignment.Right;
         var column = Ui.Column(12, title, words, buttons);
-        column.Margin = new Thickness(18);
-        column.Width = 300;
-        Content = column;
+        Content = new Border { Width = 300, Padding = new Thickness(18), Child = column };
         Focusable = false;
         KeyDown += (_, e) =>
         {
@@ -1703,6 +1735,6 @@ public sealed class EndConfirmation : UserControl
             e.Handled = true;
             keepGoing();
         };
-        AttachedToVisualTree += (_, _) => stay.Focus();
+        AttachedToVisualTree += (_, _) => Avalonia.Threading.Dispatcher.UIThread.Post(() => stay.Focus());
     }
 }

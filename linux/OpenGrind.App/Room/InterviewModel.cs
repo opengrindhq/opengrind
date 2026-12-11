@@ -302,6 +302,16 @@ public sealed partial class InterviewModel : Observable, IEditorPanelHost
     /// A session with board data opens the page's board engine once the page is ready, and hands its first report to the session. Without
     /// board data nothing is called and the board is today's. The open doesn't start the page: a board nobody looks at or draws on never loads,
     /// and the open goes first when something starts it.
+    private static void RunBackground(Func<Task> work, string label)
+    {
+        _ = Task.Run(async () =>
+        {
+            try { await work(); }
+            catch (OperationCanceledException) { }
+            catch (Exception ex) { Log.Error($"{label} failed: {ex.Message}"); }
+        });
+    }
+
     private void OpenBoardEngine()
     {
         if (Setup.Board is not { } data) return;
@@ -309,7 +319,7 @@ public sealed partial class InterviewModel : Observable, IEditorPanelHost
         var session = Session;
         // The trace and args calls of live try go through the same chain of calls as the cues, in order.
         session.SetBoardPage(op => Board.EngineCall(op));
-        tasks.Add(Task.Run(async () =>
+        RunBackground(async () =>
         {
             var response = await Board.OpenEngine(room, data, startsPage: false);
             // The room closed before anything started the page: the open was let go, not refused.
@@ -317,7 +327,7 @@ public sealed partial class InterviewModel : Observable, IEditorPanelHost
             // A failed or refused open: every cue after it is refused by the page (or its call fails) and told as such.
             if (await BoardPageAnswer.Opened(response, session) is { } reason)
                 Log.Error($"Board: the new board did not open ({reason}); its cues will be refused");
-        }));
+        }, "Board open");
     }
 
     /// A tag of cues reached its word: the page performs it, each cue it refuses is told the way a refused drawing is, and its report goes to
@@ -326,7 +336,7 @@ public sealed partial class InterviewModel : Observable, IEditorPanelHost
     {
         var session = Session;
         var heading = NoteHeading;
-        tasks.Add(Task.Run(async () =>
+        RunBackground(async () =>
         {
             var response = await Board.EngineCall(new BoardRequest.OpType.CueCase(drawing.Id, tag, heading));
             switch (await BoardPageAnswer.Applied(response, drawing.Id, tag, session))
@@ -338,7 +348,7 @@ public sealed partial class InterviewModel : Observable, IEditorPanelHost
                     foreach (var r in performed.Refused) Log.Notice($"Board: the cue {r.Cue} was refused ({r.Reason})");
                     break;
             }
-        }));
+        }, "Board cues");
     }
 
     // MARK: - Derived state
@@ -546,12 +556,12 @@ public sealed partial class InterviewModel : Observable, IEditorPanelHost
         var aimed = snapshot.Aimed(repliesTold);
         repliesTold = heard;
         var session = Session;
-        tasks.Add(Task.Run(async () =>
+        RunBackground(async () =>
         {
             // Heard, drawn or not: told to the page in order once it starts, and no reason to start it.
             var response = await Board.EngineCall(new BoardRequest.OpType.Reply(heard, aimed), startsPage: false);
             await BoardPageAnswer.Replied(response, session);
-        }));
+        }, "Board reply");
     }
 
     /// Puts the interviewer's new drawings on the board, each once, as their sentences start (the engine publishes them then). A board not on
@@ -588,6 +598,7 @@ public sealed partial class InterviewModel : Observable, IEditorPanelHost
     public void ConsiderShowingBoard()
     {
         boardSwitchWait?.Cancel();
+        boardSwitchWait?.Dispose();
         boardSwitchWait = null;
         if (!Panel.BoardNews || closed) return;
         var code = LastEditedCode ?? Drafts.Starter(Drafts.Language);
@@ -862,6 +873,11 @@ public sealed partial class InterviewModel : Observable, IEditorPanelHost
                 // Help's runs are the attempt's runs.
                 Joined?.HelpRun(code, result);
             }
+        }
+        catch (OperationCanceledException) { }
+        catch (Exception ex)
+        {
+            Log.Error($"RunTests failed: {ex.Message}");
         }
         finally { IsRunningCode = false; }
     }
@@ -1138,6 +1154,8 @@ public sealed partial class InterviewModel : Observable, IEditorPanelHost
         closed = true;
         cancellation.Cancel();
         boardSwitchWait?.Cancel();
+        boardSwitchWait?.Dispose();
+        boardSwitchWait = null;
         editorQueue.Writer.TryComplete();
         talkQueue?.Writer.TryComplete();
         // A borrowed editor stays the attempt's.

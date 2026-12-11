@@ -306,7 +306,14 @@ public sealed class OpenKeyPaneButton : UserControl
                 covers(false);
             }
         }
-        if (KeyNow != keyWhenOpened && Provider is { } provider) keyChanged(provider);
+        try
+        {
+            if (KeyNow != keyWhenOpened && Provider is { } provider) keyChanged(provider);
+        }
+        catch (Exception ex)
+        {
+            Log.Error($"Refreshing after key change failed: {ex.Message}");
+        }
     }
 
     /// The pane as Settings draws it, and Done.

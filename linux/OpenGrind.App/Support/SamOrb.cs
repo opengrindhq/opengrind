@@ -55,6 +55,7 @@ public sealed partial class SamOrb : UserControl
     private OrbColors colors = new(ColorTheme.Current);
     private SamOrbLayerView? live;
     private Image? still;
+    private WriteableBitmap? stillBitmap;
     private Grid? flat;
     private bool built;
 
@@ -95,7 +96,11 @@ public sealed partial class SamOrb : UserControl
             Palette.Changed += Changed;
             Changed();
         };
-        DetachedFromVisualTree += (_, _) => Palette.Changed -= Changed;
+        DetachedFromVisualTree += (_, _) =>
+        {
+            Palette.Changed -= Changed;
+            DisposeStill();
+        };
     }
 
     public MoodType Mood
@@ -187,7 +192,6 @@ public sealed partial class SamOrb : UserControl
             Canvas.SetLeft(still, -margin);
             Canvas.SetTop(still, -margin);
             host.Children.Add(still);
-            DrawStill();
         }
         else
         {
@@ -208,6 +212,13 @@ public sealed partial class SamOrb : UserControl
         if (colors.Id != ColorTheme.Current.Id) colors = new OrbColors(ColorTheme.Current);
         Apply();
         if (still is not null) DrawStill();
+    }
+
+    private void DisposeStill()
+    {
+        if (still is not null) still.Source = null;
+        stillBitmap?.Dispose();
+        stillBitmap = null;
     }
 
     private void DrawStill()
@@ -239,12 +250,16 @@ public sealed partial class SamOrb : UserControl
                     Marshal.Copy(picture.Bgra, y * stride, fb.Address + y * fb.RowBytes, stride);
             }
         }
+        var previous = stillBitmap;
+        stillBitmap = bitmap;
         still.Source = bitmap;
+        previous?.Dispose();
     }
 
     private void ShowFlat()
     {
         if (flat is not null) return;
+        DisposeStill();
         if (live is not null) host.Children.Remove(live);
         if (still is not null) host.Children.Remove(still);
         live = null;

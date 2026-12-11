@@ -16,6 +16,7 @@ namespace OpenGrind.App;
 public sealed class DebugDrawer : UserControl
 {
     private readonly InterviewModel model;
+    private readonly ChoiceTrack tabs;
     private Tab tab;
     private readonly ContentControl page = new() { HorizontalContentAlignment = HorizontalAlignment.Stretch, Padding = new Thickness(20, 10, 20, 10) };
     /// What the open tab was last drawn from, so a snapshot that changed nothing it shows draws nothing.
@@ -27,7 +28,7 @@ public sealed class DebugDrawer : UserControl
         this.model = model;
         // The snapshot tour opens it on Hearing when it previews what the ears heard.
         tab = model.IsDemo && model.PreviewHearing is not null ? Tab.Hearing : Tab.Notebook;
-        var tabs = ChoiceTrack.Make(Enum.GetValues<Tab>(), tab, t => { tab = t; Draw(); }, t => t.ToString(), compact: true);
+        tabs = ChoiceTrack.Make(Enum.GetValues<Tab>(), tab, t => { tab = t; Draw(); }, t => t.ToString(), compact: true);
         tabs.HorizontalAlignment = HorizontalAlignment.Left;
         var label = new SectionLabel("Debug drawer · not part of the interview") { VerticalAlignment = VerticalAlignment.Center };
         var key = new KeyHint(KeyHint.Windows("⇧⌘D")) { VerticalAlignment = VerticalAlignment.Center };
@@ -71,6 +72,7 @@ public sealed class DebugDrawer : UserControl
         {
             if (tab == value) return;
             tab = value;
+            tabs.Select(value, notify: false);
             Draw();
         }
     }

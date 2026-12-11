@@ -69,9 +69,6 @@ public sealed class RootView : UserControl
     /// True when real CSD caption buttons are already mounted in `captionChromeLayer`.
     public bool HasCaptionChrome => captionChromeLayer.Content is not null;
 
-    /// Registered by M4 for InterviewScreen.
-    internal static Func<InterviewModel, AppModel, Control>? MakeInterviewRoom { get; set; }
-
     /// Registered by Task 7 so Ctrl+K opens the real SearchBox overlay.
     internal static Func<AppModel, SearchBoxModel, Control>? MakeSearchBox { get; set; }
 

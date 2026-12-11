@@ -106,6 +106,7 @@ public sealed class InterviewRoomView : UserControl
     private bool showStatement;
     private bool? finishingShown;
     private bool observing;
+    private TopLevel? keyHost;
     private readonly Dictionary<(Key, KeyModifiers), Action> pageKeys = [];
 
     public InterviewRoomView(InterviewModel model, AppModel app)
@@ -173,12 +174,16 @@ public sealed class InterviewRoomView : UserControl
             model.PropertyChanged += Changed;
             app.PropertyChanged += AppChanged;
             model.Editor.RoomKey += PageKey;
+            keyHost = TopLevel.GetTopLevel(this);
+            keyHost?.AddHandler(InputElement.KeyDownEvent, OnRoomKeyDown, RoutingStrategies.Tunnel);
         }
         else
         {
             model.PropertyChanged -= Changed;
             app.PropertyChanged -= AppChanged;
             model.Editor.RoomKey -= PageKey;
+            keyHost?.RemoveHandler(InputElement.KeyDownEvent, OnRoomKeyDown);
+            keyHost = null;
         }
     }
 
@@ -211,7 +216,11 @@ public sealed class InterviewRoomView : UserControl
 
     private async Task AskToLeave(RoomLeaveWords words)
     {
-        if (app.SheetHost is not { } host) return;
+        if (app.SheetHost is not { } host)
+        {
+            app.CancelRoomLeave();
+            return;
+        }
         try
         {
             var confirmed = await AccountSheets.ConfirmDialog(host, words.Title, words.Message, words.Leave, words.Stay, primaryIsDefault: false);
@@ -295,7 +304,7 @@ public sealed class InterviewRoomView : UserControl
     {
         void Register(Key key, KeyModifiers modifiers, Action action)
         {
-            pageKeys[(key, modifiers)] = () => { if (!model.IsRoomCovered) action(); };
+            pageKeys[(key, modifiers)] = () => { if (!app.IsSheetUp && !model.IsRoomCovered) action(); };
         }
         var ctrl = KeyModifiers.Control;
         Register(Key.Enter, ctrl, () => { if (!model.IsDesign && model.Talk is null && model.SolutionShown is null) model.RunCode(); });
@@ -316,21 +325,27 @@ public sealed class InterviewRoomView : UserControl
         Register(Key.OemComma, ctrl | KeyModifiers.Alt, model.SlowDown);
         Register(Key.T, ctrl, () => this.GetVisualDescendants().OfType<SamPane>().FirstOrDefault()?.ToggleTranscript());
         Register(Key.OemOpenBrackets, ctrl, app.BackFromRoom);
-
-        AddHandler(InputElement.KeyDownEvent, OnRoomKeyDown, RoutingStrategies.Bubble);
     }
 
     private void OnRoomKeyDown(object? sender, KeyEventArgs e)
     {
+        if (e.Handled || app.IsSheetUp) return;
         var mods = e.KeyModifiers & (KeyModifiers.Control | KeyModifiers.Shift | KeyModifiers.Alt | KeyModifiers.Meta);
-        if (!pageKeys.TryGetValue((e.Key, mods), out var action)) return;
+        if (e.Key == Key.Escape && mods == KeyModifiers.None && model.IsConfirmingEnd)
+        {
+            model.IsConfirmingEnd = false;
+            e.Handled = true;
+            return;
+        }
         if (model.IsRoomCovered) return;
+        if (!pageKeys.TryGetValue((e.Key, mods), out var action)) return;
         action();
         e.Handled = true;
     }
 
     private void PageKey(Key key, KeyModifiers modifiers)
     {
+        if (app.IsSheetUp || model.IsRoomCovered) return;
         var mods = modifiers & (KeyModifiers.Control | KeyModifiers.Shift | KeyModifiers.Alt | KeyModifiers.Meta);
         if (pageKeys.TryGetValue((key, mods), out var action)) action();
     }

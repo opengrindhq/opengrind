@@ -85,7 +85,7 @@ public sealed class FinishedInterviewView : UserControl
     private void Changed(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
     {
         if (e.PropertyName is nameof(InterviewModel.SavedDocument) or nameof(InterviewModel.IsRetryingReport)
-            or nameof(InterviewModel.ReportLoadProblem) or nameof(InterviewModel.State))
+            or nameof(InterviewModel.ReportLoadProblem) or nameof(InterviewModel.ReportRetryProblem) or nameof(InterviewModel.State))
             Render();
     }
 

@@ -104,8 +104,9 @@ public sealed class SamOrbRenderer : IDisposable
             }
         }
 
-        // Software fallback: cap live raster dimensions at 160 px so animations stay responsive under software GL/X11.
-        var scale = MathF.Min(1f, 160f / MathF.Max(rect.Width, rect.Height));
+        // Software fallback: respect HiDPI scale up to a 160 px cap so small orbs stay crisp while animations stay responsive.
+        var dpi = MathF.Max(1f, MathF.Max(MathF.Abs(canvas.TotalMatrix.ScaleX), MathF.Abs(canvas.TotalMatrix.ScaleY)));
+        var scale = MathF.Min(dpi, 160f / MathF.Max(rect.Width, rect.Height));
         var w = Math.Max(1, (int)MathF.Round(rect.Width * scale));
         var h = Math.Max(1, (int)MathF.Round(rect.Height * scale));
         var pic = Image(u, w, h);
@@ -119,15 +120,15 @@ public sealed class SamOrbRenderer : IDisposable
         var handle = GCHandle.Alloc(pic.Bgra, GCHandleType.Pinned);
         try
         {
-            using var bitmap = new SKBitmap();
-            if (!bitmap.InstallPixels(info, handle.AddrOfPinnedObject(), pic.Width * 4)) return;
+            using var image = SKImage.FromPixelCopy(info, handle.AddrOfPinnedObject(), pic.Width * 4);
+            if (image is null) return;
             using var paint = new SKPaint
             {
                 IsAntialias = true,
                 FilterQuality = SKFilterQuality.Medium,
                 BlendMode = SKBlendMode.SrcOver,
             };
-            canvas.DrawBitmap(bitmap, rect, paint);
+            canvas.DrawImage(image, rect, paint);
         }
         finally
         {
@@ -465,6 +466,16 @@ public sealed class SamOrbLayerView : Control
             timer.Stop();
             clock.Stop();
         };
+        EffectiveViewportChanged += (_, _) =>
+        {
+            if (attached && IsEffectivelyVisible) Schedule();
+        };
+    }
+
+    protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
+    {
+        base.OnPropertyChanged(change);
+        if (change.Property == IsVisibleProperty && attached) Schedule();
     }
 
     public void Update(OrbInputs next, VoiceLevelMeter? voiceMeter)
@@ -479,7 +490,7 @@ public sealed class SamOrbLayerView : Control
     private void Tick()
     {
         Watching?.Invoke();
-        if (!attached || !IsVisible)
+        if (!attached || !IsEffectivelyVisible)
         {
             timer.Stop();
             return;
@@ -494,7 +505,7 @@ public sealed class SamOrbLayerView : Control
 
     private void Schedule()
     {
-        if (!attached || !IsVisible)
+        if (!attached || !IsEffectivelyVisible)
         {
             timer.Stop();
             return;

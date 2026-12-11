@@ -67,20 +67,28 @@ public sealed class BuildRoundFileTabs : UserControl
             DrawTabs();
             DrawSaid();
         }
-        else if (e.PropertyName == nameof(InterviewModel.SolutionShown))
+        else if (e.PropertyName is nameof(InterviewModel.SolutionShown) or nameof(InterviewModel.State))
         {
+            if (model.SolutionShown is not null || !model.IsLive)
+            {
+                adding = false;
+                renaming = null;
+                refused = null;
+            }
             DrawTabs();
             DrawSaid();
-            if (!adding) DrawTrailing();
+            if (!adding || model.SolutionShown is not null || !model.IsLive) DrawTrailing();
         }
-        else if (e.PropertyName == nameof(InterviewModel.State) && !adding) DrawTrailing();
     }
 
     private static List<string> Paths(BuildFiles files) =>
         [files.Entry, .. files.Project.Files.Keys.Where(path => path != files.Entry).Order(StringComparer.Ordinal)];
 
     /// A file can be renamed or deleted unless it is the entry or the project is a walkthrough's read-only reference.
-    private bool CanChange(BuildFiles files, string path) => path != files.Entry && model.SolutionShown is null;
+    private bool CanChange(BuildFiles files, string path) => path != files.Entry && model.SolutionShown is null && model.IsLive;
+
+    private static bool NoModifiers(KeyEventArgs e) =>
+        (e.KeyModifiers & (KeyModifiers.Control | KeyModifiers.Shift | KeyModifiers.Alt | KeyModifiers.Meta)) == KeyModifiers.None;
 
     private void DrawTabs()
     {
@@ -89,7 +97,8 @@ public sealed class BuildRoundFileTabs : UserControl
         foreach (var path in Paths(files))
         {
             var shown = path;
-            if (renaming == path)
+            var change = CanChange(files, path);
+            if (renaming == path && change)
             {
                 var field = new PromptedField("name", "name", well: false) { Width = 140, Margin = new Thickness(8, 0, 8, 0), VerticalAlignment = VerticalAlignment.Center };
                 field.Box.FontFamily = Typefaces.Mono;
@@ -97,7 +106,7 @@ public sealed class BuildRoundFileTabs : UserControl
                 field.Box.Text = BuildFileTab.Name(path);
                 field.Box.KeyDown += (_, e) =>
                 {
-                    if (e.Key == Key.Enter)
+                    if (e.Key == Key.Enter && NoModifiers(e))
                     {
                         e.Handled = true;
                         refused = model.RenameBuildFile(shown, field.Box.Text ?? "");
@@ -109,18 +118,22 @@ public sealed class BuildRoundFileTabs : UserControl
                     {
                         e.Handled = true;
                         renaming = null;
+                        refused = null;
                         DrawTabs();
+                        DrawSaid();
                     }
                 };
                 field.AttachedToVisualTree += (_, _) =>
                 {
-                    field.Box.Focus();
-                    field.Box.SelectAll();
+                    Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+                    {
+                        field.Box.Focus();
+                        field.Box.SelectAll();
+                    });
                 };
                 tabs.Children.Add(field);
                 continue;
             }
-            var change = CanChange(files, path);
             var tab = BuildFileTab.Make(path, path == files.ActiveFile, canClose: false, select: () => model.ShowBuildFile(shown), close: () => { },
                 rename: change ? () =>
                 {
@@ -169,7 +182,7 @@ public sealed class BuildRoundFileTabs : UserControl
             field.Box.FontSize = 11.5;
             field.Box.KeyDown += (_, e) =>
             {
-                if (e.Key == Key.Enter)
+                if (e.Key == Key.Enter && NoModifiers(e))
                 {
                     e.Handled = true;
                     refused = model.CreateBuildFile(field.Box.Text ?? "");
@@ -179,11 +192,13 @@ public sealed class BuildRoundFileTabs : UserControl
                 else if (e.Key == Key.Escape)
                 {
                     e.Handled = true;
+                    refused = null;
+                    DrawSaid();
                     StopAdding();
                 }
             };
+            field.AttachedToVisualTree += (_, _) => Avalonia.Threading.Dispatcher.UIThread.Post(() => field.Box.Focus());
             trailing.Content = field;
-            field.AttachedToVisualTree += (_, _) => field.Box.Focus();
             return;
         }
         var add = new IconButton("plus", "New file", () =>
