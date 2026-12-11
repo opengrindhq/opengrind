@@ -127,7 +127,7 @@ dotnet test --solution OpenGrind.Linux.slnx
 ../linux/tools/tour.sh --shell          # headless xvfb-run ShellTour + NavigationCheck + caption overlap check
 ../linux/tools/tour.sh --shared         # headless xvfb-run SharedTour against shared/tour.json
 jobs/local/local.sh linux               # runs tests, --shell, and --shared
-jobs/local/local.sh linux-release       # builds AppImage, .tar.gz, and signed linux-update.json
+jobs/local/local.sh linux-release       # builds AppImage, .deb, .tar.gz, install.sh and signed linux-update.json
 ```
 
 `linux/tools/tour.sh` runs under `xvfb-run` and seeds an offline SQLite catalog from `formats/catalog.sql` when no bundled shards exist, then verifies `navigation-check.txt` (zero `FAIL` lines) and `caption-check.txt` (zero controls overlapping the custom CSD caption buttons; set `OPENGRIND_NO_CSD=1` or run under a tiling WM to hide CSD).
@@ -139,7 +139,7 @@ What makes it a Linux app lives in `linux/OpenGrind.App/Platform/` (and `Linux*`
 - **Sam's orb** (`SamOrbRenderer`): the Mac's Metal shader ported to Skia SkSL (`SKRuntimeEffect`) sharing `SamOrbMotion.cs` and falling back to vector Skia drawing when software-rendered.
 - **Code runner** (`Sandbox.Linux.cs`, `Toolchain.cs`, `Runtimes.cs`): runs user code inside `bubblewrap` (`bwrap`) with unshared user/net/pid/ipc namespaces, read-only mounts and seccomp filtering, downloading pinned Linux x64/arm64 runtimes into the data root when missing.
 - **Speech** (`PipeWirePulseBackend`, `WebRtcEchoCanceller`, `LinuxSystemVoiceEngine`): PipeWire/PulseAudio (`libpulse-simple`) duplex capture/playback, WebRTC acoustic echo cancellation, CPU ONNX Runtime (Silero, Smart Turn, Parakeet, Pocket TTS), and Speech Dispatcher / espeak-ng fallback voice.
-- **Secrets and updates** (`CredentialStore.cs`, `PackageUpdates`): Freedesktop `libsecret` keyring (with memory fallback for headless tours/tests), loopback Google Desktop OAuth sign-in, and Ed25519-signed `linux-update.json` manifest verification with atomic SHA-256-verified AppImage self-replacement (or `xdg-open` fallback for read-only and `.tar.gz` installs).
+- **Secrets and updates** (`CredentialStore.cs`, `PackageUpdates`): Freedesktop `libsecret` keyring (with memory fallback for headless tours/tests), loopback Google Desktop OAuth sign-in, and Ed25519-signed `linux-update.json` manifest verification with atomic SHA-256-verified AppImage self-replacement (or `xdg-open` fallback for `.deb`, read-only AppImage, and `.tar.gz` installs).
 
 ### Build a Windows release
 

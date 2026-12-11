@@ -90,7 +90,15 @@ dotnet build OpenGrind.App/OpenGrind.App.csproj
 
 ### The Linux app
 
-Needs Ubuntu 22.04 or newer (x64 or arm64) with the .NET 10 SDK, `bubblewrap`, and PipeWire or PulseAudio.
+Install on any x64 or arm64 Linux desktop (no root needed, adds an app menu icon and self-updates in place):
+
+```bash
+curl -fsSL https://github.com/opengrindhq/opengrind/releases/latest/download/install.sh | sh
+```
+
+On Ubuntu or Debian you can also download the `.deb` from [Releases](https://github.com/opengrindhq/opengrind/releases/latest) and run `sudo apt install ./OpenGrind-*.deb`, or run the standalone `.AppImage` directly. Run `install.sh --uninstall` to remove a user-space install.
+
+To build from source, you need Ubuntu 22.04 or newer (x64 or arm64) with the .NET 10 SDK, `bubblewrap`, and PipeWire or PulseAudio:
 
 ```bash
 cd linux

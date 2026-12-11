@@ -71,11 +71,13 @@ public sealed class LinuxUpdaterTests : IDisposable
             {
                 appimage = new { url = $"https://example.invalid/OpenGrind-{version}-x86_64.AppImage", size, sha256 = hash },
                 tarball = new { url = $"https://example.invalid/OpenGrind-{version}-linux-x64.tar.gz", size = 1024, sha256 = new string('b', 64) },
+                deb = new { url = $"https://example.invalid/OpenGrind-{version}-amd64.deb", size = 4096, sha256 = new string('e', 64) },
             },
             arm64 = new
             {
                 appimage = new { url = $"https://example.invalid/OpenGrind-{version}-aarch64.AppImage", size, sha256 = hash },
                 tarball = new { url = $"https://example.invalid/OpenGrind-{version}-linux-arm64.tar.gz", size = 2048, sha256 = new string('d', 64) },
+                deb = new { url = $"https://example.invalid/OpenGrind-{version}-arm64.deb", size = 4096, sha256 = new string('f', 64) },
             },
         });
     }
@@ -291,6 +293,23 @@ public sealed class LinuxUpdaterTests : IDisposable
             ct);
         Assert.Equal(PackageUpdates.UpdateOutcome.OpenedDownload, roOutcome);
         Assert.Equal("https://example.invalid/OpenGrind-1.0.2-x86_64.AppImage", openedAppImage?.AbsoluteUri);
+
+        // Installed via .deb under /opt/opengrind -> opens .deb URL.
+        Uri? openedDeb = null;
+        var debOutcome = await PackageUpdates.InstallAsync(
+            new Uri("https://example.invalid/linux-update.json"),
+            keys,
+            Architecture.X64,
+            currentVersion: "1.0.1",
+            appImagePath: null,
+            (_, _) => Task.FromResult(manifestBytes),
+            (_, _) => throw new InvalidOperationException("should not download AppImage for deb install"),
+            uri => { openedDeb = uri; return Task.CompletedTask; },
+            _ => Assert.Fail("should not relaunch for deb install"),
+            ct,
+            baseDir: "/opt/opengrind/bin/");
+        Assert.Equal(PackageUpdates.UpdateOutcome.OpenedDownload, debOutcome);
+        Assert.Equal("https://example.invalid/OpenGrind-1.0.2-amd64.deb", openedDeb?.AbsoluteUri);
     }
 
     [Fact]

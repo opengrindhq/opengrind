@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Builds Linux release packages (.AppImage and .tar.gz) for x64 or arm64 and optionally signs linux-update.json.
+# Builds Linux release packages (.AppImage, .deb, and .tar.gz) for x64 or arm64 and optionally signs linux-update.json.
 # Nothing is uploaded or published by this script.
 #
 #   linux/tools/package.sh                                   build for host arch natively into linux/build/release/
@@ -10,6 +10,7 @@
 #   linux/tools/package.sh --base-url <https-url>            release download base URL for linux-update.json
 #   linux/tools/package.sh --manifest-only <dir>             sign linux-update.json from existing artifacts in <dir>
 #   linux/tools/package.sh --require-appimage                fail if appimagetool is unavailable instead of skipping AppImage
+#   linux/tools/package.sh --require-deb                     fail if dpkg-deb is unavailable instead of skipping .deb
 #
 # Secrets (never printed, never committed, never written to tracked files or passed on docker argv):
 #   OPENGRIND_GOOGLE_DESKTOP_CLIENT_SECRET  injected into a temporary server.json passed via -p:ServerConfigPath
@@ -48,6 +49,7 @@ USE_DOCKER=0
 BASE_URL="${OPENGRIND_RELEASE_URL:-}"
 MANIFEST_ONLY=""
 REQUIRE_APPIMAGE=0
+REQUIRE_DEB=0
 NOTES="${OPENGRIND_RELEASE_NOTES:-}"
 
 while [ $# -gt 0 ]; do
@@ -62,8 +64,9 @@ while [ $# -gt 0 ]; do
     --base-url) require_arg $# "$1"; BASE_URL="${2%/}"; shift ;;
     --manifest-only) require_arg $# "$1"; MANIFEST_ONLY="$2"; shift ;;
     --require-appimage) REQUIRE_APPIMAGE=1 ;;
+    --require-deb) REQUIRE_DEB=1 ;;
     --notes) require_arg $# "$1"; NOTES="$2"; shift ;;
-    -h|--help) sed -n 2,18p "$0"; exit 0 ;;
+    -h|--help) sed -n 2,19p "$0"; exit 0 ;;
     *) echo "package.sh: unknown option '$1'" >&2; exit 2 ;;
   esac
   shift
@@ -72,8 +75,8 @@ done
 [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "package.sh: --version must be X.Y.Z (got '$VERSION')" >&2; exit 2; }
 
 case "$ARCH" in
-  x64) RID="linux-x64"; APPIMAGE_ARCH="x86_64"; DOCKER_PLATFORM="linux/amd64"; APPIMAGETOOL_SHA256="$APPIMAGETOOL_SHA256_X64" ;;
-  arm64) RID="linux-arm64"; APPIMAGE_ARCH="aarch64"; DOCKER_PLATFORM="linux/arm64"; APPIMAGETOOL_SHA256="$APPIMAGETOOL_SHA256_ARM64" ;;
+  x64) RID="linux-x64"; APPIMAGE_ARCH="x86_64"; DEB_ARCH="amd64"; DOCKER_PLATFORM="linux/amd64"; APPIMAGETOOL_SHA256="$APPIMAGETOOL_SHA256_X64" ;;
+  arm64) RID="linux-arm64"; APPIMAGE_ARCH="aarch64"; DEB_ARCH="arm64"; DOCKER_PLATFORM="linux/arm64"; APPIMAGETOOL_SHA256="$APPIMAGETOOL_SHA256_ARM64" ;;
   *) echo "package.sh: --arch must be x64 or arm64 (got '$ARCH')" >&2; exit 2 ;;
 esac
 
@@ -133,11 +136,15 @@ payload = {
 if notes:
     payload["notes"] = notes[:280]
 
-for arch, ai_arch in (("x64", "x86_64"), ("arm64", "aarch64")):
+for arch, ai_arch, deb_arch in (("x64", "x86_64", "amd64"), ("arm64", "aarch64", "arm64")):
     ai = dir_path / f"OpenGrind-{version}-{ai_arch}.AppImage"
     tb = dir_path / f"OpenGrind-{version}-linux-{arch}.tar.gz"
+    deb = dir_path / f"OpenGrind-{version}-{deb_arch}.deb"
     if ai.is_file() and tb.is_file():
-        payload[arch] = {"appimage": artifact(ai), "tarball": artifact(tb)}
+        entry = {"appimage": artifact(ai), "tarball": artifact(tb)}
+        if deb.is_file():
+            entry["deb"] = artifact(deb)
+        payload[arch] = entry
 
 if "x64" not in payload and "arm64" not in payload:
     raise SystemExit(f"package.sh: no complete (AppImage + tar.gz) pair found in {dir_path} for version {version}")
@@ -177,7 +184,6 @@ if release_keys:
 
 manifest = {"payload": payload_str, "key": key_id, "sig": sig_b64}
 
-# Validate against formats/linux-update.schema.json when jsonschema is available (always true in .venv / CI).
 try:
     sys.path.insert(0, str(repo_root / "jobs/verify"))
     import formats
@@ -203,7 +209,6 @@ if [ "$USE_DOCKER" = 1 ]; then
   command -v docker >/dev/null || { echo "package.sh: --docker requires docker on PATH" >&2; exit 1; }
   mkdir -p "$OUT_DIR"
   OUT_ABS="$(cd "$OUT_DIR" && pwd)"
-  # Resolve secrets from OPENGRIND_ENV_FILE in the host process environment and pass by NAME only so nothing appears in docker argv.
   docker_google_secret="$(read_env_value OPENGRIND_GOOGLE_DESKTOP_CLIENT_SECRET)"
   docker_update_key="$(read_env_value OPENGRIND_LINUX_UPDATE_KEY_B64)"
   docker_update_key_id="$(read_env_value OPENGRIND_LINUX_UPDATE_KEY_ID)"
@@ -225,10 +230,10 @@ if [ "$USE_DOCKER" = 1 ]; then
     -e OPENGRIND_RELEASE_NOTES \
     ubuntu:22.04 bash -c '
       set -euo pipefail
-      arch="$1"; version="$2"; ai_arch="$3"; ai_ver="$4"; ai_sha="$5"; req_ai="$6"
+      arch="$1"; version="$2"; ai_arch="$3"; ai_ver="$4"; ai_sha="$5"; req_ai="$6"; req_deb="$7"
       export DEBIAN_FRONTEND=noninteractive
       apt-get update -qq
-      apt-get install -y -qq curl ca-certificates git python3 openssl libicu70 libfontconfig1 libice6 libsm6 libx11-6 libxext6 libxrender1 libxrandr2 libxi6 libxcursor1 libgl1 libpulse0 libsecret-1-0 file
+      apt-get install -y -qq curl ca-certificates git python3 openssl dpkg-dev libicu70 libfontconfig1 libice6 libsm6 libx11-6 libxext6 libxrender1 libxrandr2 libxi6 libxcursor1 libgl1 libpulse0 libsecret-1-0 file
       curl -fsSL https://dot.net/v1/dotnet-install.sh | bash -s -- --channel 10.0 --install-dir /usr/local/dotnet
       export DOTNET_ROOT=/usr/local/dotnet PATH="/usr/local/dotnet:$PATH"
       curl -fsSL -o /tmp/appimagetool "https://github.com/AppImage/appimagetool/releases/download/${ai_ver}/appimagetool-${ai_arch}.AppImage"
@@ -240,8 +245,9 @@ if [ "$USE_DOCKER" = 1 ]; then
       cd "$work"
       extra=()
       [ "$req_ai" != 1 ] || extra+=(--require-appimage)
+      [ "$req_deb" != 1 ] || extra+=(--require-deb)
       exec linux/tools/package.sh --native --arch "$arch" --version "$version" --out /out "${extra[@]}"
-    ' -- "$ARCH" "$VERSION" "$APPIMAGE_ARCH" "$APPIMAGETOOL_VERSION" "$APPIMAGETOOL_SHA256" "$REQUIRE_APPIMAGE"
+    ' -- "$ARCH" "$VERSION" "$APPIMAGE_ARCH" "$APPIMAGETOOL_VERSION" "$APPIMAGETOOL_SHA256" "$REQUIRE_APPIMAGE" "$REQUIRE_DEB"
   exit 0
 fi
 
@@ -295,6 +301,8 @@ fi
 chmod +x "$PUBLISH_DIR/OpenGrind"
 
 mkdir -p "$OUT_DIR"
+cp "$REPO_ROOT/linux/tools/install.sh" "$OUT_DIR/install.sh"
+chmod +x "$OUT_DIR/install.sh"
 
 # 1. Tarball (.tar.gz) with launcher wrapper setting OPENGRIND_PACKAGED=1 and Freedesktop assets.
 TAR_STAGE="$STAGE_ROOT/OpenGrind-${VERSION}-linux-${ARCH}"
@@ -353,6 +361,73 @@ elif [ "$REQUIRE_APPIMAGE" = 1 ]; then
   exit 1
 else
   echo "package.sh: appimagetool not on PATH; skipped AppImage (tarball created at $TAR_OUT)" >&2
+fi
+
+# 3. Debian/Ubuntu package (.deb) installing to /opt/opengrind + /usr/bin/opengrind + desktop icon & MIME handler.
+DEB_OUT="$OUT_DIR/OpenGrind-${VERSION}-${DEB_ARCH}.deb"
+if command -v dpkg-deb >/dev/null 2>&1; then
+  DEB_ROOT="$STAGE_ROOT/deb"
+  mkdir -p "$DEB_ROOT/DEBIAN" "$DEB_ROOT/opt/opengrind/bin" "$DEB_ROOT/usr/bin" "$DEB_ROOT/usr/share/applications"
+  cp -a "$PUBLISH_DIR/." "$DEB_ROOT/opt/opengrind/bin/"
+  chmod -R a+rX "$DEB_ROOT/opt/opengrind"
+  sed 's|^Exec=OpenGrind %u$|Exec=/usr/bin/opengrind %u|' "$REPO_ROOT/linux/OpenGrind.App/Assets/opengrind.desktop" > "$DEB_ROOT/usr/share/applications/opengrind.desktop"
+  for size in 16 24 32 48 64 128 256 512; do
+    icon="$REPO_ROOT/linux/OpenGrind.App/Assets/Icons/opengrind-${size}.png"
+    if [ -f "$icon" ]; then
+      mkdir -p "$DEB_ROOT/usr/share/icons/hicolor/${size}x${size}/apps"
+      cp "$icon" "$DEB_ROOT/usr/share/icons/hicolor/${size}x${size}/apps/opengrind.png"
+    fi
+  done
+  cat > "$DEB_ROOT/usr/bin/opengrind" <<'EOF'
+#!/usr/bin/env sh
+export OPENGRIND_PACKAGED=1
+exec /opt/opengrind/bin/OpenGrind "$@"
+EOF
+  chmod 0755 "$DEB_ROOT/usr/bin/opengrind"
+  INSTALLED_KB="$(du -sk "$DEB_ROOT/opt" "$DEB_ROOT/usr" | awk '{s+=$1} END {print s}')"
+  cat > "$DEB_ROOT/DEBIAN/control" <<EOF
+Package: opengrind
+Version: ${VERSION}
+Section: devel
+Priority: optional
+Architecture: ${DEB_ARCH}
+Installed-Size: ${INSTALLED_KB}
+Depends: bubblewrap, libfontconfig1, libice6, libsm6, libx11-6, libxext6, libxrender1, libxrandr2, libxi6, libxcursor1, libxcomposite1, libxdamage1, libxfixes3, libxkbcommon0, libgl1, libdrm2, libgbm1, libnss3, libnspr4, libpango-1.0-0, libcairo2, libpulse0, libsecret-1-0, libasound2t64 | libasound2, libatk1.0-0t64 | libatk1.0-0, libatk-bridge2.0-0t64 | libatk-bridge2.0-0, libatspi2.0-0t64 | libatspi2.0-0, libcups2t64 | libcups2
+Recommends: speech-dispatcher | espeak-ng
+Maintainer: OpenGrind <maintainers@opengrind.dev>
+Homepage: https://opengrind.dev
+Description: Practise interview questions locally
+ Free, open-source interview practice desktop app with a local sandboxed
+ code runner, whiteboard, voice teacher, and mock interviewer.
+EOF
+  cat > "$DEB_ROOT/DEBIAN/postinst" <<'EOF'
+#!/bin/sh
+set -e
+if command -v update-desktop-database >/dev/null 2>&1; then
+  update-desktop-database -q /usr/share/applications || true
+fi
+if command -v gtk-update-icon-cache >/dev/null 2>&1; then
+  gtk-update-icon-cache -q -t /usr/share/icons/hicolor || true
+fi
+EOF
+  cat > "$DEB_ROOT/DEBIAN/postrm" <<'EOF'
+#!/bin/sh
+set -e
+if command -v update-desktop-database >/dev/null 2>&1; then
+  update-desktop-database -q /usr/share/applications || true
+fi
+if command -v gtk-update-icon-cache >/dev/null 2>&1; then
+  gtk-update-icon-cache -q -t /usr/share/icons/hicolor || true
+fi
+EOF
+  chmod 0755 "$DEB_ROOT/DEBIAN/postinst" "$DEB_ROOT/DEBIAN/postrm"
+  dpkg-deb -Zgzip --root-owner-group --build "$DEB_ROOT" "$DEB_OUT" >/dev/null
+  echo "package.sh: wrote $DEB_OUT ($(du -h "$DEB_OUT" | cut -f1))"
+elif [ "$REQUIRE_DEB" = 1 ]; then
+  echo "package.sh: dpkg-deb not found (install dpkg)" >&2
+  exit 1
+else
+  echo "package.sh: dpkg-deb not on PATH; skipped .deb package" >&2
 fi
 
 if [ -n "$BASE_URL" ] && [ -n "$(read_env_value OPENGRIND_LINUX_UPDATE_KEY_B64)" ] && [ -n "$(read_env_value OPENGRIND_LINUX_UPDATE_KEY_ID)" ]; then

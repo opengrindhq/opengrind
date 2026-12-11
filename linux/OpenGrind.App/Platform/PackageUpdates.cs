@@ -14,7 +14,7 @@ namespace OpenGrind.App;
 
 public sealed record LinuxUpdateArtifact(string Url, long Size, string Sha256);
 
-public sealed record LinuxUpdateArch(LinuxUpdateArtifact AppImage, LinuxUpdateArtifact Tarball);
+public sealed record LinuxUpdateArch(LinuxUpdateArtifact AppImage, LinuxUpdateArtifact Tarball, LinuxUpdateArtifact? Deb = null);
 
 public sealed record LinuxUpdatePayload(
     string Version,
@@ -116,6 +116,7 @@ public static partial class LinuxUpdateManifest
             throw new InvalidDataException("Each architecture entry must include both appimage and tarball artifacts.");
         ValidateArtifact(arch.AppImage);
         ValidateArtifact(arch.Tarball);
+        if (arch.Deb is not null) ValidateArtifact(arch.Deb);
     }
 
     private static void ValidateArtifact(LinuxUpdateArtifact artifact)
@@ -227,7 +228,8 @@ public static class PackageUpdates
         Func<Uri, CancellationToken, Task<Stream>> fetchArtifactStream,
         Func<Uri, Task> openDownload,
         Action<string> relaunch,
-        CancellationToken ct = default)
+        CancellationToken ct = default,
+        string? baseDir = null)
     {
         if (manifestAddress.Scheme != Uri.UriSchemeHttps || string.IsNullOrEmpty(manifestAddress.Host))
         {
@@ -305,7 +307,11 @@ public static class PackageUpdates
             }
         }
 
-        var fallbackUrl = isAppImageInstall ? arch.AppImage.Url : arch.Tarball.Url;
+        var installDir = baseDir ?? AppContext.BaseDirectory;
+        var isDebInstall = !isAppImageInstall && installDir.StartsWith("/opt/opengrind", StringComparison.Ordinal);
+        var fallbackUrl = isAppImageInstall
+            ? arch.AppImage.Url
+            : (isDebInstall && arch.Deb is not null ? arch.Deb.Url : arch.Tarball.Url);
         try
         {
             await openDownload(new Uri(fallbackUrl)).ConfigureAwait(false);

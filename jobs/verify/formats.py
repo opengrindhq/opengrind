@@ -793,11 +793,15 @@ def check_linux_update():
         ("bad published time", lambda p: p.update(published="2026-13-99T00:00:00Z"), "published"),
         ("non-https url", lambda p: p["x64"]["appimage"].update(url="http://example.invalid/a"), "does not match"),
         ("short sha256", lambda p: p["x64"]["appimage"].update(sha256="deadbeef"), "does not match"),
+        ("bad deb sha256", lambda p: p["x64"].update(deb={"url": "https://example.invalid/a.deb", "size": 10, "sha256": "nope"}), "does not match"),
         ("zero size", lambda p: p["x64"]["tarball"].update(size=0), "minimum"),
         ("extra artifact field", lambda p: p["arm64"]["appimage"].update(extra=1), "Additional properties"),
     ):
         if not any(needle in e for e in linux_update_problems(broken(change), keys)):
             fail(f"a broken linux-update.json passed: {label}")
+    with_deb = deepcopy(payload)
+    with_deb["x64"]["deb"] = {"url": "https://example.invalid/OpenGrind-1.0.1-amd64.deb", "size": 12345, "sha256": "e" * 64}
+    valid(with_deb, {**schema["$defs"]["payload"], "$defs": schema["$defs"]}, "a linux-update payload with optional deb artifact")
 
 
 def lease_problems(lease):

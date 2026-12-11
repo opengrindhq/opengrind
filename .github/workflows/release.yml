@@ -3,7 +3,7 @@ name: Release
 # The Release button: Actions, Release, Run workflow, with the tag to release. It never runs on its own.
 # A shared `gate` job verifies the tag, confirms CI passed on that commit on main, and runs `local.sh check`
 # before any Mac or Linux job touches release secrets. Mac builds the signed/notarized DMG and Sparkle appcast;
-# Linux builds x64 and arm64 AppImages + tarballs on Ubuntu 22.04 and signs linux-update.json.
+# Linux builds x64 and arm64 AppImages, .deb packages and tarballs on Ubuntu 22.04 and signs linux-update.json.
 # With dry_run, nothing is uploaded to a GitHub release: artifacts are kept on this run for inspection.
 on:
   workflow_dispatch:
@@ -210,16 +210,17 @@ jobs:
           curl -fsSL -o /tmp/appimagetool https://github.com/AppImage/appimagetool/releases/download/1.9.1/appimagetool-x86_64.AppImage
           printf 'ed4ce84f0d9caff66f50bcca6ff6f35aae54ce8135408b3fa33abfc3cb384eb0  /tmp/appimagetool\n' | sha256sum -c -
           chmod +x /tmp/appimagetool
-      - name: Build Linux x64 AppImage and tarball
+      - name: Build Linux x64 AppImage, .deb and tarball
         env:
           APPIMAGETOOL: /tmp/appimagetool
           OPENGRIND_GOOGLE_DESKTOP_CLIENT_SECRET: ${{ secrets.OPENGRIND_GOOGLE_DESKTOP_CLIENT_SECRET }}
-        run: jobs/local/local.sh linux-release --native --arch x64 --version "${TAG#v}" --require-appimage
+        run: jobs/local/local.sh linux-release --native --arch x64 --version "${TAG#v}" --require-appimage --require-deb
       - uses: actions/upload-artifact@v7
         with:
           name: linux-x64-${{ inputs.tag }}
           path: |
             linux/build/release/OpenGrind-*-x86_64.AppImage
+            linux/build/release/OpenGrind-*-amd64.deb
             linux/build/release/OpenGrind-*-linux-x64.tar.gz
           if-no-files-found: error
           retention-days: 1
@@ -247,16 +248,17 @@ jobs:
           curl -fsSL -o /tmp/appimagetool https://github.com/AppImage/appimagetool/releases/download/1.9.1/appimagetool-aarch64.AppImage
           printf 'f0837e7448a0c1e4e650a93bb3e85802546e60654ef287576f46c71c126a9158  /tmp/appimagetool\n' | sha256sum -c -
           chmod +x /tmp/appimagetool
-      - name: Build Linux arm64 AppImage and tarball
+      - name: Build Linux arm64 AppImage, .deb and tarball
         env:
           APPIMAGETOOL: /tmp/appimagetool
           OPENGRIND_GOOGLE_DESKTOP_CLIENT_SECRET: ${{ secrets.OPENGRIND_GOOGLE_DESKTOP_CLIENT_SECRET }}
-        run: jobs/local/local.sh linux-release --native --arch arm64 --version "${TAG#v}" --require-appimage
+        run: jobs/local/local.sh linux-release --native --arch arm64 --version "${TAG#v}" --require-appimage --require-deb
       - uses: actions/upload-artifact@v7
         with:
           name: linux-arm64-${{ inputs.tag }}
           path: |
             linux/build/release/OpenGrind-*-aarch64.AppImage
+            linux/build/release/OpenGrind-*-arm64.deb
             linux/build/release/OpenGrind-*-linux-arm64.tar.gz
           if-no-files-found: error
           retention-days: 1
@@ -282,23 +284,28 @@ jobs:
         with:
           name: linux-arm64-${{ inputs.tag }}
           path: linux/build/release
-      - name: Sign linux-update.json
+      - name: Sign linux-update.json and stage install.sh
         env:
           OPENGRIND_LINUX_UPDATE_KEY_B64: ${{ secrets.OPENGRIND_LINUX_UPDATE_KEY_B64 }}
           OPENGRIND_LINUX_UPDATE_KEY_ID: ${{ vars.OPENGRIND_LINUX_UPDATE_KEY_ID }}
         run: |
           jobs/local/local.sh linux-release --version "${TAG#v}" --base-url "$OPENGRIND_RELEASE_URL" --manifest-only linux/build/release
+          cp linux/tools/install.sh linux/build/release/install.sh
+          chmod +x linux/build/release/install.sh
       - name: Upload Linux release assets to GitHub release
         if: ${{ !inputs.dry_run }}
         run: |
           version="${TAG#v}"
           gh release upload "$TAG" --clobber \
             "linux/build/release/OpenGrind-$version-x86_64.AppImage" \
+            "linux/build/release/OpenGrind-$version-amd64.deb" \
             "linux/build/release/OpenGrind-$version-linux-x64.tar.gz" \
             "linux/build/release/OpenGrind-$version-aarch64.AppImage" \
+            "linux/build/release/OpenGrind-$version-arm64.deb" \
             "linux/build/release/OpenGrind-$version-linux-arm64.tar.gz" \
-            "linux/build/release/linux-update.json"
-          echo "Uploaded Linux x64/arm64 packages and signed linux-update.json for $TAG. Next: update linux.latest and linux.update in jobs/publish/apps.json and publish (docs/releasing.md)." >> "$GITHUB_STEP_SUMMARY"
+            "linux/build/release/linux-update.json" \
+            "linux/build/release/install.sh"
+          echo "Uploaded Linux x64/arm64 packages (.AppImage, .deb, .tar.gz), install.sh, and signed linux-update.json for $TAG. Next: update linux.latest and linux.update in jobs/publish/apps.json and publish (docs/releasing.md)." >> "$GITHUB_STEP_SUMMARY"
       - name: Keep Linux artifacts for inspection (dry run)
         if: ${{ inputs.dry_run }}
         uses: actions/upload-artifact@v7
