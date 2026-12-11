@@ -47,3 +47,24 @@ public static class SessionHistoryEntryLanguage
         }
     }
 }
+
+public static class ReportDocumentLanguage
+{
+    extension(ReportDocument document)
+    {
+        /// "Java", or "Python 3 → Java" when the editor was switched.
+        public string LanguageLabel =>
+            document.StartLanguage is { } start ? $"{start.DisplayName} → {document.Language.DisplayName}" : document.Language.DisplayName;
+
+        /// "Also drafted in Python 3; kept in the session folder, under drafts." Null without other drafts.
+        public string? DraftsNote
+        {
+            get
+            {
+                if (document.OtherDrafts.Count == 0) return null;
+                var names = string.Join(", ", document.OtherDrafts.Select(d => d.Language.DisplayName));
+                return $"Also drafted in {names}; kept in the session folder, under drafts.";
+            }
+        }
+    }
+}
