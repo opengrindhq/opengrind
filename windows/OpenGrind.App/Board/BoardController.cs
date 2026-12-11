@@ -663,9 +663,7 @@ public sealed partial class BoardWebView : Grid
 
     private void Hold(WebView2 web)
     {
-        if (web.Parent is Panel old && old != this) old.Children.Remove(web);
-        else if (web.Parent is Border border) border.Child = null;
-        if (!Children.Contains(web)) Children.Insert(0, web);
+        Rehost.Into(this, web, index: 0);
     }
 
     private string? saveProblem;

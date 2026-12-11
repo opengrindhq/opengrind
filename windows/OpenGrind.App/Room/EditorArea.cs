@@ -1479,12 +1479,11 @@ public sealed partial class ControlDock : UserControl
         captions.Content = Ui.Row(6, divider, toggle);
     }
 
-    /// The room's one speed control, taken out of the row it was in.
-    private FrameworkElement SpeedControl()
+    /// The room's one speed control, moved into `row` from the row it was in.
+    private void AddSpeedControl(Panel row)
     {
         speedControl ??= new LessonSpeedControl(model);
-        if (speedControl.View.Parent is Panel parent) parent.Children.Remove(speedControl.View);
-        return speedControl.View;
+        Rehost.Into(row, speedControl.View);
     }
 
     /// A walkthrough's Pause, which becomes Go on while the teacher is stopped: by Pause, by a hold, or, when the words are read, after each
@@ -1500,7 +1499,14 @@ public sealed partial class ControlDock : UserControl
         if (state.StartsWith("none", StringComparison.Ordinal))
         {
             // A Socratic lesson: the speed control alone.
-            lessonControl.Content = model.HasLessonSpeed ? Ui.Row(6, divider, SpeedControl()) : null;
+            if (!model.HasLessonSpeed)
+            {
+                lessonControl.Content = null;
+                return;
+            }
+            var speedRow = Ui.Row(6, divider);
+            AddSpeedControl(speedRow);
+            lessonControl.Content = speedRow;
             return;
         }
         FrameworkElement control;
@@ -1521,7 +1527,7 @@ public sealed partial class ControlDock : UserControl
             control = pause;
         }
         var row = Ui.Row(6, divider, control);
-        if (model.HasLessonSpeed) row.Children.Add(SpeedControl());
+        if (model.HasLessonSpeed) AddSpeedControl(row);
         if (model.OffersYourTurn)
         {
             // From the code step on: write it yourself, from the starter code, with Run on.

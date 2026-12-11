@@ -555,10 +555,7 @@ public sealed partial class EditorWebView : Grid
 {
     public EditorWebView(EditorController controller)
     {
-        var web = controller.WebView;
-        if (web.Parent is Panel old) old.Children.Remove(web);
-        else if (web.Parent is Border border) border.Child = null;
-        Children.Add(web);
+        Rehost.Into(this, controller.WebView);
         if (controller.LoadProblem is { } problem) Children.Add(Problem(problem));
         controller.ReadyChanged += () =>
         {

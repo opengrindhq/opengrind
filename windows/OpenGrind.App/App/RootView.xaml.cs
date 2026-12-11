@@ -77,9 +77,21 @@ public sealed partial class RootView : UserControl
             return;
         }
         // A help room is over its attempt, which waits off screen under it (`AppModel.ShowHelpRoom`).
-        Room.Content = App.Interview is { } interview ? new InterviewScreen(interview, App)
-            : App.Practice is { } practice ? new PracticeScreen(practice, App)
-            : App.SystemDesignPractice is { } design ? new SystemDesignScreen(design, App) : null;
+        UIElement? room;
+        try
+        {
+            room = App.Interview is { } interview ? new InterviewScreen(interview, App)
+                : App.Practice is { } practice ? new PracticeScreen(practice, App)
+                : App.SystemDesignPractice is { } design ? new SystemDesignScreen(design, App) : null;
+        }
+        catch (Exception error)
+        {
+            // Thrown from a property's change, nothing above would see it: the room's session would run on with nothing on screen.
+            Room.Content = null;
+            App.RoomCouldNotBeDrawn(error);
+            return;
+        }
+        Room.Content = room;
         var inRoom = App.Interview is not null || App.Practice is not null || App.SystemDesignPractice is not null;
         if (inRoom) App.FullSolution = null;
         Library.Visibility = inRoom ? Visibility.Collapsed : Visibility.Visible;
