@@ -261,7 +261,7 @@ public sealed partial class LibraryScreen : Grid
         if (e.PropertyName is nameof(AppModel.Place)) ShowSection();
         // The catalog opened, or a tour's stop holds the page loading: the page, or its skeleton, in its place.
         if (e.PropertyName is nameof(AppModel.CatalogWait) && (app.CatalogWait is not null || section.Content is CatalogWaitView)) ShowSection();
-        if (e.PropertyName is nameof(AppModel.UserNotice) or nameof(AppModel.UpdateStatus) or nameof(AppModel.UpdateBannerDismissed)) ShowNotices();
+        if (e.PropertyName is nameof(AppModel.UserNotice) or nameof(AppModel.UpdateStatus) or nameof(AppModel.UpdateBannerDismissed) or nameof(AppModel.LinkNote)) ShowNotices();
         // A goal that appears or goes changes what Home is: the page shows it again.
         if (e.PropertyName is nameof(AppModel.Progress) && app.CurrentSection == AppModel.Section.Home && !app.ShowsHome) app.SettleHome();
     }
@@ -289,6 +289,12 @@ public sealed partial class LibraryScreen : Grid
     private void ShowNotices()
     {
         notices.Children.Clear();
+        if (app.LinkNote is { } note)
+        {
+            var ok = new OpenGrindButton(OpenGrindButton.Words("OK", OpenGrindButton.Kind.Secondary, OpenGrindButton.Size.Small), OpenGrindButton.Kind.Secondary, OpenGrindButton.Size.Small);
+            ok.Click += (_, _) => app.LinkNote = null;
+            notices.Children.Add(new NoticeBar(NoticeBar.ToneKind.Quiet, note, ok));
+        }
         if (app.UserNotice is { } notice)
         {
             var actions = new List<UIElement>();

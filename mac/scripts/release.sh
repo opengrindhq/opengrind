@@ -18,6 +18,8 @@
 #   OPENGRIND_ROLLOUT_SECONDS     Sparkle's phased rollout interval, in seconds (default 0: every Mac is offered it at once;
 #                                 86400 offers it to a seventh of the Macs a day)
 #   OPENGRIND_SPARKLE_ACCOUNT     the Keychain account of the update key (default opengrind)
+#   OPENGRIND_PROVISIONING_PROFILE  a Developer ID provisioning profile with Associated Domains: https://opengrind.dev links then
+#                                 open the app (without it, only opengrind:// links do)
 #
 # Output goes to build/release/: OpenGrind-<version>.dmg and appcast.xml. The folder is kept between releases, so the
 # appcast keeps the last few versions and their deltas. A dry run writes to build/release-dry-run/, emptied each time.
@@ -83,7 +85,7 @@ fi
 
 # --- The app.
 if [ "$DRY" = 1 ]; then VERSION="$VERSION" scripts/build-app.sh
-else SIGN_ID="$OPENGRIND_SIGN_IDENTITY" VERSION="$VERSION" scripts/build-app.sh; fi
+else SIGN_ID="$OPENGRIND_SIGN_IDENTITY" PROVISIONING_PROFILE="${OPENGRIND_PROVISIONING_PROFILE:-}" VERSION="$VERSION" scripts/build-app.sh; fi
 [ "$(plutil -extract CFBundleShortVersionString raw "$APP/Contents/Info.plist")" = "$VERSION" ] || fail "the app was not stamped $VERSION"
 if [ "$DRY" = 0 ]; then
   plutil -extract OpenGrindDevelopmentBuild raw "$APP/Contents/Info.plist" >/dev/null 2>&1 && fail "the app is marked as a development build"
@@ -93,6 +95,9 @@ fi
 SIGNED="$(codesign -d --verbose=2 --entitlements - --xml "$APP" 2>&1)"
 grep -q com.apple.security.device.audio-input <<<"$SIGNED" || fail "the app lost its microphone entitlement"
 grep -q "flags=.*runtime" <<<"$SIGNED" || fail "the app is not signed with the hardened runtime"
+if [ "$DRY" = 0 ] && [ -n "${OPENGRIND_PROVISIONING_PROFILE:-}" ]; then
+  grep -q "applinks:opengrind.dev" <<<"$SIGNED" || fail "the app has no Associated Domains entitlement though a profile was given"
+fi
 if [ "$DRY" = 0 ]; then
   grep -q disable-library-validation <<<"$SIGNED" && fail "the release turns library validation off, which only ad-hoc builds may"
   grep -q "TeamIdentifier=not set" <<<"$SIGNED" && fail "the app's signature has no team"

@@ -309,6 +309,13 @@ final class AppModel {
     /// refused, a session that couldn't be deleted. Shown over every screen, a room's too, until it is dismissed; a settings save
     /// never clears it.
     var appProblem: String?
+    /// A link opened the nearest page to the one it named: said under the top row until dismissed or the next move (`AppModel+Links`).
+    var linkNote: String?
+    /// A link that waits: for the catalog to open at launch, or for the room on screen to go ("Open when I finish").
+    @ObservationIgnored var waitingLink: AppLink?
+    /// The link whose question is up over a room, and whether leaving for it saves what was done there (Back's Leave) or, with nothing
+    /// done, drops it.
+    @ObservationIgnored var linkOverRoom: (link: AppLink, asked: Bool)?
     /// `--appearance=` for this launch, until the setting is changed.
     private(set) var appearanceOverride: AppAppearance?
 
@@ -364,7 +371,7 @@ final class AppModel {
     /// The orders pages step through, by the token a page keeps in its memo (`AppModel+Navigation`).
     @ObservationIgnored var decks: [(token: String, deck: QuestionDeck)] = []
     /// The open System Design question: it takes the window like a practice room does.
-    var systemDesignPractice: SystemDesignPractice?
+    var systemDesignPractice: SystemDesignPractice? { didSet { if systemDesignPractice !== oldValue { roomsChanged() } } }
     /// The question page's solution, read across the whole window over the library. Leaving the page closes it.
     var fullSolution: PageSolution?
     /// Pages pushed in the current section, the last on screen.
@@ -418,9 +425,9 @@ final class AppModel {
     var historyPath: [String] = []
     var settingsPane = SettingsPane.keys
     /// The interview room (and then its report), which takes over the window.
-    private(set) var interview: InterviewModel?
+    private(set) var interview: InterviewModel? { didSet { if interview !== oldValue { roomsChanged() } } }
     /// A practice attempt (no AI), which takes over the window like the room.
-    private(set) var practice: PracticeModel?
+    private(set) var practice: PracticeModel? { didSet { if practice !== oldValue { roomsChanged() } } }
     /// Help's start sheet over the place it was asked from, while it is open.
     var helpStart: SetupModel?
     /// The attempt waiting under a help room: off screen, not closed, and saved only once.
@@ -590,6 +597,8 @@ final class AppModel {
             await self.loadCatalog()
             // The catalog is open: this launch got past the steps that could crash it.
             self.firstScreenShown()
+            // A link that launched the app opens now that there is a catalog to find its page in.
+            self.openWaitingLink()
             await self.reloadHistory()
             await self.syncCatalog()
             self.launchWorkDone = true

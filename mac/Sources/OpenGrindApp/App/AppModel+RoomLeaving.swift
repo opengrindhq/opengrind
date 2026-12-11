@@ -152,6 +152,11 @@ extension AppModel {
     func confirmRoomLeave() {
         guard roomLeave != nil, let room = leavableRoom else { return }
         roomLeave = nil
+        // A link's End and open: the room ends, then the link's page opens (`AppModel+Links`).
+        if linkOverRoom != nil {
+            Task { await leaveRoomForLink() }
+            return
+        }
         isLeavingRoom = true
         let (origin, under) = (roomOrigin, place)
         Task { [self] in
@@ -165,6 +170,8 @@ extension AppModel {
     func cancelRoomLeave() {
         guard roomLeave != nil else { return }
         roomLeave = nil
+        // A link's Open when I finish: it opens once the room has gone.
+        keepLinkForLater()
         interview?.roomCoverChanged(.leave, open: false)
     }
 

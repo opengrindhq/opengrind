@@ -341,6 +341,8 @@ public sealed partial class AppModel
         // The start sheet is for the page under it: any move away gives it up, so its room can't open over the page you chose.
         if (Setup is not null) ReplaceSetup(null);
         SearchBox = null;
+        // A link's note is about the page it opened; a link that opens another sets its own after this.
+        LinkNote = null;
         section = there.Section;
         Path = [.. there.Path];
         NoteRecentPlace(there.Top);

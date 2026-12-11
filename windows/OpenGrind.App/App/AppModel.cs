@@ -77,6 +77,8 @@ public sealed partial class AppModel : Observable
     {
         Current = this;
         Options = options;
+        // A room came or went: a link kept with "Open when I finish" may open now (`AppModel+Links`). The Mac's are the rooms' didSet.
+        PropertyChanged += (_, e) => { if (e.PropertyName is nameof(Interview) or nameof(Practice) or nameof(SystemDesignPractice)) RoomsChanged(); };
         Defaults = LocalDefaults.Load(Options.DataRoot);
         Defaults.Persist = !Options.IsTour;
         Paths = new OpenGrindPaths(Options.DataRoot);
@@ -509,6 +511,15 @@ public sealed partial class AppModel : Observable
 
     /// A problem reading or writing settings, shown as a banner. The next settings save that works clears it.
     public string? SettingsProblem { get; private set; }
+
+    /// A link opened the nearest page to the one it named: said under the top row until dismissed or the next move (`AppModel+Links`).
+    private string? linkNote;
+    public string? LinkNote { get => linkNote; set => Set(ref linkNote, value); }
+    /// A link that waits: for the catalog to open at launch, or for the room on screen to go ("Open when I finish").
+    private AppLink? waitingLink;
+    /// The link whose question is up over a room, and whether leaving for it saves what was done there (Back's Leave) or, with nothing
+    /// done, drops it.
+    private (AppLink Link, bool Asked)? linkOverRoom;
 
     /// Something that went wrong with what you did: a download, a vote, a post the server refused. Shown until it is dismissed.
     private string? appProblem;

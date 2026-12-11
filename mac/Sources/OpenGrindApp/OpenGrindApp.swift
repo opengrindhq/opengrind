@@ -78,6 +78,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
+    /// `opengrind://q/two-sum` from a browser, another app or `open` (the URL type in Info.plist). At launch it waits for the catalog.
+    func application(_ application: NSApplication, open urls: [URL]) {
+        for url in urls { AppModel.current?.openLink(url.absoluteString) }
+    }
+
+    /// `https://opengrind.dev/q/two-sum`, handed over by the system once Associated Domains is on (`mac/scripts/build-app.sh`).
+    func application(_ application: NSApplication, continue userActivity: NSUserActivity,
+                     restorationHandler: @escaping ([any NSUserActivityRestoring]) -> Void) -> Bool {
+        guard userActivity.activityType == NSUserActivityTypeBrowsingWeb, let url = userActivity.webpageURL else { return false }
+        AppModel.current?.openLink(url.absoluteString)
+        return true
+    }
+
     func applicationWillTerminate(_ notification: Notification) {
         // A quit is not a crash, whatever the launch was doing.
         AppModel.current?.firstScreenShown()
