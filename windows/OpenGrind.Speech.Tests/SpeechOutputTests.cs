@@ -392,7 +392,7 @@ public class SpeechOutputTests
         await log.WaitFor(IsFinished);
         driver.Stop();
         Assert.True(driver.LongestSilence() <= 0.01, $"a break of {driver.LongestSilence()} s");
-        await Task.Delay(100);
+        await Hang.Eventually("the too-slow notice", () => { lock (problems) return Task.FromResult(problems.Count > 0); });
         lock (problems) Assert.Equal([LocalSpeechOutput.TooSlow], problems);
     }
 

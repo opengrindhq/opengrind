@@ -468,7 +468,7 @@ private func chunks(_ texts: [String], gap: Duration = .zero) -> AsyncStream<Str
         await driver.stop()
         let silence = await driver.longestSilence()
         #expect(silence <= 0.01, "a break of \(silence) s")
-        try await Task.sleep(for: .milliseconds(100))
+        try await eventually("the too-slow notice") { !problems.items.isEmpty }
         #expect(problems.items == [LocalSpeechOutput.tooSlow], "\(problems.items)")
     }
 
