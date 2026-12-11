@@ -115,6 +115,7 @@ public sealed class CardHelp : Observable, IHelpedAttempt
         if (!IsRevealed || IsMarking || app is null) return;
         IsMarking = true;
         try { await app.MarkCardInHelp(mark, Card.Id); }
+        catch (Exception ex) { Log.Error($"Card mark in help failed: {ex.Message}"); }
         finally { IsMarking = false; }
     }
 }
@@ -383,12 +384,12 @@ internal sealed class StoryHelpView : UserControl
         buttons.HorizontalAlignment = HorizontalAlignment.Right;
         Content = Ui.Column(12, heading, name, parts, buttons);
         Refresh();
-        story.PropertyChanged += Changed;
         DetachedFromVisualTree += (_, _) => story.PropertyChanged -= Changed;
         AttachedToVisualTree += (_, _) =>
         {
             story.PropertyChanged -= Changed;
             story.PropertyChanged += Changed;
+            Refresh();
         };
     }
 

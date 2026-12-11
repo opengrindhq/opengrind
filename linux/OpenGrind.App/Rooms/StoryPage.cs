@@ -8,6 +8,7 @@ using Avalonia.Interactivity;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 using OpenGrind.Session;
 
 namespace OpenGrind.App;
@@ -47,13 +48,21 @@ public sealed class StoryPage : UserControl
         Build();
         AttachedToVisualTree += async (_, _) =>
         {
+            app.Rooms.PropertyChanged -= RoomsChanged;
             app.Rooms.PropertyChanged += RoomsChanged;
+            app.PropertyChanged -= AppChanged;
             app.PropertyChanged += AppChanged;
-            await app.Rooms.OpenStory(id);
-            Build();
-            var read = await app.AskedAt(id);
-            askedAt = read;
-            BuildSide();
+            try
+            {
+                await app.Rooms.OpenStory(id);
+                if (!this.IsAttachedToVisualTree()) return;
+                Build();
+                var read = await app.AskedAt(id);
+                if (!this.IsAttachedToVisualTree()) return;
+                askedAt = read;
+                BuildSide();
+            }
+            catch (Exception ex) { Log.Error($"Opening story page {id} failed: {ex.Message}"); }
         };
         DetachedFromVisualTree += (_, _) =>
         {
@@ -87,15 +96,19 @@ public sealed class StoryPage : UserControl
 
     private async void WrittenChanged()
     {
-        var written = app.Rooms.Written;
-        if (written == lastWritten) return;
-        lastWritten = written;
-        writtenAt = null;
-        glow.Child = written?.QuestionID == id ? new SolveGlow(Motion.Enabled && !app.Rooms.WrittenDrawn) : null;
-        if (written?.QuestionID != id || main is null) return;
-        main.Offset = new Vector(main.Offset.X, 0);
-        await Task.Delay(500);
-        if (app.Rooms.Written is not null && main is not null) writtenAt = main.Offset.Y;
+        try
+        {
+            var written = app.Rooms.Written;
+            if (written == lastWritten) return;
+            lastWritten = written;
+            writtenAt = null;
+            glow.Child = written?.QuestionID == id ? new SolveGlow(Motion.Enabled && !app.Rooms.WrittenDrawn) : null;
+            if (written?.QuestionID != id || main is null) return;
+            main.Offset = new Vector(main.Offset.X, 0);
+            await Task.Delay(500);
+            if (this.IsAttachedToVisualTree() && app.Rooms.Written is not null && main is not null) writtenAt = main.Offset.Y;
+        }
+        catch (Exception ex) { Log.Error($"Story written update failed: {ex.Message}"); }
     }
 
     private StoryWrittenMoment? WrittenMoment()
@@ -717,15 +730,20 @@ internal sealed class StoryEditor : UserControl
 
     private async void ConfirmDelete()
     {
-        if (app.SheetHost is not { } host) return;
-        var confirmed = await AccountSheets.ConfirmDialog(
-            host,
-            $"Delete {(saved.Title.Length == 0 ? "this story" : saved.Title)}?",
-            StoryDeleteWords.Message(model.Uses(saved)),
-            "Delete",
-            "Cancel",
-            primaryIsDefault: false);
-        if (confirmed) model.Delete(saved);
+        try
+        {
+            if (app.SheetHost is not { } host) return;
+            var confirmed = await AccountSheets.ConfirmDialog(
+                host,
+                $"Delete {(saved.Title.Length == 0 ? "this story" : saved.Title)}?",
+                StoryDeleteWords.Message(model.Uses(saved)),
+                "Delete",
+                "Cancel",
+                primaryIsDefault: false,
+                danger: true);
+            if (confirmed) model.Delete(saved);
+        }
+        catch (Exception ex) { Log.Error($"Story delete failed: {ex.Message}"); }
     }
 }
 

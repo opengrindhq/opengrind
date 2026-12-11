@@ -141,15 +141,24 @@ public sealed class BuildCodePane : UserControl
         Content = grid;
         Focusable = false;
 
-        if (build is not null) build.PropertyChanged += Changed;
-        if (codebase is not null) codebase.PropertyChanged += Changed;
-        model.Finder.PropertyChanged += FinderChanged;
-        model.PropertyChanged += ModelChanged;
         SizeChanged += (_, e) =>
         {
             width = e.NewSize.Width;
             if (!RoomColumnLayout.HidesFileTree(width, TreeWidth)) treeWhenNarrow = false;
             Lay();
+        };
+        AttachedToVisualTree += (_, _) =>
+        {
+            if (build is not null) { build.PropertyChanged -= Changed; build.PropertyChanged += Changed; }
+            if (codebase is not null) { codebase.PropertyChanged -= Changed; codebase.PropertyChanged += Changed; }
+            model.Finder.PropertyChanged -= FinderChanged;
+            model.Finder.PropertyChanged += FinderChanged;
+            model.PropertyChanged -= ModelChanged;
+            model.PropertyChanged += ModelChanged;
+            Lay();
+            if (model.ProjectFiles is { } files) DrawTabs(files);
+            ShowTests();
+            FinderChanged(this, new PropertyChangedEventArgs(nameof(ProjectFinder.QuickOpenShown)));
         };
         DetachedFromVisualTree += (_, _) =>
         {
@@ -385,6 +394,7 @@ public static class BuildFileTab
             VerticalAlignment = VerticalAlignment.Center,
         };
         closer.Click += (_, _) => close();
+        closer.Tapped += (_, e) => e.Handled = true;
         AutomationProperties.SetName(closer, $"Close {path}");
 
         var underline = new Rectangle
@@ -406,7 +416,11 @@ public static class BuildFileTab
         var frame = new Grid();
         frame.Children.Add(face);
         frame.Children.Add(underline);
-        frame.Tapped += (_, _) => select();
+        frame.Tapped += (_, e) =>
+        {
+            if (e.Handled) return;
+            select();
+        };
         Hover.Track(frame, (hovering, _) =>
         {
             closer.Opacity = canClose && hovering ? 1 : 0;
@@ -552,7 +566,7 @@ public sealed class BuildFileTree : UserControl
         var back = new Border { CornerRadius = new CornerRadius(5), Padding = new Thickness(5, 0, 6, 0), Child = line, Background = Brushes.Transparent };
         RowBackground.Paint(back, selected, false);
         Hover.Track(back, (hovering, _) => RowBackground.Paint(back, selected, hovering));
-        back.Tapped += (_, _) => model.OpenDiff(path);
+        back.Tapped += (_, e) => { if (!e.Handled) model.OpenDiff(path); };
         var menu = new ContextMenu();
         menu.Items.Add(Item("Show Changes", () => model.OpenDiff(path)));
         if (canRevert) menu.Items.Add(Item("Bring Back…", () => model.AskRevert(path)));
@@ -585,7 +599,7 @@ public sealed class BuildFileTree : UserControl
         var back = new Border { CornerRadius = new CornerRadius(5), Padding = new Thickness(5, 0, 6, 0), Child = line, Background = Brushes.Transparent };
         RowBackground.Paint(back, room.ShowsTests, false);
         Hover.Track(back, (hovering, _) => RowBackground.Paint(back, room.ShowsTests, hovering));
-        back.Tapped += (_, _) => model.ShowCodebaseTests(true);
+        back.Tapped += (_, e) => { if (!e.Handled) model.ShowCodebaseTests(true); };
         back.Help("The open phases' example tests, read-only");
         AutomationProperties.SetName(back, "Examples");
         return Ui.Column(2, section, back);
@@ -705,8 +719,9 @@ public sealed class BuildFileTree : UserControl
             actions.IsVisible = hovering && !locked;
             if (change is not null && changeMark is not null) changeMark.IsVisible = !hovering;
         });
-        back.Tapped += (_, _) =>
+        back.Tapped += (_, e) =>
         {
+            if (e.Handled) return;
             if (node.IsFolder)
             {
                 Toggle(node, files);
@@ -752,6 +767,7 @@ public sealed class BuildFileTree : UserControl
         glyph.VerticalAlignment = VerticalAlignment.Center;
         var button = new PlainButton { Content = new Grid { Width = 18, Height = 18, Children = { glyph } }, Width = 18, Height = 18 };
         button.Click += (_, _) => action();
+        button.Tapped += (_, e) => e.Handled = true;
         button.Help(label);
         AutomationProperties.SetName(button, label);
         return button;

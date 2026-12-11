@@ -101,21 +101,28 @@ public sealed class SystemDesignScreen : UserControl
         DrawTopRow();
         DrawFinish();
         columns.SizeChanged += (_, _) => Lay();
-        model.PropertyChanged += Changed;
-        app.PropertyChanged += AppChanged;
-        Palette.Changed += AppearanceChanged;
-        AttachedToVisualTree += (_, _) => _ = model.Board.FocusWhenReady();
-        AddHandler(KeyDownEvent, OnKeyDown, RoutingStrategies.Tunnel);
+        AddHandler(KeyDownEvent, OnKeyDown, RoutingStrategies.Bubble);
+        AttachedToVisualTree += (_, _) =>
+        {
+            model.PropertyChanged -= Changed;
+            model.PropertyChanged += Changed;
+            app.PropertyChanged -= AppChanged;
+            app.PropertyChanged += AppChanged;
+            DrawTopRow();
+            DrawFinish();
+            Lay();
+            _ = model.Board.FocusWhenReady();
+        };
         DetachedFromVisualTree += (_, _) =>
         {
             model.PropertyChanged -= Changed;
             app.PropertyChanged -= AppChanged;
-            Palette.Changed -= AppearanceChanged;
         };
     }
 
     private void OnKeyDown(object? sender, KeyEventArgs e)
     {
+        if (e.Handled || app.IsSheetUp) return;
         if (e.KeyModifiers != KeyModifiers.Control) return;
         switch (e.Key)
         {
@@ -182,8 +189,6 @@ public sealed class SystemDesignScreen : UserControl
     {
         if (e.PropertyName is nameof(AppModel.RoomLeave) or nameof(AppModel.HelpStart)) DrawTopRow();
     }
-
-    private void AppearanceChanged() => model.Board.Apply(Palette.IsDark);
 
     private void Store(string key, double width)
     {
@@ -336,7 +341,11 @@ public sealed class SystemDesignScreen : UserControl
             var label = Ui.Row(7, flag, OpenGrindButton.Words("Finish practice", OpenGrindButton.Kind.Primary, OpenGrindButton.Size.Medium),
                 new KeyHint(KeyHint.Windows("⌘."), KeyHint.StyleKind.OnAccent));
             var finish = new OpenGrindButton(label, OpenGrindButton.Kind.Primary, OpenGrindButton.Size.Medium) { IsEnabled = model.Question is not null };
-            finish.Click += async (_, _) => await app.FinishSystemDesign();
+            finish.Click += async (_, _) =>
+            {
+                try { await app.FinishSystemDesign(); }
+                catch (Exception ex) { Log.Error($"Finish system design failed: {ex.Message}"); }
+            };
             finish.Help("See what this practice did. Your drawing is kept (Ctrl+.)");
             TopRow.Register(finish);
             return finish;
@@ -347,7 +356,11 @@ public sealed class SystemDesignScreen : UserControl
         var finished = new OpenGrindButton(Ui.Row(6, check, words), OpenGrindButton.Kind.Secondary, OpenGrindButton.Size.Medium);
         finished.Click += async (_, _) =>
         {
-            if (model.ShowsFinish) model.ShowsFinish = false; else await app.FinishSystemDesign();
+            try
+            {
+                if (model.ShowsFinish) model.ShowsFinish = false; else await app.FinishSystemDesign();
+            }
+            catch (Exception ex) { Log.Error($"System design finish toggle failed: {ex.Message}"); }
         };
         finished.Help(model.ShowsFinish ? "Put the card away" : "Show what this practice did");
         TopRow.Register(finished);
@@ -368,7 +381,12 @@ public sealed class SystemDesignLeftPanel : UserControl
         this.app = app;
         Focusable = false;
         Draw();
-        model.PropertyChanged += Changed;
+        AttachedToVisualTree += (_, _) =>
+        {
+            model.PropertyChanged -= Changed;
+            model.PropertyChanged += Changed;
+            Draw();
+        };
         DetachedFromVisualTree += (_, _) => model.PropertyChanged -= Changed;
     }
 

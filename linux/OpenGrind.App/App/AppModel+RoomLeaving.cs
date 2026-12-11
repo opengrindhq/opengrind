@@ -123,25 +123,31 @@ public sealed partial class AppModel
     {
         if (!CanGoBackFromRoom || LeavableRoom is not { } room) return;
         IsLeavingRoom = true;
-        var origin = RoomStartedFrom;
-        var under = Place;
-        var request = await room.LeaveRequest();
-        if (!ReferenceEquals(LeavableRoom, room))
+        try
+        {
+            var origin = RoomStartedFrom;
+            var under = Place;
+            var request = await room.LeaveRequest();
+            if (!ReferenceEquals(LeavableRoom, room)) return;
+            switch (request)
+            {
+                case RoomLeaveRequest.Now:
+                    if (await room.Leave(this, asked: false)) ReturnFromRoom(origin, under);
+                    break;
+                case RoomLeaveRequest.Ask ask:
+                    IsLeavingRoom = false;
+                    Interview?.RoomCoverChanged(RoomCover.Leave, open: true);
+                    RoomLeave = ask.Words;
+                    break;
+            }
+        }
+        catch (Exception e)
+        {
+            Log.Error($"BackFromRoom failed: {e.Message}");
+        }
+        finally
         {
             IsLeavingRoom = false;
-            return;
-        }
-        switch (request)
-        {
-            case RoomLeaveRequest.Now:
-                if (await room.Leave(this, asked: false)) ReturnFromRoom(origin, under);
-                IsLeavingRoom = false;
-                break;
-            case RoomLeaveRequest.Ask ask:
-                IsLeavingRoom = false;
-                Interview?.RoomCoverChanged(RoomCover.Leave, open: true);
-                RoomLeave = ask.Words;
-                break;
         }
     }
 
@@ -151,11 +157,22 @@ public sealed partial class AppModel
         if (RoomLeave is null || LeavableRoom is not { } room) return;
         RoomLeave = null;
         IsLeavingRoom = true;
-        var origin = RoomStartedFrom;
-        var under = Place;
-        var gone = await room.Leave(this, asked: true);
-        if (gone) ReturnFromRoom(origin, under); else Interview?.RoomCoverChanged(RoomCover.Leave, open: false);
-        IsLeavingRoom = false;
+        try
+        {
+            var origin = RoomStartedFrom;
+            var under = Place;
+            var gone = await room.Leave(this, asked: true);
+            if (gone) ReturnFromRoom(origin, under); else Interview?.RoomCoverChanged(RoomCover.Leave, open: false);
+        }
+        catch (Exception e)
+        {
+            Log.Error($"ConfirmRoomLeave failed: {e.Message}");
+            Interview?.RoomCoverChanged(RoomCover.Leave, open: false);
+        }
+        finally
+        {
+            IsLeavingRoom = false;
+        }
     }
 
     /// The sheet's Keep going: nothing changes, and an interview carries on.

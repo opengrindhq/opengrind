@@ -73,12 +73,21 @@ public sealed class SystemDesignQuestionView : UserControl
         if (QuestionTabRequest.Shared.TabValue is { } requested) tab = requested;
         if (QuestionTabRequest.Shared.RevealsSolutions) revealed = true;
         Build();
-        page.PropertyChanged += (_, _) => Refresh();
-        app.PropertyChanged += Changed;
-        app.SystemDesign.PropertyChanged += Listed;
-        QuestionTabRequest.Shared.PropertyChanged += Requested;
+        AttachedToVisualTree += (_, _) =>
+        {
+            page.PropertyChanged -= PageChanged;
+            page.PropertyChanged += PageChanged;
+            app.PropertyChanged -= Changed;
+            app.PropertyChanged += Changed;
+            app.SystemDesign.PropertyChanged -= Listed;
+            app.SystemDesign.PropertyChanged += Listed;
+            QuestionTabRequest.Shared.PropertyChanged -= Requested;
+            QuestionTabRequest.Shared.PropertyChanged += Requested;
+            Build();
+        };
         DetachedFromVisualTree += (_, _) =>
         {
+            page.PropertyChanged -= PageChanged;
             app.PropertyChanged -= Changed;
             app.SystemDesign.PropertyChanged -= Listed;
             QuestionTabRequest.Shared.PropertyChanged -= Requested;
@@ -86,6 +95,8 @@ public sealed class SystemDesignQuestionView : UserControl
         _ = LoadPage();
         _ = LoadSightings();
     }
+
+    private void PageChanged(object? sender, PropertyChangedEventArgs e) => Refresh();
 
     /// The question, once the pages a first launch adds after its first screen are in.
     private async Task LoadPage()
@@ -280,9 +291,13 @@ public sealed class SystemDesignQuestionView : UserControl
 
     private async void PresentTapSheet()
     {
-        if (app.SheetHost is not { } host) return;
-        await QuestionTapSheet.Show(app, id, tapDraft, host);
-        QuestionTabRequest.Shared.ShowsTapSheet = false;
+        try
+        {
+            if (app.SheetHost is not { } host) return;
+            await QuestionTapSheet.Show(app, id, tapDraft, host);
+            QuestionTabRequest.Shared.ShowsTapSheet = false;
+        }
+        catch (Exception ex) { Log.Error($"Tap sheet failed: {ex.Message}"); }
     }
 }
 

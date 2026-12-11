@@ -205,7 +205,11 @@ public sealed class AssessmentRunControls : UserControl
             };
             button.Click += async (_, _) =>
             {
-                if (part1) run.IsConfirmingHandIn = true; else await run.EndAssessment();
+                try
+                {
+                    if (part1) run.IsConfirmingHandIn = true; else await run.EndAssessment();
+                }
+                catch (Exception ex) { Log.Error($"Assessment button failed: {ex.Message}"); }
             };
             button.Help(part1 ? "Hand in part 1: every test is judged, and part 2 comes next (Ctrl+.)" : "Hand in part 2 and end the assessment (Ctrl+.)");
             TopRow.Register(button);

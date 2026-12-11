@@ -289,12 +289,32 @@ public static class WebPage
         if (!EnsureInitialized()) return false;
 
         view.Opacity = 0;
+        var loaded = false;
+        var revealed = false;
         var revealTimer = new DispatcherTimer { Interval = DrawnAtMost };
-        revealTimer.Tick += (_, _) =>
+        void RevealNow()
         {
+            revealed = true;
             revealTimer.Stop();
             view.Opacity = 1;
-        };
+        }
+        void TryReveal()
+        {
+            if (revealed || !loaded || !view.IsAttachedToVisualTree()) return;
+            if (view.Opacity < 1) revealTimer.Start();
+            try
+            {
+                view.ExecuteJavaScript(Shim);
+                view.ExecuteJavaScript(DrawnScript);
+            }
+            catch (Exception ex)
+            {
+                Log.Error($"WebPage load script failed: {ex.Message}");
+                RevealNow();
+            }
+        }
+        revealTimer.Tick += (_, _) => RevealNow();
+        view.AttachedToVisualTree += (_, _) => TryReveal();
         view.DetachedFromVisualTree += (_, _) => revealTimer.Stop();
 
         var bridge = new MessageBridge((name, bodyJson) =>
@@ -303,8 +323,7 @@ public static class WebPage
             {
                 if (name == DrawnMessage)
                 {
-                    revealTimer.Stop();
-                    view.Opacity = 1;
+                    RevealNow();
                     return;
                 }
                 if (received is null) return;
@@ -329,19 +348,8 @@ public static class WebPage
             if (!e.Frame.IsMain) return;
             Dispatcher.UIThread.Post(() =>
             {
-                if (!view.IsAttachedToVisualTree()) return;
-                if (view.Opacity < 1) revealTimer.Start();
-                try
-                {
-                    view.ExecuteJavaScript(Shim);
-                    view.ExecuteJavaScript(DrawnScript);
-                }
-                catch (Exception ex)
-                {
-                    Log.Error($"WebPage load script failed: {ex.Message}");
-                    revealTimer.Stop();
-                    view.Opacity = 1;
-                }
+                loaded = true;
+                TryReveal();
             });
         };
 
@@ -355,36 +363,66 @@ public static class WebPage
     }
 
     /// Rewrites a page's HTML for the active appearance (light/dark), substitutes bundled Inter + base64 Cascadia Mono,
-    /// and sets the document background to `Palette.Panel` so greyscale antialiasing blends seamlessly.
-    public static string ForScheme(string html, bool dark) => html
-        .Replace("@media (prefers-color-scheme: dark)", dark ? "@media all" : "@media not all")
-        .Replace("<meta name=\"color-scheme\" content=\"light dark\">", $"<meta name=\"color-scheme\" content=\"{(dark ? "dark" : "light")}\">")
-        .Replace(WebFonts.Ui, "\"Inter\", system-ui, sans-serif")
-        .Replace("font-src 'none'", MonoFace(dark).Length > 0 ? "font-src data:" : "font-src 'none'")
-        .Replace("</head>", $"<style>{MonoFace(dark)}html {{ background: #{Palette.Panel.Color.R:X2}{Palette.Panel.Color.G:X2}{Palette.Panel.Color.B:X2}; }}</style></head>");
+    /// and sets the document background to the target appearance's panel tone so greyscale antialiasing blends seamlessly.
+    public static string ForScheme(string html, bool dark)
+    {
+        var panelHex = dark ? "#131419" : "#FFFFFF";
+        return html
+            .Replace("@media (prefers-color-scheme: dark)", dark ? "@media all" : "@media not all")
+            .Replace("<meta name=\"color-scheme\" content=\"light dark\">", $"<meta name=\"color-scheme\" content=\"{(dark ? "dark" : "light")}\">")
+            .Replace(WebFonts.Ui, "\"Inter\", system-ui, sans-serif")
+            .Replace("font-src 'none'", MonoFace(dark).Length > 0 ? "font-src data:" : "font-src 'none'")
+            .Replace("</head>", $"<style>{MonoFace(dark)}html {{ background: {panelHex}; }}</style></head>");
+    }
 
     private static readonly string LightFace = LoadMonoFace(400, 600);
     private static readonly string DarkFace = LoadMonoFace(340, 540);
     private static string MonoFace(bool dark) => dark ? DarkFace : LightFace;
 
-    /// Returns a JS snippet installing Cascadia Mono via `FontFace` for CodeMirror on `editor.opengrind.invalid`.
-    public static string EditorMonoFaceScript()
+    private static readonly string LightEditorMonoFace = BuildEditorMonoFaceScript(400, 600);
+    private static readonly string DarkEditorMonoFace = BuildEditorMonoFaceScript(340, 540);
+
+    /// Returns a CSP-safe JS snippet installing Cascadia Mono via `FontFace(ArrayBuffer)` for CodeMirror on
+    /// `editor.opengrind.invalid` (matching Windows' `EditorController.MonoFace`, bypassing `font-src 'none'`).
+    public static string EditorMonoFaceScript(bool dark = false) => dark ? DarkEditorMonoFace : LightEditorMonoFace;
+
+    private static string BuildEditorMonoFaceScript(int regular, int semibold)
     {
         try
         {
-            var sb = new StringBuilder("(() => { const load = (w, b64) => { try { const f = new FontFace('Cascadia Mono', 'url(data:font/woff2;base64,' + b64 + ') format(\"woff2\")', { weight: w, style: 'normal' }); document.fonts.add(f); f.load(); } catch {} }; ");
-            var any = false;
-            foreach (var (weight, range) in new[] { (400, "100 500"), (600, "550 900") })
+            var entries = new List<string>();
+            foreach (var (weight, range) in new[] { (regular, "100 500"), (semibold, "550 900") })
             {
                 var path = Path.Combine(AppContext.BaseDirectory, "Assets", "Fonts", $"CascadiaMono-Page-{weight}.woff2");
                 if (!File.Exists(path)) continue;
                 var b64 = Convert.ToBase64String(File.ReadAllBytes(path));
-                sb.Append($"load('{range}', '{b64}'); ");
-                any = true;
+                entries.Add($"[{weight}, \"{range}\", \"{b64}\"]");
             }
-            if (!any) return "";
-            sb.Append("const s = document.createElement('style'); s.textContent = '.cm-scroller, .cm-content { font-family: \"Cascadia Mono\", ui-monospace, monospace !important; }'; (document.head || document.documentElement).appendChild(s); })();");
-            return sb.ToString();
+            if (entries.Count == 0) return "";
+            return $$"""
+                (() => {
+                  for (const [w, range, data] of [{{string.Join(", ", entries)}}]) {
+                    try {
+                      const text = atob(data);
+                      const bytes = new Uint8Array(text.length);
+                      for (let i = 0; i < text.length; i++) bytes[i] = text.charCodeAt(i);
+                      const face = new FontFace("Cascadia Mono", bytes.buffer, { weight: range, style: "normal" });
+                      document.fonts.add(face);
+                      face.load().catch(() => {});
+                    } catch {}
+                  }
+                  const apply = () => {
+                    let rule = document.getElementById("og-mono-face");
+                    if (!rule) {
+                      rule = document.createElement("style");
+                      rule.id = "og-mono-face";
+                      (document.head || document.documentElement).appendChild(rule);
+                    }
+                    rule.textContent = '.cm-scroller, .cm-content, .cm-vim-panel, .cm-vim-panel input { font-family: "Cascadia Mono", ui-monospace, monospace !important; }';
+                  };
+                  if (document.head) apply(); else document.addEventListener("DOMContentLoaded", apply, { once: true });
+                })();
+                """;
         }
         catch { return ""; }
     }

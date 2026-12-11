@@ -237,10 +237,16 @@ public sealed partial class PracticeModel
         if (Application.Current?.ApplicationLifetime is IClassicDesktopStyleApplicationLifetime { MainWindow: { } win }
             && TopLevel.GetTopLevel(win)?.Clipboard is { } clipboard)
         {
-            _ = clipboard.SetTextAsync(text);
+            _ = CopyTextSafe(clipboard, text);
         }
         codebase.Copied = (turn, block);
         ScheduleCodebaseKeep();
+    }
+
+    private static async Task CopyTextSafe(Avalonia.Input.Platform.IClipboard clipboard, string text)
+    {
+        try { await clipboard.SetTextAsync(text); }
+        catch (Exception ex) { Log.Error($"Copy to clipboard failed: {ex.Message}"); }
     }
 
     public void ChooseAssistantModel(CodebaseAssistantModel model)

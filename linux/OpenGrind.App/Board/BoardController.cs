@@ -139,14 +139,16 @@ public sealed class BoardController
                     onRenderProcessTerminated: () =>
                     {
                         Log.Error("Board page's web process ended");
-                        IsReady = false;
+                        lock (gate) IsReady = false;
                         Fail("The whiteboard stopped. Leave the room and open it again.");
                     }))
             {
                 Fail("The whiteboard couldn't start.");
                 return;
             }
-            if (tornDown)
+            bool isGone;
+            lock (gate) isGone = tornDown;
+            if (isGone)
             {
                 try { made.Dispose(); } catch { }
                 return;
@@ -155,21 +157,8 @@ public sealed class BoardController
             host.Children.Add(made);
             made.LoadEnd += (_, e) =>
             {
-                if (!e.Frame.IsMain || tornDown) return;
-                Dispatcher.UIThread.Post(async () =>
-                {
-                    await Task.Delay(TimeSpan.FromSeconds(8));
-                    if (IsReady || tornDown || browser is null) return;
-                    string state;
-                    try
-                    {
-                        state = await browser.EvaluateJavaScript<string>(
-                            "document.readyState + ', ' + typeof window.opengrind + ', ' + typeof window.webkit + ', ' + document.scripts.length",
-                            timeout: TimeSpan.FromSeconds(2)) ?? "null";
-                    }
-                    catch (Exception error) { state = error.Message; }
-                    Log.Error($"Board page loaded but not ready: {state}");
-                });
+                if (!e.Frame.IsMain) return;
+                Dispatcher.UIThread.Post(() => _ = ProbeReadinessAsync());
             };
             made.Address = $"{Origin}index.html?og={Uri.EscapeDataString(initToken)}";
         }
@@ -178,6 +167,17 @@ public sealed class BoardController
             Log.Error($"Board CEF creation failed: {e.Message}");
             Fail("The whiteboard couldn't start.");
         }
+    }
+
+    private async Task ProbeReadinessAsync()
+    {
+        try
+        {
+            await Task.Delay(TimeSpan.FromSeconds(8));
+            if (IsReady || tornDown || browser is null) return;
+            Log.Error("Board page loaded but did not report ready within 8s.");
+        }
+        catch { }
     }
 
     private void Fail(string problem)
@@ -221,10 +221,15 @@ public sealed class BoardController
         switch (message)
         {
             case BoardMessage.Ready:
-                IsReady = true;
+                List<Func<Task>> calls;
+                lock (gate)
+                {
+                    if (tornDown) return;
+                    IsReady = true;
+                    calls = [.. pending];
+                    pending.Clear();
+                }
                 Log.Notice("Board ready");
-                var calls = pending.ToList();
-                pending.Clear();
                 _ = RunInOrder(calls);
                 ReadyChanged?.Invoke();
                 break;
@@ -398,16 +403,19 @@ public sealed class BoardController
         }
     }
 
-    private Task WhenReady()
+    internal Task WhenReady()
     {
-        if (IsReady || tornDown) return Task.CompletedTask;
-        var done = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        pending.Add(() =>
+        lock (gate)
         {
-            done.TrySetResult();
-            return Task.CompletedTask;
-        });
-        return done.Task;
+            if (IsReady || tornDown) return Task.CompletedTask;
+            var done = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            pending.Add(() =>
+            {
+                done.TrySetResult();
+                return Task.CompletedTask;
+            });
+            return done.Task;
+        }
     }
 
     public void Load(string scene)
@@ -470,33 +478,47 @@ public sealed class BoardController
 
     private void Call(string script)
     {
-        if (tornDown) return;
-        if (!IsReady)
+        lock (gate)
         {
-            pending.Add(() =>
+            if (tornDown) return;
+            if (!IsReady)
             {
-                if (browser is not null && !tornDown)
-                    try { browser.ExecuteJavaScript(script); } catch (Exception e) { Log.Error($"Board call failed: {e.Message}"); }
-                return Task.CompletedTask;
-            });
-            return;
+                pending.Add(() =>
+                {
+                    ExecuteOnUi(script);
+                    return Task.CompletedTask;
+                });
+                return;
+            }
         }
-        if (browser is not null)
+        ExecuteOnUi(script);
+    }
+
+    private void ExecuteOnUi(string script)
+    {
+        void Run()
         {
+            if (tornDown || browser is null) return;
             try { browser.ExecuteJavaScript(script); }
             catch (Exception e) { Log.Error($"Board call failed: {e.Message}"); }
         }
+        if (Dispatcher.UIThread.CheckAccess()) Run();
+        else Dispatcher.UIThread.Post(Run);
     }
 
     private void Restyle() => Apply(Palette.IsDark);
 
     public void TearDown()
     {
-        if (tornDown) return;
-        tornDown = true;
+        List<Func<Task>> calls;
+        lock (gate)
+        {
+            if (tornDown) return;
+            tornDown = true;
+            calls = [.. pending];
+            pending.Clear();
+        }
         OnEvent = null;
-        var calls = pending.ToList();
-        pending.Clear();
         foreach (var call in calls) _ = call();
         Palette.Changed -= Restyle;
         themeObserver?.Stop();

@@ -28,12 +28,19 @@ public sealed class HelpStartSheet : UserControl, ISheetView
             model.PropertyChanged += Changed;
             app.PropertyChanged -= AppChanged;
             app.PropertyChanged += AppChanged;
+            foreach (var account in Enum.GetValues<APIKeyAccount>())
+            {
+                app.KeyController(account).PropertyChanged -= KeyChanged;
+                app.KeyController(account).PropertyChanged += KeyChanged;
+            }
             Show();
         };
         DetachedFromVisualTree += (_, _) =>
         {
             model.PropertyChanged -= Changed;
             app.PropertyChanged -= AppChanged;
+            foreach (var account in Enum.GetValues<APIKeyAccount>())
+                app.KeyController(account).PropertyChanged -= KeyChanged;
         };
     }
 
@@ -44,16 +51,22 @@ public sealed class HelpStartSheet : UserControl, ISheetView
 
     public void Confirm()
     {
-        if (readiness is { } ready && SetupModel.CanStart(model.Kind, ready) && !model.IsBusy) _ = model.Start();
+        if (model.Stage is SetupModel.StageType.Ready) _ = model.StartAnyway();
+        else if (readiness is { } ready && SetupModel.CanStart(model.Kind, ready) && !model.IsBusy) _ = model.Start();
     }
 
     public void Opened() { }
 
     private void Changed(object? sender, PropertyChangedEventArgs e) => Show();
 
+    private void KeyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(APIKeyController.Status)) Show();
+    }
+
     private void AppChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName is nameof(AppModel.Settings) or nameof(AppModel.Plan) or nameof(AppModel.Microphone) or nameof(AppModel.SpeechDownloads)) Show();
+        if (e.PropertyName is nameof(AppModel.Settings) or nameof(AppModel.Plan) or nameof(AppModel.PlanProblem) or nameof(AppModel.Microphone) or nameof(AppModel.SpeechDownloads)) Show();
     }
 
     private void Show()

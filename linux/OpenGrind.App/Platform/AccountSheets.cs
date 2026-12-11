@@ -158,7 +158,7 @@ public static class AccountSheets
 
     /// Presents a Signal-styled confirmation or alert sheet over `host` and returns `true` when the primary action is chosen.
     public static async Task<bool> ConfirmDialog(
-        Panel host, string title, string message, string? primaryText, string closeText, bool primaryIsDefault = false, Action<SheetDialog?>? shown = null)
+        Panel host, string title, string message, string? primaryText, string closeText, bool primaryIsDefault = false, Action<SheetDialog?>? shown = null, bool danger = false)
     {
         var dialog = new SheetDialog(host);
         var confirmed = false;
@@ -168,6 +168,7 @@ public static class AccountSheets
             primaryText,
             closeText,
             primaryIsDefault,
+            danger,
             onPrimary: () => { confirmed = true; dialog.Hide(); },
             onClose: dialog.Hide);
         var prevShowing = Showing;
@@ -191,7 +192,7 @@ public static class AccountSheets
         private readonly Action confirmAction;
         private readonly Action cancelAction;
 
-        public AlertSheetView(string title, string message, string? primaryText, string closeText, bool primaryIsDefault, Action onPrimary, Action onClose)
+        public AlertSheetView(string title, string message, string? primaryText, string closeText, bool primaryIsDefault, bool danger, Action onPrimary, Action onClose)
         {
             cancelAction = onClose;
             confirmAction = primaryIsDefault && primaryText is not null ? onPrimary : onClose;
@@ -213,7 +214,8 @@ public static class AccountSheets
             buttons.Children.Add(closeBtn);
             if (primaryText is not null)
             {
-                var primaryBtn = new OpenGrindButton(OpenGrindButton.Words(primaryText, OpenGrindButton.Kind.Primary, OpenGrindButton.Size.Medium), OpenGrindButton.Kind.Primary, OpenGrindButton.Size.Medium);
+                var kind = danger ? OpenGrindButton.Kind.Danger : OpenGrindButton.Kind.Primary;
+                var primaryBtn = new OpenGrindButton(OpenGrindButton.Words(primaryText, kind, OpenGrindButton.Size.Medium), kind, OpenGrindButton.Size.Medium);
                 primaryBtn.Click += (_, _) => onPrimary();
                 buttons.Children.Add(primaryBtn);
             }

@@ -801,8 +801,12 @@ internal sealed class CodebaseReplyField : UserControl
 
     public async void FocusSoon()
     {
-        await Task.Delay(120);
-        box.Focus();
+        try
+        {
+            await Task.Delay(120);
+            if (this.IsAttachedToVisualTree()) box.Focus();
+        }
+        catch (Exception ex) { Log.Error($"Codebase call focus failed: {ex.Message}"); }
     }
 }
 

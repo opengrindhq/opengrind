@@ -128,6 +128,6 @@ public sealed partial class InterviewModel : Observable
     public void Close()
     {
         IsLive = false;
-        if (!EditorHandedBack) Board.TearDown();
+        Board.TearDown();
     }
 }

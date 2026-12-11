@@ -72,14 +72,18 @@ public static class EditorPanelHostExtensions
 {
     public static async void ShowPane(this IEditorPanelHost host, PanelPane pane)
     {
-        if (host.Panel.BoardOnly) pane = PanelPane.Board;
-        host.Panel.Shown = pane;
-        await Task.Delay(30);
-        Dispatcher.UIThread.Post(() =>
+        try
         {
-            if (pane == PanelPane.Code) host.Editor.Focus();
-            else host.Board.Focus();
-        });
+            if (host.Panel.BoardOnly) pane = PanelPane.Board;
+            host.Panel.Shown = pane;
+            await Task.Delay(30);
+            Dispatcher.UIThread.Post(() =>
+            {
+                if (pane == PanelPane.Code) host.Editor.Focus();
+                else host.Board.Focus();
+            });
+        }
+        catch (Exception ex) { Log.Error($"ShowPane failed: {ex.Message}"); }
     }
 
     public static void ShowNextPane(this IEditorPanelHost host) => host.ShowPane(PanelArrangement.Next(host.Panel.Shown));
@@ -421,7 +425,7 @@ public sealed class PanelTabs : UserControl
             var at = e.GetPosition(space);
             from = (at.X, at.Y);
             active = false;
-        }, RoutingStrategies.Tunnel | RoutingStrategies.Bubble, handledEventsToo: true);
+        }, RoutingStrategies.Tunnel, handledEventsToo: true);
         tab.AddHandler(InputElement.PointerMovedEvent, (_, e) =>
         {
             if (from is not { } begin) return;
@@ -440,7 +444,7 @@ public sealed class PanelTabs : UserControl
                 layout,
                 EditorPanelCommands.BoardFirst(layout),
                 new PanelSize(space.Bounds.Width, space.Bounds.Height));
-        }, RoutingStrategies.Tunnel | RoutingStrategies.Bubble, handledEventsToo: true);
+        }, RoutingStrategies.Tunnel, handledEventsToo: true);
         void Finish(IPointer pointer)
         {
             if (from is null) return;
@@ -452,8 +456,8 @@ public sealed class PanelTabs : UserControl
             host.Panel.DropSwaps = false;
             if (swaps) EditorPanelCommands.SetBoardFirst(layout, !EditorPanelCommands.BoardFirst(layout));
         }
-        tab.AddHandler(InputElement.PointerReleasedEvent, (_, e) => Finish(e.Pointer), RoutingStrategies.Tunnel | RoutingStrategies.Bubble, handledEventsToo: true);
-        tab.AddHandler(InputElement.PointerCaptureLostEvent, (_, e) => Finish(e.Pointer), RoutingStrategies.Tunnel | RoutingStrategies.Bubble, handledEventsToo: true);
+        tab.AddHandler(InputElement.PointerReleasedEvent, (_, e) => Finish(e.Pointer), RoutingStrategies.Tunnel, handledEventsToo: true);
+        tab.AddHandler(InputElement.PointerCaptureLostEvent, (_, e) => Finish(e.Pointer), RoutingStrategies.Tunnel, handledEventsToo: true);
     }
 }
 
@@ -624,7 +628,7 @@ public static class PanelTabKeysExtensions
     {
         root.AddHandler(InputElement.KeyDownEvent, (_, e) =>
         {
-            if (covered?.Invoke() == true) return;
+            if (e.Handled || covered?.Invoke() == true || AppModel.Current?.IsSheetUp == true) return;
             var mods = e.KeyModifiers;
             if (!mods.HasFlag(KeyModifiers.Control) || mods.HasFlag(KeyModifiers.Alt) || mods.HasFlag(KeyModifiers.Meta)) return;
             var shift = mods.HasFlag(KeyModifiers.Shift);

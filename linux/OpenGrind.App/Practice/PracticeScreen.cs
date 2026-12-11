@@ -88,21 +88,38 @@ public sealed class PracticeScreen : UserControl
         DrawToggle();
         Keys(root);
 
-        model.PropertyChanged += Changed;
-        app.PropertyChanged += AppChanged;
-        if (model.Build is { } build) build.PropertyChanged += BuildChanged;
-        if (model.Assessment is { } run)
+        if (model.Assessment is { } initialRun) ShowRunStage(initialRun);
+        if (model.Codebase is { } initialCodebase) lastNext = initialCodebase.Session.Progress.NextAction;
+
+        AttachedToVisualTree += (_, _) =>
         {
-            run.PropertyChanged += RunChanged;
-            ShowRunStage(run);
-        }
-        WatchHelp();
-        if (model.Codebase is { } watching)
-        {
-            lastNext = watching.Session.Progress.NextAction;
-            watching.PropertyChanged += CodebaseChanged;
-            watching.PropertyChanged += AssistantAsked;
-        }
+            model.PropertyChanged -= Changed;
+            model.PropertyChanged += Changed;
+            app.PropertyChanged -= AppChanged;
+            app.PropertyChanged += AppChanged;
+            if (model.Build is { } build) { build.PropertyChanged -= BuildChanged; build.PropertyChanged += BuildChanged; }
+            if (model.Assessment is { } run)
+            {
+                run.PropertyChanged -= RunChanged;
+                run.PropertyChanged += RunChanged;
+                ShowRunStage(run);
+            }
+            WatchHelp();
+            if (model.Codebase is { } watching)
+            {
+                lastNext = watching.Session.Progress.NextAction;
+                watching.PropertyChanged -= CodebaseChanged;
+                watching.PropertyChanged += CodebaseChanged;
+                watching.PropertyChanged -= AssistantAsked;
+                watching.PropertyChanged += AssistantAsked;
+            }
+            RemoveHandler(KeyDownEvent, OnKeyDown);
+            AddHandler(KeyDownEvent, OnKeyDown, RoutingStrategies.Bubble);
+            model.Editor.RoomKey -= PageKey;
+            model.Editor.RoomKey += PageKey;
+            DrawTopRow();
+            DrawToggle();
+        };
         DetachedFromVisualTree += (_, _) =>
         {
             if (model.Codebase is { } watched)
@@ -116,6 +133,8 @@ public sealed class PracticeScreen : UserControl
             if (model.Build is { } b) b.PropertyChanged -= BuildChanged;
             if (watchedHelp is not null) watchedHelp.PropertyChanged -= HelpChanged;
             watchedHelp = null;
+            RemoveHandler(KeyDownEvent, OnKeyDown);
+            model.Editor.RoomKey -= PageKey;
         };
     }
 
@@ -276,7 +295,11 @@ public sealed class PracticeScreen : UserControl
         var label = Ui.Row(7, glyph, OpenGrindButton.Words(saved ? "Saved to History" : interview ? "Finish interview" : "Finish practice", kind, OpenGrindButton.Size.Medium));
         if (!saved) label.Children.Add(new KeyHint(KeyHint.Windows("⌘."), filled ? KeyHint.StyleKind.OnAccent : KeyHint.StyleKind.Cap));
         var button = new OpenGrindButton(label, kind, OpenGrindButton.Size.Medium) { IsEnabled = !(model.IsFinished || model.IsFlagSheetOpen) };
-        button.Click += async (_, _) => await app.FinishPractice();
+        button.Click += async (_, _) =>
+        {
+            try { await app.FinishPractice(); }
+            catch (Exception ex) { Log.Error($"Finish practice failed: {ex.Message}"); }
+        };
         button.Help(saved ? "This attempt is saved to History"
             : interview ? "Finish the interview and save it to History (Ctrl+.)" : "Finish and save this attempt to History (Ctrl+.)");
         TopRow.Register(button);
@@ -360,18 +383,11 @@ public sealed class PracticeScreen : UserControl
             Add(Key.L, KeyModifiers.Control, model.CiteSelection);
             Add(Key.K, KeyModifiers.Control, model.AskAboutSelection);
         }
-
-        root.AddHandler(KeyDownEvent, OnKeyDown, RoutingStrategies.Tunnel);
-        model.Editor.RoomKey += PageKey;
-        DetachedFromVisualTree += (_, _) =>
-        {
-            root.RemoveHandler(KeyDownEvent, OnKeyDown);
-            model.Editor.RoomKey -= PageKey;
-        };
     }
 
     private void OnKeyDown(object? sender, KeyEventArgs e)
     {
+        if (e.Handled || app.IsSheetUp) return;
         var mods = e.KeyModifiers & (KeyModifiers.Control | KeyModifiers.Shift | KeyModifiers.Alt | KeyModifiers.Meta);
         if (e.Key == Key.Right && mods == KeyModifiers.Control)
         {
@@ -393,6 +409,7 @@ public sealed class PracticeScreen : UserControl
 
     private void PageKey(Key key, KeyModifiers modifiers)
     {
+        if (app.IsSheetUp) return;
         var mods = modifiers & (KeyModifiers.Control | KeyModifiers.Shift | KeyModifiers.Alt | KeyModifiers.Meta);
         if (pageKeys.TryGetValue((key, mods), out var action)) action();
     }
@@ -507,16 +524,29 @@ public sealed class PracticeEditorArea : UserControl
             EditorPanelSpace.Size = new PanelSize(e.NewSize.Width, e.NewSize.Height);
             Lay();
         };
-        model.PropertyChanged += Changed;
-        model.Panel.PropertyChanged += PanelChanged;
-        app.PropertyChanged += AppChanged;
-        EditorPanelCommands.Changed += Lay;
-        if (model.Build is { } room) room.PropertyChanged += BuildChanged;
-        if (model.CustomTests is { } bench) bench.PropertyChanged += CustomTestsChanged;
-        if (model.Codebase is { } watched) watched.PropertyChanged += CodebaseChanged;
         void Heard(CodeLanguage language, RuntimeState _) { if (language == model.Language) Dispatcher.UIThread.Post(DrawRuntime); }
-        RuntimeStore.Shared.Changed += Heard;
 
+        AttachedToVisualTree += (_, _) =>
+        {
+            model.PropertyChanged -= Changed;
+            model.PropertyChanged += Changed;
+            model.Panel.PropertyChanged -= PanelChanged;
+            model.Panel.PropertyChanged += PanelChanged;
+            app.PropertyChanged -= AppChanged;
+            app.PropertyChanged += AppChanged;
+            EditorPanelCommands.Changed -= Lay;
+            EditorPanelCommands.Changed += Lay;
+            if (model.Build is { } room) { room.PropertyChanged -= BuildChanged; room.PropertyChanged += BuildChanged; }
+            if (model.CustomTests is { } bench) { bench.PropertyChanged -= CustomTestsChanged; bench.PropertyChanged += CustomTestsChanged; }
+            if (model.Codebase is { } watched) { watched.PropertyChanged -= CodebaseChanged; watched.PropertyChanged += CodebaseChanged; }
+            RuntimeStore.Shared.Changed -= Heard;
+            RuntimeStore.Shared.Changed += Heard;
+            DrawSwitchBar();
+            DrawRuntime();
+            DrawResults(force: true);
+            DrawKickoff();
+            Lay();
+        };
         DetachedFromVisualTree += (_, _) =>
         {
             model.PropertyChanged -= Changed;

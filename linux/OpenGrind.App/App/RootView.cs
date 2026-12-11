@@ -54,6 +54,8 @@ public sealed class RootView : UserControl
 
     private SheetDialog? startSheet;
     private SheetDialog? helpSheet;
+    private object? mountedRoom;
+    private bool mountedRequiredUpdate;
 
     /// Overlay panel for modal sheets (`SheetDialog` / `AccountSheets`).
     public Panel SheetLayer => sheetLayer;
@@ -168,6 +170,8 @@ public sealed class RootView : UserControl
 
     private void ShowRecovery()
     {
+        mountedRoom = null;
+        mountedRequiredUpdate = false;
         room.Content = new RecoveryView(App);
         library.IsVisible = false;
         Screen.IsVisible = false;
@@ -184,16 +188,31 @@ public sealed class RootView : UserControl
         if (App.IsRecovery) return;
         if (App.ShowsRequiredUpdate)
         {
+            if (mountedRequiredUpdate && room.Content is RequiredUpdateView) return;
+            mountedRequiredUpdate = true;
+            mountedRoom = null;
             room.Content = new RequiredUpdateView(App);
             library.IsVisible = false;
             Screen.IsVisible = false;
             topRowItem.IsVisible = false;
             return;
         }
-        room.Content = App.Interview is { } interview && MakeInterviewRoom is not null ? MakeInterviewRoom(interview, App)
-            : App.Practice is { } practice ? new PracticeScreen(practice, App)
-            : App.SystemDesignPractice is { } design ? new SystemDesignScreen(design, App)
+        object? nextModel = App.Interview is { } interview && MakeInterviewRoom is not null ? interview
+            : App.Practice is { } practice ? practice
+            : App.SystemDesignPractice is { } design ? design
             : null;
+        if (!mountedRequiredUpdate && ReferenceEquals(mountedRoom, nextModel))
+            return;
+
+        mountedRequiredUpdate = false;
+        mountedRoom = nextModel;
+        room.Content = nextModel switch
+        {
+            InterviewModel iv when MakeInterviewRoom is not null => MakeInterviewRoom(iv, App),
+            PracticeModel pr => new PracticeScreen(pr, App),
+            SystemDesignPractice sd => new SystemDesignScreen(sd, App),
+            _ => null,
+        };
         var inRoom = room.Content is not null;
         if (inRoom) App.FullSolution = null;
         library.IsVisible = !inRoom;
@@ -316,7 +335,8 @@ public sealed class LibraryScreen : Grid
 
         AttachedToVisualTree += async (_, _) =>
         {
-            if (app.SheetHost is { } host) await AccountSheets.ShowPending(app, host);
+            try { if (app.SheetHost is { } host) await AccountSheets.ShowPending(app, host); }
+            catch (Exception e) { Log.Error($"Pending sheet failed: {e.Message}"); }
         };
 
         ShowSection();
@@ -326,6 +346,7 @@ public sealed class LibraryScreen : Grid
     private void Changed(object? sender, PropertyChangedEventArgs e)
     {
         if (e.PropertyName is nameof(AppModel.Place)) ShowSection();
+        if (e.PropertyName is nameof(AppModel.History) && app.CurrentSection == AppModel.Section.History && app.HistoryPath.Count > 0 && section.Content is not PracticeAttemptView) ShowSection();
         if (e.PropertyName is nameof(AppModel.CatalogWait) && (app.CatalogWait is not null || section.Content is CatalogWaitView)) ShowSection();
         if (e.PropertyName is nameof(AppModel.UserNotice) or nameof(AppModel.UpdateStatus) or nameof(AppModel.UpdateBannerDismissed)) ShowNotices();
         if (e.PropertyName is nameof(AppModel.Progress) && app.CurrentSection == AppModel.Section.Home && !app.ShowsHome) app.SettleHome();
@@ -394,14 +415,23 @@ public sealed class LibraryScreen : Grid
             AppModel.Section.Lists => MakeLists?.Invoke(app) ?? new ListsView(app),
             AppModel.Section.Companies => MakeCompanies?.Invoke(app) ?? new CompaniesView(app),
             AppModel.Section.Feed => MakeFeed?.Invoke(app) ?? Pending("Interview feed", "waveform.path.ecg"),
-            AppModel.Section.History => MakeHistory?.Invoke(app)
-                ?? (app.HistoryPath.Count > 0 && app.History.FirstOrDefault(e => e.Id == app.HistoryPath[^1])?.IsPractice == true
-                    ? new PracticeAttemptView(app, app.HistoryPath[^1])
-                    : Pending("History", "clock.arrow.circlepath")),
+            AppModel.Section.History => MakeHistory?.Invoke(app) ?? HistoryView(),
             AppModel.Section.Share => MakeShare?.Invoke(app) ?? Pending("Share your interview", "plus"),
             AppModel.Section.Settings => MakeSettings?.Invoke(app) ?? new SettingsScreen(app),
             var other => Pending(other.Title(), other.SystemImage()),
         };
+    }
+
+    private Control HistoryView()
+    {
+        if (app.HistoryPath.Count == 0) return Pending("History", "clock.arrow.circlepath");
+        var id = app.HistoryPath[^1];
+        var entry = app.History.FirstOrDefault(e => e.Id == id);
+        // Mount PracticeAttemptView immediately when the entry is a practice attempt OR hasn't landed in History yet
+        // (FinishPractice calls OpenReport before ReloadHistory's background scan completes).
+        return entry is null || entry.IsPractice
+            ? new PracticeAttemptView(app, id)
+            : Pending("History", "clock.arrow.circlepath");
     }
 
     private LoadingSkeleton.ShapeType? WaitingShape()
@@ -454,21 +484,28 @@ public sealed class LibraryScreen : Grid
     private async void Dialogs(object? sender, PropertyChangedEventArgs e)
     {
         if (app.SheetHost is not { } host) return;
-        if (e.PropertyName is nameof(AppModel.IsOnboardingPresented) or nameof(AppModel.IsSignInPresented) or nameof(AppModel.PlanSheet)
-            or nameof(AppModel.IsKeySheetPresented) or nameof(AppModel.AddVoice) or nameof(AppModel.PlanBuy)
-            or nameof(AppModel.IsSignOutConfirmPresented) or nameof(AppModel.LinkConflict))
+        try
         {
-            await AccountSheets.ShowPending(app, host);
+            if (e.PropertyName is nameof(AppModel.IsOnboardingPresented) or nameof(AppModel.IsSignInPresented) or nameof(AppModel.PlanSheet)
+                or nameof(AppModel.IsKeySheetPresented) or nameof(AppModel.AddVoice) or nameof(AppModel.PlanBuy)
+                or nameof(AppModel.IsSignOutConfirmPresented) or nameof(AppModel.LinkConflict))
+            {
+                await AccountSheets.ShowPending(app, host);
+            }
+            else if (e.PropertyName == nameof(AppModel.ListSheet) && app.ListSheet is not null)
+            {
+                if (ShowListSheet is not null) await ShowListSheet(app, host);
+                else await ListSheetHost.Show(app, host);
+            }
+            else if (e.PropertyName == nameof(AppModel.AsksToClearGoal) && app.AsksToClearGoal)
+            {
+                if (ShowClearGoal is not null) await ShowClearGoal(app, host);
+                else await ClearGoalDialog.Show(app, host);
+            }
         }
-        else if (e.PropertyName == nameof(AppModel.ListSheet) && app.ListSheet is not null)
+        catch (Exception ex)
         {
-            if (ShowListSheet is not null) await ShowListSheet(app, host);
-            else await ListSheetHost.Show(app, host);
-        }
-        else if (e.PropertyName == nameof(AppModel.AsksToClearGoal) && app.AsksToClearGoal)
-        {
-            if (ShowClearGoal is not null) await ShowClearGoal(app, host);
-            else await ClearGoalDialog.Show(app, host);
+            Log.Error($"Dialog failed: {ex.Message}");
         }
     }
 }

@@ -137,25 +137,7 @@ public sealed partial class SystemDesignPageView : Grid
             made.LoadEnd += (_, e) =>
             {
                 if (!e.Frame.IsMain) return;
-                Dispatcher.UIThread.Post(async () =>
-                {
-                    if (!ReferenceEquals(browser, made)) return;
-                    follower.IsLoading = false;
-                    try
-                    {
-                        made.ExecuteJavaScript(WebPage.Shim);
-                        if (ScrollBars.WebScript is { } sb) made.ExecuteJavaScript(sb);
-                        await WebPage.FontsReady(made);
-                        if (!ReferenceEquals(browser, made)) return;
-                        made.ExecuteJavaScript(ExpandScript);
-                        made.ExecuteJavaScript(CodeScript);
-                        if (Math.Abs(zoom - 1) > 0.001) ApplyZoom(zoom);
-                    }
-                    catch (Exception ex) { Log.Error($"Solution page scripts failed: {ex.Message}"); }
-                    if (!ReferenceEquals(browser, made)) return;
-                    follower.Sync(made, SystemDesignChapter.ThemeCSS);
-                    Done();
-                });
+                Dispatcher.UIThread.Post(() => _ = OnLoadEndAsync(made));
             };
 
             Load();
@@ -171,6 +153,26 @@ public sealed partial class SystemDesignPageView : Grid
         {
             starting = false;
         }
+    }
+
+    private async Task OnLoadEndAsync(AvaloniaCefBrowser made)
+    {
+        if (!ReferenceEquals(browser, made)) return;
+        follower.IsLoading = false;
+        try
+        {
+            made.ExecuteJavaScript(WebPage.Shim);
+            if (ScrollBars.WebScript is { } sb) made.ExecuteJavaScript(sb);
+            await WebPage.FontsReady(made);
+            if (!ReferenceEquals(browser, made)) return;
+            made.ExecuteJavaScript(ExpandScript);
+            made.ExecuteJavaScript(CodeScript);
+            if (Math.Abs(zoom - 1) > 0.001) ApplyZoom(zoom);
+        }
+        catch (Exception ex) { Log.Error($"Solution page scripts failed: {ex.Message}"); }
+        if (!ReferenceEquals(browser, made)) return;
+        follower.Sync(made, SystemDesignChapter.ThemeCSS);
+        Done();
     }
 
     private void ReleaseBrowser()
@@ -261,7 +263,7 @@ public sealed partial class SystemDesignPageView : Grid
             case "copyCode":
                 if (body.ValueKind != JsonValueKind.String) return;
                 var text = body.GetString() ?? "";
-                if (TopLevel.GetTopLevel(this)?.Clipboard is { } clip) _ = clip.SetTextAsync(text);
+                if (TopLevel.GetTopLevel(this)?.Clipboard is { } clip) _ = CopyCodeSafe(clip, text);
                 break;
             case "expandFigure":
                 if (body.ValueKind != JsonValueKind.Object || !body.TryGetProperty("svg", out var svg) || svg.GetString() is not { } svgText) return;
@@ -269,6 +271,12 @@ public sealed partial class SystemDesignPageView : Grid
                 onExpand(new ExpandedFigure(svgText, caption));
                 break;
         }
+    }
+
+    private static async Task CopyCodeSafe(Avalonia.Input.Platform.IClipboard clipboard, string text)
+    {
+        try { await clipboard.SetTextAsync(text); }
+        catch (Exception ex) { Log.Error($"Copy solution code failed: {ex.Message}"); }
     }
 
     private void ShowFallback()

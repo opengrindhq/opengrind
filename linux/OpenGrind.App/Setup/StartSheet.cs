@@ -65,7 +65,6 @@ public sealed class StartSheet : UserControl, ISheetView
         Content = column;
         Focusable = false;
         Show();
-        Watch(true);
         header.SizeChanged += (_, _) => Fit();
         footer.SizeChanged += (_, _) => Fit();
         middle.SizeChanged += (_, _) => Fit();

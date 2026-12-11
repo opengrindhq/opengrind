@@ -35,9 +35,20 @@ public sealed class BuildStatementPane : UserControl
         page.Children.Add(body);
         Content = page;
         Focusable = false;
-        build.PropertyChanged += Changed;
-        model.PropertyChanged += ModelChanged;
-        if (layout is not null) layout.PropertyChanged += LayoutChanged;
+        AttachedToVisualTree += (_, _) =>
+        {
+            build.PropertyChanged -= Changed;
+            build.PropertyChanged += Changed;
+            model.PropertyChanged -= ModelChanged;
+            model.PropertyChanged += ModelChanged;
+            if (layout is not null)
+            {
+                layout.PropertyChanged -= LayoutChanged;
+                layout.PropertyChanged += LayoutChanged;
+            }
+            Draw(force: true);
+            SolutionOpenChanged();
+        };
         DetachedFromVisualTree += (_, _) =>
         {
             build.PropertyChanged -= Changed;
@@ -170,9 +181,13 @@ public sealed class BuildStatementPane : UserControl
             var copy = new OpenGrindButton(words, OpenGrindButton.Kind.Secondary, OpenGrindButton.Size.Small) { VerticalAlignment = VerticalAlignment.Center };
             copy.Click += async (_, _) =>
             {
-                if (TopLevel.GetTopLevel(this)?.Clipboard is { } clipboard)
-                    await clipboard.SetTextAsync(stubs);
-                copy.Content = OpenGrindButton.Label("checkmark", "Copied", OpenGrindButton.Kind.Secondary, OpenGrindButton.Size.Small);
+                try
+                {
+                    if (TopLevel.GetTopLevel(this)?.Clipboard is { } clipboard)
+                        await clipboard.SetTextAsync(stubs);
+                    copy.Content = OpenGrindButton.Label("checkmark", "Copied", OpenGrindButton.Kind.Secondary, OpenGrindButton.Size.Small);
+                }
+                catch (Exception ex) { Log.Error($"Copy stubs failed: {ex.Message}"); }
             };
             row.Children.Add(copy);
         }

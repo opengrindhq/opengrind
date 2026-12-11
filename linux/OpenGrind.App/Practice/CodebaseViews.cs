@@ -919,11 +919,15 @@ public sealed class CodebaseAssistantPanel : UserControl
 
     private async void TakeFocusIfAsked()
     {
-        if (!codebase.WantsPromptFocus) return;
-        codebase.WantsPromptFocus = false;
-        if (IsFolded) setFolded?.Invoke(false);
-        await Task.Delay(150);
-        promptBox?.Focus();
+        try
+        {
+            if (!codebase.WantsPromptFocus) return;
+            codebase.WantsPromptFocus = false;
+            if (IsFolded) setFolded?.Invoke(false);
+            await Task.Delay(150);
+            promptBox?.Focus();
+        }
+        catch (Exception ex) { Log.Error($"Assistant focus failed: {ex.Message}"); }
     }
 
     private void Draw()
@@ -2009,16 +2013,20 @@ public sealed partial class CodebaseOutput : UserControl
         };
         button.Click += async (_, _) =>
         {
-            if (TopLevel.GetTopLevel(this)?.Clipboard is { } clipboard)
-                await clipboard.SetTextAsync(test.CopyText);
-            copied = key;
-            Draw();
-            await Task.Delay(TimeSpan.FromSeconds(1.6));
-            if (copied == key)
+            try
             {
-                copied = null;
+                if (TopLevel.GetTopLevel(this)?.Clipboard is { } clipboard)
+                    await clipboard.SetTextAsync(test.CopyText);
+                copied = key;
                 Draw();
+                await Task.Delay(TimeSpan.FromSeconds(1.6));
+                if (copied == key)
+                {
+                    copied = null;
+                    Draw();
+                }
             }
+            catch (Exception ex) { Log.Error($"Copy test failed: {ex.Message}"); }
         };
         button.Help("Copy this test: its name, input, expected and actual output");
         AutomationProperties.SetName(button, $"Copy {test.Name}");

@@ -241,31 +241,21 @@ public sealed class BuildStartOverButton : UserControl
         button.Help("Begin this format again in this language. Its draft goes.");
         button.Click += async (_, _) =>
         {
-            if (this.FindAncestorOfType<RootView>() is not { } root) return;
-            var confirmed = false;
-            var dialog = new SheetDialog(root.SheetLayer);
-            var title = Ui.Text("Start over?", 16, Palette.Label, FontWeight.SemiBold);
-            var body = Ui.Text("This format begins again in this language, and its draft goes.", 13, Palette.Label2);
-            body.TextWrapping = TextWrapping.Wrap;
-            var cancel = new OpenGrindButton(OpenGrindButton.Words("Keep going"));
-            cancel.Click += (_, _) => dialog.Hide();
-            var confirm = new OpenGrindButton(OpenGrindButton.Words("Start over", OpenGrindButton.Kind.Danger), OpenGrindButton.Kind.Danger);
-            confirm.Click += (_, _) => { confirmed = true; dialog.Hide(); };
-            var actions = Ui.Row(8, cancel, confirm);
-            actions.HorizontalAlignment = HorizontalAlignment.Right;
-            var card = new Border
+            try
             {
-                Width = 380,
-                Padding = new Thickness(20),
-                CornerRadius = new CornerRadius(12),
-                Background = Palette.Panel,
-                BorderBrush = Palette.Line,
-                BorderThickness = new Thickness(1),
-                Child = Ui.Column(14, title, body, actions),
-            };
-            dialog.Present(card);
-            await dialog.ShowAsync();
-            if (confirmed) await model.StartOverBuild();
+                var host = AppModel.Current?.SheetHost ?? this.FindAncestorOfType<RootView>()?.SheetLayer;
+                if (host is null) return;
+                var confirmed = await AccountSheets.ConfirmDialog(
+                    host,
+                    "Start over?",
+                    "This format begins again in this language, and its draft goes.",
+                    "Start over",
+                    "Keep going",
+                    primaryIsDefault: false,
+                    danger: true);
+                if (confirmed) await model.StartOverBuild();
+            }
+            catch (Exception ex) { Log.Error($"Build start over failed: {ex.Message}"); }
         };
         Content = button;
         Focusable = false;

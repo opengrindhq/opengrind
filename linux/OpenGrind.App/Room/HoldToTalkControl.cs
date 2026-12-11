@@ -62,7 +62,6 @@ public sealed class HoldToTalkControl : UserControl
         PointerCaptureLost += (_, _) => Release();
 
         Draw();
-        Observe(true);
         AttachedToVisualTree += (_, _) => { Observe(true); Draw(); };
         DetachedFromVisualTree += (_, _) => { Observe(false); Release(); };
     }

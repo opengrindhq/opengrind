@@ -51,6 +51,7 @@ public sealed class EditorController
     public event Action<Key, KeyModifiers>? RoomKey;
 
     private readonly EditorVersionGate gate = new();
+    private readonly Lock pendingGate = new();
     private readonly List<Func<Task>> pending = [];
     private readonly Dictionary<string, TaskCompletionSource<JsonNode?>> waiting = [];
     private readonly string initToken = $"ed-{Guid.NewGuid():N}";
@@ -84,7 +85,8 @@ public sealed class EditorController
         sb.AppendLine(configuration.UserScriptSource);
         sb.AppendLine(RoomKeys.Script);
         if (ScrollBars.WebScript is { Length: > 0 } scrollbars) sb.AppendLine(scrollbars);
-        var mono = WebPage.EditorMonoFaceScript();
+        var dark = configuration.Settings.Theme.Resolved(configuration.AppIsDark) == EditorTheme.Dark;
+        var mono = WebPage.EditorMonoFaceScript(dark);
         if (mono.Length > 0) sb.AppendLine(mono);
         return sb.ToString();
     }
@@ -121,7 +123,7 @@ public sealed class EditorController
                     onRenderProcessTerminated: () =>
                     {
                         Log.Error("Editor page's web process ended");
-                        IsReady = false;
+                        lock (pendingGate) IsReady = false;
                         Fail("The editor stopped. Leave the room and open it again.");
                     },
                     offersSymbols: () => OffersSymbols,
@@ -131,7 +133,9 @@ public sealed class EditorController
                 Fail("The editor couldn't start.");
                 return;
             }
-            if (tornDown)
+            bool isGone;
+            lock (pendingGate) isGone = tornDown;
+            if (isGone)
             {
                 try { made.Dispose(); } catch { }
                 return;
@@ -141,21 +145,8 @@ public sealed class EditorController
             WebView.Children.Add(made);
             made.LoadEnd += (_, e) =>
             {
-                if (!e.Frame.IsMain || tornDown) return;
-                Dispatcher.UIThread.Post(async () =>
-                {
-                    await Task.Delay(TimeSpan.FromSeconds(8));
-                    if (IsReady || tornDown || browser is null) return;
-                    string state;
-                    try
-                    {
-                        state = await browser.EvaluateJavaScript<string>(
-                            "document.readyState + ', ' + typeof window.opengrind + ', ' + typeof window.webkit + ', ' + document.scripts.length",
-                            timeout: TimeSpan.FromSeconds(2)) ?? "null";
-                    }
-                    catch (Exception error) { state = error.Message; }
-                    Log.Error($"Editor page loaded but not ready: {state}");
-                });
+                if (!e.Frame.IsMain) return;
+                Dispatcher.UIThread.Post(() => _ = ProbeReadinessAsync());
             };
             made.Address = $"{Origin}index.html?og={Uri.EscapeDataString(initToken)}";
         }
@@ -164,6 +155,17 @@ public sealed class EditorController
             Log.Error($"Editor CEF creation failed: {e.Message}");
             Fail("The editor couldn't start.");
         }
+    }
+
+    private async Task ProbeReadinessAsync()
+    {
+        try
+        {
+            await Task.Delay(TimeSpan.FromSeconds(8));
+            if (IsReady || tornDown || browser is null) return;
+            Log.Error("Editor page loaded but did not report ready within 8s.");
+        }
+        catch { }
     }
 
     private void Fail(string problem)
@@ -216,10 +218,15 @@ public sealed class EditorController
         switch (message)
         {
             case EditorMessage.Ready:
-                IsReady = true;
+                List<Func<Task>> calls;
+                lock (pendingGate)
+                {
+                    if (tornDown) return;
+                    IsReady = true;
+                    calls = [.. pending];
+                    pending.Clear();
+                }
                 Log.Notice("Editor ready");
-                var calls = pending.ToList();
-                pending.Clear();
                 _ = RunInOrder(calls);
                 ReadyChanged?.Invoke();
                 FocusIfWanted();
@@ -275,18 +282,35 @@ public sealed class EditorController
 
     // Calls into the page
 
+    private void ExecuteOnUi(string script, Action<Exception>? onError = null)
+    {
+        void Run()
+        {
+            if (tornDown || browser is null) return;
+            try { browser.ExecuteJavaScript(script); }
+            catch (Exception e)
+            {
+                if (onError is not null) onError(e);
+                else Log.Error($"Editor call failed: {e.Message}");
+            }
+        }
+        if (Dispatcher.UIThread.CheckAccess()) Run();
+        else Dispatcher.UIThread.Post(Run);
+    }
+
     private async Task<JsonNode?> Evaluate(string script, string what)
     {
-        if (!IsReady || tornDown || browser is null) return null;
+        lock (pendingGate)
+            if (!IsReady || tornDown || browser is null) return null;
         string id;
-        Task<JsonNode?> replyTask;
+        TaskCompletionSource<JsonNode?> tcs;
         lock (waiting)
         {
             id = $"e{++replies}";
-            var tcs = new TaskCompletionSource<JsonNode?>(TaskCreationOptions.RunContinuationsAsynchronously);
+            tcs = new TaskCompletionSource<JsonNode?>(TaskCreationOptions.RunContinuationsAsynchronously);
             waiting[id] = tcs;
-            replyTask = tcs.Task;
         }
+        var replyTask = tcs.Task;
         var wrapped = $$"""
             (async () => {
               const post = (body) => window.webkit.messageHandlers.opengrindReply.postMessage(body);
@@ -294,16 +318,12 @@ public sealed class EditorController
               catch (e) { post({ id: {{WebPage.JsString(id)}}, error: String(e) }); }
             })();
             """;
-        try
-        {
-            browser.ExecuteJavaScript(wrapped);
-        }
-        catch (Exception e)
+        ExecuteOnUi(wrapped, e =>
         {
             Log.Error($"Editor {what} failed: {e.Message}");
             lock (waiting) waiting.Remove(id);
-            return null;
-        }
+            tcs.TrySetResult(null);
+        });
         var done = await Task.WhenAny(replyTask, Task.Delay(TimeSpan.FromSeconds(4)));
         if (done == replyTask) return await replyTask;
         lock (waiting) waiting.Remove(id);
@@ -321,10 +341,14 @@ public sealed class EditorController
 
     public async Task SetCode(string code, EditorCaret? caret = null)
     {
-        if (!IsReady)
+        lock (pendingGate)
         {
-            pending.Add(() => SetCode(code, caret));
-            return;
+            if (tornDown) return;
+            if (!IsReady)
+            {
+                pending.Add(() => SetCode(code, caret));
+                return;
+            }
         }
         if (await Evaluate($"window.opengrind.setCode({WebPage.JsString(code)}, {CaretOptions(caret)})", "setCode") is JsonValue value
             && value.TryGetValue<double>(out var version))
@@ -338,10 +362,14 @@ public sealed class EditorController
 
     public async Task OpenProject(Dictionary<string, string> files, string active, Dictionary<string, string>? starts = null, EditorCaret? caret = null)
     {
-        if (!IsReady)
+        lock (pendingGate)
         {
-            pending.Add(() => OpenProject(files, active, starts, caret));
-            return;
+            if (tornDown) return;
+            if (!IsReady)
+            {
+                pending.Add(() => OpenProject(files, active, starts, caret));
+                return;
+            }
         }
         var project = new EditorConfiguration.Project(files, active, starts).PageValue;
         var startsJson = project["starts"]?.ToJsonString() ?? "null";
@@ -401,6 +429,8 @@ public sealed class EditorController
         Settings = settings;
         var theme = settings.Theme.Resolved(appIsDark);
         Call($"window.opengrind.setTheme({WebPage.JsString(RawEnum.Of(theme))})");
+        var mono = WebPage.EditorMonoFaceScript(theme == EditorTheme.Dark);
+        if (mono.Length > 0) Call(mono);
         Call($"window.opengrind.setFontSize({settings.ClampedFontSize})");
         Call($"window.opengrind.setVimMode({(settings.VimMode ? "true" : "false")})");
         Call($"window.opengrind.setAutocomplete({(settings.Autocomplete ? "true" : "false")})");
@@ -455,28 +485,30 @@ public sealed class EditorController
 
     private void Call(string script)
     {
-        if (tornDown) return;
-        if (!IsReady)
+        lock (pendingGate)
         {
-            pending.Add(async () =>
+            if (tornDown) return;
+            if (!IsReady)
             {
-                if (browser is not null && !tornDown)
-                    try { browser.ExecuteJavaScript(script); } catch (Exception e) { Log.Error($"Editor call failed: {e.Message}"); }
-                await Task.CompletedTask;
-            });
-            return;
+                pending.Add(() =>
+                {
+                    ExecuteOnUi(script);
+                    return Task.CompletedTask;
+                });
+                return;
+            }
         }
-        if (browser is not null)
-        {
-            try { browser.ExecuteJavaScript(script); }
-            catch (Exception e) { Log.Error($"Editor call failed: {e.Message}"); }
-        }
+        ExecuteOnUi(script);
     }
 
     public void TearDown()
     {
-        if (tornDown) return;
-        tornDown = true;
+        lock (pendingGate)
+        {
+            if (tornDown) return;
+            tornDown = true;
+            pending.Clear();
+        }
         Palette.Changed -= Restyle;
         themeObserver?.Stop();
         OnEvent = null;

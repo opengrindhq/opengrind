@@ -189,7 +189,11 @@ public sealed class MicrophoneCheck : UserControl
             Sheet.Enable(check, allowed);
             check.Click += async (_, _) =>
             {
-                if (start is not null) await start(); else await meter.Start();
+                try
+                {
+                    if (start is not null) await start(); else await meter.Start();
+                }
+                catch (Exception ex) { Log.Error($"Microphone check failed: {ex.Message}"); }
             };
             row.Children.Add(check);
         }
@@ -867,8 +871,12 @@ public sealed class CodebaseResumeCard : UserControl
             buttons.Children.Add(Button("Keep it", OpenGrindButton.Kind.Secondary, () => codebase.AsksToDiscard = false));
             buttons.Children.Add(Button("Throw away and start", OpenGrindButton.Kind.Danger, async () =>
             {
-                await app.DiscardKeptCodebase(codebase);
-                if (codebase.Kept is null) await model.Start();
+                try
+                {
+                    await app.DiscardKeptCodebase(codebase);
+                    if (codebase.Kept is null) await model.Start();
+                }
+                catch (Exception ex) { Log.Error($"Discard kept codebase failed: {ex.Message}"); }
             }));
             column.Children.Add(buttons);
         }

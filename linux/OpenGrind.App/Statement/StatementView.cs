@@ -162,33 +162,7 @@ public sealed partial class StatementWebView : Grid
             made.LoadEnd += (_, e) =>
             {
                 if (!e.Frame.IsMain) return;
-                Dispatcher.UIThread.Post(async () =>
-                {
-                    if (!ReferenceEquals(browser, made)) return;
-                    follower.IsLoading = false;
-                    if (started is { } at)
-                    {
-                        Log.Notice($"Statement page drawn in {(int)(DateTimeOffset.Now - at).TotalMilliseconds} ms");
-                        started = null;
-                    }
-                    try
-                    {
-                        made.ExecuteJavaScript(WebPage.Shim);
-                        if (ScrollBars.WebScript is { } sb) made.ExecuteJavaScript(sb);
-                        await WebPage.FontsReady(made);
-                        if (!ReferenceEquals(browser, made)) return;
-                        if (fitsContent)
-                        {
-                            made.ExecuteJavaScript(MeasureScript);
-                            made.ExecuteJavaScript(WheelScript);
-                            ArmHeightTimeout();
-                        }
-                    }
-                    catch (Exception ex) { Log.Error($"Statement page scripts failed: {ex.Message}"); }
-                    if (!ReferenceEquals(browser, made)) return;
-                    follower.Sync(made, StatementHTML.ThemeCSS);
-                    if (!fitsContent) Done();
-                });
+                Dispatcher.UIThread.Post(() => _ = OnLoadEndAsync(made));
             };
 
             Load();
@@ -204,6 +178,34 @@ public sealed partial class StatementWebView : Grid
         {
             starting = false;
         }
+    }
+
+    private async Task OnLoadEndAsync(AvaloniaCefBrowser made)
+    {
+        if (!ReferenceEquals(browser, made)) return;
+        follower.IsLoading = false;
+        if (started is { } at)
+        {
+            Log.Notice($"Statement page drawn in {(int)(DateTimeOffset.Now - at).TotalMilliseconds} ms");
+            started = null;
+        }
+        try
+        {
+            made.ExecuteJavaScript(WebPage.Shim);
+            if (ScrollBars.WebScript is { } sb) made.ExecuteJavaScript(sb);
+            await WebPage.FontsReady(made);
+            if (!ReferenceEquals(browser, made)) return;
+            if (fitsContent)
+            {
+                made.ExecuteJavaScript(MeasureScript);
+                made.ExecuteJavaScript(WheelScript);
+                ArmHeightTimeout();
+            }
+        }
+        catch (Exception ex) { Log.Error($"Statement page scripts failed: {ex.Message}"); }
+        if (!ReferenceEquals(browser, made)) return;
+        follower.Sync(made, StatementHTML.ThemeCSS);
+        if (!fitsContent) Done();
     }
 
     private void ArmHeightTimeout()

@@ -181,7 +181,11 @@ public sealed class ProjectChangesPanel : UserControl
             RowBackground.Paint(back, selected, hovering);
             revert.IsVisible = hovering && canRevert;
         });
-        back.Tapped += (_, _) => model.OpenDiff(file.Path);
+        back.Tapped += (_, e) =>
+        {
+            if (e.Handled) return;
+            model.OpenDiff(file.Path);
+        };
         var menu = new ContextMenu();
         menu.Items.Add(Item("Show Changes", () => model.OpenDiff(file.Path)));
         if (canRevert) menu.Items.Add(Item(added ? "Delete File…" : "Revert File…", () => model.AskRevert(file.Path)));
@@ -205,6 +209,7 @@ public sealed class ProjectChangesPanel : UserControl
         glyph.VerticalAlignment = VerticalAlignment.Center;
         var button = new PlainButton { Content = new Grid { Width = 18, Height = 18, Children = { glyph } }, Width = 18, Height = 18 };
         button.Click += (_, _) => action();
+        button.Tapped += (_, e) => e.Handled = true;
         button.Help(label);
         AutomationProperties.SetName(button, label);
         return button;

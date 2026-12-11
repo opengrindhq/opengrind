@@ -214,7 +214,8 @@ public sealed class PracticeAttemptView : UserControl
         {
             if (started) return;
             started = true;
-            await Load();
+            try { await Load(); }
+            catch (Exception ex) { Log.Error($"Practice attempt load failed: {ex.Message}"); }
         };
     }
 

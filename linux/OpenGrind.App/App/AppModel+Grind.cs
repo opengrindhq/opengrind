@@ -92,10 +92,16 @@ public sealed partial class AppModel
         private set
         {
             if (ReferenceEquals(setup, value)) return;
-            setup?.Discard();
+            if (setup is { } previous) _ = DiscardSetupAsync(previous);
             setup = value;
             Changed(nameof(Setup));
         }
+    }
+
+    private static async Task DiscardSetupAsync(SetupModel discarded)
+    {
+        try { await discarded.Discard(); }
+        catch (Exception e) { Log.Error($"Setup discard failed: {e.Message}"); }
     }
 
     /// Learn, Practice and Interview wherever they are offered: opens the question's start sheet (or page for design/story/card).
