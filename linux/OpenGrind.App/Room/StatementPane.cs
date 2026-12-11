@@ -84,9 +84,9 @@ public sealed class StatementPane : UserControl
             Content = CodebasePaneFactory(codebasePractice, codebase, app, layout);
             return;
         }
-        if (model is PracticeModel { Build: { } build } buildPractice && BuildPaneFactory is not null)
+        if (model is PracticeModel { Build: { } build } buildPractice)
         {
-            Content = BuildPaneFactory(buildPractice, build, app, layout);
+            Content = new BuildStatementPane(buildPractice, build, app, layout);
             return;
         }
 

@@ -242,6 +242,11 @@ public sealed partial class AppModel : Observable
 
     public void OpenReport(string sessionID)
     {
+        if (History.FirstOrDefault(e => e.Id == sessionID) is { Kept: not null } kept)
+        {
+            ResumeCodebase(kept);
+            return;
+        }
         var reports = CurrentSection == Section.History ? [.. HistoryPath] : new List<string>();
         if (reports.LastOrDefault() != sessionID) reports.Add(sessionID);
         Navigate(new LibraryPlace(Section.History, reports: reports));
@@ -250,6 +255,19 @@ public sealed partial class AppModel : Observable
     public void ForgetReport(string id) => HistoryPath = [.. HistoryPath.Where(open => open != id)];
 
     public bool IsGone(string id) => Repo is { } repo && repo.Rid(id) is null && SystemDesign.Listing(id) is null;
+
+    public void PractiseAgain(string problemID, string? sessionID = null)
+    {
+        if (!CanStartSomethingNew || Entry(problemID) is not { } entry) return;
+        var attempt = sessionID is null ? null : History.FirstOrDefault(e => e.Id == sessionID);
+        ShowStartSheet(entry, null, attempt is null ? null : StartPrefill.Of(attempt));
+    }
+
+    public void InterviewOn(string problemID)
+    {
+        if (!CanStartSomethingNew || Entry(problemID) is not { } entry) return;
+        ShowStartSheet(entry, SessionKind.Interview);
+    }
 
     // Explore & Cards
 

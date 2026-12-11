@@ -158,7 +158,7 @@ public static class AccountSheets
 
     /// Presents a Signal-styled confirmation or alert sheet over `host` and returns `true` when the primary action is chosen.
     public static async Task<bool> ConfirmDialog(
-        Panel host, string title, string message, string? primaryText, string closeText, bool primaryIsDefault = false)
+        Panel host, string title, string message, string? primaryText, string closeText, bool primaryIsDefault = false, Action<SheetDialog?>? shown = null)
     {
         var dialog = new SheetDialog(host);
         var confirmed = false;
@@ -175,8 +175,14 @@ public static class AccountSheets
         Showing = view;
         hide = dialog.Hide;
         dialog.Present(view);
+        shown?.Invoke(dialog);
         try { await dialog.ShowAsync(); }
-        finally { Showing = prevShowing; hide = prevHide; }
+        finally
+        {
+            shown?.Invoke(null);
+            Showing = prevShowing;
+            hide = prevHide;
+        }
         return confirmed;
     }
 

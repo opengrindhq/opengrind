@@ -67,6 +67,10 @@ public sealed class RootView : UserControl
     /// True when real CSD caption buttons are already mounted in `captionChromeLayer`.
     public bool HasCaptionChrome => captionChromeLayer.Content is not null;
 
+    /// Registered by Task 6 & M4 for SystemDesignScreen and InterviewScreen.
+    internal static Func<SystemDesignPractice, AppModel, Control>? MakeSystemDesignRoom { get; set; }
+    internal static Func<InterviewModel, AppModel, Control>? MakeInterviewRoom { get; set; }
+
     /// Registered by Task 7 so Ctrl+K opens the real SearchBox overlay.
     internal static Func<AppModel, SearchBoxModel, Control>? MakeSearchBox { get; set; }
 
@@ -90,6 +94,7 @@ public sealed class RootView : UserControl
         Content = root;
 
         if (app.IsRecovery) ShowRecovery();
+        else ShowRoom();
 
         app.PropertyChanged += (_, e) =>
         {
@@ -104,7 +109,7 @@ public sealed class RootView : UserControl
                 if (App.IsRecovery) ShowRecovery();
                 else ShowRoom();
             }
-            if (e.PropertyName is nameof(AppModel.UpdateStatus)) ShowRoom();
+            if (e.PropertyName is nameof(AppModel.Practice) or nameof(AppModel.Interview) or nameof(AppModel.SystemDesignPractice) or nameof(AppModel.UpdateStatus)) ShowRoom();
         };
 
         ActualThemeVariantChanged += (_, _) =>
@@ -166,6 +171,7 @@ public sealed class RootView : UserControl
     {
         room.Content = new RecoveryView(App);
         library.IsVisible = false;
+        Screen.IsVisible = false;
         topRowItem.IsVisible = false;
     }
 
@@ -181,12 +187,19 @@ public sealed class RootView : UserControl
         {
             room.Content = new RequiredUpdateView(App);
             library.IsVisible = false;
+            Screen.IsVisible = false;
             topRowItem.IsVisible = false;
             return;
         }
-        room.Content = null;
-        library.IsVisible = true;
-        topRowItem.IsVisible = App.FullSolution is null;
+        room.Content = App.Interview is { } interview && MakeInterviewRoom is not null ? MakeInterviewRoom(interview, App)
+            : App.Practice is { } practice ? new PracticeScreen(practice, App)
+            : App.SystemDesignPractice is { } design && MakeSystemDesignRoom is not null ? MakeSystemDesignRoom(design, App)
+            : null;
+        var inRoom = room.Content is not null;
+        if (inRoom) App.FullSolution = null;
+        library.IsVisible = !inRoom;
+        Screen.IsVisible = !inRoom;
+        topRowItem.IsVisible = !inRoom && App.FullSolution is null;
     }
 
     private void ShowFullSolution()
@@ -194,7 +207,8 @@ public sealed class RootView : UserControl
         var solution = App.FullSolution;
         solutionLayer.Content = solution is null ? null : new FullSolutionWindow(App, solution);
         library.IsHitTestVisible = solution is null;
-        topRowItem.IsVisible = solution is null && App.CanStartSomethingNew && !App.IsRecovery;
+        var inRoom = room.Content is not null;
+        topRowItem.IsVisible = solution is null && !inRoom && !App.IsRecovery;
     }
 
     private void ShowSearch() =>
@@ -381,7 +395,10 @@ public sealed class LibraryScreen : Grid
             AppModel.Section.Lists => MakeLists?.Invoke(app) ?? new ListsView(app),
             AppModel.Section.Companies => MakeCompanies?.Invoke(app) ?? new CompaniesView(app),
             AppModel.Section.Feed => MakeFeed?.Invoke(app) ?? Pending("Interview feed", "waveform.path.ecg"),
-            AppModel.Section.History => MakeHistory?.Invoke(app) ?? Pending("History", "clock.arrow.circlepath"),
+            AppModel.Section.History => MakeHistory?.Invoke(app)
+                ?? (app.HistoryPath.Count > 0 && app.History.FirstOrDefault(e => e.Id == app.HistoryPath[^1])?.IsPractice == true
+                    ? new PracticeAttemptView(app, app.HistoryPath[^1])
+                    : Pending("History", "clock.arrow.circlepath")),
             AppModel.Section.Share => MakeShare?.Invoke(app) ?? Pending("Share your interview", "plus"),
             AppModel.Section.Settings => MakeSettings?.Invoke(app) ?? new SettingsScreen(app),
             var other => Pending(other.Title(), other.SystemImage()),

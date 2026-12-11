@@ -1,10 +1,11 @@
+using Avalonia.Controls;
+using Avalonia.Layout;
 using OpenGrind.Core;
 using OpenGrind.Session;
 
 namespace OpenGrind.App;
 
-/// A project room's Search view and Go to file state (UI views `ProjectColumnSwitch`, `ProjectSearchPanel`,
-/// `QuickOpenPalette` expand in Task 5).
+/// A project room's Search view and Go to file state (full `ProjectSearchPanel` and `QuickOpenPalette` expand in Task 5).
 public sealed class ProjectFinder : Observable
 {
     public enum ColumnType { Files, Search, Changes }
@@ -71,5 +72,26 @@ public sealed class ProjectFinder : Observable
         var all = files.Project.Files.Keys.Order(StringComparer.Ordinal).ToList();
         var open = files.OpenFiles.Where(files.Project.Files.ContainsKey).ToList();
         return QuickOpen.Rank(QuickQuery, [.. open, .. all.Where(p => !open.Contains(p))]);
+    }
+}
+
+/// The column's switch: Files, Search or Changes, as an editor's side bar has them.
+public static class ProjectColumnSwitch
+{
+    public static Control Make(ProjectFinder finder, Action changed)
+    {
+        var files = new IconButton("doc.on.doc", "Files", () => { finder.Column = ProjectFinder.ColumnType.Files; changed(); }, help: "Files",
+            isOn: finder.Column == ProjectFinder.ColumnType.Files, size: 24, iconSize: 11.5);
+        var search = new IconButton("magnifyingglass", "Search", () =>
+        {
+            finder.ShowsSearch = true;
+            finder.FocusRequest += 1;
+            changed();
+        }, help: "Search in files (Ctrl+Shift+F)", isOn: finder.Column == ProjectFinder.ColumnType.Search, size: 24, iconSize: 11.5);
+        var changes = new IconButton("plusminus", "Changes", () => { finder.Column = ProjectFinder.ColumnType.Changes; changed(); },
+            help: "Your changes since the start", isOn: finder.Column == ProjectFinder.ColumnType.Changes, size: 24, iconSize: 11.5);
+        var row = Ui.Row(2, files, search, changes);
+        row.VerticalAlignment = VerticalAlignment.Center;
+        return row;
     }
 }
