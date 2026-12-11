@@ -187,7 +187,7 @@ struct ShareView: View {
         case .interview: "Everything is saved as you go"
         case .asked:
             ShareFlow.rows(draft).isEmpty ? (isTyping ? "" : "Add each question you remember, one at a time") : ShareFlow.tally(draft)
-        case .review: "Only your own interview, nothing you agreed to keep private. Once checked, it shows in the app and on opengrind.dev"
+        case .review: "Once checked, it shows in the app and on opengrind.dev"
         }
     }
 
