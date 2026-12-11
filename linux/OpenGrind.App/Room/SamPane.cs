@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using System.Globalization;
 using System.Text.RegularExpressions;
 using Avalonia;
@@ -14,7 +15,501 @@ using OpenGrind.Session;
 
 namespace OpenGrind.App;
 
-// Shared interviewer call, caption, and transcript primitives used by both Codebase rooms (M3) and Interview/Learn rooms (M4 adds SamPane).
+/// The interviewer's panel, like a call tile with the camera off: time left at the top, Sam's orb, the live caption, then the transcript
+/// (collapsible, Ctrl+T).
+public sealed class SamPane : UserControl
+{
+    private readonly InterviewModel model;
+    private bool showTranscript;
+    private readonly ClockView? clock;
+    private readonly LearnProgressView? learn;
+    private readonly InterviewerTile tile;
+    private readonly CaptionView caption;
+    private readonly ContentControl mention = new() { HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 8, 0, 0) };
+    private readonly ContentControl notice = new() { HorizontalContentAlignment = HorizontalAlignment.Stretch, Margin = new Thickness(14, 10, 14, 0) };
+    private readonly SpeakersHint hint = new() { Margin = new Thickness(22, 8, 22, 0) };
+    private readonly RowDefinition spacerRow = new();
+    private readonly RowDefinition transcriptRow = new();
+    private readonly Rectangle rule = Hairline.Make();
+    private readonly TranscriptHeader header;
+    private readonly TranscriptView transcript;
+    private (string? Text, bool Prominent) mentionShown;
+    private Guid? noticeShown;
+    private bool observing;
+
+    public SamPane(InterviewModel model)
+    {
+        this.model = model;
+        showTranscript = model.Defaults.Get(RoomDefaults.ShowTranscriptKey) != "false";
+        Control? top = null;
+        if (model.Talk is null)
+        {
+            if (model.IsLearn) top = learn = new LearnProgressView(model);
+            else top = clock = new ClockView(model.Snapshot, model.ClockTone, model.Setup.DurationMinutes);
+            top.Margin = new Thickness(20, 18, 20, 0);
+        }
+        tile = new InterviewerTile(model.Setup.InterviewerName, model.Setup.Strictness, model.Snapshot.Interviewer, model.Snapshot.CandidateSpeaking,
+            model.MicrophoneLevel, model.VoiceLevel, model.IsDemo, model.IsLearn);
+        caption = new CaptionView { Margin = new Thickness(22, 14, 22, 0) };
+        var head = new StackPanel { Orientation = Orientation.Vertical };
+        if (top is not null) head.Children.Add(top);
+        head.Children.Add(tile);
+        head.Children.Add(caption);
+        head.Children.Add(mention);
+        head.Children.Add(notice);
+        head.Children.Add(hint);
+        header = new TranscriptHeader(showTranscript, ToggleTranscript) { Margin = new Thickness(16, 0, 16, 0) };
+        transcript = new TranscriptView(model.TranscriptItems, model.Setup.InterviewerName, model.IsLearn, model.Format, model.DesignRound);
+        var grid = new Grid();
+        grid.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
+        grid.RowDefinitions.Add(spacerRow);
+        grid.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
+        grid.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
+        grid.RowDefinitions.Add(transcriptRow);
+        grid.Children.Add(head);
+        Grid.SetRow(rule, 2);
+        grid.Children.Add(rule);
+        Grid.SetRow(header, 3);
+        grid.Children.Add(header);
+        Grid.SetRow(transcript, 4);
+        grid.Children.Add(transcript);
+        Content = grid;
+        Focusable = false;
+        LayTranscript();
+        Refresh();
+        AttachedToVisualTree += (_, _) =>
+        {
+            Observe(true);
+            if (model.UsesMicrophone) model.Route.Start();
+            Refresh();
+        };
+        DetachedFromVisualTree += (_, _) =>
+        {
+            Observe(false);
+            model.Route.Stop();
+        };
+    }
+
+    public bool IsTranscriptShown => showTranscript;
+
+    /// Ctrl+T, and the header's click: the transcript shown or folded away, remembered.
+    public void ToggleTranscript()
+    {
+        showTranscript = !showTranscript;
+        model.Defaults.Set(RoomDefaults.ShowTranscriptKey, showTranscript ? "true" : "false");
+        LayTranscript();
+        Refresh();
+    }
+
+    private void LayTranscript()
+    {
+        header.Expanded = showTranscript;
+        tile.Margin = new Thickness(0, model.Talk is not null ? 40 : showTranscript ? 26 : 52, 0, 0);
+        caption.Limits(maxHeight: showTranscript ? 170 : 420, finishedMaxHeight: showTranscript ? 280 : 420, keptHeight: showTranscript ? 170 : 48);
+        rule.Margin = new Thickness(0, showTranscript ? 14 : 0, 0, 0);
+        spacerRow.Height = showTranscript ? new GridLength(0) : new GridLength(1, GridUnitType.Star);
+        transcriptRow.Height = showTranscript ? new GridLength(1, GridUnitType.Star) : new GridLength(0);
+        transcript.Opacity = showTranscript ? 1 : 0;
+        transcript.IsVisible = showTranscript;
+    }
+
+    private void Observe(bool on)
+    {
+        if (on == observing) return;
+        observing = on;
+        if (on)
+        {
+            model.PropertyChanged += Changed;
+            model.Panel.PropertyChanged += Changed;
+            model.Route.PropertyChanged += Changed;
+        }
+        else
+        {
+            model.PropertyChanged -= Changed;
+            model.Panel.PropertyChanged -= Changed;
+            model.Route.PropertyChanged -= Changed;
+        }
+    }
+
+    private void Changed(object? sender, PropertyChangedEventArgs e) => Refresh();
+
+    private void Refresh()
+    {
+        clock?.Update(model.Snapshot, model.ClockTone, model.Setup.DurationMinutes);
+        learn?.Update();
+        tile.Update(model.Snapshot.Interviewer, model.Snapshot.CandidateSpeaking, model.MicrophoneLevel);
+        caption.Update(model.Caption, model.Snapshot.HeardOfLine, model.CaptionsShown, model.Snapshot.Interviewer != InterviewerState.Speaking);
+        var wanted = (model.DrawingMention, model.Panel.BoardNewsWaits);
+        if (wanted != mentionShown)
+        {
+            mentionShown = wanted;
+            mention.Content = wanted.DrawingMention is { } text ? new BoardMention(text, wanted.BoardNewsWaits, () => model.ShowPane(PanelPane.Board)) : null;
+            mention.IsVisible = mention.Content is not null;
+        }
+        var current = model.Notice;
+        if (current?.Id != noticeShown)
+        {
+            noticeShown = current?.Id;
+            notice.Content = current is { } n ? new NoticeCard(n, () => model.Dismiss(n)) : null;
+            notice.IsVisible = notice.Content is not null;
+        }
+        hint.IsVisible = model.ShowsSpeakersHint;
+        if (showTranscript) transcript.Update(model.TranscriptItems);
+    }
+}
+
+/// Under the caption while the interviewer's drawing waits on a board that isn't on screen: what happened and the key that shows it.
+public sealed class BoardMention : PlainButton
+{
+    public BoardMention(string text, bool prominent, Action show)
+    {
+        var ink = prominent ? Palette.OnAccent : Palette.AccentText;
+        var glyph = Ui.Image("pencil.and.scribble", 11, ink);
+        glyph.FontWeight = FontWeight.SemiBold;
+        var words = Ui.Text(text, 12, ink, prominent ? FontWeight.SemiBold : FontWeight.Medium);
+        words.VerticalAlignment = VerticalAlignment.Center;
+        var key = Ui.Text(KeyHint.Windows("⌘2"), 10.5, ink, FontWeight.Medium, mono: true);
+        key.VerticalAlignment = VerticalAlignment.Center;
+        var cap = new Border
+        {
+            Height = 17,
+            Padding = new Thickness(5, 0, 5, 0),
+            CornerRadius = new CornerRadius(4),
+            Child = key,
+            BorderThickness = new Thickness(1),
+            Background = prominent ? Palette.Faded(Palette.OnAccent, 0.18) : Palette.AccentTint,
+            BorderBrush = prominent ? Palette.Faded(Palette.OnAccent, 0.35) : Palette.AccentRing,
+        };
+        var row = Ui.Row(7, glyph, words, cap);
+        row.VerticalAlignment = VerticalAlignment.Center;
+        var shape = new CornerRadius(13);
+        var hoverLayer = new Border { CornerRadius = shape };
+        var face = new Grid { Height = 26 };
+        if (prominent)
+        {
+            face.Children.Add(new Border
+            {
+                CornerRadius = shape,
+                Background = Palette.AccentGradient,
+                BoxShadow = new BoxShadows(new BoxShadow { Blur = 12, OffsetY = 2, Color = Palette.WithAlpha(Palette.AccentColor.Color, 0.35) }),
+            });
+        }
+        else
+        {
+            face.Children.Add(new Border { CornerRadius = shape, Background = Palette.AccentTint });
+        }
+        face.Children.Add(hoverLayer);
+        face.Children.Add(new Border { Padding = new Thickness(10, 0, 6, 0), Child = row });
+        Content = face;
+        HorizontalAlignment = HorizontalAlignment.Center;
+        VerticalAlignment = VerticalAlignment.Top;
+        Click += (_, _) => show();
+        Hover.Track(this, (hovering, _) => hoverLayer.Background = !hovering ? null
+            : prominent ? new SolidColorBrush(Palette.Rgba(255, 255, 255, 0.08)) : Palette.AccentTint);
+        this.Help(prominent ? $"Show the board ({KeyHint.Windows("⌘2")}); it opens when you stop typing" : $"Show the board ({KeyHint.Windows("⌘2")})");
+        AutomationProperties.SetName(this, $"{text}. Show the board");
+    }
+}
+
+/// Learn's top of the panel: the stage or walkthrough step list, plus an optional elapsed timer (or Turn off help).
+public sealed class LearnProgressView : UserControl
+{
+    private readonly InterviewModel model;
+    private readonly TextBlock titleText = new();
+    private readonly TextBlock detailText = Ui.Text("", 11.5, Palette.Label3, FontWeight.Medium);
+    private readonly TextBlock timerGlyph = Ui.Image("timer", 11, Palette.Label3);
+    private readonly TextBlock timerText = Ui.Text("", 12, Palette.Label3, FontWeight.Medium, mono: true);
+    private readonly Border timerFace = new() { Height = 22, Padding = new Thickness(7, 0, 7, 0), CornerRadius = new CornerRadius(6) };
+    private readonly PlainButton? timer;
+    private readonly List<Border> steps = [];
+    private readonly Border stepsHost = new() { Margin = new Thickness(0, 10, 0, 0) };
+    private LessonStepList? stepList;
+    private Grid? stagesBar;
+
+    private LearnStage Stage => LearnStage.Of(model.Snapshot.Phase);
+    private DesignStage? DesignStageNow => model.IsDesign ? DesignStage.Of(model.Snapshot.Phase) : null;
+    private string Title => model.Lesson is { } lesson ? LessonStepList.Heading(lesson)
+        : DesignStageNow?.Title(model.DesignRound) ?? Stage.Title;
+    private string Detail => DesignStageNow is { } design ? design.Detail(model.DesignRound) : Stage.Detail;
+
+    public LearnProgressView(InterviewModel model)
+    {
+        this.model = model;
+        Font.Display(titleText, 26, FontWeight.Bold);
+        titleText.Foreground = Palette.Label;
+        titleText.TextTrimming = TextTrimming.CharacterEllipsis;
+        titleText.MaxLines = 1;
+        Control action;
+        if (model.IsHelp)
+        {
+            var turnOff = new OpenGrindButton(OpenGrindButton.Words("Turn off help", OpenGrindButton.Kind.Secondary, OpenGrindButton.Size.Small),
+                OpenGrindButton.Kind.Secondary, OpenGrindButton.Size.Small);
+            turnOff.Click += (_, _) => model.HelpActions?.TurnOff();
+            turnOff.Help(model.HelpBackTip);
+            action = turnOff;
+        }
+        else
+        {
+            timerGlyph.FontWeight = FontWeight.SemiBold;
+            timerText.VerticalAlignment = VerticalAlignment.Center;
+            var row = Ui.Row(5, timerGlyph, timerText);
+            row.VerticalAlignment = VerticalAlignment.Center;
+            timerFace.Child = row;
+            timer = new PlainButton { Content = timerFace, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center };
+            timer.Click += (_, _) => model.ShowsLearnTimer = !model.ShowsLearnTimer;
+            action = timer;
+        }
+        action.VerticalAlignment = VerticalAlignment.Center;
+        var top = new Grid { ColumnSpacing = 8 };
+        top.ColumnDefinitions.Add(new ColumnDefinition(1, GridUnitType.Star));
+        top.ColumnDefinitions.Add(new ColumnDefinition(GridLength.Auto));
+        top.Children.Add(titleText);
+        Grid.SetColumn(action, 1);
+        top.Children.Add(action);
+        detailText.MaxLines = 1;
+        detailText.TextTrimming = TextTrimming.CharacterEllipsis;
+        detailText.Margin = new Thickness(0, 4, 0, 0);
+        var column = Ui.Column(0, top, detailText);
+        column.Children.Add(stepsHost);
+        {
+            var count = model.IsDesign ? Enum.GetValues<DesignStage>().Length : Enum.GetValues<LearnStage>().Length;
+            var bar = new Grid { Height = 3, ColumnSpacing = 3, Margin = new Thickness(0, 12, 0, 0) };
+            for (var step = 0; step < count; step++)
+            {
+                bar.ColumnDefinitions.Add(new ColumnDefinition(1, GridUnitType.Star));
+                var capsule = new Border { CornerRadius = new CornerRadius(1.5) };
+                Grid.SetColumn(capsule, step);
+                bar.Children.Add(capsule);
+                steps.Add(capsule);
+            }
+            column.Children.Add(bar);
+            stagesBar = bar;
+        }
+        Content = column;
+        Focusable = false;
+        Update();
+    }
+
+    public void Update()
+    {
+        titleText.Text = Title;
+        var lesson = model.Lesson;
+        detailText.Text = model.Snapshot.IsPaused ? "paused" : Detail;
+        detailText.IsVisible = lesson is null || model.Snapshot.IsPaused;
+        if (lesson is not null)
+        {
+            if (stepList is null) stepsHost.Child = stepList = new LessonStepList(lesson, model.IsLive && model.StepsNow, index => model.PickStep(index));
+            else stepList.Update(lesson, model.IsLive && model.StepsNow);
+        }
+        else if (stepList is not null)
+        {
+            stepsHost.Child = null;
+            stepList = null;
+        }
+        if (stagesBar is not null) stagesBar.IsVisible = lesson is null;
+        if (timer is not null)
+        {
+            var on = model.ShowsLearnTimer;
+            var ink = on ? Palette.Label : Palette.Label3;
+            timerGlyph.Foreground = ink;
+            timerText.Foreground = ink;
+            timerText.Text = model.ClockText ?? "";
+            timerText.IsVisible = model.ClockText is not null;
+            timerFace.Background = on ? Palette.Raised : null;
+            var help = on ? "Hide the timer" : "Show how long you've been at it (there's no time limit)";
+            timer.Help(help);
+            AutomationProperties.SetName(timer, on ? "Hide the timer" : "Show the timer");
+        }
+        var current = DesignStageNow is { } design ? (int)design : Stage.Index;
+        for (var step = 0; step < steps.Count; step++)
+        {
+            steps[step].Background = step <= current ? Palette.BrandGradient : Palette.Fill;
+            steps[step].Opacity = step == current ? 1 : step < current ? 0.55 : 1;
+        }
+        AutomationProperties.SetName(this, lesson is null ? $"Stage: {Title}" : Title);
+    }
+}
+
+/// A walkthrough's lesson plan beside the board: every step on one line, the one being taught on the accent's tint, done steps with a green dot.
+public sealed partial class LessonStepList : UserControl
+{
+    public const double RowHeight = 24;
+    public const double VisibleRows = 6;
+
+    private readonly Action<int> pick;
+    private readonly StackPanel rows = new() { Spacing = 1 };
+    private readonly ScrollViewer scroller;
+    private LessonProgress lesson;
+    private bool enabled;
+    private int? hovered;
+    private int? scrolledTo;
+
+    public LessonStepList(LessonProgress lesson, bool enabled, Action<int> pick)
+    {
+        this.lesson = lesson;
+        this.enabled = enabled;
+        this.pick = pick;
+        scroller = new ScrollViewer
+        {
+            Content = rows,
+            MaxHeight = RowHeight * VisibleRows + 5,
+            HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
+            VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+            Focusable = false,
+        };
+        Content = scroller;
+        Focusable = false;
+        Draw();
+        AttachedToVisualTree += (_, _) => Follow();
+    }
+
+    public void Update(LessonProgress lesson, bool enabled)
+    {
+        var changed = !lesson.Titles.SequenceEqual(this.lesson.Titles) || lesson.Current != this.lesson.Current || enabled != this.enabled;
+        this.lesson = lesson;
+        this.enabled = enabled;
+        if (!changed) return;
+        Draw();
+        Follow();
+    }
+
+    private void Draw()
+    {
+        rows.Children.Clear();
+        for (var index = 0; index < lesson.Titles.Count; index++) rows.Children.Add(Row(index, lesson.Titles[index]));
+        AutomationProperties.SetName(this, Heading(lesson));
+    }
+
+    private void Follow()
+    {
+        if (lesson.Current is not { } current || scrolledTo == current) return;
+        scrolledTo = current;
+        var offset = Math.Max(0, (RowHeight + 1) * current - (RowHeight * VisibleRows) / 2 + RowHeight / 2);
+        Dispatcher.UIThread.Post(() => scroller.Offset = new Vector(0, Math.Min(offset, scroller.ScrollBarMaximum.Y)));
+    }
+
+    private static Grid RowContent(Control marker, Control name)
+    {
+        var grid = new Grid { ColumnSpacing = 8 };
+        grid.ColumnDefinitions.Add(new ColumnDefinition(GridLength.Auto));
+        grid.ColumnDefinitions.Add(new ColumnDefinition(1, GridUnitType.Star));
+        Grid.SetColumn(name, 1);
+        grid.Children.Add(marker);
+        grid.Children.Add(name);
+        return grid;
+    }
+
+    private Control Row(int index, string title)
+    {
+        var place = Place(index, lesson.Current);
+        var marker = new Grid { Width = 16, VerticalAlignment = VerticalAlignment.Center };
+        if (place == PlaceType.Done)
+        {
+            marker.Children.Add(new Ellipse { Width = 5, Height = 5, Fill = Palette.Positive, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center });
+        }
+        else
+        {
+            var num = Ui.Text($"{index + 1}", 10.5, place == PlaceType.Current ? Palette.AccentText : Palette.Label3,
+                place == PlaceType.Current ? FontWeight.SemiBold : FontWeight.Medium, mono: true);
+            num.HorizontalAlignment = HorizontalAlignment.Center;
+            marker.Children.Add(num);
+        }
+        var name = Ui.Text(title, 12, place == PlaceType.Current ? Palette.Label : place == PlaceType.Done ? Palette.Label2 : Palette.Label3,
+            place == PlaceType.Current ? FontWeight.SemiBold : FontWeight.Medium);
+        name.MaxLines = 1;
+        name.TextTrimming = TextTrimming.CharacterEllipsis;
+        name.VerticalAlignment = VerticalAlignment.Center;
+        var face = new Border
+        {
+            Height = RowHeight,
+            Padding = new Thickness(6, 0, 6, 0),
+            CornerRadius = new CornerRadius(6),
+            Background = place == PlaceType.Current ? Palette.AccentTint : hovered == index && enabled ? Palette.Fill : null,
+            Child = RowContent(marker, name),
+        };
+        var button = new PlainButton { Content = face, IsEnabled = enabled, HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch };
+        button.Click += (_, _) => pick(index);
+        button.PointerEntered += (_, _) => { hovered = index; if (place != PlaceType.Current && enabled) face.Background = Palette.Fill; };
+        button.PointerExited += (_, _) =>
+        {
+            if (hovered == index) hovered = null;
+            if (place != PlaceType.Current) face.Background = null;
+        };
+        button.Help(title);
+        AutomationProperties.SetName(button, $"Step {index + 1}: {title}");
+        return button;
+    }
+}
+
+/// The interviewer's current line as text, centred, in full.
+internal sealed class CaptionView : UserControl
+{
+    private readonly FollowingCaption following;
+    private readonly Grid box = new() { VerticalAlignment = VerticalAlignment.Top };
+    private Guid? lineID;
+
+    public CaptionView()
+    {
+        following = new FollowingCaption(" ", 16, FontWeight.Medium, 4, 170, tracking: -0.15) { VerticalAlignment = VerticalAlignment.Top };
+        box.Children.Add(following);
+        box.Opacity = 0;
+        Content = box;
+        Focusable = false;
+    }
+
+    public void Limits(double maxHeight, double finishedMaxHeight, double keptHeight)
+    {
+        following.Limits(maxHeight, finishedMaxHeight);
+        box.MinHeight = keptHeight;
+    }
+
+    public void Update(TranscriptEntry? line, string? heard, bool enabled, bool finished)
+    {
+        following.Update(line?.Text ?? " ", finished, heard);
+        box.Opacity = line is null ? 0 : 1;
+        if (line?.Id != lineID)
+        {
+            lineID = line?.Id;
+            AutomationProperties.SetName(this, line is { } l ? $"Caption: {l.Text}" : "");
+        }
+    }
+}
+
+/// A message from the engine (a failed model call, the microphone stopped): for the person at the computer, not interview content.
+internal sealed class NoticeCard : UserControl
+{
+    public NoticeCard(EngineNotice notice, Action dismiss)
+    {
+        var glyph = Ui.Image("exclamationmark.triangle.fill", 12, Palette.Warning);
+        glyph.VerticalAlignment = VerticalAlignment.Top;
+        glyph.Margin = new Thickness(0, 1, 0, 0);
+        var words = new SelectableTextBlock { Text = notice.Message, Foreground = Palette.Label, TextWrapping = TextWrapping.Wrap };
+        Font.Ui(words, 12);
+        var xGlyph = Ui.Image("xmark", 10, Palette.Label2);
+        xGlyph.FontWeight = FontWeight.SemiBold;
+        var close = new PlainButton
+        {
+            Content = xGlyph,
+            HorizontalAlignment = HorizontalAlignment.Right,
+            VerticalAlignment = VerticalAlignment.Top,
+            Width = 16,
+            Height = 16,
+        };
+        close.Click += (_, _) => dismiss();
+        AutomationProperties.SetName(close, "Dismiss");
+        var row = new Grid { ColumnSpacing = 8 };
+        row.ColumnDefinitions.Add(new ColumnDefinition(GridLength.Auto));
+        row.ColumnDefinitions.Add(new ColumnDefinition(1, GridUnitType.Star));
+        row.ColumnDefinitions.Add(new ColumnDefinition(GridLength.Auto));
+        row.Children.Add(glyph);
+        Grid.SetColumn(words, 1);
+        row.Children.Add(words);
+        Grid.SetColumn(close, 2);
+        row.Children.Add(close);
+        Content = new Border { Padding = new Thickness(10), CornerRadius = new CornerRadius(10), Background = Palette.WarningFill, Child = row };
+        Focusable = false;
+    }
+}
 
 /// Voice mode on speakers: one quiet line, since an echo of the interviewer can be taken for the candidate.
 internal sealed class SpeakersHint : UserControl

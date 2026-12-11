@@ -58,6 +58,7 @@ public sealed class CardPanelModel : Observable
         IsRevealed = revealed;
         Answer = "";
         IsTyping = false;
+        Help = null;
         Ending = null;
         if (id is null)
         {
@@ -68,6 +69,16 @@ public sealed class CardPanelModel : Observable
         }
         Card = rooms.Card(id);
         IsMissing = Card is null;
+    }
+
+    public CardHelp? Help { get; private set; }
+
+    public void AskForHelp(AppModel app)
+    {
+        if (Card is not { } card) return;
+        var help = new CardHelp(card, IsRevealed, app);
+        Help = help;
+        app.AskForHelp(help);
     }
 
     public void ToggleReveal(bool pointer = false)
@@ -418,18 +429,7 @@ public sealed class CardPanel : UserControl
                 body.Children.Add(Ui.Column(6, new SectionLabel("Your answer"), box, new SectionLabel("The answer") { Margin = new Thickness(0, 6, 0, 0) }));
             }
             body.Children.Add(new CardTextView(card.Answer));
-            if (card.Points.Count > 0)
-            {
-                var points = new StackPanel { Spacing = 6 };
-                points.Children.Add(new SectionLabel("Key points"));
-                foreach (var point in card.Points)
-                {
-                    var line = Ui.Text($"• {point}", 13.5, Palette.Label2);
-                    line.TextWrapping = TextWrapping.Wrap;
-                    points.Children.Add(line);
-                }
-                body.Children.Add(points);
-            }
+            body.Children.Add(new CardKeyPoints(card.Points));
         }
         else
         {
@@ -491,26 +491,102 @@ public sealed class CardPanel : UserControl
     {
         if (model.IsRevealed)
         {
+            var line = new Grid { ColumnSpacing = 8, MinHeight = 28 };
+            line.ColumnDefinitions.Add(new ColumnDefinition(1, GridUnitType.Star));
+            line.ColumnDefinitions.Add(new ColumnDefinition(GridLength.Auto));
             var asks = Ui.Text("How well did you know it?", 12.5, Palette.Label3);
-            var marks = new Grid { ColumnSpacing = 8 };
-            var all = Enum.GetValues<CardMark>();
-            for (var i = 0; i < all.Length; i++)
-            {
-                marks.ColumnDefinitions.Add(new ColumnDefinition(1, GridUnitType.Star));
-                var m = all[i];
-                var btn = new OpenGrindButton(OpenGrindButton.Words(m.Title, OpenGrindButton.Kind.Secondary, OpenGrindButton.Size.Small), OpenGrindButton.Kind.Secondary, OpenGrindButton.Size.Small)
-                {
-                    HorizontalAlignment = HorizontalAlignment.Stretch,
-                };
-                btn.Click += (_, _) => mark(m);
-                Grid.SetColumn(btn, i);
-                marks.Children.Add(btn);
-            }
-            return new Border { Padding = new Thickness(16, 12, 16, 16), Child = Ui.Column(10, asks, marks) };
+            asks.VerticalAlignment = VerticalAlignment.Center;
+            line.Children.Add(asks);
+            var ask = new AskTeacherButton(() => model.AskForHelp(app), app.OffersHelp(card.Id), OpenGrindButton.Size.Small);
+            Grid.SetColumn(ask, 1);
+            line.Children.Add(ask);
+            var marks = new CardMarkRow(app.Rooms.Marks.GetValueOrDefault(card.Id)?.Mark, mark);
+            return new Border { Padding = new Thickness(16, 12, 16, 16), Child = Ui.Column(10, line, marks) };
         }
-        var reveal = new OpenGrindButton(OpenGrindButton.Words("Reveal answer", OpenGrindButton.Kind.Primary, OpenGrindButton.Size.Medium), OpenGrindButton.Kind.Primary, OpenGrindButton.Size.Medium);
+        var row = new Grid { ColumnSpacing = 8, MinHeight = 36 };
+        row.ColumnDefinitions.Add(new ColumnDefinition(1, GridUnitType.Star));
+        row.ColumnDefinitions.Add(new ColumnDefinition(GridLength.Auto));
+        var reveal = new OpenGrindButton(OpenGrindButton.Label("eye", "Reveal the answer", OpenGrindButton.Kind.Primary, OpenGrindButton.Size.Medium),
+            OpenGrindButton.Kind.Primary, OpenGrindButton.Size.Medium) { HorizontalAlignment = HorizontalAlignment.Left };
         reveal.Click += (_, _) => model.ToggleReveal(pointer: true);
-        return new Border { Padding = new Thickness(16), Child = reveal };
+        row.Children.Add(Ui.Row(10, reveal, new KeyHint("Space") { VerticalAlignment = VerticalAlignment.Center }));
+        var askSam = new AskTeacherButton(() => model.AskForHelp(app), app.OffersHelp(card.Id));
+        Grid.SetColumn(askSam, 1);
+        row.Children.Add(askSam);
+        return new Border { Padding = new Thickness(16), Child = row };
+    }
+}
+
+/// Knew it, Partly, Didn't know, filling the row. The one chosen last time is ringed.
+public sealed class CardMarkRow : UserControl
+{
+    public CardMarkRow(CardMark? last, Action<CardMark> mark, bool showsKeys = true)
+    {
+        var row = new Grid { ColumnSpacing = 8 };
+        var all = Enum.GetValues<CardMark>();
+        for (var i = 0; i < all.Length; i++)
+        {
+            var choice = all[i];
+            var ink = RoomStateInk.Of(choice);
+            row.ColumnDefinitions.Add(new ColumnDefinition(1, GridUnitType.Star));
+            var words = Ui.Text(choice.Title, 13, ink, FontWeight.SemiBold);
+            words.MaxLines = 1;
+            var label = Ui.Row(6, words);
+            if (showsKeys) label.Children.Add(new KeyHint((i + 1).ToString(), KeyHint.StyleKind.Plain, Palette.Faded(ink, 0.7)));
+            label.HorizontalAlignment = HorizontalAlignment.Center;
+            label.VerticalAlignment = VerticalAlignment.Center;
+            var face = new Border
+            {
+                Height = 36,
+                CornerRadius = new CornerRadius(9),
+                Background = RoomStateInk.Fill(choice),
+                BorderBrush = last == choice ? Palette.Faded(ink, 0.55) : null,
+                BorderThickness = new Thickness(last == choice ? 1.5 : 0),
+                Child = label,
+            };
+            var button = new PlainButton
+            {
+                Content = face,
+                HorizontalAlignment = HorizontalAlignment.Stretch,
+                HorizontalContentAlignment = HorizontalAlignment.Stretch,
+            };
+            button.Click += (_, _) => mark(choice);
+            var keyed = showsKeys ? $"{choice.Title} ({i + 1})" : choice.Title;
+            button.Help(last == choice ? $"{keyed}, as last time" : keyed);
+            AutomationProperties.SetName(button, choice.Title);
+            Grid.SetColumn(button, i);
+            row.Children.Add(button);
+        }
+        Content = row;
+        Focusable = false;
+    }
+}
+
+/// A card's key points, under its answer.
+public sealed class CardKeyPoints : UserControl
+{
+    public CardKeyPoints(List<string> points)
+    {
+        Focusable = false;
+        if (points.Count == 0) return;
+        var column = new StackPanel { Spacing = 8, Margin = new Thickness(0, 4, 0, 0) };
+        column.Children.Add(new SectionLabel("Key points"));
+        foreach (var point in points)
+        {
+            var row = new Grid { ColumnSpacing = 8 };
+            row.ColumnDefinitions.Add(new ColumnDefinition(GridLength.Auto));
+            row.ColumnDefinitions.Add(new ColumnDefinition(1, GridUnitType.Star));
+            var dot = new Avalonia.Controls.Shapes.Ellipse { Width = 4, Height = 4, Fill = Palette.Label3, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 8, 0, 0) };
+            var words = new SelectableTextBlock { TextWrapping = TextWrapping.Wrap, Foreground = Palette.Label2 };
+            Font.Ui(words, 13.5);
+            foreach (var inline in InlineMarkdown.Runs(point.StartsWith("- ", StringComparison.Ordinal) ? point[2..] : point))
+                words.Inlines?.Add(inline);
+            Grid.SetColumn(words, 1);
+            row.Children.Add(dot);
+            row.Children.Add(words);
+            column.Children.Add(row);
+        }
+        Content = column;
     }
 }
 

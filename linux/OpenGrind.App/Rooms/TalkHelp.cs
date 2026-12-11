@@ -324,6 +324,35 @@ public sealed class AskTeacherButton : UserControl
     }
 }
 
+/// The help room's middle on a card or a story: the card or the story at reading width, and the room's ControlDock over its foot.
+public sealed class TalkHelpArea : UserControl
+{
+    public const double DockReserve = 96;
+
+    public TalkHelpArea(TalkPlace place, InterviewModel model)
+    {
+        Control content = place switch
+        {
+            TalkPlace.Card card => new CardHelpView(card.Help, model.Setup.InterviewerName),
+            TalkPlace.Story story => new StoryHelpView(story.Help),
+            _ => new Grid(),
+        };
+        content.MaxWidth = Metrics.ReadingWidth;
+        content.HorizontalAlignment = HorizontalAlignment.Center;
+        content.Margin = new Thickness(24, model.IsCardHelp ? 56 : 24, 24, DockReserve);
+        var body = new Grid();
+        body.Children.Add(new ScrollViewer
+        {
+            Content = content,
+            HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled,
+            VerticalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Auto,
+        });
+        body.Children.Add(new ControlDock(model) { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(0, 0, 0, 16) });
+        Content = new Border { Background = Palette.Panel, CornerRadius = new CornerRadius(12), Child = body };
+        Focusable = false;
+    }
+}
+
 /// The help room's centre on a card or a story, where another room has its stages: what help is on.
 public sealed class TalkHelpCapsule : UserControl
 {
@@ -346,6 +375,80 @@ public sealed class TalkHelpCapsule : UserControl
         };
         IsHitTestVisible = false;
         Focusable = false;
+    }
+}
+
+/// The card in the help room: the question, the answer behind its own Reveal, and once it is seen the marks.
+internal sealed class CardHelpView : UserControl
+{
+    private readonly CardHelp card;
+    private readonly string teacher;
+
+    public CardHelpView(CardHelp card, string teacher)
+    {
+        this.card = card;
+        this.teacher = teacher;
+        Focusable = false;
+        Build();
+        DetachedFromVisualTree += (_, _) => card.PropertyChanged -= Changed;
+        AttachedToVisualTree += (_, _) =>
+        {
+            card.PropertyChanged -= Changed;
+            card.PropertyChanged += Changed;
+            Build();
+        };
+    }
+
+    private void Changed(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName is nameof(CardHelp.IsRevealed) or nameof(CardHelp.IsMarking)) Build();
+    }
+
+    private void Build()
+    {
+        var column = new StackPanel { Spacing = 14 };
+        if (card.Eyebrow is { } eyebrow) column.Children.Add(new SectionLabel(eyebrow));
+        column.Children.Add(new CardTextView(card.Card.Statement, card.IsRevealed ? 22 : 26, FontWeight.Bold, spacing: 8, lineSpacing: 2, tracking: -0.5));
+        if (card.IsRevealed)
+        {
+            column.Children.Add(Hairline.Make());
+            column.Children.Add(new CardTextView(card.Card.Answer));
+            column.Children.Add(new CardKeyPoints(card.Card.Points));
+            column.Children.Add(Marks());
+        }
+        else
+        {
+            var hint = Ui.Text($"Talk it through with {teacher}. Reveal the answer when you want to check yourself.", 13.5, Palette.Label3);
+            hint.TextWrapping = TextWrapping.Wrap;
+            column.Children.Add(hint);
+            var reveal = new OpenGrindButton(OpenGrindButton.Label("eye", "Reveal the answer", OpenGrindButton.Kind.Secondary, OpenGrindButton.Size.Medium),
+                OpenGrindButton.Kind.Secondary, OpenGrindButton.Size.Medium);
+            reveal.Click += (_, _) => card.Reveal();
+            AutomationProperties.SetName(reveal, "Reveal the answer");
+            var note = Ui.Text($"{teacher} will know you've seen it.", 12, Palette.Label3);
+            note.VerticalAlignment = VerticalAlignment.Center;
+            var row = Ui.Row(12, reveal, note);
+            row.Margin = new Thickness(0, 10, 0, 0);
+            column.Children.Add(row);
+        }
+        Content = column;
+    }
+
+    private Border Marks()
+    {
+        var marks = new CardMarkRow(card.LastMark, card.Mark, showsKeys: false) { IsEnabled = !card.IsMarking };
+        var after = Ui.Text("Marking saves it, ends help and goes on to the next card.", 12, Palette.Label3);
+        after.TextWrapping = TextWrapping.Wrap;
+        return new Border
+        {
+            Margin = new Thickness(0, 8, 0, 0),
+            Padding = new Thickness(14),
+            CornerRadius = new CornerRadius(12),
+            Background = Palette.Sunken,
+            BorderBrush = Palette.Line,
+            BorderThickness = new Thickness(1),
+            Child = Ui.Column(10, Ui.Text("How well did you know it?", 12.5, Palette.Label2), marks, after),
+        };
     }
 }
 
