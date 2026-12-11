@@ -291,9 +291,9 @@ public sealed partial class StatementWebView : Grid
         {
             case "statementHeight":
                 if (body.ValueKind != JsonValueKind.Number) return;
-                var value = body.GetDouble();
+                var value = Math.Ceiling(body.GetDouble());
                 if (value <= 0 || double.IsInfinity(value) || double.IsNaN(value)) return;
-                if (Math.Abs(height - value) > 0.5)
+                if (Math.Abs(height - value) >= 1.5)
                 {
                     height = value;
                     HeightChanged?.Invoke(value);

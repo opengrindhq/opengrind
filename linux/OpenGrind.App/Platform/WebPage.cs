@@ -149,26 +149,38 @@ public static class WebPage
         }
     }
 
-    /// Parses `--flag` / `--key=value` switches and always prepends `--disable-lcd-text` and `--disable-dev-shm-usage`.
+    /// Parses `--flag` / `--key=value` switches and always prepends `--disable-lcd-text`, `--disable-dev-shm-usage`,
+    /// `--disable-gpu`, and `--disable-gpu-compositing` so CEF OSR paints frames reliably on X11, Wayland, Crostini, and VMs.
+    /// When `DISPLAY` is set (X11 / XWayland / Crostini), also defaults to `--ozone-platform=x11` unless overridden.
     public static KeyValuePair<string, string>[] BuildCommandLineFlags(string? extraArguments)
     {
         var list = new List<KeyValuePair<string, string>>
         {
             new("disable-lcd-text", ""),
             new("disable-dev-shm-usage", ""),
+            new("disable-gpu", ""),
+            new("disable-gpu-compositing", ""),
         };
-        if (string.IsNullOrWhiteSpace(extraArguments)) return [.. list];
-        foreach (var raw in extraArguments.Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        var hasOzone = false;
+        if (!string.IsNullOrWhiteSpace(extraArguments))
         {
-            var trimmed = raw.StartsWith("--", StringComparison.Ordinal) ? raw[2..] : raw;
-            if (trimmed.Length == 0) continue;
-            var eq = trimmed.IndexOf('=');
-            var key = eq < 0 ? trimmed : trimmed[..eq];
-            var val = eq < 0 ? "" : trimmed[(eq + 1)..];
-            if (key.Equals("disable-lcd-text", StringComparison.OrdinalIgnoreCase)
-                || key.Equals("disable-dev-shm-usage", StringComparison.OrdinalIgnoreCase)) continue;
-            list.Add(new KeyValuePair<string, string>(key, val));
+            foreach (var raw in extraArguments.Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+            {
+                var trimmed = raw.StartsWith("--", StringComparison.Ordinal) ? raw[2..] : raw;
+                if (trimmed.Length == 0) continue;
+                var eq = trimmed.IndexOf('=');
+                var key = eq < 0 ? trimmed : trimmed[..eq];
+                var val = eq < 0 ? "" : trimmed[(eq + 1)..];
+                if (key.Equals("disable-lcd-text", StringComparison.OrdinalIgnoreCase)
+                    || key.Equals("disable-dev-shm-usage", StringComparison.OrdinalIgnoreCase)
+                    || key.Equals("disable-gpu", StringComparison.OrdinalIgnoreCase)
+                    || key.Equals("disable-gpu-compositing", StringComparison.OrdinalIgnoreCase)) continue;
+                if (key.Equals("ozone-platform", StringComparison.OrdinalIgnoreCase)) hasOzone = true;
+                list.Add(new KeyValuePair<string, string>(key, val));
+            }
         }
+        if (!hasOzone && !string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("DISPLAY")))
+            list.Add(new("ozone-platform", "x11"));
         return [.. list];
     }
 

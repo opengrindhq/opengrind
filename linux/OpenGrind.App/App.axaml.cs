@@ -57,7 +57,7 @@ public sealed partial class App : Application
             var disableCef = string.Equals(Environment.GetEnvironmentVariable("OPENGRIND_DISABLE_CEF"), "1", StringComparison.Ordinal);
             if ((offlineTour && !liveCef) || disableCef)
                 WebPage.UseEmbeddedBrowser = false;
-            if (options.IsTour) WebPage.BrowserArguments = Environment.GetEnvironmentVariable("OPENGRIND_WEBVIEW_ARGS") ?? "";
+            WebPage.BrowserArguments = Environment.GetEnvironmentVariable("OPENGRIND_WEBVIEW_ARGS") ?? "";
             OnConfigureWebViews?.Invoke(options);
             SystemVoice.Factory = identifier => new SystemVoiceEngine(identifier);
             MicrophonePrivacy.Install();

@@ -40,20 +40,33 @@ public static class CaptionArea
     {
         var baseRight = element.Margin.Right;
         double extra = 0;
+        double lastRootWidth = -1;
+        var adjustments = 0;
 
         void Update(object? sender, EventArgs e)
         {
             if (TopLevel.GetTopLevel(element)?.Content is not Control root || !element.IsVisible || element.Bounds.Width <= 0) return;
+            var rootWidth = root.Bounds.Width;
+            if (Math.Abs(rootWidth - lastRootWidth) >= 1.0)
+            {
+                lastRootWidth = rootWidth;
+                adjustments = 0;
+            }
+            else if (adjustments >= 4)
+            {
+                return;
+            }
             var origin = element.TranslatePoint(new Point(0, 0), root);
             if (origin is not { } p) return;
             var box = new Rect(p.X, p.Y, element.Bounds.Width, element.Bounds.Height);
             var natural = box.Right + extra;
             var wanted = ButtonsWidth > 0 && box.Bottom > 0 && box.Top < Height
-                ? Math.Max(0, natural - (root.Bounds.Width - ButtonsWidth - Gap))
+                ? Math.Max(0, natural - (rootWidth - ButtonsWidth - Gap))
                 : 0;
             wanted = Math.Min(Math.Ceiling(wanted), Math.Ceiling(ButtonsWidth + Gap));
-            if (Math.Abs(wanted - extra) < 0.5) return;
+            if (Math.Abs(wanted - extra) < 1.5) return;
             extra = wanted;
+            adjustments++;
             var m = element.Margin;
             element.Margin = new Thickness(m.Left, m.Top, baseRight + extra, m.Bottom);
         }

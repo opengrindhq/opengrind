@@ -144,6 +144,8 @@ public sealed class MainWindow : Window
                 var scale = targetScreen.Scaling > 0 ? targetScreen.Scaling : 1.0;
                 var maxW = (int)Math.Floor(targetScreen.WorkingArea.Width / scale);
                 var maxH = (int)Math.Floor(targetScreen.WorkingArea.Height / scale);
+                MinWidth = Math.Min(1100, maxW);
+                MinHeight = Math.Min(680, maxH);
                 Width = Math.Min(n[2], maxW);
                 Height = Math.Min(n[3], maxH);
             }

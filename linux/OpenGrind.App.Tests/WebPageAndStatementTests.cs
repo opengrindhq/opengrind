@@ -96,12 +96,17 @@ public sealed class WebPageAndStatementTests
     }
 
     [Fact]
-    public void ParseBrowserFlags_AlwaysIncludesDisableLcdTextAndParsesExtraSwitches()
+    public void ParseBrowserFlags_AlwaysIncludesSoftwareOsrFlagsAndParsesExtraSwitches()
     {
-        var flags = WebPage.BuildCommandLineFlags("--disable-gpu --ozone-platform=x11");
-        Assert.Contains(flags, f => f.Key == "disable-lcd-text");
-        Assert.Contains(flags, f => f.Key == "disable-gpu");
-        Assert.Contains(flags, f => f.Key == "ozone-platform" && f.Value == "x11");
+        var defaults = WebPage.BuildCommandLineFlags(null);
+        Assert.Contains(defaults, f => f.Key == "disable-lcd-text");
+        Assert.Contains(defaults, f => f.Key == "disable-dev-shm-usage");
+        Assert.Contains(defaults, f => f.Key == "disable-gpu");
+        Assert.Contains(defaults, f => f.Key == "disable-gpu-compositing");
+
+        var flags = WebPage.BuildCommandLineFlags("--disable-gpu --ozone-platform=wayland");
+        Assert.Equal(1, flags.Count(f => f.Key == "disable-gpu"));
+        Assert.Contains(flags, f => f.Key == "ozone-platform" && f.Value == "wayland");
     }
 
     [Fact]
