@@ -1,0 +1,46 @@
+#include <algorithm>
+#include <string>
+#include <tuple>
+#include <vector>
+using namespace std;
+
+class Solution {
+public:
+    string findCity(vector<vector<string>>& ranges, string ip) {
+        vector<tuple<long long, long long, int>> rows;
+        for (int i = 0; i < (int)ranges.size(); i++) {
+            rows.emplace_back(toNumber(ranges[i][0]), toNumber(ranges[i][1]), i);
+        }
+        sort(rows.begin(), rows.end());
+        long long target = toNumber(ip);
+        // Find the last range whose start is not above the target.
+        int low = 0, high = (int)rows.size() - 1, found = -1;
+        while (low <= high) {
+            int mid = low + (high - low) / 2;
+            if (get<0>(rows[mid]) <= target) {
+                found = mid;
+                low = mid + 1;
+            } else {
+                high = mid - 1;
+            }
+        }
+        if (found >= 0 && target <= get<1>(rows[found])) {
+            return ranges[get<2>(rows[found])][2];
+        }
+        return "";
+    }
+
+private:
+    long long toNumber(const string& address) {
+        long long value = 0, part = 0;
+        for (char c : address) {
+            if (c == '.') {
+                value = value * 256 + part;
+                part = 0;
+            } else {
+                part = part * 10 + (c - '0');
+            }
+        }
+        return value * 256 + part;
+    }
+};
