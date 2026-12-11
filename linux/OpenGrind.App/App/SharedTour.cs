@@ -55,6 +55,8 @@ public static partial class SharedTour
             return;
         }
         Directory.CreateDirectory(directory);
+        DemoAutoplay.Snapshots = directory;
+        DemoAutoplay.Window = window;
         HomeArtClock.Still = true;
         for (var i = 0; i < 120 && (app.Repo is null || app.IsCatalogOpening); i++) await Task.Delay(250);
         await window.SetContentSizeExactly(file.Width, file.Height);
@@ -156,6 +158,7 @@ public static partial class SharedTour
 
     private static async Task LeaveRoom(AppModel app)
     {
+        DemoFailures.Scenario = DemoFailures.ScenarioType.None;
         await SampleAccount.Dismiss(app);
         await LeaveAssessment(app);
         app.Defaults.Set(EditorPanelDefaults.LayoutKey, null);
@@ -163,6 +166,14 @@ public static partial class SharedTour
         {
             await app.CloseHelpStart();
             await Task.Delay(200);
+        }
+        if (app.Interview is { } room)
+        {
+            room.IsLeaving = true;
+            await room.Session.Discard();
+            room.Close();
+            app.ClearInterview();
+            await Task.Delay(250);
         }
         if (app.Setup is not null)
         {
@@ -383,6 +394,19 @@ public static partial class SharedTour
                 for (var i = 0; i < 30 && tourWindow?.Root.HelpSheetContent is null; i++) await Task.Delay(50);
                 return app.HelpStart is not null;
             }
+            case "interview":
+            case "interview-voice":
+            case "interview-voice-live":
+            case "learn":
+            case "learn-board":
+            case "design":
+            case "learn-walkthrough":
+            case "learn-walkthrough-voice-live":
+            case "learn-code-step":
+            case "failure":
+            case "interview-report":
+            case "board-tour":
+                return await OpenRoom(screen, argument, app, notes);
             case "codebase":
             case "codebase-ai":
             case "codebase-reading":
@@ -398,6 +422,8 @@ public static partial class SharedTour
             case "codebase-output":
             case "codebase-console":
                 return await OpenCodebase(screen, argument, app, notes);
+            case "codebase-interview":
+                return await OpenCodebaseInterview(argument, app, notes);
             case "codebase-resume-start":
             case "codebase-resumed":
                 return await OpenKeptCodebase(screen, argument, app, notes);
@@ -677,6 +703,192 @@ public static partial class SharedTour
             "        System.out.println(\"book: doctor \" + doctor.getId() + \" at \" + request.startsAt());\n"),
         _ => null,
     };
+
+    internal static async Task<bool> OpenCodebaseInterview(string id, AppModel app, List<string> notes)
+    {
+        if (app.Entry(id) is not { IsCodebase: true } entry || !entry.CodebaseFormats.Contains(CodebaseFormat.InheritedProject))
+        {
+            notes.Add($"codebase-interview:{id}: no Inherited project format");
+            return false;
+        }
+        app.Go(AppModel.Section.Explore);
+        app.OpenQuestion(id);
+        var factories = app.Factories;
+        var isApp = entry.Topics.FirstOrDefault()?.StartsWith("apps/", StringComparison.Ordinal) == true;
+        app.Factories = factories with
+        {
+            CodebaseAssistant = (_, chosen) => Task.FromResult<CodebaseAssistantModels?>(CodebaseDemoAssistant.Make(chosen, OpenGrind.LLM.ScriptedChatModel.Pacing.Instant, isApp)),
+            SessionServices = (_, setup) => DemoServices(app, setup),
+        };
+        try
+        {
+            app.StartSession(id, SessionKind.Interview);
+            if (app.Setup is not { } setup || app.CodebaseStart is not { } sheet) return false;
+            setup.Kind = SessionKind.Interview;
+            sheet.Kind = SessionKind.Interview;
+            sheet.Format = CodebaseFormat.InheritedProject;
+            sheet.Mode = IOMode.Text;
+            app.StartCodebaseInterviewFromSheet(sheet);
+            for (var i = 0; i < 600 && app.Practice?.CodebaseInterview is null && sheet.Failure is null; i++) await Task.Delay(100);
+            if (app.Practice is not { CodebaseInterview: { } link } practice)
+            {
+                notes.Add($"codebase-interview:{id}: {sheet.Failure ?? "no room"}");
+                return false;
+            }
+            if (WebPage.UseEmbeddedBrowser)
+                for (var i = 0; i < 60 && !practice.Editor.IsReady && practice.Editor.LoadProblem is null; i++) await Task.Delay(250);
+            int Said() => link.Lines.Count(l => l.Speaker == Speaker.Interviewer);
+            for (var i = 0; i < 300 && Said() == 0; i++) await Task.Delay(100);
+            var before = Said();
+            link.Draft = "I'll read the brief, then the file it names.";
+            link.Send();
+            for (var i = 0; i < 300 && Said() <= before; i++) await Task.Delay(100);
+            link.PreviewMode = IOMode.Voice;
+            await Task.Delay(400);
+            notes.Add($"codebase-interview:{id}: {link.Lines.Count} lines, {link.Plan?.StepLine ?? "no plan"}");
+            return true;
+        }
+        finally
+        {
+            app.Factories = factories;
+        }
+    }
+
+    internal static async Task<bool> OpenRoom(string screen, string id, AppModel app, List<string> notes)
+    {
+        var design = screen is "design" or "learn-walkthrough" or "learn-walkthrough-voice-live";
+        if (design ? app.SystemDesign.Listing(id) is not { HasRooms: true } : app.Entry(id) is null) return false;
+        var kind = screen is "learn" or "learn-board" or "learn-code-step" || design ? SessionKind.Learn : SessionKind.Interview;
+        var voice = screen is "interview-voice-live" or "learn-walkthrough-voice-live";
+        app.Go(AppModel.Section.Explore);
+        app.OpenQuestion(id);
+        if (voice && Environment.GetEnvironmentVariable("OG_SPEECH_DOWNLOAD") == "1")
+        {
+            var started = DateTime.UtcNow;
+            app.StartVoiceDownload();
+            for (var i = 0; i < 7200 && app.MissingVoiceModels().Count > 0; i++) await Task.Delay(500);
+            var left = app.MissingVoiceModels();
+            notes.Add($"voice models: {(left.Count == 0 ? "downloaded" : "STILL MISSING " + string.Join(", ", left))} in {(DateTime.UtcNow - started).TotalSeconds:0} s; voice state {app.SpeechDownloads.Voice}");
+            if (left.Count > 0) return false;
+        }
+        var factories = app.Factories;
+        app.Factories = factories with { SessionServices = (_, setup) => DemoServices(app, setup) };
+        try
+        {
+            DemoFailures.Scenario = screen == "failure" ? DemoFailures.ScenarioType.FailingInterview : DemoFailures.ScenarioType.None;
+            if (design)
+            {
+                app.StartSystemDesignSession(id, kind);
+                for (var i = 0; i < 50 && app.Setup is null; i++) await Task.Delay(100);
+            }
+            else app.StartSession(id, kind);
+            if (app.Setup is not { } setup) return false;
+            setup.Kind = kind;
+            setup.Mode = voice ? IOMode.Voice : IOMode.Text;
+            setup.Teaching = screen is "learn-walkthrough" or "learn-walkthrough-voice-live" or "learn-code-step" ? TeachingStyle.Walkthrough : TeachingStyle.Socratic;
+            _ = setup.Start();
+            for (var i = 0; i < 600 && app.Interview is null; i++)
+            {
+                await Task.Delay(100);
+                if (setup.Stage is SetupModel.StageType.Ready) _ = setup.StartAnyway();
+            }
+            if (app.Interview is not { } room) return false;
+            for (var i = 0; i < 300 && !room.Snapshot.ProblemRevealed; i++) await Task.Delay(100);
+            if (WebPage.UseEmbeddedBrowser)
+            {
+                for (var i = 0; i < 120 && !room.Editor.IsReady && room.Editor.LoadProblem is null; i++) await Task.Delay(250);
+                if (design)
+                    for (var i = 0; i < 120 && !room.Board.IsReady && room.Board.LoadProblem is null; i++) await Task.Delay(250);
+            }
+            await Task.Delay(WebPage.UseEmbeddedBrowser ? 800 : 250);
+            int Lines() => room.Snapshot.Transcript.Count(t => t.Speaker == Speaker.Interviewer && t.End is not null);
+            async Task Say(string text)
+            {
+                var before = Lines();
+                room.Draft = text;
+                room.Send();
+                for (var i = 0; i < 600 && Lines() <= before && room.IsLive && room.TalkerFailure is null; i++) await Task.Delay(100);
+            }
+            switch (screen)
+            {
+                case "interview-report":
+                    await Say("Can the array have duplicates?");
+                    await Say("I'd keep a map from each value to its index and look up the complement in one pass.");
+                    room.End();
+                    for (var i = 0; i < 600 && room.Result is null; i++) await Task.Delay(100);
+                    if (room.IsAskingForReport) await room.ChooseWriteReport();
+                    for (var i = 0; i < 600 && room.ReportDocument is null; i++) await Task.Delay(100);
+                    notes.Add($"interview-report:{id}: result {(room.Result is null ? "none" : "kept")}, report {(room.ReportDocument is null ? "NOT opened" : "opened")}");
+                    break;
+                case "interview-voice-live":
+                    for (var i = 0; i < 1200 && Lines() < 3 && room.IsLive; i++) await Task.Delay(100);
+                    break;
+                case "interview":
+                case "interview-voice":
+                    await Say("Can the array have duplicates?");
+                    await Say("I'd keep a map from each value to its index and look up the complement in one pass.");
+                    if (screen == "interview-voice") room.PreviewMode = IOMode.Voice;
+                    break;
+                case "learn":
+                case "learn-board":
+                    await Say("It wants two numbers that add up to the target.");
+                    await Say("I'd try every pair of numbers and check their sum.");
+                    await Say("That's n squared pairs, and I keep looking at the same numbers.");
+                    if (screen == "learn-board") EditorPanelCommands.SetLayout(PanelLayout.Stacked);
+                    break;
+                case "board-tour":
+                    await DemoAutoplay.BoardTour(room, app, "room", RoomDefaults.ShowInterviewerKey);
+                    break;
+                case "learn-walkthrough":
+                    await DemoLearnTour.WalkThrough(room);
+                    break;
+                case "learn-walkthrough-voice-live":
+                {
+                    string State() => $"interviewer {room.Snapshot.Interviewer}, engine paused {room.Snapshot.IsPaused}, learner's pause {room.IsPausedByLearner}, Go on {room.CanGoOn}, walks {room.WalksNow}, covered {room.IsRoomCovered}";
+                    for (var i = 0; i < 600 && room.Snapshot.Interviewer != InterviewerState.Speaking; i++) await Task.Delay(100);
+                    await Task.Delay(1500);
+                    notes.Add($"{screen}: before Pause: {State()}");
+                    room.PauseLesson();
+                    await Task.Delay(2000);
+                    notes.Add($"{screen}: 2 s after Pause: {State()}");
+                    room.GoOn();
+                    for (var i = 0; i < 100 && room.Snapshot.Interviewer != InterviewerState.Speaking; i++) await Task.Delay(100);
+                    notes.Add($"{screen}: after Go on: {State()}");
+                    break;
+                }
+                case "learn-code-step":
+                    await DemoLearnTour.WalkToCode(room);
+                    break;
+                case "design":
+                    await Say("It wants a short link for any long address.");
+                    await Say("I'd store each link under a short code in a key value store.");
+                    await Say("Most of the traffic is people opening links, so reads dominate.");
+                    break;
+                case "failure":
+                    await Say("Can the input be empty?");
+                    for (var i = 0; i < 200 && room.ThinkerFailure is null; i++) await Task.Delay(100);
+                    room.Draft = "I'd keep a running best and extend it in one pass.";
+                    room.Send();
+                    for (var i = 0; i < 200 && room.TalkerFailure is null; i++) await Task.Delay(100);
+                    break;
+            }
+            await Task.Delay(WebPage.UseEmbeddedBrowser ? 1200 : 350);
+            if (screen == "design" && WebPage.UseEmbeddedBrowser) await DemoAutoplay.SavePage(room.Board, "design-room-page");
+            notes.Add($"{screen}:{id}: {room.Snapshot.Transcript.Count} lines, phase {room.Snapshot.Phase}");
+            if (screen is "design" or "learn-board" or "learn")
+                notes.Add($"{screen}:{id}: board page {await room.Board.PageState()}, drawn by the teacher {room.Snapshot.BoardDrawings.Count}, view {room.Board.WebView?.Bounds.Width:0} x {room.Board.WebView?.Bounds.Height:0}");
+            return true;
+        }
+        finally
+        {
+            app.Factories = factories;
+        }
+    }
+
+    internal static SessionServices DemoServices(AppModel app, InterviewSetup setup) =>
+        new(new SessionServices.ModelsSource.Provided(DemoFailures.Models(setup.Problem, setup.Language, setup.IsLearn, setup.Board, setup.Walks)),
+            speech: setup.Mode == IOMode.Text ? null : app.Speech(), runner: app.Runner, store: app.Store, baseEngineSettings: DemoInterview.EngineSettings, modelCheck: DemoFailures.ModelCheck,
+            modelSwitch: DemoFailures.ModelSwitch(setup.Problem, setup.Language, setup.Board));
 
     private static void Shutdown()
     {

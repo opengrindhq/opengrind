@@ -647,6 +647,7 @@ public sealed class InterviewerTile : UserControl
             Child = Ui.Row(6, dot, this.status),
         };
         Content = Ui.Column(0, orb, title, role, pill);
+        ClipToBounds = false;
         Focusable = false;
         Update(state, candidateSpeaking, level, status, muted);
     }

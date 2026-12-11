@@ -45,7 +45,7 @@ public sealed partial class SamOrb : UserControl
         }
     }
 
-    private readonly Grid host = new() { ClipToBounds = false };
+    private readonly Canvas host = new() { ClipToBounds = false };
     private readonly double size;
     private readonly bool showsAura;
     private readonly bool animated;
@@ -82,6 +82,8 @@ public sealed partial class SamOrb : UserControl
         this.animated = animated;
         Width = size;
         Height = size;
+        host.Width = size;
+        host.Height = size;
         ClipToBounds = false;
         Content = host;
         Focusable = false;
@@ -163,10 +165,9 @@ public sealed partial class SamOrb : UserControl
             {
                 Width = Side,
                 Height = Side,
-                Margin = new Thickness(-margin),
-                HorizontalAlignment = HorizontalAlignment.Center,
-                VerticalAlignment = VerticalAlignment.Center,
             };
+            Canvas.SetLeft(live, -margin);
+            Canvas.SetTop(live, -margin);
             live.Watching += () =>
             {
                 if (live is not null && live.ReduceMotionSeen != ReduceMotion) Apply();
@@ -180,12 +181,11 @@ public sealed partial class SamOrb : UserControl
             {
                 Width = Side,
                 Height = Side,
-                Margin = new Thickness(-margin),
                 Stretch = Stretch.Fill,
                 IsHitTestVisible = false,
-                HorizontalAlignment = HorizontalAlignment.Center,
-                VerticalAlignment = VerticalAlignment.Center,
             };
+            Canvas.SetLeft(still, -margin);
+            Canvas.SetTop(still, -margin);
             host.Children.Add(still);
             DrawStill();
         }
