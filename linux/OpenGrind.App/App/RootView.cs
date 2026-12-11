@@ -197,7 +197,7 @@ public sealed class RootView : UserControl
             topRowItem.IsVisible = false;
             return;
         }
-        object? nextModel = App.Interview is { } interview && MakeInterviewRoom is not null ? interview
+        object? nextModel = App.Interview is { } interview ? interview
             : App.Practice is { } practice ? practice
             : App.SystemDesignPractice is { } design ? design
             : null;
@@ -208,7 +208,7 @@ public sealed class RootView : UserControl
         mountedRoom = nextModel;
         room.Content = nextModel switch
         {
-            InterviewModel iv when MakeInterviewRoom is not null => MakeInterviewRoom(iv, App),
+            InterviewModel iv => new InterviewScreen(iv, App),
             PracticeModel pr => new PracticeScreen(pr, App),
             SystemDesignPractice sd => new SystemDesignScreen(sd, App),
             _ => null,

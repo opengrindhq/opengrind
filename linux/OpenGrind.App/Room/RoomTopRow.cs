@@ -45,6 +45,11 @@ public sealed class RoomTopRow : Panel
     {
         var height = double.IsInfinity(availableSize.Height) ? Metrics.ToolbarHeight : availableSize.Height;
         right.Measure(new Size(double.PositiveInfinity, height));
+        if (centre is PhaseCapsule capsule && !double.IsInfinity(availableSize.Width))
+        {
+            var side = Math.Max(SideMinimum, right.DesiredSize.Width);
+            capsule.Room = Math.Max(0, availableSize.Width - 2 * side);
+        }
         centre?.Measure(new Size(double.PositiveInfinity, height));
         var width = double.IsInfinity(availableSize.Width)
             ? Math.Max(SideMinimum, right.DesiredSize.Width) * 2 + (centre?.DesiredSize.Width ?? 0)
