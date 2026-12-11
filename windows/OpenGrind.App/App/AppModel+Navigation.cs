@@ -183,7 +183,6 @@ public sealed partial class AppModel
     /// A company's page at a tab, role and level. `section` is for a page opened on its own in another section.
     public void OpenCompany(string id, string tab = "What to expect", string? family = null, string? band = null, Section? section = null)
     {
-        var isShowing = Path.LastOrDefault() is Route.Company shown && shown.Id == id;
         if (section is { } other) Open(new Route.Company(id), other); else Open(new Route.Company(id));
         SetMemo("tab", tab);
         SetMemo("family", family);
@@ -191,7 +190,6 @@ public sealed partial class AppModel
         SetMemo("kind", null);
         // The page is made as soon as the place changes, before the lines above set its memo (the Mac's view is made after this returns), so
         // a page just opened reads its tab, role and level again too, as one already showing does.
-        _ = isShowing;
         CompanyLandings += 1;
     }
 
