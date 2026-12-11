@@ -80,7 +80,8 @@ public sealed partial class RowGrid : Grid
     private readonly bool columnRule;
     /// Off, columns line up with those of the grids around it however few rows this one has. On, what there is fills the width.
     private readonly bool fillsWidth;
-    private readonly Canvas canvas = new();
+    // At the top: a list shorter than the view would otherwise sit in its middle.
+    private readonly Canvas canvas = new() { VerticalAlignment = VerticalAlignment.Top };
     private readonly Dictionary<int, List<FrameworkElement>> realized = [];
     private ScrollViewer? scroller;
     private int columns;
