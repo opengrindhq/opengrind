@@ -10,6 +10,8 @@ The CLI has two hooks it doesn't use yet: `ChatModels.mapped(_:)` (wrap every ro
 
 The setup screen's "Connecting…" state is `state.preparation`, a checklist of steps for the chosen mode. The steps after building the chat models run concurrently (network, speech, runner and the permission prompt don't depend on each other). When several block, the one switching to text mode can't fix is reported first (`SessionBlocker.textModeWouldHelp`): a missing key needs the user either way, and offering "continue in text mode" for it would be a lie.
 
+The card folds the steps into three rows. Loading the speech models can take a minute on a slow computer, so once the speech row has run for two seconds it shows a clock and its own steps ticking off under it, with a percentage for the counted ones; a lone spinner that long reads as stuck. A fast computer is done before then and never sees them.
+
 Decisions:
 
 - **Preparation never downloads.** `SpeechStack.loadModels` only loads models already on disk, and `makeIO` builds the ears from what is on disk (calling `ModelManager.speechModels()` would quietly start downloading a missing optional model mid-interview). Missing required models block with `textModeWouldHelp`: the UI offers a text interview and the app's voice download. A 500 MB download behind the candidate's back, timed against the interview clock, is worse than either.

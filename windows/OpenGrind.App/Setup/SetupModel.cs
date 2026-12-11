@@ -97,6 +97,8 @@ public sealed partial class SetupModel : Observable
     public StageType Stage { get => stage; private set => Set(ref stage, value); }
     private PreparationProgress? preparation;
     public PreparationProgress? Preparation { get => preparation; private set => Set(ref preparation, value); }
+    /// When this preparation began: the Connecting card's clock counts from it.
+    public DateTimeOffset? PreparationStarted { get; private set; }
 
     public MicrophoneLevelMeter Meter { get; } = new();
     public OutputRouteWatcher Route { get; } = new();
@@ -478,6 +480,7 @@ public sealed partial class SetupModel : Observable
         owner.StopVoiceSample();
         Stage = new StageType.Loading();
         Preparation = null;
+        PreparationStarted = null;
         ProblemDossier dossier;
         try
         {
@@ -586,6 +589,7 @@ public sealed partial class SetupModel : Observable
         await made.SetReportAtEnd(settings.ReportAfterInterview == ReportPolicy.Always);
         Stage = new StageType.Preparing();
         Preparation = new PreparationProgress(Mode);
+        PreparationStarted = DateTimeOffset.Now;
         Observe(made.StateUpdates());
         Log.Notice($"Preparing {(IsRandom ? "a random interview" : Entry.Id)}{(Kind == SessionKind.Learn ? " to learn" : Kind == SessionKind.Help ? " for help" : "")} ({Format.Mode(Mode)}, {Language.DisplayName})");
         await made.Prepare();
@@ -843,6 +847,7 @@ public sealed partial class SetupModel : Observable
         if (made is not null) await made.Cancel();
         Stage = new StageType.Choosing();
         Preparation = null;
+        PreparationStarted = null;
     }
 
     /// The blocker can be got around in text mode: make a new text session (mode is fixed per session; see docs/mac/modules/session.md
@@ -990,6 +995,31 @@ public sealed record ConnectingRow
         return $"Step {at + 1} of {applying.Count} · {applying[at].Title}";
     }
 
+    /// How long the speech row runs before its parts and its clock show: a fast computer is done before then and sees no change.
+    public const double PartsAfter = 2;
+
+    /// Whether `row` shows its parts and its clock, `elapsed` seconds into the preparation. Only the speech row has parts, and only while it
+    /// runs: loading the models can take a minute on a slow computer, and a lone spinner that long looks stuck.
+    public static bool ShowsParts(ConnectingRow row, double elapsed) =>
+        row.Kind == KindType.Speech && row.State is StateType.Running && elapsed >= PartsAfter;
+
+    /// The speech row's parts, in order, each with its own state: the steps that apply to the mode, skipped ones left out.
+    public static List<ConnectingPart> SpeechParts(PreparationProgress progress) =>
+        [.. KindType.Speech.Steps.SelectMany(step =>
+        {
+            if (progress[step] is not { } state || state is PreparationProgress.StepState.Skipped) return Array.Empty<ConnectingPart>();
+            int? percent = state is PreparationProgress.StepState.Running { Fraction: { } fraction } && fraction > 0
+                ? (int)Math.Floor(Math.Min(fraction, 1) * 100) : null;
+            return [new ConnectingPart(step, Combined([state], KindType.Speech), percent)];
+        })];
+
+    /// "0:07", "1:15": the clock beside the speech row.
+    public static string ElapsedText(double seconds)
+    {
+        var whole = Math.Max(0, (int)seconds);
+        return $"{whole / 60}:{whole % 60:00}";
+    }
+
     private static StateType Combined(List<PreparationProgress.StepState> states, KindType kind)
     {
         if (states.Count == 0) return new StateType.Skipped(kind == KindType.Speech ? "Not needed in text mode" : "Not needed");
@@ -1006,6 +1036,30 @@ public sealed record ConnectingRow
         }
         return new StateType.Done();
     }
+}
+
+/// One part of the speech row, listed under it while it loads.
+public sealed record ConnectingPart
+{
+    public PreparationProgress.StepKind Step { get; set; }
+    public ConnectingRow.StateType State { get; set; }
+    /// How far a counted part has got (the models loaded, the stock lines rendered), while it runs.
+    public int? Percent { get; set; }
+    public PreparationProgress.StepKind Id => Step;
+
+    public ConnectingPart(PreparationProgress.StepKind step, ConnectingRow.StateType state, int? percent = null)
+    {
+        Step = step; State = state; Percent = percent;
+    }
+
+    public string Title => Step switch
+    {
+        PreparationProgress.StepKind.SpeechModels => "Loading the speech models",
+        PreparationProgress.StepKind.Voice => "Warming up the voice",
+        PreparationProgress.StepKind.Phrases => "Preparing the usual lines",
+        PreparationProgress.StepKind.Microphone => "Microphone access",
+        _ => Step.Title,
+    };
 }
 
 public static class SetupModelExtensions

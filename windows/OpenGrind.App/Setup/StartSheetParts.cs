@@ -5,6 +5,7 @@ using Microsoft.UI.Text;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Documents;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Shapes;
 using OpenGrind.Core;
@@ -660,12 +661,20 @@ public sealed partial class ConnectingCard : UserControl
 {
     private readonly SetupModel model;
     private readonly AppModel app;
+    /// While speech loads: its clock and its parts, filled in once a second (SwiftUI's `TimelineView`). The card is made again when a step moves.
+    private readonly DispatcherTimer tick = new() { Interval = TimeSpan.FromSeconds(1) };
+    private ConnectingRow? speechRow;
+    private TextBlock? speechClock;
+    private StackPanel? speechParts;
+    private List<ConnectingPart> parts = [];
 
     public ConnectingCard(SetupModel model, AppModel app)
     {
         this.model = model;
         this.app = app;
-        var rows = ConnectingRow.Rows(model.Preparation ?? new PreparationProgress(model.Mode), app.ModelsName(model.SpeaksWithTeacher));
+        var progress = model.Preparation ?? new PreparationProgress(model.Mode);
+        parts = ConnectingRow.SpeechParts(progress);
+        var rows = ConnectingRow.Rows(progress, app.ModelsName(model.SpeaksWithTeacher));
         var column = new StackPanel { Spacing = 10, Padding = new Thickness(18), MinWidth = 400, MaxWidth = 520, HorizontalAlignment = HorizontalAlignment.Left };
         if (IsWaiting)
         {
@@ -688,13 +697,74 @@ public sealed partial class ConnectingCard : UserControl
             {
                 // One cause often fails several steps ("speech isn't available" fails the voice and the stock lines); say it once.
                 var row = rows[index];
-                list.Children.Add(RowView(row, explains: !rows.Take(index).Any(r => r.Reason == row.Reason)));
+                var view = RowView(row, explains: !rows.Take(index).Any(r => r.Reason == row.Reason));
+                if (row.Kind == ConnectingRow.KindType.Speech && row.State is ConnectingRow.StateType.Running && model.PreparationStarted is not null)
+                {
+                    speechRow = row;
+                    view = SpeechRowView(view);
+                }
+                list.Children.Add(view);
             }
             column.Children.Add(list);
         }
         if (Footer() is { } footer) column.Children.Add(footer);
         Content = column;
         IsTabStop = false;
+        if (speechRow is not null)
+        {
+            ShowElapsed();
+            tick.Tick += (_, _) => ShowElapsed();
+            Loaded += (_, _) => tick.Start();
+            Unloaded += (_, _) => tick.Stop();
+        }
+    }
+
+    /// The speech row with room for its clock (right of its title) and its parts (under it), both empty until `ShowElapsed` fills them.
+    private FrameworkElement SpeechRowView(FrameworkElement row)
+    {
+        speechClock = Ui.Text("", 11.5, Palette.Label3);
+        Font.Mono(speechClock, 11.5);
+        Typography.SetNumeralAlignment(speechClock, FontNumeralAlignment.Tabular);
+        speechClock.HorizontalAlignment = HorizontalAlignment.Right;
+        speechClock.VerticalAlignment = VerticalAlignment.Top;
+        speechClock.Margin = new Thickness(8, 6, 0, 0);
+        speechParts = new StackPanel { Margin = new Thickness(26, 0, 0, 4) };
+        var top = new Grid();
+        top.Children.Add(row);
+        top.Children.Add(speechClock);
+        return Ui.Column(0, top, speechParts);
+    }
+
+    /// The clock, and the parts the first time it passes `ConnectingRow.PartsAfter`: a fast computer is done before then and sees neither.
+    private void ShowElapsed()
+    {
+        if (speechRow is null || speechClock is null || speechParts is null || model.PreparationStarted is not { } started) return;
+        var elapsed = (DateTimeOffset.Now - started).TotalSeconds;
+        if (!ConnectingRow.ShowsParts(speechRow, elapsed)) return;
+        speechClock.Text = ConnectingRow.ElapsedText(elapsed);
+        AutomationProperties.SetName(speechClock, $"{(int)elapsed} seconds so far");
+        if (speechParts.Children.Count > 0) return;
+        foreach (var part in parts)
+        {
+            var iconCell = new Grid { Width = 14 };
+            var icon = Icon(part.State);
+            if (icon is Microsoft.UI.Xaml.Controls.ProgressRing ring) { ring.Width = 10; ring.Height = 10; }
+            iconCell.Children.Add(icon);
+            var title = Ui.Text(part.Title, 12, part.State is ConnectingRow.StateType.Pending ? Palette.Label3 : Palette.Label2);
+            title.VerticalAlignment = VerticalAlignment.Center;
+            var line = new Grid { Height = 23 };
+            line.Children.Add(Ui.Row(8, iconCell, title));
+            if (part.Percent is { } percent)
+            {
+                var amount = Ui.Text($"{percent}%", 11, Palette.Label3);
+                Font.Mono(amount, 11);
+                Typography.SetNumeralAlignment(amount, FontNumeralAlignment.Tabular);
+                amount.HorizontalAlignment = HorizontalAlignment.Right;
+                amount.VerticalAlignment = VerticalAlignment.Center;
+                line.Children.Add(amount);
+            }
+            speechParts.Children.Add(line);
+        }
     }
 
     private bool IsBlocked => model.Stage is SetupModel.StageType.Blocked;
