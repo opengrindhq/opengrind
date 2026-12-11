@@ -870,7 +870,11 @@ def schema_html(figure):
         if table.get("rows"):
             # A long column name may break after an underscore (a zero-width space), so a narrow column of short values
             # doesn't push the last columns out of the frame.
-            head = "".join(f"<th>{esc(c['name']).replace('_', '_' + chr(0x200B))}</th>" for c in table["columns"])
+            # The example rows name their own columns, often fewer than the table has: head them with those, not the table's.
+            names = table.get("row_columns") or [c["name"] for c in table["columns"]]
+            head = "".join(f"<th>{esc(name).replace('_', '_' + chr(0x200B))}</th>" for name in names)
+            if any(len(r) != len(names) for r in table["rows"]):
+                raise ValueError(f"{table['name']}: an example row's cells don't match its {len(names)} columns")
             rows = "".join("<tr>" + "".join(f"<td>{esc(v)}</td>" for v in r) + "</tr>" for r in table["rows"])
             out += f'<div class="schema-rows"><div class="schema-rows-title">Example rows</div><table><thead><tr>{head}</tr></thead><tbody>{rows}</tbody></table></div>'
         out += "</div>"

@@ -185,6 +185,7 @@ def _tables(fig):
             table["columns"].append(column)
         if rows:
             table["rows"] = [line["cells"] for line in rows["lines"]]
+            table["row_columns"] = rows["columns"]
         tables.append(table)
     return tables
 

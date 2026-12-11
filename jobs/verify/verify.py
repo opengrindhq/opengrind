@@ -45,6 +45,26 @@ _PROSE = re.compile(r"[A-Za-z]{3,}\s+[A-Za-z]{2,}")
 _LATEX = re.compile(r"\\(?:text|le|leq|ge|geq|ne|neq|times|cdot|ldots|dots|sum|frac|binom|lfloor|rfloor|lceil|rceil|in|log|max|min|mathrm|mathbf|oplus|bmod|pmod|to|infty|approx|quad|Sigma)\b|\\\(|\\\)|\\\[|\\\]")
 
 
+def ragged_table_rows(text):
+    """Line numbers of table rows whose cell count differs from their table's header. A pipe inside a code span, such as
+    `|a - b|`, still ends a cell, so the row shows a cell too many and the apps drop the last one: write abs(a - b)."""
+    def cells(line):
+        s = line.strip()
+        s = s[1:] if s.startswith("|") else s
+        s = s[:-1] if s.endswith("|") else s
+        return len(re.split(r"(?<!\\)\|", s))
+    lines, bad = text.split("\n"), []
+    row, rule = re.compile(r"^\s*\|.*\|\s*$"), re.compile(r"^\s*\|?\s*:?-{2,}")
+    for i in range(len(lines) - 1):
+        if row.match(lines[i]) and rule.match(lines[i + 1]) and not (i and row.match(lines[i - 1])):
+            width, j = cells(lines[i]), i + 2
+            while j < len(lines) and row.match(lines[j]):
+                if cells(lines[j]) != width:
+                    bad.append(j + 1)
+                j += 1
+    return bad
+
+
 def has_math_markup(text):
     """LaTeX commands, $$ blocks, or a $...$ pair holding only math (no padding spaces, so prices like "$5 and $10" pass)."""
     t = _CODE.sub("", text)
@@ -254,6 +274,8 @@ def verify(qid):
     markup = [rel for rel in prose if (Q / rel).exists() and has_math_markup((Q / rel).read_text())] + (
         ["tests/examples.json"] if any(has_math_markup(e["explain"]) for e in examples) else [])
     check(not markup, "text is plain (backticks, no $math$ or LaTeX)" + (f"; math markup in {markup}" if markup else ""))
+    ragged = {rel: rows for rel in ("statement.md", "learn.md", "solutions/editorial.md") if (Q / rel).exists() and (rows := ragged_table_rows((Q / rel).read_text()))}
+    check(not ragged, "every table row has its header's number of cells" + (f"; not on lines {ragged}" if ragged else ""))
     covered = {c for t in hidden for c in t["covers"]}
     missing = set(q["requiredCovers"]) - covered
     check(not missing, "hidden tests cover every required label" + (f"; missing {sorted(missing)}" if missing else ""))

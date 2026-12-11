@@ -429,6 +429,19 @@ def check(d, schemas, taxonomy, dsa_ids, show=False):
     return fails
 
 
+def ragged_tables(html):
+    """The first header of each table in the chapter whose rows don't all hold the same number of cells, colspan counted:
+    a label row spanning too few columns, or a header missing the corner cell over the row names."""
+    def width(row):
+        return sum(int(m.group(1)) if (m := re.search(r'colspan="(\d+)"', attrs)) else 1 for attrs in re.findall(r"<t[hd]\b([^>]*)>", row))
+    bad = []
+    for table in re.findall(r"<table\b[^>]*>(.*?)</table>", html, re.S):
+        rows = re.findall(r"<tr\b[^>]*>(.*?)</tr>", table, re.S)
+        if len({width(r) for r in rows}) > 1:
+            bad.append(re.sub(r"<[^>]+>", " ", rows[0]).split()[:4])
+    return bad
+
+
 def check_solution(sol, show=False, chapter=None, track="hld", written_figures=None):
     fails = []
 
@@ -440,6 +453,8 @@ def check_solution(sol, show=False, chapter=None, track="hld", written_figures=N
         entries = compute(sol)
     except ValueError as e:
         return [f"estimation: {e}"]
+    if chapter is not None and (ragged := ragged_tables(chapter)):
+        return [f"a table's rows don't all have its header's number of cells: {' '.join(h)}…" for h in ragged]
     if show:
         for e in entries:
             print(f"      {e['id']:<18} {e['text']:<16} {e.get('formula', '')}")
