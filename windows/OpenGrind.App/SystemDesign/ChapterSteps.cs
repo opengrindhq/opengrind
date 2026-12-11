@@ -68,9 +68,7 @@ public sealed partial class SolutionReader : Grid
     private readonly Func<int?, string> page;
     private readonly double inset;
     private readonly bool arrowKeys;
-    private readonly UIElement? controls;
-    private readonly UIElement? accessory;
-    private readonly ContentPresenter bar = new() { HorizontalContentAlignment = HorizontalAlignment.Stretch };
+    private readonly ChapterStepBar bar;
     private readonly ContentPresenter footer = new() { HorizontalContentAlignment = HorizontalAlignment.Stretch };
     private readonly SystemDesignPageView view;
     private int step;
@@ -86,10 +84,10 @@ public sealed partial class SolutionReader : Grid
         this.page = page;
         this.inset = inset;
         this.arrowKeys = arrowKeys;
-        this.controls = controls;
-        this.accessory = accessory;
         this.step = step;
         this.showsAll = showsAll;
+        // Made once: `controls` and `accessory` can be in one bar only, and a step button that is clicked keeps the keyboard's focus.
+        bar = new ChapterStepBar(steps, Shown, showsAll, number => Go(number, false), () => Go(Shown, !this.showsAll), inset, controls, accessory);
         RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
@@ -119,62 +117,80 @@ public sealed partial class SolutionReader : Grid
 
     private void Build()
     {
-        bar.Content = new ChapterStepBar(steps, Shown, showsAll, number => Go(number, false), () => Go(Shown, !showsAll), inset, controls, accessory);
+        bar.Show(Shown, showsAll);
         footer.Content = showsAll ? null : new ChapterStepFooter(steps, Shown, number => Go(number, false), inset, arrowKeys);
     }
 }
 
 /// The steps as numbers, what the current one is called, and the switch between one and all. `controls` sit before Show all (a code
-/// language's switch); `accessory` after it, at the end of the row (the switch to and from the whole window).
+/// language's switch); `accessory` after it, at the end of the row (the switch to and from the whole window). Made once for its reader and
+/// told each new place (`Show`): an element can be in one bar only.
 public sealed partial class ChapterStepBar : Grid
 {
+    private readonly List<ChapterStep> steps;
+    private readonly List<(int Number, Border Face, TextBlock Digit)> numbers = [];
+    private readonly TextBlock title;
+    private readonly TextBlock allWords;
+
     public ChapterStepBar(List<ChapterStep> steps, int step, bool showsAll, Action<int> choose, Action toggleAll, double inset = 20,
         UIElement? controls = null, UIElement? accessory = null)
     {
+        this.steps = steps;
         Height = 46;
         Padding = new Thickness(inset, 0, inset, 0);
         ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        var numbers = Ui.Row(6);
-        numbers.VerticalAlignment = VerticalAlignment.Center;
+        var row = Ui.Row(6);
+        row.VerticalAlignment = VerticalAlignment.Center;
         foreach (var item in steps)
         {
-            var on = !showsAll && step == item.Number;
-            var digit = Ui.Text(item.Number.ToString(System.Globalization.CultureInfo.InvariantCulture), 12, on ? Palette.OnAccent : Palette.Label2, FontWeights.SemiBold, mono: true);
+            var digit = Ui.Text(item.Number.ToString(System.Globalization.CultureInfo.InvariantCulture), 12, Palette.Label2, FontWeights.SemiBold, mono: true);
             digit.HorizontalAlignment = HorizontalAlignment.Center;
             digit.VerticalAlignment = VerticalAlignment.Center;
-            var face = new Border
-            {
-                Width = 28, Height = 26, CornerRadius = new CornerRadius(7), Child = digit,
-                Background = on ? Palette.AccentColor : Palette.Raised, BorderBrush = on ? null : Palette.Line, BorderThickness = new Thickness(on ? 0 : 1),
-            };
+            var face = new Border { Width = 28, Height = 26, CornerRadius = new CornerRadius(7), Child = digit };
             var button = new PlainButton { Content = face, Width = 28, Height = 26 };
             var number = item.Number;
             button.Click += (_, _) => choose(number);
             button.Help(item.Help);
             AutomationProperties.SetName(button, $"Step {item.Number}, {item.Title}");
-            numbers.Children.Add(button);
+            row.Children.Add(button);
+            numbers.Add((number, face, digit));
         }
-        if (!showsAll && steps.FirstOrDefault(s => s.Number == step) is { } current)
-        {
-            var title = Ui.Text(current.Title, 12.5, Palette.Label, FontWeights.SemiBold);
-            title.MaxLines = 1;
-            title.TextTrimming = TextTrimming.CharacterEllipsis;
-            title.Margin = new Thickness(8, 0, 0, 0);
-            title.VerticalAlignment = VerticalAlignment.Center;
-            numbers.Children.Add(title);
-        }
-        Children.Add(numbers);
+        title = Ui.Text("", 12.5, Palette.Label, FontWeights.SemiBold);
+        title.MaxLines = 1;
+        title.TextTrimming = TextTrimming.CharacterEllipsis;
+        title.Margin = new Thickness(8, 0, 0, 0);
+        title.VerticalAlignment = VerticalAlignment.Center;
+        row.Children.Add(title);
+        Children.Add(row);
         var end = Ui.Row(6);
         end.VerticalAlignment = VerticalAlignment.Center;
         if (controls is not null) end.Children.Add(Ui.Row(10, controls));
-        var all = new OpenGrindButton(OpenGrindButton.Words(showsAll ? "One at a time" : "Show all", OpenGrindButton.Kind.Ghost, OpenGrindButton.Size.Small),
-            OpenGrindButton.Kind.Ghost, OpenGrindButton.Size.Small);
+        allWords = OpenGrindButton.Words("Show all", OpenGrindButton.Kind.Ghost, OpenGrindButton.Size.Small);
+        var all = new OpenGrindButton(allWords, OpenGrindButton.Kind.Ghost, OpenGrindButton.Size.Small);
         all.Click += (_, _) => toggleAll();
         end.Children.Add(all);
         if (accessory is not null) end.Children.Add(accessory);
         SetColumn(end, 1);
         Children.Add(end);
+        Show(step, showsAll);
+    }
+
+    /// The step lit, its name beside the numbers, and the switch's words, for a new place.
+    public void Show(int step, bool showsAll)
+    {
+        foreach (var (number, face, digit) in numbers)
+        {
+            var on = !showsAll && step == number;
+            digit.Foreground = on ? Palette.OnAccent : Palette.Label2;
+            face.Background = on ? Palette.AccentColor : Palette.Raised;
+            face.BorderBrush = on ? null : Palette.Line;
+            face.BorderThickness = new Thickness(on ? 0 : 1);
+        }
+        var current = showsAll ? null : steps.FirstOrDefault(s => s.Number == step);
+        title.Text = current?.Title ?? "";
+        title.Visibility = current is null ? Visibility.Collapsed : Visibility.Visible;
+        allWords.Text = showsAll ? "One at a time" : "Show all";
     }
 }
 
