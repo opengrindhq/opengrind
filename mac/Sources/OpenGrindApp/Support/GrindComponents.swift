@@ -1,3 +1,4 @@
+import AppKit
 import OpenGrindCore
 import OpenGrindDossier
 import OpenGrindSession
@@ -251,6 +252,30 @@ struct PinButton: View {
     }
 }
 
+/// Copy link: the page on screen's address on the web, which opens the app where it is installed and the page where it isn't. A company's
+/// link names the role and level chosen when it is pressed.
+struct CopyLinkButton: View {
+    @Bindable var app: AppModel
+    @State private var copied = false
+
+    var body: some View {
+        Button {
+            guard let page = app.pageLink else { return }
+            NSPasteboard.general.clearContents()
+            NSPasteboard.general.setString(page.webAddress, forType: .string)
+            copied = true
+            Task {
+                try? await Task.sleep(for: .seconds(1.5))
+                copied = false
+            }
+        } label: {
+            Label(copied ? "Copied" : "Copy link", systemImage: copied ? "checkmark" : "link")
+        }
+        .buttonStyle(.opengrind(.ghost, .small))
+        .help("Copy a link to this page")
+    }
+}
+
 /// A company's monogram on a soft tile: the first letter of its name.
 struct CompanyTile: View {
     let name: String
@@ -321,6 +346,7 @@ struct PageHeader<Actions: View>: View {
                     .allowsHitTesting(false)
             }
             Spacer(minLength: 8)
+            if app.pageLink != nil { CopyLinkButton(app: app) }
             actions
         }
         .padding(.horizontal, Metrics.pageMargin)

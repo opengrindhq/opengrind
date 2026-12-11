@@ -399,6 +399,8 @@ extension AppModel {
         // The start sheet is for the page under it: any move away gives it up, so its room can't open over the page you chose.
         if setup != nil { replaceSetup(with: nil) }
         searchBox = nil
+        // A link's note is about the page it opened; a link that opens another sets its own after this.
+        linkNote = nil
         section = there.section
         path = there.path
         noteRecentPlace(there.top)

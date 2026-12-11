@@ -153,6 +153,36 @@ public sealed partial class PinButton : UserControl
     }
 }
 
+/// Copy link: the page on screen's address on the web, which opens the app where it is installed and the page where it isn't. A company's
+/// link names the role and level chosen when it is pressed.
+public sealed partial class CopyLinkButton : UserControl
+{
+    public CopyLinkButton(AppModel app)
+    {
+        OpenGrindButton Make(bool copied)
+        {
+            var button = new OpenGrindButton(OpenGrindButton.Label(copied ? "checkmark" : "link", copied ? "Copied" : "Copy link", OpenGrindButton.Kind.Ghost, OpenGrindButton.Size.Small),
+                OpenGrindButton.Kind.Ghost, OpenGrindButton.Size.Small);
+            button.Help("Copy a link to this page");
+            AutomationProperties.SetName(button, "Copy link");
+            TopRow.Register(button);
+            button.Click += async (_, _) =>
+            {
+                if (app.PageLink is not { } page) return;
+                var package = new Windows.ApplicationModel.DataTransfer.DataPackage();
+                package.SetText(page.WebAddress);
+                Windows.ApplicationModel.DataTransfer.Clipboard.SetContent(package);
+                Content = Make(copied: true);
+                await Task.Delay(1500);
+                Content = Make(copied: false);
+            };
+            return button;
+        }
+        Content = Make(copied: false);
+        IsTabStop = false;
+    }
+}
+
 /// A company's monogram on a soft tile: the first letter of its name.
 public sealed partial class CompanyTile : UserControl
 {
@@ -204,6 +234,8 @@ public sealed partial class PageHeader : UserControl
             lead.Children.Add(words);
         }
         row.Children.Add(lead);
+        // Copy link sits before the page's own actions, and moves clear of the caption buttons with them.
+        if (app.PageLink is not null) actions = actions is null ? new CopyLinkButton(app) : Ui.Row(10, new CopyLinkButton(app), actions);
         if (actions is FrameworkElement a)
         {
             a.VerticalAlignment = VerticalAlignment.Center;

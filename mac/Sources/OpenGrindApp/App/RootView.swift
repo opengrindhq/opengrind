@@ -314,6 +314,7 @@ struct LibraryScreen: View {
             .animation(.easeOut(duration: 0.2), value: app.catalogWait)
         }
         .animation(.easeOut(duration: 0.2), value: app.userNotice)
+        .animation(.easeOut(duration: 0.2), value: app.linkNote)
     }
 
     /// The skeleton a page shows while the catalog opens, shaped like the page; nil for a page that doesn't read the catalog.
@@ -343,8 +344,15 @@ struct LibraryScreen: View {
     @ViewBuilder private var notices: some View {
         let progressNotice = app.userNotice
         let update: Bool = { if case .available = app.updateStatus { return !app.updateBannerDismissed } else { return false } }()
-        if progressNotice != nil || update {
+        if progressNotice != nil || update || app.linkNote != nil {
             VStack(spacing: 8) {
+                if let note = app.linkNote {
+                    NoticeBar(tone: .quiet, text: note) {
+                        Button("OK") { app.linkNote = nil }
+                            .buttonStyle(.opengrind(.secondary, .small))
+                    }
+                    .transition(.move(edge: .top).combined(with: .opacity))
+                }
                 if let progressNotice {
                     NoticeBar(tone: .warning, text: progressNotice) {
                         if !app.progressIsReadOnly {

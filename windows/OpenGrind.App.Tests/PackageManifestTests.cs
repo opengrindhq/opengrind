@@ -52,13 +52,36 @@ public class PackageManifestTests
     }
 
     [Fact]
-    public void NoSchemeIsDeclaredBecauseGooglesIsTooLongForTheManifest()
+    public void OnlyTheLinksSchemeIsDeclaredBecauseGooglesIsTooLongForTheManifest()
     {
         // A scheme's name is at most 39 characters; the Google client's reversed id (formats/server.json) is longer. A packaged app can't register one at run
         // time either (the registry writes stay inside the package), so Google's sign-in answer comes back to a loopback address there (LoopbackRedirect).
-        Assert.DoesNotContain(Manifest().Descendants(), e => e.Name.LocalName == "Protocol");
+        // The one scheme declared is the links' own (formats/links.json).
+        var schemes = Manifest().Descendants().Where(e => e.Name.LocalName == "Protocol").Select(e => (string?)e.Attribute("Name")).ToList();
+        Assert.Equal([OpenGrind.Core.AppLink.Scheme], schemes);
         var server = File.ReadAllText(Path.Combine(App, "..", "..", "formats", "server.json"));
         var id = System.Text.Json.JsonDocument.Parse(server).RootElement.GetProperty("googleClientId").GetString()!;
         Assert.True("com.googleusercontent.apps.".Length + id.Length - ".apps.googleusercontent.com".Length > 39);
+    }
+
+    [Fact]
+    public void TheWebPagesTheAppOpensAreOnlyTheSitesHosts()
+    {
+        var hosts = Manifest().Descendants().Where(e => e.Name.LocalName == "Host").Select(e => (string)e.Attribute("Name")!).ToHashSet();
+        Assert.True(OpenGrind.Core.AppLink.WebHosts.SetEquals(hosts));
+    }
+
+    [Fact]
+    public void LinksJsonNamesThisPackagesFamily()
+    {
+        // The family name is the identity's name and a hash of its publisher; the site's windows-app-web-link file names it.
+        var identity = Child(Manifest(), "Identity");
+        var publisher = (string)identity.Attribute("Publisher")!;
+        var hash = System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.Unicode.GetBytes(publisher));
+        var bits = string.Concat(hash.Take(8).Select(b => Convert.ToString(b, 2).PadLeft(8, '0'))) + "0";
+        const string alphabet = "0123456789abcdefghjkmnpqrstvwxyz";
+        var suffix = string.Concat(Enumerable.Range(0, 13).Select(i => alphabet[Convert.ToInt32(bits.Substring(i * 5, 5), 2)]));
+        var links = System.Text.Json.JsonDocument.Parse(File.ReadAllText(Path.Combine(App, "..", "..", "formats", "links.json")));
+        Assert.Equal($"{(string)identity.Attribute("Name")!}_{suffix}", links.RootElement.GetProperty("apps").GetProperty("windows").GetProperty("packageFamily").GetString());
     }
 }

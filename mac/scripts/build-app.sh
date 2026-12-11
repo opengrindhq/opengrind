@@ -4,6 +4,8 @@
 #   CONFIG=debug scripts/build-app.sh
 #   SIGN_ID="Apple Development: …" scripts/build-app.sh   sign with a stable identity
 #   VERSION=0.2.0 scripts/build-app.sh                    the version to stamp, instead of the one git describes
+#   PROVISIONING_PROFILE=~/…/OpenGrind.provisionprofile    with a Developer ID identity: embed the profile and turn on Associated
+#                                                         Domains, so https://opengrind.dev links open the app (docs/releasing.md)
 # A release for other people is scripts/release.sh, which runs this with the Developer ID identity.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -88,6 +90,25 @@ if [ "$ID" = - ]; then
   /usr/libexec/PlistBuddy -c "Add :com.apple.security.cs.disable-library-validation bool true" "$ENTITLEMENTS"
 else
   STAMP=(--timestamp)
+fi
+# Associated Domains (web links that open the app) needs a Developer ID provisioning profile that has the capability, embedded in
+# the app, and the entitlements it grants. Without one the build has none, and opengrind:// links still work.
+if [ -n "${PROVISIONING_PROFILE:-}" ]; then
+  [ "$ID" != - ] || { echo "PROVISIONING_PROFILE needs a Developer ID identity (SIGN_ID)" >&2; exit 1; }
+  PROFILE_PLIST="$(mktemp -t opengrind-profile)"
+  security cms -D -i "$PROVISIONING_PROFILE" > "$PROFILE_PLIST"
+  granted() { /usr/libexec/PlistBuddy -c "Print :Entitlements:$1" "$PROFILE_PLIST"; }
+  APP_ID="$(granted com.apple.application-identifier)"
+  TEAM="$(granted com.apple.developer.team-identifier)"
+  [ "$APP_ID" = "$TEAM.com.dev.opengrind" ] || { echo "the profile is for $APP_ID, not $TEAM.com.dev.opengrind" >&2; exit 1; }
+  granted com.apple.developer.associated-domains >/dev/null || { echo "the profile has no Associated Domains capability" >&2; exit 1; }
+  cp "$PROVISIONING_PROFILE" "$APP/Contents/embedded.provisionprofile"
+  [ "$ENTITLEMENTS" != scripts/app/OpenGrind.entitlements ] || { ENTITLEMENTS="$(mktemp -t opengrind-entitlements)"; cp scripts/app/OpenGrind.entitlements "$ENTITLEMENTS"; }
+  /usr/libexec/PlistBuddy -c "Add :com.apple.application-identifier string $APP_ID" \
+    -c "Add :com.apple.developer.team-identifier string $TEAM" \
+    -c "Add :com.apple.developer.associated-domains array" \
+    -c "Add :com.apple.developer.associated-domains:0 string applinks:opengrind.dev" "$ENTITLEMENTS"
+  rm -f "$PROFILE_PLIST"
 fi
 sign() { codesign --force --options runtime "${STAMP[@]}" --sign "$ID" "$@"; }
 FW="$APP/Contents/Frameworks/Sparkle.framework"

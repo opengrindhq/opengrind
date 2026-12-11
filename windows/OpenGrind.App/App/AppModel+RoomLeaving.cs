@@ -4,7 +4,7 @@ using OpenGrind.Session;
 namespace OpenGrind.App;
 
 /// What Back asks before it leaves a room where something was done: the sheet's words.
-public sealed record RoomLeaveWords(string Title, string Message, string Stay, string Leave = "Leave")
+public sealed partial record RoomLeaveWords(string Title, string Message, string Stay, string Leave = "Leave")
 {
     /// Practice: the attempt is saved as Finish would save it, and counts as `status` says.
     public static RoomLeaveWords ForPractice(QuestionStatus status) =>
@@ -150,6 +150,12 @@ public sealed partial class AppModel
     {
         if (RoomLeave is null || LeavableRoom is not { } room) return;
         RoomLeave = null;
+        // A link's End and open: the room ends, then the link's page opens (`AppModel+Links`).
+        if (HasLinkOverRoom)
+        {
+            await LeaveRoomForLink();
+            return;
+        }
         IsLeavingRoom = true;
         var origin = RoomStartedFrom;
         var under = Place;
@@ -163,6 +169,8 @@ public sealed partial class AppModel
     {
         if (RoomLeave is null) return;
         RoomLeave = null;
+        // A link's Open when I finish: it opens once the room has gone.
+        KeepLinkForLater();
         Interview?.RoomCoverChanged(RoomCover.Leave, open: false);
     }
 

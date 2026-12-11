@@ -72,8 +72,8 @@ NAME_KEYS = {"id", "title", "name", "technique", "knownAs", "stage", "stages"}
 # Words a candidate may say, and test ids and values, which name a kind of input in any question: only in a cluster.
 WEAK_KEYS = {"vocabulary"}
 # formats/*.json no model reads: the speech models' and the Apps frameworks' download lists hold licences, frameworks and
-# upstream names, not prompt words.
-NOT_READ_BY_A_MODEL = {"models.json", "stacks.json", "stacks.schema.json"}
+# upstream names, not prompt words; the links format holds the site's addresses and the apps' ids, read by code only.
+NOT_READ_BY_A_MODEL = {"models.json", "stacks.json", "stacks.schema.json", "links.json"}
 EXAMPLE_KEYS = {"good", "bad", "example", "examples"}  # in formats/*.json, the format's examples: held to the digit rule
 WORD = re.compile(r"[A-Z]?[a-z]+|[A-Z]+(?![a-z])|[0-9]+")
 CUE = re.compile(r"\[BOARD\b([^\]]*)\]")

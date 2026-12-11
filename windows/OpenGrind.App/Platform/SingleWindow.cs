@@ -28,17 +28,22 @@ public static class SingleWindow
         }
     }
 
-    /// In the running app: a second launch brings `window` to the front.
-    public static void BringForwardOnRelaunch(Microsoft.UI.Xaml.Window window)
+    /// In the running app: a second launch brings `window` to the front, and a link it carried (`IncomingLink`) goes to `openLink`.
+    public static void BringForwardOnRelaunch(Microsoft.UI.Xaml.Window window, Action<string> openLink)
     {
         try
         {
-            AppInstance.GetCurrent().Activated += (_, _) => window.DispatcherQueue.TryEnqueue(() =>
+            AppInstance.GetCurrent().Activated += (_, activation) =>
             {
-                if (window.AppWindow.Presenter is OverlappedPresenter { State: OverlappedPresenterState.Minimized } presenter) presenter.Restore();
-                window.Activate();
-                SetForegroundWindow(WinRT.Interop.WindowNative.GetWindowHandle(window));
-            });
+                var link = IncomingLink.From(activation);
+                window.DispatcherQueue.TryEnqueue(() =>
+                {
+                    if (window.AppWindow.Presenter is OverlappedPresenter { State: OverlappedPresenterState.Minimized } presenter) presenter.Restore();
+                    window.Activate();
+                    SetForegroundWindow(WinRT.Interop.WindowNative.GetWindowHandle(window));
+                    if (link is not null) openLink(link);
+                });
+            };
         }
         catch (Exception e) { Log.Error($"Single window: {e.Message}"); }
     }

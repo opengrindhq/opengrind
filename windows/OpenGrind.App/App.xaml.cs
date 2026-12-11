@@ -34,6 +34,12 @@ public partial class App : Application
         app.AppProblem = "Something went wrong and OpenGrind carried on. If anything looks off, quit and open it again.";
     }
 
+    private static Microsoft.Windows.AppLifecycle.AppActivationArguments? SafeActivation()
+    {
+        try { return Microsoft.Windows.AppLifecycle.AppInstance.GetCurrent().GetActivatedEventArgs(); }
+        catch { return null; }
+    }
+
     protected override async void OnLaunched(LaunchActivatedEventArgs args)
     {
         // The pool starts with one thread per core and adds about one a second. A session keeps several busy for long stretches (the
@@ -48,6 +54,8 @@ public partial class App : Application
             Exit();
             return;
         }
+        // A link that started the app (`opengrind://q/two-sum`, an opengrind.dev page): opened once the catalog is (`IncomingLink`).
+        var link = IncomingLink.From(SafeActivation()) ?? IncomingLink.FromArguments(launchArguments);
         var options = LaunchOptions.Parse(launchArguments);
         Log.File = System.IO.Path.Combine(options.DataRoot, "log.txt");
         // A line Sam's voice broke up in says so in the log, with how fast this PC made the voice.
@@ -70,7 +78,8 @@ public partial class App : Application
         SystemAccent.Apply(app.ColorTheme);
         app.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(AppModel.ColorTheme)) SystemAccent.Apply(app.ColorTheme); };
         window = new MainWindow(app);
-        if (!options.IsTour) SingleWindow.BringForwardOnRelaunch(window);
+        if (!options.IsTour) SingleWindow.BringForwardOnRelaunch(window, app.OpenLink);
+        IncomingLink.RegisterForDevelopment(options);
         window.Activate();
         StartupTimer.Mark("window");
         StartupTimer.WatchFirstFrame();
@@ -101,6 +110,8 @@ public partial class App : Application
         await opening;
         // The catalog is open: this launch got past the steps that could crash it.
         app.FirstScreenShown();
+        if (link is not null) app.OpenLink(link);
+        app.OpenWaitingLink();
         StartupTimer.Mark("screen");
         var sync = app.SyncCatalog();
         if (options.ShellTour) await ShellTour.Run(app, window);
