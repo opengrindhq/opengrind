@@ -178,6 +178,9 @@ public class ToneTts(string engineID = "tone", string voiceID = "a", double samp
     public double SampleRate { get; } = sampleRate;
     public int ShortestSentenceWords { get; set; }
     public TimeSpan PieceDelay { get; set; } = TimeSpan.FromMilliseconds(5);
+    /// Seconds of audio in each piece, and in the first one (an engine that hands its first audio on sooner than the rest).
+    public double PieceSeconds { get; set; } = 0.08;
+    public double? FirstPieceSeconds { get; set; }
     /// Every text it was asked to say, in order.
     public List<string> Said { get; } = [];
 
@@ -189,11 +192,13 @@ public class ToneTts(string engineID = "tone", string voiceID = "a", double samp
         var lead = new float[(int)(0.04 * SampleRate)];
         var body = Audio.Tone(text.Length * 0.06, 0.3f, 300, SampleRate);
         var all = Audio.Concat(lead, body);
-        var piece = (int)(0.08 * SampleRate);
-        for (var start = 0; start < all.Length; start += piece)
+        int piece = (int)(PieceSeconds * SampleRate), firstPiece = (int)((FirstPieceSeconds ?? PieceSeconds) * SampleRate);
+        for (var start = 0; start < all.Length;)
         {
             await Task.Delay(PieceDelay, cancellationToken);
-            yield return all[start..Math.Min(all.Length, start + piece)];
+            var end = Math.Min(all.Length, start + (start == 0 ? firstPiece : piece));
+            yield return all[start..end];
+            start = end;
         }
     }
 }

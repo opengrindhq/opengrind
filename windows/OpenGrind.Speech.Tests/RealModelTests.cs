@@ -396,6 +396,104 @@ public class RealModelTests
         File.WriteAllLines(output, rows);
     }
 
+    /// Lessons' lines spoken by Pocket TTS in real time at each speed, with and without the cushion and at both piece sizes: how often
+    /// and how long the voice breaks inside a sentence, and how long each line's first sound waits. A measurement for slow machines, run on
+    /// request: `OG_VOICE_BREAKS` names a file for the results. In the VM, `start /b /wait /affinity 3` holds it to two cores.
+    [Fact]
+    public async Task LessonLinesAtEachSpeedPlayWithoutBreaks()
+    {
+        var output = Environment.GetEnvironmentVariable("OG_VOICE_BREAKS");
+        if (output is not { Length: > 0 }) Assert.Skip("a measurement run on request: set OG_VOICE_BREAKS to a file for the results");
+        var pocketFolder = ModelsFolder.Require("pocket", "flow_lm_main_int8.onnx");
+        var voice = Path.Combine(pocketFolder, "voices", PocketTtsEngine.DefaultVoice + ".safetensors");
+        if (!File.Exists(voice)) Assert.Skip("the default voice file isn't on this machine");
+        string[][] lines =
+        [
+            ["Let's start with the brute force idea, because it shows what the problem really asks.", "For every pair of days we check the profit, and we keep the best one we have seen.", "That is two loops, so the time grows with the square of the input."],
+            ["Now look at what the inner loop is doing each time.", "It is searching for the smallest price before the current day.", "If we carry that minimum along as we walk, the inner loop disappears.", "So one pass is enough, and we only keep two numbers."],
+            ["Before we code it, try a small example on the board.", "Take the prices seven, one, five, three, six and four.", "Walk through them and say what the minimum and the best profit are after each day."],
+        ];
+        var rows = new List<string> { $"{Environment.ProcessorCount} cores" };
+        var root = Path.Combine(Path.GetTempPath(), "og-breaks-" + Guid.NewGuid());
+        var logged = new List<string>();
+        LocalSpeechOutput.Diagnostics = line => { lock (logged) logged.Add(line); };
+        try
+        {
+            using var tts = new PocketTts(pocketFolder, seed: 7);
+            var engine = new PocketTtsEngine(tts, PocketTtsEngine.Named(PocketTtsEngine.DefaultVoice), new AudioPaths(root), Path.GetDirectoryName(pocketFolder));
+            await engine.Prepare();
+            foreach (var (cushioned, frames) in new[] { (false, 4), (true, 2) })
+            foreach (var speed in new[] { 1.0, 1.5, 2.0 })
+            {
+                tts.FramesPerPiece = frames;
+                var backend = new OfflineAudioBackend();
+                var audio = new AudioIO(backend);
+                audio.Start();
+                using var stop = new CancellationTokenSource();
+                var rendered = 0L;
+                var clock = new RenderedClock(() => Interlocked.Read(ref rendered) / 24_000.0);
+                var driver = Task.Run(async () =>
+                {
+                    var wall = Stopwatch.StartNew();
+                    while (!stop.IsCancellationRequested)
+                    {
+                        backend.Render(240);
+                        var total = Interlocked.Add(ref rendered, 240);
+                        var wait = total / 24_000.0 - wall.Elapsed.TotalSeconds;
+                        if (wait > 0) await Task.Delay(TimeSpan.FromSeconds(wait));
+                    }
+                });
+                var mouth = new LocalSpeechOutput(audio, engine, new PhraseCache(null), clock,
+                    new LocalSpeechOutput.Configuration { SpeakingRate = speed, SentencePause = 0.32 / speed, Cushioned = cushioned, CacheLiveSentences = false });
+                var log = new EventLog<PlaybackEvent>();
+                log.Follow(mouth.Events);
+                lock (logged) logged.Clear();
+                var starts = new List<double>();
+                foreach (var line in lines)
+                {
+                    var id = Guid.NewGuid();
+                    var asked = clock.Now;
+                    await mouth.Speak(id, Sentences(line));
+                    var events = await log.WaitFor(e => e.Any(x => x is PlaybackEvent.Finished f && f.Id == id));
+                    starts.Add(events.OfType<PlaybackEvent.Started>().First(x => x.Id == id).At - asked);
+                }
+                stop.Cancel();
+                await driver;
+                audio.Dispose();
+                List<string> said;
+                lock (logged) said = [.. logged];
+                rows.Add($"{(cushioned ? "cushion" : "no cushion")}, {frames} frames a piece, speed {speed}x: first sound after "
+                    + string.Join(", ", starts.Select(s => $"{s * 1000:F0}")) + " ms");
+                rows.AddRange(said.Select(s => "  " + s));
+            }
+        }
+        finally
+        {
+            LocalSpeechOutput.Diagnostics = null;
+            try { Directory.Delete(root, true); } catch { }
+        }
+        File.WriteAllLines(output, rows);
+
+        static async IAsyncEnumerable<string> Sentences(string[] line)
+        {
+            foreach (var sentence in line)
+            {
+                await Task.Yield();
+                yield return sentence;
+            }
+        }
+    }
+
+    private sealed class RenderedClock(Func<double> now) : IInterviewClock
+    {
+        public double Now => now();
+
+        public async Task Sleep(double until, CancellationToken cancellationToken = default)
+        {
+            while (Now < until) await Task.Delay(5, cancellationToken);
+        }
+    }
+
     private static string SkipModels()
     {
         Assert.Skip("the speech models aren't on this machine (set OG_SPEECH_MODELS)");

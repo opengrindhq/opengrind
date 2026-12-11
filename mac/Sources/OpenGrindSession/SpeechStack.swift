@@ -52,6 +52,9 @@ public actor SpeechStack {
     public nonisolated let modelManager: ModelManager
     public nonisolated let paths: OpenGrindPaths
     nonisolated let phraseCache: PhraseCache
+    /// How fast this computer makes each voice's speech, learned in one session and used from the next one's first line. Windows keeps
+    /// its own in `WindowsSpeechStack`, which builds the voice there.
+    nonisolated let synthesisSpeed = SynthesisSpeed()
     private nonisolated let board: ModelStatusBoard
     /// When the models go: a few minutes after the last session lets go of them.
     public nonisolated let idle: SpeechIdleRelease
@@ -471,7 +474,8 @@ public actor SpeechStack {
         configuration.speakingRate = pace.rate
         configuration.sentencePause = pace.sentencePause
         let output = mode.speaksAloud
-            ? voice.map { LocalSpeechOutput(audio: audio, engine: $0, cache: phraseCache, clock: clock, configuration: configuration) } : nil
+            ? voice.map { LocalSpeechOutput(
+                audio: audio, engine: $0, cache: phraseCache, clock: clock, configuration: configuration, speed: synthesisSpeed) } : nil
         var input: MicrophoneGate?
         if mode.hearsSpeech {
             let models = try await speechModels(recognizer: recognizer)
@@ -516,7 +520,7 @@ public actor SpeechStack {
         configuration.cacheLiveSentences = false
         configuration.speakingRate = speed.rate
         let output = LocalSpeechOutput(
-            audio: audio, engine: voice, cache: phraseCache, clock: SystemClock(), configuration: configuration)
+            audio: audio, engine: voice, cache: phraseCache, clock: SystemClock(), configuration: configuration, speed: synthesisSpeed)
         return VoiceSampleOutput(output: output) { audio.stop() }
     }
 }

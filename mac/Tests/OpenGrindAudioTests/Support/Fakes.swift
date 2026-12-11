@@ -126,6 +126,9 @@ struct ToneTTS: TTSEngine {
     var voiceID = "a"
     var sampleRate: Double = 24_000
     var pieceDelay: Duration = .milliseconds(5)
+    /// Seconds of audio in each piece, and in the first one (an engine that hands its first audio on sooner than the rest).
+    var pieceSeconds = 0.08
+    var firstPieceSeconds: Double?
     var shortestSentenceWords = 0
     /// Every text it was asked to say, in order.
     var said: Recorder<String>?
@@ -136,14 +139,17 @@ struct ToneTTS: TTSEngine {
         said?.append(text)
         let rate = sampleRate
         let delay = pieceDelay
+        let piece = Int(pieceSeconds * rate), firstPiece = Int((firstPieceSeconds ?? pieceSeconds) * rate)
         return .producing { continuation in
             let lead = [Float](repeating: 0, count: Int(0.04 * rate))
             let body = tone(seconds: Double(text.count) * 0.06, amplitude: 0.3, frequency: 300, rate: rate)
             let all = lead + body
-            let piece = Int(0.08 * rate)
-            for start in stride(from: 0, to: all.count, by: piece) {
+            var start = 0
+            while start < all.count {
                 try await Task.sleep(for: delay)
-                continuation.yield(Array(all[start..<min(all.count, start + piece)]))
+                let end = min(all.count, start + (start == 0 ? firstPiece : piece))
+                continuation.yield(Array(all[start..<end]))
+                start = end
             }
         }
     }

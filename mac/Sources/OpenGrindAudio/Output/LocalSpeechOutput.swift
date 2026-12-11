@@ -14,6 +14,11 @@ private let log = Logger(subsystem: "OpenGrind", category: "SpeechOutput")
 ///   (`setPace`) is heard within that, mid-sentence, as in a video player. Only the monitor, at high priority, stretches
 ///   and schedules once a line has begun: on a busy Windows PC a late tick or a producer holding the voice up ran the
 ///   speaker dry, and the Windows twin's fix keeps both apps alike.
+/// - A sentence's first audio waits until its cushion is enough: what is already scheduled ahead of it and the sound already made
+///   must outlast the longest wait between its pieces, plus what the speaker would gain on the engine over the rest of it at the
+///   pace (`SynthesisSpeed`). A fast computer starts at once. A slow one starts a line a little later rather than break up inside
+///   it, and one that makes speech more slowly than the pace plays each sentence once it is all made: pauses between sentences,
+///   never breaks inside one.
 /// - Every buffer is scheduled at an explicit sample time (`PlaybackTimeline`), so the player's
 ///   position says exactly which chunk and which part of it is coming out of the speaker. A 20 ms
 ///   monitor turns that into `started` (first audible sample), `progress` (heard text, word by
@@ -52,6 +57,11 @@ public actor LocalSpeechOutput: SpeechOutput {
         /// ended: the engine isn't rendering (a device change it couldn't come back from), and
         /// without this every line, and the interview with it, waited forever.
         public var stallSeconds = 1.0
+        /// The longest wait between a sentence's pieces, before any sentence has measured it: a generous guess, so a session's first
+        /// line on a slow computer doesn't break before its own pieces say how fast they come.
+        public var firstWaitGuess = 0.15
+        /// Whether a sentence waits for its cushion. Off only to measure what the cushion saves.
+        public var cushioned = true
         public init() {}
     }
 
@@ -64,6 +74,8 @@ public actor LocalSpeechOutput: SpeechOutput {
     private let cache: PhraseCache
     private let clock: any InterviewClock
     private let config: Configuration
+    /// How fast the engine makes speech on this computer: the stack's, kept across sessions.
+    private let speed: SynthesisSpeed
     /// The pace audio is stretched to as it is scheduled: the configuration's, until `setPace`.
     private var pace: (rate: Double, pause: Double)
 
@@ -89,6 +101,13 @@ public actor LocalSpeechOutput: SpeechOutput {
         /// Nil while the sentence plays at the engine's own pace; made, changeable, the first time it doesn't.
         var stretcher: TimeStretcher?
         var resampler: StreamingResampler?
+        /// The engine's pieces as they arrived (its own voice only, not the fallback's or the cache's): how fast it makes them now.
+        var arrivals: [SynthesisSpeed.Arrival] = []
+        /// When the first audio came, and whether the cushion has let the sentence start.
+        var firstAudioAt: TimeInterval?
+        var opened = false
+        /// Where the sound starts in `waiting`, once there is one.
+        var onset: Int?
     }
 
     private struct Line {
@@ -101,6 +120,11 @@ public actor LocalSpeechOutput: SpeechOutput {
         var started = false
         var lastProgress = ""
         var producer: Task<Void, Never>?
+        /// What went wrong for the speaker: silences inside a sentence where the voice ran dry, and sentences that started later
+        /// than their pause; and how long the line's first sound waited for its cushion. Logged when the line ends.
+        var breaks: [Double] = []
+        var lateStarts: [Double] = []
+        var held: Double = 0
     }
 
     private enum Synthesis {
@@ -119,16 +143,18 @@ public actor LocalSpeechOutput: SpeechOutput {
     private var render: (position: Int64?, movedAt: TimeInterval) = (nil, 0)
     private var reportedFailures: Set<String> = []
 
-    /// - Parameter fallback: the voice for a sentence `engine` fails on. The system voice by
-    ///   default: it needs no download and doesn't throw.
+    /// - Parameters:
+    ///   - fallback: the voice for a sentence `engine` fails on. The system voice by default: it needs no download and doesn't throw.
+    ///   - speed: how fast this computer makes speech, kept by the caller across sessions; a fresh one learns from nothing.
     public init(audio: AudioIO, engine: any TTSEngine, cache: PhraseCache, clock: any InterviewClock, configuration: Configuration = .init(),
-                fallback: (any TTSEngine)? = SystemTTSEngine()) {
+                fallback: (any TTSEngine)? = SystemTTSEngine(), speed: SynthesisSpeed = SynthesisSpeed()) {
         self.audio = audio
         self.engine = engine
         self.fallback = fallback.flatMap { $0.engineID == engine.engineID ? nil : $0 }
         self.cache = cache
         self.clock = clock
         config = configuration
+        self.speed = speed
         pace = (configuration.speakingRate, configuration.sentencePause)
         (events, continuation) = AsyncStream.makeStream(of: PlaybackEvent.self)
     }
@@ -182,6 +208,7 @@ public actor LocalSpeechOutput: SpeechOutput {
         // Half the fade is roughly audible; count the words that land in it.
         let position = playedPosition() + Int64(config.fadeSeconds / 2 * rate)
         continuation.yield(.finished(id: line.id, heardText: heardText(line, at: position), completed: false, at: clock.now))
+        logBreaks(line)
         stopping = true
         let epoch = await audio.stopPlayback(fade: config.fadeSeconds)
         lastEnd = (epoch, 0)
@@ -246,6 +273,7 @@ public actor LocalSpeechOutput: SpeechOutput {
                 // The whole sentence again: if the engine failed partway, a few repeated words
                 // are better than a sentence that stops, or one the transcript says was said.
                 drain(chunk: index)
+                current!.chunks[index].opened = true
                 current!.chunks[index].sourceRate = nil
                 current!.chunks[index].stretcher = nil
                 current!.chunks[index].resampler = nil
@@ -267,6 +295,7 @@ public actor LocalSpeechOutput: SpeechOutput {
             finishChunk(index, line: id)
         case .spoke(let samples):
             finishChunk(index, line: id)
+            learnSpeed(chunk: index, text: text, line: id)
             if config.cacheLiveSentences, !samples.isEmpty, current?.id == id {
                 await cache.store(TTSAudio(samples: samples, sampleRate: engine.sampleRate), for: text, engine: engine, persist: false)
             }
@@ -279,6 +308,9 @@ public actor LocalSpeechOutput: SpeechOutput {
         do {
             for try await piece in tts.synthesize(text) {
                 guard !Task.isCancelled, current?.id == id else { return .cancelled }
+                if tts.engineID == engine.engineID, !piece.isEmpty {
+                    current!.chunks[index].arrivals.append(.init(at: clock.now, seconds: Double(piece.count) / tts.sampleRate))
+                }
                 schedule(piece, rate: tts.sampleRate, chunk: index, line: id)
                 if config.cacheLiveSentences { collected += piece }
             }
@@ -291,6 +323,19 @@ public actor LocalSpeechOutput: SpeechOutput {
         guard current?.id == id else { return .cancelled }
         return .spoke(collected)
     }
+
+    /// Folds a sentence the engine made into what this computer's speed is known to be, and says once when the voice is made more
+    /// slowly than it plays: the pauses between sentences then are the voice catching up.
+    private func learnSpeed(chunk index: Int, text: String, line id: UUID) {
+        guard current?.id == id else { return }
+        speed.record(engine: engine.engineID, arrivals: current!.chunks[index].arrivals, characters: text.count)
+        if let made = speed.estimate(engine: engine.engineID).rate, made < pace.rate * 0.95 {
+            report(Self.tooSlow)
+        }
+    }
+
+    static let tooSlow = "This computer makes the voice more slowly than it plays at this speed, so it pauses between sentences. "
+        + "A slower speed plays without the pauses."
 
     /// Once per kind of failure. Goes out as one of `AudioIO`'s problems, which the ears forward
     /// to the engine as a notice.
@@ -309,6 +354,7 @@ public actor LocalSpeechOutput: SpeechOutput {
     /// line's first audio is scheduled at once, so the line starts without waiting for a tick.
     private func schedule(_ samples: [Float], rate sourceRate: Double, chunk index: Int, line id: UUID) {
         guard current?.id == id, !samples.isEmpty else { return }
+        if current!.chunks[index].firstAudioAt == nil { current!.chunks[index].firstAudioAt = clock.now }
         current!.chunks[index].sourceRate = sourceRate
         current!.chunks[index].waiting += samples
         if current!.timeline.endSample == nil { feed() }
@@ -320,6 +366,11 @@ public actor LocalSpeechOutput: SpeechOutput {
         guard current != nil else { return }
         let horizon = (audio.playbackSampleTime ?? 0) + Int64(config.aheadSeconds * rate)
         while let index = current!.chunks.firstIndex(where: { !$0.complete }) {
+            if !current!.chunks[index].opened {
+                guard !config.cushioned || mayStart(chunk: index) else { return }
+                current!.chunks[index].opened = true
+                if index == 0, let first = current!.chunks[index].firstAudioAt { current!.held = clock.now - first }
+            }
             while current!.chunks[index].hasWaiting, current!.timeline.nextFree < horizon {
                 // 20 ms of the engine's audio at a time: the pace is read for each piece.
                 let chunk = current!.chunks[index]
@@ -333,6 +384,38 @@ public actor LocalSpeechOutput: SpeechOutput {
             flushConversion(chunk: index)
             current!.chunks[index].complete = true
         }
+    }
+
+    /// Whether a sentence's first audio may be scheduled: once it is all made, or once its cushion (what is scheduled ahead of it,
+    /// its lead-in and pause, and the sound already made, at the pace) covers the longest wait between pieces plus what the speaker
+    /// would gain on the engine over the rest of the sentence. A tick's lateness and the scheduling lead are added on top.
+    private func mayStart(chunk index: Int) -> Bool {
+        let chunk = current!.chunks[index]
+        if chunk.synthesized { return true }
+        guard let sourceRate = chunk.sourceRate, !chunk.waiting.isEmpty else { return false }
+        if chunk.onset == nil { current!.chunks[index].onset = SpeechTrimmer.speechSpan(chunk.waiting, sampleRate: sourceRate)?.lowerBound }
+        // Still silence: nothing to play yet, and how much of it is kept is decided when the sound starts.
+        guard let onset = current!.chunks[index].onset else { return false }
+        let estimate = cushionEstimate(chunk)
+        let timeline = current!.timeline
+        var cushion = Double(max(0, timeline.nextFree - (audio.playbackSampleTime ?? 0))) / rate
+        cushion += index == 0 ? config.lineLeadIn : config.sentenceLeadIn
+        if index > 0, timeline.endSample != nil { cushion += pace.pause }
+        cushion += Double(chunk.waiting.count - onset) / sourceRate / pace.rate
+        let made = Double(chunk.waiting.count) / sourceRate
+        let left = max(0, Double(chunk.text.count) * estimate.secondsPerCharacter * 1.1 - made)
+        let falling = estimate.rate.map { max(0, left * (1 / $0 - 1 / pace.rate)) } ?? 0
+        let needed = (estimate.longestWait ?? config.firstWaitGuess) + config.leadSeconds + 2 * config.tickSeconds + falling
+        return cushion >= needed
+    }
+
+    /// What this computer's speed is known to be, made more careful by what the sentence's own pieces say: a computer that is busy
+    /// now makes speech more slowly than it did.
+    private func cushionEstimate(_ chunk: ChunkState) -> SynthesisSpeed.Estimate {
+        var estimate = speed.estimate(engine: engine.engineID)
+        if let live = SynthesisSpeed.rate(of: chunk.arrivals) { estimate.rate = min(estimate.rate ?? live, live) }
+        if let wait = SynthesisSpeed.longestWait(of: chunk.arrivals) { estimate.longestWait = max(estimate.longestWait ?? wait, wait) }
+        return estimate
     }
 
     /// Schedules all of a sentence's waiting audio now, at the pace now: before another voice says it again.
@@ -394,9 +477,15 @@ public actor LocalSpeechOutput: SpeechOutput {
             current!.chunks[index].speechEnd = offset + span.upperBound
         }
         current!.chunks[index].samples += samples.count
+        let gap = index == 0 ? 0 : Int64(pace.pause * rate)
+        // Where it goes if the voice kept up: right after what is scheduled, or after the pause for a sentence's first audio.
+        let planned: Int64? = current!.timeline.endSample == nil ? nil : current!.timeline.nextFree + (offset == 0 ? gap : 0)
         let start = current!.timeline.reserve(
-            samples.count, chunk: index, renderPosition: audio.playbackSampleTime ?? 0, lead: Int64(config.leadSeconds * rate),
-            gap: index == 0 ? 0 : Int64(pace.pause * rate))
+            samples.count, chunk: index, renderPosition: audio.playbackSampleTime ?? 0, lead: Int64(config.leadSeconds * rate), gap: gap)
+        if let planned, start > planned {
+            let late = Double(start - planned) / rate
+            if offset == 0 { current!.lateStarts.append(late) } else { current!.breaks.append(late) }
+        }
         audio.schedule(samples, at: start)
     }
 
@@ -434,6 +523,7 @@ public actor LocalSpeechOutput: SpeechOutput {
             line.producer?.cancel()
             current = nil
             continuation.yield(.finished(id: line.id, heardText: line.lastProgress, completed: false, at: clock.now))
+            logBreaks(line)
             lastEnd = (audio.playbackEpoch, 0)
             startNextLine()
             return
@@ -467,11 +557,25 @@ public actor LocalSpeechOutput: SpeechOutput {
             let completed = stalled || line.chunks.allSatisfy { !$0.failed && $0.speechStart != nil }
             let text = completed ? line.chunks.map(\.text).joined(separator: " ") : heardText(line, at: position)
             continuation.yield(.finished(id: line.id, heardText: text, completed: completed, at: clock.now))
+            logBreaks(line)
             startNextLine()
             return
         }
         current = line
     }
+
+    /// One log line for a line the voice broke up in, or whose start waited for its cushion: what a report of a stutter needs.
+    private func logBreaks(_ line: Line) {
+        let breaks = line.breaks.filter { $0 > 0.005 }, late = line.lateStarts.filter { $0 > 0.005 }
+        guard !breaks.isEmpty || !late.isEmpty || line.held > 0.05 else { return }
+        let made = speed.estimate(engine: engine.engineID).rate.map { String(format: "%.1f", $0) } ?? "unmeasured"
+        let text = "Voice line: \(breaks.count) breaks inside sentences (\(Self.ms(breaks.reduce(0, +))) ms, longest "
+            + "\(Self.ms(breaks.max() ?? 0)) ms), \(late.count) sentences late (\(Self.ms(late.reduce(0, +))) ms), first sound held "
+            + "\(Self.ms(line.held)) ms; voice made at \(made)x, speed \(pace.rate)x"
+        log.notice("\(text, privacy: .public)")
+    }
+
+    private static func ms(_ seconds: Double) -> Int { Int((seconds * 1000).rounded()) }
 
     /// Where the line's first audible sample sits on the timeline: in the first sentence that has
     /// one. A first sentence that made no sound kept `started` from ever firing.

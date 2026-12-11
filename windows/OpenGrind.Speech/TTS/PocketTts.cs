@@ -93,6 +93,10 @@ public sealed class PocketTts : IDisposable
     private readonly double frameRate;
     public int SampleRate { get; }
     public int SamplesPerFrame { get; }
+    /// Frames decoded and handed on together. Two, not four: the speaker waits for each piece, so the longest wait between pieces is the
+    /// cushion a sentence needs before it starts (`LocalSpeechOutput`), and two frames halve it on a slow PC for the decoder's small
+    /// per-run cost.
+    public int FramesPerPiece { get; set; } = 2;
     /// The pack these weights are (`bundle.json`'s language), part of every cached embedding's and phrase's key.
     public string Pack { get; }
     private readonly SemaphoreSlim one = new(1, 1);
@@ -297,8 +301,8 @@ public sealed class PocketTts : IDisposable
         finally { one.Release(); }
     }
 
-    /// Speaks one sentence in the voice, yielding audio as it is decoded: the first piece after two frames (160 ms of speech), then four at
-    /// a time. Runs on the calling thread; stops when `token` is cancelled.
+    /// Speaks one sentence in the voice, yielding audio as it is decoded, `FramesPerPiece` frames at a time (160 ms of speech). Runs on the
+    /// calling thread; stops when `token` is cancelled.
     public IEnumerable<float[]> Speak(string text, List<TensorState> voice, CancellationToken token = default)
     {
         one.Wait(token);
@@ -323,7 +327,6 @@ public sealed class PocketTts : IDisposable
             Array.Fill(current, float.NaN);
             var latents = new List<float[]>();
             var decoded = 0;
-            var first = true;
             var limit = (int)Math.Ceiling((ids.Length / 3.0 + 2.0) * frameRate);
             var eosStep = -1;
             var noText = Array.Empty<float>();
@@ -359,9 +362,8 @@ public sealed class PocketTts : IDisposable
                 latents.Add(x);
                 current = x;
                 var pending = latents.Count - decoded;
-                if (first ? pending >= 2 : pending >= 4)
+                if (pending >= FramesPerPiece)
                 {
-                    first = false;
                     yield return Decode(latents, ref decoded, pending, mimi);
                 }
             }

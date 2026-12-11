@@ -50,6 +50,8 @@ public partial class App : Application
         }
         var options = LaunchOptions.Parse(launchArguments);
         Log.File = System.IO.Path.Combine(options.DataRoot, "log.txt");
+        // A line Sam's voice broke up in says so in the log, with how fast this PC made the voice.
+        OpenGrind.Speech.LocalSpeechOutput.Diagnostics = Log.Notice;
         foreach (var problem in options.Problems) Log.Error(problem);
         // One app on a data root: a second launch brings the first to the front and ends.
         if (!options.IsTour && await SingleWindow.HandOff(options.DataRoot))

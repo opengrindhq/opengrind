@@ -442,6 +442,63 @@ private func chunks(_ texts: [String], gap: Duration = .zero) -> AsyncStream<Str
         // Delivered as text: the line is on screen even though nothing could be heard.
         #expect(events == [.finished(id: id, heardText: "Okay. What happens if it's empty?", completed: true, at: lastTime(events))], "\(events)")
     }
+
+    // MARK: - Cushion
+
+    @Test func aLineThatStartsWithAShortPieceDoesNotBreakAfterIt() async throws {
+        // A first piece of 160 ms (40 of them silence), then 320 ms every 180 ms: made 1.8 times faster than it plays, but the second
+        // piece comes after the first has played out, as Pocket TTS's did on a slow PC.
+        let engine = ToneTTS(pieceDelay: .milliseconds(180), pieceSeconds: 0.32, firstPieceSeconds: 0.16)
+        let (_, driver, output, log) = try await setUp(engine: engine)
+        await output.speak(id: UUID(), chunks: chunks(["A sentence of about forty characters ok."]))
+        _ = await log.waitFor { $0.contains { if case .finished = $0 { true } else { false } } }
+        await driver.stop()
+        let silence = await driver.longestSilence()
+        #expect(silence <= 0.01, "a break of \(silence) s")
+    }
+
+    @Test func aVoiceSlowerThanThePacePlaysEachSentenceWhole() async throws {
+        // 80 ms of speech every 100 ms: the speaker would catch up partway through any sentence started early.
+        let engine = ToneTTS(pieceDelay: .milliseconds(100))
+        let (audio, driver, output, log) = try await setUp(engine: engine)
+        let problems = Recorder<String>()
+        audio.observe { if case .problem(let message) = $0 { problems.append(message) } }
+        await output.speak(id: UUID(), chunks: chunks(["Twenty five characters ok."]))
+        _ = await log.waitFor { $0.contains { if case .finished = $0 { true } else { false } } }
+        await driver.stop()
+        let silence = await driver.longestSilence()
+        #expect(silence <= 0.01, "a break of \(silence) s")
+        try await eventually("the too-slow notice") { !problems.items.isEmpty }
+        #expect(problems.items == [LocalSpeechOutput.tooSlow], "\(problems.items)")
+    }
+
+    @Test func aFastVoiceStartsAsSoonAsBefore() async throws {
+        let (_, driver, output, log) = try await setUp()
+        let asked = driver.clock.now
+        await output.speak(id: UUID(), chunks: chunks(["What happens if it's empty?"]))
+        let events = await log.waitFor { $0.contains { if case .started = $0 { true } else { false } } }
+        await driver.stop()
+        guard case .started(_, let at) = events.first else {
+            Issue.record("no start")
+            return
+        }
+        // Three 5 ms pieces make the cushion: the line starts within the lead, a tick and the tone's own 40 ms of silence.
+        #expect(at - asked < 0.15, "started \(at - asked) s after speak")
+    }
+
+    @Test func theSpeedIsLearnedFromTheSentencesMade() {
+        let speed = SynthesisSpeed()
+        #expect(speed.estimate(engine: "pocket") == .init(rate: nil, longestWait: nil, secondsPerCharacter: HeardText.secondsPerCharacter))
+        // 0.16 s, then 0.32 s every 0.16 s: twice real time, 0.16 s the longest wait.
+        let arrivals = (0..<5).map { SynthesisSpeed.Arrival(at: 1 + Double($0) * 0.16, seconds: $0 == 0 ? 0.16 : 0.32) }
+        speed.record(engine: "pocket", arrivals: arrivals, characters: 25)
+        let estimate = speed.estimate(engine: "pocket")
+        #expect(abs((estimate.rate ?? 0) - 2) < 1e-9)
+        #expect(abs((estimate.longestWait ?? 0) - 0.16) < 1e-9)
+        // 1.44 s over 25 characters moves the guess of 0.065 s a third of the way to 0.0576.
+        #expect(abs(estimate.secondsPerCharacter - (0.065 + 0.3 * (1.44 / 25 - 0.065))) < 1e-9)
+        #expect(speed.estimate(engine: "system").rate == nil)
+    }
 }
 
 @Suite(.serialized) struct AudioIORecoveryTests {
