@@ -51,6 +51,8 @@ public sealed class LocalSpeechOutput : ISpeechOutput, IDisposable
         /// The longest wait between a sentence's pieces, before any sentence has measured it: a generous guess, so a session's first line
         /// on a slow PC doesn't break before its own pieces say how fast they come.
         public double FirstWaitGuess { get; init; } = 0.15;
+        /// Whether a sentence waits for its cushion. Off only to measure what the cushion saves.
+        public bool Cushioned { get; init; } = true;
     }
 
     /// Where the voice's own log lines go: the app's log. Nothing by default.
@@ -423,7 +425,7 @@ public sealed class LocalSpeechOutput : ISpeechOutput, IDisposable
             var chunk = line.Chunks[index];
             if (!chunk.Opened)
             {
-                if (!MayStart(index, line)) return;
+                if (config.Cushioned && !MayStart(index, line)) return;
                 chunk.Opened = true;
                 if (index == 0 && chunk.FirstAudioAt is { } first) line.Held = clock.Now - first;
             }

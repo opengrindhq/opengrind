@@ -60,6 +60,8 @@ public actor LocalSpeechOutput: SpeechOutput {
         /// The longest wait between a sentence's pieces, before any sentence has measured it: a generous guess, so a session's first
         /// line on a slow computer doesn't break before its own pieces say how fast they come.
         public var firstWaitGuess = 0.15
+        /// Whether a sentence waits for its cushion. Off only to measure what the cushion saves.
+        public var cushioned = true
         public init() {}
     }
 
@@ -365,7 +367,7 @@ public actor LocalSpeechOutput: SpeechOutput {
         let horizon = (audio.playbackSampleTime ?? 0) + Int64(config.aheadSeconds * rate)
         while let index = current!.chunks.firstIndex(where: { !$0.complete }) {
             if !current!.chunks[index].opened {
-                guard mayStart(chunk: index) else { return }
+                guard !config.cushioned || mayStart(chunk: index) else { return }
                 current!.chunks[index].opened = true
                 if index == 0, let first = current!.chunks[index].firstAudioAt { current!.held = clock.now - first }
             }
