@@ -169,7 +169,6 @@ public sealed partial class PracticeHelpFooter : UserControl
                 if (model.SolutionAsksFirst) model.AsksBeforeSolution = true; else model.OpenSolution();
             };
             solution.Help(model.SolutionStage == PracticeModel.SolutionStageType.Shown ? "Open the solution again"
-                : model.Build is not null ? "Opens the solution here. The attempt is then saved as solution shown."
                 : "Opens the solution across the window. The attempt is then saved as solution shown.");
             solutionButtons.Add(solution);
             solution.Loaded += (_, _) => Ask();
@@ -280,8 +279,9 @@ public sealed partial class SolutionAsk : UserControl
             : null;
 }
 
-/// A DSA or SQL solution across the whole room window: the question first, then the hints, the approaches, the code and the mistakes, as a
-/// question's page reads it. The room waits underneath as it was; Back or Esc goes back to the code.
+/// A room's solution across the whole room window. A DSA or SQL one reads the question first, then the hints, the approaches, the code and
+/// the mistakes, as a question's page reads it; a Build room's reads its chapter. The room waits underneath as it was; Back or Esc goes back
+/// to the code.
 public sealed partial class PracticeSolutionWindow : UserControl
 {
     public PracticeSolutionWindow(PracticeModel model, AppModel app)
@@ -290,6 +290,13 @@ public sealed partial class PracticeSolutionWindow : UserControl
         HorizontalContentAlignment = HorizontalAlignment.Stretch;
         VerticalContentAlignment = VerticalAlignment.Stretch;
         IsTabStop = false;
+        if (model.Build is { } build)
+        {
+            // A Build room's chapter, in the room's format and code language.
+            Content = new FullSolutionWindow(app, new PageSolution(model.Problem.Title, "Build", new PageSolution.Kind.BuildRoom(build, model.Language),
+                build.SolutionPlace) { Back = "Back to your code" }, model.HideSolution);
+            return;
+        }
         _ = Load(model, app);
     }
 

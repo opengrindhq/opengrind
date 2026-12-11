@@ -55,7 +55,6 @@ extension DemoAutoplay {
         await pause(1)
         await snap("practice-solution")
         await flipAppearance(app, editor: practice.editor, name: "practice")
-        practice.readsSolution = false
         step("back on the question, the hint under it")
         await pause(1)
         await snap("practice-question-with-hint")

@@ -22,47 +22,18 @@ struct BuildStatementPane: View {
                 if let flagging, let subject = model.flagSubject {
                     QuestionFlagRoomIcon(state: flagging.state(subject)) { flagging.open(subject) }
                 }
-                // While the solution is open the code steps aside, as a system design room's board does; this brings it back.
-                if let layout, build.solutionOpen {
-                    Button(layout.alone ? "Show code" : "Hide code") {
-                        withAnimation(.spring(duration: 0.4, bounce: 0.08)) { layout.alone.toggle() }
-                    }
-                    .buttonStyle(.opengrind(.ghost, .small))
-                    .help(layout.alone ? "Show the code beside the solution" : "Read the solution across the whole room")
-                }
                 if let layout, !layout.alone { ReadToggle(layout: layout) }
             }
             .foregroundStyle(Palette.label3)
             .padding(.horizontal, 20)
             .padding(.top, 14)
             .padding(.bottom, 10)
-            // The solution as a system design room shows it: two tabs, the panel wide, the chapter a step at a time.
-            if build.solutionOpen {
-                ChapterTabs(first: "Brief", readsSolution: build.readsSolution,
-                            select: { build.readsSolution = $0 }, hide: { model.hideSolution() })
-                Hairline()
-            }
-            if build.solutionOpen && build.readsSolution {
-                BuildSolutionPage(model: model, build: build)
-            } else {
-                brief
-                // The hints and Show solution, under the brief. A classic round has no hints.
-                PracticeHelpFooter(model: model, offersHints: build.format != .classic, offersSolution: !build.solutionOpen,
-                                   line: build.format == .classic ? "Design it first, then compare." : "Write it first, then compare.")
-            }
+            brief
+            // The hints and Show solution, under the brief. A classic round has no hints. The solution reads across the whole room.
+            PracticeHelpFooter(model: model, offersHints: build.format != .classic,
+                               line: build.format == .classic ? "Design it first, then compare." : "Write it first, then compare.")
         }
         .animation(.easeInOut(duration: 0.25), value: build.progress.stage)
-        // The solution fills the room, as it does in a system design room; Show code puts it at the reading width beside the code.
-        // Hidden, the panel goes back.
-        .onChange(of: build.solutionOpen, initial: true) { _, open in
-            if open {
-                layout?.reading = true
-                layout?.alone = true
-            } else {
-                layout?.alone = false
-                if layout?.reading == true { layout?.reading = false }
-            }
-        }
     }
 
     @ViewBuilder private var brief: some View {
@@ -247,32 +218,6 @@ private struct ClassicBrief: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(Palette.raised, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(Palette.line, lineWidth: 1))
-        }
-    }
-}
-
-/// The solution tab: the chapter a step at a time, or all of it with the reference code at its foot, the same page the question's
-/// Solutions tab shows. A question without a chapter has no solution yet, and says only that.
-private struct BuildSolutionPage: View {
-    let model: PracticeModel
-    @Bindable var build: BuildRoom
-
-    var body: some View {
-        if build.hasSolution {
-            let steps = build.solutionSteps(language: model.language).map {
-                ChapterStep(number: $0.number, title: $0.title, help: $0.title)
-            }
-            let note = BuildSolution.lacksNote(reader: model.language.rawValue, shown: build.solution(language: model.language).language)
-            SolutionReader(steps: steps, step: $build.solutionStep, showsAll: $build.showsAllSteps,
-                           page: { build.solutionPage(language: model.language, step: $0) }, expand: { build.expandedFigure = $0 }) {
-                if let note {
-                    Text(note).font(.ui(12)).foregroundStyle(Palette.label3).lineLimit(1)
-                }
-            } accessory: {
-                EmptyView()
-            }
-        } else {
-            NoSolutionYet()
         }
     }
 }

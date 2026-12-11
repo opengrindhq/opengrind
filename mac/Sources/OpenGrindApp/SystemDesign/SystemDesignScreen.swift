@@ -4,15 +4,13 @@ import OpenGrindSession
 import SwiftUI
 
 /// System design practice: the question on the left and the whiteboard on the right. The
-/// solution is closed until the person opens it. There is no score, no timer, no editor and no
-/// model; the room is the Board and something to read.
+/// solution is closed until the person opens it, and then reads across the whole room, with Back to the board. There is no score,
+/// no timer, no editor and no model; the room is the Board and something to read.
 struct SystemDesignScreen: View {
     @Bindable var model: SystemDesignPractice
     let app: AppModel
     @Environment(\.colorScheme) private var colorScheme
     @AppStorage("systemDesign.questionWidth") private var questionWidth = 500.0
-    @AppStorage("systemDesign.readerWidth") private var readerWidth = 760.0
-    @AppStorage("systemDesign.showsBoard") private var showsBoard = true
     @State private var liveWidth: CGFloat?
     @State private var dragStart: CGFloat?
     @Environment(\.reducesMotion) private var reduceMotion
@@ -29,13 +27,25 @@ struct SystemDesignScreen: View {
             }
             .padding([.horizontal, .bottom], Metrics.gutter)
         }
+        .disabled(model.solutionOpen)
+        .accessibilityHidden(model.solutionOpen)
+        // Out of sight too: the board's web view would otherwise show through the reader.
+        .opacity(model.solutionOpen ? 0 : 1)
+        .overlay {
+            if model.solutionOpen, let question = model.question, let chapter = question.chapter {
+                FullSolutionWindow(app: app, solution: PageSolution(
+                    title: question.title, category: "System design", kind: .systemDesign(chapter, question: question),
+                    place: model.solutionPlace, back: "Back to your board")) { model.solutionOpen = false }
+                    .transition(.opacity)
+            }
+        }
+        .animation(.easeOut(duration: 0.15), value: model.solutionOpen)
         .overlay {
             if let figure = model.expanded {
                 ExpandedFigureView(figure: figure) { model.expanded = nil }
                     .ignoresSafeArea()
             }
         }
-        .animation(.spring(duration: 0.3, bounce: 0.06), value: showsBoard)
         .background(Palette.base)
         .ignoresSafeArea()
         // The row needs one real toolbar item to keep its height; Back is in the top row, as in every room.
@@ -64,20 +74,19 @@ struct SystemDesignScreen: View {
         .accessibilityHidden(true)
     }
 
-    /// The Board can step aside to read; it stays loaded, so the drawing and its undo history
-    /// are there when it comes back.
-    /// The finished card sits in the board's column, so the column comes back while the card is up, even with the board stepped aside.
-    private var boardShown: Bool { showsBoard || !model.solutionOpen || model.showsFinish }
+    /// The board is hidden while the solution is read over the room; it stays loaded, so the drawing and its undo history are there
+    /// when Back brings it.
+    private var boardShown: Bool { !model.solutionOpen }
 
     private func columns(in total: CGFloat) -> some View {
         let room = max(Self.leftMin, total - Metrics.gutter - Self.boardMin)
-        let stored = liveWidth ?? CGFloat(model.solutionOpen ? readerWidth : questionWidth)
-        let width = boardShown ? min(max(stored, Self.leftMin), room) : total
+        let stored = liveWidth ?? CGFloat(questionWidth)
+        let width = min(max(stored, Self.leftMin), room)
         return HStack(spacing: 0) {
             SystemDesignLeftPanel(model: model, app: app)
                 .frame(width: width)
                 .panel()
-            if boardShown { handle(width: width, room: room) }
+            handle(width: width, room: room)
             // A web view would draw over the modal, and over the finished card: the card shows the drawing as a faded picture instead.
             BoardWebView(controller: model.board, isHidden: !boardShown || model.expanded != nil || model.showsFinish, corners: .all)
                 .overlay(alignment: .topTrailing) {
@@ -137,11 +146,11 @@ struct SystemDesignScreen: View {
                 liveWidth = min(max(start + translation, Self.leftMin), room)
             },
             ended: {
-                if let liveWidth { if model.solutionOpen { readerWidth = Double(liveWidth) } else { questionWidth = Double(liveWidth) } }
+                if let liveWidth { questionWidth = Double(liveWidth) }
                 liveWidth = nil
                 dragStart = nil
             },
-            reset: { if model.solutionOpen { readerWidth = 760 } else { questionWidth = 500 } })
+            reset: { questionWidth = 500 })
     }
 
     /// Back, then the room's own controls on the right, Finish practice last. Nothing here is graded or saved to History, and the
@@ -166,10 +175,6 @@ struct SystemDesignScreen: View {
             .allowsHitTesting(false)
         } trailing: {
             QuestionFlagButton(app: app, subject: QuestionFlagSubject(listing: model.listing))
-            if model.solutionOpen {
-                Button(showsBoard ? "Hide board" : "Show board") { showsBoard.toggle() }
-                    .buttonStyle(.opengrind(.ghost, .small))
-            }
             if model.listing.hasRooms {
                 // The board is this screen's work, so neither way out of it is the filled button.
                 SessionKindButton(kind: .learn, size: .small) {
@@ -215,8 +220,7 @@ struct SystemDesignScreen: View {
     }
 }
 
-/// The left panel: the question, and the solution once it has been opened. Each is a page to
-/// read (`SystemDesignChapter`); the rest is how to move between them.
+/// The left panel: the question (`SystemDesignChapter`), and under it Show solution, which reads it across the room.
 private struct SystemDesignLeftPanel: View {
     @Bindable var model: SystemDesignPractice
     let app: AppModel
@@ -237,30 +241,12 @@ private struct SystemDesignLeftPanel: View {
     }
 
     @ViewBuilder private func content(_ question: SystemDesignQuestion) -> some View {
-        if model.solutionOpen, let chapter = question.chapter {
-            ChapterTabs(first: "Question", readsSolution: model.page == .solution,
-                        select: { model.page = $0 ? .solution : .question },
-                        hide: { model.solutionOpen = false; model.page = .question })
-            Hairline()
-            if model.page == .solution {
-                SolutionReader(steps: chapter.readerSteps, step: $model.step, showsAll: $model.showsAllSteps,
-                               page: { step in model.cached("step-\(step ?? 0)") { SystemDesignChapter.solutionPage(chapter, step: step) } },
-                               expand: { model.expanded = $0 })
-            } else {
-                questionPage(question)
-                // The solution is open: help is still there, and is told it was seen.
-                if offersHelp { ChapterShowSolutionFooter(line: "", help: { app.askForHelp(model) }) }
-            }
-        } else {
-            questionPage(question)
-            if question.chapter != nil || offersHelp {
-                ChapterShowSolutionFooter(line: "Draw it first, then compare.", help: offersHelp ? { app.askForHelp(model) } : nil,
-                                          show: question.chapter == nil ? nil : {
-                    model.solutionOpen = true
-                    model.page = .solution
-                    model.step = 1
-                })
-            }
+        questionPage(question)
+        if question.chapter != nil || offersHelp {
+            // Once seen, help is still there and is told it was; Show solution opens it again where it was left.
+            ChapterShowSolutionFooter(line: model.solutionOpenedAt == nil ? "Draw it first, then compare." : "",
+                                      help: offersHelp ? { app.askForHelp(model) } : nil,
+                                      show: question.chapter == nil ? nil : { model.solutionOpen = true })
         }
     }
 

@@ -22,7 +22,7 @@ public sealed partial class PracticeScreen : UserControl
     private readonly ContentPresenter topRow = new() { HorizontalContentAlignment = HorizontalAlignment.Stretch };
     private readonly ContentPresenter banner = new() { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Top };
     private readonly ContentPresenter over = new() { HorizontalContentAlignment = HorizontalAlignment.Stretch, VerticalContentAlignment = VerticalAlignment.Stretch };
-    /// A DSA or SQL solution read across the whole window, over the room.
+    /// The solution read across the whole window, over the room.
     private readonly ContentPresenter solutionLayer = new() { HorizontalContentAlignment = HorizontalAlignment.Stretch, VerticalContentAlignment = VerticalAlignment.Stretch };
     private readonly Grid room = new();
     private readonly ContentPresenter toggle = new() { HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(12, 12, 0, 0) };
@@ -126,10 +126,10 @@ public sealed partial class PracticeScreen : UserControl
         };
     }
 
-    /// A DSA or SQL solution is open, across the whole window: the room waits under it as it was, out of sight and out of reach, its keys off.
+    /// A solution is open, across the whole window: the room waits under it as it was, out of sight and out of reach, its keys off.
     private void ShowSolution()
     {
-        var reads = model.SolutionOpen && model.Build is null && model.Codebase is null;
+        var reads = model.Codebase is null && (model.Build?.SolutionOpen ?? model.SolutionOpen);
         if (reads == (solutionLayer.Content is not null)) return;
         var root = (FrameworkElement)room.Children[0];
         root.Visibility = reads ? Visibility.Collapsed : Visibility.Visible;
@@ -274,10 +274,7 @@ public sealed partial class PracticeScreen : UserControl
 
     private void BuildChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName == nameof(BuildRoom.ExpandedFigure))
-        {
-            over.Content = model.Build?.ExpandedFigure is { } figure ? new ExpandedFigureView(figure, () => { if (model.Build is { } b) b.ExpandedFigure = null; }) : null;
-        }
+        if (e.PropertyName == nameof(BuildRoom.SolutionOpen)) ShowSolution();
     }
 
     private void AppChanged(object? sender, PropertyChangedEventArgs e)

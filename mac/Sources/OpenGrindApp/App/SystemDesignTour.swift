@@ -19,9 +19,8 @@ enum SystemDesignTour {
         for _ in 0..<40 {
             try? await Task.sleep(for: .milliseconds(150))
             if let practice = app.systemDesignPractice, practice.question != nil {
+                practice.solutionPlace.step = 3
                 practice.solutionOpen = true
-                practice.page = .solution
-                practice.step = 3
                 return
             }
         }
@@ -98,15 +97,14 @@ enum SystemDesignTour {
                 await wholePage(html, dark: appearance == .dark, to: directory?.appending(path: "chapter-\(id)-\(suffix).png"))
                 if chosen != nil || id == "hld-url-shortener" || id == "hld-stock-exchange" {
                     p.solutionOpen = true
-                    p.page = .solution
                     for step in [1, 2, 3, 4, 5] {
-                        p.step = step
+                        p.solutionPlace.step = step
                         await snap("sd-solution-\(id)-step\(step)-\(suffix)", wait: 1200)
                     }
                     if chosen != nil, appearance == .light { await drawEveryFigure(id, on: p, app: app, snap: snap, note: note) }
                     if id == "hld-url-shortener" {
                         // Press a diagram's real button, then see what opens.
-                        p.step = 3
+                        p.solutionPlace.step = 3
                         try? await Task.sleep(for: .seconds(1.2))
                         if let window = NSApp.windows.first(where: \.isVisible) {
                             for web in webViews(in: window.contentView) where web.accessibilityLabel() == "System Design page" {
@@ -114,24 +112,23 @@ enum SystemDesignTour {
                             }
                         }
                         await snap("sd-expanded-\(suffix)", wait: 1500)
-                        note("expanded: \(p.expanded?.caption ?? "nothing")")
-                        p.expanded = nil
-                        p.showsAllSteps = true
+                        // The reader drawn afresh puts the figure away.
+                        p.solutionOpen = false
+                        try? await Task.sleep(for: .milliseconds(300))
+                        p.solutionOpen = true
+                        p.solutionPlace.showsAll = true
                         await snap("sd-solution-all-\(suffix)", wait: 1200)
-                        p.showsAllSteps = false
-                        p.step = 2
-                        UserDefaults.standard.set(false, forKey: "systemDesign.showsBoard")
-                        await snap("sd-solution-board-hidden-\(suffix)", wait: 1200)
-                        UserDefaults.standard.set(true, forKey: "systemDesign.showsBoard")
-                        p.page = .question
-                        await snap("sd-question-tab-\(suffix)", wait: 1000)
-                        p.page = .solution
+                        p.solutionPlace.showsAll = false
+                        p.solutionPlace.step = 2
+                        // Back to the board: the question and the drawing as they were, the solution a press away.
+                        p.solutionOpen = false
+                        await snap("sd-solution-back-to-board-\(suffix)", wait: 1000)
+                        p.solutionOpen = true
                         if let window = NSApp.windows.first(where: \.isVisible) {
                             let frame = window.frame
                             window.setContentSize(NSSize(width: 1000, height: 640))
                             await snap("sd-small-solution-\(suffix)", wait: 1200)
                             p.solutionOpen = false
-                            p.page = .question
                             await snap("sd-small-question-\(suffix)", wait: 1000)
                             window.setFrame(frame, display: true)
                         }
@@ -191,8 +188,8 @@ enum SystemDesignTour {
                                         note: (String) -> Void) async {
         guard let data = app.repo?.boardData(id: id) else { note("\(id): no board data"); return }
         let figures = data.facts["figures"]?.arrayValue?.compactMap { $0["id"]?.stringValue } ?? []
-        p.page = .solution
-        p.step = 2
+        // The board alone, as the room shows it with the solution put away.
+        p.solutionOpen = false
         try? await Task.sleep(for: .seconds(1.5))
         let opened = await p.board.openEngine(room: .lesson, board: data)
         note("\(id): board opened \(opened?.ok == true), \(figures.count) figures")

@@ -22,6 +22,8 @@ public sealed record PageSolution(string Title, string Category, PageSolution.Ki
         public sealed record Build(CatalogEntry Entry, CatalogQuestion Question, BuildChapter Chapter) : Kind;
         /// A Codebase question's chapter and reference, from what it holds back.
         public sealed record Codebase(CatalogEntry Entry, CodebaseHeldBack HeldBack) : Kind;
+        /// A Build room's chapter: the room's format, in the room's code language.
+        public sealed record BuildRoom(global::OpenGrind.App.BuildRoom Room, CodeLanguage Language) : Kind;
     }
 
     /// What Back says, where it isn't the question's page ("Back to your code").
@@ -86,6 +88,16 @@ public sealed record PageSolution(string Title, string Category, PageSolution.Ki
                     step => pages.Page($"{RawEnum.Of(shown)}/{book.Language}/{step ?? 0}", () => book.Page(step)))
                 {
                     Format = shown.Title, Languages = Languages(heldBack.Reference.Files), Language = book.Language,
+                };
+            }
+            case Kind.BuildRoom room:
+            {
+                var build = room.Room;
+                if (!build.HasSolution) return null;
+                var book = build.Solution(room.Language);
+                return new SolutionBook([.. book.Steps.Select(s => new ChapterStep(s.Number, s.Title, s.Title))], step => build.SolutionPage(room.Language, step))
+                {
+                    Format = build.Format.Title, Language = book.Language, Lacks = BuildSolution.LacksNote(RawEnum.Of(room.Language), book.Language),
                 };
             }
             default:

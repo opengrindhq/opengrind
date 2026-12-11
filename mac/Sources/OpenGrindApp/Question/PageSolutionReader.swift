@@ -12,6 +12,8 @@ struct PageSolution {
         case build(entry: CatalogEntry, question: CatalogQuestion, chapter: BuildChapter)
         /// A Codebase question's chapter and reference, from what it holds back.
         case codebase(entry: CatalogEntry, heldBack: CodebaseHeldBack)
+        /// A Build room's chapter: the room's format, in the room's code language.
+        case buildRoom(BuildRoom, language: CodeLanguage)
     }
 
     /// The question's title: Back names it, and the list of steps is headed by it.
@@ -126,6 +128,13 @@ extension PageSolution {
             return SolutionBook(steps: book.steps.map { ChapterStep(number: $0.number, title: $0.title, help: $0.title) },
                                 page: { step in pages.page("\(shown.rawValue)/\(book.language)/\(step ?? 0)") { book.page(step: step) } },
                                 format: shown.title, languages: Self.languages(heldBack.reference.files), language: book.language)
+        case .buildRoom(let build, let reader):
+            guard build.hasSolution else { return nil }
+            let book = build.solution(language: reader)
+            return SolutionBook(steps: book.steps.map { ChapterStep(number: $0.number, title: $0.title, help: $0.title) },
+                                page: { step in build.solutionPage(language: reader, step: step) },
+                                format: build.format.title, language: book.language,
+                                lacks: BuildSolution.lacksNote(reader: reader.rawValue, shown: book.language))
         }
     }
 

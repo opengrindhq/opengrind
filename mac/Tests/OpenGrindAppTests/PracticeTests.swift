@@ -148,7 +148,7 @@ struct PracticeTests {
         #expect(model.nextHint == nil)
     }
 
-    @Test func showSolutionOpensItInTheProblemPanelAndMarksTheAttempt() {
+    @Test func showSolutionOpensItAcrossTheRoomAndMarksTheAttempt() {
         let clock = ManualClock()
         let model = PracticeFixtures.model(clock: clock)
         #expect(model.solutionStage == .hidden)
@@ -156,15 +156,14 @@ struct PracticeTests {
         clock.advance(by: 90)
         model.openSolution()
         #expect(model.solutionStage == .shown)
-        #expect(model.solutionOpen && model.readsSolution, "it opens on the Solution tab")
+        #expect(model.solutionOpen)
         #expect(model.solution?.name == "Seen set")
-        model.readsSolution = false
         model.hideSolution()
-        #expect(!model.solutionOpen && !model.readsSolution)
+        #expect(!model.solutionOpen)
         #expect(model.solutionStage == .shown, "hiding it doesn't unmark the attempt")
         clock.advance(by: 30)
         model.openSolution()
-        #expect(model.solutionOpen && model.readsSolution)
+        #expect(model.solutionOpen)
     }
 
     @Test func finishSavesTheAttemptWithEverythingItRecords() async throws {

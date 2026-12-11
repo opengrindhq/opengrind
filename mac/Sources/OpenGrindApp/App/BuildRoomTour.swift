@@ -53,19 +53,18 @@ enum BuildRoomTour {
             guard let model = app.practice, let build = model.build, await waitFor({ model.editor.isReady }) else { return nil }
             return (model, build)
         }
-        /// Show solution, as a candidate would: the problem panel opens on it, a step at a time, then all of it.
+        /// Show solution, as a candidate would: it opens across the room, a step at a time, then all of it; Back puts the code back.
         func showSolution(_ model: PracticeModel, _ build: BuildRoom, _ format: BuildFormat) async {
             model.openSolution()
             let steps = build.solutionSteps(language: .python)
             note("\(format.rawValue) solution: \(build.hasSolution ? steps.map(\.title).joined(separator: " | ") : "none yet"); open \(build.solutionOpen)")
             try? build.solutionPage(language: .python, step: nil).write(to: directory.appending(path: "chapter-\(format.rawValue).html"), atomically: true, encoding: .utf8)
             await snap("build-\(format.rawValue)-solution", wait: 2)
-            build.showsAllSteps = true
+            build.solutionPlace.showsAll = true
             await snap("build-\(format.rawValue)-solution-all", wait: 2)
-            build.showsAllSteps = false
-            // Show code: the solution at the reading width, the code beside it.
-            RoomLayoutState.shown?.alone = false
-            await snap("build-\(format.rawValue)-solution-code", wait: 1.5)
+            build.solutionPlace.showsAll = false
+            model.hideSolution()
+            await snap("build-\(format.rawValue)-solution-back", wait: 1.5)
         }
         func leave(_ model: PracticeModel) {
             model.close()

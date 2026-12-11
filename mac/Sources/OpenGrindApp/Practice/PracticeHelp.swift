@@ -91,7 +91,6 @@ struct PracticeHelpFooter: View {
                 .fixedSize()
                 .disabled(model.isFinished && model.solutionStage != .shown)
                 .help(model.solutionStage == .shown ? "Open the solution again"
-                      : model.build != nil ? "Opens the solution here. The attempt is then saved as solution shown."
                       : "Opens the solution across the window. The attempt is then saved as solution shown.")
                 .popover(isPresented: Binding(get: { model.asksBeforeSolution }, set: { model.asksBeforeSolution = $0 }), arrowEdge: .top) {
                     SolutionAsk(model: model)
@@ -135,8 +134,9 @@ struct SolutionAsk: View {
     }
 }
 
-/// A DSA or SQL solution across the whole room window: the question first, then the hints, the approaches, the code and the mistakes, as a
-/// question's page reads it. The room waits underneath as it was; Back or Esc goes back to the code.
+/// A room's solution across the whole room window. A DSA or SQL one reads the question first, then the hints, the approaches, the
+/// code and the mistakes, as a question's page reads it; a Build room's reads its chapter. The room waits underneath as it was; Back
+/// or Esc goes back to the code.
 struct PracticeSolutionWindow: View {
     let model: PracticeModel
     let app: AppModel
@@ -144,6 +144,17 @@ struct PracticeSolutionWindow: View {
     @State private var loaded = false
 
     var body: some View {
+        if let build = model.build {
+            // A Build room's chapter, in the room's format and code language.
+            FullSolutionWindow(app: app, solution: PageSolution(
+                title: model.problem.title, category: "Build", kind: .buildRoom(build, language: model.language),
+                place: build.solutionPlace, back: "Back to your code")) { model.hideSolution() }
+        } else {
+            approaches
+        }
+    }
+
+    private var approaches: some View {
         Group {
             if loaded {
                 let problem = model.statementProblem

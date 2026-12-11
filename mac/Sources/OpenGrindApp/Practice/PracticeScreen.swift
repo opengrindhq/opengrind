@@ -93,12 +93,6 @@ struct PracticeScreen: View {
                     .padding(.top, Metrics.toolbarHeight)
             }
         }
-        .overlay {
-            if let build = model.build, let figure = build.expandedFigure {
-                ExpandedFigureView(figure: figure) { build.expandedFigure = nil }
-                    .ignoresSafeArea()
-            }
-        }
         .roomFlagging(app: app, subject: { model.flagSubject }, changed: { model.isFlagSheetOpen = $0 })
         // Ask Sam's start sheet.
         .sheet(item: Binding(get: { app.helpStart }, set: { if $0 == nil { Task { await app.closeHelpStart() } } })) { sheet in
@@ -126,7 +120,7 @@ struct PracticeScreen: View {
     }
 
     /// A DSA or SQL solution is open, across the whole window.
-    private var readsSolution: Bool { model.solutionOpen && model.build == nil && model.codebase == nil }
+    private var readsSolution: Bool { model.codebase == nil && (model.build?.solutionOpen ?? model.solutionOpen) }
 }
 
 /// The window row's toggles: the problem's at the left, and in a With AI room the assistant's at the right, over its column. A room

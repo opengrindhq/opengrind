@@ -45,19 +45,14 @@ public sealed partial class SystemDesignPractice : Observable
         public sealed record Failed(string Message) : ContentType;
     }
 
-    /// What the left panel shows.
-    public enum PageType { Question, Solution }
-
     public SystemDesignListing Listing { get; }
     /// The catalog's name for the question's track, which the help session's notes carry (`InterviewDossier`).
     public string? TrackName { get; }
     private ContentType content = new ContentType.Loading();
     public ContentType Content { get => content; private set => Set(ref content, value); }
     public BoardController Board { get; }
-    private PageType page = PageType.Question;
-    public PageType Page { get => page; set => Set(ref page, value); }
     private bool solutionOpen;
-    /// The person has opened the solution; until then nothing of it is on screen.
+    /// The solution is being read, over the room; until it is first opened nothing of it is on screen.
     public bool SolutionOpen
     {
         get => solutionOpen;
@@ -70,11 +65,8 @@ public sealed partial class SystemDesignPractice : Observable
     }
     /// Seconds into this visit when the solution was first opened; null while it hasn't been.
     public double? SolutionOpenedAt { get; private set; }
-    private int step = 1;
-    /// The step on screen, 1 to 5, or all of them stacked.
-    public int Step { get => step; set => Set(ref step, value); }
-    private bool showsAllSteps;
-    public bool ShowsAllSteps { get => showsAllSteps; set => Set(ref showsAllSteps, value); }
+    /// Where the solution is being read, kept while the room is open.
+    public SolutionPlace SolutionPlace { get; } = new();
     private ExpandedFigure? expanded;
     /// The diagram opened to fill the window.
     public ExpandedFigure? Expanded { get => expanded; set => Set(ref expanded, value); }
@@ -174,14 +166,12 @@ public sealed partial class SystemDesignPractice : Observable
         }
     }
 
-    /// Compare with the solution, from the card: the solution opens beside the board and the card steps aside.
+    /// Compare with the solution, from the card: the solution opens over the room and the card steps aside.
     public void Compare()
     {
         ShowsFinish = false;
         if (Chapter is null) return;
         SolutionOpen = true;
-        Page = PageType.Solution;
-        Step = 1;
     }
 
     /// Saves the drawing and lets the board go. The file is written before this returns, so opening the question again straight away finds it.

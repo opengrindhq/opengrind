@@ -105,14 +105,14 @@ struct BuildChapterPageTests {
         #expect(java.range(of: "<code>Bank.java</code>")!.lowerBound < java.range(of: "<code>Account.java</code>")!.lowerBound)
     }
 
-    @Test func showSolutionOpensTheChapterInTheProblemPanelAtOnce() {
+    @Test func showSolutionOpensTheChapterAcrossTheRoomAtOnce() {
         let model = Self.model(chapter: Self.chapter, language: .cpp)
         let build = model.build!
         #expect(!build.solutionOpen)
         model.openSolution()
         #expect(model.solutionStage == .shown, "no confirmation, as in a system design room")
-        #expect(build.solutionOpen && build.readsSolution)
-        #expect(build.solutionStep == 1 && !build.showsAllSteps)
+        #expect(build.solutionOpen && !model.solutionOpen, "the room's own reader, not a DSA one")
+        #expect(build.solutionPlace.step == nil && !build.solutionPlace.showsAll, "on the first step")
         #expect(build.solutionPage(language: model.language, step: 1).contains(#"data-lang="python""#))
     }
 
@@ -154,15 +154,15 @@ struct BuildChapterPageTests {
         let model = Self.model(chapter: Self.chapter)
         let build = model.build!
         model.openSolution()
-        build.solutionStep = 2
+        build.solutionPlace.step = 2
         model.hideSolution()
-        #expect(!build.solutionOpen && !build.readsSolution)
+        #expect(!build.solutionOpen)
         #expect(model.solutionStage == .shown, "the attempt stays marked")
         model.openSolution()
-        #expect(build.solutionOpen && build.solutionStep == 2)
+        #expect(build.solutionOpen && build.solutionPlace.step == 2)
     }
 
-    @Test func aRoomReopenedWithTheSolutionShownOpensOnIt() {
+    @Test func aRoomReopenedWithTheSolutionShownOpensOnTheCode() {
         let temp = TemporaryDirectory("opengrind-chapter")
         let drafts = BuildDraftStore(root: temp.url)
         let first = Self.model(chapter: Self.chapter, drafts: drafts)
@@ -171,7 +171,7 @@ struct BuildChapterPageTests {
         first.close()
         let again = Self.model(chapter: Self.chapter, drafts: drafts)
         #expect(again.solutionStage == .shown)
-        #expect(again.build?.solutionOpen == true && again.build?.readsSolution == true, "the solution, not the brief")
+        #expect(again.build?.solutionOpen == false, "the code, with the solution a press away")
         again.close()
     }
 
@@ -179,7 +179,7 @@ struct BuildChapterPageTests {
         let model = Self.model(chapter: nil)
         model.openSolution()
         #expect(model.build?.hasSolution == false)
-        #expect(model.build?.solutionOpen == true, "the panel says there is no solution yet")
+        #expect(model.build?.solutionOpen == true, "the reader says there is no solution yet")
         #expect(model.solutionStage == .hidden, "nothing was shown, so the attempt isn't marked")
         #expect(model.build?.solutionSteps(language: .python).isEmpty == true, "no reference code on its own either")
     }
