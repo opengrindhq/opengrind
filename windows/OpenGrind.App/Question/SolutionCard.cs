@@ -38,7 +38,7 @@ public sealed partial class SolutionCard : UserControl
         var title = Ui.Text("Read it a step at a time", 19, Palette.Label, FontWeights.SemiBold);
         title.Margin = new Thickness(0, 10, 0, 0);
         column.Children.Add(title);
-        var line = Ui.Text("The question first, then the steps in order. Or show them all on one page.", 13, Palette.Label2);
+        var line = Ui.Text("The question first, then the steps in order.", 13, Palette.Label2);
         line.TextWrapping = TextWrapping.Wrap;
         line.Margin = new Thickness(0, 4, 0, 0);
         column.Children.Add(line);
@@ -72,29 +72,14 @@ public sealed partial class SolutionCard : UserControl
             foreach (var item in steps)
             {
                 list.Children.Add(Hairline.Make());
-                var number = Ui.Text(item.Number == 0 ? "Q" : item.Number.ToString(System.Globalization.CultureInfo.InvariantCulture), 12, Palette.AccentText,
-                    FontWeights.SemiBold, mono: true);
-                var name = Ui.Text(item.Title, 13.5, Palette.Label);
-                name.MaxLines = 1;
-                name.TextTrimming = TextTrimming.CharacterEllipsis;
-                var row = new Grid { Height = 38, ColumnSpacing = 12 };
-                row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(18) });
-                row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-                row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-                number.VerticalAlignment = VerticalAlignment.Center;
-                name.VerticalAlignment = VerticalAlignment.Center;
-                row.Children.Add(number);
-                Grid.SetColumn(name, 1);
-                row.Children.Add(name);
-                if (item.Detail is { } detail)
+                // A row opens the reader at its step.
+                var at = item.Number;
+                list.Children.Add(new SolutionCardRow(item, () =>
                 {
-                    var small = Ui.Text(detail, 11.5, Palette.Label3, mono: true);
-                    small.MaxLines = 1;
-                    small.VerticalAlignment = VerticalAlignment.Center;
-                    Grid.SetColumn(small, 2);
-                    row.Children.Add(small);
-                }
-                list.Children.Add(row);
+                    place.Step = at;
+                    place.ShowsAll = false;
+                    open();
+                }) { IsEnabled = !isOpening });
             }
             list.Children.Add(Hairline.Make());
             column.Children.Add(list);
@@ -174,5 +159,47 @@ public sealed partial class SolutionCard : UserControl
     {
         if (place.ShowsAll || place.Step is not { } kept || steps.Count == 0 || kept == steps[0].Number) return null;
         return steps.FirstOrDefault(s => s.Number == kept);
+    }
+}
+
+/// One step on the Solutions card: its number, name and detail. Pressed, it opens the reader there.
+public sealed partial class SolutionCardRow : UserControl
+{
+    public SolutionCardRow(ChapterStep step, Action action)
+    {
+        var number = Ui.Text(step.Number == 0 ? "Q" : step.Number.ToString(System.Globalization.CultureInfo.InvariantCulture), 12, Palette.AccentText,
+            FontWeights.SemiBold, mono: true);
+        var name = Ui.Text(step.Title, 13.5, Palette.Label);
+        name.MaxLines = 1;
+        name.TextTrimming = TextTrimming.CharacterEllipsis;
+        var row = new Grid { Height = 38, ColumnSpacing = 12 };
+        row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(18) });
+        row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        number.VerticalAlignment = VerticalAlignment.Center;
+        name.VerticalAlignment = VerticalAlignment.Center;
+        row.Children.Add(number);
+        Grid.SetColumn(name, 1);
+        row.Children.Add(name);
+        if (step.Detail is { } detail)
+        {
+            var small = Ui.Text(detail, 11.5, Palette.Label3, mono: true);
+            small.MaxLines = 1;
+            small.VerticalAlignment = VerticalAlignment.Center;
+            Grid.SetColumn(small, 2);
+            row.Children.Add(small);
+        }
+        var back = new Border { Padding = new Thickness(8, 0, 8, 0), CornerRadius = new CornerRadius(7), Child = row };
+        var button = new PlainButton
+        {
+            Content = back, HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch,
+            Margin = new Thickness(-8, 0, -8, 0),
+        };
+        Hover.Track(button, (hovering, _) => back.Background = hovering ? Palette.Fill : null);
+        button.Click += (_, _) => action();
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(button, step.Detail is { } d ? $"{step.Title}, {d}" : step.Title);
+        Content = button;
+        HorizontalContentAlignment = HorizontalAlignment.Stretch;
+        IsTabStop = false;
     }
 }

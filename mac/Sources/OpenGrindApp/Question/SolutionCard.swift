@@ -53,7 +53,7 @@ struct SolutionCard: View {
                 .font(.ui(19, .semibold))
                 .foregroundStyle(Palette.label)
                 .padding(.top, 10)
-            Text("The question first, then the steps in order. Or show them all on one page.")
+            Text("The question first, then the steps in order.")
                 .font(.ui(13))
                 .foregroundStyle(Palette.label2)
                 .fixedSize(horizontal: false, vertical: true)
@@ -79,21 +79,13 @@ struct SolutionCard: View {
                 VStack(spacing: 0) {
                     ForEach(steps) { step in
                         Hairline()
-                        HStack(spacing: 12) {
-                            Text(step.number == 0 ? "Q" : "\(step.number)")
-                                .font(.mono(12, .semibold))
-                                .foregroundStyle(Palette.accentText)
-                                .frame(width: 18, alignment: .leading)
-                            Text(step.title)
-                                .font(.ui(13.5))
-                                .foregroundStyle(Palette.label)
-                                .lineLimit(1)
-                            Spacer(minLength: 12)
-                            if let detail = step.detail {
-                                Text(detail).font(.mono(11.5)).foregroundStyle(Palette.label3).lineLimit(1)
-                            }
+                        // A row opens the reader at its step.
+                        SolutionCardRow(step: step) {
+                            place.step = step.number
+                            place.showsAll = false
+                            open()
                         }
-                        .frame(height: 38)
+                        .disabled(isOpening)
                     }
                     Hairline()
                 }
@@ -138,5 +130,40 @@ struct SolutionCard: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Palette.panel, in: shape)
         .overlay(shape.strokeBorder(Palette.line2, lineWidth: 1))
+    }
+}
+
+/// One step on the Solutions card: its number, name and detail. Pressed, it opens the reader there.
+private struct SolutionCardRow: View {
+    let step: ChapterStep
+    let action: () -> Void
+    @State private var hovering = false
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: 7, style: .continuous)
+        Button(action: action) {
+            HStack(spacing: 12) {
+                Text(step.number == 0 ? "Q" : "\(step.number)")
+                    .font(.mono(12, .semibold))
+                    .foregroundStyle(Palette.accentText)
+                    .frame(width: 18, alignment: .leading)
+                Text(step.title)
+                    .font(.ui(13.5))
+                    .foregroundStyle(Palette.label)
+                    .lineLimit(1)
+                Spacer(minLength: 12)
+                if let detail = step.detail {
+                    Text(detail).font(.mono(11.5)).foregroundStyle(Palette.label3).lineLimit(1)
+                }
+            }
+            .padding(.horizontal, 8)
+            .frame(height: 38)
+            .background(hovering ? Palette.fill : .clear, in: shape)
+            .contentShape(shape)
+        }
+        .buttonStyle(.plain)
+        .padding(.horizontal, -8)
+        .onHover { hovering = $0 }
+        .accessibilityLabel(step.detail.map { "\(step.title), \($0)" } ?? step.title)
     }
 }
