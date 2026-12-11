@@ -88,7 +88,7 @@ public sealed class ModelsPane : SettingsPaneBody
             yield return new SettingsSection(null, rows, footer);
         }
         if (App.UsesPlan) yield break;
-        yield return new SettingsSection("Presets", new PresetRow(App));
+        yield return new SettingsSection("Presets", new PresetRow(App, Rebuild));
         foreach (var role in Enum.GetValues<ModelRole>()) yield return RoleSection(role);
     }
 
@@ -310,14 +310,14 @@ public sealed class ModelsPane : SettingsPaneBody
 
 public sealed class PresetRow : UserControl
 {
-    public PresetRow(AppModel app)
+    public PresetRow(AppModel app, Action? rebuild = null)
     {
         var row = new Grid { ColumnSpacing = 10, Margin = new Thickness(0, 4, 0, 4) };
         var presets = ModelCatalog.Presets;
         for (var i = 0; i < presets.Count; i++)
         {
             row.ColumnDefinitions.Add(new ColumnDefinition(1, GridUnitType.Star));
-            var tile = new PresetTile(app, presets[i]);
+            var tile = new PresetTile(app, presets[i], rebuild);
             Grid.SetColumn(tile, i);
             row.Children.Add(tile);
         }
@@ -328,7 +328,7 @@ public sealed class PresetRow : UserControl
 
 public sealed class PresetTile : PlainButton
 {
-    public PresetTile(AppModel app, ModelPreset preset)
+    public PresetTile(AppModel app, ModelPreset preset, Action? rebuild = null)
     {
         var selected = preset.Matches(app.Settings.Models);
         var missingKeys = preset.KeyAccounts.Where(a => app.KeyController(a).Status is APIKeyController.StatusType.Missing).ToList();
@@ -371,7 +371,11 @@ public sealed class PresetTile : PlainButton
         stack.Children.Add(face);
         Content = stack;
         VerticalAlignment = VerticalAlignment.Stretch;
-        Click += (_, _) => app.UpdateSettings(p => preset.Apply(p.Models));
+        Click += (_, _) =>
+        {
+            app.UpdateSettings(p => preset.Apply(p.Models));
+            rebuild?.Invoke();
+        };
         AutomationProperties.SetName(this, preset.Name);
         this.Help(selected ? "In use" : $"Use {preset.Name} for every role");
         Hover.Track(this, (hovering, _) => { if (!selected) face.BorderBrush = hovering ? Palette.Glyph3 : Palette.Line2; });

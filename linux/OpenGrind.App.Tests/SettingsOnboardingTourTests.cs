@@ -362,4 +362,49 @@ public sealed class SettingsOnboardingTourTests : IDisposable
             finally { window.Close(); }
         });
     }
+
+    [Fact]
+    public void ModelsPane_ClickingGeminiPreset_UpdatesSettingsAndRebuildsVisibleDropdowns()
+    {
+        HeadlessFixture.OnUi(() =>
+        {
+            var app = TestCatalog.CreateAppWithCatalog(tempDir);
+            app.ChoosePlan(false);
+            var pane = new SettingsPaneView(app, SettingsPane.Models);
+            var window = HeadlessFixture.Mount(pane, width: 900, height: 800);
+            try
+            {
+                ForceLayout(window, pane, 900, 800);
+                Assert.Equal(ModelProvider.Anthropic, app.Settings.Models[ModelRole.Talker].Provider);
+
+                var geminiTile = pane.GetVisualDescendants()
+                    .OfType<PresetTile>()
+                    .FirstOrDefault(t => Avalonia.Automation.AutomationProperties.GetName(t) == "Budget: Gemini");
+                Assert.NotNull(geminiTile);
+
+                geminiTile.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+                ForceLayout(window, pane, 900, 800);
+
+                Assert.Equal(ModelProvider.Gemini, app.Settings.Models[ModelRole.Talker].Provider);
+                Assert.Equal("gemini-3.5-flash-lite", app.Settings.Models[ModelRole.Talker].Model);
+                Assert.Equal(ModelProvider.Gemini, app.Settings.Models[ModelRole.Thinker].Provider);
+                Assert.Equal("gemini-3.8-flash", app.Settings.Models[ModelRole.Thinker].Model);
+
+                var talkerProvider = pane.GetVisualDescendants()
+                    .OfType<Button>()
+                    .FirstOrDefault(b => Avalonia.Automation.AutomationProperties.GetName(b) == "Talker provider");
+                Assert.NotNull(talkerProvider);
+                var providerLabels = talkerProvider.GetVisualDescendants().OfType<TextBlock>().Select(t => t.Text).ToList();
+                Assert.Contains("Gemini", providerLabels);
+
+                var talkerModel = pane.GetVisualDescendants()
+                    .OfType<Button>()
+                    .FirstOrDefault(b => Avalonia.Automation.AutomationProperties.GetName(b) == "Talker model");
+                Assert.NotNull(talkerModel);
+                var modelLabels = talkerModel.GetVisualDescendants().OfType<TextBlock>().Select(t => t.Text).ToList();
+                Assert.Contains("Gemini 3.5 Flash-Lite", modelLabels);
+            }
+            finally { window.Close(); }
+        });
+    }
 }

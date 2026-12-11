@@ -277,6 +277,11 @@ else
 fi
 unset google_secret
 
+if [ ! -f "$REPO_ROOT/mac/Sources/OpenGrindCore/Resources/Prompts/learn-walk.md" ]; then
+  echo "package.sh: missing mac/Sources/OpenGrindCore/Resources/Prompts/*.md (if using git sparse-checkout, add 'mac/Sources/OpenGrindCore/Resources/Prompts')" >&2
+  exit 1
+fi
+
 PUBLISH_DIR="$STAGE_ROOT/publish"
 echo "package.sh: publishing OpenGrind $VERSION ($RID)..."
 DOTNET_CLI_TELEMETRY_OPTOUT=1 DOTNET_NOLOGO=1 dotnet publish "$REPO_ROOT/linux/OpenGrind.App/OpenGrind.App.csproj" \

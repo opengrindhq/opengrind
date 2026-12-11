@@ -37,7 +37,7 @@ public sealed class Dropdown : UserControl
 {
     private readonly string title;
     private readonly Func<IReadOnlyList<DropdownItem>> items;
-    private readonly object? selection;
+    private object? selection;
     private readonly double? listWidth;
     private readonly bool? filterable;
     private readonly bool searchesNames;
@@ -45,6 +45,7 @@ public sealed class Dropdown : UserControl
     private readonly bool chrome;
     private readonly PlacementMode placement;
     private readonly Action? onOpen;
+    private readonly TextBlock? defaultFace;
     private Action? refill;
     private readonly PlainButton button = new();
     private readonly Border box = new();
@@ -80,7 +81,8 @@ public sealed class Dropdown : UserControl
         choose = onChoose;
         this.chrome = chrome;
         var selected = face is null ? items().FirstOrDefault(i => Equals(i.Id, selection)) : null;
-        var shown = face ?? Ui.Text(selected?.Title ?? placeholder, 12.5, Palette.Label, FontWeight.Medium);
+        if (face is null) defaultFace = Ui.Text(selected?.Title ?? placeholder, 12.5, Palette.Label, FontWeight.Medium);
+        var shown = face ?? defaultFace!;
         if (shown is TextBlock text)
         {
             text.MaxLines = 1;
@@ -177,8 +179,7 @@ public sealed class Dropdown : UserControl
                 if (e.Key != Key.Enter) return;
                 if (Filtered(all, field.Box.Text ?? "").FirstOrDefault(i => i.IsEnabled) is { } first)
                 {
-                    flyout.Hide();
-                    choose(first.Id);
+                    Select(first, flyout);
                 }
                 e.Handled = true;
             };
@@ -294,10 +295,21 @@ public sealed class Dropdown : UserControl
             return face;
         }
         var rowButton = new PlainButton { Content = face, IsEnabled = item.IsEnabled };
-        rowButton.Click += (_, _) => { if (!item.KeepsOpen) flyout.Hide(); choose(item.Id); };
+        rowButton.Click += (_, _) => Select(item, flyout);
         Hover.Track(rowButton, (hovering, pressed) =>
             face.Background = item.IsEnabled && (hovering || pressed) ? (pressed ? Palette.Faded(Palette.AccentRing, 0.55) : Palette.AccentTint) : null);
         AutomationProperties.SetName(rowButton, string.Join(", ", new[] { item.Title, item.Subtitle }.OfType<string>()));
         return rowButton;
+    }
+
+    private void Select(DropdownItem item, Flyout flyout)
+    {
+        if (!item.KeepsOpen)
+        {
+            selection = item.Id;
+            if (defaultFace is not null) defaultFace.Text = item.Title;
+            flyout.Hide();
+        }
+        choose(item.Id);
     }
 }
