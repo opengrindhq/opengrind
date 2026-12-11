@@ -195,7 +195,8 @@ public sealed partial class StatementWebView : Grid
         Load();
     }
 
-    /// `taken`'s view becomes this page's: its loads and messages reach this view.
+    /// `taken`'s view becomes this page's: its loads and messages reach this view. Its handlers come off in `Detach`, so they hear only the
+    /// view this page holds: an event's sender is a new wrapper of the core, never the same object as `core`, so it can't tell them apart.
     private void Attach(Started taken)
     {
         held = taken;
@@ -227,14 +228,14 @@ public sealed partial class StatementWebView : Grid
 
     private void NavigationStarting(CoreWebView2 page, CoreWebView2NavigationStartingEventArgs e)
     {
-        if (!ReferenceEquals(core, page) || !expectingStart) return;
+        if (core is null || !expectingStart) return;
         expectingStart = false;
         navigation = e.NavigationId;
     }
 
     private async void NavigationCompleted(CoreWebView2 page, CoreWebView2NavigationCompletedEventArgs e)
     {
-        if (!ReferenceEquals(core, page) || expectingStart || e.NavigationId != navigation) return;
+        if (core is null || expectingStart || e.NavigationId != navigation) return;
         var shown = view;
         pageReady = true;
         // The view was already showing (another page's, or this one in another theme): the page is there once it has loaded.
@@ -262,7 +263,7 @@ public sealed partial class StatementWebView : Grid
 
     private void ProcessFailed(CoreWebView2 page, CoreWebView2ProcessFailedEventArgs e)
     {
-        if (!ReferenceEquals(core, page)) return;
+        if (core is null) return;
         Log.Error($"Statement page's web process ended ({e.ProcessFailedKind}, {e.Reason}, exit {e.ExitCode}, {e.ProcessDescription})");
         switch (e.ProcessFailedKind)
         {
