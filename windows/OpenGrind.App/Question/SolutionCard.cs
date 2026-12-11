@@ -1,4 +1,3 @@
-using System.ComponentModel;
 using Microsoft.UI.Text;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -146,6 +145,7 @@ public sealed partial class SolutionCard : UserControl
         {
             Padding = new Thickness(26, 24, 26, 24), CornerRadius = new CornerRadius(14), Background = Palette.Panel, BorderBrush = Palette.Line2,
             BorderThickness = new Thickness(1), MaxWidth = 640, Margin = new Thickness(26, 28, 26, 32), HorizontalAlignment = HorizontalAlignment.Stretch,
+            VerticalAlignment = VerticalAlignment.Top,
             Child = column,
         };
         var holder = new Grid { HorizontalAlignment = HorizontalAlignment.Stretch };
@@ -159,23 +159,14 @@ public sealed partial class SolutionCard : UserControl
         VerticalContentAlignment = VerticalAlignment.Stretch;
         IsTabStop = false;
 
-        // Taken once: the page draws its tab again as the reader opens, and a card drawn again mustn't open it again.
-        void Take()
+        // A tour opens the reader as the card first shows, and only once: the page draws its tab again as the reader opens, and a card drawn
+        // again mustn't open it again. A card still on screen from the stop before isn't asked: it would open the reader and be left.
+        Loaded += (_, _) =>
         {
             if (!request.OpensFullWindow) return;
             request.OpensFullWindow = false;
             open();
-        }
-        void Requested(object? sender, PropertyChangedEventArgs e)
-        {
-            if (e.PropertyName == nameof(QuestionTabRequest.OpensFullWindow)) Take();
-        }
-        Loaded += (_, _) =>
-        {
-            request.PropertyChanged += Requested;
-            Take();
         };
-        Unloaded += (_, _) => request.PropertyChanged -= Requested;
     }
 
     /// The kept place, where it is past the first step.

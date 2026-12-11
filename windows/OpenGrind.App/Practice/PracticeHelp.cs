@@ -172,6 +172,7 @@ public sealed partial class PracticeHelpFooter : UserControl
                 : model.Build is not null ? "Opens the solution here. The attempt is then saved as solution shown."
                 : "Opens the solution across the window. The attempt is then saved as solution shown.");
             solutionButtons.Add(solution);
+            solution.Loaded += (_, _) => Ask();
             solution.Unloaded += (_, _) => solutionButtons.Remove(solution);
             Grid.SetColumn(solution, 4);
             row.Children.Add(solution);
@@ -270,6 +271,13 @@ public sealed partial class SolutionAsk : UserControl
         Content = new StackPanel { Spacing = 6, Width = 320, Children = { title, line, buttons } };
         IsTabStop = false;
     }
+
+    /// The question on screen, for the tour's picture of it: drawn through its own content, as the account's popover is.
+    public static FrameworkElement? Shown(AppModel app) =>
+        app.Practice is { AsksBeforeSolution: true } && app.XamlRoot is { } root
+            ? Microsoft.UI.Xaml.Media.VisualTreeHelper.GetOpenPopupsForXamlRoot(root).Select(p => p.Child).OfType<FlyoutPresenter>().Select(f => f.Content)
+                .OfType<SolutionAsk>().Select(a => a.Content).OfType<FrameworkElement>().FirstOrDefault(e => e.ActualWidth > 0 && e.ActualHeight > 0)
+            : null;
 }
 
 /// A DSA or SQL solution across the whole room window: the question first, then the hints, the approaches, the code and the mistakes, as a

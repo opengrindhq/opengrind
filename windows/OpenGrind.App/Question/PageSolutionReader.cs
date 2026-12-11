@@ -237,6 +237,7 @@ public sealed partial class FullSolutionWindow : UserControl
         {
             var keys = KeyHint.Windows("⌘↩");
             var label = Ui.Row(7, OpenGrindButton.Words("Practice", OpenGrindButton.Kind.Primary, OpenGrindButton.Size.Small), new KeyHint(keys, KeyHint.StyleKind.OnAccent));
+            foreach (FrameworkElement part in label.Children) part.VerticalAlignment = VerticalAlignment.Center;
             var start = new OpenGrindButton(label, OpenGrindButton.Kind.Primary, OpenGrindButton.Size.Small);
             start.Click += (_, _) => practice();
             start.Help($"Practice this question ({keys})");

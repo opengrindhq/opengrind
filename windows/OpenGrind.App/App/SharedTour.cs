@@ -111,6 +111,17 @@ public static partial class SharedTour
                     }
                     catch (Exception e) { notes.Add($"{stop.Id}: the popover couldn't be drawn: {e.Message}"); }
                 }
+                else if (SolutionAsk.Shown(app) is { } ask)
+                {
+                    // Show solution's question in a practice room, as the Mac takes its popover: the window, and the question as `<id>-<appearance>-2`.
+                    await WindowSnapshot.Save(window.Root, picture, (int)file.Width, (int)file.Height);
+                    try
+                    {
+                        await WindowSnapshot.Save(ask, System.IO.Path.Combine(directory, $"{stop.Id}-{name}-2.png"), (int)Math.Ceiling(ask.ActualWidth),
+                            (int)Math.Ceiling(ask.ActualHeight));
+                    }
+                    catch (Exception e) { notes.Add($"{stop.Id}: the question couldn't be drawn: {e.Message}"); }
+                }
                 else if ((OpenDialog(app) ?? SampleAccount.Alert(app)) is { } dialog)
                 {
                     // A question over a room (Submit part 1's) or an account's alert, as the Mac takes its alert: the window under it dimmed, and the question as `<id>-<appearance>-2`.
