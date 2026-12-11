@@ -378,7 +378,7 @@ public sealed partial class ShareView : UserControl
     {
         ShareStep.Interview => "Everything is saved as you go",
         ShareStep.Asked => ShareFlow.Rows(Draft).Count == 0 ? (IsTyping ? "" : "Add each question you remember, one at a time") : ShareFlow.Tally(Draft),
-        _ => "We check posts before they go live, usually within the hour",
+        _ => "Only your own interview, nothing you agreed to keep private. Once checked, it shows in the app and on opengrind.dev",
     };
 
     private void Key(object sender, KeyRoutedEventArgs e)

@@ -21,13 +21,13 @@ test("the page links to no other site and loads nothing from outside", () => {
 
 test("the page has a title, a date, light and dark colours, and a phone-width viewport", () => {
   assert.match(page, /<title>OpenGrind privacy policy<\/title>/);
-  assert.match(page, /Effective 9 December 2026/);
+  assert.match(page, /Effective 11 December 2026/);
   assert.match(page, /prefers-color-scheme: dark/);
   assert.match(page, /name="viewport"/);
 });
 
 test("the page says what the app and the server really keep", () => {
-  for (const said of ["not uploaded", "salted hash", "Cloudflare", "Anthropic", "Dodo Payments", "Google", "GitHub", "under 13", "Delete your account"]) {
+  for (const said of ["not uploaded", "salted hash", "Cloudflare", "Anthropic", "Dodo Payments", "Google", "GitHub", "under 13", "Delete your account", "human check", "opengrind.dev"]) {
     assert.ok(page.includes(said), said);
   }
 });

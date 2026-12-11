@@ -683,15 +683,16 @@ describe("the contract", () => {
   });
 });
 
+/// A Google ID token signed by `key`, with claims that are good unless changed.
+async function idToken(claims = {}, { key = googleKey, kid = "k1", alg = "RS256" } = {}) {
+  const now = Math.floor(Date.now() / 1000);
+  const head = b64url(encoder.encode(JSON.stringify({ alg, kid, typ: "JWT" })));
+  const body = b64url(encoder.encode(JSON.stringify({ iss: "https://accounts.google.com", aud: GOOGLE_CLIENT, sub: crypto.randomUUID(), email: "a@example.com", email_verified: true, iat: now, exp: now + 3600, ...claims })));
+  const signature = await crypto.subtle.sign("RSASSA-PKCS1-v1_5", key.privateKey, encoder.encode(`${head}.${body}`));
+  return `${head}.${body}.${b64url(signature)}`;
+}
+
 describe("Google sign-in", () => {
-  /// A Google ID token signed by `key`, with claims that are good unless changed.
-  async function idToken(claims = {}, { key = googleKey, kid = "k1", alg = "RS256" } = {}) {
-    const now = Math.floor(Date.now() / 1000);
-    const head = b64url(encoder.encode(JSON.stringify({ alg, kid, typ: "JWT" })));
-    const body = b64url(encoder.encode(JSON.stringify({ iss: "https://accounts.google.com", aud: GOOGLE_CLIENT, sub: crypto.randomUUID(), email: "a@example.com", email_verified: true, iat: now, exp: now + 3600, ...claims })));
-    const signature = await crypto.subtle.sign("RSASSA-PKCS1-v1_5", key.privateKey, encoder.encode(`${head}.${body}`));
-    return `${head}.${body}.${b64url(signature)}`;
-  }
   // The sign-in routes limit calls per address; each call here comes from a made-up one so the tests don't wait on each other.
   let n = 0;
   async function signIn(token, asUser) {
@@ -835,5 +836,119 @@ describe("Google sign-in", () => {
     assert.equal(answer.status, 503);
     assert.equal(answer.json.error.code, "unavailable");
     assert.equal(answer.json.error.message, "Google sign-in isn't set up on this server.");
+  });
+});
+
+describe("the share page on the web", () => {
+  const WEB = "https://opengrind.dev";
+  const GOOGLE_WEB_CLIENT = "test-web.apps.googleusercontent.com";
+  // Stand-ins for GitHub (trading a code, reading the account) and the human check. Each call is kept; nothing leaves this machine.
+  let outside, outsideUrl, web;
+  const seen = [];
+  const codes = new Map([["good-code-123", "gho_tokenFromCode1"]]);
+  let checkPasses = true;
+  before(async () => {
+    outside = createHttpServer(async (req, res) => {
+      let body = "";
+      for await (const chunk of req) body += chunk;
+      seen.push({ path: req.url, body: body ? JSON.parse(body) : null, auth: req.headers.authorization });
+      const send = (status, json) => { res.writeHead(status, { "Content-Type": "application/json" }); res.end(JSON.stringify(json)); };
+      if (req.url === "/login/oauth/access_token") {
+        const { client_id, client_secret, code } = JSON.parse(body);
+        const token = client_id === "web-client" && client_secret === "web-secret" ? codes.get(code) : null;
+        codes.delete(code); // a code is good once
+        return send(200, token ? { access_token: token, token_type: "bearer" } : { error: "bad_verification_code" });
+      }
+      if (req.url === "/user") return req.headers.authorization === "Bearer gho_tokenFromCode1" ? send(200, { id: 424242, login: "web-person" }) : send(401, {});
+      if (req.url === "/siteverify") return send(200, { success: checkPasses && JSON.parse(body).secret === "check-secret" });
+      send(404, {});
+    });
+    await new Promise((resolve) => outside.listen(0, "127.0.0.1", resolve));
+    outsideUrl = `http://127.0.0.1:${outside.address().port}`;
+    web = await startWorker(b64(new Uint8Array(65)), ["--var", `GOOGLE_CLIENT_ID:${GOOGLE_CLIENT}`, "--var", `GOOGLE_WEB_CLIENT_ID:${GOOGLE_WEB_CLIENT}`,
+      "--var", `GOOGLE_JWKS_URL:${jwksUrl}`, "--var", "GITHUB_WEB_CLIENT_ID:web-client", "--var", "GITHUB_WEB_CLIENT_SECRET:web-secret",
+      "--var", `GITHUB_OAUTH_BASE:${outsideUrl}`, "--var", `GITHUB_API_BASE:${outsideUrl}`, "--var", "TURNSTILE_SECRET:check-secret",
+      "--var", `TURNSTILE_URL:${outsideUrl}/siteverify`]);
+  });
+  after(() => outside?.close());
+  // Two accounts of their own, so the day's post limit isn't spent by the tests above.
+  let writer, appWriter;
+  before(async () => {
+    await sql("INSERT INTO users (github_hash) VALUES ('hw1'), ('hw2')");
+    [writer, appWriter] = (await rows("SELECT id FROM users WHERE github_hash IN ('hw1', 'hw2') ORDER BY github_hash")).map((r) => r.id);
+  });
+
+  let n = 0;
+  async function fromPage(method, path, body, { origin = WEB, session: token } = {}) {
+    const headers = { Origin: origin, "OpenGrind-Client": "web/1.0.0", "cf-connecting-ip": `10.6.${Math.floor(++n / 250)}.${n % 250}` };
+    if (body !== undefined) headers["Content-Type"] = "application/json";
+    if (token) headers.Authorization = `Bearer ${token}`;
+    const answer = await fetch(`${web}${path}`, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
+    return { status: answer.status, json: await answer.json().catch(() => null), headers: answer.headers };
+  }
+
+  test("our page gets CORS answers and a preflight; any other page gets none", async () => {
+    const pre = await fetch(`${web}/v1/posts`, { method: "OPTIONS", headers: { Origin: WEB, "Access-Control-Request-Method": "POST", "Access-Control-Request-Headers": "authorization, content-type, opengrind-client" } });
+    assert.equal(pre.status, 204);
+    assert.equal(pre.headers.get("access-control-allow-origin"), WEB);
+    assert.match(pre.headers.get("access-control-allow-headers"), /OpenGrind-Client/);
+    const health = await fromPage("GET", "/v1/health");
+    assert.equal(health.headers.get("access-control-allow-origin"), WEB);
+    const refusedToo = await fromPage("GET", "/v1/me");
+    assert.equal(refusedToo.status, 401);
+    assert.equal(refusedToo.headers.get("access-control-allow-origin"), WEB, "an error is readable by the page too");
+    const elsewhere = await fromPage("GET", "/v1/health", undefined, { origin: "https://example.com" });
+    assert.equal(elsewhere.headers.get("access-control-allow-origin"), null);
+    assert.equal((await fetch(`${web}/v1/posts`, { method: "OPTIONS", headers: { Origin: "https://example.com" } })).status, 404);
+    // The apps send no Origin and see no change.
+    assert.equal((await call(GOOD, "GET", "/v1/me", undefined, { url: web })).headers.get("access-control-allow-origin"), null);
+  });
+
+  test("GitHub's one-time code is traded with the web app's secret, and a code works once", async () => {
+    const first = await fromPage("POST", "/v1/auth/github/web", { code: "good-code-123" });
+    assert.equal(first.status, 200, JSON.stringify(first.json));
+    assert.equal(first.json.login, "web-person");
+    assert.deepEqual(first.json.account.logins, ["github"]);
+    const traded = seen.find((c) => c.path === "/login/oauth/access_token");
+    assert.deepEqual([traded.body.client_id, traded.body.client_secret], ["web-client", "web-secret"]);
+    const again = await fromPage("POST", "/v1/auth/github/web", { code: "good-code-123" });
+    assert.equal(again.status, 401);
+    assert.equal((await fromPage("POST", "/v1/auth/github/web", { code: "no" })).status, 400);
+    // The same GitHub account from the page and from the app is one account.
+    const fromApp = await fetch(`${web}/v1/me`, { headers: { Authorization: `Bearer ${first.json.session}`, "OpenGrind-Client": "mac/1.0.0" } });
+    assert.equal(fromApp.status, 200);
+  });
+
+  test("a Google token made for the web client signs in", async () => {
+    const answer = await fromPage("POST", "/v1/auth/google", { idToken: await idToken({ aud: GOOGLE_WEB_CLIENT }) });
+    assert.equal(answer.status, 200);
+    assert.equal((await fromPage("POST", "/v1/auth/google", { idToken: await idToken({ aud: "someone-else" }) })).status, 401);
+  });
+
+  test("a post from the page needs a passing human check; one from an app doesn't", async () => {
+    const token = await session(writer);
+    const missing = await fromPage("POST", "/v1/posts", post(), { session: token });
+    assert.equal(missing.status, 400);
+    assert.match(missing.json.error.message, /human check/);
+    checkPasses = false;
+    const failed = await fromPage("POST", "/v1/posts", post({ turnstile: "a-token-that-fails" }), { session: token });
+    assert.equal(failed.status, 400);
+    checkPasses = true;
+    const sent = post({ turnstile: "a-token-that-passes" });
+    const ok = await fromPage("POST", "/v1/posts", sent, { session: token });
+    assert.equal(ok.status, 200, JSON.stringify(ok.json));
+    assert.equal(ok.json.status, "held");
+    // A resend of the same post finds it before any check, so a lost reply needs no second check.
+    const checks = seen.filter((c) => c.path === "/siteverify").length;
+    assert.equal((await fromPage("POST", "/v1/posts", { ...sent, turnstile: undefined }, { session: token })).status, 200);
+    assert.equal(seen.filter((c) => c.path === "/siteverify").length, checks);
+    assert.equal((await call(appWriter, "POST", "/v1/posts", post(), { url: web })).status, 200);
+  });
+
+  test("without the web settings those parts say they aren't set up", async () => {
+    assert.equal((await call(null, "POST", "/v1/auth/github/web", { code: "good-code-456" })).status, 503);
+    const fromWeb = await call(GOOD, "POST", "/v1/posts", post({ turnstile: "x".repeat(20) }), { client: "web/1.0.0" });
+    assert.equal(fromWeb.status, 503);
+    assert.match(fromWeb.json.error.message, /isn't set up yet/);
   });
 });
