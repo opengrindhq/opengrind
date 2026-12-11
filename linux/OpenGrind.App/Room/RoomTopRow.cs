@@ -11,35 +11,95 @@ using OpenGrind.Session;
 namespace OpenGrind.App;
 
 /// A room's top row: Back on the left, optional center control, trailing action on the right keeping clear of CSD caption buttons.
-public sealed class RoomTopRow : Grid
+public sealed class RoomTopRow : Panel
 {
     public static double CaptionReserve => CaptionArea.ButtonsWidth > 0 ? CaptionArea.ButtonsWidth + CaptionArea.Gap : 14;
     public const double LeadingPastToggle = 52;
     public const double Leading = 24;
     private const double SideMinimum = LeadingPastToggle + 14 + 140;
 
+    private readonly Border left;
+    private readonly Control? centre;
+    private readonly Border right;
+
     public RoomTopRow(Control back, Control? centre, Control trailing, bool leadingToggle = true)
     {
         Height = Metrics.ToolbarHeight;
-        ColumnDefinitions.Add(new ColumnDefinition(1, GridUnitType.Star) { MinWidth = SideMinimum });
-        ColumnDefinitions.Add(new ColumnDefinition(GridLength.Auto));
-        ColumnDefinitions.Add(new ColumnDefinition(1, GridUnitType.Star) { MinWidth = SideMinimum });
-
-        var left = new Border { Padding = new Thickness(leadingToggle ? LeadingPastToggle : Leading, 0, 14, 0), VerticalAlignment = VerticalAlignment.Center, Child = back };
+        left = new Border { Padding = new Thickness(leadingToggle ? LeadingPastToggle : Leading, 0, 14, 0), VerticalAlignment = VerticalAlignment.Center, Child = back };
         back.HorizontalAlignment = HorizontalAlignment.Left;
         Children.Add(left);
 
+        this.centre = centre;
         if (centre is not null)
         {
             centre.VerticalAlignment = VerticalAlignment.Center;
-            SetColumn(centre, 1);
             Children.Add(centre);
         }
 
-        var right = new Border { Padding = new Thickness(14, 0, CaptionReserve, 0), VerticalAlignment = VerticalAlignment.Center, Child = trailing };
+        right = new Border { Padding = new Thickness(14, 0, CaptionReserve, 0), VerticalAlignment = VerticalAlignment.Center, Child = trailing };
         trailing.HorizontalAlignment = HorizontalAlignment.Right;
-        SetColumn(right, 2);
         Children.Add(right);
+    }
+
+    protected override Size MeasureOverride(Size availableSize)
+    {
+        var height = double.IsInfinity(availableSize.Height) ? Metrics.ToolbarHeight : availableSize.Height;
+        right.Measure(new Size(double.PositiveInfinity, height));
+        centre?.Measure(new Size(double.PositiveInfinity, height));
+        var width = double.IsInfinity(availableSize.Width)
+            ? Math.Max(SideMinimum, right.DesiredSize.Width) * 2 + (centre?.DesiredSize.Width ?? 0)
+            : availableSize.Width;
+        var rightW = Math.Min(right.DesiredSize.Width, width);
+        var centreW = centre?.DesiredSize.Width ?? 0;
+        var leftBudget = Math.Max(0, width - rightW - centreW);
+        left.Measure(new Size(Math.Max(leftBudget, Math.Min(SideMinimum, width - rightW)), height));
+        return new Size(width, Metrics.ToolbarHeight);
+    }
+
+    protected override Size ArrangeOverride(Size finalSize)
+    {
+        var w = finalSize.Width;
+        var h = finalSize.Height;
+        var rightW = Math.Min(right.DesiredSize.Width, w);
+        var rightX = Math.Max(0, w - rightW);
+        var centreW = centre?.DesiredSize.Width ?? 0;
+        var leftDesired = left.DesiredSize.Width;
+
+        // Place centre dead-center of the window whenever neither side collides; otherwise shift centre cleanly between left and right.
+        if (centre is not null && centreW > 0)
+        {
+            var centeredX = (w - centreW) / 2.0;
+            double centreX;
+            double leftW;
+            if (centeredX + centreW <= rightX && centeredX >= Math.Min(leftDesired, SideMinimum))
+            {
+                centreX = centeredX;
+                leftW = Math.Max(0, centreX);
+            }
+            else if (rightX >= centreW)
+            {
+                // Keep centre right next to the trailing block, giving Back whatever stays on the left.
+                var slack = Math.Max(0, rightX - centreW);
+                leftW = Math.Min(leftDesired, slack);
+                centreX = leftW + (slack - leftW) / 2.0;
+            }
+            else
+            {
+                // Extremely narrow window: give trailing priority so caption buttons never overlap.
+                leftW = 0;
+                centreX = 0;
+                centreW = 0;
+            }
+            left.Arrange(new Rect(0, 0, leftW, h));
+            centre.Arrange(new Rect(centreX, 0, centreW, h));
+        }
+        else
+        {
+            left.Arrange(new Rect(0, 0, Math.Max(0, rightX), h));
+        }
+
+        right.Arrange(new Rect(rightX, 0, w - rightX, h));
+        return finalSize;
     }
 }
 

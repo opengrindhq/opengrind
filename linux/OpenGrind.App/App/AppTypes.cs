@@ -31,20 +31,6 @@ public sealed record CardNextSet(string Name, Action Open);
 /// What heads an open card.
 public enum CardEyebrow { Subject, Topic }
 
-public static class StoryPartWords
-{
-    public sealed record Words(string Label, string Hint, string Prompt);
-
-    public const int LeastLines = 3;
-
-    public static readonly Words Situation = new("What was happening", "The team, the goal, what was at stake.",
-        "Set the scene: who was involved, what you were trying to do, and what made it hard.");
-    public static readonly Words Action = new("What you did", "Your own part, in the order it happened.",
-        "Your own steps, one after another. Say \"I\" for what you did, and why you chose it.");
-    public static readonly Words Result = new("What came of it", "What changed, and what you'd do again.",
-        "What happened because of it, with a number if you have one, and what you would change next time.");
-}
-
 public static class SessionHistoryEntryLanguage
 {
     extension(SessionHistoryEntry entry)

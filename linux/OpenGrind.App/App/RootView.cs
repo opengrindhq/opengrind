@@ -67,8 +67,7 @@ public sealed class RootView : UserControl
     /// True when real CSD caption buttons are already mounted in `captionChromeLayer`.
     public bool HasCaptionChrome => captionChromeLayer.Content is not null;
 
-    /// Registered by Task 6 & M4 for SystemDesignScreen and InterviewScreen.
-    internal static Func<SystemDesignPractice, AppModel, Control>? MakeSystemDesignRoom { get; set; }
+    /// Registered by M4 for InterviewScreen.
     internal static Func<InterviewModel, AppModel, Control>? MakeInterviewRoom { get; set; }
 
     /// Registered by Task 7 so Ctrl+K opens the real SearchBox overlay.
@@ -193,7 +192,7 @@ public sealed class RootView : UserControl
         }
         room.Content = App.Interview is { } interview && MakeInterviewRoom is not null ? MakeInterviewRoom(interview, App)
             : App.Practice is { } practice ? new PracticeScreen(practice, App)
-            : App.SystemDesignPractice is { } design && MakeSystemDesignRoom is not null ? MakeSystemDesignRoom(design, App)
+            : App.SystemDesignPractice is { } design ? new SystemDesignScreen(design, App)
             : null;
         var inRoom = room.Content is not null;
         if (inRoom) App.FullSolution = null;
@@ -433,8 +432,8 @@ public sealed class LibraryScreen : Grid
             AppModel.Route.List list => new ListDetailView(app, list.Id),
             AppModel.Route.Company company => new CompanyScreen(app, company.Id),
             AppModel.Route.Question question => new QuestionView(app, question.Id),
-            AppModel.Route.SystemDesignQuestion sd => new QuestionView(app, sd.Id),
-            AppModel.Route.Story story => new QuestionView(app, story.Id),
+            AppModel.Route.SystemDesignQuestion sd => new SystemDesignQuestionView(app, sd.Id),
+            AppModel.Route.Story story => new StoryPage(app, story.Id),
             _ => Pending("This page", "doc", withBack: true),
         };
     }
