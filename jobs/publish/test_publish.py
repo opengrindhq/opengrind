@@ -406,11 +406,11 @@ class Former(Fixture):
 
 
 class CompanyFormer(Fixture):
-    def test_this_catalog_folds_nine_companies_into_the_one_listed_each_time(self):
+    def test_this_catalog_folds_ten_companies_into_the_one_listed_each_time(self):
         import yaml
         rows = model.company_former_rows(ROOT)
         listed = {c["id"] for c in yaml.safe_load((ROOT / "catalog/companies.yaml").read_text())}
-        self.assertEqual(len(rows), 9)
+        self.assertEqual(len(rows), 10)
         self.assertTrue(all(kept in listed and old not in listed for old, kept in rows))
 
     def test_an_old_id_that_is_still_listed_or_on_two_companies_stops_the_build(self):
