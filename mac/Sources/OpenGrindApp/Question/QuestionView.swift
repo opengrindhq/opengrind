@@ -155,10 +155,16 @@ final class QuestionPageData {
     var codebaseLanguage: CodeLanguage?
     var failure: Failure?
     var isLoading = true
+    /// When the page last began to load: its statement's skeleton keeps the one wait before it shows, through both steps.
+    private var loadStarted = Date()
 
     func load(app: AppModel, id: String) async {
-        isLoading = true
-        failure = nil
+        loadStarted = Date()
+        // The page opens loading: only a retry has anything to put back.
+        if !isLoading || failure != nil {
+            isLoading = true
+            failure = nil
+        }
         // A tour's picture of the page as a slow machine shows it.
         if app.loadingHold == .content { return }
         let isListed = app.entry(id) != nil
@@ -192,6 +198,10 @@ final class QuestionPageData {
         }
         isLoading = false
     }
+
+    /// How long the statement's skeleton still waits before it shows (`LoadingTiming.appearsAfter`, counted from the load's start), so a page
+    /// that reads its question and draws its statement quickly never flashes one.
+    var skeletonDelay: Double { max(0, LoadingTiming.appearsAfter - Date().timeIntervalSince(loadStarted)) }
 
     /// The statement as the setup's peek draws it, from the dossier when there is one.
     var statement: StatementContent? {
@@ -383,15 +393,18 @@ private struct QuestionProblemTab: View {
     let entry: CatalogEntry
     let page: QuestionPageData
     let retry: () -> Void
+    /// The statement whose page has drawn. Until the one on screen has, the skeleton stays over it: the web view is clear while it loads.
+    @State private var drawn: StatementContent?
 
     var body: some View {
-        Group {
+        // One skeleton from the page's open until its statement has drawn, through both steps, so it neither restarts nor flashes.
+        ZStack(alignment: .topLeading) {
             if let statement = page.statement {
-                StatementView(content: statement)
+                StatementView(content: statement, onDrawn: { drawn = statement })
                     .environment(\.statementSize, .reading)
                     .frame(maxWidth: Metrics.readingWidth, alignment: .leading)
             } else if page.isLoading {
-                LoadingSkeleton(shape: .text, inset: false)
+                Color.clear.frame(height: 0)
             } else if let failure = page.failure {
                 QuestionUnavailableNote(failure: failure, retry: retry)
             } else if !entry.isPlayable {
@@ -403,7 +416,16 @@ private struct QuestionProblemTab: View {
                     Button("Try again", action: retry).buttonStyle(.secondary)
                 }
             }
+            if waiting {
+                LoadingSkeleton(shape: .text, inset: false, delay: page.skeletonDelay)
+            }
         }
+    }
+
+    /// Still reading the question, or its statement's page hasn't drawn yet.
+    private var waiting: Bool {
+        if let statement = page.statement { return drawn != statement }
+        return page.isLoading
     }
 }
 

@@ -24,6 +24,16 @@ public sealed partial class StatementView : UserControl
 
     public static void SetReading(DependencyObject element, bool value) => element.SetValue(ReadingProperty, value);
 
+    /// The page is on screen, or won't be (`StatementWebView.Drawn`): a place keeps its loading state up until then.
+    public event Action? Drawn
+    {
+        add => web.Drawn += value;
+        remove => web.Drawn -= value;
+    }
+
+    /// Whether the page has drawn.
+    public bool HasDrawn => web.HasDrawn;
+
     public StatementView(StatementContent content, StatementHTML.Style style = StatementHTML.Style.Inline, StatementHTML.Size size = StatementHTML.Size.Regular)
     {
         this.content = content;
@@ -73,6 +83,9 @@ public sealed partial class StatementView : UserControl
 
 /// A WebView2 for a statement page. When the page fits its content, the wheel over it scrolls the scroll view around it instead of being
 /// swallowed (`StatementWKWebView` on the Mac). It follows the appearance and the colour theme in place, without reloading.
+///
+/// Starting a WebView2 takes a few hundred milliseconds, seconds on a slow PC, so a view whose page has gone isn't closed at once: the
+/// last one is kept for the next statement page to take (`Spare`), and closed if none does for a minute.
 public sealed partial class StatementWebView : Grid
 {
     private WebView2 view = new();
@@ -85,12 +98,25 @@ public sealed partial class StatementWebView : Grid
     private bool loadedDark;
     private string html;
     private CoreWebView2? core;
+    /// The started view in use, which may have been another page's.
+    private Started? held;
     private DateTimeOffset? started;
     private bool counted;
     private double height;
+    /// The load this view last started: its completion, and the page's messages from then on, are this page's. Until then a taken view
+    /// may still report its last page.
+    private bool expectingStart;
+    private ulong? navigation;
+    private bool pageReady;
 
     /// The page's height as it measured itself, for a view that fits its content.
     public event Action<double>? HeightChanged;
+
+    /// The page is on screen, or won't be: the view started no browser. Once only.
+    public event Action? Drawn;
+
+    /// Whether `Drawn` has been raised.
+    public bool HasDrawn { get; private set; }
 
     /// Measures the page and reports its height. Run by the app, which the page's CSP doesn't reach; the page itself runs no script.
     public const string MeasureScript = """
@@ -125,10 +151,11 @@ public sealed partial class StatementWebView : Grid
         {
             Palette.Changed -= Restyle;
             Done();
-            // The page's own web view is closed once the view has stayed out of the tree (a question page or room closing), and made again if it returns.
+            // The page's own web view is given up once the view has stayed out of the tree (a question page or room closing), and a view is
+            // started or taken again if it returns.
             leaving.Begin(this, () => starting, () =>
             {
-                if (core is not null) Renew();
+                if (core is not null) Renew(keep: true);
             });
         };
     }
@@ -139,64 +166,145 @@ public sealed partial class StatementWebView : Grid
         Palette.Changed += Restyle;
         if (core is not null || starting) return;
         Begin();
+        if (Spare.Take() is { } spare)
+        {
+            // Another page's view, already started: hidden until this page has drawn in it.
+            Children.Remove(view);
+            view = spare.View;
+            view.Opacity = 0;
+            Children.Add(view);
+            Attach(spare);
+            Load();
+            return;
+        }
         var shown = view;
+        var made = new Started(shown) { Owner = this };
         starting = true;
         CoreWebView2? page;
-        try { page = await WebPage.Prepare(shown, "Problem statement", Received); }
+        try { page = await WebPage.Prepare(shown, "Problem statement", made.Received, drawn: made.Shown); }
         finally { starting = false; }
-        if (page is null) { Done(); return; }
-        core = page;
-        page.NavigationCompleted += async (_, _) =>
+        if (page is null)
         {
-            if (!ReferenceEquals(core, page)) return;
-            follower.IsLoading = false;
-            if (started is { } at)
-            {
-                Log.Notice($"Statement page drawn in {(int)(DateTimeOffset.Now - at).TotalMilliseconds} ms");
-                started = null;
-            }
-            try
-            {
-                await page.ExecuteScriptAsync(WebPage.Shim);
-                await WebPage.FontsReady(page);
-                if (fitsContent)
-                {
-                    await page.ExecuteScriptAsync(MeasureScript);
-                    await page.ExecuteScriptAsync(WheelScript);
-                }
-            }
-            catch (Exception e) { Log.Error($"Statement page's scripts: {e.Message}"); }
-            follower.Sync(shown, StatementHTML.ThemeCSS);
-            if (!fitsContent) Done();
-        };
-        page.ProcessFailed += (_, e) =>
-        {
-            if (!ReferenceEquals(core, page)) return;
-            Log.Error($"Statement page's web process ended ({e.ProcessFailedKind}, {e.Reason}, exit {e.ExitCode}, {e.ProcessDescription})");
-            switch (e.ProcessFailedKind)
-            {
-                // The browser is gone, and this core with it: a new web view starts a new browser.
-                case CoreWebView2ProcessFailedKind.BrowserProcessExited:
-                    Rebuild();
-                    break;
-                // The page's own renderer going takes the page with it, and it is drawn again. A helper process (a utility) leaves it drawn.
-                case CoreWebView2ProcessFailedKind.RenderProcessExited:
-                    loadedHTML = null;
-                    Load();
-                    break;
-            }
-        };
+            ReportDrawn();
+            Done();
+            return;
+        }
+        made.Core = page;
+        Attach(made);
         Load();
     }
 
-    /// A web view that hasn't started in place of the one in use, which is closed with its browser's renderer. The page is drawn again when
-    /// the view next loads (`Start`).
-    private void Renew()
+    /// `taken`'s view becomes this page's: its loads and messages reach this view.
+    private void Attach(Started taken)
     {
+        held = taken;
+        taken.Owner = this;
+        core = taken.Core;
+        core!.NavigationStarting += NavigationStarting;
+        core.NavigationCompleted += NavigationCompleted;
+        core.ProcessFailed += ProcessFailed;
+    }
+
+    /// The view in use is no longer this page's.
+    private Started? Detach()
+    {
+        var was = held;
+        held = null;
+        if (was?.Core is { } page)
+        {
+            try
+            {
+                page.NavigationStarting -= NavigationStarting;
+                page.NavigationCompleted -= NavigationCompleted;
+                page.ProcessFailed -= ProcessFailed;
+            }
+            catch (System.Runtime.InteropServices.COMException) { }
+        }
+        if (was is not null) was.Owner = null;
+        return was;
+    }
+
+    private void NavigationStarting(CoreWebView2 page, CoreWebView2NavigationStartingEventArgs e)
+    {
+        if (!ReferenceEquals(core, page) || !expectingStart) return;
+        expectingStart = false;
+        navigation = e.NavigationId;
+    }
+
+    private async void NavigationCompleted(CoreWebView2 page, CoreWebView2NavigationCompletedEventArgs e)
+    {
+        if (!ReferenceEquals(core, page) || expectingStart || e.NavigationId != navigation) return;
+        var shown = view;
+        pageReady = true;
+        // The view was already showing (another page's, or this one in another theme): the page is there once it has loaded.
+        if (shown.Opacity >= 1) ReportDrawn();
+        follower.IsLoading = false;
+        if (started is { } at)
+        {
+            Log.Notice($"Statement page drawn in {(int)(DateTimeOffset.Now - at).TotalMilliseconds} ms");
+            started = null;
+        }
+        try
+        {
+            await page.ExecuteScriptAsync(WebPage.Shim);
+            await WebPage.FontsReady(page);
+            if (fitsContent)
+            {
+                await page.ExecuteScriptAsync(MeasureScript);
+                await page.ExecuteScriptAsync(WheelScript);
+            }
+        }
+        catch (Exception error) { Log.Error($"Statement page's scripts: {error.Message}"); }
+        follower.Sync(shown, StatementHTML.ThemeCSS);
+        if (!fitsContent) Done();
+    }
+
+    private void ProcessFailed(CoreWebView2 page, CoreWebView2ProcessFailedEventArgs e)
+    {
+        if (!ReferenceEquals(core, page)) return;
+        Log.Error($"Statement page's web process ended ({e.ProcessFailedKind}, {e.Reason}, exit {e.ExitCode}, {e.ProcessDescription})");
+        switch (e.ProcessFailedKind)
+        {
+            // The browser is gone, and this core with it: a new web view starts a new browser.
+            case CoreWebView2ProcessFailedKind.BrowserProcessExited:
+                Rebuild();
+                break;
+            // The page's own renderer going takes the page with it, and it is drawn again. A helper process (a utility) leaves it drawn.
+            case CoreWebView2ProcessFailedKind.RenderProcessExited:
+                loadedHTML = null;
+                Load();
+                break;
+        }
+    }
+
+    /// The page has drawn: from `WebPage`, once the view is shown after a load. Only this page's load counts.
+    private void Shown()
+    {
+        if (pageReady) ReportDrawn();
+    }
+
+    private void ReportDrawn()
+    {
+        if (HasDrawn) return;
+        HasDrawn = true;
+        Drawn?.Invoke();
+    }
+
+    /// A web view that hasn't started in place of the one in use. The one in use is kept for the next page (`keep`, when no other is kept)
+    /// or closed with its browser's renderer. The page is drawn again when the view next loads (`Start`).
+    private void Renew(bool keep)
+    {
+        var was = Detach();
         core = null;
         loadedHTML = null;
+        pageReady = false;
+        navigation = null;
+        expectingStart = false;
         Children.Remove(view);
-        try { view.Close(); } catch { }
+        if (!(keep && was is not null && Spare.Keep(was)))
+        {
+            try { view.Close(); } catch { }
+        }
         view = new WebView2();
         Children.Add(view);
     }
@@ -205,6 +313,7 @@ public sealed partial class StatementWebView : Grid
     /// page is left as it is.
     private void Rebuild()
     {
+        Detach();
         core = null;
         if (!rebuilds.Allowed())
         {
@@ -219,7 +328,7 @@ public sealed partial class StatementWebView : Grid
             try
             {
                 await Task.Delay(300);
-                Renew();
+                Renew(keep: false);
                 if (IsLoaded) await Start();
                 else Done();
             }
@@ -250,6 +359,8 @@ public sealed partial class StatementWebView : Grid
         }
         loadedHTML = html;
         started = DateTimeOffset.Now;
+        expectingStart = true;
+        pageReady = false;
         follower.Loaded(ColorTheme.Current);
         follower.IsLoading = true;
         loadedDark = Palette.IsDark;
@@ -266,6 +377,8 @@ public sealed partial class StatementWebView : Grid
 
     private void Received(string name, JsonElement body)
     {
+        // A taken view's last page may still post (its height, as it joins the tree) until this page's load has completed.
+        if (!pageReady) return;
         switch (name)
         {
             case "statementHeight":
@@ -291,6 +404,63 @@ public sealed partial class StatementWebView : Grid
             if (parent is T found) return found;
         }
         return null;
+    }
+
+    /// A started web view and the statement view it draws for now: `WebPage`'s messages and its drawn page reach whoever holds it.
+    private sealed class Started(WebView2 view)
+    {
+        public WebView2 View { get; } = view;
+        public CoreWebView2? Core { get; set; }
+        public StatementWebView? Owner { get; set; }
+
+        public void Received(string name, JsonElement body) => Owner?.Received(name, body);
+
+        public void Shown() => Owner?.Shown();
+    }
+
+    /// The one started view kept between statement pages. A page's view is kept here once the page has gone, if none is, and taken by the
+    /// next page to start (a question opened after another, a room's statement after the question page). Kept views hold their browser's
+    /// renderer, so one is closed if nothing takes it within `KeptFor`.
+    private static class Spare
+    {
+        private static readonly TimeSpan KeptFor = TimeSpan.FromSeconds(60);
+        private static Started? kept;
+        private static DispatcherQueueTimer? expiry;
+
+        /// Keeps `started`, unless a view is already kept or its browser has ended. False when the caller should close it.
+        public static bool Keep(Started started)
+        {
+            if (kept is not null || WebPage.IsGone(started.Core)) return false;
+            kept = started;
+            if (expiry is null)
+            {
+                expiry = started.View.DispatcherQueue.CreateTimer();
+                expiry.Interval = KeptFor;
+                expiry.IsRepeating = false;
+                expiry.Tick += (_, _) => Close();
+            }
+            expiry.Start();
+            return true;
+        }
+
+        /// The kept view, for a page to use, or null. A view whose browser has ended since is closed instead.
+        public static Started? Take()
+        {
+            var taken = kept;
+            kept = null;
+            expiry?.Stop();
+            if (taken is null) return null;
+            if (!WebPage.IsGone(taken.Core)) return taken;
+            try { taken.View.Close(); } catch { }
+            return null;
+        }
+
+        private static void Close()
+        {
+            if (kept is not { } closing) return;
+            kept = null;
+            try { closing.View.Close(); } catch { }
+        }
     }
 
     /// The tour waits for every page on screen to have drawn.
