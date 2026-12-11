@@ -125,8 +125,9 @@ public static class WebPage
 
     /// The view's browser, made private and held to its own page. `received` gets each message the app's scripts post: its name and body.
     /// `origin` is a page of the app's own files served under a host of its own (the editor's `https://editor.opengrind.invalid/`): its loads
-    /// are the page's own too.
-    public static async Task<CoreWebView2?> Prepare(WebView2 view, string accessibleName, Action<string, JsonElement>? received = null, string? origin = null)
+    /// are the page's own too. `drawn` runs each time the view is shown after a page's load (or once, when the view can't start), so a place
+    /// can keep its loading state up until then. A view hidden again (`Opacity` 0) before another load is shown again once that page has drawn.
+    public static async Task<CoreWebView2?> Prepare(WebView2 view, string accessibleName, Action<string, JsonElement>? received = null, string? origin = null, Action? drawn = null)
     {
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(view, accessibleName);
         view.DefaultBackgroundColor = Microsoft.UI.Colors.Transparent;
@@ -145,10 +146,18 @@ public static class WebPage
         {
             Log.Error($"A page's web view didn't start: {e.Message}");
             view.Opacity = 1;
+            drawn?.Invoke();
             return null;
         }
         var core = view.CoreWebView2;
         DispatcherQueueTimer? latest = null;
+        void Shown()
+        {
+            latest?.Stop();
+            if (view.Opacity >= 1) return;
+            view.Opacity = 1;
+            drawn?.Invoke();
+        }
         core.NavigationCompleted += async (_, _) =>
         {
             if (view.Opacity >= 1) return;
@@ -157,12 +166,12 @@ public static class WebPage
                 latest = view.DispatcherQueue.CreateTimer();
                 latest.Interval = DrawnAtMost;
                 latest.IsRepeating = false;
-                latest.Tick += (_, _) => view.Opacity = 1;
-                latest.Start();
+                latest.Tick += (_, _) => Shown();
             }
+            latest.Start();
             if (IsGone(core)) return;
             try { await core.ExecuteScriptAsync(DrawnScript); }
-            catch (Exception) { view.Opacity = 1; }
+            catch (Exception) { Shown(); }
         };
         var browser = environment;
         // Once the browser process has exited nothing made from it works again: the core is marked, and the next page starts a new browser.
@@ -211,7 +220,7 @@ public static class WebPage
                 if (root.ValueKind != JsonValueKind.Object || !root.TryGetProperty("name", out var name)) return;
                 if (name.GetString() == DrawnMessage)
                 {
-                    view.Opacity = 1;
+                    Shown();
                     return;
                 }
                 if (received is null) return;

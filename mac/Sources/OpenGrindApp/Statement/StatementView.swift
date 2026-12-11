@@ -9,6 +9,8 @@ import WebKit
 struct StatementView: View {
     let content: StatementContent
     var style: StatementHTML.Style = .inline
+    /// Runs once the page has loaded (or failed to): a place keeps its loading state up until then.
+    var onDrawn: (() -> Void)?
     /// The size the place sets: `reading` in a room with no editor, the dossier sheet and the question page (`statementSize`).
     @Environment(\.statementSize) private var size
     @Environment(\.colorScheme) private var colorScheme
@@ -20,9 +22,9 @@ struct StatementView: View {
         let theme = ColorTheme.current
         switch style {
         case .pane:
-            StatementWebView(html: page, dark: colorScheme == .dark, fitsContent: false, height: .constant(0), theme: theme)
+            StatementWebView(html: page, dark: colorScheme == .dark, fitsContent: false, height: .constant(0), theme: theme, onDrawn: onDrawn)
         case .inline:
-            StatementWebView(html: page, dark: colorScheme == .dark, fitsContent: true, height: $measuredHeight, theme: theme)
+            StatementWebView(html: page, dark: colorScheme == .dark, fitsContent: true, height: $measuredHeight, theme: theme, onDrawn: onDrawn)
                 .frame(height: measuredHeight > 0 ? measuredHeight : estimatedHeight)
         }
     }
@@ -61,6 +63,8 @@ struct StatementWebView: NSViewRepresentable {
     @Binding var height: CGFloat
     /// The colour theme: in the page as it loads, and put into the open page when it changes (`PageTheme`).
     var theme: ColorTheme = .current
+    /// Runs when the page has loaded, or failed to (`StatementView.onDrawn`).
+    var onDrawn: (() -> Void)?
 
     /// One store for every statement page and nothing written to disk.
     @MainActor static let dataStore = WKWebsiteDataStore.nonPersistent()
@@ -78,7 +82,7 @@ struct StatementWebView: NSViewRepresentable {
         })();
         """
 
-    func makeCoordinator() -> Coordinator { Coordinator(height: $height) }
+    func makeCoordinator() -> Coordinator { Coordinator(height: $height, onDrawn: onDrawn) }
 
     func makeNSView(context: Context) -> StatementWKWebView {
         let configuration = WKWebViewConfiguration()
@@ -118,6 +122,7 @@ struct StatementWebView: NSViewRepresentable {
 
     func updateNSView(_ webView: StatementWKWebView, context: Context) {
         context.coordinator.height = $height
+        context.coordinator.onDrawn = onDrawn
         // The page follows `prefers-color-scheme`, which WebKit reads from the view's
         // appearance: set it from SwiftUI's scheme so it switches in the same frame as the
         // panels around it, without reloading (or losing the scroll position).
@@ -138,13 +143,15 @@ struct StatementWebView: NSViewRepresentable {
     @MainActor
     final class Coordinator: NSObject, WKNavigationDelegate {
         var height: Binding<CGFloat>
+        var onDrawn: (() -> Void)?
         private(set) var loadedHTML: String?
         let proxy = MessageProxy()
         let follower = PageThemeFollower()
         private var started: Date?
 
-        init(height: Binding<CGFloat>) {
+        init(height: Binding<CGFloat>, onDrawn: (() -> Void)?) {
             self.height = height
+            self.onDrawn = onDrawn
             super.init()
             proxy.coordinator = self
         }
@@ -186,6 +193,18 @@ struct StatementWebView: NSViewRepresentable {
                 self.started = nil
             }
             follower.sync(in: webView, css: StatementHTML.themeCSS(for:))
+            onDrawn?()
+        }
+
+        func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) { failed(error) }
+
+        func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) { failed(error) }
+
+        /// A load that didn't finish. One replaced by the next page's load (cancelled) is no failure: that page reports in its turn.
+        private func failed(_ error: Error) {
+            if (error as NSError).code == NSURLErrorCancelled { return }
+            Log.error("Statement page didn't load: \(error.localizedDescription)")
+            onDrawn?()
         }
 
         func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {

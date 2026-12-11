@@ -235,12 +235,19 @@ public sealed class QuestionPageData : Observable
     public CodeLanguage? CodebaseLanguage { get => codebaseLanguage; set => Set(ref codebaseLanguage, value); }
     public Failure? FailureValue { get; private set; }
     public bool IsLoading { get; private set; } = true;
+    /// When the page last began to load: its statement's skeleton keeps the one wait before it shows, through both steps.
+    private DateTimeOffset loadStarted = DateTimeOffset.Now;
 
     public async Task Load(AppModel app, string id)
     {
-        IsLoading = true;
-        FailureValue = null;
-        Changed(nameof(IsLoading));
+        loadStarted = DateTimeOffset.Now;
+        // The page opens loading: only a retry has anything to put back. Each change draws the tab and the side panel again.
+        if (!IsLoading || FailureValue is not null)
+        {
+            IsLoading = true;
+            FailureValue = null;
+            Changed(nameof(IsLoading));
+        }
         // A tour's picture of the page as a slow machine shows it.
         if (app.LoadingHold == LoadingHold.Content) return;
         var isListed = app.Entry(id) is not null;
@@ -281,6 +288,10 @@ public sealed class QuestionPageData : Observable
         IsLoading = false;
         Changed(nameof(IsLoading));
     }
+
+    /// How long the statement's skeleton still waits before it shows (`LoadingTiming.AppearsAfter`, counted from the load's start), so a page
+    /// that reads its question and draws its statement quickly never flashes one.
+    public double SkeletonDelay => Math.Max(0, LoadingTiming.AppearsAfter - (DateTimeOffset.Now - loadStarted).TotalSeconds);
 
     /// The statement as the setup's peek draws it, from the dossier when there is one.
     public StatementContent? Statement
@@ -552,13 +563,19 @@ public sealed partial class QuestionProblemTab : UserControl
             var column = new Grid();
             column.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star), MaxWidth = Metrics.ReadingWidth });
             column.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(0.001, GridUnitType.Star) });
-            column.Children.Add(new StatementView(statement, size: StatementHTML.Size.Reading));
+            var view = new StatementView(statement, size: StatementHTML.Size.Reading);
+            column.Children.Add(view);
+            // The web view stays hidden until its page has drawn, which can take a second or more on a slow PC: the skeleton stays over it
+            // until then, picking up the wait where the one while reading left off.
+            var skeleton = new LoadingSkeleton(LoadingSkeleton.ShapeType.Text, inset: false, delay: page.SkeletonDelay) { VerticalAlignment = VerticalAlignment.Top };
+            column.Children.Add(skeleton);
+            view.Drawn += () => column.Children.Remove(skeleton);
             Content = column;
             HorizontalContentAlignment = HorizontalAlignment.Stretch;
         }
         else if (page.IsLoading)
         {
-            Content = new LoadingSkeleton(LoadingSkeleton.ShapeType.Text, inset: false);
+            Content = new LoadingSkeleton(LoadingSkeleton.ShapeType.Text, inset: false, delay: page.SkeletonDelay);
             HorizontalContentAlignment = HorizontalAlignment.Stretch;
         }
         else if (page.FailureValue is { } failure)
