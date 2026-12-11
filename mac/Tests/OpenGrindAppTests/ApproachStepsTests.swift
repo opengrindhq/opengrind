@@ -23,6 +23,13 @@ struct ApproachStepsTests {
         #expect(steps.map(\.detail) == [nil, "3 hints", "O(n²) time", "O(n) time · best", "4 languages", nil])
     }
 
+    @Test("The page of them all has a section per step but the question's, for the reader to follow its scroll")
+    func sectionPerStep() {
+        let steps = ApproachSteps.steps(Self.twoSum, hints: 3)
+        let all = ApproachPage.page(Self.twoSum, steps: steps, step: nil, question: nil, hints: ["a", "b", "c"], language: "python")
+        #expect(all.components(separatedBy: "<section class=\"step\"").count - 1 == steps.count - 1)
+    }
+
     @Test("The card keeps the approaches' names back")
     func cardHidesNames() {
         let steps = ApproachSteps.steps(Self.twoSum, hints: 3)

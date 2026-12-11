@@ -26,6 +26,7 @@ public sealed partial class SolutionCard : UserControl
             place.Step = step;
             place.ShowsAll = false;
         }
+        if (request.ScrollsAllTo is not null) place.ShowsAll = true;
 
         var column = new StackPanel();
         var book = Ui.Image("book", 10.5, Palette.AccentText);

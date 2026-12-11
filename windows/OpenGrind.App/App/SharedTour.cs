@@ -267,6 +267,7 @@ public static partial class SharedTour
         QuestionTabRequest.Shared.TabValue = null;
         QuestionTabRequest.Shared.RevealsSolutions = false;
         QuestionTabRequest.Shared.OpensFullWindow = false;
+        QuestionTabRequest.Shared.ScrollsAllTo = null;
         // Every stop starts from a clean trail, so a Back row names the stop's own parent and never the stop before it.
         app.Go(screen == "history" ? AppModel.Section.Home : AppModel.Section.History);
         if (screen != "account") SampleAccount.Clear(app);
@@ -346,16 +347,19 @@ public static partial class SharedTour
             case "question":
             {
                 // `question:<id>:<tab>` opens the page on that tab (`solutions` shows the Solutions tab's card); `question:<id>:window` opens its
-                // solution's reader across the whole window, as the card's Read does.
+                // solution's reader across the whole window, as the card's Read does, and `question:<id>:all` opens it on every step, scrolled
+                // part way down.
                 var question = argument.Split(':', 2);
                 var id = question[0];
                 if (app.Entry(id) is null && app.SystemDesign.Listing(id) is null) return false;
                 if (question.Length > 1)
                 {
-                    if ((question[1] == "window" ? QuestionTabRequest.Tab.Solutions : QuestionTabRequest.Parse(question[1])) is not { } requested) return false;
+                    var reads = question[1] is "window" or "all";
+                    if ((reads ? QuestionTabRequest.Tab.Solutions : QuestionTabRequest.Parse(question[1])) is not { } requested) return false;
                     QuestionTabRequest.Shared.TabValue = requested;
-                    QuestionTabRequest.Shared.RevealsSolutions = question[1] == "window";
-                    QuestionTabRequest.Shared.OpensFullWindow = question[1] == "window";
+                    QuestionTabRequest.Shared.RevealsSolutions = reads;
+                    QuestionTabRequest.Shared.OpensFullWindow = reads;
+                    QuestionTabRequest.Shared.ScrollsAllTo = question[1] == "all" ? 0.45 : null;
                 }
                 app.Go(AppModel.Section.Explore);
                 app.OpenQuestion(id);
@@ -422,6 +426,17 @@ public static partial class SharedTour
                 app.StartSession(argument, SessionKind.Practice);
                 if (app.Setup is { } setup) setup.Kind = SessionKind.Practice;
                 return app.Setup is not null;
+            case "design-solution":
+            {
+                // A system design question's practice room, its solution open over the room.
+                if (app.SystemDesign.Listing(argument) is not { HasSolution: true }) return false;
+                app.Go(AppModel.Section.Explore);
+                app.OpenSystemDesign(argument);
+                for (var i = 0; i < 80 && app.SystemDesignPractice?.Question is null; i++) await Task.Delay(150);
+                if (app.SystemDesignPractice is not { Chapter: not null } design) return false;
+                design.SolutionOpen = true;
+                return true;
+            }
             case "practice":
             case "practice-run":
             case "practice-passed":

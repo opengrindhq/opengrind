@@ -45,6 +45,7 @@ public sealed record PageSolution(string Title, string Category, PageSolution.Ki
                         () => ApproachPage.Page(a.Solution, steps, step, a.Question, a.Hints, pageLanguage)))
                 {
                     Question = a.Question is null ? null : 0,
+                    Sections = [.. steps.Where(s => s.KindValue is not ApproachSteps.Kind.Question).Select((_, i) => new PageSection("section.step", i))],
                 };
             }
             case Kind.SystemDesign sd:
@@ -54,6 +55,7 @@ public sealed record PageSolution(string Title, string Category, PageSolution.Ki
                     () => step == 0 ? SystemDesignChapter.QuestionStep(sd.Question) : SystemDesignChapter.SolutionPage(sd.Chapter, step, wide: true)))
                 {
                     Question = 0,
+                    Sections = [.. sd.Chapter.Steps.Select((_, i) => new PageSection("article > section", i))],
                 };
             }
             case Kind.Build build:
@@ -66,7 +68,7 @@ public sealed record PageSolution(string Title, string Category, PageSolution.Ki
                     step => pages.Page($"{shown.Id}/{book.Language}/{step ?? 0}", () => book.Page(step)))
                 {
                     Format = shown.Title, Languages = Languages(approach?.Files ?? []), Language = book.Language,
-                    Lacks = BuildSolution.LacksNote(language, book.Language),
+                    Lacks = BuildSolution.LacksNote(language, book.Language), Sections = book.Sections,
                 };
             }
             case Kind.Codebase codebase:
@@ -87,7 +89,7 @@ public sealed record PageSolution(string Title, string Category, PageSolution.Ki
                 return new SolutionBook([.. book.Steps.Select(s => new ChapterStep(s.Number, s.Title, s.Title))],
                     step => pages.Page($"{RawEnum.Of(shown)}/{book.Language}/{step ?? 0}", () => book.Page(step)))
                 {
-                    Format = shown.Title, Languages = Languages(heldBack.Reference.Files), Language = book.Language,
+                    Format = shown.Title, Languages = Languages(heldBack.Reference.Files), Language = book.Language, Sections = book.Sections,
                 };
             }
             case Kind.BuildRoom room:
@@ -98,6 +100,7 @@ public sealed record PageSolution(string Title, string Category, PageSolution.Ki
                 return new SolutionBook([.. book.Steps.Select(s => new ChapterStep(s.Number, s.Title, s.Title))], step => build.SolutionPage(room.Language, step))
                 {
                     Format = build.Format.Title, Language = book.Language, Lacks = BuildSolution.LacksNote(RawEnum.Of(room.Language), book.Language),
+                    Sections = book.Sections,
                 };
             }
             default:
@@ -178,6 +181,8 @@ public sealed record SolutionBook(List<ChapterStep> Steps, Func<int?, string> Pa
     public string Language { get; init; } = "python";
     /// "No C++ version; shown in Python".
     public string? Lacks { get; init; }
+    /// Where each step but the question's starts on the page of them all, in order, so the reader can follow its scroll.
+    public List<PageSection> Sections { get; init; } = [];
 }
 
 public static class ApproachStepChapter
@@ -210,6 +215,9 @@ public sealed partial class FullSolutionWindow : UserControl
     private SystemDesignPageView? view;
     private Grid? reader;
     private SolutionBook? book;
+    /// With every step shown, where the page has been scrolled to; reset as Show all is switched.
+    private PageScroll scroll = new(0, 0);
+    private bool? lastShowsAll;
 
     public FullSolutionWindow(AppModel app, PageSolution solution, Action close)
     {
@@ -340,6 +348,18 @@ public sealed partial class FullSolutionWindow : UserControl
                 // A DSA or SQL page switched its own blocks; any other is written again in the new language.
                 if (solution.KindValue is not PageSolution.Kind.Approaches) Show();
             });
+            view.OnScroll = now =>
+            {
+                var moved = now.Section != scroll.Section;
+                scroll = now;
+                // The bar alone follows each step of the scroll; the list is drawn again only when another step is read.
+                if (moved || !solution.Place.ShowsAll) Show();
+                else
+                {
+                    progressDone.Width = new GridLength(now.Fraction, GridUnitType.Star);
+                    progressLeft.Width = new GridLength(1 - now.Fraction, GridUnitType.Star);
+                }
+            };
             reader = Reader(view);
             body.Content = reader;
         }
@@ -348,15 +368,27 @@ public sealed partial class FullSolutionWindow : UserControl
             view.Show(html);
         }
         allTrack.Select(showsAll);
-        rail.Content = new SolutionRail(solution.Category, solution.Title, listed, book.Question, showsAll ? null : shown, showsAll ? "On this page" : null, number =>
+        if (lastShowsAll != showsAll) scroll = new PageScroll(0, 0);
+        lastShowsAll = showsAll;
+        // With every step shown, the list and the bar follow the page's scroll, and a step in the list scrolls the page to it.
+        var following = showsAll && book.Sections.Count == listed.Count;
+        view.Follow(following ? book.Sections : []);
+        int? read = following ? listed[Math.Clamp(scroll.Section, 0, listed.Count - 1)].Number : null;
+        rail.Content = new SolutionRail(solution.Category, solution.Title, listed, book.Question, showsAll ? read : shown, showsAll ? "On this page" : null, number =>
         {
+            if (following && listed.FindIndex(s => s.Number == number) is var at and >= 0)
+            {
+                view?.Go(at);
+                return;
+            }
             place.ShowsAll = false;
             place.Step = number;
             place.Keep(app);
             Show();
         });
-        progressDone.Width = new GridLength(showsAll ? 1 : index + 1, GridUnitType.Star);
-        progressLeft.Width = new GridLength(showsAll ? 0 : book.Steps.Count - index - 1, GridUnitType.Star);
+        var filled = showsAll ? (following ? scroll.Fraction : 1) : (index + 1.0) / book.Steps.Count;
+        progressDone.Width = new GridLength(filled, GridUnitType.Star);
+        progressLeft.Width = new GridLength(1 - filled, GridUnitType.Star);
         foot.Content = showsAll ? null : new SolutionFoot(index > 0 ? book.Steps[index - 1] : null, index + 1 < book.Steps.Count ? book.Steps[index + 1] : null, number =>
         {
             place.Step = number;

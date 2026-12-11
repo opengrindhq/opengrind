@@ -43,6 +43,15 @@ struct BuildSolution {
         return steps
     }
 
+    /// Where each step starts on the whole chapter's page: its first part's section, the reference code's after every part.
+    var sections: [PageSection] {
+        var seen = 0
+        return steps.map { step in
+            defer { seen += step.parts.count }
+            return PageSection(selector: "section.part", index: step.parts.isEmpty ? parts.count : seen)
+        }
+    }
+
     /// One step as a page, or the whole chapter with the reference code at its foot.
     func page(step: Int?) -> String {
         if let step, let found = steps.first(where: { $0.number == step }) {

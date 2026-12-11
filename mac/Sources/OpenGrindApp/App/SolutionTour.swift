@@ -36,6 +36,12 @@ enum SolutionTour {
                 await page("document.querySelector('.langs button[data-lang=\"java\"]').click()")
                 await snap("solution-dsa-java-\(suffix)")
                 place.showsAll = true
+                // The list and the bar follow the scroll: part way down, then a step gone to as its row would, then the foot.
+                await snap("solution-dsa-all-\(suffix)", wait: 1500)
+                await page("const d = document.getElementById('doc'); d.scrollTop = (d.scrollHeight - d.clientHeight) * 0.45")
+                await snap("solution-dsa-all-middle-\(suffix)", wait: 1200)
+                await page("ogGo(1)")
+                await snap("solution-dsa-all-jump-\(suffix)", wait: 1500)
                 await page("document.getElementById('doc').scrollTop = 1e6")
                 await snap("solution-dsa-end-\(suffix)", wait: 1500)
                 place.showsAll = false

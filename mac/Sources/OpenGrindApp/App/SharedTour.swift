@@ -118,6 +118,7 @@ enum SharedTour {
         QuestionTabRequest.current = nil
         QuestionTabRequest.shared.revealsSolutions = false
         QuestionTabRequest.shared.opensFullWindow = false
+        QuestionTabRequest.shared.scrollsAllTo = nil
         // Every stop starts from a clean trail, so a Back row names the stop's own parent and never the stop before it.
         app.go(parts[0] == "history" ? .home : .history)
         if parts[0] != "account" { SampleAccount.clear(app) }
@@ -151,16 +152,19 @@ enum SharedTour {
             app.openCompany(argument)
         case "question":
             // `question:<id>:<tab>` opens the page on that tab (`solutions` shows the Solutions tab's card); `question:<id>:window` opens its
-            // solution's reader across the whole window, as the card's Read does.
+            // solution's reader across the whole window, as the card's Read does, and `question:<id>:all` opens it on every step, scrolled
+            // part way down.
             let question = argument.split(separator: ":", maxSplits: 1).map(String.init)
             let id = question.first ?? ""
             guard app.entry(id) != nil || app.systemDesign.listing(id) != nil else { return false }
             if question.count > 1 {
-                let tab = question[1] == "window" ? .solutions : QuestionTabRequest.Tab(rawValue: question[1])
+                let reads = question[1] == "window" || question[1] == "all"
+                let tab = reads ? .solutions : QuestionTabRequest.Tab(rawValue: question[1])
                 guard let tab else { return false }
                 QuestionTabRequest.current = tab
-                QuestionTabRequest.shared.revealsSolutions = question[1] == "window"
-                QuestionTabRequest.shared.opensFullWindow = question[1] == "window"
+                QuestionTabRequest.shared.revealsSolutions = reads
+                QuestionTabRequest.shared.opensFullWindow = reads
+                QuestionTabRequest.shared.scrollsAllTo = question[1] == "all" ? 0.45 : nil
             }
             app.go(.explore)
             app.openQuestion(id)
@@ -211,6 +215,14 @@ enum SharedTour {
                 practice.run()
                 for _ in 0..<240 where practice.runs == 0 || practice.isRunningCode { try? await Task.sleep(for: .milliseconds(250)) }
             }
+        case "design-solution":
+            // A system design question's practice room, its solution open over the room.
+            guard app.systemDesign.listing(argument)?.hasSolution == true else { return false }
+            app.go(.explore)
+            app.openSystemDesign(argument)
+            for _ in 0..<80 where app.systemDesignPractice?.question == nil { try? await Task.sleep(for: .milliseconds(150)) }
+            guard let practice = app.systemDesignPractice, practice.chapter != nil else { return false }
+            practice.solutionOpen = true
         case "interview", "interview-voice", "learn", "failure", "design", "learn-board", "learn-walkthrough", "learn-code-step":
             guard await openRoom(parts[0], id: argument, app) else { return false }
         case "codebase", "codebase-ai", "codebase-reading", "codebase-help", "codebase-help-on", "codebase-search", "codebase-goto",

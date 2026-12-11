@@ -83,6 +83,8 @@ struct SolutionBook {
     var language = "python"
     /// "No C++ version; shown in Python".
     var lacks: String?
+    /// Where each step but the question's starts on the page of them all, in order, so the reader can follow its scroll.
+    var sections: [PageSection] = []
 }
 
 extension ApproachSteps.Step {
@@ -100,14 +102,15 @@ extension PageSolution {
                 pages.page("\(pageLanguage)/\(step.map(String.init) ?? "all")") {
                     ApproachPage.page(solution, steps: steps, step: step, question: question, hints: hints, language: pageLanguage)
                 }
-            }, question: question == nil ? nil : 0)
+            }, question: question == nil ? nil : 0,
+               sections: steps.filter { $0.kind != .question }.indices.map { PageSection(selector: "section.step", index: $0) })
         case .systemDesign(let chapter, let question):
             let steps = [ChapterStep(number: 0, title: "The question", help: "The question")] + chapter.readerSteps
             return SolutionBook(steps: steps, page: { step in
                 pages.page(step.map(String.init) ?? "all") {
                     step == 0 ? SystemDesignChapter.questionStep(question) : SystemDesignChapter.solutionPage(chapter, step: step, wide: true)
                 }
-            }, question: 0)
+            }, question: 0, sections: chapter.steps.indices.map { PageSection(selector: "article > section", index: $0) })
         case .build(let entry, let question, let chapter):
             let picked = app.buildFormat(forQuestion: entry.id, offered: entry.formats)
             guard let shown = chapter.format(preferring: picked) else { return nil }
@@ -116,7 +119,7 @@ extension PageSolution {
             return SolutionBook(steps: book.steps.map { ChapterStep(number: $0.number, title: $0.title, help: $0.title) },
                                 page: { step in pages.page("\(shown.rawValue)/\(book.language)/\(step ?? 0)") { book.page(step: step) } },
                                 format: shown.title, languages: Self.languages(approach?.files ?? [:]), language: book.language,
-                                lacks: BuildSolution.lacksNote(reader: language, shown: book.language))
+                                lacks: BuildSolution.lacksNote(reader: language, shown: book.language), sections: book.sections)
         case .codebase(let entry, let heldBack):
             let picked = app.codebaseFormat(forQuestion: entry.id, offered: entry.codebaseFormats)
             let shown = ([picked].compactMap { $0 } + entry.codebaseFormats).first { !(heldBack.chapter?.formats[$0.rawValue]?.parts ?? []).isEmpty }
@@ -127,14 +130,15 @@ extension PageSolution {
             let book = Self.solution(parts: parts, reference: heldBack.reference.files, code: heldBack.reference.code, language: language)
             return SolutionBook(steps: book.steps.map { ChapterStep(number: $0.number, title: $0.title, help: $0.title) },
                                 page: { step in pages.page("\(shown.rawValue)/\(book.language)/\(step ?? 0)") { book.page(step: step) } },
-                                format: shown.title, languages: Self.languages(heldBack.reference.files), language: book.language)
+                                format: shown.title, languages: Self.languages(heldBack.reference.files), language: book.language,
+                                sections: book.sections)
         case .buildRoom(let build, let reader):
             guard build.hasSolution else { return nil }
             let book = build.solution(language: reader)
             return SolutionBook(steps: book.steps.map { ChapterStep(number: $0.number, title: $0.title, help: $0.title) },
                                 page: { step in build.solutionPage(language: reader, step: step) },
                                 format: build.format.title, language: book.language,
-                                lacks: BuildSolution.lacksNote(reader: reader.rawValue, shown: book.language))
+                                lacks: BuildSolution.lacksNote(reader: reader.rawValue, shown: book.language), sections: book.sections)
         }
     }
 
@@ -169,6 +173,9 @@ struct FullSolutionWindow: View {
     @AppStorage("question.solutionLanguage") private var language = "python"
     @State private var pageLanguage: String?
     @State private var pages = SolutionPageCache()
+    /// With every step shown, where the page has been scrolled to, and the step last pressed in the list to go to.
+    @State private var scroll = PageScroll(fraction: 0, section: 0)
+    @State private var jump: SectionJump?
     @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
@@ -206,7 +213,11 @@ struct FullSolutionWindow: View {
         .ignoresSafeArea()
         .onAppear { if pageLanguage == nil { pageLanguage = language } }
         .onChange(of: solution.place.step) { solution.place.keep(in: app) }
-        .onChange(of: solution.place.showsAll) { solution.place.keep(in: app) }
+        .onChange(of: solution.place.showsAll) {
+            solution.place.keep(in: app)
+            scroll = PageScroll(fraction: 0, section: 0)
+            jump = nil
+        }
     }
 
     @ViewBuilder private var backButton: some View {
@@ -262,11 +273,18 @@ struct FullSolutionWindow: View {
         let shown = place.shown(in: book.steps) ?? 0
         let listed = showsAll ? book.steps.filter { $0.number != book.question } : book.steps
         let index = book.steps.firstIndex { $0.number == shown } ?? 0
+        // With every step shown, the list and the bar follow the page's scroll, and a step in the list scrolls the page to it.
+        let following = showsAll && book.sections.count == listed.count
+        let read = following ? listed[min(max(scroll.section, 0), listed.count - 1)].number : nil
         return HStack(spacing: 0) {
             SolutionRail(category: solution.category, title: solution.title, steps: listed, question: book.question,
-                         current: showsAll ? nil : shown, heading: showsAll ? "On this page" : nil) { number in
-                place.showsAll = false
-                place.step = number
+                         current: showsAll ? read : shown, heading: showsAll ? "On this page" : nil) { number in
+                if following, let at = listed.firstIndex(where: { $0.number == number }) {
+                    jump = SectionJump(section: at)
+                } else {
+                    place.showsAll = false
+                    place.step = number
+                }
             }
             .frame(width: 264)
             Hairline(vertical: true)
@@ -274,13 +292,15 @@ struct FullSolutionWindow: View {
                 GeometryReader { proxy in
                     ZStack(alignment: .leading) {
                         Palette.raised2
-                        Palette.accent.frame(width: proxy.size.width * (showsAll ? 1 : CGFloat(index + 1) / CGFloat(book.steps.count)))
+                        Palette.accent.frame(width: proxy.size.width * (showsAll ? (following ? CGFloat(scroll.fraction) : 1)
+                                                                        : CGFloat(index + 1) / CGFloat(book.steps.count)))
                     }
                 }
                 .frame(height: 2)
                 .animation(.easeOut(duration: 0.2), value: index)
                 SystemDesignPageView(html: book.page(showsAll ? nil : shown), dark: colorScheme == .dark,
-                                     onExpand: { expanded = $0 }, onLanguage: { language = $0 })
+                                     onExpand: { expanded = $0 }, onLanguage: { language = $0 },
+                                     sections: following ? book.sections : [], onScroll: { scroll = $0 }, jump: jump)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                 if !showsAll {
                     SolutionFoot(previous: index > 0 ? book.steps[index - 1] : nil,
@@ -299,7 +319,7 @@ struct SolutionRail: View {
     let steps: [ChapterStep]
     /// The question's step, which shows a Q for its number.
     let question: Int?
-    /// The step read now; nil while all of them are shown.
+    /// The step read now; with all of them shown, the one scrolled to.
     let current: Int?
     /// Over the rows when they aren't steps to go through ("On this page").
     var heading: String?

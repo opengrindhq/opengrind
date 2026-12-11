@@ -16,6 +16,12 @@ public sealed record ExpandedFigure(string Svg, string Caption)
     public string Id => Svg;
 }
 
+/// Where a step starts on a page that shows them all: the `Index`th element the CSS `Selector` finds.
+public sealed record PageSection(string Selector, int Index);
+
+/// Where the page of every step has been scrolled to: how far down it is, from 0 to 1, and the step read now, an index into its sections.
+public sealed record PageScroll(double Fraction, int Section);
+
 /// A chapter page in a web view. The page stays inert like a statement's: content runs no script. Scripts of ours, run by
 /// the app, give each diagram an Expand button and tell the app which was pressed, and switch and copy a solution's code.
 public sealed partial class SystemDesignPageView : Grid
@@ -35,6 +41,55 @@ public sealed partial class SystemDesignPageView : Grid
     public Action<ExpandedFigure> OnExpand { get; set; }
     /// A code language picked in the page, which switches every block that has it.
     public Action<string> OnLanguage { get; set; }
+    /// Where the page of every step has been scrolled to, said when it changes; only while it has sections to follow (`Follow`).
+    public Action<PageScroll> OnScroll { get; set; } = _ => { };
+    private List<PageSection> sections = [];
+
+    /// Follows the scroll of a page of every step: how far down it is and which step's section is at the top, said only when either
+    /// changes. `ogFollow` is given the sections once the page has loaded; `ogGo` scrolls to one.
+    public const string FollowScript = """
+        (() => {
+          let sections = [];
+          let said = '';
+          // The page scrolls in its main column where it has one, else as a whole.
+          const scroller = () => {
+            const doc = document.getElementById('doc');
+            return doc && doc.scrollHeight > doc.clientHeight + 1 ? doc : (document.scrollingElement || document.documentElement);
+          };
+          const report = () => {
+            if (sections.length === 0) { return; }
+            const page = scroller();
+            const room = page.scrollHeight - page.clientHeight;
+            const fraction = room > 0 ? Math.min(1, Math.max(0, page.scrollTop / room)) : 1;
+            const top = page.id === 'doc' ? page.getBoundingClientRect().top : 0;
+            const line = top + Math.min(140, page.clientHeight / 3);
+            let section = 0;
+            sections.forEach((element, index) => { if (element && element.getBoundingClientRect().top <= line) { section = index; } });
+            // At the foot the last step is the one read, even when it is too short to reach the top.
+            if (room > 0 && page.scrollTop >= room - 2) { section = sections.length - 1; }
+            const now = fraction.toFixed(3) + '/' + section;
+            if (now === said) { return; }
+            said = now;
+            window.webkit.messageHandlers.pageScroll.postMessage({ fraction: fraction, section: section });
+          };
+          window.ogFollow = (wanted) => {
+            sections = wanted.map((one) => document.querySelectorAll(one.selector)[one.index] || null);
+            said = '';
+            report();
+          };
+          window.ogScrollTo = (fraction) => {
+            const page = scroller();
+            page.scrollTop = (page.scrollHeight - page.clientHeight) * fraction;
+          };
+          window.ogGo = (index) => {
+            const element = sections[index];
+            if (element) { element.scrollIntoView({ block: 'start', behavior: 'smooth' }); }
+          };
+          // A scroll anywhere: the main column's doesn't bubble, so it is caught on its way down.
+          document.addEventListener('scroll', report, { capture: true, passive: true });
+          window.addEventListener('resize', report);
+        })();
+        """;
 
     public const string CodeScript = """
         document.querySelectorAll('.codeblock').forEach((block) => {
@@ -133,6 +188,8 @@ public sealed partial class SystemDesignPageView : Grid
                 await page.ExecuteScriptAsync(WebPage.Shim);
                 await page.ExecuteScriptAsync(ExpandScript);
                 await page.ExecuteScriptAsync(CodeScript);
+                await page.ExecuteScriptAsync(FollowScript);
+                await page.ExecuteScriptAsync(FollowCall());
                 if (zoom is { } z) await ApplyZoom(z);
             }
             catch (Exception e) { Log.Error($"System Design page's scripts: {e.Message}"); }
@@ -208,6 +265,30 @@ public sealed partial class SystemDesignPageView : Grid
         Load();
     }
 
+    /// The sections to follow on the page shown; none, for a page of one step, and it says nothing.
+    public void Follow(List<PageSection> wanted)
+    {
+        if (wanted.SequenceEqual(sections)) return;
+        sections = wanted;
+        if (WebPage.IsGone(core) || follower.IsLoading) return;
+        _ = Run(FollowCall());
+    }
+
+    /// Scrolls to a step's section.
+    public void Go(int section) => _ = Run($"ogGo({section.ToString(System.Globalization.CultureInfo.InvariantCulture)})");
+
+    /// Gives the page its sections, and a tour's page of every step its place part way down.
+    private string FollowCall() =>
+        $"ogFollow([{string.Join(",", sections.Select(s => $"{{\"selector\":\"{JsonEncodedText.Encode(s.Selector)}\",\"index\":{s.Index}}}"))}]);"
+        + (sections.Count > 0 && QuestionTabRequest.Shared.ScrollsAllTo is { } fraction
+            ? $"ogScrollTo({fraction.ToString(System.Globalization.CultureInfo.InvariantCulture)});" : "");
+
+    private async Task Run(string script)
+    {
+        if (WebPage.IsGone(core)) return;
+        try { await core.ExecuteScriptAsync(script); } catch { }
+    }
+
     /// The modal's zoom, set by its − and + (WinUI's WebView2 has no zoom factor of its own: the page is scaled with CSS).
     public double Zoom
     {
@@ -255,6 +336,10 @@ public sealed partial class SystemDesignPageView : Grid
         {
             case "codeLanguage":
                 if (body.ValueKind == JsonValueKind.String) OnLanguage(body.GetString() ?? "");
+                break;
+            case "pageScroll":
+                if (body.ValueKind != JsonValueKind.Object || !body.TryGetProperty("fraction", out var fraction) || !body.TryGetProperty("section", out var section)) return;
+                OnScroll(new PageScroll(fraction.GetDouble(), section.GetInt32()));
                 break;
             case "copyCode":
                 if (body.ValueKind != JsonValueKind.String) return;

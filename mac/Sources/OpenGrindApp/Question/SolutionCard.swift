@@ -31,6 +31,7 @@ struct SolutionCard: View {
             if let step { place.step = step; place.showsAll = false }
         }
         .onChange(of: QuestionTabRequest.shared.opensFullWindow, initial: true) { _, opens in
+            if QuestionTabRequest.shared.scrollsAllTo != nil { place.showsAll = true }
             if opens { open() }
         }
     }
