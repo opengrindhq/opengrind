@@ -3,156 +3,130 @@ import OpenGrindDossier
 import OpenGrindSession
 import SwiftUI
 
-/// A question page's solution, wherever on the page it is read: in the Solutions tab or across the whole window.
+/// A question's solution, read a step at a time across the whole window: opened from its page's Solutions tab, or from a practice room.
 struct PageSolution {
     enum Kind {
-        case systemDesign(SystemDesignChapterHTML)
+        /// A DSA or SQL solution, with the question as its page shows it (its first step) and its hints.
+        case approaches(ApproachSolution, question: StatementContent?, hints: [String])
+        case systemDesign(SystemDesignChapterHTML, question: SystemDesignQuestion)
         case build(entry: CatalogEntry, question: CatalogQuestion, chapter: BuildChapter)
         /// A Codebase question's chapter and reference, from what it holds back.
         case codebase(entry: CatalogEntry, heldBack: CodebaseHeldBack)
     }
 
-    /// The question's title: the whole window's Back names it.
+    /// The question's title: Back names it, and the list of steps is headed by it.
     let title: String
+    /// What it is the solution of: "DSA", "SQL", "System design", "Build", "Codebase".
+    let category: String
     let kind: Kind
-    /// The page's place in it, which the tab and the whole window share.
+    /// The place in it, which the page keeps.
     let place: SolutionPlace
+    /// What Back says, where it isn't the question's page ("Back to your code").
+    var back: String?
+    /// Starts Practice on the question, as the page's Practice tile does. Nil where there is no Practice to start.
+    var practice: (() -> Void)?
 }
 
-/// Where a question page's solution is being read: a step, or all of them. The tab and the whole window share it, so they show the
-/// same place. The page keeps it in its memo, so Back and Forward find it as it was; the memo is watched by no view, hence this.
+/// Where a solution is being read: a step, or all of them. A question's page keeps it in its memo, so Back and Forward and the
+/// Solutions tab's card find it as it was; the memo is watched by no view, hence this. A practice room's lives as long as the room.
 @MainActor @Observable
 final class SolutionPlace {
     static let stepKey = "solutionStep"
     static let allKey = "solutionAll"
 
-    var step: Int
+    /// The step read last; nil for the first.
+    var step: Int?
     var showsAll: Bool
+    /// Kept in the page's memo.
+    @ObservationIgnored private let kept: Bool
 
     /// The place the page last kept.
     init(app: AppModel) {
-        step = app.memo(Self.stepKey).flatMap(Int.init) ?? 1
+        step = app.memo(Self.stepKey).flatMap(Int.init)
         showsAll = app.memo(Self.allKey) == "1"
+        kept = true
+    }
+
+    /// The start, kept nowhere.
+    init() {
+        step = nil
+        showsAll = false
+        kept = false
     }
 
     func keep(in app: AppModel) {
-        app.setMemo(Self.stepKey, step == 1 ? nil : String(step))
+        guard kept else { return }
+        app.setMemo(Self.stepKey, step.map(String.init))
         app.setMemo(Self.allKey, showsAll ? "1" : nil)
+    }
+
+    /// The step on screen: the one kept, or the first when the kept one isn't there (a switch of format or language took it away).
+    func shown(in steps: [ChapterStep]) -> Int? {
+        if let step, steps.contains(where: { $0.number == step }) { return step }
+        return steps.first?.number
     }
 }
 
-/// A question page's solution read a step at a time, as a practice room reads it, in the Solutions tab or across
-/// the whole window, at the page's place in it.
-struct PageSolutionReader: View {
-    let app: AppModel
-    let solution: PageSolution
-    /// Across the whole window, over the library; otherwise in the Solutions tab.
-    let fullWindow: Bool
-    let expand: (ExpandedFigure) -> Void
-    /// The same choice every solution keeps; a language the reference lacks reads as Python.
-    @AppStorage("question.solutionLanguage") private var language = "python"
-    @State private var pages = SolutionPageCache()
+/// What the reader shows of a solution: its steps, each step's page, and what its top row says.
+struct SolutionBook {
+    var steps: [ChapterStep]
+    /// The page for one step, or for all of them (nil).
+    var page: (_ step: Int?) -> String
+    /// The question's step, which Show all leaves out.
+    var question: Int?
+    /// The format it is read in (a Build or Codebase chapter).
+    var format: String?
+    /// The code languages the top row switches between: none where the page has its own buttons (DSA and SQL).
+    var languages: [String] = []
+    var language = "python"
+    /// "No C++ version; shown in Python".
+    var lacks: String?
+}
 
-    var body: some View {
-        content
-            .onChange(of: solution.place.step) { solution.place.keep(in: app) }
-            .onChange(of: solution.place.showsAll) { solution.place.keep(in: app) }
-            // The tour picks a step and opens the whole window from the tab.
-            .onChange(of: QuestionTabRequest.shared.solutionStep, initial: true) { _, step in
-                if let step, !fullWindow { solution.place.step = step }
-            }
-            .onChange(of: QuestionTabRequest.shared.opensFullWindow, initial: true) { _, opens in
-                if opens, !fullWindow { app.fullSolution = solution }
-            }
-    }
+extension ApproachSteps.Step {
+    var chapterStep: ChapterStep { ChapterStep(number: number, title: title, help: title, detail: detail) }
+}
 
-    @ViewBuilder private var content: some View {
-        switch solution.kind {
-        case .systemDesign(let chapter):
-            SolutionReader(steps: chapter.readerSteps, step: step, showsAll: showsAll, inset: inset, arrowKeys: fullWindow,
-                           page: { step in pages.page("\(step ?? 0)") { SystemDesignChapter.solutionPage(chapter, step: step) } },
-                           expand: expand) {
-                EmptyView()
-            } accessory: {
-                windowSwitch
-            }
+extension PageSolution {
+    /// The steps and pages, in the reader's code language. `pageLanguage` is a DSA or SQL page's, from its first look: switched in
+    /// the page, the page isn't written again. Nil where there is no solution to read.
+    @MainActor func book(app: AppModel, language: String, pageLanguage: String, pages: SolutionPageCache) -> SolutionBook? {
+        switch kind {
+        case .approaches(let solution, let question, let hints):
+            let steps = ApproachSteps.steps(solution, hints: hints.count, hasQuestion: question != nil)
+            return SolutionBook(steps: steps.map(\.chapterStep), page: { step in
+                pages.page("\(pageLanguage)/\(step.map(String.init) ?? "all")") {
+                    ApproachPage.page(solution, steps: steps, step: step, question: question, hints: hints, language: pageLanguage)
+                }
+            }, question: question == nil ? nil : 0)
+        case .systemDesign(let chapter, let question):
+            let steps = [ChapterStep(number: 0, title: "The question", help: "The question")] + chapter.readerSteps
+            return SolutionBook(steps: steps, page: { step in
+                pages.page(step.map(String.init) ?? "all") {
+                    step == 0 ? SystemDesignChapter.questionStep(question) : SystemDesignChapter.solutionPage(chapter, step: step, wide: true)
+                }
+            }, question: 0)
         case .build(let entry, let question, let chapter):
             let picked = app.buildFormat(forQuestion: entry.id, offered: entry.formats)
-            if let shown = chapter.format(preferring: picked) {
-                let approach = question.solutions?.approaches.first
-                let book = Self.solution(parts: chapter.parts(for: shown), reference: approach?.files ?? [:], code: approach?.code ?? [:],
-                                         language: language)
-                let steps = book.steps.map { ChapterStep(number: $0.number, title: $0.title, help: $0.title) }
-                let languages = Self.languages(approach?.files ?? [:])
-                SolutionReader(steps: steps, step: step, showsAll: showsAll, inset: inset, arrowKeys: fullWindow,
-                               page: { step in pages.page("\(shown.rawValue)/\(book.language)/\(step ?? 0)") { book.page(step: step) } },
-                               expand: expand) {
-                    // The page header's switch names the format; say it here when that switch is out of sight, or the chapter lacks
-                    // the format it picked.
-                    if fullWindow || entry.formats.count <= 1 || shown != picked {
-                        Text(shown.title).font(.ui(12.5, .medium)).foregroundStyle(Palette.label2)
-                    }
-                    if languages.count > 1 {
-                        ChoiceTrack(options: languages, selection: Binding(get: { book.language }, set: { language = $0 }),
-                                    title: { CodeLanguage(rawValue: $0)?.displayName ?? $0 }, compact: true)
-                    }
-                    if let note = BuildSolution.lacksNote(reader: language, shown: book.language) {
-                        Text(note).font(.ui(12)).foregroundStyle(Palette.label3).lineLimit(1)
-                    }
-                } accessory: {
-                    windowSwitch
-                }
-            } else {
-                NoSolutionYet()
-            }
+            guard let shown = chapter.format(preferring: picked) else { return nil }
+            let approach = question.solutions?.approaches.first
+            let book = Self.solution(parts: chapter.parts(for: shown), reference: approach?.files ?? [:], code: approach?.code ?? [:], language: language)
+            return SolutionBook(steps: book.steps.map { ChapterStep(number: $0.number, title: $0.title, help: $0.title) },
+                                page: { step in pages.page("\(shown.rawValue)/\(book.language)/\(step ?? 0)") { book.page(step: step) } },
+                                format: shown.title, languages: Self.languages(approach?.files ?? [:]), language: book.language,
+                                lacks: BuildSolution.lacksNote(reader: language, shown: book.language))
         case .codebase(let entry, let heldBack):
             let picked = app.codebaseFormat(forQuestion: entry.id, offered: entry.codebaseFormats)
             let shown = ([picked].compactMap { $0 } + entry.codebaseFormats).first { !(heldBack.chapter?.formats[$0.rawValue]?.parts ?? []).isEmpty }
-            if let shown, let unfilled = heldBack.chapter?.formats[shown.rawValue]?.parts {
-                // The chapter names files and methods: it is read with the names of the language it is shown in.
-                let shownLanguage = Self.solution(parts: unfilled, reference: heldBack.reference.files, code: heldBack.reference.code, language: language).language
-                let parts = heldBack.rendered(in: CodeLanguage(rawValue: shownLanguage) ?? .python).chapter?.formats[shown.rawValue]?.parts ?? unfilled
-                let book = Self.solution(parts: parts, reference: heldBack.reference.files, code: heldBack.reference.code, language: language)
-                let steps = book.steps.map { ChapterStep(number: $0.number, title: $0.title, help: $0.title) }
-                let languages = Self.languages(heldBack.reference.files)
-                SolutionReader(steps: steps, step: step, showsAll: showsAll, inset: inset, arrowKeys: fullWindow,
-                               page: { step in pages.page("\(shown.rawValue)/\(book.language)/\(step ?? 0)") { book.page(step: step) } },
-                               expand: expand) {
-                    if fullWindow || entry.codebaseFormats.count <= 1 || shown != picked {
-                        Text(shown.title).font(.ui(12.5, .medium)).foregroundStyle(Palette.label2)
-                    }
-                    if languages.count > 1 {
-                        ChoiceTrack(options: languages, selection: Binding(get: { book.language }, set: { language = $0 }),
-                                    title: { CodeLanguage(rawValue: $0)?.displayName ?? $0 }, compact: true)
-                    }
-                } accessory: {
-                    windowSwitch
-                }
-            } else {
-                NoSolutionYet()
-            }
+            guard let shown, let unfilled = heldBack.chapter?.formats[shown.rawValue]?.parts else { return nil }
+            // The chapter names files and methods: it is read with the names of the language it is shown in.
+            let shownLanguage = Self.solution(parts: unfilled, reference: heldBack.reference.files, code: heldBack.reference.code, language: language).language
+            let parts = heldBack.rendered(in: CodeLanguage(rawValue: shownLanguage) ?? .python).chapter?.formats[shown.rawValue]?.parts ?? unfilled
+            let book = Self.solution(parts: parts, reference: heldBack.reference.files, code: heldBack.reference.code, language: language)
+            return SolutionBook(steps: book.steps.map { ChapterStep(number: $0.number, title: $0.title, help: $0.title) },
+                                page: { step in pages.page("\(shown.rawValue)/\(book.language)/\(step ?? 0)") { book.page(step: step) } },
+                                format: shown.title, languages: Self.languages(heldBack.reference.files), language: book.language)
         }
-    }
-
-    /// Lines the step bar up with the tabs above it; across the window it sits in its panel as a room's does.
-    private var inset: CGFloat { fullWindow ? 20 : Metrics.pageMargin }
-
-    private var step: Binding<Int> {
-        Binding(get: { solution.place.step }, set: { solution.place.step = $0 })
-    }
-
-    private var showsAll: Binding<Bool> {
-        Binding(get: { solution.place.showsAll }, set: { solution.place.showsAll = $0 })
-    }
-
-    /// Out to the whole window, and back to the page. The same button in the same place, its arrows turned.
-    private var windowSwitch: some View {
-        IconButton(systemImage: fullWindow ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right",
-                   label: fullWindow ? "Back to the page" : "Read across the whole window",
-                   help: fullWindow ? "Back to the page (Esc)" : nil) {
-            app.fullSolution = fullWindow ? nil : solution
-        }
-        .keyboardShortcut(fullWindow ? KeyboardShortcut.cancelAction : nil)
     }
 
     /// A Build chapter in the reader's code language, with the reference project the question publishes: language word to path
@@ -174,29 +148,46 @@ struct PageSolutionReader: View {
     }
 }
 
-/// A question's solution across the whole window. The sidebar, the page's Back row, its title and its tabs step
-/// aside, as a practice room's board does for its solution. Back, Esc or the same button bring the page back, on the same step.
+/// A solution across the whole window, a step at a time: the steps listed on the left, one step's page (or all of them) on the right,
+/// the step before and after at its foot. The sidebar, the page's Back row, its title and its tabs step aside, as a room's do; a
+/// practice room's code and clock wait underneath. Back or Esc brings back what was under it, with the place kept.
 struct FullSolutionWindow: View {
-    @Bindable var app: AppModel
+    let app: AppModel
     let solution: PageSolution
+    let close: () -> Void
     @State private var expanded: ExpandedFigure?
+    /// The same choice every solution keeps; a language the reference lacks reads as Python.
+    @AppStorage("question.solutionLanguage") private var language = "python"
+    @State private var pageLanguage: String?
+    @State private var pages = SolutionPageCache()
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
+        let book = solution.book(app: app, language: language, pageLanguage: pageLanguage ?? language, pages: pages)
         VStack(spacing: 0) {
             RoomTopRow {
-                BackLink(title: solution.title, shortcut: "Esc", compresses: true) { app.fullSolution = nil }
+                HStack(spacing: 8) {
+                    backButton
+                    KeyHint("Esc")
+                }
             } centre: {
                 EmptyView()
             } trailing: {
-                EmptyView()
+                if let book { controls(book) }
             }
             .titleBarRow()
-            PageSolutionReader(app: app, solution: solution, fullWindow: true) { expanded = $0 }
-                // Esc is the figure's while it is open.
-                .disabled(expanded != nil)
-                .panel()
-                .padding([.horizontal, .bottom], Metrics.gutter)
+            Group {
+                if let book, !book.steps.isEmpty {
+                    reader(book)
+                } else {
+                    NoSolutionYet()
+                }
+            }
+            .panel()
+            .padding([.horizontal, .bottom], Metrics.gutter)
         }
+        // Esc is the figure's while it is open.
+        .disabled(expanded != nil)
         .background(Palette.base)
         .overlay {
             if let expanded {
@@ -204,6 +195,232 @@ struct FullSolutionWindow: View {
             }
         }
         .ignoresSafeArea()
+        .onAppear { if pageLanguage == nil { pageLanguage = language } }
+        .onChange(of: solution.place.step) { solution.place.keep(in: app) }
+        .onChange(of: solution.place.showsAll) { solution.place.keep(in: app) }
+    }
+
+    @ViewBuilder private var backButton: some View {
+        if let back = solution.back {
+            Button(action: close) {
+                HStack(spacing: 5) {
+                    Image(systemName: "chevron.left").font(.ui(11, .bold))
+                    Text(back).lineLimit(1)
+                }
+            }
+            .buttonStyle(.opengrind(.ghost, flush: .leading))
+            .help("\(back) (Esc)")
+            .keyboardShortcut(.cancelAction)
+        } else {
+            BackLink(title: solution.title, shortcut: "Esc", compresses: true, action: close)
+                .keyboardShortcut(.cancelAction)
+        }
+    }
+
+    /// The step's own controls, the switch between one and all, and Practice.
+    @ViewBuilder private func controls(_ book: SolutionBook) -> some View {
+        if let format = book.format {
+            Text(format).font(.ui(12.5, .medium)).foregroundStyle(Palette.label2).lineLimit(1).fixedSize()
+        }
+        if book.languages.count > 1 {
+            ChoiceTrack(options: book.languages, selection: Binding(get: { book.language }, set: { language = $0 }),
+                        title: { CodeLanguage(rawValue: $0)?.displayName ?? $0 }, compact: true)
+                .fixedSize()
+        }
+        if let note = book.lacks {
+            Text(note).font(.ui(12)).foregroundStyle(Palette.label3).lineLimit(1)
+        }
+        ChoiceTrack(options: [false, true], selection: Binding(get: { solution.place.showsAll }, set: { solution.place.showsAll = $0 }),
+                    title: { $0 ? "Show all" : "One at a time" }, compact: true)
+            .fixedSize()
+        if let practice = solution.practice {
+            Button(action: practice) {
+                HStack(spacing: 7) {
+                    Text("Practice")
+                    KeyHint("⌘↩", style: .onAccent)
+                }
+            }
+            .buttonStyle(.opengrind(.primary, .small))
+            .keyboardShortcut(.return, modifiers: .command)
+            .help("Practice this question (⌘↩)")
+            .fixedSize()
+        }
+    }
+
+    private func reader(_ book: SolutionBook) -> some View {
+        let place = solution.place
+        let showsAll = place.showsAll
+        let shown = place.shown(in: book.steps) ?? 0
+        let listed = showsAll ? book.steps.filter { $0.number != book.question } : book.steps
+        let index = book.steps.firstIndex { $0.number == shown } ?? 0
+        return HStack(spacing: 0) {
+            SolutionRail(category: solution.category, title: solution.title, steps: listed, question: book.question,
+                         current: showsAll ? nil : shown, heading: showsAll ? "On this page" : nil) { number in
+                place.showsAll = false
+                place.step = number
+            }
+            .frame(width: 264)
+            Hairline(vertical: true)
+            VStack(spacing: 0) {
+                GeometryReader { proxy in
+                    ZStack(alignment: .leading) {
+                        Palette.raised2
+                        Palette.accent.frame(width: proxy.size.width * (showsAll ? 1 : CGFloat(index + 1) / CGFloat(book.steps.count)))
+                    }
+                }
+                .frame(height: 2)
+                .animation(.easeOut(duration: 0.2), value: index)
+                SystemDesignPageView(html: book.page(showsAll ? nil : shown), dark: colorScheme == .dark,
+                                     onExpand: { expanded = $0 }, onLanguage: { language = $0 })
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                if !showsAll {
+                    SolutionFoot(previous: index > 0 ? book.steps[index - 1] : nil,
+                                 next: index + 1 < book.steps.count ? book.steps[index + 1] : nil) { place.step = $0 }
+                }
+            }
+        }
+    }
+}
+
+/// The steps down the left of the whole window: what it is the solution of, the question's title, and a row per step, the one read
+/// now lit and those before it ticked. A click goes to that step.
+struct SolutionRail: View {
+    let category: String
+    let title: String
+    let steps: [ChapterStep]
+    /// The question's step, which shows a Q for its number.
+    let question: Int?
+    /// The step read now; nil while all of them are shown.
+    let current: Int?
+    /// Over the rows when they aren't steps to go through ("On this page").
+    var heading: String?
+    let go: (Int) -> Void
+
+    var body: some View {
+        let currentIndex = current.flatMap { number in steps.firstIndex { $0.number == number } }
+        ScrollView {
+            VStack(alignment: .leading, spacing: 0) {
+                SectionLabel("Solution · \(category)")
+                Text(title)
+                    .font(.ui(15, .semibold))
+                    .foregroundStyle(Palette.label)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.top, 6)
+                if let heading {
+                    SectionLabel(heading).padding(.top, 18)
+                }
+                VStack(spacing: 2) {
+                    ForEach(Array(steps.enumerated()), id: \.element.id) { index, step in
+                        let state: SolutionRailRow.Mark = step.number == current ? .current
+                            : (currentIndex.map { index < $0 } ?? false) ? .done : .ahead
+                        SolutionRailRow(step: step, badge: step.number == question ? "Q" : "\(step.number)", mark: state) { go(step.number) }
+                    }
+                }
+                .padding(.top, heading == nil ? 16 : 8)
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 18)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .background(Palette.sunken)
+    }
+}
+
+struct SolutionRailRow: View {
+    enum Mark { case done, current, ahead }
+
+    let step: ChapterStep
+    let badge: String
+    let mark: Mark
+    let action: () -> Void
+    @State private var hovering = false
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: 7, style: .continuous)
+        Button(action: action) {
+            HStack(alignment: .top, spacing: 10) {
+                badgeView
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(step.title)
+                        .font(.ui(13, mark == .current ? .semibold : .regular))
+                        .foregroundStyle(mark == .ahead ? Palette.label2 : Palette.label)
+                        .fixedSize(horizontal: false, vertical: true)
+                    if let detail = step.detail {
+                        Text(detail).font(.mono(11.5)).foregroundStyle(Palette.label3).lineLimit(1)
+                    }
+                }
+                .padding(.top, 1)
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 8)
+            .padding(.vertical, 7)
+            .background(mark == .current ? Palette.accentTint : (hovering ? Palette.fill : .clear), in: shape)
+            .contentShape(shape)
+        }
+        .buttonStyle(.plain)
+        .onHover { hovering = $0 }
+        .accessibilityLabel(step.detail.map { "\(step.title), \($0)" } ?? step.title)
+        .accessibilityAddTraits(mark == .current ? .isSelected : [])
+    }
+
+    @ViewBuilder private var badgeView: some View {
+        let shape = RoundedRectangle(cornerRadius: 6, style: .continuous)
+        switch mark {
+        case .current:
+            Text(badge).font(.mono(11, .semibold)).foregroundStyle(Palette.onAccent)
+                .frame(width: 20, height: 20).background(Palette.accent, in: shape)
+        case .done:
+            Image(systemName: "checkmark").font(.ui(9.5, .bold)).foregroundStyle(Palette.positive)
+                .frame(width: 20, height: 20).background(Palette.positiveFill, in: shape)
+        case .ahead:
+            Text(badge).font(.mono(11, .medium)).foregroundStyle(Palette.label2)
+                .frame(width: 20, height: 20).background(Palette.panel, in: shape)
+                .overlay(shape.strokeBorder(Palette.line2, lineWidth: 1))
+        }
+    }
+}
+
+/// The foot of a step's page: the step before, how the arrow keys move, the step after. ← and → move too.
+struct SolutionFoot: View {
+    let previous: ChapterStep?
+    let next: ChapterStep?
+    let go: (Int) -> Void
+
+    var body: some View {
+        VStack(spacing: 0) {
+            Hairline()
+            ZStack {
+                HStack(spacing: 6) {
+                    KeyHint("←")
+                    KeyHint("→")
+                    Text("move between steps").font(.ui(12)).foregroundStyle(Palette.label3)
+                }
+                HStack {
+                    if let previous {
+                        Button { go(previous.number) } label: {
+                            HStack(spacing: 5) { Image(systemName: "chevron.left").font(.ui(10, .bold)); Text(previous.title).lineLimit(1) }
+                        }
+                        .buttonStyle(.opengrind(.ghost, .small))
+                        .keyboardShortcut(KeyboardShortcut(.leftArrow, modifiers: []))
+                        .help("\(previous.title) (←)")
+                        .frame(maxWidth: 260, alignment: .leading)
+                    }
+                    Spacer(minLength: 200)
+                    if let next {
+                        Button { go(next.number) } label: {
+                            HStack(spacing: 5) { Text(next.title).lineLimit(1); Image(systemName: "chevron.right").font(.ui(10, .bold)) }
+                                .foregroundStyle(Palette.accentText)
+                        }
+                        .buttonStyle(.opengrind(.secondary, .small))
+                        .keyboardShortcut(KeyboardShortcut(.rightArrow, modifiers: []))
+                        .help("\(next.title) (→)")
+                        .frame(maxWidth: 260, alignment: .trailing)
+                    }
+                }
+            }
+            .padding(.horizontal, 20)
+            .frame(height: 50)
+        }
     }
 }
 

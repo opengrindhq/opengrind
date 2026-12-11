@@ -15,12 +15,22 @@ public static class SystemDesignChapter
     public static string QuestionPage(SystemDesignQuestion q) =>
         Page($"<div class=\"statement\">{MarkdownHTML.Render(q.Statement)}</div>", bare: true);
 
-    /// One step of the solution, or all of them when `step` is null.
-    public static string SolutionPage(SystemDesignChapterHTML chapter, int? step)
+    /// The question as the solution's first step: its title and statement in the chapter's column.
+    public static string QuestionStep(SystemDesignQuestion q) =>
+        Page($"<section><p class=\"eyebrow\">The question</p><h2>{MarkdownHTML.Escape(q.Title)}</h2>"
+             + $"<div class=\"statement\">{MarkdownHTML.Render(q.Statement)}</div></section>");
+
+    /// One step of the solution, or all of them when `step` is null. `wide` lets a sketch run past the text column, as far as the whole
+    /// window gives it room.
+    public static string SolutionPage(SystemDesignChapterHTML chapter, int? step, bool wide = false)
     {
         var shown = chapter.Steps.Where(s => step is null || s.StepNumber == step);
-        return Page(string.Concat(shown.Select(s => $"<section>{s.Html}</section>")));
+        return Page(string.Concat(shown.Select(s => $"<section>{s.Html}</section>")), attributes: wide ? "class=\"wide\"" : "");
     }
+
+    /// How many figures the solution has.
+    public static int FigureCount(SystemDesignChapterHTML chapter) =>
+        chapter.Steps.Sum(s => s.Html.Split("<figure").Length - 1);
 
     /// One diagram alone, scaled to fill the page.
     public static string FigurePage(string svg) => $"""
@@ -158,6 +168,7 @@ public static class SystemDesignChapter
         figure.sketch figcaption { max-width: 680px; margin-left: auto; margin-right: auto; }
         svg.sd.sketch { min-width: calc(var(--w) * 0.8); }
         body.bare figure.sketch { width: auto; margin-left: 0; transform: none; }
+        body.wide figure.sketch { width: min(var(--w), 1060px, calc(100vw - 48px)); }
         @media (prefers-color-scheme: dark) { svg.sd.sketch { filter: invert(93%) hue-rotate(180deg); } }
         .box { fill: var(--node); stroke: var(--rule2); stroke-width: 1; }
         .box.store, .box.queue { fill: var(--store); }

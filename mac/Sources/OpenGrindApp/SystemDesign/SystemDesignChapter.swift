@@ -15,10 +15,22 @@ enum SystemDesignChapter {
         page("<div class=\"statement\">\(MarkdownHTML.render(q.statement))</div>", bare: true)
     }
 
-    /// One step of the solution, or all of them when `step` is nil.
-    static func solutionPage(_ chapter: SystemDesignChapterHTML, step: Int?) -> String {
+    /// The question as the solution's first step: its title and statement in the chapter's column.
+    static func questionStep(_ q: SystemDesignQuestion) -> String {
+        page("<section><p class=\"eyebrow\">The question</p><h2>\(MarkdownHTML.escape(q.title))</h2>"
+             + "<div class=\"statement\">\(MarkdownHTML.render(q.statement))</div></section>")
+    }
+
+    /// One step of the solution, or all of them when `step` is nil. `wide` lets a sketch run past the text column, as far as the
+    /// whole window gives it room.
+    static func solutionPage(_ chapter: SystemDesignChapterHTML, step: Int?, wide: Bool = false) -> String {
         let shown = chapter.steps.filter { step == nil || $0.step == step }
-        return page(shown.map { "<section>\($0.html)</section>" }.joined())
+        return page(shown.map { "<section>\($0.html)</section>" }.joined(), attributes: wide ? "class=\"wide\"" : "")
+    }
+
+    /// How many figures the solution has.
+    static func figureCount(_ chapter: SystemDesignChapterHTML) -> Int {
+        chapter.steps.reduce(0) { $0 + $1.html.components(separatedBy: "<figure").count - 1 }
     }
 
     /// One diagram alone, scaled to fill the page.
@@ -160,6 +172,7 @@ enum SystemDesignChapter {
         figure.sketch figcaption { max-width: 680px; margin-left: auto; margin-right: auto; }
         svg.sd.sketch { min-width: calc(var(--w) * 0.8); }
         body.bare figure.sketch { width: auto; margin-left: 0; transform: none; }
+        body.wide figure.sketch { width: min(var(--w), 1060px, calc(100vw - 48px)); }
         @media (prefers-color-scheme: dark) { svg.sd.sketch { filter: invert(93%) hue-rotate(180deg); } }
         .box { fill: var(--node); stroke: var(--rule2); stroke-width: 1; }
         .box.store, .box.queue { fill: var(--store); }

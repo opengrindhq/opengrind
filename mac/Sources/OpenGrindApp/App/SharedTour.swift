@@ -150,8 +150,8 @@ enum SharedTour {
             app.go(.companies)
             app.openCompany(argument)
         case "question":
-            // `question:<id>:<tab>` opens the page on that tab (`solutions` with the solutions shown); `question:<id>:window` reads its
-            // solution across the whole window.
+            // `question:<id>:<tab>` opens the page on that tab (`solutions` shows the Solutions tab's card); `question:<id>:window` opens its
+            // solution's reader across the whole window, as the card's Read does.
             let question = argument.split(separator: ":", maxSplits: 1).map(String.init)
             let id = question.first ?? ""
             guard app.entry(id) != nil || app.systemDesign.listing(id) != nil else { return false }
@@ -159,7 +159,7 @@ enum SharedTour {
                 let tab = question[1] == "window" ? .solutions : QuestionTabRequest.Tab(rawValue: question[1])
                 guard let tab else { return false }
                 QuestionTabRequest.current = tab
-                QuestionTabRequest.shared.revealsSolutions = tab == .solutions
+                QuestionTabRequest.shared.revealsSolutions = question[1] == "window"
                 QuestionTabRequest.shared.opensFullWindow = question[1] == "window"
             }
             app.go(.explore)
@@ -187,7 +187,7 @@ enum SharedTour {
             app.openQuestion(argument)
             app.startSession(on: argument, kind: .practice)
             app.setup?.kind = .practice
-        case "practice", "practice-run", "practice-passed", "practice-autocomplete":
+        case "practice", "practice-run", "practice-passed", "practice-autocomplete", "practice-ask", "practice-solution":
             guard app.entry(argument) != nil else { return false }
             app.go(.explore)
             app.openQuestion(argument)
@@ -203,6 +203,10 @@ enum SharedTour {
             }
             if parts[0] == "practice-autocomplete" {
                 await tourAutocomplete(practice, app)
+            } else if parts[0] == "practice-ask" {
+                practice.asksBeforeSolution = true
+            } else if parts[0] == "practice-solution" {
+                practice.openSolution()
             } else if parts[0] != "practice" {
                 practice.run()
                 for _ in 0..<240 where practice.runs == 0 || practice.isRunningCode { try? await Task.sleep(for: .milliseconds(250)) }

@@ -4,8 +4,8 @@ import OpenGrindCore
 import OpenGrindSession
 import WebKit
 
-/// `--solution-tour --snapshots=<dir>`: a DSA solution on its question's page (its top, its end, switched to Java), a SQL
-/// one, and the DSA one in practice while writing Java, in light and then dark. Then the app quits.
+/// `--solution-tour --snapshots=<dir>`: a DSA question's Solutions card, its solution across the window (the question, the code, switched
+/// to Java, all on one page), a SQL one, and the DSA one in practice while writing Java, in light and then dark. Then the app quits.
 @MainActor
 enum SolutionTour {
     static let dsa = "0-1-knapsack"
@@ -22,18 +22,33 @@ enum SolutionTour {
         for appearance in [AppAppearance.light, .dark] {
             app.appearance = appearance
             let suffix = appearance == .light ? "light" : "dark"
-            QuestionTabRequest.shared.revealsSolutions = true
             app.go(.explore)
             app.open(.question(dsa))
             QuestionTabRequest.current = .solutions
+            await snap("solution-dsa-card-\(suffix)", wait: 2000)
+            QuestionTabRequest.shared.revealsSolutions = true
+            QuestionTabRequest.shared.opensFullWindow = true
             await snap("solution-dsa-\(suffix)", wait: 2000)
-            await page("document.querySelector('.langs button[data-lang=\"java\"]').click()")
-            await snap("solution-dsa-java-\(suffix)")
-            await page("document.getElementById('doc').scrollTop = 1e6")
-            await snap("solution-dsa-end-\(suffix)")
+            // The best approach's code, switched to Java in the page, then the whole solution on one page.
+            if let place = app.fullSolution?.place {
+                place.step = 4
+                await snap("solution-dsa-code-\(suffix)", wait: 1500)
+                await page("document.querySelector('.langs button[data-lang=\"java\"]').click()")
+                await snap("solution-dsa-java-\(suffix)")
+                place.showsAll = true
+                await page("document.getElementById('doc').scrollTop = 1e6")
+                await snap("solution-dsa-end-\(suffix)", wait: 1500)
+                place.showsAll = false
+                place.step = nil
+            }
+            QuestionTabRequest.shared.opensFullWindow = false
+            app.fullSolution = nil
             app.go(.explore)
             app.open(.question(sql))
+            QuestionTabRequest.shared.opensFullWindow = true
             await snap("solution-sql-\(suffix)", wait: 2000)
+            QuestionTabRequest.shared.opensFullWindow = false
+            app.fullSolution = nil
             QuestionTabRequest.current = nil
             QuestionTabRequest.shared.revealsSolutions = false
             if let dossier = try? await app.loadDossier(id: dsa) {

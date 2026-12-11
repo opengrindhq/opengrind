@@ -29,7 +29,7 @@ struct SystemDesignQuestionView: View {
     /// The solution once shown stays shown for this question: leaving the tab, or the page and coming Back, doesn't hide it.
     @State private var revealed: Bool
     @State private var expanded: ExpandedFigure?
-    /// Where the solution is being read, in the tab and across the window.
+    /// Where the solution is being read, across the window: the Solutions tab's card offers to continue there.
     @State private var solutionPlace: SolutionPlace
     /// Who asked it, for the Asked at tab and the variants beside the page. Nil while loading.
     @State private var sightings: [Sighting]?
@@ -130,18 +130,15 @@ struct SystemDesignQuestionView: View {
             attemptsTab(listing)
         case .solutions:
             loaded { question in
-                if !revealed {
-                    EmptyNote(systemImage: "eye.slash", title: "The solution is hidden",
-                              message: "Draw it first, then compare.") {
-                        Button("Show solution") { withAnimation(.easeOut(duration: 0.2)) { revealed = true } }
-                            .buttonStyle(.secondary)
+                if let chapter = question.chapter {
+                    let solution = PageSolution(title: question.title, category: "System design", kind: .systemDesign(chapter, question: question),
+                                                place: solutionPlace, practice: { guard app.canStartSomethingNew else { return }; app.fullSolution = nil; app.openSystemDesign(id) })
+                    let figures = SystemDesignChapter.figureCount(chapter)
+                    SolutionCard(category: "System design", steps: [ChapterStep(number: 0, title: "The question", help: "The question")] + chapter.readerSteps,
+                                 place: solutionPlace, fine: figures > 0 ? "\(figures) figure\(figures == 1 ? "" : "s"), each opens large." : nil) {
+                        revealed = true
+                        app.fullSolution = solution
                     }
-                    .padding(.top, 60)
-                    .frame(maxWidth: .infinity)
-                } else if let chapter = question.chapter {
-                    // A step at a time, as the room reads it, with the way out to the whole window.
-                    PageSolutionReader(app: app, solution: PageSolution(title: question.title, kind: .systemDesign(chapter), place: solutionPlace),
-                                       fullWindow: false) { expanded = $0 }
                 }
             }
         case .askedAt:

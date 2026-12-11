@@ -3,14 +3,15 @@ import OpenGrindDossier
 import OpenGrindSession
 import SwiftUI
 
-/// The editorial and each approach with its code, behind one click: they give the question away. Read as one page that
-/// scrolls itself, each approach once, with the mistakes at the end.
+/// A DSA or SQL question's Solutions tab: the card that lists the solution's steps, the approaches' names held back until it is
+/// first opened, and opens it across the whole window.
 struct QuestionSolutionsTab: View {
+    let app: AppModel
     let entry: CatalogEntry
     let page: QuestionPageData
+    let place: SolutionPlace
     let retry: () -> Void
     @Binding var revealed: Bool
-    @AppStorage("question.solutionLanguage") private var language = "python"
 
     var body: some View {
         content
@@ -35,16 +36,35 @@ struct QuestionSolutionsTab: View {
                         ? "None are published for this question yet."
                         : "This question isn't written up yet, so it has no solutions.")
                 .padded()
-        } else if !revealed {
-            EmptyNote(systemImage: "eye.slash", title: "Solutions are hidden",
-                      message: "They give the approach away. Practice or Learn first, then come back to compare.") {
-                Button("Show solutions") { withAnimation(.easeOut(duration: 0.2)) { revealed = true } }
-                    .buttonStyle(.secondary)
-            }
-            .padded()
         } else {
-            ApproachSolutionView(solution: solution, language: language) { language = $0 }
-                .transition(.opacity)
+            let hints = Self.hints(page)
+            let steps = ApproachSteps.steps(solution, hints: hints.count, hasQuestion: page.statement != nil)
+            let hidesNames = !revealed && solution.approaches.count > 1
+            SolutionCard(category: entry.isSQL ? "SQL" : "DSA",
+                         steps: steps.map { hidesNames ? ChapterStep(number: $0.number, title: $0.cardTitle, help: $0.cardTitle, detail: $0.detail) : $0.chapterStep },
+                         place: place, hintsStep: steps.first { $0.kind == .hints }?.number,
+                         fine: hidesNames ? "Approach names stay hidden until you open them." : nil) {
+                revealed = true
+                app.fullSolution = PageSolution(
+                    title: entry.title, category: entry.isSQL ? "SQL" : "DSA",
+                    kind: .approaches(solution, question: page.statement.map { var question = $0; question.title = entry.title; return question }, hints: hints),
+                    place: place, practice: Self.practice(app, entry))
+            }
+        }
+    }
+
+    /// The question's hints, gentlest first.
+    static func hints(_ page: QuestionPageData) -> [String] {
+        (page.question?.hints ?? page.dossier?.hints ?? []).map(\.text)
+    }
+
+    /// Practice on the question, as the page's Practice tile starts it; nil where the tile can't.
+    static func practice(_ app: AppModel, _ entry: CatalogEntry) -> (() -> Void)? {
+        guard entry.isPlayable else { return nil }
+        return {
+            guard app.canStartSomethingNew, app.practiceOpening == nil else { return }
+            app.fullSolution = nil
+            app.startSession(on: entry.id, kind: .practice)
         }
     }
 }

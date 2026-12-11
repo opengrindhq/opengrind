@@ -139,15 +139,15 @@ struct BuildChapterPageTests {
         let build = Self.model(chapter: Self.chapter).build!
         let reference = build.blueprint.reference
         // The page's own choice is C++, which the reference lacks: Python, as in the room.
-        let page = PageSolutionReader.solution(parts: Self.chapter.parts(for: .classic), reference: reference,
+        let page = PageSolution.solution(parts: Self.chapter.parts(for: .classic), reference: reference,
                                                code: ["python": reference["python"]!["solution.py"]!], language: "cpp")
         #expect(page.language == "python")
         #expect(page.steps == build.solutionSteps(language: .python))
         for step in [1, 2, nil] as [Int?] {
             #expect(page.page(step: step) == build.solutionPage(language: .python, step: step))
         }
-        #expect(PageSolutionReader.languages(reference) == ["python"])
-        #expect(PageSolutionReader.languages([:]) == BuildChapter.codeLanguages, "a question that says nothing offers both")
+        #expect(PageSolution.languages(reference) == ["python"])
+        #expect(PageSolution.languages([:]) == BuildChapter.codeLanguages, "a question that says nothing offers both")
     }
 
     @Test func hidingGoesBackToTheBriefAndShowingAgainKeepsTheStep() {

@@ -10,7 +10,8 @@ using OpenGrind.Dossier;
 namespace OpenGrind.App;
 
 /// One step of a solution read a step at a time: a system design chapter's phase, or a part of a Build chapter.
-public sealed record ChapterStep(int Number, string Title, string Help)
+/// `Detail` is what the full window's list says under the title: "3 hints", "O(n) time · best", "0–5 min".
+public sealed record ChapterStep(int Number, string Title, string Help, string? Detail = null)
 {
     public int Id => Number;
 }
@@ -20,7 +21,7 @@ public static class ChapterStepsExtensions
     extension(SystemDesignChapterHTML chapter)
     {
         /// The five phases, as the step bar names them.
-        public List<ChapterStep> ReaderSteps => [.. chapter.Steps.Select(s => new ChapterStep(s.StepNumber, s.Title, $"{s.Title} · {s.Minutes}"))];
+        public List<ChapterStep> ReaderSteps => [.. chapter.Steps.Select(s => new ChapterStep(s.StepNumber, s.Title, $"{s.Title} · {s.Minutes}", s.Minutes))];
     }
 }
 

@@ -84,40 +84,83 @@ struct PracticeHelpFooter: View {
                 AskTeacherButton { app.askForHelp(model) }
             }
             if hasSolution {
-                Button("Show solution") { model.openSolution() }
-                    .buttonStyle(.opengrind(.secondary, .medium))
-                    .fixedSize()
-                    .disabled(model.isFinished && model.solutionStage != .shown)
-                    .help(model.solutionStage == .shown ? "Open the solution again"
-                          : "Opens the solution here. The attempt is then saved as solution shown.")
+                Button("Show solution") {
+                    if model.solutionAsksFirst { model.asksBeforeSolution = true } else { model.openSolution() }
+                }
+                .buttonStyle(.opengrind(.secondary, .medium))
+                .fixedSize()
+                .disabled(model.isFinished && model.solutionStage != .shown)
+                .help(model.solutionStage == .shown ? "Open the solution again"
+                      : model.build != nil ? "Opens the solution here. The attempt is then saved as solution shown."
+                      : "Opens the solution across the window. The attempt is then saved as solution shown.")
+                .popover(isPresented: Binding(get: { model.asksBeforeSolution }, set: { model.asksBeforeSolution = $0 }), arrowEdge: .top) {
+                    SolutionAsk(model: model)
+                }
             }
         }
     }
 }
 
-/// A DSA or SQL solution, read in the problem panel's Solution tab: the question page's solution, every approach, in the
-/// language being written.
-struct PracticeSolutionPage: View {
+/// Show solution's question, the first time in an attempt: the solution opens on the question first, and the attempt is then saved
+/// as solution shown. A hint left to show is offered instead.
+struct SolutionAsk: View {
     let model: PracticeModel
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("Open the solution?")
+                .font(.ui(14, .semibold))
+                .foregroundStyle(Palette.label)
+            Text("It opens on the question first. This attempt is then saved as solution shown. Your code stays as it is.")
+                .font(.ui(12.5))
+                .foregroundStyle(Palette.label2)
+                .fixedSize(horizontal: false, vertical: true)
+            HStack(spacing: 8) {
+                Spacer(minLength: 0)
+                if model.nextHint != nil {
+                    Button("Show a hint instead") {
+                        model.asksBeforeSolution = false
+                        model.revealNextHint()
+                    }
+                    .buttonStyle(.opengrind(.secondary, .small))
+                }
+                Button("Open solution") { model.openSolution() }
+                    .buttonStyle(.opengrind(.primary, .small))
+                    .keyboardShortcut(.defaultAction)
+            }
+            .padding(.top, 8)
+        }
+        .padding(16)
+        .frame(width: 320)
+    }
+}
+
+/// A DSA or SQL solution across the whole room window: the question first, then the hints, the approaches, the code and the mistakes, as a
+/// question's page reads it. The room waits underneath as it was; Back or Esc goes back to the code.
+struct PracticeSolutionWindow: View {
+    let model: PracticeModel
+    let app: AppModel
     @State private var question: CatalogQuestion?
     @State private var loaded = false
 
     var body: some View {
-        let solution = ApproachSolution(question: question, dossier: model.problem)
         Group {
-            if !loaded {
-                LoadingSkeleton(shape: .text, inset: false).padding(.horizontal, 20).padding(.top, 18)
-            } else if solution.isEmpty {
-                EmptyNote(systemImage: "doc.text", title: "No solution yet",
-                          message: "This problem has no written solution.") { EmptyView() }
-                    .padding(.top, 42)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+            if loaded {
+                let problem = model.statementProblem
+                let title = problem.isIdentityHidden ? "Today's problem" : problem.title
+                FullSolutionWindow(app: app, solution: PageSolution(
+                    title: title, category: model.problem.sql == nil ? "DSA" : "SQL",
+                    kind: .approaches(ApproachSolution(question: question, dossier: model.problem),
+                                      question: StatementContent(title: title, markdown: problem.statement, examples: problem.examples,
+                                                                 figures: problem.figures, constraints: problem.constraints, sql: problem.sql),
+                                      hints: model.hints.map(\.text)),
+                    place: model.solutionPlace, back: "Back to your code")) { model.hideSolution() }
             } else {
-                ApproachSolutionView(solution: solution, language: model.language.rawValue)
+                Palette.base.ignoresSafeArea()
             }
         }
         .task(id: model.problem.id) {
-            question = try? await AppModel.current?.loadCatalogQuestion(model.problem.id, fetch: false)
+            question = try? await app.loadCatalogQuestion(model.problem.id, fetch: false)
             loaded = true
         }
     }

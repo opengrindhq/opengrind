@@ -135,10 +135,14 @@ public sealed partial class PracticeModel : Observable, IEditorPanelHost, IAsses
     public IReadOnlyList<PracticeHint> HintsShown => hintsShown;
     public SolutionStageType SolutionStage { get; private set; } = SolutionStageType.Hidden;
     public double? SolutionShownAt { get; private set; }
-    /// A DSA or SQL solution is open in the problem panel: Question and Solution tabs, as a Build or system design room opens its own. A Build
-    /// room keeps this on `BuildRoom`.
+    /// A DSA or SQL solution is open, across the whole room window. A Build room keeps this on `BuildRoom`.
     private bool solutionOpen;
     public bool SolutionOpen { get => solutionOpen; set => Set(ref solutionOpen, value); }
+    /// Show solution is asking first, in its flyout: the first open of an attempt marks it as solution shown.
+    private bool asksBeforeSolution;
+    public bool AsksBeforeSolution { get => asksBeforeSolution; set => Set(ref asksBeforeSolution, value); }
+    /// Where the solution is being read, kept while the room is open.
+    public SolutionPlace SolutionPlace { get; } = new();
     /// Of the two tabs, the solution is the one on screen.
     private bool readsSolution;
     public bool ReadsSolution { get => readsSolution; set => Set(ref readsSolution, value); }
@@ -383,8 +387,12 @@ public sealed partial class PracticeModel : Observable, IEditorPanelHost, IAsses
     /// The solution the panel shows: the optimal step of the ladder, else its last.
     public SolutionStep? Solution => Problem.SolutionLadder.FirstOrDefault(s => s.Optimal) ?? Problem.SolutionLadder.LastOrDefault();
 
-    /// "Show solution", at the foot of the problem: it opens in the problem panel at once, on the solution, as a system design room's does.
-    /// Seen once, the attempt is marked as solution shown. With no solution yet it says so, and nothing is marked.
+    /// Whether Show solution asks first: the first open of a DSA or SQL attempt that isn't solved, which marks it as solution shown.
+    public bool SolutionAsksFirst => Build is null && Codebase is null && Solution is not null && SolutionStage != SolutionStageType.Shown && Solved is null;
+
+    /// "Show solution", at the foot of the problem: a Build room's opens in the problem panel, on the solution; a DSA or SQL one across the
+    /// whole room window, on the question. Seen once, the attempt is marked as solution shown. With no solution yet it says so, and nothing
+    /// is marked.
     public void OpenSolution()
     {
         if (Assessment is not null && !AssessmentRunRoom.OffersSolution) return;
@@ -412,6 +420,7 @@ public sealed partial class PracticeModel : Observable, IEditorPanelHost, IAsses
             Changed(nameof(SolutionStage));
             if (IsHelpOn) helpLink?.SolutionShown();
         }
+        AsksBeforeSolution = false;
         SolutionOpen = true;
         ReadsSolution = true;
     }

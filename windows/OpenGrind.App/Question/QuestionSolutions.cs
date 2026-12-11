@@ -10,13 +10,12 @@ using OpenGrind.Session;
 namespace OpenGrind.App;
 
 #if !OG_PURE
-/// The editorial and each approach with its code, behind one click: they give the question away. Read as one page that scrolls itself,
-/// each approach once, with the mistakes at the end.
+/// A DSA or SQL question's Solutions tab: the card that lists the solution's steps, the approaches' names held back until it is first
+/// opened, and opens it across the whole window.
 public sealed partial class QuestionSolutionsTab : UserControl
 {
-    public QuestionSolutionsTab(AppModel app, CatalogEntry entry, QuestionPageData page, Action retry, bool revealed, Action reveal)
+    public QuestionSolutionsTab(AppModel app, CatalogEntry entry, QuestionPageData page, SolutionPlace place, Action retry, bool revealed, Action reveal)
     {
-        // The tour opens the solutions without the reveal.
         if (QuestionTabRequest.Shared.RevealsSolutions && !revealed) reveal();
         var solution = new ApproachSolution(page.Question, page.Dossier);
         FrameworkElement content;
@@ -38,24 +37,45 @@ public sealed partial class QuestionSolutionsTab : UserControl
             content = Padded(new EmptyNote("lightbulb", "No solutions yet",
                 entry.IsPlayable ? "None are published for this question yet." : "This question isn't written up yet, so it has no solutions."));
         }
-        else if (!revealed)
-        {
-            var show = new OpenGrindButton(OpenGrindButton.Words("Show solutions"));
-            show.Click += (_, _) => reveal();
-            content = Padded(new EmptyNote("eye.slash", "Solutions are hidden", "They give the approach away. Practice or Learn first, then come back to compare.", show));
-        }
         else
         {
-            content = new ApproachSolutionView(solution, app.Defaults.SolutionLanguage, language =>
-            {
-                app.Defaults.SolutionLanguage = language;
-                if (!app.Options.IsTour) app.Defaults.Save();
-            });
+            var hints = Hints(page);
+            var statement = page.Statement;
+            var steps = ApproachSteps.Steps(solution, hints.Count, statement is not null);
+            var hidesNames = !revealed && solution.Approaches.Count > 1;
+            var category = entry.IsSQL ? "SQL" : "DSA";
+            content = new SolutionCard(category,
+                [.. steps.Select(s => hidesNames ? new ChapterStep(s.Number, s.CardTitle, s.CardTitle, s.Detail) : s.ChapterStep())], place, () =>
+                {
+                    if (!revealed) reveal();
+                    app.FullSolution = new PageSolution(entry.Title, category,
+                        new PageSolution.Kind.Approaches(solution, statement is null ? null : statement with { Title = entry.Title }, hints), place)
+                    {
+                        Practice = Practice(app, entry),
+                    };
+                }, hintsStep: steps.FirstOrDefault(s => s.KindValue is ApproachSteps.Kind.Hints)?.Number,
+                fine: hidesNames ? "Approach names stay hidden until you open them." : null);
         }
         Content = content;
         HorizontalContentAlignment = HorizontalAlignment.Stretch;
         VerticalContentAlignment = VerticalAlignment.Stretch;
         IsTabStop = false;
+    }
+
+    /// The question's hints, gentlest first.
+    public static List<string> Hints(QuestionPageData page) =>
+        [.. (page.Question?.Hints ?? page.Dossier?.Hints ?? []).Select(h => h.Text)];
+
+    /// Practice on the question, as the page's Practice tile starts it; null where the tile can't.
+    public static Action? Practice(AppModel app, CatalogEntry entry)
+    {
+        if (!entry.IsPlayable) return null;
+        return () =>
+        {
+            if (!app.CanStartSomethingNew || app.PracticeOpening is not null) return;
+            app.FullSolution = null;
+            app.StartSession(entry.Id, SessionKind.Practice);
+        };
     }
 
     /// Where a note sits when the tab has no page to show.

@@ -7,192 +7,90 @@ using Microsoft.UI.Xaml.Input;
 using OpenGrind.Core;
 using OpenGrind.Dossier;
 using OpenGrind.Session;
+using Windows.System;
 
 namespace OpenGrind.App;
 
-/// A question page's solution, wherever on the page it is read: in the Solutions tab or across the whole window.
-public sealed record PageSolution(string Title, PageSolution.Kind KindValue, SolutionPlace Place)
+/// A question's solution, read a step at a time across the whole window: opened from its page's Solutions tab, or from a practice room.
+public sealed record PageSolution(string Title, string Category, PageSolution.Kind KindValue, SolutionPlace Place)
 {
     public abstract record Kind
     {
-        public sealed record SystemDesign(SystemDesignChapterHTML Chapter) : Kind;
+        /// A DSA or SQL solution, with the question as its page shows it (its first step) and its hints.
+        public sealed record Approaches(ApproachSolution Solution, StatementContent? Question, List<string> Hints) : Kind;
+        public sealed record SystemDesign(SystemDesignChapterHTML Chapter, SystemDesignQuestion Question) : Kind;
         public sealed record Build(CatalogEntry Entry, CatalogQuestion Question, BuildChapter Chapter) : Kind;
         /// A Codebase question's chapter and reference, from what it holds back.
         public sealed record Codebase(CatalogEntry Entry, CodebaseHeldBack HeldBack) : Kind;
     }
-}
 
-/// Where a question page's solution is being read: a step, or all of them. The tab and the whole window share it, so they show the same
-/// place. The page keeps it in its memo, so Back finds it as it was.
-public sealed class SolutionPlace
-{
-    public const string StepKey = "solutionStep";
-    public const string AllKey = "solutionAll";
+    /// What Back says, where it isn't the question's page ("Back to your code").
+    public string? Back { get; init; }
+    /// Starts Practice on the question, as the page's Practice tile does. Null where there is no Practice to start.
+    public Action? Practice { get; init; }
 
-    public int Step { get; set; }
-    public bool ShowsAll { get; set; }
-
-    /// The place the page last kept.
-    public SolutionPlace(AppModel app)
+    /// The steps and pages, in the reader's code language. `pageLanguage` is a DSA or SQL page's, from its first look: switched in the
+    /// page, the page isn't written again. Null where there is no solution to read.
+    public SolutionBook? Book(AppModel app, string language, string pageLanguage, SolutionPageCache pages)
     {
-        Step = int.TryParse(app.Memo(StepKey), out var step) ? step : 1;
-        ShowsAll = app.Memo(AllKey) == "1";
-    }
-
-    public void Keep(AppModel app)
-    {
-        app.SetMemo(StepKey, Step == 1 ? null : Step.ToString(System.Globalization.CultureInfo.InvariantCulture));
-        app.SetMemo(AllKey, ShowsAll ? "1" : null);
-    }
-}
-
-/// A question page's solution read a step at a time, as a practice room reads it, in the Solutions tab or across the whole window, at the
-/// page's place in it.
-public sealed partial class PageSolutionReader : UserControl
-{
-    private readonly AppModel app;
-    private readonly PageSolution solution;
-    /// Across the whole window, over the library; otherwise in the Solutions tab.
-    private readonly bool fullWindow;
-    private readonly Action<ExpandedFigure> expand;
-    private readonly SolutionPageCache pages = new();
-
-    public PageSolutionReader(AppModel app, PageSolution solution, bool fullWindow, Action<ExpandedFigure> expand)
-    {
-        this.app = app;
-        this.solution = solution;
-        this.fullWindow = fullWindow;
-        this.expand = expand;
-        // The tour picks a step and opens the whole window from the tab.
-        if (QuestionTabRequest.Shared.SolutionStep is { } step && !fullWindow) solution.Place.Step = step;
-        HorizontalContentAlignment = HorizontalAlignment.Stretch;
-        VerticalContentAlignment = VerticalAlignment.Stretch;
-        IsTabStop = false;
-        Build();
-        if (!fullWindow)
+        switch (KindValue)
         {
-            void Requested(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+            case Kind.Approaches a:
             {
-                if (e.PropertyName == nameof(QuestionTabRequest.OpensFullWindow) && QuestionTabRequest.Shared.OpensFullWindow) app.FullSolution = solution;
-            }
-            Loaded += (_, _) =>
-            {
-                QuestionTabRequest.Shared.PropertyChanged += Requested;
-                if (QuestionTabRequest.Shared.OpensFullWindow) app.FullSolution = solution;
-            };
-            Unloaded += (_, _) => QuestionTabRequest.Shared.PropertyChanged -= Requested;
-        }
-    }
-
-    /// Lines the step bar up with the tabs above it; across the window it sits in its panel as a room's does.
-    private double Inset => fullWindow ? 20 : Metrics.PageMargin;
-
-    private void Build()
-    {
-        switch (solution.KindValue)
-        {
-            case PageSolution.Kind.SystemDesign sd:
-                Content = Reader(sd.Chapter.ReaderSteps, step => pages.Page($"{step ?? 0}", () => SystemDesignChapter.SolutionPage(sd.Chapter, step)), null);
-                break;
-            case PageSolution.Kind.Build build:
-                // Formats are picked on the start sheet, which isn't on Windows yet: the chapter's first.
-                if (build.Chapter.Format(null) is not { } shown)
+                var steps = ApproachSteps.Steps(a.Solution, a.Hints.Count, a.Question is not null);
+                return new SolutionBook([.. steps.Select(s => s.ChapterStep())],
+                    step => pages.Page($"{pageLanguage}/{(step is { } n ? n.ToString(System.Globalization.CultureInfo.InvariantCulture) : "all")}",
+                        () => ApproachPage.Page(a.Solution, steps, step, a.Question, a.Hints, pageLanguage)))
                 {
-                    Content = NoSolutionYet.Make();
-                    break;
-                }
-                var language = app.Defaults.SolutionLanguage;
+                    Question = a.Question is null ? null : 0,
+                };
+            }
+            case Kind.SystemDesign sd:
+            {
+                List<ChapterStep> steps = [new ChapterStep(0, "The question", "The question"), .. sd.Chapter.ReaderSteps];
+                return new SolutionBook(steps, step => pages.Page(step is { } n ? n.ToString(System.Globalization.CultureInfo.InvariantCulture) : "all",
+                    () => step == 0 ? SystemDesignChapter.QuestionStep(sd.Question) : SystemDesignChapter.SolutionPage(sd.Chapter, step, wide: true)))
+                {
+                    Question = 0,
+                };
+            }
+            case Kind.Build build:
+            {
+                var picked = app.BuildFormatFor(build.Entry.Id, build.Entry.Formats);
+                if (build.Chapter.Format(picked) is not { } shown) return null;
                 var approach = build.Question.Solutions?.Approaches.FirstOrDefault();
                 var book = Solution(build.Chapter.Parts(shown), approach?.Files ?? [], approach?.Code ?? [], language);
-                var steps = book.Steps.Select(s => new ChapterStep(s.Number, s.Title, s.Title)).ToList();
-                var languages = Languages(approach?.Files ?? []);
-                var controls = Ui.Row(10);
-                // The page header's switch names the format; say it here when that switch is out of sight.
-                if (fullWindow || build.Entry.Formats.Count <= 1)
+                return new SolutionBook([.. book.Steps.Select(s => new ChapterStep(s.Number, s.Title, s.Title))],
+                    step => pages.Page($"{shown.Id}/{book.Language}/{step ?? 0}", () => book.Page(step)))
                 {
-                    controls.Children.Add(Ui.Text(shown.Title, 12.5, Palette.Label2, FontWeights.Medium));
-                }
-                if (languages.Count > 1)
-                {
-                    controls.Children.Add(ChoiceTrack.Make(languages, book.Language, chosen =>
-                    {
-                        app.Defaults.SolutionLanguage = chosen;
-                        if (!app.Options.IsTour) app.Defaults.Save();
-                        Build();
-                    }, ApproachSolution.Title, compact: true));
-                }
-                if (BuildSolution.LacksNote(language, book.Language) is { } note)
-                {
-                    var words = Ui.Text(note, 12, Palette.Label3);
-                    words.MaxLines = 1;
-                    controls.Children.Add(words);
-                }
-                foreach (FrameworkElement child in controls.Children) child.VerticalAlignment = VerticalAlignment.Center;
-                Content = Reader(steps, step => pages.Page($"{RawEnumWord(shown)}/{book.Language}/{step ?? 0}", () => book.Page(step)), controls);
-                break;
-            case PageSolution.Kind.Codebase codebase:
-                Content = CodebaseReader(codebase.Entry, codebase.HeldBack);
-                break;
-        }
-    }
-
-    private FrameworkElement CodebaseReader(CatalogEntry entry, CodebaseHeldBack heldBack)
-    {
-        static List<BuildChapter.Part> PartsOf(CodebaseHeldBack held, CodebaseFormat format) =>
-            held.Chapter?.Formats.GetValueOrDefault(RawEnum.Of(format))?.Parts ?? [];
-        var picked = app.CodebaseFormatFor(entry.Id, entry.CodebaseFormats);
-        List<CodebaseFormat> candidates = picked is { } p ? [p, .. entry.CodebaseFormats] : [.. entry.CodebaseFormats];
-        CodebaseFormat? shown = candidates.Where(f => PartsOf(heldBack, f).Count > 0).Select(f => (CodebaseFormat?)f).FirstOrDefault();
-        if (shown is not { } format) return NoSolutionYet.Make();
-        var language = app.Defaults.SolutionLanguage;
-        var unfilled = PartsOf(heldBack, format);
-        // The chapter names files and methods: it is read with the names of the language it is shown in.
-        var shownLanguage = Solution(unfilled, heldBack.Reference.Files, heldBack.Reference.Code, language).Language;
-        var rendered = PartsOf(heldBack.Rendered(RawEnum.Parse<CodeLanguage>(shownLanguage) ?? CodeLanguage.Python), format);
-        var parts = rendered.Count > 0 ? rendered : unfilled;
-        var book = Solution(parts, heldBack.Reference.Files, heldBack.Reference.Code, language);
-        var steps = book.Steps.Select(s => new ChapterStep(s.Number, s.Title, s.Title)).ToList();
-        var languages = Languages(heldBack.Reference.Files);
-        var controls = Ui.Row(10);
-        if (fullWindow || entry.CodebaseFormats.Count <= 1 || format != picked)
-        {
-            controls.Children.Add(Ui.Text(format.Title, 12.5, Palette.Label2, FontWeights.Medium));
-        }
-        if (languages.Count > 1)
-        {
-            controls.Children.Add(ChoiceTrack.Make(languages, book.Language, chosen =>
+                    Format = shown.Title, Languages = Languages(approach?.Files ?? []), Language = book.Language,
+                    Lacks = BuildSolution.LacksNote(language, book.Language),
+                };
+            }
+            case Kind.Codebase codebase:
             {
-                app.Defaults.SolutionLanguage = chosen;
-                if (!app.Options.IsTour) app.Defaults.Save();
-                Build();
-            }, ApproachSolution.Title, compact: true));
+                static List<BuildChapter.Part> PartsOf(CodebaseHeldBack held, CodebaseFormat format) =>
+                    held.Chapter?.Formats.GetValueOrDefault(RawEnum.Of(format))?.Parts ?? [];
+                var entry = codebase.Entry;
+                var heldBack = codebase.HeldBack;
+                var picked = app.CodebaseFormatFor(entry.Id, entry.CodebaseFormats);
+                List<CodebaseFormat> candidates = picked is { } p ? [p, .. entry.CodebaseFormats] : [.. entry.CodebaseFormats];
+                CodebaseFormat? first = candidates.Where(f => PartsOf(heldBack, f).Count > 0).Select(f => (CodebaseFormat?)f).FirstOrDefault();
+                if (first is not { } shown) return null;
+                var unfilled = PartsOf(heldBack, shown);
+                // The chapter names files and methods: it is read with the names of the language it is shown in.
+                var shownLanguage = Solution(unfilled, heldBack.Reference.Files, heldBack.Reference.Code, language).Language;
+                var rendered = PartsOf(heldBack.Rendered(RawEnum.Parse<CodeLanguage>(shownLanguage) ?? CodeLanguage.Python), shown);
+                var book = Solution(rendered.Count > 0 ? rendered : unfilled, heldBack.Reference.Files, heldBack.Reference.Code, language);
+                return new SolutionBook([.. book.Steps.Select(s => new ChapterStep(s.Number, s.Title, s.Title))],
+                    step => pages.Page($"{RawEnum.Of(shown)}/{book.Language}/{step ?? 0}", () => book.Page(step)))
+                {
+                    Format = shown.Title, Languages = Languages(heldBack.Reference.Files), Language = book.Language,
+                };
+            }
+            default:
+                return null;
         }
-        foreach (FrameworkElement child in controls.Children) child.VerticalAlignment = VerticalAlignment.Center;
-        return Reader(steps, step => pages.Page($"{RawEnum.Of(format)}/{book.Language}/{step ?? 0}", () => book.Page(step)), controls);
-    }
-
-    private static string RawEnumWord(BuildFormat format) => format.Id;
-
-    private SolutionReader Reader(List<ChapterStep> steps, Func<int?, string> page, UIElement? controls)
-    {
-        var reader = new SolutionReader(steps, solution.Place.Step, solution.Place.ShowsAll, page, expand, Inset, arrowKeys: fullWindow, controls: controls,
-            accessory: WindowSwitch());
-        reader.PlaceChanged += (step, all) =>
-        {
-            solution.Place.Step = step;
-            solution.Place.ShowsAll = all;
-            solution.Place.Keep(app);
-        };
-        return reader;
-    }
-
-    /// Out to the whole window, and back to the page. The same button in the same place, its arrows turned.
-    private IconButton WindowSwitch()
-    {
-        var button = new IconButton(fullWindow ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right",
-            fullWindow ? "Back to the page" : "Read across the whole window", () => app.FullSolution = fullWindow ? null : solution,
-            help: fullWindow ? "Back to the page (Esc)" : null);
-        return button;
     }
 
     /// A Build chapter in the reader's code language, with the reference project the question publishes: language word to path to source,
@@ -217,18 +115,138 @@ public sealed partial class PageSolutionReader : UserControl
     }
 }
 
-/// A question's solution across the whole window. The sidebar, the page's Back row, its title and its tabs step aside, as a practice room's
-/// board does for its solution. Back, Esc or the same button bring the page back, on the same step.
+/// Where a solution is being read: a step, or all of them. A question's page keeps it in its memo, so Back and Forward and the Solutions
+/// tab's card find it as it was. A practice room's lives as long as the room.
+public sealed class SolutionPlace
+{
+    public const string StepKey = "solutionStep";
+    public const string AllKey = "solutionAll";
+
+    /// The step read last; null for the first.
+    public int? Step { get; set; }
+    public bool ShowsAll { get; set; }
+    /// Kept in the page's memo.
+    private readonly bool kept;
+
+    /// The place the page last kept.
+    public SolutionPlace(AppModel app)
+    {
+        Step = int.TryParse(app.Memo(StepKey), out var step) ? step : null;
+        ShowsAll = app.Memo(AllKey) == "1";
+        kept = true;
+    }
+
+    /// The start, kept nowhere.
+    public SolutionPlace() { }
+
+    public void Keep(AppModel app)
+    {
+        if (!kept) return;
+        app.SetMemo(StepKey, Step?.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        app.SetMemo(AllKey, ShowsAll ? "1" : null);
+    }
+
+    /// The step on screen: the one kept, or the first when the kept one isn't there (a switch of format or language took it away).
+    public int? Shown(List<ChapterStep> steps)
+    {
+        if (Step is { } step && steps.Any(s => s.Number == step)) return step;
+        return steps.FirstOrDefault()?.Number;
+    }
+}
+
+/// What the reader shows of a solution: its steps, each step's page, and what its top row says.
+public sealed record SolutionBook(List<ChapterStep> Steps, Func<int?, string> Page)
+{
+    /// The question's step, which Show all leaves out.
+    public int? Question { get; init; }
+    /// The format it is read in (a Build or Codebase chapter).
+    public string? Format { get; init; }
+    /// The code languages the top row switches between: none where the page has its own buttons (DSA and SQL).
+    public List<string> Languages { get; init; } = [];
+    public string Language { get; init; } = "python";
+    /// "No C++ version; shown in Python".
+    public string? Lacks { get; init; }
+}
+
+public static class ApproachStepChapter
+{
+    public static ChapterStep ChapterStep(this ApproachSteps.Step step) => new(step.Number, step.Title, step.Title, step.Detail);
+}
+
+/// A solution across the whole window, a step at a time: the steps listed on the left, one step's page (or all of them) on the right, the
+/// step before and after at its foot. The sidebar, the page's Back row, its title and its tabs step aside, as a room's do; a practice room's
+/// code and clock wait underneath. Back or Esc brings back what was under it, with the place kept.
+///
+/// Made once: the top row's switches, the page and the rail's frame stay, and each new place is shown in them (`Show`).
 public sealed partial class FullSolutionWindow : UserControl
 {
+    private readonly AppModel app;
+    private readonly PageSolution solution;
+    private readonly SolutionPageCache pages = new();
+    /// A DSA or SQL page's language, from its first look.
+    private readonly string pageLanguage;
     private readonly ContentPresenter over = new() { HorizontalContentAlignment = HorizontalAlignment.Stretch, VerticalContentAlignment = VerticalAlignment.Stretch };
+    private readonly ContentPresenter body = new() { HorizontalContentAlignment = HorizontalAlignment.Stretch, VerticalContentAlignment = VerticalAlignment.Stretch };
+    private readonly ContentPresenter rail = new() { HorizontalContentAlignment = HorizontalAlignment.Stretch, VerticalContentAlignment = VerticalAlignment.Stretch };
+    private readonly ContentPresenter foot = new() { HorizontalContentAlignment = HorizontalAlignment.Stretch };
+    private readonly ColumnDefinition progressDone = new();
+    private readonly ColumnDefinition progressLeft = new();
+    private readonly TextBlock format = Ui.Text("", 12.5, Palette.Label2, FontWeights.Medium);
+    private readonly TextBlock lacks = Ui.Text("", 12, Palette.Label3);
+    private readonly ContentPresenter languageTrack = new();
+    private readonly ChoiceTrack allTrack;
+    private SystemDesignPageView? view;
+    private Grid? reader;
+    private SolutionBook? book;
 
-    public FullSolutionWindow(AppModel app, PageSolution solution)
+    public FullSolutionWindow(AppModel app, PageSolution solution, Action close)
     {
-        var back = new BackLink(solution.Title, "Esc", () => app.FullSolution = null, compresses: true);
-        var top = new RoomTopRow(back, null, new Grid(), leadingToggle: false);
-        var reader = new PageSolutionReader(app, solution, fullWindow: true, figure => over.Content = new ExpandedFigureView(figure, () => over.Content = null));
-        var panel = PanelLook.Panel(reader);
+        this.app = app;
+        this.solution = solution;
+        pageLanguage = app.Defaults.SolutionLanguage;
+        FrameworkElement back;
+        if (solution.Back is { } words)
+        {
+            var chevron = Ui.Image("chevron.left", 11, Palette.Label2);
+            chevron.FontWeight = FontWeights.Bold;
+            chevron.ClearValue(TextBlock.ForegroundProperty);
+            var button = new OpenGrindButton(Ui.Row(5, chevron, OpenGrindButton.Words(words, OpenGrindButton.Kind.Ghost)), OpenGrindButton.Kind.Ghost);
+            button.Click += (_, _) => close();
+            button.Help($"{words} (Esc)");
+            button.Margin = new Thickness(-OpenGrindButton.Inset(OpenGrindButton.Size.Regular), 0, 0, 0);
+            TopRow.Register(button);
+            back = button;
+        }
+        else
+        {
+            back = new BackLink(solution.Title, "Esc", close, compresses: true);
+        }
+        var escapeHint = new KeyHint("Esc") { VerticalAlignment = VerticalAlignment.Center };
+        var leading = Ui.Row(8, back, escapeHint);
+
+        allTrack = ChoiceTrack.Make([false, true], solution.Place.ShowsAll, all =>
+        {
+            solution.Place.ShowsAll = all;
+            solution.Place.Keep(app);
+            Show();
+        }, all => all ? "Show all" : "One at a time", compact: true);
+        lacks.MaxLines = 1;
+        lacks.TextTrimming = TextTrimming.CharacterEllipsis;
+        var trailing = Ui.Row(10, format, languageTrack, lacks, allTrack);
+        if (solution.Practice is { } practice)
+        {
+            var keys = KeyHint.Windows("⌘↩");
+            var label = Ui.Row(7, OpenGrindButton.Words("Practice", OpenGrindButton.Kind.Primary, OpenGrindButton.Size.Small), new KeyHint(keys, KeyHint.StyleKind.OnAccent));
+            var start = new OpenGrindButton(label, OpenGrindButton.Kind.Primary, OpenGrindButton.Size.Small);
+            start.Click += (_, _) => practice();
+            start.Help($"Practice this question ({keys})");
+            start.KeyboardAccelerators.Add(new KeyboardAccelerator { Key = VirtualKey.Enter, Modifiers = VirtualKeyModifiers.Control });
+            trailing.Children.Add(start);
+        }
+        foreach (FrameworkElement child in trailing.Children) child.VerticalAlignment = VerticalAlignment.Center;
+        var top = new RoomTopRow(leading, null, trailing, leadingToggle: false);
+
+        var panel = PanelLook.Panel(body);
         panel.Padding = new Thickness(1);
         panel.Margin = new Thickness(Metrics.Gutter, 0, Metrics.Gutter, Metrics.Gutter);
         Grid.SetRow(panel, 1);
@@ -240,11 +258,11 @@ public sealed partial class FullSolutionWindow : UserControl
         Grid.SetRowSpan(over, 2);
         layout.Children.Add(over);
         // Esc is the figure's while it is open.
-        var escape = new KeyboardAccelerator { Key = Windows.System.VirtualKey.Escape };
+        var escape = new KeyboardAccelerator { Key = VirtualKey.Escape };
         escape.Invoked += (_, e) =>
         {
             e.Handled = true;
-            if (over.Content is null) app.FullSolution = null; else over.Content = null;
+            if (over.Content is null) close(); else over.Content = null;
         };
         KeyboardAccelerators.Add(escape);
         KeyboardAcceleratorPlacementMode = KeyboardAcceleratorPlacementMode.Hidden;
@@ -253,6 +271,263 @@ public sealed partial class FullSolutionWindow : UserControl
         HorizontalContentAlignment = HorizontalAlignment.Stretch;
         VerticalContentAlignment = VerticalAlignment.Stretch;
         IsTabStop = false;
+        Show();
+    }
+
+    private string Language => app.Defaults.SolutionLanguage;
+
+    /// The same choice every solution keeps; a language the reference lacks reads as Python.
+    private void Choose(string language)
+    {
+        app.Defaults.SolutionLanguage = language;
+        if (!app.Options.IsTour) app.Defaults.Save();
+    }
+
+    /// The place as it stands: the top row's words, the rail, the bar, the page and the foot.
+    private void Show()
+    {
+        var previous = book;
+        book = solution.Book(app, Language, pageLanguage, pages);
+        format.Text = book?.Format ?? "";
+        format.Visibility = book?.Format is null ? Visibility.Collapsed : Visibility.Visible;
+        lacks.Text = book?.Lacks ?? "";
+        lacks.Visibility = book?.Lacks is null ? Visibility.Collapsed : Visibility.Visible;
+        allTrack.Visibility = book is null ? Visibility.Collapsed : Visibility.Visible;
+        if (book is { Languages.Count: > 1 } b)
+        {
+            if (languageTrack.Content is ChoiceTrack track && previous?.Languages.SequenceEqual(b.Languages) == true) track.Select(b.Language);
+            else languageTrack.Content = ChoiceTrack.Make(b.Languages, b.Language, chosen =>
+            {
+                Choose(chosen);
+                Show();
+            }, ApproachSolution.Title, compact: true);
+        }
+        else
+        {
+            languageTrack.Content = null;
+        }
+        if (book is null || book.Steps.Count == 0)
+        {
+            body.Content = NoSolutionYet.Make();
+            reader = null;
+            view = null;
+            return;
+        }
+        var place = solution.Place;
+        var showsAll = place.ShowsAll;
+        var shown = place.Shown(book.Steps) ?? 0;
+        var listed = showsAll ? book.Steps.Where(s => s.Number != book.Question).ToList() : book.Steps;
+        var index = Math.Max(0, book.Steps.FindIndex(s => s.Number == shown));
+        var html = book.Page(showsAll ? null : shown);
+        if (reader is null || view is null)
+        {
+            view = new SystemDesignPageView(html, onExpand: figure => over.Content = new ExpandedFigureView(figure, () => over.Content = null), onLanguage: language =>
+            {
+                Choose(language);
+                // A DSA or SQL page switched its own blocks; any other is written again in the new language.
+                if (solution.KindValue is not PageSolution.Kind.Approaches) Show();
+            });
+            reader = Reader(view);
+            body.Content = reader;
+        }
+        else
+        {
+            view.Show(html);
+        }
+        allTrack.Select(showsAll);
+        rail.Content = new SolutionRail(solution.Category, solution.Title, listed, book.Question, showsAll ? null : shown, showsAll ? "On this page" : null, number =>
+        {
+            place.ShowsAll = false;
+            place.Step = number;
+            place.Keep(app);
+            Show();
+        });
+        progressDone.Width = new GridLength(showsAll ? 1 : index + 1, GridUnitType.Star);
+        progressLeft.Width = new GridLength(showsAll ? 0 : book.Steps.Count - index - 1, GridUnitType.Star);
+        foot.Content = showsAll ? null : new SolutionFoot(index > 0 ? book.Steps[index - 1] : null, index + 1 < book.Steps.Count ? book.Steps[index + 1] : null, number =>
+        {
+            place.Step = number;
+            place.Keep(app);
+            Show();
+        });
+    }
+
+    /// The rail, a rule, and the bar, the page and the foot beside them.
+    private Grid Reader(SystemDesignPageView page)
+    {
+        var grid = new Grid();
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(264) });
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        grid.Children.Add(rail);
+        var rule = Hairline.Make(vertical: true);
+        Grid.SetColumn(rule, 1);
+        grid.Children.Add(rule);
+        var progress = new Grid { Height = 2, Background = Palette.Raised2 };
+        progress.ColumnDefinitions.Add(progressDone);
+        progress.ColumnDefinitions.Add(progressLeft);
+        progress.Children.Add(new Border { Background = Palette.AccentColor });
+        var right = new Grid();
+        right.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        right.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+        right.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        right.Children.Add(progress);
+        Grid.SetRow(page, 1);
+        right.Children.Add(page);
+        Grid.SetRow(foot, 2);
+        right.Children.Add(foot);
+        Grid.SetColumn(right, 2);
+        grid.Children.Add(right);
+        return grid;
+    }
+}
+
+/// The steps down the left of the whole window: what it is the solution of, the question's title, and a row per step, the one read now lit
+/// and those before it ticked. A click goes to that step.
+public sealed partial class SolutionRail : UserControl
+{
+    public SolutionRail(string category, string title, List<ChapterStep> steps, int? question, int? current, string? heading, Action<int> go)
+    {
+        var currentIndex = current is { } c ? steps.FindIndex(s => s.Number == c) : -1;
+        var column = new StackPanel { Padding = new Thickness(14, 18, 14, 18) };
+        column.Children.Add(new SectionLabel($"Solution · {category}"));
+        var name = Ui.Text(title, 15, Palette.Label, FontWeights.SemiBold);
+        name.TextWrapping = TextWrapping.Wrap;
+        name.Margin = new Thickness(0, 6, 0, 0);
+        column.Children.Add(name);
+        if (heading is not null) column.Children.Add(new SectionLabel(heading) { Margin = new Thickness(0, 18, 0, 0) });
+        var rows = new StackPanel { Spacing = 2, Margin = new Thickness(0, heading is null ? 16 : 8, 0, 0) };
+        for (var i = 0; i < steps.Count; i++)
+        {
+            var step = steps[i];
+            var mark = step.Number == current ? SolutionRailRow.Mark.Current : currentIndex >= 0 && i < currentIndex ? SolutionRailRow.Mark.Done : SolutionRailRow.Mark.Ahead;
+            var number = step.Number;
+            rows.Children.Add(new SolutionRailRow(step, step.Number == question ? "Q" : step.Number.ToString(System.Globalization.CultureInfo.InvariantCulture), mark,
+                () => go(number)));
+        }
+        column.Children.Add(rows);
+        Content = new ScrollViewer
+        {
+            Content = column, Background = Palette.Sunken, HorizontalScrollMode = ScrollMode.Disabled,
+            HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+        };
+        HorizontalContentAlignment = HorizontalAlignment.Stretch;
+        VerticalContentAlignment = VerticalAlignment.Stretch;
+        IsTabStop = false;
+    }
+}
+
+public sealed partial class SolutionRailRow : UserControl
+{
+    public enum Mark { Done, Current, Ahead }
+
+    public SolutionRailRow(ChapterStep step, string badge, Mark mark, Action action)
+    {
+        FrameworkElement face;
+        var shape = new CornerRadius(6);
+        switch (mark)
+        {
+            case Mark.Current:
+                var digit = Ui.Text(badge, 11, Palette.OnAccent, FontWeights.SemiBold, mono: true);
+                digit.HorizontalAlignment = HorizontalAlignment.Center;
+                digit.VerticalAlignment = VerticalAlignment.Center;
+                face = new Border { Width = 20, Height = 20, CornerRadius = shape, Background = Palette.AccentColor, Child = digit };
+                break;
+            case Mark.Done:
+                var tick = Ui.Image("checkmark", 9.5, Palette.Positive);
+                tick.FontWeight = FontWeights.Bold;
+                tick.HorizontalAlignment = HorizontalAlignment.Center;
+                tick.VerticalAlignment = VerticalAlignment.Center;
+                face = new Border { Width = 20, Height = 20, CornerRadius = shape, Background = Palette.PositiveFill, Child = tick };
+                break;
+            default:
+                var ahead = Ui.Text(badge, 11, Palette.Label2, FontWeights.Medium, mono: true);
+                ahead.HorizontalAlignment = HorizontalAlignment.Center;
+                ahead.VerticalAlignment = VerticalAlignment.Center;
+                face = new Border
+                {
+                    Width = 20, Height = 20, CornerRadius = shape, Background = Palette.Panel, BorderBrush = Palette.Line2, BorderThickness = new Thickness(1),
+                    Child = ahead,
+                };
+                break;
+        }
+        face.VerticalAlignment = VerticalAlignment.Top;
+        var name = Ui.Text(step.Title, 13, mark == Mark.Ahead ? Palette.Label2 : Palette.Label, mark == Mark.Current ? FontWeights.SemiBold : FontWeights.Normal);
+        name.TextWrapping = TextWrapping.Wrap;
+        var words = Ui.Column(2, name);
+        if (step.Detail is { } detail)
+        {
+            var small = Ui.Text(detail, 11.5, Palette.Label3, mono: true);
+            small.MaxLines = 1;
+            small.TextTrimming = TextTrimming.CharacterEllipsis;
+            words.Children.Add(small);
+        }
+        words.Margin = new Thickness(0, 1, 0, 0);
+        var line = new Grid { ColumnSpacing = 10 };
+        line.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        line.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        line.Children.Add(face);
+        Grid.SetColumn(words, 1);
+        line.Children.Add(words);
+        var back = new Border { Padding = new Thickness(8, 7, 8, 7), CornerRadius = new CornerRadius(7), Child = line };
+        if (mark == Mark.Current) back.Background = Palette.AccentTint;
+        var button = new PlainButton { Content = back, HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch };
+        if (mark != Mark.Current) Hover.Track(button, (hovering, _) => back.Background = hovering ? Palette.Fill : null);
+        button.Click += (_, _) => action();
+        AutomationProperties.SetName(button, step.Detail is { } d ? $"{step.Title}, {d}" : step.Title);
+        if (mark == Mark.Current) AutomationProperties.SetItemStatus(button, "Selected");
+        Content = button;
+        HorizontalContentAlignment = HorizontalAlignment.Stretch;
+        IsTabStop = false;
+    }
+}
+
+/// The foot of a step's page: the step before, how the arrow keys move, the step after. ← and → move too.
+public sealed partial class SolutionFoot : StackPanel
+{
+    public SolutionFoot(ChapterStep? previous, ChapterStep? next, Action<int> go)
+    {
+        Children.Add(Hairline.Make());
+        var row = new Grid { Height = 50, Padding = new Thickness(20, 0, 20, 0) };
+        var middle = Ui.Row(6, new KeyHint("←"), new KeyHint("→"), Ui.Text("move between steps", 12, Palette.Label3));
+        foreach (FrameworkElement child in middle.Children) child.VerticalAlignment = VerticalAlignment.Center;
+        middle.HorizontalAlignment = HorizontalAlignment.Center;
+        middle.VerticalAlignment = VerticalAlignment.Center;
+        row.Children.Add(middle);
+        if (previous is not null)
+        {
+            var chevron = Ui.Image("chevron.left", 10, Palette.Label2);
+            chevron.FontWeight = FontWeights.Bold;
+            var words = OpenGrindButton.Words(previous.Title, OpenGrindButton.Kind.Ghost, OpenGrindButton.Size.Small);
+            words.MaxLines = 1;
+            words.TextTrimming = TextTrimming.CharacterEllipsis;
+            var back = new OpenGrindButton(Ui.Row(5, chevron, words), OpenGrindButton.Kind.Ghost, OpenGrindButton.Size.Small)
+            {
+                HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Center, MaxWidth = 260,
+            };
+            back.Click += (_, _) => go(previous.Number);
+            back.Help($"{previous.Title} (←)");
+            back.KeyboardAccelerators.Add(new KeyboardAccelerator { Key = VirtualKey.Left });
+            row.Children.Add(back);
+        }
+        if (next is not null)
+        {
+            var chevron = Ui.Image("chevron.right", 10, Palette.AccentText);
+            chevron.FontWeight = FontWeights.Bold;
+            var words = OpenGrindButton.Words(next.Title, OpenGrindButton.Kind.Secondary, OpenGrindButton.Size.Small);
+            words.Foreground = Palette.AccentText;
+            words.MaxLines = 1;
+            words.TextTrimming = TextTrimming.CharacterEllipsis;
+            var forward = new OpenGrindButton(Ui.Row(5, words, chevron), OpenGrindButton.Kind.Secondary, OpenGrindButton.Size.Small)
+            {
+                HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center, MaxWidth = 260,
+            };
+            forward.Click += (_, _) => go(next.Number);
+            forward.Help($"{next.Title} (→)");
+            forward.KeyboardAccelerators.Add(new KeyboardAccelerator { Key = VirtualKey.Right });
+            row.Children.Add(forward);
+        }
+        Children.Add(row);
     }
 }
 

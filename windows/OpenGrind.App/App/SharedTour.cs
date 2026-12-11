@@ -334,8 +334,8 @@ public static partial class SharedTour
                 return true;
             case "question":
             {
-                // `question:<id>:<tab>` opens the page on that tab (`solutions` with the solutions shown); `question:<id>:window` reads its
-                // solution across the whole window.
+                // `question:<id>:<tab>` opens the page on that tab (`solutions` shows the Solutions tab's card); `question:<id>:window` opens its
+                // solution's reader across the whole window, as the card's Read does.
                 var question = argument.Split(':', 2);
                 var id = question[0];
                 if (app.Entry(id) is null && app.SystemDesign.Listing(id) is null) return false;
@@ -343,7 +343,7 @@ public static partial class SharedTour
                 {
                     if ((question[1] == "window" ? QuestionTabRequest.Tab.Solutions : QuestionTabRequest.Parse(question[1])) is not { } requested) return false;
                     QuestionTabRequest.Shared.TabValue = requested;
-                    QuestionTabRequest.Shared.RevealsSolutions = requested == QuestionTabRequest.Tab.Solutions;
+                    QuestionTabRequest.Shared.RevealsSolutions = question[1] == "window";
                     QuestionTabRequest.Shared.OpensFullWindow = question[1] == "window";
                 }
                 app.Go(AppModel.Section.Explore);
@@ -415,6 +415,8 @@ public static partial class SharedTour
             case "practice-run":
             case "practice-passed":
             case "practice-autocomplete":
+            case "practice-ask":
+            case "practice-solution":
             {
                 // `<id>:<language>` is for a tour of our own that runs the room in another language (the shared file's stops are Python 3).
                 var pieces = argument.Split(':');
@@ -450,6 +452,14 @@ public static partial class SharedTour
                 if (screen == "practice-autocomplete")
                 {
                     await TourAutocomplete(practice, app);
+                }
+                else if (screen == "practice-ask")
+                {
+                    practice.AsksBeforeSolution = true;
+                }
+                else if (screen == "practice-solution")
+                {
+                    practice.OpenSolution();
                 }
                 else if (screen != "practice")
                 {

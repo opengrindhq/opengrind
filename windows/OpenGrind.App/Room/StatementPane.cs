@@ -64,13 +64,10 @@ public sealed partial class StatementPane : UserControl
     /// Flag in a room (`RoomFlagging`); null where the room has no Flag.
     private readonly RoomFlagging? flagging;
     private readonly Grid page = new();
-    private readonly ContentPresenter tabs = new();
     private readonly ContentPresenter body = new() { HorizontalContentAlignment = HorizontalAlignment.Stretch, VerticalContentAlignment = VerticalAlignment.Stretch };
     private readonly ContentPresenter foot = new() { HorizontalContentAlignment = HorizontalAlignment.Stretch };
     private readonly ContentPresenter flag = new() { VerticalAlignment = VerticalAlignment.Center };
     private StatementView? statement;
-    private FrameworkElement? solutionPage;
-    private bool? showingSolution;
     /// What the page was drawn for in an interview: whether the problem was presented, and a Build round's stage.
     private (bool Revealed, string? Stage)? drawnFor;
 
@@ -121,8 +118,7 @@ public sealed partial class StatementPane : UserControl
     private void Changed(object? sender, PropertyChangedEventArgs e)
     {
         if (e.PropertyName == nameof(PracticeModel.Solved)) ShowSolved();
-        if (e.PropertyName is nameof(PracticeModel.SolutionOpen) or nameof(PracticeModel.ReadsSolution)) ShowBody();
-        else if (e.PropertyName is nameof(PracticeModel.HintsShown) or nameof(PracticeModel.SolutionStage) or nameof(PracticeModel.IsFinished)) ShowFoot();
+        if (e.PropertyName is nameof(PracticeModel.HintsShown) or nameof(PracticeModel.SolutionStage) or nameof(PracticeModel.IsFinished)) ShowFoot();
     }
 
     private void RoomChanged(object? sender, PropertyChangedEventArgs e)
@@ -150,7 +146,6 @@ public sealed partial class StatementPane : UserControl
             return;
         }
         statement = null;
-        showingSolution = null;
         body.Content = null;
         page.Children.Clear();
         page.RowDefinitions.Clear();
@@ -229,8 +224,6 @@ public sealed partial class StatementPane : UserControl
             head.Children.Add(read);
         }
         page.Children.Add(head);
-        Grid.SetRow(tabs, 1);
-        page.Children.Add(tabs);
         Grid.SetRow(body, 2);
         page.Children.Add(body);
         Grid.SetRow(foot, 3);
@@ -242,41 +235,21 @@ public sealed partial class StatementPane : UserControl
 
     private void ShowBody()
     {
-        var practice = model as PracticeModel;
-        // Practice's solution opens here, as a Build or system design room's does: two tabs, the panel wide.
-        tabs.Content = practice is { SolutionOpen: true }
-            ? Ui.Column(0, new ChapterTabs("Question", practice.ReadsSolution, reads => practice.ReadsSolution = reads, practice.HideSolution), Hairline.Make())
-            : null;
-        var solution = practice is { SolutionOpen: true, ReadsSolution: true };
-        // The solution reads at the reading width; hidden, the panel goes back.
-        if (layout is not null && practice is not null)
-        {
-            if (practice.SolutionOpen && !layout.Reading && showingSolution is null or false && solution) layout.Reading = true;
-            else if (!practice.SolutionOpen && layout.Reading && showingSolution == true) layout.Reading = false;
-        }
-        if (showingSolution == solution && body.Content is not null) { ShowFoot(); return; }
-        showingSolution = solution;
-        if (solution && practice is not null)
-        {
-            solutionPage ??= new PracticeSolutionPage(practice, app);
-            body.Content = solutionPage;
-        }
-        else
-        {
-            var problem = model.StatementProblem;
-            // Title, statement, examples, figures and constraints: one page that scrolls itself (StatementView).
-            statement ??= new StatementView(new StatementContent(problem.IsIdentityHidden ? "Today's problem" : problem.Title, problem.Statement, problem.Examples,
-                problem.Figures, problem.Constraints, problem.Sql, model.Overview), StatementHTML.Style.Pane);
-            body.Content = statement;
-        }
+        if (body.Content is not null) { ShowFoot(); return; }
+        var problem = model.StatementProblem;
+        // Title, statement, examples, figures and constraints: one page that scrolls itself (StatementView).
+        statement ??= new StatementView(new StatementContent(problem.IsIdentityHidden ? "Today's problem" : problem.Title, problem.Statement, problem.Examples,
+            problem.Figures, problem.Constraints, problem.Sql, model.Overview), StatementHTML.Style.Pane);
+        body.Content = statement;
         ShowFoot();
     }
 
     private void ShowFoot()
     {
-        // The hints and Show solution, under the question. An online assessment's part 1 has neither: the real round gives no help.
-        foot.Content = model is PracticeModel practice && practice.Assessment is null && !(practice.SolutionOpen && practice.ReadsSolution)
-            ? new PracticeHelpFooter(practice, offersSolution: !practice.SolutionOpen, line: "Solve it first, then compare.")
+        // The hints and Show solution, under the question. The solution opens across the room's window. An online assessment's part 1 has
+        // neither: the real round gives no help.
+        foot.Content = model is PracticeModel practice && practice.Assessment is null
+            ? new PracticeHelpFooter(practice, line: "Solve it first, then compare.")
             : null;
     }
 }

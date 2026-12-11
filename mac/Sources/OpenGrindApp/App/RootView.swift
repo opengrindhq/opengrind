@@ -252,7 +252,7 @@ struct LibraryScreen: View {
         .background(Palette.base)
         .overlay {
             if let solution = app.fullSolution {
-                FullSolutionWindow(app: app, solution: solution)
+                FullSolutionWindow(app: app, solution: solution) { app.fullSolution = nil }
                     .transition(.opacity)
             }
         }

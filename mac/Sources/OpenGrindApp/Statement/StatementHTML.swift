@@ -57,17 +57,25 @@ enum StatementHTML {
         "default-src 'none'; style-src 'unsafe-inline'; img-src 'none'; font-src 'none'; connect-src 'none'; "
         + "media-src 'none'; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'"
 
-    static func page(_ content: StatementContent, style: Style, size: Size = .regular) -> String {
-        let bodyClass = (style == .pane ? "pane" : "inline") + (size == .reading ? " reading" : "")
+    /// `centred` sets the page in a column down the middle, as a solution's pages are read across the whole window.
+    static func page(_ content: StatementContent, style: Style, size: Size = .regular, centred: Bool = false) -> String {
+        let bodyClass = (style == .pane ? "pane" : "inline") + (size == .reading ? " reading" : "") + (centred ? " centred" : "")
+        let body = centred ? "<div class=\"sheet\">\(body(content))</div>" : body(content)
         return """
         <!doctype html>
         <html lang="en"><head><meta charset="utf-8">
         <meta http-equiv="Content-Security-Policy" content="\(contentSecurityPolicy)">
         <meta name="color-scheme" content="light dark">
-        <style>\(css)\(size == .reading ? readingCSS : "")</style>\(PageTheme.slot)
-        </head><body class="\(bodyClass)"><main id="doc">\(body(content))</main></body></html>
+        <style>\(css)\(size == .reading ? readingCSS : "")\(centred ? centredCSS : "")</style>\(PageTheme.slot)
+        </head><body class="\(bodyClass)"><main id="doc">\(body)</main></body></html>
         """
     }
+
+    /// The column of a centred page: as wide as a chapter's text, with its top margin.
+    static let centredCSS = """
+        body.centred .sheet { max-width: 640px; margin: 0 auto; padding: 22px 0 72px; }
+        body.centred .statement, body.centred .overview, body.centred .explanation { max-width: none; }
+        """
 
     static func body(_ content: StatementContent) -> String {
         var out = ""

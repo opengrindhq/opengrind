@@ -63,10 +63,10 @@ struct SystemDesignAppTests {
         let q = try BuiltCatalog.library().systemDesignQuestion(id: id)
         let chapter = try #require(q.chapter)
         let place = SolutionPlace(app: app)
-        #expect(place.step == 1 && !place.showsAll)
+        #expect(place.step == nil && !place.showsAll)
         place.step = 3
         place.keep(in: app)
-        app.fullSolution = PageSolution(title: q.title, kind: .systemDesign(chapter), place: place)
+        app.fullSolution = PageSolution(title: q.title, category: "System design", kind: .systemDesign(chapter, question: q), place: place)
         #expect(app.canGoBackCommand)
         app.goBackCommand()
         #expect(app.fullSolution == nil)

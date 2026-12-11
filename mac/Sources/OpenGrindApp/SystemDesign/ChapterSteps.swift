@@ -7,6 +7,8 @@ struct ChapterStep: Identifiable, Equatable {
     var title: String
     /// What the number says under the pointer.
     var help: String
+    /// What the full window's list says under the title: "3 hints", "O(n) time · best", "0–5 min".
+    var detail: String?
     var id: Int { number }
 }
 
@@ -99,7 +101,7 @@ extension SolutionReader where Controls == EmptyView, Accessory == EmptyView {
 extension SystemDesignChapterHTML {
     /// The five phases, as the step bar names them.
     var readerSteps: [ChapterStep] {
-        steps.map { ChapterStep(number: $0.step, title: $0.title, help: "\($0.title) · \($0.minutes)") }
+        steps.map { ChapterStep(number: $0.step, title: $0.title, help: "\($0.title) · \($0.minutes)", detail: $0.minutes) }
     }
 }
 
