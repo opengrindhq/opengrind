@@ -410,9 +410,9 @@ public sealed class LibraryScreen : Grid
             AppModel.Section.Explore => MakeExplore?.Invoke(app) ?? new ExploreScreen(app),
             AppModel.Section.Lists => MakeLists?.Invoke(app) ?? new ListsView(app),
             AppModel.Section.Companies => MakeCompanies?.Invoke(app) ?? new CompaniesView(app),
-            AppModel.Section.Feed => MakeFeed?.Invoke(app) ?? Pending("Interview feed", "waveform.path.ecg"),
+            AppModel.Section.Feed => MakeFeed?.Invoke(app) ?? new FeedView(app),
             AppModel.Section.History => MakeHistory?.Invoke(app) ?? new HistoryStack(app),
-            AppModel.Section.Share => MakeShare?.Invoke(app) ?? Pending("Share your interview", "plus"),
+            AppModel.Section.Share => MakeShare?.Invoke(app) ?? new ShareView(app),
             AppModel.Section.Settings => MakeSettings?.Invoke(app) ?? new SettingsScreen(app),
             var other => Pending(other.Title(), other.SystemImage()),
         };
@@ -448,6 +448,7 @@ public sealed class LibraryScreen : Grid
             AppModel.Route.Question question => new QuestionView(app, question.Id),
             AppModel.Route.SystemDesignQuestion sd => new SystemDesignQuestionView(app, sd.Id),
             AppModel.Route.Story story => new StoryPage(app, story.Id),
+            AppModel.Route.Experience e => new ExperienceView(app, e.Id),
             _ => Pending("This page", "doc", withBack: true),
         };
     }

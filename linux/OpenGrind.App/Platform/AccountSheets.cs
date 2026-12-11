@@ -15,8 +15,8 @@ public static class AccountSheets
 
     /// Sheet factories wired by default for M2 and extensible by M5.
     internal static Func<AppModel, Action, Control>? MakeOnboarding { get; set; } = (app, close) => new OnboardingView(app, close);
-    internal static Func<AppModel, Action, Control>? MakeSignIn { get; set; }
-    internal static Func<AppModel, PlanBuyRequest, Action, Control>? MakePlanBuy { get; set; }
+    internal static Func<AppModel, Action, Control>? MakeSignIn { get; set; } = (app, close) => new SignInSheet(app, close);
+    internal static Func<AppModel, PlanBuyRequest, Action, Control>? MakePlanBuy { get; set; } = (app, req, close) => new PlanBuySheet(app, req, close);
     internal static Func<AppModel, PlanSheetRequest, Action, Control>? MakePlanChoice { get; set; } = (app, req, close) => new PlanChoiceSheetView(app, req, close);
     internal static Func<AppModel, Action, Control>? MakeKeySheet { get; set; } = (app, close) => new KeySheetView(app, close);
     internal static Func<AppModel, AddVoiceModel, Action, Control>? MakeAddVoice { get; set; } = (app, model, close) => new AddVoiceSheet(app, model, close);
