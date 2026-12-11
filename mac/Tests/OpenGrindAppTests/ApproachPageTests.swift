@@ -3,6 +3,12 @@ import Testing
 
 @Suite("A DSA or SQL solution's page")
 struct ApproachPageTests {
+    /// Every step's page but the question's, on one page.
+    private func all(_ solution: ApproachSolution, language: String) -> String {
+        ApproachPage.page(solution, steps: ApproachSteps.steps(solution, hints: 0, hasQuestion: false), step: nil, question: nil, hints: [],
+                          language: language)
+    }
+
     private func approach(_ id: String, optimal: Bool = false, code: [String: String] = ["python": "def f():\n    return 1"],
                           bugs: [String] = []) -> ShownApproach {
         ShownApproach(id: id, name: "Name \(id)", idea: "Idea \(id).", time: "O(n)", space: "O(1)", optimal: optimal,
@@ -32,13 +38,13 @@ struct ApproachPageTests {
     func eachApproachOnce() {
         let solution = ApproachSolution(approaches: [approach("a"), approach("b", optimal: true)],
                                         editorial: "## A\n\nWalk A.\n\n## B\n\nWalk B.")
-        let html = ApproachPage.html(solution, language: "python")
-        #expect(html.components(separatedBy: "<section class=\"approach\">").count == 3)
+        let html = all(solution, language: "python")
+        #expect(html.components(separatedBy: "<section class=\"step\">").count == 4, "two approaches and the code")
         #expect(html.contains("Walk A.") && html.contains("Walk B."))
         #expect(!html.contains("Idea a."), "the editorial's part replaces the short idea")
-        #expect(html.contains("Approach 2 of 2"))
-        #expect(html.contains("<span class=\"best\">Optimal</span>"))
-        #expect(html.contains("O(n) time · O(1) space"))
+        #expect(html.contains("Step 2 of 3"))
+        #expect(html.contains("<span class=\"best\">Best</span>"))
+        #expect(html.contains("<span class=\"chip\">O(n) time</span><span class=\"chip\">O(1) space</span>"))
         #expect(html.contains("Insight b."))
     }
 
@@ -46,16 +52,16 @@ struct ApproachPageTests {
     func languageFallsBack() {
         let both = approach("b", code: ["python": "x = 1", "java": "int x = 1;"])
         let solution = ApproachSolution(approaches: [approach("a"), both])
-        let html = ApproachPage.html(solution, language: "java")
+        let html = all(solution, language: "java")
         #expect(html.contains("<pre class=\"sol on\" data-lang=\"java\">"))
         #expect(html.contains("<span class=\"one\">Python</span>"), "an approach with Python alone says so")
         #expect(html.contains("<button data-lang=\"java\" class=\"on\">Java</button>"))
         #expect(html.components(separatedBy: "<span class=\"lacks\">No Java version; shown in Python</span>").count == 2,
                 "only the approach without Java says it is shown in Python")
         #expect(html.contains("<span class=\"lacks\" hidden></span>"), "the one with Java keeps the note hidden for the page's script")
-        #expect(!ApproachPage.html(solution, language: "python").contains("<span class=\"lacks\">"), "nothing to say when the reader's language is there")
+        #expect(!all(solution, language: "python").contains("<span class=\"lacks\">"), "nothing to say when the reader's language is there")
         let sql = ApproachSolution(approaches: [approach("q", code: ["sql": "SELECT 1;"])])
-        #expect(!ApproachPage.html(sql, language: "python").contains("<span class=\"lacks\">"), "a query isn't another language's stand-in")
+        #expect(!all(sql, language: "python").contains("<span class=\"lacks\">"), "a query isn't another language's stand-in")
     }
 
     @Test("A Build chapter in Python for a C++ or JavaScript reader says so")
@@ -68,7 +74,7 @@ struct ApproachPageTests {
 
     @Test("Code is set a line to a span, so a long line wraps instead of running off the block")
     func codeWraps() {
-        let html = ApproachPage.html(ApproachSolution(approaches: [approach("a")]), language: "python")
+        let html = all(ApproachSolution(approaches: [approach("a")]), language: "python")
         #expect(html.contains("<span class=\"ln\" style=\"--i:4\">"), "the second line keeps its indent for the hanging wrap")
         #expect(ApproachPage.css.contains(".codeblock pre.sol { white-space: pre-wrap;"))
     }
@@ -77,11 +83,11 @@ struct ApproachPageTests {
     func mistakesAtTheEnd() {
         let solution = ApproachSolution(approaches: [approach("a", bugs: ["Slow bug."]), approach("b", optimal: true, bugs: ["Off by one."])],
                                         wrongIdeas: [.init(idea: "Take the biggest first.", whyWrong: "It can leave room unused.")])
-        let html = ApproachPage.html(solution, language: "python")
-        #expect(html.contains("Common mistakes"))
+        let html = all(solution, language: "python")
+        #expect(html.contains("Mistakes to avoid"))
         #expect(html.contains("Take the biggest first.") && html.contains("It can leave room unused."))
         #expect(html.contains("Off by one."))
         #expect(!html.contains("Slow bug."), "only the best approach's bugs are listed")
-        #expect(!ApproachPage.html(ApproachSolution(approaches: [approach("a")]), language: "python").contains("Common mistakes"))
+        #expect(!all(ApproachSolution(approaches: [approach("a")]), language: "python").contains("Mistakes to avoid"))
     }
 }

@@ -61,13 +61,20 @@ public static class StatementHTML
         "default-src 'none'; style-src 'unsafe-inline'; img-src 'none'; font-src 'none'; connect-src 'none'; "
         + "media-src 'none'; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'";
 
-    public static string Page(StatementContent content, Style style, Size size = Size.Regular) => $"""
+    /// `centred` sets the page in a column down the middle, as a solution's pages are read across the whole window.
+    public static string Page(StatementContent content, Style style, Size size = Size.Regular, bool centred = false) => $"""
         <!doctype html>
         <html lang="en"><head><meta charset="utf-8">
         <meta http-equiv="Content-Security-Policy" content="{ContentSecurityPolicy}">
         <meta name="color-scheme" content="light dark">
-        <style>{Css}{(size == Size.Reading ? ReadingCss : "")}</style>{PageTheme.Slot}
-        </head><body class="{(style == Style.Pane ? "pane" : "inline")}{(size == Size.Reading ? " reading" : "")}"><main id="doc">{Body(content)}</main></body></html>
+        <style>{Css}{(size == Size.Reading ? ReadingCss : "")}{(centred ? CentredCss : "")}</style>{PageTheme.Slot}
+        </head><body class="{(style == Style.Pane ? "pane" : "inline")}{(size == Size.Reading ? " reading" : "")}{(centred ? " centred" : "")}"><main id="doc">{(centred ? $"<div class=\"sheet\">{Body(content)}</div>" : Body(content))}</main></body></html>
+        """;
+
+    /// The column of a centred page: as wide as a chapter's text, with its top margin.
+    public const string CentredCss = """
+        body.centred .sheet { max-width: 640px; margin: 0 auto; padding: 22px 0 72px; }
+        body.centred .statement, body.centred .overview, body.centred .explanation { max-width: none; }
         """;
 
     public static string Body(StatementContent content)

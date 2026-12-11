@@ -69,22 +69,28 @@ struct PracticeScreen: View {
         }
         .animation(.spring(duration: 0.35, bounce: 0.08), value: showStatement)
         .animation(.spring(duration: 0.35, bounce: 0.08), value: showAssistant)
+        // Under a solution read across the window the room waits as it was, out of reach: its shortcuts are off while it is covered.
+        .disabled(readsSolution)
+        .accessibilityHidden(readsSolution)
+        // Out of sight too: a field the room draws with AppKit would otherwise show through the reader.
+        .opacity(readsSolution ? 0 : 1)
         .background(Palette.base)
+        .overlay {
+            if readsSolution {
+                PracticeSolutionWindow(model: model, app: app)
+                    .transition(.opacity)
+            }
+        }
+        .animation(.easeOut(duration: 0.15), value: readsSolution)
         .ignoresSafeArea()
         .modifier(PracticeChrome(showStatement: $showStatement, showAssistant: $showAssistant,
-                                 hasAssistant: model.codebase?.format.withAI == true))
+                                 hasAssistant: model.codebase?.format.withAI == true, problemToggle: !readsSolution))
         .navigationTitle(model.presentation.title)
         .overlay(alignment: .top) {
             if let problem = model.saveProblem {
                 Banner(text: problem)
                     .frame(maxWidth: 560)
                     .padding(.top, Metrics.toolbarHeight)
-            }
-        }
-        .overlay {
-            if let build = model.build, let figure = build.expandedFigure {
-                ExpandedFigureView(figure: figure) { build.expandedFigure = nil }
-                    .ignoresSafeArea()
             }
         }
         .roomFlagging(app: app, subject: { model.flagSubject }, changed: { model.isFlagSheetOpen = $0 })
@@ -112,6 +118,9 @@ struct PracticeScreen: View {
             model.board.apply(appIsDark: scheme == .dark)
         }
     }
+
+    /// A DSA or SQL solution is open, across the whole window.
+    private var readsSolution: Bool { model.codebase == nil && (model.build?.solutionOpen ?? model.solutionOpen) }
 }
 
 /// The window row's toggles: the problem's at the left, and in a With AI room the assistant's at the right, over its column. A room
@@ -120,16 +129,18 @@ private struct PracticeChrome: ViewModifier {
     @Binding var showStatement: Bool
     @Binding var showAssistant: Bool
     let hasAssistant: Bool
+    /// The problem's toggle, which a solution read across the window leaves out.
+    var problemToggle = true
 
     @ViewBuilder func body(content: Content) -> some View {
         if hasAssistant {
-            content.roomChrome(showStatement: $showStatement) {
+            content.roomChrome(showStatement: $showStatement, problemToggle: problemToggle) {
                 IconButton(systemImage: "sidebar.right", label: showAssistant ? "Hide the assistant" : "Show the assistant",
                            help: showAssistant ? "Hide the assistant and give the editor the width (⌥⌘I)" : "Show the assistant (⌥⌘I)",
                            isOn: showAssistant) { showAssistant.toggle() }
             }
         } else {
-            content.roomChrome(showStatement: $showStatement)
+            content.roomChrome(showStatement: $showStatement, problemToggle: problemToggle)
         }
     }
 }

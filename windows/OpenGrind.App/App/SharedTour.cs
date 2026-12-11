@@ -111,6 +111,17 @@ public static partial class SharedTour
                     }
                     catch (Exception e) { notes.Add($"{stop.Id}: the popover couldn't be drawn: {e.Message}"); }
                 }
+                else if (SolutionAsk.Shown(app) is { } ask)
+                {
+                    // Show solution's question in a practice room, as the Mac takes its popover: the window, and the question as `<id>-<appearance>-2`.
+                    await WindowSnapshot.Save(window.Root, picture, (int)file.Width, (int)file.Height);
+                    try
+                    {
+                        await WindowSnapshot.Save(ask, System.IO.Path.Combine(directory, $"{stop.Id}-{name}-2.png"), (int)Math.Ceiling(ask.ActualWidth),
+                            (int)Math.Ceiling(ask.ActualHeight));
+                    }
+                    catch (Exception e) { notes.Add($"{stop.Id}: the question couldn't be drawn: {e.Message}"); }
+                }
                 else if ((OpenDialog(app) ?? SampleAccount.Alert(app)) is { } dialog)
                 {
                     // A question over a room (Submit part 1's) or an account's alert, as the Mac takes its alert: the window under it dimmed, and the question as `<id>-<appearance>-2`.
@@ -256,6 +267,7 @@ public static partial class SharedTour
         QuestionTabRequest.Shared.TabValue = null;
         QuestionTabRequest.Shared.RevealsSolutions = false;
         QuestionTabRequest.Shared.OpensFullWindow = false;
+        QuestionTabRequest.Shared.ScrollsAllTo = null;
         // Every stop starts from a clean trail, so a Back row names the stop's own parent and never the stop before it.
         app.Go(screen == "history" ? AppModel.Section.Home : AppModel.Section.History);
         if (screen != "account") SampleAccount.Clear(app);
@@ -334,17 +346,20 @@ public static partial class SharedTour
                 return true;
             case "question":
             {
-                // `question:<id>:<tab>` opens the page on that tab (`solutions` with the solutions shown); `question:<id>:window` reads its
-                // solution across the whole window.
+                // `question:<id>:<tab>` opens the page on that tab (`solutions` shows the Solutions tab's card); `question:<id>:window` opens its
+                // solution's reader across the whole window, as the card's Read does, and `question:<id>:all` opens it on every step, scrolled
+                // part way down.
                 var question = argument.Split(':', 2);
                 var id = question[0];
                 if (app.Entry(id) is null && app.SystemDesign.Listing(id) is null) return false;
                 if (question.Length > 1)
                 {
-                    if ((question[1] == "window" ? QuestionTabRequest.Tab.Solutions : QuestionTabRequest.Parse(question[1])) is not { } requested) return false;
+                    var reads = question[1] is "window" or "all";
+                    if ((reads ? QuestionTabRequest.Tab.Solutions : QuestionTabRequest.Parse(question[1])) is not { } requested) return false;
                     QuestionTabRequest.Shared.TabValue = requested;
-                    QuestionTabRequest.Shared.RevealsSolutions = requested == QuestionTabRequest.Tab.Solutions;
-                    QuestionTabRequest.Shared.OpensFullWindow = question[1] == "window";
+                    QuestionTabRequest.Shared.RevealsSolutions = reads;
+                    QuestionTabRequest.Shared.OpensFullWindow = reads;
+                    QuestionTabRequest.Shared.ScrollsAllTo = question[1] == "all" ? 0.45 : null;
                 }
                 app.Go(AppModel.Section.Explore);
                 app.OpenQuestion(id);
@@ -411,10 +426,23 @@ public static partial class SharedTour
                 app.StartSession(argument, SessionKind.Practice);
                 if (app.Setup is { } setup) setup.Kind = SessionKind.Practice;
                 return app.Setup is not null;
+            case "design-solution":
+            {
+                // A system design question's practice room, its solution open over the room.
+                if (app.SystemDesign.Listing(argument) is not { HasSolution: true }) return false;
+                app.Go(AppModel.Section.Explore);
+                app.OpenSystemDesign(argument);
+                for (var i = 0; i < 80 && app.SystemDesignPractice?.Question is null; i++) await Task.Delay(150);
+                if (app.SystemDesignPractice is not { Chapter: not null } design) return false;
+                design.SolutionOpen = true;
+                return true;
+            }
             case "practice":
             case "practice-run":
             case "practice-passed":
             case "practice-autocomplete":
+            case "practice-ask":
+            case "practice-solution":
             {
                 // `<id>:<language>` is for a tour of our own that runs the room in another language (the shared file's stops are Python 3).
                 var pieces = argument.Split(':');
@@ -450,6 +478,14 @@ public static partial class SharedTour
                 if (screen == "practice-autocomplete")
                 {
                     await TourAutocomplete(practice, app);
+                }
+                else if (screen == "practice-ask")
+                {
+                    practice.AsksBeforeSolution = true;
+                }
+                else if (screen == "practice-solution")
+                {
+                    practice.OpenSolution();
                 }
                 else if (screen != "practice")
                 {

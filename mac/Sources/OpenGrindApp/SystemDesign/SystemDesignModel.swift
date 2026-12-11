@@ -34,24 +34,20 @@ final class SystemDesignPractice {
     }
 
     /// What the left panel shows.
-    enum Page { case question, solution }
-
     let listing: SystemDesignListing
     /// The catalog's name for the question's track, which the help session's notes carry (`interviewDossier`).
     let trackName: String?
     private(set) var content = Content.loading
     let board: BoardController
-    var page = Page.question
-    /// The person has opened the solution; until then nothing of it is on screen.
+    /// The solution is being read, over the room; until it is first opened nothing of it is on screen.
     var solutionOpen = false {
         // When the page first showed it: help, asked for later, is told it was seen.
         didSet { if solutionOpen, solutionOpenedAt == nil { solutionOpenedAt = openSeconds } }
     }
     /// Seconds into this visit when the solution was first opened; nil while it hasn't been.
     @ObservationIgnored private(set) var solutionOpenedAt: TimeInterval?
-    /// The step on screen, 1 to 5, or all of them stacked.
-    var step = 1
-    var showsAllSteps = false
+    /// Where the solution is being read, kept while the room is open.
+    let solutionPlace = SolutionPlace()
     /// The diagram opened to fill the window.
     var expanded: ExpandedFigure?
     /// Finish practice: this visit's time on the board and whether the solution was opened by then. Reading it afterwards, from the
@@ -137,13 +133,11 @@ final class SystemDesignPractice {
         }
     }
 
-    /// Compare with the solution, from the card: the solution opens beside the board and the card steps aside.
+    /// Compare with the solution, from the card: the solution opens over the room and the card steps aside.
     func compare() {
         showsFinish = false
         guard chapter != nil else { return }
         solutionOpen = true
-        page = .solution
-        step = 1
     }
 
     /// Saves the drawing and lets the board go. The file is written before this returns, so

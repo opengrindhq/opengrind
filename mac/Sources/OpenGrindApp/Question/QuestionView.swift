@@ -19,9 +19,7 @@ struct QuestionView: View {
     @State private var tapDraft = TapDraft()
     /// Solutions once shown stay shown for this question: leaving the tab, or the page and coming Back, doesn't hide them.
     @State private var solutionsRevealed: Bool
-    /// A Build chapter's figure, opened over the page.
-    @State private var expanded: ExpandedFigure?
-    /// Where the solution is being read, in the tab and across the window.
+    /// Where the solution is being read, across the window: the Solutions tab's card offers to continue there.
     @State private var solutionPlace: SolutionPlace
 
     init(app: AppModel, id: String) {
@@ -44,15 +42,13 @@ struct QuestionView: View {
                 // The solutions are read on their own: status and lists beside them are noise there.
                 ResizableSplit(width: .questionSide, showsSide: tab != .solutions, name: "the side panel") {
                     if tab == .solutions, entry.isCodebase {
-                        // Its chapter is held back with the room's answers, and loaded only once Show solution is pressed.
-                        CodebaseSolutionsTab(app: app, entry: entry, place: solutionPlace, revealed: $solutionsRevealed, expanded: $expanded)
+                        // Its chapter is held back with the room's answers, and loaded only once Read is pressed.
+                        CodebaseSolutionsTab(app: app, entry: entry, place: solutionPlace, revealed: $solutionsRevealed)
                     } else if tab == .solutions, let question = page.question, let chapter = question.chapter, !chapter.offered.isEmpty {
-                        // A Build chapter is a page that scrolls itself, as a system design solution is.
                         BuildSolutionsTab(app: app, entry: entry, question: question, chapter: chapter,
-                                          place: solutionPlace, revealed: $solutionsRevealed, expanded: $expanded)
+                                          place: solutionPlace, revealed: $solutionsRevealed)
                     } else if tab == .solutions {
-                        // So is every other solution.
-                        QuestionSolutionsTab(entry: entry, page: page, retry: retry, revealed: $solutionsRevealed)
+                        QuestionSolutionsTab(app: app, entry: entry, page: page, place: solutionPlace, retry: retry, revealed: $solutionsRevealed)
                     } else {
                         ScrollView {
                             content(entry)
@@ -76,12 +72,6 @@ struct QuestionView: View {
                           message: "It may have been renamed or removed since this page was opened.")
                     .padding(.top, 60)
                 Spacer()
-            }
-        }
-        .overlay {
-            if let expanded {
-                ExpandedFigureView(figure: expanded) { self.expanded = nil }
-                    .ignoresSafeArea()
             }
         }
         .task(id: id) { await page.load(app: app, id: id) }

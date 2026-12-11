@@ -263,6 +263,8 @@ final class QuestionTabRequest {
     var opensFullWindow = false
     /// The step a question page's solution shows.
     var solutionStep: Int?
+    /// The reader shows every step, scrolled this far down its page (0 to 1).
+    var scrollsAllTo: Double?
 
     static var allCases: [Tab] { Tab.allCases }
     static var current: Tab? {

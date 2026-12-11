@@ -6,26 +6,29 @@ using OpenGrind.Session;
 
 namespace OpenGrind.App;
 
-/// A Build question's Solutions tab, once it has a chapter: the chapter of the format picked, read a step at a time as the
-/// room reads it. It fills the tab as a system design solution does; the page scrolls itself.
+/// A Build question's Solutions tab, once it has a chapter: the card that lists the chapter's steps, in the format picked in the page's
+/// header, and opens it across the whole window, read a step at a time as the room reads it.
 public sealed partial class BuildSolutionsTab : UserControl
 {
-    public BuildSolutionsTab(AppModel app, CatalogEntry entry, CatalogQuestion question, BuildChapter chapter, SolutionPlace place, bool revealed, Action reveal,
-        Action<ExpandedFigure> expand)
+    public BuildSolutionsTab(AppModel app, CatalogEntry entry, CatalogQuestion question, BuildChapter chapter, SolutionPlace place, bool revealed, Action reveal)
     {
         if (QuestionTabRequest.Shared.RevealsSolutions && !revealed) reveal();
-        if (!revealed)
+        var solution = new PageSolution(entry.Title, "Build", new PageSolution.Kind.Build(entry, question, chapter), place)
         {
-            var show = new OpenGrindButton(OpenGrindButton.Words("Show solution"));
-            show.Click += (_, _) => reveal();
-            Content = new EmptyNote("eye.slash", "The solution is hidden", "It gives the design away. Practice first, then come back to compare.", show)
+            Practice = QuestionSolutionsTab.Practice(app, entry),
+        };
+        var language = app.Defaults.SolutionLanguage;
+        if (solution.Book(app, language, language, new SolutionPageCache()) is { } book)
+        {
+            Content = new SolutionCard("Build", book.Steps, place, () =>
             {
-                Margin = new Thickness(0, 42, 0, 0), VerticalAlignment = VerticalAlignment.Top,
-            };
+                if (!revealed) reveal();
+                app.FullSolution = solution;
+            });
         }
         else
         {
-            Content = new PageSolutionReader(app, new PageSolution(entry.Title, new PageSolution.Kind.Build(entry, question, chapter), place), false, expand);
+            Content = NoSolutionYet.Make();
         }
         HorizontalContentAlignment = HorizontalAlignment.Stretch;
         VerticalContentAlignment = VerticalAlignment.Stretch;
@@ -33,57 +36,72 @@ public sealed partial class BuildSolutionsTab : UserControl
     }
 }
 
-/// A Codebase question's Solutions tab: the chapter of the format picked in the header, as Build's is read. The chapter is held back with the
-/// room's answers, so it is loaded only once Show solution is pressed. The page keeps what was loaded (`load`), since it draws the tab again on
-/// each change, where the Mac's view keeps it in its own state.
+/// A Codebase question's Solutions tab: the card, as Build's is. The chapter is held back with the room's answers, so it is loaded only once
+/// Read is pressed, and then opened. The page keeps what was loaded (`load`), since it draws the tab again on each change, where the Mac's
+/// view keeps it in its own state.
 public sealed partial class CodebaseSolutionsTab : UserControl
 {
     private readonly AppModel app;
     private readonly CatalogEntry entry;
     private readonly SolutionPlace place;
-    private readonly Action<ExpandedFigure> expand;
+    private readonly bool revealed;
+    private readonly Action reveal;
+    private readonly Func<Task<CodebaseHeldBack>> load;
+    private bool loading;
 
-    public CodebaseSolutionsTab(AppModel app, CatalogEntry entry, SolutionPlace place, bool revealed, Action reveal, Action<ExpandedFigure> expand,
-        Func<Task<CodebaseHeldBack>> load)
+    public CodebaseSolutionsTab(AppModel app, CatalogEntry entry, SolutionPlace place, bool revealed, Action reveal, Func<Task<CodebaseHeldBack>> load)
     {
         this.app = app;
         this.entry = entry;
         this.place = place;
-        this.expand = expand;
+        this.revealed = revealed;
+        this.reveal = reveal;
+        this.load = load;
         HorizontalContentAlignment = HorizontalAlignment.Stretch;
         VerticalContentAlignment = VerticalAlignment.Stretch;
         IsTabStop = false;
         if (QuestionTabRequest.Shared.RevealsSolutions && !revealed) reveal();
-        if (!revealed)
-        {
-            var show = new OpenGrindButton(OpenGrindButton.Words("Show solution"));
-            show.Click += (_, _) => reveal();
-            Content = Note(new EmptyNote("eye.slash", "The solution is hidden", "It gives the bugs and the design away. Practice first, then come back to compare.", show));
-            return;
-        }
-        var task = load();
-        if (task.IsCompletedSuccessfully)
-        {
-            Show(task.Result);
-            return;
-        }
-        Content = new LoadingSkeleton(LoadingSkeleton.ShapeType.Text, inset: false) { Margin = new Thickness(26, 22, 26, 0) };
-        _ = Await(task);
+        Show(null);
     }
 
-    private async Task Await(Task<CodebaseHeldBack> task)
+    private void Show(string? failure)
     {
-        try { Show(await task); }
-        catch (Exception error) { Content = Note(new EmptyNote("exclamationmark.triangle", "The solution couldn't be loaded", error.Message)); }
+        var card = new SolutionCard("Codebase", [], place, () => _ = Open(), isOpening: loading);
+        if (failure is null)
+        {
+            Content = card;
+            return;
+        }
+        var note = new EmptyNote("exclamationmark.triangle", "The solution couldn't be loaded", failure) { VerticalAlignment = VerticalAlignment.Top };
+        var column = new Grid();
+        column.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        column.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+        column.Children.Add(card);
+        Grid.SetRow(note, 1);
+        column.Children.Add(note);
+        Content = column;
     }
 
-    private void Show(CodebaseHeldBack heldBack) =>
-        Content = new PageSolutionReader(app, new PageSolution(entry.Title, new PageSolution.Kind.Codebase(entry, heldBack), place), false, expand);
-
-    private static EmptyNote Note(EmptyNote note)
+    private async Task Open()
     {
-        note.Margin = new Thickness(0, 42, 0, 0);
-        note.VerticalAlignment = VerticalAlignment.Top;
-        return note;
+        if (loading) return;
+        loading = true;
+        Show(null);
+        try
+        {
+            var heldBack = await load();
+            loading = false;
+            Show(null);
+            app.FullSolution = new PageSolution(entry.Title, "Codebase", new PageSolution.Kind.Codebase(entry, heldBack), place)
+            {
+                Practice = QuestionSolutionsTab.Practice(app, entry),
+            };
+            if (!revealed) reveal();
+        }
+        catch (Exception error)
+        {
+            loading = false;
+            Show(error.Message);
+        }
     }
 }

@@ -32,7 +32,7 @@ public sealed partial class SystemDesignQuestionView : UserControl
     private readonly SystemDesignQuestionPage page = new();
     /// The solution once shown stays shown for this question: leaving the tab, or the page and coming Back, doesn't hide it.
     private bool revealed;
-    /// Where the solution is being read, in the tab and across the window.
+    /// Where the solution is being read, across the window: the Solutions tab's card offers to continue there.
     private readonly SolutionPlace solutionPlace;
     /// Who asked it, for the Asked at tab and the variants beside the page. Null while loading.
     private List<Sighting>? sightings;
@@ -93,7 +93,7 @@ public sealed partial class SystemDesignQuestionView : UserControl
             // Only the Attempts tab lists them: any other tab's page stays as it is drawn.
             if (ShownTab(listed) == QuestionTabRequest.Tab.Attempts) Refresh();
         }
-        // Back from the whole window: the tab reads on from the step the window was on.
+        // Back from the whole window: the card offers to continue from the step the window was on.
         else if (IsLoaded && e.PropertyName == nameof(AppModel.FullSolution) && app.FullSolution is null && tab == QuestionTabRequest.Tab.Solutions) Refresh();
     }
 
@@ -205,18 +205,27 @@ public sealed partial class SystemDesignQuestionView : UserControl
             case QuestionTabRequest.Tab.Solutions:
                 return WhenLoaded(question =>
                 {
-                    if (!revealed)
-                    {
-                        var show = new OpenGrindButton(OpenGrindButton.Words("Show solution"));
-                        show.Click += (_, _) => Reveal();
-                        return new EmptyNote("eye.slash", "The solution is hidden", "Draw it first, then compare.", show)
-                        {
-                            Margin = new Thickness(0, 60, 0, 0), VerticalAlignment = VerticalAlignment.Top,
-                        };
-                    }
                     if (question.Chapter is not { } chapter) return new Grid();
-                    // A step at a time, as the room reads it.
-                    return new PageSolutionReader(app, new PageSolution(question.Title, new PageSolution.Kind.SystemDesign(chapter), solutionPlace), false, Expand);
+                    var solution = new PageSolution(question.Title, "System design", new PageSolution.Kind.SystemDesign(chapter, question), solutionPlace)
+                    {
+                        Practice = () =>
+                        {
+                            if (!app.CanStartSomethingNew) return;
+                            app.FullSolution = null;
+                            app.OpenSystemDesign(id);
+                        },
+                    };
+                    var figures = SystemDesignChapter.FigureCount(chapter);
+                    List<ChapterStep> steps = [new ChapterStep(0, "The question", "The question"), .. chapter.ReaderSteps];
+                    return new SolutionCard("System design", steps, solutionPlace, () =>
+                    {
+                        if (!revealed)
+                        {
+                            revealed = true;
+                            app.SetMemo("revealed", "1");
+                        }
+                        app.FullSolution = solution;
+                    }, fine: figures > 0 ? $"{figures} figure{(figures == 1 ? "" : "s")}, each opens large." : null);
                 });
             case QuestionTabRequest.Tab.AskedAt:
                 var askedAt = new QuestionAskedAtTab(app, id, sightings, PresentTapSheet) { Margin = new Thickness(26, 22, 26, 32) };

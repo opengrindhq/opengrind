@@ -32,6 +32,22 @@ public sealed record BuildSolution(List<BuildChapter.Part> Parts, string Languag
         }
     }
 
+    /// Where each step starts on the whole chapter's page: its first part's section, the reference code's after every part.
+    public List<PageSection> Sections
+    {
+        get
+        {
+            var seen = 0;
+            var sections = new List<PageSection>();
+            foreach (var step in Steps)
+            {
+                sections.Add(new PageSection("section.part", step.Parts.Count == 0 ? Parts.Count : seen));
+                seen += step.Parts.Count;
+            }
+            return sections;
+        }
+    }
+
     /// One step as a page, or the whole chapter with the reference code at its foot.
     public string Page(int? step)
     {

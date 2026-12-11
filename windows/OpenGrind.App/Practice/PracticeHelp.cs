@@ -1,5 +1,5 @@
-// Ported whole: the hints, Show solution and Ask Sam (help when stuck) under the problem, the solution page and a Build room's Start
-// over.
+// Ported whole: the hints, Show solution and Ask Sam (help when stuck) under the problem, its question, the solution across the room's
+// window and a Build room's Start over.
 using System.ComponentModel;
 using Microsoft.UI.Text;
 using Microsoft.UI.Xaml;
@@ -34,6 +34,39 @@ public sealed partial class PracticeHelpFooter : UserControl
         this.line = line;
         IsTabStop = false;
         Draw();
+        // Show solution's question, opened by the model (a tour asks for it too) and closed when it is answered.
+        void Changed(object? sender, PropertyChangedEventArgs e)
+        {
+            if (e.PropertyName == nameof(PracticeModel.AsksBeforeSolution)) Ask();
+        }
+        Loaded += (_, _) =>
+        {
+            model.PropertyChanged += Changed;
+            Ask();
+        };
+        Unloaded += (_, _) =>
+        {
+            model.PropertyChanged -= Changed;
+            ask?.Hide();
+        };
+    }
+
+    /// The Show solution buttons drawn: the row is drawn twice as it fits, and the flyout opens from the one on screen.
+    private readonly List<OpenGrindButton> solutionButtons = [];
+    private Flyout? ask;
+
+    private void Ask()
+    {
+        if (!model.AsksBeforeSolution)
+        {
+            ask?.Hide();
+            return;
+        }
+        if (ask is { IsOpen: true }) return;
+        if (solutionButtons.LastOrDefault(b => b.IsLoaded && b.XamlRoot is not null) is not { } button) return;
+        ask = new Flyout { Content = new SolutionAsk(model), Placement = Microsoft.UI.Xaml.Controls.Primitives.FlyoutPlacementMode.Top };
+        ask.Closed += (_, _) => model.AsksBeforeSolution = false;
+        ask.ShowAt(button);
     }
 
     private void Draw()
@@ -131,9 +164,15 @@ public sealed partial class PracticeHelpFooter : UserControl
         {
             var solution = new OpenGrindButton(OpenGrindButton.Words("Show solution", OpenGrindButton.Kind.Secondary, OpenGrindButton.Size.Medium),
                 OpenGrindButton.Kind.Secondary, OpenGrindButton.Size.Medium) { IsEnabled = !(model.IsFinished && model.SolutionStage != PracticeModel.SolutionStageType.Shown) };
-            solution.Click += (_, _) => model.OpenSolution();
+            solution.Click += (_, _) =>
+            {
+                if (model.SolutionAsksFirst) model.AsksBeforeSolution = true; else model.OpenSolution();
+            };
             solution.Help(model.SolutionStage == PracticeModel.SolutionStageType.Shown ? "Open the solution again"
-                : "Opens the solution here. The attempt is then saved as solution shown.");
+                : "Opens the solution across the window. The attempt is then saved as solution shown.");
+            solutionButtons.Add(solution);
+            solution.Loaded += (_, _) => Ask();
+            solution.Unloaded += (_, _) => solutionButtons.Remove(solution);
             Grid.SetColumn(solution, 4);
             row.Children.Add(solution);
         }
@@ -200,13 +239,64 @@ public sealed partial class PracticeHelpFooter : UserControl
     }
 }
 
-/// A DSA or SQL solution, read in the problem panel's Solution tab: the question page's solution, every approach, in the language being written.
-public sealed partial class PracticeSolutionPage : UserControl
+/// Show solution's question, the first time in an attempt: the solution opens on the question first, and the attempt is then saved as solution
+/// shown. A hint left to show is offered instead.
+public sealed partial class SolutionAsk : UserControl
 {
-    public PracticeSolutionPage(PracticeModel model, AppModel app)
+    public SolutionAsk(PracticeModel model)
     {
-        Content = new LoadingSkeleton(LoadingSkeleton.ShapeType.Text, inset: false) { Margin = new Thickness(20, 18, 20, 0) };
+        var title = Ui.Text("Open the solution?", 14, Palette.Label, FontWeights.SemiBold);
+        var line = Ui.Text("It opens on the question first. This attempt is then saved as solution shown. Your code stays as it is.", 12.5, Palette.Label2);
+        line.TextWrapping = TextWrapping.Wrap;
+        var buttons = Ui.Row(8);
+        buttons.HorizontalAlignment = HorizontalAlignment.Right;
+        buttons.Margin = new Thickness(0, 8, 0, 0);
+        if (model.NextHint is not null)
+        {
+            var hint = new OpenGrindButton(OpenGrindButton.Words("Show a hint instead", OpenGrindButton.Kind.Secondary, OpenGrindButton.Size.Small),
+                OpenGrindButton.Kind.Secondary, OpenGrindButton.Size.Small);
+            hint.Click += (_, _) =>
+            {
+                model.AsksBeforeSolution = false;
+                model.RevealNextHint();
+            };
+            buttons.Children.Add(hint);
+        }
+        var open = new OpenGrindButton(OpenGrindButton.Words("Open solution", OpenGrindButton.Kind.Primary, OpenGrindButton.Size.Small),
+            OpenGrindButton.Kind.Primary, OpenGrindButton.Size.Small);
+        open.Click += (_, _) => model.OpenSolution();
+        open.KeyboardAccelerators.Add(new Microsoft.UI.Xaml.Input.KeyboardAccelerator { Key = Windows.System.VirtualKey.Enter });
+        buttons.Children.Add(open);
+        Content = new StackPanel { Spacing = 6, Width = 320, Children = { title, line, buttons } };
         IsTabStop = false;
+    }
+
+    /// The question on screen, for the tour's picture of it: drawn through its own content, as the account's popover is.
+    public static FrameworkElement? Shown(AppModel app) =>
+        app.Practice is { AsksBeforeSolution: true } && app.XamlRoot is { } root
+            ? Microsoft.UI.Xaml.Media.VisualTreeHelper.GetOpenPopupsForXamlRoot(root).Select(p => p.Child).OfType<FlyoutPresenter>().Select(f => f.Content)
+                .OfType<SolutionAsk>().Select(a => a.Content).OfType<FrameworkElement>().FirstOrDefault(e => e.ActualWidth > 0 && e.ActualHeight > 0)
+            : null;
+}
+
+/// A room's solution across the whole room window. A DSA or SQL one reads the question first, then the hints, the approaches, the code and
+/// the mistakes, as a question's page reads it; a Build room's reads its chapter. The room waits underneath as it was; Back or Esc goes back
+/// to the code.
+public sealed partial class PracticeSolutionWindow : UserControl
+{
+    public PracticeSolutionWindow(PracticeModel model, AppModel app)
+    {
+        Content = new Grid { Background = Palette.Base };
+        HorizontalContentAlignment = HorizontalAlignment.Stretch;
+        VerticalContentAlignment = VerticalAlignment.Stretch;
+        IsTabStop = false;
+        if (model.Build is { } build)
+        {
+            // A Build room's chapter, in the room's format and code language.
+            Content = new FullSolutionWindow(app, new PageSolution(model.Problem.Title, "Build", new PageSolution.Kind.BuildRoom(build, model.Language),
+                build.SolutionPlace) { Back = "Back to your code" }, model.HideSolution);
+            return;
+        }
         _ = Load(model, app);
     }
 
@@ -214,16 +304,12 @@ public sealed partial class PracticeSolutionPage : UserControl
     {
         CatalogQuestion? question = null;
         try { question = await app.LoadCatalogQuestion(model.Problem.Id, fetch: false); } catch { }
-        var solution = new ApproachSolution(question, model.Problem);
-        if (solution.IsEmpty)
-        {
-            Content = new EmptyNote("doc.text", "No solution yet", "This problem has no written solution.")
-            {
-                Margin = new Thickness(0, 42, 0, 0), VerticalAlignment = VerticalAlignment.Top,
-            };
-            return;
-        }
-        Content = new ApproachSolutionView(solution, OpenGrind.Core.RawEnum.Of(model.Language));
+        var problem = model.StatementProblem;
+        var title = problem.IsIdentityHidden ? "Today's problem" : problem.Title;
+        var statement = new StatementContent(title, problem.Statement, problem.Examples, problem.Figures, problem.Constraints, problem.Sql);
+        var kind = new PageSolution.Kind.Approaches(new ApproachSolution(question, model.Problem), statement, [.. model.Hints.Select(h => h.Text)]);
+        var solution = new PageSolution(title, model.Problem.Sql is null ? "DSA" : "SQL", kind, model.SolutionPlace) { Back = "Back to your code" };
+        Content = new FullSolutionWindow(app, solution, model.HideSolution);
     }
 }
 

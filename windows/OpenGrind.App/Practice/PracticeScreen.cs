@@ -22,6 +22,9 @@ public sealed partial class PracticeScreen : UserControl
     private readonly ContentPresenter topRow = new() { HorizontalContentAlignment = HorizontalAlignment.Stretch };
     private readonly ContentPresenter banner = new() { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Top };
     private readonly ContentPresenter over = new() { HorizontalContentAlignment = HorizontalAlignment.Stretch, VerticalContentAlignment = VerticalAlignment.Stretch };
+    /// The solution read across the whole window, over the room.
+    private readonly ContentPresenter solutionLayer = new() { HorizontalContentAlignment = HorizontalAlignment.Stretch, VerticalContentAlignment = VerticalAlignment.Stretch };
+    private readonly Grid room = new();
     private readonly ContentPresenter toggle = new() { HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(12, 12, 0, 0) };
     private readonly RoomColumns columns;
     private readonly PracticeEditorArea editorArea;
@@ -84,8 +87,11 @@ public sealed partial class PracticeScreen : UserControl
         root.Children.Add(banner);
         Grid.SetRowSpan(over, 2);
         root.Children.Add(over);
-        Content = root;
+        room.Children.Add(root);
+        room.Children.Add(solutionLayer);
+        Content = room;
         IsTabStop = false;
+        ShowSolution();
         // Flag, in the problem's header: the question's own problem, and not a Build or Codebase brief.
         var flagging = root.RoomFlagging(app, () => model.FlagSubject, open => model.IsFlagSheetOpen = open);
         statementHost.Content = new StatementPane(model, app, columns.Layout, flagging);
@@ -118,6 +124,26 @@ public sealed partial class PracticeScreen : UserControl
             if (watchedHelp is not null) watchedHelp.PropertyChanged -= HelpChanged;
             watchedHelp = null;
         };
+    }
+
+    /// A solution is open, across the whole window: the room waits under it as it was, out of sight and out of reach, its keys off.
+    private void ShowSolution()
+    {
+        var reads = model.Codebase is null && (model.Build?.SolutionOpen ?? model.SolutionOpen);
+        if (reads == (solutionLayer.Content is not null)) return;
+        var root = (FrameworkElement)room.Children[0];
+        root.Visibility = reads ? Visibility.Collapsed : Visibility.Visible;
+        if (reads)
+        {
+            var window = new PracticeSolutionWindow(model, app) { Opacity = 0 };
+            solutionLayer.Content = window;
+            Motion.Ease(window, TimeSpan.FromMilliseconds(150));
+            window.Opacity = 1;
+        }
+        else
+        {
+            solutionLayer.Content = null;
+        }
     }
 
     /// The column takes its width again (the strip's Ask, the header's narrowing): `ShowSide` lays the columns out once more.
@@ -200,6 +226,9 @@ public sealed partial class PracticeScreen : UserControl
             case nameof(PracticeModel.Solved):
                 DrawTopRow();
                 break;
+            case nameof(PracticeModel.SolutionOpen):
+                ShowSolution();
+                break;
             case nameof(PracticeModel.Drafts):
                 // The language the next Practice opens in, now that the menu is in the room.
                 if (model.Language != CodeLanguage.Sql && app.Settings.Interview.Language != model.Language)
@@ -245,10 +274,7 @@ public sealed partial class PracticeScreen : UserControl
 
     private void BuildChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName == nameof(BuildRoom.ExpandedFigure))
-        {
-            over.Content = model.Build?.ExpandedFigure is { } figure ? new ExpandedFigureView(figure, () => { if (model.Build is { } b) b.ExpandedFigure = null; }) : null;
-        }
+        if (e.PropertyName == nameof(BuildRoom.SolutionOpen)) ShowSolution();
     }
 
     private void AppChanged(object? sender, PropertyChangedEventArgs e)

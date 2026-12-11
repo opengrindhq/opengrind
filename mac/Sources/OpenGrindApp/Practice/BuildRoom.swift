@@ -30,15 +30,10 @@ final class BuildRoom {
     var notice: String?
     /// A file operation the path rules refused.
     var fileProblem: String?
-    /// The solution is open in the problem panel, as a system design room opens it: Brief and Solution tabs, the panel wide.
+    /// The solution is open, across the whole room window, as a DSA room's is.
     var solutionOpen = false
-    /// Of the two tabs, the solution is the one on screen.
-    var readsSolution = false
-    /// The step on screen, from 1, or every step at once.
-    var solutionStep = 1
-    var showsAllSteps = false
-    /// A chapter figure opened over the room.
-    var expandedFigure: ExpandedFigure?
+    /// Where the solution is being read, kept while the room is open.
+    let solutionPlace = SolutionPlace()
 
     /// This format's solution chapter; empty when the question has no solution yet.
     var chapterParts: [BuildChapter.Part] { blueprint.chapterParts(for: format) }

@@ -57,6 +57,14 @@ public sealed class QuestionTabRequest : Observable
         set => Set(ref solutionStep, value);
     }
 
+    private double? scrollsAllTo;
+    /// The reader shows every step, scrolled this far down its page (0 to 1).
+    public double? ScrollsAllTo
+    {
+        get => scrollsAllTo;
+        set => Set(ref scrollsAllTo, value);
+    }
+
     public static List<Tab> AllCases => [Tab.Problem, Tab.AskedAt, Tab.Solutions, Tab.Attempts];
 
     /// The raw value a page's memo keeps.

@@ -9,6 +9,24 @@ struct ExpandedFigure: Equatable, Identifiable {
     var id: String { svg }
 }
 
+/// Where a step starts on a page that shows them all: the `index`th element the CSS `selector` finds.
+struct PageSection: Equatable, Codable {
+    var selector: String
+    var index: Int
+}
+
+/// Where the page of every step has been scrolled to: how far down it is, from 0 to 1, and the step read now, an index into its sections.
+struct PageScroll: Equatable {
+    var fraction: Double
+    var section: Int
+}
+
+/// A press of a step to go to on the page of them all; a new one each press, so the same step can be gone to twice.
+struct SectionJump: Equatable {
+    var section: Int
+    var id = UUID()
+}
+
 /// A chapter page in a web view. The page stays inert like a statement's: content
 /// runs no script. Scripts of ours, in the app's own content world, give each diagram an Expand
 /// button and tell the app which was pressed, and switch and copy a solution's code.
@@ -22,6 +40,57 @@ struct SystemDesignPageView: NSViewRepresentable {
     var onLanguage: (String) -> Void = { _ in }
     /// The colour theme: in the page as it loads, and put into the open page when it changes (`PageTheme`).
     var theme: ColorTheme = .current
+    /// Where each step starts, on a page of them all; with any, the page says where it has been scrolled to (`onScroll`).
+    var sections: [PageSection] = []
+    var onScroll: (PageScroll) -> Void = { _ in }
+    /// Scrolls to a step's section.
+    var jump: SectionJump?
+
+    /// Follows the scroll of a page of every step: how far down it is and which step's section is at the top, said only when either
+    /// changes. `ogFollow` is given the sections once the page has loaded; `ogGo` scrolls to one.
+    static let followScript = """
+        (() => {
+          let sections = [];
+          let said = '';
+          // The page scrolls in its main column where it has one, else as a whole.
+          const scroller = () => {
+            const doc = document.getElementById('doc');
+            return doc && doc.scrollHeight > doc.clientHeight + 1 ? doc : (document.scrollingElement || document.documentElement);
+          };
+          const report = () => {
+            if (sections.length === 0) { return; }
+            const page = scroller();
+            const room = page.scrollHeight - page.clientHeight;
+            const fraction = room > 0 ? Math.min(1, Math.max(0, page.scrollTop / room)) : 1;
+            const top = page.id === 'doc' ? page.getBoundingClientRect().top : 0;
+            const line = top + Math.min(140, page.clientHeight / 3);
+            let section = 0;
+            sections.forEach((element, index) => { if (element && element.getBoundingClientRect().top <= line) { section = index; } });
+            // At the foot the last step is the one read, even when it is too short to reach the top.
+            if (room > 0 && page.scrollTop >= room - 2) { section = sections.length - 1; }
+            const now = fraction.toFixed(3) + '/' + section;
+            if (now === said) { return; }
+            said = now;
+            window.webkit.messageHandlers.pageScroll.postMessage({ fraction: fraction, section: section });
+          };
+          window.ogFollow = (wanted) => {
+            sections = wanted.map((one) => document.querySelectorAll(one.selector)[one.index] || null);
+            said = '';
+            report();
+          };
+          window.ogScrollTo = (fraction) => {
+            const page = scroller();
+            page.scrollTop = (page.scrollHeight - page.clientHeight) * fraction;
+          };
+          window.ogGo = (index) => {
+            const element = sections[index];
+            if (element) { element.scrollIntoView({ block: 'start', behavior: 'smooth' }); }
+          };
+          // A scroll anywhere: the main column's doesn't bubble, so it is caught on its way down.
+          document.addEventListener('scroll', report, { capture: true, passive: true });
+          window.addEventListener('resize', report);
+        })();
+        """
 
     static let codeScript = """
         document.querySelectorAll('.codeblock').forEach((block) => {
@@ -83,7 +152,8 @@ struct SystemDesignPageView: NSViewRepresentable {
         ScrollBars.addWebThumbs(to: controller)
         controller.addUserScript(WKUserScript(source: Self.expandScript, injectionTime: .atDocumentEnd, forMainFrameOnly: true, in: .defaultClient))
         controller.addUserScript(WKUserScript(source: Self.codeScript, injectionTime: .atDocumentEnd, forMainFrameOnly: true, in: .defaultClient))
-        for name in ["expandFigure", "codeLanguage", "copyCode"] {
+        controller.addUserScript(WKUserScript(source: Self.followScript, injectionTime: .atDocumentEnd, forMainFrameOnly: true, in: .defaultClient))
+        for name in ["expandFigure", "codeLanguage", "copyCode", "pageScroll"] {
             controller.add(context.coordinator.proxy, contentWorld: .defaultClient, name: name)
         }
         configuration.userContentController = controller
@@ -102,6 +172,9 @@ struct SystemDesignPageView: NSViewRepresentable {
         }
         context.coordinator.onExpand = onExpand
         context.coordinator.onLanguage = onLanguage
+        context.coordinator.onScroll = onScroll
+        context.coordinator.sections = sections
+        context.coordinator.jumped = jump
         context.coordinator.load(html, theme: theme, into: web)
         web.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
         return web
@@ -110,13 +183,22 @@ struct SystemDesignPageView: NSViewRepresentable {
     func updateNSView(_ web: WKWebView, context: Context) {
         context.coordinator.onExpand = onExpand
         context.coordinator.onLanguage = onLanguage
+        context.coordinator.onScroll = onScroll
         context.coordinator.zoom = zoom
         if let wanted = zoom?.wrappedValue, abs(web.magnification - wanted) > 0.001 {
             web.setMagnification(wanted, centeredAt: CGPoint(x: web.bounds.midX, y: web.bounds.midY))
         }
         let appearance: NSAppearance.Name = dark ? .darkAqua : .aqua
         if web.appearance?.name != appearance { web.appearance = NSAppearance(named: appearance) }
+        if context.coordinator.sections != sections {
+            context.coordinator.sections = sections
+            context.coordinator.follow(in: web)
+        }
         context.coordinator.load(html, theme: theme, into: web)
+        if let jump, jump != context.coordinator.jumped {
+            context.coordinator.jumped = jump
+            web.evaluateJavaScript("ogGo(\(jump.section))", in: nil, in: .defaultClient)
+        }
     }
 
     static func dismantleNSView(_ web: WKWebView, coordinator: Coordinator) {
@@ -128,6 +210,9 @@ struct SystemDesignPageView: NSViewRepresentable {
     final class Coordinator: NSObject, WKNavigationDelegate {
         var onExpand: (ExpandedFigure) -> Void = { _ in }
         var onLanguage: (String) -> Void = { _ in }
+        var onScroll: (PageScroll) -> Void = { _ in }
+        var sections: [PageSection] = []
+        var jumped: SectionJump?
         let proxy = Proxy()
         let follower = PageThemeFollower()
         var zoom: Binding<CGFloat>?
@@ -161,6 +246,17 @@ struct SystemDesignPageView: NSViewRepresentable {
 
         func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
             follower.sync(in: webView, css: SystemDesignChapter.themeCSS(for:))
+            follow(in: webView)
+        }
+
+        /// Gives the page its sections to follow; none, for a page of one step, and it says nothing.
+        func follow(in web: WKWebView) {
+            guard let data = try? JSONEncoder().encode(sections), let json = String(data: data, encoding: .utf8) else { return }
+            web.evaluateJavaScript("ogFollow(\(json))", in: nil, in: .defaultClient)
+            // A tour's page of every step, part way down.
+            if !sections.isEmpty, let fraction = QuestionTabRequest.shared.scrollsAllTo {
+                web.evaluateJavaScript("ogScrollTo(\(fraction))", in: nil, in: .defaultClient)
+            }
         }
 
         /// Only the page's own load: a link or a dropped file goes nowhere.
@@ -178,6 +274,10 @@ struct SystemDesignPageView: NSViewRepresentable {
             switch message.name {
             case "codeLanguage":
                 if let language = message.body as? String { owner?.onLanguage(language) }
+            case "pageScroll":
+                guard let body = message.body as? [String: Any], let fraction = (body["fraction"] as? NSNumber)?.doubleValue,
+                      let section = (body["section"] as? NSNumber)?.intValue else { return }
+                owner?.onScroll(PageScroll(fraction: fraction, section: section))
             case "copyCode":
                 guard let code = message.body as? String else { return }
                 NSPasteboard.general.clearContents()

@@ -135,13 +135,14 @@ public sealed partial class PracticeModel : Observable, IEditorPanelHost, IAsses
     public IReadOnlyList<PracticeHint> HintsShown => hintsShown;
     public SolutionStageType SolutionStage { get; private set; } = SolutionStageType.Hidden;
     public double? SolutionShownAt { get; private set; }
-    /// A DSA or SQL solution is open in the problem panel: Question and Solution tabs, as a Build or system design room opens its own. A Build
-    /// room keeps this on `BuildRoom`.
+    /// A DSA or SQL solution is open, across the whole room window. A Build room keeps this on `BuildRoom`, and reads it the same way.
     private bool solutionOpen;
     public bool SolutionOpen { get => solutionOpen; set => Set(ref solutionOpen, value); }
-    /// Of the two tabs, the solution is the one on screen.
-    private bool readsSolution;
-    public bool ReadsSolution { get => readsSolution; set => Set(ref readsSolution, value); }
+    /// Show solution is asking first, in its flyout: the first open of an attempt marks it as solution shown.
+    private bool asksBeforeSolution;
+    public bool AsksBeforeSolution { get => asksBeforeSolution; set => Set(ref asksBeforeSolution, value); }
+    /// Where the solution is being read, kept while the room is open.
+    public SolutionPlace SolutionPlace { get; } = new();
     /// A run is going, claimed the moment Run is pressed.
     private bool isRunningCode;
     public bool IsRunningCode { get => isRunningCode; set => Set(ref isRunningCode, value); }
@@ -293,8 +294,6 @@ public sealed partial class PracticeModel : Observable, IEditorPanelHost, IAsses
         {
             SolutionStage = SolutionStageType.Shown;
             SolutionShownAt = 0;
-            // The solution already shown opens on it, as it did when it was first shown.
-            if (build is { HasSolution: true }) { build.SolutionOpen = true; build.ReadsSolution = true; }
         }
         Timer = timer;
         timerAtOpening = timer.Elapsed(Clock.Now);
@@ -383,8 +382,12 @@ public sealed partial class PracticeModel : Observable, IEditorPanelHost, IAsses
     /// The solution the panel shows: the optimal step of the ladder, else its last.
     public SolutionStep? Solution => Problem.SolutionLadder.FirstOrDefault(s => s.Optimal) ?? Problem.SolutionLadder.LastOrDefault();
 
-    /// "Show solution", at the foot of the problem: it opens in the problem panel at once, on the solution, as a system design room's does.
-    /// Seen once, the attempt is marked as solution shown. With no solution yet it says so, and nothing is marked.
+    /// Whether Show solution asks first: the first open of a DSA or SQL attempt that isn't solved, which marks it as solution shown.
+    public bool SolutionAsksFirst => Build is null && Codebase is null && Solution is not null && SolutionStage != SolutionStageType.Shown && Solved is null;
+
+    /// "Show solution", at the foot of the problem: it opens across the whole room window, a Build room's on the chapter's first step, a DSA
+    /// or SQL one on the question. Seen once, the attempt is marked as solution shown. With no solution yet it says so, and nothing
+    /// is marked.
     public void OpenSolution()
     {
         if (Assessment is not null && !AssessmentRunRoom.OffersSolution) return;
@@ -394,12 +397,11 @@ public sealed partial class PracticeModel : Observable, IEditorPanelHost, IAsses
             {
                 SolutionStage = SolutionStageType.Shown;
                 SolutionShownAt = AttemptTime;
-                build.SolutionStep = 1;
-                build.ShowsAllSteps = false;
+                build.SolutionPlace.Step = null;
+                build.SolutionPlace.ShowsAll = false;
                 if (IsHelpOn) helpLink?.SolutionShown();
             }
             build.SolutionOpen = true;
-            build.ReadsSolution = true;
             Changed(nameof(SolutionStage));
             return;
         }
@@ -412,16 +414,15 @@ public sealed partial class PracticeModel : Observable, IEditorPanelHost, IAsses
             Changed(nameof(SolutionStage));
             if (IsHelpOn) helpLink?.SolutionShown();
         }
+        AsksBeforeSolution = false;
         SolutionOpen = true;
-        ReadsSolution = true;
     }
 
     /// Back to the problem alone. The attempt stays marked: Show solution opens it again where it was.
     public void HideSolution()
     {
-        if (Build is { } build) { build.SolutionOpen = false; build.ReadsSolution = false; }
+        if (Build is { } build) build.SolutionOpen = false;
         SolutionOpen = false;
-        ReadsSolution = false;
     }
 
     // Running

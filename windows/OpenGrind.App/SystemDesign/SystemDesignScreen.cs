@@ -10,21 +10,22 @@ using Windows.System;
 
 namespace OpenGrind.App;
 
-/// System design practice: the question on the left and the whiteboard on the right. The solution is closed until the person opens it. There
-/// is no score, no timer, no editor and no model; the room is the Board and something to read.
+/// System design practice: the question on the left and the whiteboard on the right. The solution is closed until the person opens it, and
+/// then reads across the whole room, with Back to the board. There is no score, no timer, no editor and no model; the room is the Board and
+/// something to read.
 public sealed partial class SystemDesignScreen : UserControl
 {
     private const string QuestionWidthKey = "systemDesign.questionWidth";
-    private const string ReaderWidthKey = "systemDesign.readerWidth";
-    private const string ShowsBoardKey = "systemDesign.showsBoard";
     private const double QuestionWidthDefault = 500;
-    private const double ReaderWidthDefault = 760;
     private const double LeftMin = 380;
     private const double BoardMin = 420;
 
     private readonly SystemDesignPractice model;
     private readonly AppModel app;
     private readonly ContentPresenter topRow = new() { HorizontalContentAlignment = HorizontalAlignment.Stretch };
+    /// The solution read across the whole window, over the room.
+    private readonly ContentPresenter solutionLayer = new() { HorizontalContentAlignment = HorizontalAlignment.Stretch, VerticalContentAlignment = VerticalAlignment.Stretch };
+    private readonly Grid room = new();
     private readonly ContentPresenter over = new() { HorizontalContentAlignment = HorizontalAlignment.Stretch, VerticalContentAlignment = VerticalAlignment.Stretch };
     private readonly Grid columns = new();
     private readonly ColumnDefinition leftColumn = new();
@@ -36,13 +37,11 @@ public sealed partial class SystemDesignScreen : UserControl
     private readonly BoardWebView boardView;
     private double? liveWidth;
     private double? dragStart;
-    private bool showsBoard;
 
     public SystemDesignScreen(SystemDesignPractice model, AppModel app)
     {
         this.model = model;
         this.app = app;
-        showsBoard = app.Defaults.Get(ShowsBoardKey) != "false";
         columns.ColumnDefinitions.Add(leftColumn);
         columns.ColumnDefinitions.Add(handleColumn);
         columns.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
@@ -69,14 +68,14 @@ public sealed partial class SystemDesignScreen : UserControl
         };
         handle.Ended += () =>
         {
-            if (liveWidth is { } live) Store(model.SolutionOpen ? ReaderWidthKey : QuestionWidthKey, live);
+            if (liveWidth is { } live) Store(QuestionWidthKey, live);
             liveWidth = null;
             dragStart = null;
             Lay();
         };
         handle.Reset += () =>
         {
-            if (model.SolutionOpen) Store(ReaderWidthKey, ReaderWidthDefault); else Store(QuestionWidthKey, QuestionWidthDefault);
+            Store(QuestionWidthKey, QuestionWidthDefault);
             Lay();
         };
         var root = new Grid { Background = Palette.Base };
@@ -88,10 +87,13 @@ public sealed partial class SystemDesignScreen : UserControl
         root.Children.Add(columns);
         Grid.SetRowSpan(over, 2);
         root.Children.Add(over);
-        Content = root;
+        room.Children.Add(root);
+        room.Children.Add(solutionLayer);
+        Content = room;
         IsTabStop = false;
         DrawTopRow();
         DrawFinish();
+        ShowSolution();
         columns.SizeChanged += (_, _) => Lay();
         model.PropertyChanged += Changed;
         app.PropertyChanged += AppChanged;
@@ -149,7 +151,7 @@ public sealed partial class SystemDesignScreen : UserControl
         switch (e.PropertyName)
         {
             case nameof(SystemDesignPractice.SolutionOpen):
-                DrawTopRow();
+                ShowSolution();
                 Lay();
                 break;
             case nameof(SystemDesignPractice.Content):
@@ -181,6 +183,31 @@ public sealed partial class SystemDesignScreen : UserControl
         if (e.PropertyName is nameof(AppModel.RoomLeave) or nameof(AppModel.HelpStart)) DrawTopRow();
     }
 
+    /// The solution is open, across the whole window: the room waits under it as it was, the board taken off so its web view can't draw over
+    /// the reader, its keys off.
+    private void ShowSolution()
+    {
+        var reads = model.SolutionOpen && model.Question?.Chapter is not null;
+        if (reads == (solutionLayer.Content is not null)) return;
+        var root = (FrameworkElement)room.Children[0];
+        root.Visibility = reads ? Visibility.Collapsed : Visibility.Visible;
+        if (reads && model.Question is { Chapter: { } chapter } question)
+        {
+            var solution = new PageSolution(question.Title, "System design", new PageSolution.Kind.SystemDesign(chapter, question), model.SolutionPlace)
+            {
+                Back = "Back to your board",
+            };
+            var window = new FullSolutionWindow(app, solution, () => model.SolutionOpen = false) { Opacity = 0 };
+            solutionLayer.Content = window;
+            Motion.Ease(window, TimeSpan.FromMilliseconds(150));
+            window.Opacity = 1;
+        }
+        else
+        {
+            solutionLayer.Content = null;
+        }
+    }
+
     private void AppearanceChanged() => model.Board.Apply(Palette.IsDark);
 
     private void Store(string key, double width)
@@ -192,16 +219,16 @@ public sealed partial class SystemDesignScreen : UserControl
     private double Stored(string key, double fallback) =>
         double.TryParse(app.Defaults.Get(key), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var w) ? w : fallback;
 
-    /// The Board can step aside to read; it stays loaded, so the drawing and its undo history are there when it comes back.
-    /// The finished card sits in the board's column, so the column comes back while the card is up, even with the board stepped aside.
-    private bool BoardShown => showsBoard || !model.SolutionOpen || model.ShowsFinish;
+    /// The board is taken off while the solution is read over the room; it stays loaded, so the drawing and its undo history are there when
+    /// Back brings it.
+    private bool BoardShown => !model.SolutionOpen;
 
     private (double Width, double Room) Widths()
     {
         var total = columns.ActualWidth;
         var room = Math.Max(LeftMin, total - Metrics.Gutter - BoardMin);
-        var stored = liveWidth ?? (model.SolutionOpen ? Stored(ReaderWidthKey, ReaderWidthDefault) : Stored(QuestionWidthKey, QuestionWidthDefault));
-        return (BoardShown ? Math.Min(Math.Max(stored, LeftMin), room) : total, room);
+        var stored = liveWidth ?? Stored(QuestionWidthKey, QuestionWidthDefault);
+        return (Math.Min(Math.Max(stored, LeftMin), room), room);
     }
 
     private void Lay()
@@ -273,21 +300,6 @@ public sealed partial class SystemDesignScreen : UserControl
         };
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(pill, "Practice, nothing is graded");
         var trailing = Ui.Row(8, new QuestionFlagButton(app, QuestionFlagSubject.Of(model.Listing)));
-        if (model.SolutionOpen)
-        {
-            var board = new OpenGrindButton(OpenGrindButton.Words(showsBoard ? "Hide board" : "Show board", OpenGrindButton.Kind.Ghost, OpenGrindButton.Size.Small),
-                OpenGrindButton.Kind.Ghost, OpenGrindButton.Size.Small);
-            board.Click += (_, _) =>
-            {
-                showsBoard = !showsBoard;
-                app.Defaults.Set(ShowsBoardKey, showsBoard ? "true" : "false");
-                if (!app.Options.IsTour) app.Defaults.Save();
-                DrawTopRow();
-                Lay();
-            };
-            TopRow.Register(board);
-            trailing.Children.Add(board);
-        }
         if (model.Listing.HasRooms)
         {
             // The board is this screen's work, so neither way out of it is the filled button.
@@ -334,8 +346,7 @@ public sealed partial class SystemDesignScreen : UserControl
     }
 }
 
-/// The left panel: the question, and the solution once it has been opened. Each is a page to read (`SystemDesignChapter`); the rest is how to
-/// move between them.
+/// The left panel: the question (`SystemDesignChapter`), and under it Show solution, which reads it across the room.
 public sealed partial class SystemDesignLeftPanel : UserControl
 {
     private readonly SystemDesignPractice model;
@@ -354,12 +365,13 @@ public sealed partial class SystemDesignLeftPanel : UserControl
 
     private void Changed(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName is nameof(SystemDesignPractice.Content) or nameof(SystemDesignPractice.SolutionOpen) or nameof(SystemDesignPractice.Page)) Draw();
+        if (e.PropertyName is nameof(SystemDesignPractice.Content) or nameof(SystemDesignPractice.SolutionOpen)) Draw();
     }
 
     private void Draw()
     {
-        var key = (model.Content, model.SolutionOpen, model.Page);
+        // Once seen, the foot's line goes.
+        var key = (model.Content, model.SolutionOpenedAt is null);
         if (Equals(key, drawnFor)) return;
         drawnFor = key;
         Content = model.Content switch
@@ -379,46 +391,13 @@ public sealed partial class SystemDesignLeftPanel : UserControl
         grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         grid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
         grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        if (model.SolutionOpen && question.Chapter is { } chapter)
-        {
-            grid.Children.Add(Ui.Column(0, new ChapterTabs("Question", model.Page == SystemDesignPractice.PageType.Solution,
-                reads => model.Page = reads ? SystemDesignPractice.PageType.Solution : SystemDesignPractice.PageType.Question,
-                () =>
-                {
-                    model.SolutionOpen = false;
-                    model.Page = SystemDesignPractice.PageType.Question;
-                }), Hairline.Make()));
-            FrameworkElement shown;
-            if (model.Page == SystemDesignPractice.PageType.Solution)
-            {
-                var reader = new SolutionReader(chapter.ReaderSteps, model.Step, model.ShowsAllSteps,
-                    step => model.Cached($"step-{step ?? 0}", () => SystemDesignChapter.SolutionPage(chapter, step)), figure => model.Expanded = figure);
-                reader.PlaceChanged += (step, all) =>
-                {
-                    model.Step = step;
-                    model.ShowsAllSteps = all;
-                };
-                shown = reader;
-            }
-            else
-            {
-                shown = QuestionPage(question);
-            }
-            Grid.SetRow(shown, 1);
-            grid.Children.Add(shown);
-            return grid;
-        }
         var page = QuestionPage(question);
         Grid.SetRow(page, 1);
         grid.Children.Add(page);
         if (question.Chapter is not null)
         {
-            var foot = new ChapterShowSolutionFooter("Draw it first, then compare.", () =>
-            {
-                model.SolutionOpen = true;
-                model.Page = SystemDesignPractice.PageType.Solution;
-                model.Step = 1;
-            });
+            // Show solution opens it again where it was left.
+            var foot = new ChapterShowSolutionFooter(model.SolutionOpenedAt is null ? "Draw it first, then compare." : "", () => model.SolutionOpen = true);
             Grid.SetRow(foot, 2);
             grid.Children.Add(foot);
         }

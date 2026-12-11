@@ -36,20 +36,11 @@ public sealed partial class BuildRoom : Observable
     /// A file operation the path rules refused.
     private string? fileProblem;
     public string? FileProblem { get => fileProblem; set => Set(ref fileProblem, value); }
-    /// The solution is open in the problem panel, as a system design room opens it: Brief and Solution tabs, the panel wide.
+    /// The solution is open, across the whole room window, as a DSA room's is.
     private bool solutionOpen;
     public bool SolutionOpen { get => solutionOpen; set => Set(ref solutionOpen, value); }
-    /// Of the two tabs, the solution is the one on screen.
-    private bool readsSolution;
-    public bool ReadsSolution { get => readsSolution; set => Set(ref readsSolution, value); }
-    /// The step on screen, from 1, or every step at once.
-    private int solutionStep = 1;
-    public int SolutionStep { get => solutionStep; set => Set(ref solutionStep, value); }
-    private bool showsAllSteps;
-    public bool ShowsAllSteps { get => showsAllSteps; set => Set(ref showsAllSteps, value); }
-    /// A chapter figure opened over the room.
-    private ExpandedFigure? expandedFigure;
-    public ExpandedFigure? ExpandedFigure { get => expandedFigure; set { expandedFigure = value; Changed(nameof(ExpandedFigure)); } }
+    /// Where the solution is being read, kept while the room is open.
+    public SolutionPlace SolutionPlace { get; } = new();
 
     /// This format's solution chapter; empty when the question has no solution yet.
     public List<BuildChapter.Part> ChapterParts => Blueprint.ChapterParts(Format);

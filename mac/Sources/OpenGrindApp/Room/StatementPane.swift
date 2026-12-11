@@ -74,34 +74,18 @@ struct StatementPane: View {
                     .padding(.horizontal, statementSize == .reading ? 26 : 20)
                     .padding(.top, 14)
                     .padding(.bottom, 10)
-                    let practice = model as? PracticeModel
-                    // Practice's solution opens here, as a Build or system design room's does: two tabs, the panel wide.
-                    if let practice, practice.solutionOpen {
-                        ChapterTabs(first: "Question", readsSolution: practice.readsSolution,
-                                    select: { practice.readsSolution = $0 }, hide: { practice.hideSolution() })
-                        Hairline()
-                    }
-                    if let practice, practice.solutionOpen, practice.readsSolution {
-                        PracticeSolutionPage(model: practice)
-                    } else {
-                        // Title, statement, examples, figures and constraints: one page that scrolls
-                        // itself (StatementView).
-                        StatementView(content: StatementContent(
-                            title: problem.isIdentityHidden ? "Today's problem" : problem.title, overview: model.overview, markdown: problem.statement,
-                            examples: problem.examples, figures: problem.figures, constraints: problem.constraints, sql: problem.sql), style: .pane)
-                        // The hints and Show solution, under the question.
-                        // An online assessment's part 1 has neither: the real round gives no help.
-                        if let practice, practice.assessment == nil {
-                            PracticeHelpFooter(model: practice, offersSolution: !practice.solutionOpen,
-                                               line: "Solve it first, then compare.")
-                        }
+                    // Title, statement, examples, figures and constraints: one page that scrolls
+                    // itself (StatementView).
+                    StatementView(content: StatementContent(
+                        title: problem.isIdentityHidden ? "Today's problem" : problem.title, overview: model.overview, markdown: problem.statement,
+                        examples: problem.examples, figures: problem.figures, constraints: problem.constraints, sql: problem.sql), style: .pane)
+                    // The hints and Show solution, under the question. The solution opens across the room's window.
+                    // An online assessment's part 1 has neither: the real round gives no help.
+                    if let practice = model as? PracticeModel, practice.assessment == nil {
+                        PracticeHelpFooter(model: practice, line: "Solve it first, then compare.")
                     }
                 }
                 .transition(.opacity)
-                // The solution reads at the reading width; hidden, the panel goes back.
-                .onChange(of: (model as? PracticeModel)?.solutionOpen ?? false) { _, open in
-                    if open { layout?.reading = true } else if layout?.reading == true { layout?.reading = false }
-                }
             } else {
                 VStack(spacing: 10) {
                     Image(systemName: "doc.text")

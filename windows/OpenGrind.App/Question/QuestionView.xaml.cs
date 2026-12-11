@@ -28,7 +28,7 @@ public sealed partial class QuestionView : UserControl
     private readonly QuestionPageData page = new();
     /// Solutions once shown stay shown for this question: leaving the tab, or the page and coming Back, doesn't hide them.
     private bool solutionsRevealed;
-    /// Where the solution is being read, in the tab and across the window.
+    /// Where the solution is being read, across the window: the Solutions tab's card offers to continue there.
     private readonly SolutionPlace solutionPlace;
     private ResizableSplit? split;
     /// A Codebase question's held-back file, read once Show solution is pressed and kept while the page is open: each refresh draws the tab
@@ -77,7 +77,7 @@ public sealed partial class QuestionView : UserControl
                 RefreshSide(listed);
             }
         }
-        // Back from the whole window: the tab reads on from the step the window was on.
+        // Back from the whole window: the card offers to continue from the step the window was on.
         else if (IsLoaded && e.PropertyName == nameof(AppModel.FullSolution) && app.FullSolution is null && tab == QuestionTabRequest.Tab.Solutions) Refresh();
         // The brief names files and methods, so it follows the language the room would open in.
         if (e.PropertyName == nameof(AppModel.Settings) && page.Codebase is { } codebase && app.CodebaseLanguage(codebase) != page.CodebaseLanguage)
@@ -135,18 +135,16 @@ public sealed partial class QuestionView : UserControl
         split.ShowsSide = tab != QuestionTabRequest.Tab.Solutions;
         if (tab == QuestionTabRequest.Tab.Solutions && entry.IsCodebase)
         {
-            // Its chapter is held back with the room's answers, and loaded only once Show solution is pressed.
-            main.Content = new CodebaseSolutionsTab(app, entry, solutionPlace, solutionsRevealed, Reveal, Expand, LoadHeldBack);
+            // Its chapter is held back with the room's answers, and loaded only once Read is pressed.
+            main.Content = new CodebaseSolutionsTab(app, entry, solutionPlace, solutionsRevealed, Reveal, LoadHeldBack);
         }
         else if (tab == QuestionTabRequest.Tab.Solutions && page.Question?.Chapter is { } chapter && chapter.Offered.Count > 0 && page.Question is { } question)
         {
-            // A Build chapter is a page that scrolls itself, as a system design solution is.
-            main.Content = new BuildSolutionsTab(app, entry, question, chapter, solutionPlace, solutionsRevealed, Reveal, Expand);
+            main.Content = new BuildSolutionsTab(app, entry, question, chapter, solutionPlace, solutionsRevealed, Reveal);
         }
         else if (tab == QuestionTabRequest.Tab.Solutions)
         {
-            // So is every other solution.
-            main.Content = new QuestionSolutionsTab(app, entry, page, Retry, solutionsRevealed, Reveal);
+            main.Content = new QuestionSolutionsTab(app, entry, page, solutionPlace, Retry, solutionsRevealed, Reveal);
         }
         else
         {
@@ -174,8 +172,6 @@ public sealed partial class QuestionView : UserControl
         app.SetMemo("revealed", "1");
         Refresh();
     }
-
-    private void Expand(ExpandedFigure figure) => Over.Content = new ExpandedFigureView(figure, () => Over.Content = null);
 
     private void Retry() => _ = page.Load(app, id);
 

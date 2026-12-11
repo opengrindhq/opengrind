@@ -252,7 +252,9 @@ struct LibraryScreen: View {
         .background(Palette.base)
         .overlay {
             if let solution = app.fullSolution {
-                FullSolutionWindow(app: app, solution: solution)
+                FullSolutionWindow(app: app, solution: solution) { app.fullSolution = nil }
+                    // A new question's solution is a new reader: its pages are written afresh, not found under the last one's keys.
+                    .id(ObjectIdentifier(solution.place))
                     .transition(.opacity)
             }
         }

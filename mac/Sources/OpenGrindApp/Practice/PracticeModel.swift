@@ -139,11 +139,12 @@ final class PracticeModel: EditorPanelHost, AssessmentHandingIn {
     private(set) var hintsShown: [PracticeHint] = []
     private(set) var solutionStage = SolutionStage.hidden
     private(set) var solutionShownAt: TimeInterval?
-    /// A DSA or SQL solution is open in the problem panel: Question and Solution tabs, as a Build or system design room opens its
-    /// own. A Build room keeps this on `BuildRoom`.
+    /// A DSA or SQL solution is open, across the whole room window. A Build room keeps this on `BuildRoom`, and reads it the same way.
     var solutionOpen = false
-    /// Of the two tabs, the solution is the one on screen.
-    var readsSolution = false
+    /// Show solution is asking first, in its popover: the first open of an attempt marks it as solution shown.
+    var asksBeforeSolution = false
+    /// Where the solution is being read, kept while the room is open.
+    let solutionPlace = SolutionPlace()
     /// A run is going, claimed the moment Run is pressed.
     var isRunningCode = false
     /// The run or Submit going now, so a save waits for its verdict (`waitForRun`).
@@ -305,8 +306,6 @@ final class PracticeModel: EditorPanelHost, AssessmentHandingIn {
         if solutionKept {
             solutionStage = .shown
             solutionShownAt = 0
-            // The solution already shown opens on it, as it did when it was first shown.
-            if let build, build.hasSolution { build.solutionOpen = true; build.readsSolution = true }
         }
         self.timer = timer
         timerAtOpening = timer.elapsed(at: clock.now)
@@ -399,20 +398,23 @@ final class PracticeModel: EditorPanelHost, AssessmentHandingIn {
         problem.solutionLadder.first(where: \.optimal) ?? problem.solutionLadder.last
     }
 
-    /// "Show solution", at the foot of the problem: it opens in the problem panel at once, on the solution, as a system design
-    /// room's does. Seen once, the attempt is marked as solution shown. With no solution yet it says so, and nothing is marked.
+    /// Whether Show solution asks first: the first open of a DSA or SQL attempt that isn't solved, which marks it as solution shown.
+    var solutionAsksFirst: Bool { build == nil && codebase == nil && solution != nil && solutionStage != .shown && solved == nil }
+
+    /// "Show solution", at the foot of the problem: it opens across the whole room window, a Build room's on the chapter's first step, a
+    /// DSA or SQL one on the question. Seen once, the attempt is marked as solution shown. With no solution yet it says so, and
+    /// nothing is marked.
     func openSolution() {
         guard assessment == nil || AssessmentRunRoom.offersSolution else { return }
         if let build {
             if build.hasSolution, solutionStage != .shown, solved == nil {
                 solutionStage = .shown
                 solutionShownAt = attemptTime
-                build.solutionStep = 1
-                build.showsAllSteps = false
+                build.solutionPlace.step = nil
+                build.solutionPlace.showsAll = false
                 if isHelpOn { helpLink?.solutionShown() }
             }
             build.solutionOpen = true
-            build.readsSolution = true
             return
         }
         guard solution != nil else { return }
@@ -422,16 +424,14 @@ final class PracticeModel: EditorPanelHost, AssessmentHandingIn {
             solutionShownAt = attemptTime
             if isHelpOn { helpLink?.solutionShown() }
         }
+        asksBeforeSolution = false
         solutionOpen = true
-        readsSolution = true
     }
 
     /// Back to the problem alone. The attempt stays marked: Show solution opens it again where it was.
     func hideSolution() {
         build?.solutionOpen = false
-        build?.readsSolution = false
         solutionOpen = false
-        readsSolution = false
     }
 
     // MARK: - Running

@@ -63,10 +63,10 @@ struct SystemDesignAppTests {
         let q = try BuiltCatalog.library().systemDesignQuestion(id: id)
         let chapter = try #require(q.chapter)
         let place = SolutionPlace(app: app)
-        #expect(place.step == 1 && !place.showsAll)
+        #expect(place.step == nil && !place.showsAll)
         place.step = 3
         place.keep(in: app)
-        app.fullSolution = PageSolution(title: q.title, kind: .systemDesign(chapter), place: place)
+        app.fullSolution = PageSolution(title: q.title, category: "System design", kind: .systemDesign(chapter, question: q), place: place)
         #expect(app.canGoBackCommand)
         app.goBackCommand()
         #expect(app.fullSolution == nil)
@@ -134,7 +134,7 @@ struct SystemDesignAppTests {
         try await eventually { practice.question != nil }
         #expect(practice.question?.statement.isEmpty == false)
         #expect(practice.chapter != nil)
-        #expect(!practice.solutionOpen && practice.page == .question)
+        #expect(!practice.solutionOpen)
         #expect(practice.chapter?.steps.count == 5)
         #expect(app.practice == nil && app.interview == nil, "no DSA room, no interview, no model")
         await app.closeSystemDesign()
@@ -158,7 +158,7 @@ struct SystemDesignAppTests {
         #expect(card.headline == "Practice finished" && card.facts.title == "24 min on the board" && card.compares)
         #expect(card.next == nil && card.progress == nil && card.quiet == "Finish", "opened on its own: no list, and the quiet way out")
         practice.compare()
-        #expect(practice.solutionOpen && practice.page == .solution && !practice.showsFinish)
+        #expect(practice.solutionOpen && !practice.showsFinish)
         practice.now = { opened.addingTimeInterval(31 * 60) }
         await app.finishSystemDesign()
         #expect(practice.finished == DesignFinish(seconds: 31 * 60, solutionOpened: false),

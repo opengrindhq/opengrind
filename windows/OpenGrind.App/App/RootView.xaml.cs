@@ -109,7 +109,7 @@ public sealed partial class RootView : UserControl
         }
         else
         {
-            var window = new FullSolutionWindow(App, solution) { Opacity = 0 };
+            var window = new FullSolutionWindow(App, solution, () => App.FullSolution = null) { Opacity = 0 };
             SolutionLayer.Content = window;
             Motion.Ease(window, TimeSpan.FromMilliseconds(150));
             window.Opacity = 1;
