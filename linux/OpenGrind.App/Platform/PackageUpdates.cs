@@ -3,6 +3,7 @@ using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using Avalonia;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Threading;
@@ -23,9 +24,12 @@ public sealed record LinuxUpdatePayload(
     LinuxUpdateArch? Arm64);
 
 /// Verifies `linux-update.json` release manifests (`formats/linux-update.schema.json`) using Ed25519.
-public static class LinuxUpdateManifest
+public static partial class LinuxUpdateManifest
 {
     public const string SignaturePrefix = "opengrind-linux-update-v1\n";
+
+    [GeneratedRegex(@"^\d+\.\d+\.\d+$", RegexOptions.CultureInvariant)]
+    private static partial Regex SemverPattern();
 
     private sealed record Envelope(string? Payload, string? Key, string? Sig);
 
@@ -33,6 +37,20 @@ public static class LinuxUpdateManifest
     {
         PropertyNameCaseInsensitive = true,
     };
+
+    public static bool TryParseVersion(string? version, out (int Major, int Minor, int Patch) parsed)
+    {
+        parsed = default;
+        if (string.IsNullOrEmpty(version) || !SemverPattern().IsMatch(version)) return false;
+        var parts = version.Split('.');
+        if (!int.TryParse(parts[0], out var maj) || !int.TryParse(parts[1], out var min) || !int.TryParse(parts[2], out var pat))
+            return false;
+        parsed = (maj, min, pat);
+        return true;
+    }
+
+    public static bool IsUpgrade(string candidate, string current) =>
+        TryParseVersion(candidate, out var cand) && TryParseVersion(current, out var curr) && cand.CompareTo(curr) > 0;
 
     public static LinuxUpdatePayload Verify(byte[] data, IReadOnlyDictionary<string, string> trustedKeys)
     {
@@ -75,8 +93,8 @@ public static class LinuxUpdateManifest
         try { payload = JsonSerializer.Deserialize<LinuxUpdatePayload>(envelope.Payload, JsonOptions); }
         catch (Exception e) { throw new InvalidDataException($"The update payload isn't valid JSON: {e.Message}", e); }
 
-        if (payload is null || string.IsNullOrWhiteSpace(payload.Version) || string.IsNullOrWhiteSpace(payload.Published))
-            throw new InvalidDataException("The update payload is missing version or published timestamp.");
+        if (payload is null || !TryParseVersion(payload.Version, out _) || string.IsNullOrWhiteSpace(payload.Published))
+            throw new InvalidDataException("The update payload is missing a valid semver version or published timestamp.");
         if (payload.X64 is null && payload.Arm64 is null)
             throw new InvalidDataException("The update payload contains no architecture entries.");
 
@@ -112,44 +130,64 @@ public static class LinuxUpdateManifest
 }
 
 /// The Linux half of the updater: identifies packaged AppImage/tarball installs versus unpackaged dev builds,
-/// verifies Ed25519-signed `linux-update.json` manifests against bundled `linuxReleaseKeys`, performs atomic
-/// SHA-256-verified AppImage self-replacement, and falls back to `xdg-open` for read-only or tarball installs.
+/// verifies Ed25519-signed `linux-update.json` manifests against bundled `linuxReleaseKeys`, enforces monotonic
+/// version upgrades, performs atomic SHA-256-verified AppImage self-replacement, and falls back to `xdg-open`.
 public static class PackageUpdates
 {
-    public enum UpdateOutcome { ReplacedAppImage, OpenedDownload, Failed }
+    public enum UpdateOutcome { ReplacedAppImage, OpenedDownload, RejectedDowngrade, AlreadyRunning, Failed }
 
     private const int MaxManifestBytes = 256 * 1024;
     private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromMinutes(10) };
+    private static int installInFlight;
 
     /// What this program was installed from, or null when running unpackaged from a build tree.
     public static PackageFacts? Facts() =>
         FactsFromEnvironment(
             Environment.GetEnvironmentVariable("APPIMAGE"),
-            Environment.GetEnvironmentVariable("OPENGRIND_PACKAGED"));
+            Environment.GetEnvironmentVariable("OPENGRIND_PACKAGED"),
+            AppContext.BaseDirectory);
 
-    internal static PackageFacts? FactsFromEnvironment(string? appImage, string? packagedFlag) =>
-        !string.IsNullOrWhiteSpace(appImage) || string.Equals(packagedFlag, "1", StringComparison.Ordinal)
-            ? new PackageFacts(FromStore: false)
-            : null;
+    internal static PackageFacts? FactsFromEnvironment(string? appImage, string? packagedFlag, string? baseDir = null)
+    {
+        if (!string.IsNullOrWhiteSpace(appImage) || string.Equals(packagedFlag, "1", StringComparison.Ordinal))
+            return new PackageFacts(FromStore: false);
+        if (!string.IsNullOrEmpty(baseDir) &&
+            (baseDir.StartsWith("/opt/opengrind", StringComparison.Ordinal) || baseDir.StartsWith("/usr/", StringComparison.Ordinal)))
+            return new PackageFacts(FromStore: false);
+        return null;
+    }
 
     /// Linux has no Microsoft Store; opens the download page when invoked.
     public static Task OpenStoreUpdates() => OpenUrl(new Uri("https://opengrind.dev"));
 
-    /// Fetches and verifies the signed Linux update manifest, atomically replaces a writable AppImage
-    /// (verifying exact byte size and SHA-256) and relaunches it, or opens the download URL in the browser.
+    /// Fetches and verifies the signed Linux update manifest, refuses non-upgrades, atomically replaces a writable
+    /// AppImage (preserving permissions and resolving symlinks) and relaunches it, or opens the download URL in the browser.
     public static async Task Install(Uri address)
     {
-        var keys = ReadReleaseKeys();
-        var outcome = await InstallAsync(
-            address,
-            keys,
-            RuntimeInformation.OSArchitecture,
-            Environment.GetEnvironmentVariable("APPIMAGE"),
-            DownloadBytesAsync,
-            DownloadStreamAsync,
-            url => OpenUrl(url),
-            RelaunchAppImage);
-        Log.Notice($"updater: install finished ({outcome})");
+        if (Interlocked.CompareExchange(ref installInFlight, 1, 0) != 0)
+        {
+            Log.Notice("updater: install already in progress");
+            return;
+        }
+        try
+        {
+            var keys = ReadReleaseKeys();
+            var outcome = await InstallAsync(
+                address,
+                keys,
+                RuntimeInformation.OSArchitecture,
+                StartUp.AppVersion,
+                Environment.GetEnvironmentVariable("APPIMAGE"),
+                DownloadBytesAsync,
+                DownloadStreamAsync,
+                url => OpenUrl(url),
+                RelaunchAppImage);
+            Log.Notice($"updater: install finished ({outcome})");
+        }
+        finally
+        {
+            Volatile.Write(ref installInFlight, 0);
+        }
     }
 
     internal static IReadOnlyDictionary<string, string> ReadReleaseKeys(Stream? stream = null)
@@ -183,6 +221,7 @@ public static class PackageUpdates
         Uri manifestAddress,
         IReadOnlyDictionary<string, string> trustedKeys,
         Architecture architecture,
+        string currentVersion,
         string? appImagePath,
         Func<Uri, CancellationToken, Task<byte[]>> fetchManifest,
         Func<Uri, CancellationToken, Task<Stream>> fetchArtifactStream,
@@ -208,6 +247,12 @@ public static class PackageUpdates
             return UpdateOutcome.Failed;
         }
 
+        if (!LinuxUpdateManifest.IsUpgrade(payload.Version, currentVersion))
+        {
+            Log.Notice($"updater: refusing non-upgrade manifest {payload.Version} against current {currentVersion}");
+            return UpdateOutcome.RejectedDowngrade;
+        }
+
         var arch = LinuxUpdateManifest.ArchFor(payload, architecture);
         if (arch is null)
         {
@@ -215,63 +260,75 @@ public static class PackageUpdates
             return UpdateOutcome.Failed;
         }
 
-        if (!string.IsNullOrWhiteSpace(appImagePath) && File.Exists(appImagePath) && Path.GetDirectoryName(appImagePath) is { Length: > 0 } dir)
+        var isAppImageInstall = !string.IsNullOrWhiteSpace(appImagePath);
+        if (isAppImageInstall)
         {
-            var partPath = Path.Combine(dir, $".{Path.GetFileName(appImagePath)}.{Guid.NewGuid():N}.part");
-            FileStream? partStream = null;
-            var writable = false;
-            try
+            var targetPath = ResolveAppImageTarget(appImagePath!);
+            if (targetPath is not null && File.Exists(targetPath) && Path.GetDirectoryName(targetPath) is { Length: > 0 } dir)
             {
-                partStream = new FileStream(partPath, FileMode.CreateNew, FileAccess.Write, FileShare.None, 81920, useAsync: true);
-                writable = true;
-            }
-            catch (UnauthorizedAccessException)
-            {
-                // Read-only AppImage location (e.g., /usr/local/bin or /opt): fall back to opening download link.
-            }
-            catch (IOException)
-            {
-                // Read-only filesystem or non-writable mount: fall back to opening download link.
-            }
-
-            if (writable && partStream is not null)
-            {
+                var partPath = Path.Combine(dir, $".{Path.GetFileName(targetPath)}.{Guid.NewGuid():N}.part");
+                FileStream? partStream = null;
+                var writable = false;
                 try
                 {
-                    await using (partStream)
-                    {
-                        await DownloadVerifiedAsync(new Uri(arch.AppImage.Url), arch.AppImage.Size, arch.AppImage.Sha256, partStream, fetchArtifactStream, ct)
-                            .ConfigureAwait(false);
-                    }
-                    if (OperatingSystem.IsLinux())
-                    {
-                        File.SetUnixFileMode(partPath,
-                            UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute |
-                            UnixFileMode.GroupRead | UnixFileMode.GroupExecute |
-                            UnixFileMode.OtherRead | UnixFileMode.OtherExecute);
-                    }
-                    File.Move(partPath, appImagePath, overwrite: true);
-                    relaunch(appImagePath);
-                    return UpdateOutcome.ReplacedAppImage;
+                    partStream = new FileStream(partPath, FileMode.CreateNew, FileAccess.Write, FileShare.None, 81920, useAsync: true);
+                    writable = true;
                 }
-                catch (Exception e)
+                catch (UnauthorizedAccessException) { }
+                catch (IOException) { }
+
+                if (writable && partStream is not null)
                 {
-                    Log.Error($"updater: AppImage download/verify failed: {e.Message}");
-                    TryDelete(partPath);
-                    return UpdateOutcome.Failed;
+                    try
+                    {
+                        await using (partStream)
+                        {
+                            await DownloadVerifiedAsync(new Uri(arch.AppImage.Url), arch.AppImage.Size, arch.AppImage.Sha256, partStream, fetchArtifactStream, ct)
+                                .ConfigureAwait(false);
+                        }
+                        if (OperatingSystem.IsLinux())
+                        {
+                            var mode = File.GetUnixFileMode(targetPath) | UnixFileMode.UserExecute;
+                            File.SetUnixFileMode(partPath, mode);
+                        }
+                        File.Move(partPath, targetPath, overwrite: true);
+                        relaunch(targetPath);
+                        return UpdateOutcome.ReplacedAppImage;
+                    }
+                    catch (Exception e)
+                    {
+                        Log.Error($"updater: AppImage download/verify failed: {e.Message}");
+                        TryDelete(partPath);
+                        return UpdateOutcome.Failed;
+                    }
                 }
             }
         }
 
+        var fallbackUrl = isAppImageInstall ? arch.AppImage.Url : arch.Tarball.Url;
         try
         {
-            await openDownload(new Uri(arch.Tarball.Url)).ConfigureAwait(false);
+            await openDownload(new Uri(fallbackUrl)).ConfigureAwait(false);
             return UpdateOutcome.OpenedDownload;
         }
         catch (Exception e)
         {
-            Log.Error($"updater: couldn't open tarball download URL: {e.Message}");
+            Log.Error($"updater: couldn't open download URL: {e.Message}");
             return UpdateOutcome.Failed;
+        }
+    }
+
+    private static string? ResolveAppImageTarget(string rawPath)
+    {
+        try
+        {
+            var full = Path.GetFullPath(rawPath);
+            var resolved = File.ResolveLinkTarget(full, returnFinalTarget: true);
+            return resolved is not null ? Path.GetFullPath(resolved.FullName) : full;
+        }
+        catch
+        {
+            return null;
         }
     }
 
@@ -376,7 +433,12 @@ public static class PackageUpdates
                 UseShellExecute = false,
                 CreateNoWindow = true,
             };
-            Process.Start(psi);
+            using var proc = Process.Start(psi);
+            if (proc is null)
+            {
+                Log.Error("updater: relaunch process did not start; keeping current instance running");
+                return;
+            }
             if (Application.Current?.ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
                 Dispatcher.UIThread.Post(() => desktop.Shutdown());
         }

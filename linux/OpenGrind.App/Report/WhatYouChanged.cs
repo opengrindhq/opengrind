@@ -394,12 +394,25 @@ internal sealed class DiffView : UserControl
             return;
         }
         frame.Child = new LoadingSkeleton(LoadingSkeleton.ShapeType.Text, inset: false) { Height = 70, Margin = new Thickness(12) };
+        var loading = false;
         AttachedToVisualTree += async (_, _) =>
         {
-            if (items is not null) return;
-            var (f, l) = (this.file, this.language);
-            items = await Task.Run(() => DiffItem.Items(f, l));
-            Rebuild();
+            if (items is not null || loading) return;
+            loading = true;
+            try
+            {
+                var (f, l) = (this.file, this.language);
+                items = await Task.Run(() => DiffItem.Items(f, l));
+                Rebuild();
+            }
+            catch (Exception ex)
+            {
+                Log.Error($"Building file diff failed: {ex.Message}");
+            }
+            finally
+            {
+                loading = false;
+            }
         };
     }
 

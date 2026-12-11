@@ -7,6 +7,7 @@
 What it holds is in parity.json. The message it prints is read by an agent, so it says what to do.
 """
 import json, re, subprocess, sys
+import xml.etree.ElementTree as ET
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -18,7 +19,6 @@ WIN_SRC = re.compile(r"^windows/OpenGrind\.(\w+)/(.+/)?([^/]+?)(\.xaml\.cs|\.xam
 WIN_TEST = re.compile(r"^windows/OpenGrind\.(\w+)\.Tests/(.+/)?([^/]+?)(\.xaml\.cs|\.xaml|\.cs)$")
 LIN_SRC = re.compile(r"^linux/OpenGrind\.(\w+)/(.+/)?([^/]+?)\.cs$")
 LIN_TEST = re.compile(r"^linux/OpenGrind\.(\w+)\.Tests/(.+/)?([^/]+?)\.cs$")
-LINKED_WIN = re.compile(r'<Compile\s+Include="\.\./\.\./(windows/OpenGrind\.App/[^"]+\.cs)"')
 
 
 def glob_regex(pattern):
@@ -51,12 +51,23 @@ def load_config(root):
 
 
 def linux_linked_windows_files(root):
-    """Pure Windows C# files linked directly into linux/OpenGrind.App/OpenGrind.App.csproj."""
+    """Pure Windows C# files linked directly into linux/OpenGrind.App/OpenGrind.App.csproj (parsed via XML so comments are ignored)."""
     csproj = Path(root) / "linux/OpenGrind.App/OpenGrind.App.csproj"
     if not csproj.is_file():
         return set()
-    text = csproj.read_text().replace("\\", "/")
-    return set(LINKED_WIN.findall(text))
+    try:
+        tree = ET.fromstring(csproj.read_text())
+    except ET.ParseError:
+        return set()
+    linked = set()
+    for elem in tree.iter():
+        tag = elem.tag.split("}")[-1]
+        if tag != "Compile":
+            continue
+        inc = elem.attrib.get("Include", "").replace("\\", "/")
+        if inc.startswith("../../windows/OpenGrind.App/") and inc.endswith(".cs"):
+            linked.add(inc[len("../../"):])
+    return linked
 
 
 def has_linux_app(root):
@@ -91,6 +102,11 @@ def twin_paths(path):
         mod, rel, name = m.groups()
         return "linux", [f"mac/Sources/OpenGrind{mod}/{rel or ''}{name}.swift"]
     return None
+
+
+def side_of(path):
+    found = twin_paths(path)
+    return found[0] if found else None
 
 
 def peer_groups(path, root, linked):
@@ -164,14 +180,23 @@ def merge_base(root):
 
 def changed_files(root, base):
     r = git(root, "diff", "--name-only", "--no-renames", base)
-    names = set(r.stdout.split("\n")) if r.returncode == 0 else set()
-    names |= set(git(root, "ls-files", "-o", "--exclude-standard").stdout.split("\n"))
+    if r.returncode != 0:
+        raise RuntimeError(f"git diff failed for base '{base}': {r.stderr.strip()}")
+    names = set(r.stdout.split("\n"))
+    untracked = git(root, "ls-files", "-o", "--exclude-standard")
+    if untracked.returncode == 0:
+        names |= set(untracked.stdout.split("\n"))
     return {n for n in names if n}
 
 
-def excused(root, base, path):
+def excused(root, base, path, side=None):
+    """True only if a commit touching `path` carries a `Parity: <side> only, <reason>` trailer matching `path`'s own side."""
     log = git(root, "log", f"{base}..HEAD", "--format=%B%x00", "--", path).stdout
-    return bool(TRAILER.search(log))
+    expected_side = side or side_of(path)
+    for m in TRAILER.finditer(log):
+        if expected_side is None or m.group(1) == expected_side:
+            return True
+    return False
 
 
 def at_base(root, base, path):
@@ -216,7 +241,10 @@ def check_changes(root, config, base):
     twinned = config.get("twinned", [])
     skip = config.get("macOnly", []) + config.get("windowsOnly", []) + config.get("linuxOnly", [])
     linked = linux_linked_windows_files(root)
-    changed = changed_files(root, base)
+    try:
+        changed = changed_files(root, base)
+    except RuntimeError as exc:
+        return [str(exc)]
     one_sided, no_twin = [], []
     seen_one, seen_missing = set(), set()
     for path in sorted(changed):
@@ -225,6 +253,7 @@ def check_changes(root, config, base):
         mac = mac_side(path)
         if not mac or not matches(mac, twinned):
             continue
+        path_side = side_of(path)
         groups = peer_groups(path, root, linked)
         for cands in groups:
             if all(matches(c, skip) for c in cands):
@@ -242,7 +271,7 @@ def check_changes(root, config, base):
             # Added in the range while its twin is there and unchanged: a new port of that file, not a change to one side.
             if not at_base(root, base, path):
                 continue
-            if excused(root, base, path):
+            if excused(root, base, path, path_side):
                 continue
             key = (path, tuple(present))
             if key not in seen_one:

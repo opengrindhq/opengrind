@@ -77,6 +77,10 @@ public sealed class HistoryStack : UserControl
         var id = app.HistoryPath.LastOrDefault();
         var page = id is null ? null : HistoryPage.FromToken(id);
         var entry = id is null ? null : app.History.FirstOrDefault(e => e.Id == id);
+        if (entry is null && id is not null && page is null)
+        {
+            try { entry = app.Store.Load(id).Entry; } catch { }
+        }
         var key = id is null ? "list" : page is not null ? $"page:{id}" : entry is null ? $"wait:{id}" : $"{(entry.IsPractice ? "attempt" : "report")}:{id}";
         if (key == shownKey) return;
         shownKey = key;
@@ -550,6 +554,7 @@ public sealed class HistoryDetailView : UserControl
 
     private async Task Write()
     {
+        if (isWriting) return;
         isWriting = true;
         writeProblem = null;
         Render();

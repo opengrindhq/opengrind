@@ -108,7 +108,6 @@ public sealed class ReportView : UserControl
     private readonly SkillFocus focus = new();
     private readonly SessionTimeline timeline;
     private readonly List<LearnStep> learnSteps;
-    private readonly Dictionary<string, Bitmap> learnImages = [];
     private readonly ScoredTop? scoredTop;
     private readonly SkillsBand? bands;
     private readonly ContentControl designSection = new() { HorizontalContentAlignment = HorizontalAlignment.Stretch };
@@ -159,7 +158,6 @@ public sealed class ReportView : UserControl
 
         timeline = document.IsLearn ? SessionTimeline.Learn(document) : SessionTimeline.Interview(document);
         learnSteps = document.IsLearn ? LearnStep.Steps(document, timeline.Pins) : [];
-        DecodeLearnImages();
 
         page.Children.Add(Header());
         if (document.IsLearn && document.Summary is { } summary)
@@ -185,7 +183,7 @@ public sealed class ReportView : UserControl
         page.Children.Add(new SessionTimelineView(
             timeline, pinAction: pinAction, title: document.IsLearn ? "How the lesson went" : "How the session went") { Margin = new Thickness(0, 28, 0, 0) });
         if (learnSteps.Count > 0)
-            page.Children.Add(new LearnStepBoards(learnSteps, learnImages, document.Summary?.Mistakes ?? []) { Margin = new Thickness(0, 24, 0, 0) });
+            page.Children.Add(new LearnStepBoards(learnSteps, document.Summary?.Mistakes ?? []) { Margin = new Thickness(0, 24, 0, 0) });
         page.Children.Add(Rule(20));
         if (document.IsLearn)
         {
@@ -261,25 +259,7 @@ public sealed class ReportView : UserControl
             loading?.Cancel();
             loading?.Dispose();
             loading = null;
-            DisposeLearnImages();
         };
-    }
-
-    private void DecodeLearnImages()
-    {
-        foreach (var step in learnSteps)
-        {
-            if (step.Board is LearnStep.BoardType.Picture picture && !learnImages.ContainsKey(step.Id))
-            {
-                if (LearnStepBoards.Decode(picture.Png) is { } bmp) learnImages[step.Id] = bmp;
-            }
-        }
-    }
-
-    private void DisposeLearnImages()
-    {
-        foreach (var bmp in learnImages.Values) bmp.Dispose();
-        learnImages.Clear();
     }
 
     private void PaintGlow()
@@ -527,6 +507,7 @@ public sealed class ScoredTop : UserControl
         lower.Margin = new Thickness(0, 18, 0, 0);
         Content = Ui.Column(0, label, headline, scale, lower);
         Build();
+        AttachedToVisualTree += (_, _) => { focused.Changed -= SyncFocus; focused.Changed += SyncFocus; SyncFocus(); };
         DetachedFromVisualTree += (_, _) => focused.Changed -= SyncFocus;
     }
 

@@ -131,7 +131,6 @@ public sealed class LearnStepBoards : UserControl
 {
     private readonly List<LearnStep> steps;
     private readonly List<LearnSummary.MistakeType> mistakes;
-    private readonly List<Bitmap> ownedBitmaps = [];
     private bool isOpen;
 
     public static event Action<bool>? TourOpen;
@@ -148,12 +147,7 @@ public sealed class LearnStepBoards : UserControl
         foreach (var step in steps)
         {
             Bitmap? image = null;
-            if (images is not null) images.TryGetValue(step.Id, out image);
-            else if (step.Board is LearnStep.BoardType.Picture picture && Decode(picture.Png) is { } decoded)
-            {
-                image = decoded;
-                ownedBitmaps.Add(decoded);
-            }
+            images?.TryGetValue(step.Id, out image);
             var thumbnail = new StepThumbnail(step, image) { HorizontalAlignment = HorizontalAlignment.Stretch };
             var button = new PlainButton
             {
@@ -172,12 +166,7 @@ public sealed class LearnStepBoards : UserControl
         }
         Content = Ui.Column(12, new SectionLabel("The board, step by step"), grid);
         AttachedToVisualTree += (_, _) => { TourOpen -= Tour; TourOpen += Tour; };
-        DetachedFromVisualTree += (_, _) =>
-        {
-            TourOpen -= Tour;
-            foreach (var bmp in ownedBitmaps) bmp.Dispose();
-            ownedBitmaps.Clear();
-        };
+        DetachedFromVisualTree += (_, _) => TourOpen -= Tour;
     }
 
     public LearnStepBoards(List<LearnStep> steps, List<LearnSummary.MistakeType> mistakes) : this(steps, null, mistakes) { }
@@ -241,6 +230,8 @@ internal sealed class StepThumbnail : UserControl
 {
     private readonly LearnStep step;
     private readonly Border frame;
+    private readonly Image? imageView;
+    private Bitmap? ownedBitmap;
 
     public static string Spoken(LearnStep step)
     {
@@ -255,12 +246,46 @@ internal sealed class StepThumbnail : UserControl
         return words;
     }
 
-    public StepThumbnail(LearnStep step, Bitmap? image)
+    public StepThumbnail(LearnStep step, Bitmap? externalImage)
     {
         this.step = step;
         Focusable = false;
         var overlay = new Grid { Height = 112 };
-        overlay.Children.Add(Picture(image));
+        if (externalImage is not null)
+        {
+            overlay.Children.Add(Picture(new Image { Source = externalImage, Stretch = Stretch.Uniform }));
+        }
+        else if (step.Board is LearnStep.BoardType.Picture picture)
+        {
+            ownedBitmap = LearnStepBoards.Decode(picture.Png);
+            if (ownedBitmap is not null)
+            {
+                imageView = new Image { Source = ownedBitmap, Stretch = Stretch.Uniform };
+                overlay.Children.Add(Picture(imageView));
+                AttachedToVisualTree += (_, _) =>
+                {
+                    if (ownedBitmap is null && imageView is not null)
+                    {
+                        ownedBitmap = LearnStepBoards.Decode(picture.Png);
+                        imageView.Source = ownedBitmap;
+                    }
+                };
+                DetachedFromVisualTree += (_, _) =>
+                {
+                    if (imageView is not null) imageView.Source = null;
+                    ownedBitmap?.Dispose();
+                    ownedBitmap = null;
+                };
+            }
+            else
+            {
+                overlay.Children.Add(Empty("No picture"));
+            }
+        }
+        else
+        {
+            overlay.Children.Add(Empty("No picture"));
+        }
         if (step.Pins.Count > 0)
         {
             var pins = new StackPanel
@@ -298,15 +323,13 @@ internal sealed class StepThumbnail : UserControl
         }
     }
 
-    private static Control Picture(Bitmap? image) => image is not null
-        ? new Border
-        {
-            Background = Brushes.White,
-            Padding = new Thickness(8),
-            CornerRadius = new CornerRadius(7),
-            Child = new Image { Source = image, Stretch = Stretch.Uniform },
-        }
-        : Empty("No picture");
+    private static Control Picture(Image image) => new Border
+    {
+        Background = Brushes.White,
+        Padding = new Thickness(8),
+        CornerRadius = new CornerRadius(7),
+        Child = image,
+    };
 
     private static Control Empty(string words)
     {

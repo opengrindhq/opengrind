@@ -296,4 +296,56 @@ public sealed class FeedShareAccountTests : IDisposable
             return Task.CompletedTask;
         });
     }
+
+    [Fact]
+    public async Task FeedView_SurvivesRepeatedCatalogRevisionRebuildsWithoutReparentingCrash()
+    {
+        await HeadlessFixture.OnUiAsync(() =>
+        {
+            var prev = WebPage.UseEmbeddedBrowser;
+            WebPage.UseEmbeddedBrowser = false;
+            try
+            {
+                var app = TestCatalog.CreateAppWithCatalog(tempDir, demo: true);
+                var exp = new Experience(
+                    id: 777,
+                    company: "google",
+                    date: DateTimeOffset.UtcNow.AddDays(-2),
+                    precision: "day",
+                    postedAt: DateTimeOffset.UtcNow,
+                    rounds: [],
+                    role: "Software Engineer",
+                    level: "L4",
+                    location: "Remote",
+                    outcome: "offer",
+                    notes: "Keep answers crisp.",
+                    name: "Test",
+                    helpful: 1);
+                app.UpdateProgress(p => p with { MyPosts = [new LocalProgress.MyPost(exp, "live", null, "c-777")] });
+                var feed = new FeedView(app);
+                var win = HeadlessFixture.Mount(feed, width: 1200, height: 900);
+                try
+                {
+                    Dispatcher.UIThread.RunJobs();
+                    feed.UpdateLayout();
+                    Assert.NotEmpty(feed.GetVisualDescendants().OfType<FeedCard>());
+
+                    // Trigger repeated Build() via CatalogRevision-equivalent rebuild path (emptying & repopulating, plus direct PropertyChanged).
+                    var changedMethod = typeof(Observable).GetMethod("Changed", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+                    Assert.NotNull(changedMethod);
+                    changedMethod!.Invoke(app, [nameof(AppModel.CatalogRevision)]);
+                    Dispatcher.UIThread.RunJobs();
+                    feed.UpdateLayout();
+
+                    changedMethod.Invoke(app, [nameof(AppModel.CatalogRevision)]);
+                    Dispatcher.UIThread.RunJobs();
+                    feed.UpdateLayout();
+                    Assert.NotEmpty(feed.GetVisualDescendants().OfType<FeedCard>());
+                }
+                finally { win.Close(); }
+            }
+            finally { WebPage.UseEmbeddedBrowser = prev; }
+            return Task.CompletedTask;
+        });
+    }
 }

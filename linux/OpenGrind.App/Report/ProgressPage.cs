@@ -16,7 +16,7 @@ public sealed class ProgressPage : UserControl
     private List<ProgressData>? tabs;
     private ProgressTrack track = ProgressTrack.Coding;
     private double width;
-    private (bool Stacked, bool Narrow)? layout;
+    private (bool Stacked, bool Narrow, int Columns)? layout;
     private SkillRadar? radar;
 
     public const string TrackMemo = "progressTrack";
@@ -36,7 +36,9 @@ public sealed class ProgressPage : UserControl
         page.SizeChanged += (_, e) =>
         {
             width = e.NewSize.Width;
-            var now = (width < RadarRoom + 560, width < 760);
+            var stacked = width < RadarRoom + 560;
+            var cols = LineColumns(stacked ? width : width - RadarRoom - 32);
+            var now = (stacked, width < 760, cols);
             if (layout == now) return;
             layout = now;
             Build();
@@ -89,7 +91,7 @@ public sealed class ProgressPage : UserControl
             };
             page.Children.Add(choice);
         }
-        var (stacked, narrow) = layout.Value;
+        var (stacked, narrow, _) = layout.Value;
         var top = new Grid { Margin = new Thickness(0, 18, 0, 0), ColumnSpacing = 32, RowSpacing = 24 };
         var left = Radar(shown);
         var right = Lines(shown, LineColumns(stacked || left is null ? width : width - RadarRoom - 32));

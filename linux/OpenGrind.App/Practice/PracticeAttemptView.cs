@@ -254,6 +254,9 @@ public sealed class PracticeAttemptView : UserControl
 
     private Control Page(SessionHistoryEntry entry, PracticeOutcome practice)
     {
+        if (headerHost.Parent is Panel prevHeader) prevHeader.Children.Remove(headerHost);
+        if (outcomeHost.Parent is Panel prevOutcome) prevOutcome.Children.Remove(outcomeHost);
+        if (workHost.Parent is Panel prevWork) prevWork.Children.Remove(workHost);
         var page = new StackPanel { HorizontalAlignment = HorizontalAlignment.Stretch };
         var interview = entry.Kind == SessionKind.Interview;
         FillFacts(entry, practice);

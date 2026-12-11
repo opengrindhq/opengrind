@@ -100,7 +100,11 @@ public sealed class ShareView : UserControl
         WhileShown.Attach(this, ShareSearchRequest.Shared, (_, _) => ApplySearchRequest());
         AddHandler(KeyDownEvent, PreviewKey, RoutingStrategies.Tunnel);
         AddHandler(KeyDownEvent, Key, RoutingStrategies.Bubble);
-        DetachedFromVisualTree += (_, _) => { if (app.ShareDone is not null && app.CurrentSection != AppModel.Section.Share) app.ShareDone = null; };
+        DetachedFromVisualTree += (_, _) =>
+        {
+            matcher?.Clear();
+            if (app.ShareDone is not null && app.CurrentSection != AppModel.Section.Share) app.ShareDone = null;
+        };
     }
 
     private ShareDraft Draft => app.Progress.Draft ?? new ShareDraft();
@@ -119,10 +123,9 @@ public sealed class ShareView : UserControl
         }
         if (matcher is null)
         {
-            var repo = app.Repo;
             matcher = new ShareMatcher(
-                text => repo?.MatchCandidates(text, 12) ?? [],
-                text => repo?.MatchCandidates(text, CommunityClient.MatchRequest.ShortlistLimit, everyWordOptional: true) ?? [],
+                text => app.Repo?.MatchCandidates(text, 12) ?? [],
+                text => app.Repo?.MatchCandidates(text, CommunityClient.MatchRequest.ShortlistLimit, everyWordOptional: true) ?? [],
                 app.MatcherCall);
             matcher.PropertyChanged += (_, e) =>
             {

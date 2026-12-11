@@ -77,9 +77,18 @@ public sealed class SignInSheet : UserControl, ISheetView
         }
     }
 
+    private void CancelTask()
+    {
+        var previous = task;
+        task = null;
+        if (previous is null) return;
+        previous.Cancel();
+        previous.Dispose();
+    }
+
     private void LeftTheScreen()
     {
-        task?.Cancel();
+        CancelTask();
         app.KeepCurrentAccount();
         app.SignInAgain = false;
     }
@@ -279,7 +288,7 @@ public sealed class SignInSheet : UserControl, ISheetView
 
     private void Begin(CommunityClient.Login login)
     {
-        task?.Cancel();
+        CancelTask();
         var source = new CancellationTokenSource();
         task = source;
         var client = app.Community;
@@ -302,10 +311,12 @@ public sealed class SignInSheet : UserControl, ISheetView
         try
         {
             var code = await client.StartSignIn();
+            if (token.IsCancellationRequested) return;
             Set(new Stage.Waiting(code));
             Copy(code);
             Open(code);
             var account = await client.FinishSignIn(code, linking, token);
+            if (token.IsCancellationRequested) return;
             var applied = app.CompleteSignIn(account, linking, app.SignInAgain);
             if (applied) await Finished(token, adding: linking is not null);
             else Set(new Stage.DifferentAccount(account.Login));
@@ -319,6 +330,7 @@ public sealed class SignInSheet : UserControl, ISheetView
         try
         {
             var applied = await app.SignInWithGoogle(token);
+            if (token.IsCancellationRequested) return;
             if (applied) await Finished(token, adding: linking is not null);
             else Set(new Stage.DifferentAccount(app.PendingAccountSwitch?.Login ?? "Google"));
         }
@@ -354,7 +366,7 @@ public sealed class SignInSheet : UserControl, ISheetView
 
     private void Close()
     {
-        task?.Cancel();
+        CancelTask();
         app.KeepCurrentAccount();
         app.SignInAgain = false;
         app.IsSignInPresented = false;

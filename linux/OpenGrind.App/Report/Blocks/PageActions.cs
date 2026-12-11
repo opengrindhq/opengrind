@@ -95,7 +95,7 @@ public sealed class PageActions : UserControl
         {
             var psi = new ProcessStartInfo("xdg-open") { UseShellExecute = false };
             psi.ArgumentList.Add(folder);
-            Process.Start(psi);
+            using var _ = Process.Start(psi);
         }
         catch (Exception ex)
         {

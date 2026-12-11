@@ -257,6 +257,33 @@ class ParityTests(unittest.TestCase):
         self.r.commit("Linux tweak\n\nParity: linux only, Avalonia layout detail")
         self.assertEqual(self.r.check(), [])
 
+    def test_three_way_wrong_side_trailer_does_not_excuse_other_side(self):
+        self._setup_three_way()
+        self.r.write("mac/Sources/OpenGrindApp/Home/HomeView.swift", "m2")
+        self.r.write("windows/OpenGrind.App/Home/HomeView.cs", "w2")
+        self.r.commit("Changed mac and windows\n\nParity: mac only, not enough for windows")
+        errors = self.r.check()
+        self.assertNotEqual(errors, [])
+        self.assertIn("windows/OpenGrind.App/Home/HomeView.cs  ->  linux/OpenGrind.App/Home/HomeView.cs", errors[0])
+
+    def test_three_way_commented_out_csproj_link_does_not_count(self):
+        self._setup_three_way()
+        self.r.write(
+            "linux/OpenGrind.App/OpenGrind.App.csproj",
+            '<Project><ItemGroup><!-- <Compile Include="../../windows/OpenGrind.App/Home/HomeLayout.cs" /> --></ItemGroup></Project>',
+        )
+        self.r.write("mac/Sources/OpenGrindApp/Home/HomeLayout.swift", "m2")
+        self.r.write("windows/OpenGrind.App/Home/HomeLayout.cs", "w2")
+        self.r.commit("commented out link")
+        errors = self.r.check()
+        self.assertNotEqual(errors, [])
+        self.assertIn("linux/OpenGrind.App/Home/HomeLayout.cs", errors[0])
+
+    def test_invalid_git_base_returns_error_not_clean(self):
+        errors = cp.run_check(self.r.root, "nonexistent-ref-deadbeef")
+        self.assertNotEqual(errors, [])
+        self.assertIn("git diff failed", errors[0])
+
 
 if __name__ == "__main__":
     unittest.main()

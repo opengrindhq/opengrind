@@ -414,6 +414,7 @@ internal sealed class ShareAskedStep : UserControl, IShareStepView
             var data = new DataTransfer();
             data.Add(DataTransferItem.CreateText(id));
             try { await DragDrop.DoDragDropAsync(e, data, DragDropEffects.Move); }
+            catch (Exception ex) { Log.Error($"Question reorder drag failed: {ex.Message}"); }
             finally { if (dragging == id) dragging = null; }
         };
         DragDrop.SetAllowDrop(view, true);

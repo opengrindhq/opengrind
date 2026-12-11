@@ -79,6 +79,8 @@ public sealed class FeedView : UserControl
             return;
         }
         builtList = true;
+        if (chipsHost.Parent is Panel prevChips) prevChips.Children.Remove(chipsHost);
+        if (postsHost.Parent is Panel prevPosts) prevPosts.Children.Remove(postsHost);
         chipsHost.Margin = new Thickness(0, 14, 0, 0);
         var column = new StackPanel { MaxWidth = ColumnWidth, HorizontalAlignment = HorizontalAlignment.Left };
         column.Children.Add(Header());

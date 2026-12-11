@@ -22,7 +22,19 @@ public sealed class LinuxUpdaterTests : IDisposable
 
     public void Dispose()
     {
-        try { if (Directory.Exists(tempDir)) Directory.Delete(tempDir, recursive: true); } catch { }
+        try
+        {
+            if (Directory.Exists(tempDir))
+            {
+                if (OperatingSystem.IsLinux())
+                {
+                    foreach (var d in Directory.GetDirectories(tempDir, "*", SearchOption.AllDirectories))
+                        File.SetUnixFileMode(d, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+                }
+                Directory.Delete(tempDir, recursive: true);
+            }
+        }
+        catch { }
     }
 
     private static (Ed25519PrivateKeyParameters Priv, string PubBase64) GenerateKeyPair()
@@ -46,24 +58,24 @@ public sealed class LinuxUpdaterTests : IDisposable
         return Encoding.UTF8.GetBytes(envelope);
     }
 
-    private static string SamplePayload(byte[] appImageBytes, string? shaOverride = null, long? sizeOverride = null)
+    private static string SamplePayload(byte[] appImageBytes, string version = "1.0.2", string? shaOverride = null, long? sizeOverride = null)
     {
         var hash = shaOverride ?? Convert.ToHexStringLower(SHA256.HashData(appImageBytes));
         var size = sizeOverride ?? appImageBytes.Length;
         return JsonSerializer.Serialize(new
         {
-            version = "1.0.2",
+            version,
             published = "2026-12-10T00:00:00Z",
             notes = "Linux updater test release",
             x64 = new
             {
-                appimage = new { url = "https://example.invalid/OpenGrind-1.0.2-x86_64.AppImage", size, sha256 = hash },
-                tarball = new { url = "https://example.invalid/OpenGrind-1.0.2-linux-x64.tar.gz", size = 1024, sha256 = new string('b', 64) },
+                appimage = new { url = $"https://example.invalid/OpenGrind-{version}-x86_64.AppImage", size, sha256 = hash },
+                tarball = new { url = $"https://example.invalid/OpenGrind-{version}-linux-x64.tar.gz", size = 1024, sha256 = new string('b', 64) },
             },
             arm64 = new
             {
-                appimage = new { url = "https://example.invalid/OpenGrind-1.0.2-aarch64.AppImage", size, sha256 = hash },
-                tarball = new { url = "https://example.invalid/OpenGrind-1.0.2-linux-arm64.tar.gz", size = 2048, sha256 = new string('d', 64) },
+                appimage = new { url = $"https://example.invalid/OpenGrind-{version}-aarch64.AppImage", size, sha256 = hash },
+                tarball = new { url = $"https://example.invalid/OpenGrind-{version}-linux-arm64.tar.gz", size = 2048, sha256 = new string('d', 64) },
             },
         });
     }
@@ -84,7 +96,7 @@ public sealed class LinuxUpdaterTests : IDisposable
     }
 
     [Fact]
-    public void LinuxUpdateManifest_RejectsTamperedPayloadAndUnknownKey()
+    public void LinuxUpdateManifest_RejectsTamperedPayloadUnknownKeyAndBadSemver()
     {
         var (priv, pub) = GenerateKeyPair();
         var keys = new Dictionary<string, string> { ["rel-1"] = pub };
@@ -100,20 +112,61 @@ public sealed class LinuxUpdaterTests : IDisposable
 
         // Unknown key id.
         Assert.Throws<InvalidDataException>(() => LinuxUpdateManifest.Verify(validBytes, new Dictionary<string, string> { ["other"] = pub }));
+
+        // Non-semver version rejected even with valid signature.
+        var badSemver = SignManifest(SamplePayload("hello"u8.ToArray(), version: "v1.0.2-beta"), "rel-1", priv);
+        Assert.Throws<InvalidDataException>(() => LinuxUpdateManifest.Verify(badSemver, keys));
     }
 
     [Fact]
-    public async Task PackageUpdates_ReplacesWritableAppImageAtomicallyAndSetsExecutableBit()
+    public async Task PackageUpdates_RejectsDowngradeAndSameVersionReplay()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var (priv, pub) = GenerateKeyPair();
+        var keys = new Dictionary<string, string> { ["rel-1"] = pub };
+        var appImagePath = Path.Combine(tempDir, "OpenGrind.AppImage");
+        var original = "current-1.0.5"u8.ToArray();
+        await File.WriteAllBytesAsync(appImagePath, original, ct);
+
+        foreach (var candidate in new[] { "1.0.0", "1.0.5" })
+        {
+            var manifest = SignManifest(SamplePayload("older"u8.ToArray(), version: candidate), "rel-1", priv);
+            var outcome = await PackageUpdates.InstallAsync(
+                new Uri("https://example.invalid/linux-update.json"),
+                keys,
+                Architecture.X64,
+                currentVersion: "1.0.5",
+                appImagePath,
+                (_, _) => Task.FromResult(manifest),
+                (_, _) => throw new InvalidOperationException("must not download on downgrade/same version"),
+                _ => throw new InvalidOperationException("must not open browser on downgrade/same version"),
+                _ => Assert.Fail("must not relaunch on downgrade/same version"),
+                ct);
+
+            Assert.Equal(PackageUpdates.UpdateOutcome.RejectedDowngrade, outcome);
+            Assert.Equal(original, await File.ReadAllBytesAsync(appImagePath, ct));
+        }
+    }
+
+    [Fact]
+    public async Task PackageUpdates_ReplacesWritableAppImageResolvingSymlinkAndPreservingMode()
     {
         var ct = TestContext.Current.CancellationToken;
         var (priv, pub) = GenerateKeyPair();
         var keys = new Dictionary<string, string> { ["rel-1"] = pub };
         var oldBytes = "#!/bin/sh\necho old\n"u8.ToArray();
         var newBytes = "#!/bin/sh\necho new-1.0.2\n"u8.ToArray();
-        var appImagePath = Path.Combine(tempDir, "OpenGrind.AppImage");
-        await File.WriteAllBytesAsync(appImagePath, oldBytes, ct);
+        var realPath = Path.Combine(tempDir, "OpenGrind-real.AppImage");
+        var linkPath = Path.Combine(tempDir, "OpenGrind.AppImage");
+        await File.WriteAllBytesAsync(realPath, oldBytes, ct);
+        if (OperatingSystem.IsLinux())
+        {
+            // Private 0700 permissions must not be widened to 0755.
+            File.SetUnixFileMode(realPath, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        }
+        File.CreateSymbolicLink(linkPath, realPath);
 
-        var manifestBytes = SignManifest(SamplePayload(newBytes), "rel-1", priv);
+        var manifestBytes = SignManifest(SamplePayload(newBytes, version: "1.0.2"), "rel-1", priv);
         string? relaunched = null;
         Uri? opened = null;
 
@@ -121,7 +174,8 @@ public sealed class LinuxUpdaterTests : IDisposable
             new Uri("https://example.invalid/linux-update.json"),
             keys,
             Architecture.X64,
-            appImagePath,
+            currentVersion: "1.0.1",
+            linkPath,
             (_, _) => Task.FromResult(manifestBytes),
             (_, _) => Task.FromResult<Stream>(new MemoryStream(newBytes)),
             uri => { opened = uri; return Task.CompletedTask; },
@@ -129,13 +183,17 @@ public sealed class LinuxUpdaterTests : IDisposable
             ct);
 
         Assert.Equal(PackageUpdates.UpdateOutcome.ReplacedAppImage, outcome);
-        Assert.Equal(appImagePath, relaunched);
+        Assert.Equal(realPath, relaunched);
         Assert.Null(opened);
-        Assert.Equal(newBytes, await File.ReadAllBytesAsync(appImagePath, ct));
+        // Symlink still exists and points to realPath; realPath holds newBytes.
+        Assert.NotNull(File.ResolveLinkTarget(linkPath, returnFinalTarget: false));
+        Assert.Equal(newBytes, await File.ReadAllBytesAsync(realPath, ct));
         if (OperatingSystem.IsLinux())
         {
-            var mode = File.GetUnixFileMode(appImagePath);
+            var mode = File.GetUnixFileMode(realPath);
             Assert.True(mode.HasFlag(UnixFileMode.UserExecute));
+            Assert.False(mode.HasFlag(UnixFileMode.OtherRead));
+            Assert.False(mode.HasFlag(UnixFileMode.OtherExecute));
         }
         Assert.Empty(Directory.GetFiles(tempDir, "*.part"));
     }
@@ -152,11 +210,12 @@ public sealed class LinuxUpdaterTests : IDisposable
         await File.WriteAllBytesAsync(appImagePath, oldBytes, ct);
 
         // Wrong SHA-256 (correct size).
-        var badHashManifest = SignManifest(SamplePayload(downloadedBytes, shaOverride: new string('0', 64)), "rel-1", priv);
+        var badHashManifest = SignManifest(SamplePayload(downloadedBytes, version: "1.0.2", shaOverride: new string('0', 64)), "rel-1", priv);
         var hashOutcome = await PackageUpdates.InstallAsync(
             new Uri("https://example.invalid/linux-update.json"),
             keys,
             Architecture.X64,
+            currentVersion: "1.0.1",
             appImagePath,
             (_, _) => Task.FromResult(badHashManifest),
             (_, _) => Task.FromResult<Stream>(new MemoryStream(downloadedBytes)),
@@ -169,11 +228,12 @@ public sealed class LinuxUpdaterTests : IDisposable
         Assert.Empty(Directory.GetFiles(tempDir, "*.part"));
 
         // Wrong byte size.
-        var badSizeManifest = SignManifest(SamplePayload(downloadedBytes, sizeOverride: downloadedBytes.Length - 2), "rel-1", priv);
+        var badSizeManifest = SignManifest(SamplePayload(downloadedBytes, version: "1.0.2", sizeOverride: downloadedBytes.Length - 2), "rel-1", priv);
         var sizeOutcome = await PackageUpdates.InstallAsync(
             new Uri("https://example.invalid/linux-update.json"),
             keys,
             Architecture.Arm64,
+            currentVersion: "1.0.1",
             appImagePath,
             (_, _) => Task.FromResult(badSizeManifest),
             (_, _) => Task.FromResult<Stream>(new MemoryStream(downloadedBytes)),
@@ -187,37 +247,69 @@ public sealed class LinuxUpdaterTests : IDisposable
     }
 
     [Fact]
-    public async Task PackageUpdates_OpensTarballUrlWhenNotRunningFromAppImage()
+    public async Task PackageUpdates_OpensAppImageUrlForReadOnlyAppImageAndTarballUrlOtherwise()
     {
         var ct = TestContext.Current.CancellationToken;
         var (priv, pub) = GenerateKeyPair();
         var keys = new Dictionary<string, string> { ["rel-1"] = pub };
-        var manifestBytes = SignManifest(SamplePayload("bin"u8.ToArray()), "rel-1", priv);
-        Uri? opened = null;
+        var manifestBytes = SignManifest(SamplePayload("bin"u8.ToArray(), version: "1.0.2"), "rel-1", priv);
 
-        var outcome = await PackageUpdates.InstallAsync(
+        // Non-AppImage (tarball install) -> opens tarball URL.
+        Uri? openedTarball = null;
+        var tarOutcome = await PackageUpdates.InstallAsync(
             new Uri("https://example.invalid/linux-update.json"),
             keys,
             Architecture.Arm64,
+            currentVersion: "1.0.1",
             appImagePath: null,
             (_, _) => Task.FromResult(manifestBytes),
             (_, _) => throw new InvalidOperationException("should not download AppImage for tarball install"),
-            uri => { opened = uri; return Task.CompletedTask; },
+            uri => { openedTarball = uri; return Task.CompletedTask; },
             _ => Assert.Fail("should not relaunch for tarball install"),
             ct);
+        Assert.Equal(PackageUpdates.UpdateOutcome.OpenedDownload, tarOutcome);
+        Assert.Equal("https://example.invalid/OpenGrind-1.0.2-linux-arm64.tar.gz", openedTarball?.AbsoluteUri);
 
-        Assert.Equal(PackageUpdates.UpdateOutcome.OpenedDownload, outcome);
-        Assert.Equal("https://example.invalid/OpenGrind-1.0.2-linux-arm64.tar.gz", opened?.AbsoluteUri);
+        // Read-only AppImage directory -> falls back to opening AppImage URL, not tarball.
+        var roDir = Path.Combine(tempDir, "readonly-opt");
+        Directory.CreateDirectory(roDir);
+        var roAppImage = Path.Combine(roDir, "OpenGrind.AppImage");
+        await File.WriteAllBytesAsync(roAppImage, "old"u8.ToArray(), ct);
+        if (OperatingSystem.IsLinux())
+            File.SetUnixFileMode(roDir, UnixFileMode.UserRead | UnixFileMode.UserExecute);
+        Uri? openedAppImage = null;
+        var roOutcome = await PackageUpdates.InstallAsync(
+            new Uri("https://example.invalid/linux-update.json"),
+            keys,
+            Architecture.X64,
+            currentVersion: "1.0.1",
+            roAppImage,
+            (_, _) => Task.FromResult(manifestBytes),
+            (_, _) => throw new InvalidOperationException("should not download when AppImage dir is read-only"),
+            uri => { openedAppImage = uri; return Task.CompletedTask; },
+            _ => Assert.Fail("should not relaunch when AppImage dir is read-only"),
+            ct);
+        Assert.Equal(PackageUpdates.UpdateOutcome.OpenedDownload, roOutcome);
+        Assert.Equal("https://example.invalid/OpenGrind-1.0.2-x86_64.AppImage", openedAppImage?.AbsoluteUri);
     }
 
     [Fact]
-    public void PackageUpdates_ReadsEmbeddedServerReleaseKeysAndRejectsDevBuilds()
+    public void PackageUpdates_ReadsEmbeddedServerJsonAndNonEmptyReleaseKeys()
     {
-        var keys = PackageUpdates.ReadReleaseKeys();
-        Assert.NotNull(keys);
-        Assert.Null(PackageUpdates.FactsFromEnvironment(null, null));
+        using var resource = typeof(AppModel).Assembly.GetManifestResourceStream("formats/server.json");
+        Assert.NotNull(resource);
+        var embedded = PackageUpdates.ReadReleaseKeys();
+        Assert.NotNull(embedded);
+
+        using var custom = new MemoryStream(Encoding.UTF8.GetBytes("""{"linuxReleaseKeys":{"rel-1":"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="}}"""));
+        var parsed = PackageUpdates.ReadReleaseKeys(custom);
+        Assert.Single(parsed);
+        Assert.Equal("AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=", parsed["rel-1"]);
+
+        Assert.Null(PackageUpdates.FactsFromEnvironment(null, null, "/home/user/repo/bin/Debug"));
         Assert.NotNull(PackageUpdates.FactsFromEnvironment("/tmp/OpenGrind.AppImage", null));
         Assert.NotNull(PackageUpdates.FactsFromEnvironment(null, "1"));
+        Assert.NotNull(PackageUpdates.FactsFromEnvironment(null, null, "/opt/opengrind/bin/"));
         Assert.Null(AppModel.HeldUpdateAddress(tempDir));
     }
 }

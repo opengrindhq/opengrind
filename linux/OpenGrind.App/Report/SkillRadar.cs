@@ -319,7 +319,7 @@ public sealed class SkillRadar : UserControl
         return u * u * ((s + 1) * u + s) + 1;
     }
 
-    private void Place()
+    private void Place(bool placeLabels = false)
     {
         var all = Enumerable.Range(0, skills.Count).ToList();
         foreach (var shape in new[] { glowWide, glowNear, fill, edge }) shape.Points = Ring(layout, all, i => skills[i].Score * Reach(i));
@@ -335,7 +335,7 @@ public sealed class SkillRadar : UserControl
             Canvas.SetLeft(dot, p.X - r);
             Canvas.SetTop(dot, p.Y - r);
         }
-        PlaceLabels();
+        if (placeLabels) PlaceLabels();
     }
 
     private void PlaceLabels()
@@ -373,7 +373,7 @@ public sealed class SkillRadar : UserControl
                 scaleTransform.ScaleX = scaleTransform.ScaleY = on ? 1.04 : 1;
             }
         }
-        Place();
+        Place(placeLabels: true);
     }
 
     private void Repaint()
@@ -392,8 +392,8 @@ public sealed class SkillRadar : UserControl
 
     private void Enter()
     {
-        if (progress > 0) return;
-        if (!Motion.Enabled || HomeArtClock.Still) { progress = 1; Place(); return; }
+        if (progress >= 1) return;
+        if (!Motion.Enabled || HomeArtClock.Still || progress > 0) { progress = 1; Place(); return; }
         begun = DateTimeOffset.Now;
         Place();
         StopTimer();

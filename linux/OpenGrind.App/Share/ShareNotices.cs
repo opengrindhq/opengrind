@@ -133,10 +133,13 @@ public sealed class ShareNoticeStack : UserControl
 
     private void Render()
     {
-        var shown = stack.Children.OfType<ShareNoticeCard>().ToDictionary(c => c.Notice.Id);
+        var shown = new Dictionary<string, ShareNoticeCard>(StringComparer.Ordinal);
+        foreach (var existing in stack.Children.OfType<ShareNoticeCard>()) shown.TryAdd(existing.Notice.Id, existing);
         stack.Children.Clear();
+        var added = new HashSet<string>(StringComparer.Ordinal);
         foreach (var notice in app.ShareNotices)
         {
+            if (!added.Add(notice.Id)) continue;
             if (shown.TryGetValue(notice.Id, out var card)) { stack.Children.Add(card); continue; }
             var made = new ShareNoticeCard(app, notice);
             if (Motion.Enabled)
@@ -217,9 +220,12 @@ internal sealed class ShareNoticeCard : UserControl
             Background = Palette.Menu,
             BorderBrush = Palette.Line2,
             BorderThickness = new Thickness(1),
-            BoxShadow = new BoxShadows(new BoxShadow { Blur = 16, OffsetY = 6, Color = Palette.DropShadow.Color }),
             Child = row,
         };
+        void PaintShadow() => card.BoxShadow = new BoxShadows(new BoxShadow { Blur = 16, OffsetY = 6, Color = Palette.DropShadow.Color });
+        PaintShadow();
+        AttachedToVisualTree += (_, _) => { Palette.Changed -= PaintShadow; Palette.Changed += PaintShadow; PaintShadow(); };
+        DetachedFromVisualTree += (_, _) => Palette.Changed -= PaintShadow;
         Content = card;
         Focusable = false;
     }

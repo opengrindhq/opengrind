@@ -115,8 +115,15 @@ public sealed class ExperienceDetail : UserControl
                 var edit = new OpenGrindButton(OpenGrindButton.Words("Edit and share again", size: OpenGrindButton.Size.Small), OpenGrindButton.Kind.Secondary, OpenGrindButton.Size.Small);
                 edit.Click += async (_, _) =>
                 {
-                    if (app.Progress.Draft?.IsEmpty == false && !await ConfirmReopen()) return;
-                    app.ReopenAsDraft(experience);
+                    try
+                    {
+                        if (app.Progress.Draft?.IsEmpty == false && !await ConfirmReopen()) return;
+                        app.ReopenAsDraft(experience);
+                    }
+                    catch (Exception ex)
+                    {
+                        Log.Error($"Reopening experience draft failed: {ex.Message}");
+                    }
                 };
                 note = Note("exclamationmark.circle", Palette.Negative, Palette.NegativeFill,
                     $"Not published. {mine.Reason ?? "It didn't pass the review."} Your other posts aren't affected.", edit);
@@ -192,11 +199,22 @@ public sealed class ExperienceDetail : UserControl
         };
         send.Click += async (_, _) =>
         {
+            if (isSending) return;
             isSending = true;
             ShowNote();
-            await app.FlushOutbox();
-            isSending = false;
-            ShowNote();
+            try
+            {
+                await app.FlushOutbox();
+            }
+            catch (Exception ex)
+            {
+                Log.Error($"Sending outbox post failed: {ex.Message}");
+            }
+            finally
+            {
+                isSending = false;
+                ShowNote();
+            }
         };
         return Note("tray.and.arrow.up", Palette.AccentText, Palette.AccentTint,
             "Saved on this computer, not sent yet. It goes out by itself when OpenGrind can be reached.", send);

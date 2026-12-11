@@ -121,15 +121,31 @@ public sealed partial class CodebaseAttemptReview : UserControl
         column.Children.Add(rule);
         column.Children.Add(bodyHost);
         Content = column;
-        focus.Changed += SyncFocus;
         SizeChanged += (_, e) =>
         {
             width = e.NewSize.Width;
             if (report is not null && ModeNow() != mode) Render();
         };
-        AttachedToVisualTree += (_, _) => _ = StartAsync();
-        DetachedFromVisualTree += (_, _) => focus.Changed -= SyncFocus;
+        AttachedToVisualTree += (_, _) =>
+        {
+            focus.Changed -= SyncFocus;
+            focus.Changed += SyncFocus;
+            SyncFocus();
+            waitCts?.Cancel();
+            waitCts?.Dispose();
+            waitCts = new CancellationTokenSource();
+            _ = StartAsync();
+        };
+        DetachedFromVisualTree += (_, _) =>
+        {
+            focus.Changed -= SyncFocus;
+            waitCts?.Cancel();
+            waitCts?.Dispose();
+            waitCts = null;
+        };
     }
+
+    private CancellationTokenSource? waitCts;
 
     private void SyncFocus()
     {
@@ -472,7 +488,16 @@ public sealed partial class CodebaseAttemptReview : UserControl
         {
             writing = true;
             Render();
-            while (app.CodebaseReportsWriting.Contains(sessionID)) await Task.Delay(500);
+            var ct = waitCts?.Token ?? CancellationToken.None;
+            try
+            {
+                while (app.CodebaseReportsWriting.Contains(sessionID)) await Task.Delay(500, ct);
+            }
+            catch (OperationCanceledException)
+            {
+                writing = false;
+                return;
+            }
             report = directory.ReadCodebaseReport();
             writing = false;
             if (report is not null) ReportChanged(); else Render();
