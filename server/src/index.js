@@ -6,7 +6,8 @@
 // repeat finds the first and adds nothing. Nothing is deleted: a change sets a status.
 //
 // Sign-in is GitHub's device flow or Google's ID token, both done by the app. The app sends the GitHub
-// token or the Google ID token once; we read the account's id (checking Google's token ourselves), keep a salted hash of it, and
+// token or the Google ID token once (the share page on the web sends GitHub's one-time code instead, which only we can trade, or a
+// Google ID token made for the web client); we read the account's id (checking Google's token ourselves), keep a salted hash of it, and
 // answer with our own signed session. The token is not stored. A login is one kind and one hash; an account can hold several.
 //
 // Secrets (wrangler secret put): ID_SALT (hashes GitHub and Google ids), SESSION_KEY (signs sessions), ANTHROPIC_API_KEY (/v1/match only).
@@ -14,9 +15,14 @@
 // (empty until it exists: Google sign-in answers 503). GOOGLE_DESKTOP_CLIENT_ID, optional: the Windows app's Desktop-type client,
 // whose ID tokens are accepted beside the first one's. MIN_CLIENT, optional: {"mac": "1.2.0"} answers 426 to an older app.
 // MATCH_DAILY_CAP, optional: how many model calls /v1/match makes a day for everyone together (2000 when unset).
-// GOOGLE_JWKS_URL and ANTHROPIC_BASE are for tests only: they point the Worker at a fake key set and a fake model. Nothing sets them in production.
+// The share page on the web: GOOGLE_WEB_CLIENT_ID and GITHUB_WEB_CLIENT_ID (public), and the secrets GITHUB_WEB_CLIENT_SECRET and
+// TURNSTILE_SECRET (the human check a post from the web carries). Without them those parts answer 503. WEB_ORIGINS, optional:
+// the pages that may call from a browser, comma-separated (https://opengrind.dev when unset).
+// GOOGLE_JWKS_URL, ANTHROPIC_BASE, GITHUB_OAUTH_BASE, GITHUB_API_BASE and TURNSTILE_URL are for tests only: they point the Worker at
+// fakes. Nothing sets them in production.
 
 const DAY = 86_400_000;
+const WEB_ORIGIN = "https://opengrind.dev";
 const SESSION_DAYS = 180;
 // formats/publisher.json, community.tapsPerPersonPerMonth, must say the same as tapsPerMonth; a test checks it.
 const LIMITS = { postsPerDay: 3, tapsPerMonth: 60, tapsPerDay: 40, votesPerDay: 100, requestsPerPost: 3, reportsPerDay: 20, flagsPerDay: 10, openFlags: 20, flagsPerDayAllUsers: 500, recoveryPerDay: 300 };
@@ -56,25 +62,54 @@ const VOTES_TODAY = "(SELECT CASE WHEN vote_day = date('now') THEN vote_n ELSE 0
 
 export default {
   async fetch(request, env) {
-    const url = new URL(request.url);
-    try {
-      const route = match(request.method, url.pathname);
-      if (!route) return fail(404, "Not found");
-      return await route.handler(request, env, route.params);
-    } catch (e) {
-      if (e instanceof HttpError) return reply(e.status, e.message, e.retryAfter);
-      console.error(e);
-      const said = String(e?.message ?? e);
-      if (D1_DAILY.test(said)) return reply(503, "OpenGrind can't take new things right now. Try again later.", untilMidnight());
-      if (D1_SHORT.test(said)) return reply(503, "OpenGrind is busy. Try again in a moment.", SHORT_WAIT);
-      return reply(500, GENERIC);
-    }
+    const origin = webOrigin(request, env);
+    if (request.method === "OPTIONS") return origin ? new Response(null, { status: 204, headers: preflight(origin) }) : new Response(null, { status: 404 });
+    const answer = await respond(request, env);
+    if (!origin) return answer;
+    const headers = new Headers(answer.headers);
+    headers.set("Access-Control-Allow-Origin", origin);
+    headers.set("Access-Control-Expose-Headers", "Retry-After");
+    headers.append("Vary", "Origin");
+    return new Response(answer.body, { status: answer.status, headers });
   },
 };
+
+async function respond(request, env) {
+  const url = new URL(request.url);
+  try {
+    const route = match(request.method, url.pathname);
+    if (!route) return fail(404, "Not found");
+    return await route.handler(request, env, route.params);
+  } catch (e) {
+    if (e instanceof HttpError) return reply(e.status, e.message, e.retryAfter);
+    console.error(e);
+    const said = String(e?.message ?? e);
+    if (D1_DAILY.test(said)) return reply(503, "OpenGrind can't take new things right now. Try again later.", untilMidnight());
+    if (D1_SHORT.test(said)) return reply(503, "OpenGrind is busy. Try again in a moment.", SHORT_WAIT);
+    return reply(500, GENERIC);
+  }
+}
+
+// MARK: - Calls from the share page
+
+/// The calling page's origin when it is one of ours, else null: a browser on any other page gets no CORS headers, so it can't read an answer.
+function webOrigin(request, env) {
+  const origin = request.headers.get("Origin");
+  if (!origin) return null;
+  const allowed = (env.WEB_ORIGINS || WEB_ORIGIN).split(",").map((o) => o.trim()).filter(Boolean);
+  return allowed.includes(origin) ? origin : null;
+}
+
+/// A preflight is answered without the Worker's routes; the browser keeps it for two hours (its own cap), so a visit costs about one.
+const preflight = (origin) => ({
+  "Access-Control-Allow-Origin": origin, "Access-Control-Allow-Methods": "GET, POST, DELETE",
+  "Access-Control-Allow-Headers": "Authorization, Content-Type, OpenGrind-Client", "Access-Control-Max-Age": "7200", Vary: "Origin",
+});
 
 const ROUTES = [
   ["GET", /^\/v1\/health$/, () => Response.json({ ok: true })],
   ["POST", /^\/v1\/auth\/github$/, signIn],
+  ["POST", /^\/v1\/auth\/github\/web$/, signInGitHubWeb],
   ["POST", /^\/v1\/auth\/google$/, signInGoogle],
   ["GET", /^\/v1\/me$/, me],
   ["POST", /^\/v1\/posts$/, createPost],
@@ -123,6 +158,7 @@ function client(request, env) {
   } catch {}
   const wanted = CLIENT.exec(`${found[1]}/${minimum[found[1]] ?? "0.0.0"}`);
   if (wanted && [2, 3, 4].map((i) => Number(found[i]) - Number(wanted[i])).find((d) => d !== 0) < 0) fail(426, "This version of OpenGrind is too old. Update the app.");
+  return found[1];
 }
 
 async function signIn(request, env) {
@@ -130,7 +166,31 @@ async function signIn(request, env) {
   await anonymous(request, env);
   const { githubToken } = await smallJson(request, SMALL_BODY);
   if (typeof githubToken !== "string" || !/^[A-Za-z0-9_-]{10,255}$/.test(githubToken)) fail(400, "Missing GitHub token.");
-  const answer = await fetch("https://api.github.com/user", {
+  return githubAccount(request, env, githubToken);
+}
+
+/// The share page's GitHub sign-in: the page sends the one-time code GitHub gave it, we trade it for a token with the web app's secret,
+/// read the account and drop the token, as for the app.
+async function signInGitHubWeb(request, env) {
+  client(request, env);
+  await anonymous(request, env);
+  if (!env.GITHUB_WEB_CLIENT_ID || !env.GITHUB_WEB_CLIENT_SECRET) fail(503, "GitHub sign-in on the web isn't set up on this server.");
+  const { code } = await smallJson(request, SMALL_BODY);
+  if (typeof code !== "string" || !/^[A-Za-z0-9_-]{8,128}$/.test(code)) fail(400, "Missing GitHub code.");
+  const traded = await fetch(`${env.GITHUB_OAUTH_BASE || "https://github.com"}/login/oauth/access_token`, {
+    method: "POST",
+    headers: { Accept: "application/json", "Content-Type": "application/json", "User-Agent": "OpenGrind" },
+    body: JSON.stringify({ client_id: env.GITHUB_WEB_CLIENT_ID, client_secret: env.GITHUB_WEB_CLIENT_SECRET, code }),
+  });
+  if (!traded.ok) fail(502, `GitHub answered ${traded.status}.`);
+  const { access_token: token } = await traded.json();
+  // A used, old or foreign code comes back as an error object with no token.
+  if (typeof token !== "string" || !/^[A-Za-z0-9_-]{10,255}$/.test(token)) fail(401, "GitHub didn't accept the sign-in. Try again.");
+  return githubAccount(request, env, token);
+}
+
+async function githubAccount(request, env, githubToken) {
+  const answer = await fetch(`${env.GITHUB_API_BASE || "https://api.github.com"}/user`, {
     headers: { Authorization: `Bearer ${githubToken}`, Accept: "application/vnd.github+json", "User-Agent": "OpenGrind" },
   });
   if (answer.status === 401) fail(401, "GitHub didn't accept the sign-in. Try again.");
@@ -251,8 +311,9 @@ export function keyFreshness(cacheControl, age) {
 
 const googleKey = (env, kid) => googleKeys.get(kid, () => loadGoogleKeys(env));
 
-/// The Google clients whose ID tokens are ours: the Mac's, and the Windows app's when it has its own (a loopback redirect needs a Desktop-type client).
-const googleAudiences = (env) => [env.GOOGLE_CLIENT_ID, env.GOOGLE_DESKTOP_CLIENT_ID].filter((id) => typeof id === "string" && id.length > 0);
+/// The Google clients whose ID tokens are ours: the Mac's, the Windows app's when it has its own (a loopback redirect needs a Desktop-type
+/// client), and the share page's (a Web-type client).
+const googleAudiences = (env) => [env.GOOGLE_CLIENT_ID, env.GOOGLE_DESKTOP_CLIENT_ID, env.GOOGLE_WEB_CLIENT_ID].filter((id) => typeof id === "string" && id.length > 0);
 
 /// The claims of a Google ID token that is signed by Google's current keys and made for this app, or null.
 async function googleClaims(env, token) {
@@ -351,6 +412,8 @@ async function anonymous(request, env) {
 
 /// One transaction with a client-made id. Children find their parent by that id in a subselect and are ignored if they are there already.
 async function createPost(request, env) {
+  const platform = client(request, env);
+  if (platform === "web" && !env.TURNSTILE_SECRET) fail(503, "Sharing from the web isn't set up yet. Share from the app.");
   const user = await canWrite(request, env);
   const input = await smallJson(request, POST_BODY);
   const clientId = uuid(input.client_id, "post");
@@ -394,6 +457,8 @@ async function createPost(request, env) {
   if (requests.length > LIMITS.requestsPerPost) fail(400, `A post can ask for at most ${LIMITS.requestsPerPost} questions the catalog doesn't have.`);
   const written = [...fields, ...clean.flatMap((r) => [r.notes, ...r.questions.map((q) => q.variant)]), ...requests.flatMap((q) => [q.title, q.description])];
   if (written.some(hasContact)) fail(400, "Take out links, email addresses and phone numbers: posts can't carry them.");
+  // Last, as the token can be spent once: a post from the web passes the human check before anything is stored.
+  if (platform === "web") await humanCheck(request, env, input.turnstile);
 
   // Every post waits for the review, which reads it and publishes it or says why not.
   const statements = [env.DB.prepare(
@@ -695,6 +760,26 @@ async function askModel(env, words, shortlist) {
     if (picks.length === MATCH_PICKS) break;
   }
   return picks;
+}
+
+/// The share page's human check. Its token is good for one answer, and any trouble with the check service is a short wait, not a refusal.
+async function humanCheck(request, env, token) {
+  if (typeof token !== "string" || token.length < 10 || token.length > 4096) fail(400, "Finish the human check, then send again.");
+  let outcome;
+  try {
+    const answer = await fetch(env.TURNSTILE_URL || "https://challenges.cloudflare.com/turnstile/v0/siteverify", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ secret: env.TURNSTILE_SECRET, response: token, remoteip: request.headers.get("cf-connecting-ip") || undefined }),
+      signal: AbortSignal.timeout(10_000),
+    });
+    if (!answer.ok) throw new Error(`the check answered ${answer.status}`);
+    outcome = await answer.json();
+  } catch (e) {
+    console.error("human check:", e?.message ?? e);
+    fail(503, "The human check isn't answering. Try again in a moment.", SHORT_WAIT);
+  }
+  if (outcome?.success !== true) fail(400, "The human check didn't pass. Do it again, then send.");
 }
 
 // MARK: - The recovery screen
