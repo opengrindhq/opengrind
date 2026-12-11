@@ -91,7 +91,7 @@ def page_blob(obj):
 
 cur = conn.cursor()
 cur.executescript("""
-INSERT INTO category VALUES ('dsa', 'DSA', 'code', 1, 6);
+INSERT INTO category VALUES ('dsa', 'DSA', 'code', 1, 7);
 INSERT INTO category VALUES ('system-design', 'System Design', 'design', 2, 3);
 INSERT INTO category VALUES ('build', 'Build', 'code', 3, 2);
 INSERT INTO category VALUES ('sql', 'SQL', 'query', 4, 2);
@@ -99,7 +99,7 @@ INSERT INTO category VALUES ('behavioural', 'Behavioural', 'story', 5, 2);
 INSERT INTO category VALUES ('fundamentals', 'Fundamentals', 'card', 6, 4);
 INSERT INTO category VALUES ('debug-review', 'Codebase', 'fix', 7, 2);
 
-INSERT INTO track VALUES ('arrays', 'dsa', 'Arrays & Hashing', 1, 4);
+INSERT INTO track VALUES ('arrays', 'dsa', 'Arrays & Hashing', 1, 5);
 INSERT INTO track VALUES ('graphs', 'dsa', 'Graphs', 2, 2);
 INSERT INTO track VALUES ('hld-core', 'system-design', 'Core HLD', 1, 2);
 INSERT INTO track VALUES ('hld-genai', 'system-design', 'Gen AI', 2, 1);
@@ -128,6 +128,7 @@ INSERT INTO question (rid, id, category_id, track_id, topic_id, title, summary, 
   (4, 'longest-substring-without-repeating', 'dsa', 'arrays', 'arrays/hash', 'Longest Substring Without Repeating Characters', 'Sliding window longest unique substring.', '', 2, 'code', 'verified', 7),
   (5, 'word-ladder', 'dsa', 'graphs', 'graphs/bfs', 'Word Ladder', 'Shortest transformation sequence.', '', 3, 'code', 'verified', 7),
   (6, 'number-of-islands', 'dsa', 'graphs', 'graphs/bfs', 'Number of Islands', 'Count connected islands in a grid.', '', 2, 'code', 'verified', 7),
+  (22, 'merge-intervals', 'dsa', 'arrays', 'arrays/hash', 'Merge Intervals', 'Merge all overlapping intervals into non-overlapping ranges.', '', 2, 'code', 'verified', 7),
   (7, 'hld-url-shortener', 'system-design', 'hld-core', 'hld-core/cache', 'Design a URL Shortener', 'Shorten and redirect URLs at scale.', '', 2, 'design', 'verified', 7),
   (8, 'design-recommendation-feed', 'system-design', 'hld-core', 'hld-core/cache', 'Design a Recommendation Feed', 'Rank and fan out personalized items.', '', 2, 'design', 'verified', 7),
   (9, 'design-rag-pipeline', 'system-design', 'hld-genai', 'hld-genai/rag', 'Design a RAG Pipeline', 'Retrieval-augmented generation architecture.', '', 3, 'design', 'verified', 1),
@@ -149,6 +150,21 @@ INSERT INTO company (cid, id, name, aliases) VALUES
   (2, 'google', 'Google', 'Alphabet'),
   (3, 'meta', 'Meta', 'Facebook'),
   (4, 'stripe', 'Stripe', '');
+
+INSERT INTO role_family (id, name, sort) VALUES
+  ('swe', 'Software engineer', 1);
+
+INSERT INTO level_band (id, name, sort) VALUES
+  ('entry', 'Entry', 1),
+  ('mid', 'Mid', 2),
+  ('senior', 'Senior', 3),
+  ('staff', 'Staff', 4);
+
+INSERT INTO ladder (cid, family, band, label, aliases) VALUES
+  (2, 'swe', 'entry', 'L3', ''),
+  (2, 'swe', 'mid', 'L4', ''),
+  (2, 'swe', 'senior', 'L5', ''),
+  (2, 'swe', 'staff', 'L6', '');
 
 INSERT INTO qc (cid, rid, n_all, n_6mo, n_12mo, last_on, score) VALUES
   (1, 1, 55, 28, 48, '2026-10', 98.0),

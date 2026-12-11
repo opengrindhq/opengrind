@@ -12,9 +12,8 @@ using OpenGrind.Session;
 namespace OpenGrind.App;
 
 /// `--tour=<tour.json> --snapshots=<dir>`: runs `shared/tour.json`, the file macOS and Windows run too
-/// so screenshots can be compared side by side. M3 covers all library, settings, search, onboarding,
-/// start/help sheets, Practice (DSA, SQL, Build, Codebase, App-Task, Assessment), System Design practice,
-/// and Behavioral Story stops; live Interview/Learn and History/Report/Share stops land in M4–M5.
+/// so screenshots can be compared side by side across every library, settings, practice, interview,
+/// learn, assessment, history, report, feed, and share stop.
 public static partial class SharedTour
 {
     public sealed record Stop(string Id, string Open, string? Theme, List<string>? Appearance);
@@ -58,6 +57,8 @@ public static partial class SharedTour
         DemoAutoplay.Snapshots = directory;
         DemoAutoplay.Window = window;
         HomeArtClock.Still = true;
+        var prevReduced = Motion.Reduced;
+        Motion.SetReduced(true);
         for (var i = 0; i < 120 && (app.Repo is null || app.IsCatalogOpening); i++) await Task.Delay(250);
         await window.SetContentSizeExactly(file.Width, file.Height);
         await Task.Delay(400);
@@ -108,7 +109,7 @@ public static partial class SharedTour
                     }
                     catch (Exception e) { notes.Add($"{stop.Id}: the popover couldn't be drawn: {e.Message}"); }
                 }
-                else if (OpenDialog(app) is { } dialog)
+                else if ((OpenDialog(app) ?? SampleAccount.Alert(app)) is { } dialog)
                 {
                     await SaveSheetPair(window, picture, Path.Combine(directory, $"{stop.Id}-{name}-2.png"), (int)file.Width, (int)file.Height, dialog);
                 }
@@ -131,6 +132,7 @@ public static partial class SharedTour
             }
         }
 
+        Motion.SetReduced(prevReduced);
         app.ColorTheme = kept.ColorTheme;
         app.Appearance = kept.Appearance;
         await File.WriteAllTextAsync(Path.Combine(directory, "tour.txt"), string.Join("\n", notes) + "\n");
@@ -159,6 +161,7 @@ public static partial class SharedTour
     private static async Task LeaveRoom(AppModel app)
     {
         DemoFailures.Scenario = DemoFailures.ScenarioType.None;
+        LeaveShare(app);
         await SampleAccount.Dismiss(app);
         await LeaveAssessment(app);
         app.Defaults.Set(EditorPanelDefaults.LayoutKey, null);
@@ -166,6 +169,11 @@ public static partial class SharedTour
         {
             await app.CloseHelpStart();
             await Task.Delay(200);
+        }
+        if (app.Interview is { Result: not null })
+        {
+            app.LeaveRoomQuietly();
+            await Task.Delay(250);
         }
         if (app.Interview is { } room)
         {
@@ -195,6 +203,24 @@ public static partial class SharedTour
         }
     }
 
+    private static Dictionary<string, string>? samples;
+
+    private static async Task EnsureSamples(AppModel app)
+    {
+        if (samples is not null) return;
+        var store = app.Store;
+        samples = await Task.Run(() => ReportLookTour.SaveAllSamples(store));
+        app.ReloadHistory();
+        var last = samples.GetValueOrDefault("learn-short") ?? "";
+        for (var i = 0; i < 80 && !app.History.Any(e => e.Id == last); i++) await Task.Delay(150);
+    }
+
+    internal static void ResetSamplesForTest()
+    {
+        samples = null;
+        keptRun = null;
+    }
+
     private static async Task Settle()
     {
         await Task.Delay(WebPage.UseEmbeddedBrowser ? 700 : 300);
@@ -213,7 +239,7 @@ public static partial class SharedTour
         await Task.Delay(500);
     }
 
-    private static async Task<bool> Open(string target, AppModel app, List<string> notes)
+    internal static async Task<bool> Open(string target, AppModel app, List<string> notes)
     {
         var parts = target.Split(':', 2);
         var screen = parts[0];
@@ -225,6 +251,7 @@ public static partial class SharedTour
         app.Go(screen == "history" ? AppModel.Section.Home : AppModel.Section.History);
         if (screen != "account") SampleAccount.Clear(app);
         app.ExploreScreenModel().Show("dsa");
+        if (screen is "history" or "report") await EnsureSamples(app);
 
         switch (screen)
         {
@@ -237,6 +264,36 @@ public static partial class SharedTour
                 }
                 app.LoadingHold = screen == "loading" ? LoadingHold.Pages : LoadingHold.Content;
                 return await Open(argument, app, notes);
+            case "history":
+                app.Go(AppModel.Section.Home);
+                app.Go(AppModel.Section.History);
+                return true;
+            case "share":
+                app.Go(AppModel.Section.Home);
+                app.Go(AppModel.Section.Share);
+                return true;
+            case "report":
+            {
+                if (samples?.GetValueOrDefault(argument) is not { Length: > 0 } id) return false;
+                app.Go(AppModel.Section.Home);
+                app.Go(AppModel.Section.History);
+                if (HistoryPage.FromToken(id) is { } page) app.OpenHistoryPage(page);
+                else app.OpenReport(id);
+                await Task.Delay(400);
+                return true;
+            }
+            case "step-board-sheet":
+            {
+                if (tourWindow?.Root.SheetLayer is not { } host) return false;
+                var step = new LearnStep("Built from everyone a reader follows, a page reads hundreds of lists. How do you make a page one cheap read, and what does that cost when a post is written?", 277, 366, []);
+                var dialog = new SheetDialog(host);
+                dialog.Present(new StepBoardSheet(step, [], dialog.Hide, host.Bounds.Size));
+                _ = dialog.ShowAsync();
+                await Task.Delay(int.TryParse(Environment.GetEnvironmentVariable("OG_HOLD_SECONDS"), out var hold) ? hold * 1000 : 1200);
+                dialog.Hide();
+                notes.Add($"{screen}: shown");
+                return true;
+            }
             case "home":
                 app.Go(AppModel.Section.History);
                 app.Go(AppModel.Section.Home);
@@ -262,6 +319,10 @@ public static partial class SharedTour
             case "companies":
                 app.Go(AppModel.Section.History);
                 app.Go(AppModel.Section.Companies);
+                return true;
+            case "feed":
+                app.Go(AppModel.Section.History);
+                app.Go(AppModel.Section.Feed);
                 return true;
             case "company":
                 app.Go(AppModel.Section.History);
@@ -434,7 +495,15 @@ public static partial class SharedTour
             case "assessment-hand-in":
             case "assessment-between":
             case "assessment-part2":
+            case "assessment-history":
                 return await OpenAssessment(screen, argument, app, notes);
+            case "share-step":
+            case "share-done":
+                return await OpenShare(screen == "share-done" ? "done" : argument, app);
+            case "share-prompt":
+                return await OpenSharePrompt(app);
+            case "share-notices":
+                return await OpenShareNotices(app);
             default:
                 return false;
         }
@@ -791,6 +860,7 @@ public static partial class SharedTour
             {
                 await Task.Delay(100);
                 if (setup.Stage is SetupModel.StageType.Ready) _ = setup.StartAnyway();
+                else if (setup.Stage is SetupModel.StageType.Failed) break;
             }
             if (app.Interview is not { } room) return false;
             for (var i = 0; i < 300 && !room.Snapshot.ProblemRevealed; i++) await Task.Delay(100);

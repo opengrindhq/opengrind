@@ -11,6 +11,7 @@ namespace OpenGrind.App;
 public static partial class SharedTour
 {
     private static Guid? throwawayRun;
+    private static Guid? keptRun;
     private static readonly List<APIKeyAccount> standInKeys = [];
 
     private static async Task<bool> OpenAssessment(string screen, string argument, AppModel app, List<string> notes)
@@ -19,6 +20,7 @@ public static partial class SharedTour
         if (ids.Length != 2 || app.Entry(ids[0]) is not { } coding || app.Entry(ids[1]) is not { } task
             || !AppModel.IsAssessmentCoding(coding) || !AppModel.IsAssessmentApp(task)
             || coding.Difficulty != AssessmentRunPick.Difficulty || task.Difficulty != AssessmentRunPick.Difficulty) return false;
+        if (screen == "assessment-history" && keptRun is not null) return await ShowHistory(app);
         app.Go(AppModel.Section.History);
         app.Go(AppModel.Section.Home);
         if (!app.CanStartAssessmentRun()) return false;
@@ -65,6 +67,11 @@ public static partial class SharedTour
                     for (var i = 0; i < 40 && OpenDialog(app) is null; i++) await Task.Delay(100);
                     return true;
             }
+            if (screen == "assessment-history" && practice.Solution?.ReferencePython is { } reference)
+            {
+                await practice.Editor.SetCode(reference);
+                practice.NoteCodeOnScreen(reference);
+            }
             clock.Advance(6 * 60 + 12);
             await run.SubmitPart1();
             if (run.Stage != AssessmentRun.StageType.Between) return false;
@@ -83,12 +90,24 @@ public static partial class SharedTour
                 throwawayRun = run.Id;
                 return true;
             }
-            return false;
+            await run.EndAssessment();
+            if (run.Stage != AssessmentRun.StageType.Ended) return false;
+            keptRun = run.Id;
+            notes.Add($"{screen}: run {run.Id} saved");
+            return await ShowHistory(app);
         }
         finally
         {
             app.Factories = factories;
         }
+    }
+
+    private static async Task<bool> ShowHistory(AppModel app)
+    {
+        await EnsureSamples(app);
+        app.Go(AppModel.Section.Home);
+        app.Go(AppModel.Section.History);
+        return true;
     }
 
     private static async Task LeaveAssessment(AppModel app)

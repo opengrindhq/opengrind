@@ -316,7 +316,7 @@ public sealed class SessionTimelineView : UserControl
                 FontWeight = FontWeight.SemiBold,
             });
         }
-        Font.LineHeight(head, 12);
+        head.LineHeight = 16;
         var body = ReportText.Wrapped(pin.Text, 13, Palette.Label, selectable: true);
         var text = new StackPanel { Spacing = 3, MaxWidth = Metrics.ReadingWidth, HorizontalAlignment = HorizontalAlignment.Left, Children = { head, body } };
         Grid.SetColumn(text, 1);

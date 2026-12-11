@@ -138,13 +138,17 @@ public sealed class ShareNoticeStack : UserControl
         foreach (var notice in app.ShareNotices)
         {
             if (shown.TryGetValue(notice.Id, out var card)) { stack.Children.Add(card); continue; }
-            var made = new ShareNoticeCard(app, notice) { Opacity = 0 };
-            stack.Children.Add(made);
-            made.AttachedToVisualTree += (_, _) =>
+            var made = new ShareNoticeCard(app, notice);
+            if (Motion.Enabled)
             {
-                Motion.Ease(made, TimeSpan.FromMilliseconds(250));
-                made.Opacity = 1;
-            };
+                made.Opacity = 0;
+                made.Loaded += (_, _) =>
+                {
+                    Motion.Ease(made, TimeSpan.FromMilliseconds(250));
+                    made.Opacity = 1;
+                };
+            }
+            stack.Children.Add(made);
         }
         IsVisible = app.ShareNotices.Count > 0;
     }
