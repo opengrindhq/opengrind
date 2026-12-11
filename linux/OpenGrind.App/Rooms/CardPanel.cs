@@ -149,30 +149,6 @@ public sealed partial class AppModel
         var topic = entry.Topics[0];
         return eyebrow == CardEyebrow.Subject ? repo.TopicGroupName(topic) : repo.TopicName(topic);
     }
-
-    public void MarkCard(CardMark mark, CardPanelModel panel, CardSetNaming? set = null, bool pointer = false)
-    {
-        if (pointer && RowClick.IsSecond()) return;
-        if (OpenCardID is not { } id || !panel.Mark(mark, id, Rooms)) return;
-        var deck = Deck(id, openCard?.Deck);
-        var ids = deck.Ids.Count > 0 ? deck.Ids : [id];
-        var known = ids.Count(cid => Rooms.Marks.GetValueOrDefault(cid)?.Mark == CardMark.Knew);
-        var count = new CardSetCount(known, ids.Count);
-        if (deck.After(id) is { } next)
-        {
-            panel.NoteStep(mark, count);
-            SetMemo(OpenCardKey, next);
-        }
-        else if (known == ids.Count)
-        {
-            var marksMap = Rooms.Marks.ToDictionary(kv => kv.Key, kv => kv.Value.Mark);
-            panel.End(new CardSetEnd.Done(new SetDone(set?.Name, count, panel.Pass.SecondLooks(ids, marksMap), panel.Pass.FirstTime(ids), set?.Next?.Name)));
-        }
-        else
-        {
-            panel.End(new CardSetEnd.Partly(count));
-        }
-    }
 }
 
 /// A list and, beside it, the card opened from it. Up and Down step, Space reveals, 1 2 3 mark, Enter and Esc close.

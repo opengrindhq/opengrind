@@ -15,7 +15,7 @@ export default {
     { id: 'api', x: 560, y: 300, w: 190, h: 110, tone: 'orange', title: 'API', lines: ['sign-in, posts, taps,', 'flags and matching'] },
     { id: 'db', x: 560, y: 455, w: 190, h: 110, tone: 'orange', shape: 'db', title: 'Community DB', lines: ['what people share'] },
     { id: 'app', x: 834, y: 100, w: 206, h: 280, tone: 'green', title: 'OpenGrind app', lineSize: 16,
-      lines: ['Mac and Windows', '', 'catalog.db: all pages', 'user.db: your progress', 'runs your code', 'listens and speaks'] },
+      lines: ['Mac, Windows and Linux', '', 'catalog.db: all pages', 'user.db: your progress', 'runs your code', 'listens and speaks'] },
     { id: 'ai', x: 834, y: 455, w: 206, h: 120, tone: 'pink', title: 'AI model', lineSize: 16, lines: ['your own key,', 'a local model,', 'or the OpenGrind plan'] },
   ],
   arrows: [

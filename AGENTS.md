@@ -8,8 +8,8 @@ Read this first. `CLAUDE.md` and `.gemini/settings.json` point here; there is no
 |---|---|---|
 | a question, list or company | `docs/catalog-format.md` | `jobs/local/local.sh check <ids>` |
 | a system design or Build answer, or an app task | `docs/writing-solutions.md` | `jobs/local/local.sh check <ids>` |
-| either app | `docs/two-apps.md`, `docs/mac/` | `jobs/local/local.sh check` |
-| a file format or the API | `formats/` first, then both apps | `jobs/local/local.sh check` |
+| any app | `docs/two-apps.md`, `docs/mac/` | `jobs/local/local.sh check` |
+| a file format or the API | `formats/` first, then the apps | `jobs/local/local.sh check` |
 | `shared/` (themes, prompts, web pages, recorded cases, the tour) | `docs/two-apps.md` | `jobs/local/local.sh sync`, then `check` |
 | how data moves, or anything a README diagram shows | `docs/diagrams/specs/` | `jobs/local/local.sh diagrams`, then `check` |
 | a release, a publish or the API's deploy | `docs/releasing.md` | only when a maintainer asked for it |
@@ -21,14 +21,14 @@ New here? `jobs/local/local.sh setup` once. It also installs a pre-push hook tha
 - Commit a key or token.
 - Name or link another website, or say where evidence comes from: not in the app, the catalog, docs, code comments, commit messages, issues or test notes.
 - Type an expected test output by hand or have a model write it. Outputs come from running the solutions.
-- Change one app only. If a change truly can't apply to the other, end the commit with `Parity: mac only, <why>` (or `windows only`).
+- Change one app only. If a change truly can't apply to the others, end the commit with `Parity: mac only, <why>`, `Parity: windows only, <why>`, or `Parity: linux only, <why>`.
 - Deploy, publish or release unless your maintainer asked for it now.
 - Spend a paid AI key on tests. Use the fakes, the recorded cases and free throwaway Workers.
 - Show made-up numbers, posts or companies in the app. `mac/tools/sample-evidence` makes sample files for looking at screens, only ever with sample data.
 
 ## Done means
 
-The checks pass, both apps changed, docs and diagrams updated in the same change, and the pull request says why.
+The checks pass, all apps changed, docs and diagrams updated in the same change, and the pull request says why.
 
 ## Documentation
 
@@ -37,7 +37,7 @@ Docs say how to use and change the repo. They don't record what changed or why: 
 - `README.md`: short. What OpenGrind is, its diagrams, what's where, how to run it.
 - `docs/catalog-format.md`: what is stored for each question and why.
 - `docs/writing-solutions.md`: how to write an HLD or Build solution or an app task, step by step. Keep it current when a step changes.
-- `docs/two-apps.md`: how to change the Mac and Windows apps together, step by step. Keep it current when a step changes.
+- `docs/two-apps.md`: how to change the Mac, Windows and Linux apps together, step by step. Keep it current when a step changes.
 - `docs/releasing.md`: how a maintainer releases the apps, publishes and deploys the API.
 - `docs/mac/`: the Mac app's architecture, modules, testing, tools and UI.
 - `docs/diagrams/`: the README's pictures and buttons as code. Edit a spec, run `jobs/local/local.sh diagrams`, commit the spec and both SVGs. `check` fails when an SVG is out of date.
@@ -52,11 +52,11 @@ Rules:
 
 `formats/` fixes the file formats the app, its data and its updates use. Build against them, and change a format there first.
 
-## Two apps
+## Three apps
 
-The Windows app (`windows/`, C#) is the Mac app's twin. Follow `docs/two-apps.md`.
+The Windows app (`windows/`, C#, WinUI 3) and the Linux app (`linux/`, C#, Avalonia) are the Mac app's twins. Follow `docs/two-apps.md`.
 
-- Every Swift file has a C# twin at the same path with the same names: `mac/Sources/OpenGrindCore/Engine/InterviewEngine+Board.swift` and `windows/OpenGrind.Core/Engine/InterviewEngine+Board.cs`. A change to one is made to the other in the same change.
+- Every Swift file has a C# twin at the same path with the same names: `mac/Sources/OpenGrindCore/Engine/InterviewEngine+Board.swift` and `windows/OpenGrind.Core/Engine/InterviewEngine+Board.cs`, and each Mac screen has twins in `windows/OpenGrind.App/` and `linux/OpenGrind.App/` (pure C# files linked from `windows/OpenGrind.App` into `linux/OpenGrind.App/OpenGrind.App.csproj` cover both). A change to one is made to the others in the same change.
 - What isn't app code (themes, prompts, web pages, recorded cases, the tour) lives once, in `shared/` and `formats/`. Change it there, then run `jobs/local/local.sh sync` for the Mac's copies. Each app's system glue (speech, sandbox, keys, installer) has no twin.
 - The Mac app is the reference for logic. `shared/fixtures` is recorded by running its code, never written by hand.
 - `jobs/local/local.sh check` fails on a change that reaches one app only.

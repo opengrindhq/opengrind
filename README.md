@@ -5,11 +5,12 @@
 # OpenGrind
 
 Practise interview questions, and see how recently and how often companies ask them.<br>
-A free, open-source desktop app for Mac and Windows. No account needed.
+A free, open-source desktop app for Mac, Windows and Linux. No account needed.
 
 <p>
 <a href="https://github.com/opengrindhq/opengrind/releases/latest"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/diagrams/button-mac.dark.svg"><img alt="Download for Mac" src="docs/diagrams/button-mac.light.svg" height="52"></picture></a>
 <a href="https://apps.microsoft.com/detail/9NDD8WQ3MJ3K"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/diagrams/button-windows.dark.svg"><img alt="Get it for Windows" src="docs/diagrams/button-windows.light.svg" height="52"></picture></a>
+<a href="https://github.com/opengrindhq/opengrind/releases/latest"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/diagrams/button-linux.dark.svg"><img alt="Get it for Linux" src="docs/diagrams/button-linux.light.svg" height="52"></picture></a>
 <a href=".github/CONTRIBUTING.md"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/diagrams/button-contributing.dark.svg"><img alt="Contributing" src="docs/diagrams/button-contributing.light.svg" height="52"></picture></a>
 </p>
 
@@ -39,10 +40,10 @@ A free, open-source desktop app for Mac and Windows. No account needed.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/diagrams/inside-the-app.dark.svg">
-  <img alt="Inside the app: screens on top of an engine, a local database, a code runner, speech and AI clients." src="docs/diagrams/inside-the-app.light.svg">
+  <img alt="Inside the app: Mac, Windows and Linux screens on top of an engine, a local database, a code runner, speech and AI clients." src="docs/diagrams/inside-the-app.light.svg">
 </picture>
 
-The Mac app (Swift) and the Windows app (C#) are twins: the same parts, the same file names and the same recorded test cases. [docs/two-apps.md](docs/two-apps.md) says how to change both.
+The Mac app (Swift), the Windows app (C#, WinUI 3) and the Linux app (C#, Avalonia) are twins: the same parts, the same file names and the same recorded test cases. Windows and Linux share the C# domain libraries and pure app logic. [docs/two-apps.md](docs/two-apps.md) says how to change them together.
 
 ## What's where
 
@@ -52,8 +53,9 @@ formats/    the file formats and API contract that everything builds against
 jobs/       the checks, the catalog build, the Publisher, and local.sh, which runs them
 server/     the API: a Cloudflare Worker and its database migrations
 mac/        the Mac app (Swift)
-windows/    the Windows app (C#, WinUI 3)
-shared/     what both apps read: themes, prompts, web pages, recorded test cases, the tour
+windows/    the Windows app (C#, WinUI 3) and the shared .NET domain libraries
+linux/      the Linux app (C#, Avalonia + CEF)
+shared/     what all apps read: themes, prompts, web pages, recorded test cases, the tour
 docs/       how-to guides, and the diagrams on this page
 ```
 
@@ -65,7 +67,7 @@ Needs Python 3.14, clang++, a JDK and Node.
 
 ```bash
 jobs/local/local.sh setup      # the local environment and the pre-push hook, once
-jobs/local/local.sh check      # the questions you changed, both apps, the docs and the diagrams
+jobs/local/local.sh check      # the questions you changed, the apps, the docs and the diagrams
 ```
 
 ### The Mac app
@@ -84,6 +86,16 @@ Needs Windows 11 with the .NET 10 SDK. The logic also builds and tests on a Mac.
 cd windows
 dotnet test --solution OpenGrind.slnx
 dotnet build OpenGrind.App/OpenGrind.App.csproj
+```
+
+### The Linux app
+
+Needs Ubuntu 22.04 or newer (x64 or arm64) with the .NET 10 SDK, `bubblewrap`, and PipeWire or PulseAudio.
+
+```bash
+cd linux
+dotnet test --solution OpenGrind.Linux.slnx
+dotnet run --project OpenGrind.App/OpenGrind.App.csproj
 ```
 
 ## Contributing

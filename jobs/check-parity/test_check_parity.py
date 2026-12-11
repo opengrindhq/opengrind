@@ -194,6 +194,69 @@ class ParityTests(unittest.TestCase):
         self.assertTrue(cp.matches("windows/Platform/x.cs", ["windows/**/Platform/**"]))
         self.assertFalse(cp.matches("windows/A/PlatformX/x.cs", ["windows/**/Platform/**"]))
 
+    def _setup_three_way(self):
+        config = {
+            "twinned": ["mac/Sources/OpenGrindApp/**"],
+            "macOnly": [],
+            "windowsOnly": ["windows/**/Platform/**"],
+            "linuxOnly": ["linux/**/Platform/**", "linux/**/*.csproj", "linux/OpenGrind.App/Program.cs"],
+            "copies": [],
+        }
+        self.r.write("parity.json", json.dumps(config))
+        self.r.write("mac/Sources/OpenGrindApp/Home/HomeView.swift", "m")
+        self.r.write("windows/OpenGrind.App/Home/HomeView.cs", "w")
+        self.r.write("linux/OpenGrind.App/Home/HomeView.cs", "l")
+        self.r.write("mac/Sources/OpenGrindApp/Home/HomeLayout.swift", "m")
+        self.r.write("windows/OpenGrind.App/Home/HomeLayout.cs", "w")
+        self.r.write("linux/OpenGrind.App/Program.cs", "p")
+        self.r.write("linux/OpenGrind.App/Platform/Motion.cs", "p")
+        self.r.write(
+            "linux/OpenGrind.App/OpenGrind.App.csproj",
+            '<Project><ItemGroup><Compile Include="../../windows/OpenGrind.App/Home/HomeLayout.cs" Link="Linked/Home/HomeLayout.cs" /></ItemGroup></Project>',
+        )
+        self.r.commit("three-way base")
+        self.r.base = self.r.git("rev-parse", "HEAD").stdout.strip()
+
+    def test_three_way_mac_and_windows_without_linux_fails(self):
+        self._setup_three_way()
+        self.r.write("mac/Sources/OpenGrindApp/Home/HomeView.swift", "m2")
+        self.r.write("windows/OpenGrind.App/Home/HomeView.cs", "w2")
+        self.r.commit("forgot linux")
+        errors = self.r.check()
+        self.assertNotEqual(errors, [])
+        self.assertIn("linux/OpenGrind.App/Home/HomeView.cs", errors[0])
+
+    def test_three_way_all_three_changed_is_clean(self):
+        self._setup_three_way()
+        self.r.write("mac/Sources/OpenGrindApp/Home/HomeView.swift", "m2")
+        self.r.write("windows/OpenGrind.App/Home/HomeView.cs", "w2")
+        self.r.write("linux/OpenGrind.App/Home/HomeView.cs", "l2")
+        self.r.commit("all three")
+        self.assertEqual(self.r.check(), [])
+
+    def test_three_way_linked_windows_file_satisfies_linux(self):
+        self._setup_three_way()
+        self.r.write("mac/Sources/OpenGrindApp/Home/HomeLayout.swift", "m2")
+        self.r.write("windows/OpenGrind.App/Home/HomeLayout.cs", "w2")
+        self.r.commit("shared pure csharp file")
+        self.assertEqual(self.r.check(), [])
+
+    def test_three_way_linux_only_change_names_mac_and_windows(self):
+        self._setup_three_way()
+        self.r.write("linux/OpenGrind.App/Home/HomeView.cs", "l2")
+        self.r.commit("linux only")
+        errors = self.r.check()
+        self.assertIn("mac/Sources/OpenGrindApp/Home/HomeView.swift", errors[0])
+        self.assertIn("windows/OpenGrind.App/Home/HomeView.cs", errors[0])
+
+    def test_three_way_linux_trailer_and_linux_only_globs(self):
+        self._setup_three_way()
+        self.r.write("linux/OpenGrind.App/Platform/Motion.cs", "p2")
+        self.r.write("linux/OpenGrind.App/Program.cs", "p2")
+        self.r.write("linux/OpenGrind.App/Home/HomeView.cs", "l2")
+        self.r.commit("Linux tweak\n\nParity: linux only, Avalonia layout detail")
+        self.assertEqual(self.r.check(), [])
+
 
 if __name__ == "__main__":
     unittest.main()

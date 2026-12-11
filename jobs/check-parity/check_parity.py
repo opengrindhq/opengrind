@@ -1,4 +1,4 @@
-"""Fails when a change reaches only one of the two apps (docs/two-apps.md).
+"""Fails when a change reaches only one of the apps (docs/two-apps.md).
 
     python3 jobs/check-parity/check_parity.py            the check: run by local.sh check
     python3 jobs/check-parity/check_parity.py --status   how far the port has got, per Mac source folder
@@ -10,12 +10,15 @@ import json, re, subprocess, sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-TRAILER = re.compile(r"^Parity: (mac|windows) only, \S.*$", re.M)
+TRAILER = re.compile(r"^Parity: (mac|windows|linux) only, \S.*$", re.M)
 
 MAC_SRC = re.compile(r"^mac/Sources/OpenGrind(\w+)/(.+/)?([^/]+)\.swift$")
 MAC_TEST = re.compile(r"^mac/Tests/OpenGrind(\w+)Tests/(.+/)?([^/]+)\.swift$")
 WIN_SRC = re.compile(r"^windows/OpenGrind\.(\w+)/(.+/)?([^/]+?)(\.xaml\.cs|\.xaml|\.cs)$")
 WIN_TEST = re.compile(r"^windows/OpenGrind\.(\w+)\.Tests/(.+/)?([^/]+?)(\.xaml\.cs|\.xaml|\.cs)$")
+LIN_SRC = re.compile(r"^linux/OpenGrind\.(\w+)/(.+/)?([^/]+?)\.cs$")
+LIN_TEST = re.compile(r"^linux/OpenGrind\.(\w+)\.Tests/(.+/)?([^/]+?)\.cs$")
+LINKED_WIN = re.compile(r'<Compile\s+Include="\.\./\.\./(windows/OpenGrind\.App/[^"]+\.cs)"')
 
 
 def glob_regex(pattern):
@@ -47,6 +50,19 @@ def load_config(root):
     return json.loads((Path(root) / "parity.json").read_text())
 
 
+def linux_linked_windows_files(root):
+    """Pure Windows C# files linked directly into linux/OpenGrind.App/OpenGrind.App.csproj."""
+    csproj = Path(root) / "linux/OpenGrind.App/OpenGrind.App.csproj"
+    if not csproj.is_file():
+        return set()
+    text = csproj.read_text().replace("\\", "/")
+    return set(LINKED_WIN.findall(text))
+
+
+def has_linux_app(root):
+    return (Path(root) / "linux/OpenGrind.App").is_dir()
+
+
 def twin_paths(path):
     """(side, [candidate twin paths]) for a path that has a twin by name, else None. side is the side `path` is on."""
     m = MAC_SRC.match(path)
@@ -66,7 +82,63 @@ def twin_paths(path):
     if m:
         mod, rel, name, _ = m.groups()
         return "windows", [f"mac/Sources/OpenGrind{mod}/{rel or ''}{name}.swift"]
+    m = LIN_TEST.match(path)
+    if m:
+        mod, rel, name = m.groups()
+        return "linux", [f"mac/Tests/OpenGrind{mod}Tests/{rel or ''}{name}.swift"]
+    m = LIN_SRC.match(path)
+    if m:
+        mod, rel, name = m.groups()
+        return "linux", [f"mac/Sources/OpenGrind{mod}/{rel or ''}{name}.swift"]
     return None
+
+
+def peer_groups(path, root, linked):
+    """List of peer candidate-path groups that must stay in sync with `path`."""
+    linux_active = has_linux_app(root)
+    m = MAC_SRC.match(path)
+    if m:
+        mod, rel, name = m.groups()
+        rel = rel or ""
+        win_base = f"windows/OpenGrind.{mod}/{rel}{name}"
+        groups = [[win_base + ".cs", win_base + ".xaml", win_base + ".xaml.cs"]]
+        if mod == "App" and linux_active:
+            lin_cs = f"linux/OpenGrind.App/{rel}{name}.cs"
+            win_cs = win_base + ".cs"
+            groups.append([win_cs, lin_cs] if win_cs in linked else [lin_cs])
+        return groups
+    m = MAC_TEST.match(path)
+    if m:
+        mod, rel, name = m.groups()
+        return [[f"windows/OpenGrind.{mod}.Tests/{rel or ''}{name}.cs"]]
+    m = WIN_TEST.match(path)
+    if m:
+        mod, rel, name, _ = m.groups()
+        return [[f"mac/Tests/OpenGrind{mod}Tests/{rel or ''}{name}.swift"]]
+    m = WIN_SRC.match(path)
+    if m:
+        mod, rel, name, _ = m.groups()
+        rel = rel or ""
+        groups = [[f"mac/Sources/OpenGrind{mod}/{rel}{name}.swift"]]
+        if mod == "App" and linux_active and path not in linked:
+            win_cs = f"windows/OpenGrind.App/{rel}{name}.cs"
+            if win_cs not in linked:
+                groups.append([f"linux/OpenGrind.App/{rel}{name}.cs"])
+        return groups
+    m = LIN_TEST.match(path)
+    if m:
+        mod, rel, name = m.groups()
+        return [[f"mac/Tests/OpenGrind{mod}Tests/{rel or ''}{name}.swift"]]
+    m = LIN_SRC.match(path)
+    if m:
+        mod, rel, name = m.groups()
+        rel = rel or ""
+        win_base = f"windows/OpenGrind.{mod}/{rel}{name}"
+        return [
+            [f"mac/Sources/OpenGrind{mod}/{rel}{name}.swift"],
+            [win_base + ".cs", win_base + ".xaml", win_base + ".xaml.cs"],
+        ]
+    return []
 
 
 def mac_side(path):
@@ -141,32 +213,44 @@ def check_copies(root, config):
 
 
 def check_changes(root, config, base):
-    twinned, skip = config.get("twinned", []), config.get("macOnly", []) + config.get("windowsOnly", [])
+    twinned = config.get("twinned", [])
+    skip = config.get("macOnly", []) + config.get("windowsOnly", []) + config.get("linuxOnly", [])
+    linked = linux_linked_windows_files(root)
     changed = changed_files(root, base)
     one_sided, no_twin = [], []
+    seen_one, seen_missing = set(), set()
     for path in sorted(changed):
-        found = twin_paths(path)
-        if not found or matches(path, skip):
+        if matches(path, skip):
             continue
-        cands = found[1]
-        if not matches(mac_side(path), twinned):
+        mac = mac_side(path)
+        if not mac or not matches(mac, twinned):
             continue
-        present = [c for c in cands if exists(root, c)]
-        if not present:
-            if exists(root, path):
-                no_twin.append((path, cands))
-            continue
-        if any(c in changed for c in cands):
-            continue
-        # Added in the range while its twin is there and unchanged: a new port of that file, not a change to one side.
-        if not at_base(root, base, path):
-            continue
-        if excused(root, base, path):
-            continue
-        one_sided.append((path, present))
+        groups = peer_groups(path, root, linked)
+        for cands in groups:
+            if all(matches(c, skip) for c in cands):
+                continue
+            present = [c for c in cands if exists(root, c)]
+            if not present:
+                if exists(root, path):
+                    key = (path, tuple(cands))
+                    if key not in seen_missing:
+                        seen_missing.add(key)
+                        no_twin.append((path, cands))
+                continue
+            if any(c in changed for c in cands):
+                continue
+            # Added in the range while its twin is there and unchanged: a new port of that file, not a change to one side.
+            if not at_base(root, base, path):
+                continue
+            if excused(root, base, path):
+                continue
+            key = (path, tuple(present))
+            if key not in seen_one:
+                seen_one.add(key)
+                one_sided.append((path, present))
     errors = []
     if one_sided:
-        lines = ["These files changed, but their twin in the other app did not:"]
+        lines = ["These files changed, but their twin in another app did not:"]
         lines += [f"  {p}  ->  {' or '.join(t)}" for p, t in one_sided]
         errors.append("\n".join(lines))
     if no_twin:
@@ -174,8 +258,8 @@ def check_changes(root, config, base):
         lines += [f"  {p}  ->  {' or '.join(t)}" for p, t in no_twin]
         errors.append("\n".join(lines))
     if errors:
-        errors.append("Port each change the same way (docs/two-apps.md). If one can't apply to the other app, "
-                      "end its commit with: Parity: mac only, <why>  (or: Parity: windows only, <why>)")
+        errors.append("Port each change the same way (docs/two-apps.md). If one can't apply to another app, "
+                      "end its commit with: Parity: mac only, <why>  (or: Parity: windows only, <why> / Parity: linux only, <why>)")
     return errors
 
 
@@ -194,6 +278,8 @@ def run_check(root, base=None):
 def status(root):
     config = load_config(root)
     skip = config.get("macOnly", [])
+    linked = linux_linked_windows_files(root)
+    linux_active = has_linux_app(root)
     folders = {}
     top = Path(root) / "mac/Sources"
     for f in sorted(top.rglob("*.swift")) if top.is_dir() else []:
@@ -206,7 +292,15 @@ def status(root):
         parts = rel.split("/")  # mac, Sources, OpenGrindX, [folder], file
         key = "/".join(parts[2:4]) if len(parts) > 4 else parts[2]
         have, total = folders.get(key, (0, 0))
-        folders[key] = (have + any(exists(root, c) for c in found[1]), total + 1)
+        ok = any(exists(root, c) for c in found[1])
+        if ok and linux_active and parts[2] == "OpenGrindApp":
+            m = MAC_SRC.match(rel)
+            _, sub, name = m.groups()
+            sub = sub or ""
+            win_cs = f"windows/OpenGrind.App/{sub}{name}.cs"
+            lin_cs = f"linux/OpenGrind.App/{sub}{name}.cs"
+            ok = exists(root, lin_cs) or win_cs in linked
+        folders[key] = (have + ok, total + 1)
     lines = []
     for key, (have, total) in sorted(folders.items()):
         enforced = matches(f"mac/Sources/{key}/x.swift", config.get("twinned", []))
@@ -240,7 +334,7 @@ def main(argv):
     base = argv[argv.index("--base") + 1] if "--base" in argv else None
     errors = run_check(ROOT, base)
     if errors:
-        print("The two apps are out of step:\n" + "\n\n".join(errors))
+        print("The apps are out of step:\n" + "\n\n".join(errors))
         return 1
     print(f"parity ok ({len(load_config(ROOT).get('twinned', []))} twinned folders enforced)")
     return 0

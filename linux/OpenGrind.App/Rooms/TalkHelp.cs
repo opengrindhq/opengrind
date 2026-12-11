@@ -282,18 +282,6 @@ public sealed partial class AppModel
 
     /// Whether Ask Sam is offered on a card or a story question: it is in the catalog, and no help is starting or on.
     public bool OffersHelp(string question) => Entry(question) is not null && HelpStart is null && Interview is null && !ProgressIsReadOnly;
-
-    /// A mark given in the card's help room: saved as the panel saves it, the list steps on, and help ends.
-    public async Task MarkCardInHelp(CardMark mark, string id)
-    {
-        if (!Rooms.Mark(mark, id)) return;
-        if (OpenCardID == id)
-        {
-            if (Deck(id, openCard?.Deck).After(id) is { } next) SetMemo(OpenCardKey, next); else CloseCard();
-        }
-        await TurnOffHelp();
-        CardRevealedInHelp = null;
-    }
 }
 
 /// The help button, the same in every place that offers it: "Ask <teacher>", the app's AI mark in its accent colour on a secondary button.

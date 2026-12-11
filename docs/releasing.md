@@ -47,6 +47,15 @@ Tick `dry_run` to do everything, signing and notarizing included, but upload not
 
 Until the Release workflow builds Windows too, this is done by hand.
 
+## The Linux app
+
+The Linux release ships self-contained ReadyToRun `AppImage` and `.tar.gz` packages for `x64` and `arm64`, plus an Ed25519-signed `linux-update.json` manifest (`formats/linux-update.schema.json`), built on `ubuntu:22.04` for a glibc 2.35 baseline.
+
+1. Run `jobs/local/local.sh linux` to verify the Linux test suite and headless tours.
+2. Build locally with `jobs/local/local.sh linux-release` (pass `--docker` to build in the pinned `ubuntu:22.04` container, `--arch x64` or `--arch arm64`, and `--base-url` + `OPENGRIND_LINUX_UPDATE_KEY_B64` / `OPENGRIND_LINUX_UPDATE_KEY_ID` to sign `linux-update.json`). `OPENGRIND_GOOGLE_DESKTOP_CLIENT_SECRET` is injected only during publish and restored on exit.
+3. The Release workflow (`.github/workflows/release.yml`) builds `linux-x64` (`ubuntu-22.04`) and `linux-arm64` (`ubuntu-22.04-arm`), signs `linux-update.json` with `OPENGRIND_LINUX_UPDATE_KEY_B64` / `OPENGRIND_LINUX_UPDATE_KEY_ID` from the `release` environment, and attaches all assets to the tag's GitHub release (or keeps them as a run artifact on `dry_run`).
+4. Set `apps.linux.latest` (and `apps.linux.update`, pointing at `https://github.com/opengrindhq/opengrind/releases/latest/download/linux-update.json`) in `jobs/publish/apps.json` and publish. Writable AppImages self-update in place after verifying the Ed25519 signature, byte size and SHA-256; read-only and `.tar.gz` installs open the download link.
+
 ## Publishing the catalog
 
 `jobs/local/local.sh publish` builds the shards and the signed pointer, passes the gates and uploads them. It needs the pointer's signing key and the Cloudflare account and token; `jobs/publish/publish.py` lists the variables.

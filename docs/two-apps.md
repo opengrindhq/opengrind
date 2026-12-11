@@ -1,8 +1,8 @@
-# Changing both apps
+# Changing the apps together
 
-The Mac app (Swift, `mac/`) and the Windows app (C# with WinUI 3, `windows/`) are twins. A change to one is made to the other, by you, in the same change. This is how.
+The Mac app (Swift, `mac/`), the Windows app (C# with WinUI 3, `windows/`) and the Linux app (C# with Avalonia, `linux/`) are twins. A change to one is made to the others, by you, in the same change. This is how.
 
-The Windows logic builds and tests on a Mac ("Build and test the Windows logic" below). The app builds and runs on the Windows build VM ("Build, run and tour the Windows app" below).
+Windows and Linux share the `.NET 10` domain libraries under `windows/` and the pure C# UI logic linked into `linux/OpenGrind.App/OpenGrind.App.csproj`. The logic builds and tests on Mac, Windows and Linux. The Windows app runs on the Windows build VM; the Linux app runs natively or under `xvfb-run`.
 
 ## 1. Decide where the change starts
 
@@ -10,17 +10,17 @@ The Windows logic builds and tests on a Mac ("Build and test the Windows logic" 
 - **A file format, the colour themes, a recorded test case, the tour**: it lives once, in `formats/` or `shared/`. Go to step 6.
 - **Logic** (an engine, a parser, a prompt builder): write the Swift first. It is the reference. Then go to step 2.
 
-## 2. Find the twin
+## 2. Find the twins
 
-The twin has the same path under the other app and the same names:
+Each twin has the same path under its app and the same names:
 
-| Mac | Windows |
-|---|---|
-| `mac/Sources/OpenGrind<M>/<rel>/<Name>.swift` | `windows/OpenGrind.<M>/<rel>/<Name>.cs` |
-| a screen: `<Name>.swift` | `<Name>.xaml` and `<Name>.xaml.cs` |
-| `mac/Tests/OpenGrind<M>Tests/<rel>/<Name>.swift` | `windows/OpenGrind.<M>.Tests/<rel>/<Name>.cs` |
+| Mac | Windows | Linux |
+|---|---|---|
+| `mac/Sources/OpenGrind<M>/<rel>/<Name>.swift` | `windows/OpenGrind.<M>/<rel>/<Name>.cs` | shared via `windows/OpenGrind.<M>/` (libraries) or linked in `linux/OpenGrind.App/OpenGrind.App.csproj` |
+| a screen: `mac/Sources/OpenGrindApp/<rel>/<Name>.swift` | `windows/OpenGrind.App/<rel>/<Name>.cs` (or `.xaml` + `.xaml.cs`) | `linux/OpenGrind.App/<rel>/<Name>.cs` |
+| `mac/Tests/OpenGrind<M>Tests/<rel>/<Name>.swift` | `windows/OpenGrind.<M>.Tests/<rel>/<Name>.cs` | shared via `windows/OpenGrind.<M>.Tests/` |
 
-File names stay identical, `+` included: `InterviewEngine+Board.swift` is `InterviewEngine+Board.cs`. If the twin doesn't exist, create it. Run `jobs/check-parity/check_parity.py --status` to see how far each Mac folder has got.
+File names stay identical, `+` included: `InterviewEngine+Board.swift` is `InterviewEngine+Board.cs`. If a twin doesn't exist, create it. Run `jobs/check-parity/check_parity.py --status` to see how far each Mac folder has got.
 
 ## 3. Port with the same names
 
@@ -127,9 +127,19 @@ dotnet test --solution OpenGrind.Linux.slnx
 ../linux/tools/tour.sh --shell          # headless xvfb-run ShellTour + NavigationCheck + caption overlap check
 ../linux/tools/tour.sh --shared         # headless xvfb-run SharedTour against shared/tour.json
 jobs/local/local.sh linux               # runs tests, --shell, and --shared
+jobs/local/local.sh linux-release       # builds AppImage, .tar.gz, and signed linux-update.json
 ```
 
 `linux/tools/tour.sh` runs under `xvfb-run` and seeds an offline SQLite catalog from `formats/catalog.sql` when no bundled shards exist, then verifies `navigation-check.txt` (zero `FAIL` lines) and `caption-check.txt` (zero controls overlapping the custom CSD caption buttons; set `OPENGRIND_NO_CSD=1` or run under a tiling WM to hide CSD).
+
+What makes it a Linux app lives in `linux/OpenGrind.App/Platform/` (and `Linux*` platform files in `windows/OpenGrind.Runner/Platform/` and `windows/OpenGrind.Speech/IO/`):
+
+- **Windowing and title bar** (`MainWindow`, `WindowChrome`, `SingleWindow`): custom client-side decorations with top-row drag and caption-button avoidance (`CaptionArea.KeepClear`), automatically disabled on tiling WMs or with `OPENGRIND_NO_CSD=1`; single-instance activation over a Unix domain socket keyed by data root; XDG directories (`~/.local/share/opengrind`, `~/.config/opengrind`, `~/.cache/opengrind`).
+- **Embedded web views** (`WebPage`, `CefRuntimeHost`): Chromium CEF off-screen rendering (`CefGlue.Next.Avalonia`) for the statement page, Monaco editor and Excalidraw board, sharing `shared/web/{editor,board}` and `StatementHTML`.
+- **Sam's orb** (`SamOrbRenderer`): the Mac's Metal shader ported to Skia SkSL (`SKRuntimeEffect`) sharing `SamOrbMotion.cs` and falling back to vector Skia drawing when software-rendered.
+- **Code runner** (`LinuxSandbox`, `LinuxToolchains`, `LinuxRuntimeDownload`): runs user code inside `bubblewrap` (`bwrap`) with unshared user/net/pid/ipc namespaces, read-only mounts and seccomp filtering, downloading pinned Linux x64/arm64 runtimes into the data root when missing.
+- **Speech** (`PulseAudioBackend`, `WebRtcAec`, `SpeechDispatcherVoiceEngine`): PipeWire/PulseAudio (`libpulse-simple`) duplex capture/playback, WebRTC acoustic echo cancellation, CPU ONNX Runtime (Silero, Smart Turn, Parakeet, Pocket TTS), and Speech Dispatcher / espeak-ng fallback voice.
+- **Secrets and updates** (`Secrets`, `PackageUpdates`): Freedesktop `libsecret` keyring (with memory fallback for headless tours/tests), loopback Google Desktop OAuth sign-in, and Ed25519-signed `linux-update.json` manifest verification with atomic SHA-256-verified AppImage self-replacement (or `xdg-open` fallback for read-only and `.tar.gz` installs).
 
 ### Build a Windows release
 
@@ -158,24 +168,24 @@ Don't `win.sh push` between building and installing: a push mirrors the Mac's fo
 
 ## 5. Screens: what a port meets most
 
-| SwiftUI | WinUI 3 |
-|---|---|
-| `VStack`, `HStack` | `StackPanel` with `Orientation`, or `Grid` |
-| `LazyVGrid`, `Grid` | `Grid`, or `ItemsRepeater` for long lists |
-| `ZStack`, `.overlay` | `Grid` with children in the same cell |
-| `@Observable` class | a class on `Observable` (Platform), its properties raising `PropertyChanged` |
-| `@State`, `@Binding` | an observable property and `{x:Bind ..., Mode=TwoWay}` |
-| `.sheet` | `ContentDialog` |
-| `.onHover`, a button's `isPressed` | `Hover.Track` (Platform) |
-| `.buttonStyle(.plain)` | `PlainButton`: the system button with the app's face as its content |
-| `.onKeyPress`, `.keyboardShortcut` | `KeyboardAccelerator` |
-| springs (`.spring`) | Composition spring animations (`SpringVector3NaturalMotionAnimation`) |
-| `NSViewRepresentable`, `WKWebView` | `WebView2` |
-| SF Symbols | Segoe Fluent Icons, looked up by the same SF Symbol name (`Ui.Image`, `SystemImage`) |
-| `.font(.ui(size, weight))` | `Font.Ui(text, size, weight)`, or `Ui.Text(...)`; `og:Font.Size` in XAML |
-| `Palette.label2` | `Palette.Label2`: one shared brush per token, recoloured in place on a theme or appearance change |
-| SF Pro, SF Mono | Segoe UI Variable, Cascadia Mono |
-| `⌘`, `⌥` | `Ctrl`, `Alt` |
+| SwiftUI | WinUI 3 | Avalonia (`linux/`) |
+|---|---|---|
+| `VStack`, `HStack` | `StackPanel` with `Orientation`, or `Grid` | `StackPanel` with `Orientation`, or `Grid` |
+| `LazyVGrid`, `Grid` | `Grid`, or `ItemsRepeater` for long lists | `Grid` or `WrapPanel` |
+| `ZStack`, `.overlay` | `Grid` with children in the same cell | `Grid` with children in the same cell |
+| `@Observable` class | a class on `Observable` (Platform), its properties raising `PropertyChanged` | the same `Observable` |
+| `@State`, `@Binding` | an observable property and `{x:Bind ..., Mode=TwoWay}` | observable property and `WhileShown.Attach` |
+| `.sheet` | `ContentDialog` | `SheetLayer` overlay (`AccountSheets`) |
+| `.onHover`, a button's `isPressed` | `Hover.Track` (Platform) | `Hover.Track` (Platform) |
+| `.buttonStyle(.plain)` | `PlainButton`: the system button with the app's face as its content | `PlainButton` |
+| `.onKeyPress`, `.keyboardShortcut` | `KeyboardAccelerator` | `KeyDown` + `OpenGrindCommands` |
+| springs (`.spring`) | Composition spring animations (`SpringVector3NaturalMotionAnimation`) | `Motion` transitions |
+| `NSViewRepresentable`, `WKWebView` | `WebView2` | `WebPage` (CEF OSR) |
+| SF Symbols | Segoe Fluent Icons, looked up by the same SF Symbol name (`Ui.Image`, `SystemImage`) | Fluent System Icons + `OpenGrindSymbols.ttf` (`Symbols`) |
+| `.font(.ui(size, weight))` | `Font.Ui(text, size, weight)`, or `Ui.Text(...)`; `og:Font.Size` in XAML | `Font.Ui(text, size, weight)` or `Ui.Text(...)` |
+| `Palette.label2` | `Palette.Label2`: one shared brush per token, recoloured in place on a theme or appearance change | the same shared mutable brushes (`Palette`) |
+| SF Pro, SF Mono | Segoe UI Variable, Cascadia Mono | Inter, Cascadia Mono |
+| `⌘`, `⌥` | `Ctrl`, `Alt` | `Ctrl`, `Alt` |
 
 Colours come from `shared/look/themes.json`, never typed into a screen. A screen looks the same as the Mac's in layout, spacing and colour; only the controls' native feel differs.
 
@@ -189,7 +199,7 @@ jobs/local/local.sh sync
 
 It writes each copy listed under `copies` in `parity.json`. To share a new file, add its source and the app copy there. Recorded test cases are made by running the Swift code, never by hand.
 
-A new screen for the tour is a stop in `shared/tour.json` with its own `open` form (`codebase:<question id>`), and a case for that form in each app's `SharedTour` (Swift and C#, same name). A room is opened there through the app's own calls, with the demo's scripted models in place of a key for that stop only. Take the Mac's pictures first (`docs/mac/testing.md`), then the Windows ones (`OG_LANE=<name> jobs/local/local.sh windows all`), and put the two sets side by side in light and dark.
+A new screen for the tour is a stop in `shared/tour.json` with its own `open` form (`codebase:<question id>`), and a case for that form in each app's `SharedTour` (Swift and C#, same name). A room is opened there through the app's own calls, with the demo's scripted models in place of a key for that stop only. Take the Mac's pictures first (`docs/mac/testing.md`), then Windows (`OG_LANE=<name> jobs/local/local.sh windows all`) and Linux (`linux/tools/tour.sh --shared`), and put the sets side by side in light and dark.
 
 ## 7. Check and commit
 
@@ -197,18 +207,18 @@ A new screen for the tour is a stop in `shared/tour.json` with its own `open` fo
 jobs/local/local.sh check
 ```
 
-It fails on a copy that differs from its source, and on a change in an enforced folder that reached one app only. The message names each file and its twin. A file added as the port of a twin that didn't change is a port, not a one-sided change, and passes; a changed file still needs its twin changed too.
+It fails on a copy that differs from its source, and on a change in an enforced folder that reached one app only. The message names each file and its twins. A file added as the port of a twin that didn't change is a port, not a one-sided change, and passes; a changed file still needs its twins changed too. Pure C# files linked from `windows/OpenGrind.App` in `linux/OpenGrind.App/OpenGrind.App.csproj` satisfy Linux parity automatically when changed on Windows.
 
-If a change really can't apply to the other app, end that commit message with one line:
+If a change really can't apply to the other apps, end that commit message with one line:
 
 ```
 Parity: mac only, <why>
 ```
 
-or `Parity: windows only, <why>`. The reason is required. It excuses the files that commit touched, and no others.
+or `Parity: windows only, <why>` or `Parity: linux only, <why>`. The reason is required. It excuses the files that commit touched, and no others.
 
 ## When a folder becomes enforced
 
-A Mac folder is listed under `twinned` in `parity.json` once its port is done. Add it in the change that finishes the port. Before that, changes to it are not checked. Files that have no twin by design go under `macOnly` or `windowsOnly`.
+A Mac folder is listed under `twinned` in `parity.json` once its port is done. Add it in the change that finishes the port. Before that, changes to it are not checked. Files that have no twin by design go under `macOnly`, `windowsOnly` or `linuxOnly`.
 
 A folder with a few files still to port (the voice and updater files of `App/`, `Support/` and `Shell/`) is listed file by file, leaving those out. The lane that ports one adds it to `twinned` in the same commit, and the last one replaces the list with the folder.
