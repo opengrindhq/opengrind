@@ -44,4 +44,40 @@ public class LoadingStateTests
         Assert.Equal("Step 3 of 3 · Code runner", ConnectingRow.StepLine(later));
         Assert.Null(ConnectingRow.StepLine([.. later.Select(r => new ConnectingRow(r.Kind, new ConnectingRow.StateType.Done()))]));
     }
+
+    [Fact]
+    public void SpeechShowsItsPartsAndClockOnlyOnceItHasRunAWhile()
+    {
+        var running = new ConnectingRow(ConnectingRow.KindType.Speech, new ConnectingRow.StateType.Running());
+        Assert.False(ConnectingRow.ShowsParts(running, 1.9));
+        Assert.True(ConnectingRow.ShowsParts(running, ConnectingRow.PartsAfter));
+        Assert.False(ConnectingRow.ShowsParts(new ConnectingRow(ConnectingRow.KindType.Speech, new ConnectingRow.StateType.Done()), 30));
+        Assert.False(ConnectingRow.ShowsParts(new ConnectingRow(ConnectingRow.KindType.Claude, new ConnectingRow.StateType.Running()), 30));
+        Assert.Equal("0:00", ConnectingRow.ElapsedText(0));
+        Assert.Equal("0:07", ConnectingRow.ElapsedText(7.9));
+        Assert.Equal("1:15", ConnectingRow.ElapsedText(75));
+    }
+
+    [Fact]
+    public void SpeechPartsFollowTheirStepsAndLeaveOutSkippedOnes()
+    {
+        var progress = new PreparationProgress(IOMode.Voice);
+        progress[PreparationProgress.StepKind.SpeechModels] = new PreparationProgress.StepState.Done("Parakeet");
+        progress[PreparationProgress.StepKind.Voice] = new PreparationProgress.StepState.Running(null);
+        progress[PreparationProgress.StepKind.Phrases] = new PreparationProgress.StepState.Running(0.425);
+        var parts = ConnectingRow.SpeechParts(progress);
+        Assert.Equal(
+            [PreparationProgress.StepKind.SpeechModels, PreparationProgress.StepKind.Voice, PreparationProgress.StepKind.Phrases, PreparationProgress.StepKind.Microphone],
+            parts.Select(p => p.Step));
+        Assert.Equal(
+            [new ConnectingRow.StateType.Done(), new ConnectingRow.StateType.Running(), new ConnectingRow.StateType.Running(), new ConnectingRow.StateType.Pending()],
+            parts.Select(p => p.State));
+        Assert.Equal([null, null, 42, null], parts.Select(p => p.Percent));
+        Assert.Equal("Loading the speech models", parts[0].Title);
+        progress[PreparationProgress.StepKind.Voice] = new PreparationProgress.StepState.Skipped("Supplied");
+        Assert.Equal(
+            [PreparationProgress.StepKind.SpeechModels, PreparationProgress.StepKind.Phrases, PreparationProgress.StepKind.Microphone],
+            ConnectingRow.SpeechParts(progress).Select(p => p.Step));
+        Assert.Empty(ConnectingRow.SpeechParts(new PreparationProgress(IOMode.Text)));
+    }
 }

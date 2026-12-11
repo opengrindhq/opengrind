@@ -38,4 +38,30 @@ struct LoadingStateTests {
         #expect(ConnectingRow.stepLine(later) == "Step 3 of 3 · Code runner")
         #expect(ConnectingRow.stepLine(later.map { ConnectingRow(kind: $0.kind, state: .done) }) == nil)
     }
+
+    @Test func speechShowsItsPartsAndClockOnlyOnceItHasRunAWhile() {
+        let running = ConnectingRow(kind: .speech, state: .running)
+        #expect(!ConnectingRow.showsParts(running, elapsed: 1.9))
+        #expect(ConnectingRow.showsParts(running, elapsed: ConnectingRow.partsAfter))
+        #expect(!ConnectingRow.showsParts(ConnectingRow(kind: .speech, state: .done), elapsed: 30))
+        #expect(!ConnectingRow.showsParts(ConnectingRow(kind: .claude, state: .running), elapsed: 30))
+        #expect(ConnectingRow.elapsedText(0) == "0:00")
+        #expect(ConnectingRow.elapsedText(7.9) == "0:07")
+        #expect(ConnectingRow.elapsedText(75) == "1:15")
+    }
+
+    @Test func speechPartsFollowTheirStepsAndLeaveOutSkippedOnes() {
+        var progress = PreparationProgress(mode: .voice)
+        progress[.speechModels] = .done("Parakeet")
+        progress[.voice] = .running(fraction: nil)
+        progress[.phrases] = .running(fraction: 0.425)
+        let parts = ConnectingRow.speechParts(for: progress)
+        #expect(parts.map(\.step) == [.speechModels, .voice, .phrases, .microphone])
+        #expect(parts.map(\.state) == [.done, .running, .running, .pending])
+        #expect(parts.map(\.percent) == [nil, nil, 42, nil])
+        #expect(parts[0].title == "Loading the speech models")
+        progress[.voice] = .skipped("Supplied")
+        #expect(ConnectingRow.speechParts(for: progress).map(\.step) == [.speechModels, .phrases, .microphone])
+        #expect(ConnectingRow.speechParts(for: PreparationProgress(mode: .text)).isEmpty)
+    }
 }

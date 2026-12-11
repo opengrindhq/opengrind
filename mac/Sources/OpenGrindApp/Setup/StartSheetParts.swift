@@ -633,12 +633,14 @@ struct ConnectingCard: View {
             }
             // Blocked before anything was prepared (the plan said no at the start): no checklist of steps that never ran.
             if model.preparation != nil || !isBlocked {
-                VStack(alignment: .leading, spacing: 0) {
-                    ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
-                        // One cause often fails several steps ("speech isn't available" fails the
-                        // voice and the stock lines); say it once.
-                        rowView(row, explains: !rows[..<index].contains { $0.reason == row.reason })
+                let parts = ConnectingRow.speechParts(for: model.preparation ?? PreparationProgress(mode: model.mode))
+                // While speech loads, a clock and its parts tick along under it, once a second: a slow computer can take a minute.
+                if let started = model.preparationStarted, rows.contains(where: { $0.kind == .speech && $0.state == .running }) {
+                    TimelineView(.periodic(from: started, by: 1)) { context in
+                        rowList(rows, parts: parts, elapsed: context.date.timeIntervalSince(started))
                     }
+                } else {
+                    rowList(rows, parts: parts, elapsed: 0)
                 }
             }
             footer
@@ -670,16 +672,57 @@ struct ConnectingCard: View {
         }
     }
 
-    /// The row's title, and under it why it was skipped, warned or failed, wrapping.
-    private func rowView(_ row: ConnectingRow, explains: Bool) -> some View {
+    private func rowList(_ rows: [ConnectingRow], parts: [ConnectingPart], elapsed: TimeInterval) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
+                // One cause often fails several steps ("speech isn't available" fails the
+                // voice and the stock lines); say it once.
+                rowView(row, explains: !rows[..<index].contains { $0.reason == row.reason },
+                        parts: ConnectingRow.showsParts(row, elapsed: elapsed) ? parts : [], elapsed: elapsed)
+            }
+        }
+    }
+
+    /// The row's title, and under it why it was skipped, warned or failed, wrapping. A row with `parts` shows its clock and lists them.
+    private func rowView(_ row: ConnectingRow, explains: Bool, parts: [ConnectingPart] = [], elapsed: TimeInterval = 0) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 10) {
                 icon(row.state).frame(width: 16)
                 Text(row.title)
                     .font(.ui(13))
                     .foregroundStyle(row.state == .pending ? Palette.label3 : Palette.label)
+                if !parts.isEmpty {
+                    Spacer(minLength: 8)
+                    Text(ConnectingRow.elapsedText(elapsed))
+                        .font(.mono(11.5))
+                        .monospacedDigit()
+                        .foregroundStyle(Palette.label3)
+                        .accessibilityLabel("\(Int(elapsed)) seconds so far")
+                }
             }
             .frame(height: 28)
+            if !parts.isEmpty {
+                VStack(alignment: .leading, spacing: 0) {
+                    ForEach(parts) { part in
+                        HStack(spacing: 8) {
+                            icon(part.state).scaleEffect(0.85).frame(width: 14)
+                            Text(part.title)
+                                .font(.ui(12))
+                                .foregroundStyle(part.state == .pending ? Palette.label3 : Palette.label2)
+                            if let percent = part.percent {
+                                Spacer(minLength: 8)
+                                Text("\(percent)%")
+                                    .font(.mono(11))
+                                    .monospacedDigit()
+                                    .foregroundStyle(Palette.label3)
+                            }
+                        }
+                        .frame(height: 23)
+                    }
+                }
+                .padding(.leading, 26)
+                .padding(.bottom, 4)
+            }
             if let detail = detail(row.state, explains: explains) {
                 Text(detail)
                     .font(.ui(12))

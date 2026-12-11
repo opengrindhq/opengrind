@@ -69,6 +69,8 @@ final class SetupModel: Identifiable {
     var voice: VoiceSettings
     private(set) var stage = Stage.choosing
     private(set) var preparation: PreparationProgress?
+    /// When this preparation began: the Connecting card's clock counts from it.
+    private(set) var preparationStarted: Date?
 
     let meter = MicrophoneLevelMeter()
     let route = OutputRouteWatcher()
@@ -438,6 +440,7 @@ final class SetupModel: Identifiable {
         app.stopVoiceSample()
         stage = .loading
         preparation = nil
+        preparationStarted = nil
         var dossier: ProblemDossier
         do {
             // Help is on the attempt's own problem, already loaded, in the round it teaches.
@@ -523,6 +526,7 @@ final class SetupModel: Identifiable {
         await session.setReportAtEnd(settings.reportAfterInterview == .always)
         stage = .preparing
         preparation = PreparationProgress(mode: mode)
+        preparationStarted = Date()
         let states = session.stateUpdates()
         stateTask = Task { [weak self] in
             for await state in states { self?.preparation = state.preparation }
@@ -738,6 +742,7 @@ final class SetupModel: Identifiable {
         await session?.cancel()
         stage = .choosing
         preparation = nil
+        preparationStarted = nil
     }
 
     /// The blocker can be got around in text mode: make a new text session (mode is fixed per
@@ -891,6 +896,32 @@ struct ConnectingRow: Equatable, Identifiable {
         return "Step \(at + 1) of \(applying.count) · \(applying[at].title)"
     }
 
+    /// How long the speech row runs before its parts and its clock show: a fast computer is done before then and sees no change.
+    static let partsAfter: TimeInterval = 2
+
+    /// Whether `row` shows its parts and its clock, `elapsed` seconds into the preparation. Only the speech row has parts, and only
+    /// while it runs: loading the models can take a minute on a slow computer, and a lone spinner that long looks stuck.
+    static func showsParts(_ row: ConnectingRow, elapsed: TimeInterval) -> Bool {
+        row.kind == .speech && row.state == .running && elapsed >= partsAfter
+    }
+
+    /// The speech row's parts, in order, each with its own state: the steps that apply to the mode, skipped ones left out.
+    static func speechParts(for progress: PreparationProgress) -> [ConnectingPart] {
+        Kind.speech.steps.compactMap { step in
+            guard let state = progress[step] else { return nil }
+            if case .skipped = state { return nil }
+            var percent: Int?
+            if case .running(let fraction?) = state, fraction > 0 { percent = Int((min(fraction, 1) * 100).rounded(.down)) }
+            return ConnectingPart(step: step, state: combined([state], kind: .speech), percent: percent)
+        }
+    }
+
+    /// "0:07", "1:15": the clock beside the speech row.
+    static func elapsedText(_ seconds: TimeInterval) -> String {
+        let whole = max(0, Int(seconds))
+        return "\(whole / 60):" + String(format: "%02d", whole % 60)
+    }
+
     private static func combined(_ states: [PreparationProgress.StepState], kind: Kind) -> State {
         if states.isEmpty { return .skipped(kind == .speech ? "Not needed in text mode" : "Not needed") }
         for state in states { if case .failed(let why) = state { return .failed(why) } }
@@ -903,5 +934,24 @@ struct ConnectingRow: Equatable, Identifiable {
             return .skipped(why)
         }
         return .done
+    }
+}
+
+/// One part of the speech row, listed under it while it loads.
+struct ConnectingPart: Equatable, Identifiable {
+    var step: PreparationProgress.StepKind
+    var state: ConnectingRow.State
+    /// How far a counted part has got (the models loaded, the stock lines rendered), while it runs.
+    var percent: Int?
+    var id: PreparationProgress.StepKind { step }
+
+    var title: String {
+        switch step {
+        case .speechModels: "Loading the speech models"
+        case .voice: "Warming up the voice"
+        case .phrases: "Preparing the usual lines"
+        case .microphone: "Microphone access"
+        default: step.title
+        }
     }
 }
