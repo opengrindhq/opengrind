@@ -1,4 +1,5 @@
 import Foundation
+import OpenGrindSession
 import Testing
 @testable import OpenGrindApp
 
