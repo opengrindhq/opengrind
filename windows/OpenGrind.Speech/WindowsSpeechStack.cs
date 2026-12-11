@@ -33,6 +33,8 @@ public sealed class WindowsSpeechStack : SpeechStack, IDisposable
     public AudioPaths Paths { get; }
     public SpeechModelManager Manager { get; }
     private readonly PhraseCache phraseCache;
+    /// How fast this PC makes each voice's speech, learned in one session and used from the next one's first line.
+    private readonly SynthesisSpeed synthesisSpeed = new();
     private readonly Broadcast<Dictionary<ModelManager.Model, ModelManager.Status>> board = new();
     private readonly Dictionary<string, ISpeechEngine> engines = [];
     private readonly Lock gate = new();
@@ -312,7 +314,8 @@ public sealed class WindowsSpeechStack : SpeechStack, IDisposable
         // Talk and read has ears and no mouth.
         ISpeechOutput? output = mode.SpeaksAloud && voice is ISpeechEngine speech
             ? new LocalSpeechOutput(audio, speech, phraseCache, clock,
-                new LocalSpeechOutput.Configuration { SpeakingRate = pace?.Rate ?? 1, SentencePause = pace?.SentencePause ?? 0 }, SystemEngine(null))
+                new LocalSpeechOutput.Configuration { SpeakingRate = pace?.Rate ?? 1, SentencePause = pace?.SentencePause ?? 0 }, SystemEngine(null),
+                synthesisSpeed)
             : null;
         MicrophoneGate? input = null;
         if (mode.HearsSpeech)
@@ -352,7 +355,7 @@ public sealed class WindowsSpeechStack : SpeechStack, IDisposable
         var audio = new AudioIO(BackendFactory());
         audio.Start();
         var output = new LocalSpeechOutput(audio, (ISpeechEngine)voice, phraseCache, new SystemClock(),
-            new LocalSpeechOutput.Configuration { CacheLiveSentences = false, SpeakingRate = speed.Rate }, SystemEngine(null));
+            new LocalSpeechOutput.Configuration { CacheLiveSentences = false, SpeakingRate = speed.Rate }, SystemEngine(null), synthesisSpeed);
         return new VoiceSampleOutput(output, () => audio.Stop());
     }
 

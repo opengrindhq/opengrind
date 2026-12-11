@@ -74,6 +74,7 @@ public sealed class PocketTts : IDisposable
     readonly float[] bos;
     readonly int latentDim, conditioningDim;
     readonly float temperature;
+    readonly int framesPerPiece;
     readonly Random random = new(7);
     public readonly int SampleRate, SamplesPerFrame;
     readonly double frameRate;
@@ -100,6 +101,8 @@ public sealed class PocketTts : IDisposable
         latentDim = b.GetProperty("latent_dim").GetInt32();
         conditioningDim = b.GetProperty("conditioning_dim").GetInt32();
         temperature = float.Parse(o.Get("temperature", "0.3"), System.Globalization.CultureInfo.InvariantCulture);
+        // Frames decoded together after the first piece: the app hands on two at a time (`--piece 4` was its old size).
+        framesPerPiece = o.Int("piece", 2);
         using (var stream = File.OpenRead(Path.Combine(d, "tokenizer.model")))
             tokenizer = SentencePieceTokenizer.Create(stream, false, false);
         bos = ReadNpy(Path.Combine(d, "bos_before_voice.npy"));
@@ -224,7 +227,7 @@ public sealed class PocketTts : IDisposable
             current = x;
             frameMs.Add(Stopwatch.GetElapsedTime(t0).TotalMilliseconds);
             var pending = latents.Count - decoded;
-            if (firstAudio < 0 ? pending >= 2 : pending >= 4) Decode(pending);
+            if (firstAudio < 0 ? pending >= 2 : pending >= framesPerPiece) Decode(pending);
         }
         if (decoded < latents.Count) Decode(latents.Count - decoded);
         return new Speech(audio.ToArray(), firstAudio, sw.Elapsed.TotalMilliseconds, latents.Count, frameMs);

@@ -365,6 +365,69 @@ public class SpeechOutputTests
         Assert.True(finished.Completed);
     }
 
+    // Cushion
+
+    [Fact]
+    public async Task ALineThatStartsWithAShortPieceDoesNotBreakAfterIt()
+    {
+        // A first piece of 160 ms (40 of them silence), then 320 ms every 180 ms: made 1.8 times faster than it plays, but the second piece
+        // comes after the first has played out, as Pocket TTS's did on a slow PC.
+        var engine = new ToneTts { PieceDelay = TimeSpan.FromMilliseconds(180), PieceSeconds = 0.32, FirstPieceSeconds = 0.16 };
+        var (_, driver, output, log) = SetUp(engine: engine);
+        await output.Speak(Guid.NewGuid(), Chunks(["A sentence of about forty characters ok."]));
+        await log.WaitFor(IsFinished);
+        driver.Stop();
+        Assert.True(driver.LongestSilence() <= 0.01, $"a break of {driver.LongestSilence()} s");
+    }
+
+    [Fact]
+    public async Task AVoiceSlowerThanThePacePlaysEachSentenceWhole()
+    {
+        // 80 ms of speech every 100 ms: the speaker would catch up partway through any sentence started early.
+        var engine = new ToneTts { PieceDelay = TimeSpan.FromMilliseconds(100) };
+        var (audio, driver, output, log) = SetUp(engine: engine);
+        var problems = new List<string>();
+        audio.ObserveEvents(e => { if (e is AudioIO.Event.Problem p) lock (problems) problems.Add(p.Message); });
+        await output.Speak(Guid.NewGuid(), Chunks(["Twenty five characters ok."]));
+        await log.WaitFor(IsFinished);
+        driver.Stop();
+        Assert.True(driver.LongestSilence() <= 0.01, $"a break of {driver.LongestSilence()} s");
+        await Task.Delay(100);
+        lock (problems) Assert.Equal([LocalSpeechOutput.TooSlow], problems);
+    }
+
+    [Fact]
+    public async Task AFastVoiceStartsAsSoonAsBefore()
+    {
+        var (_, driver, output, log) = SetUp();
+        var asked = driver.Clock.Now;
+        await output.Speak(Guid.NewGuid(), Chunks(["What happens if it's empty?"]));
+        var events = await log.WaitFor(e => e.Any(x => x is PlaybackEvent.Started));
+        driver.Stop();
+        var started = Assert.IsType<PlaybackEvent.Started>(events.First());
+        // Three 5 ms pieces make the cushion: the line starts within the lead, a tick and the tone's own 40 ms of silence.
+        Assert.True(started.At - asked < 0.15, $"started {started.At - asked} s after speak");
+    }
+
+    [Fact]
+    public void TheSpeedIsLearnedFromTheSentencesMade()
+    {
+        var speed = new SynthesisSpeed();
+        var unknown = speed.EstimateFor("pocket");
+        Assert.Null(unknown.Rate);
+        Assert.Null(unknown.LongestWait);
+        Assert.Equal(HeardText.SecondsPerCharacter, unknown.SecondsPerCharacter);
+        // 0.16 s, then 0.32 s every 0.16 s: twice real time, 0.16 s the longest wait.
+        var arrivals = Enumerable.Range(0, 5).Select(i => new SynthesisSpeed.Arrival(1 + i * 0.16, i == 0 ? 0.16 : 0.32)).ToList();
+        speed.Record("pocket", arrivals, 25);
+        var estimate = speed.EstimateFor("pocket");
+        Assert.True(Math.Abs((estimate.Rate ?? 0) - 2) < 1e-9);
+        Assert.True(Math.Abs((estimate.LongestWait ?? 0) - 0.16) < 1e-9);
+        // 1.44 s over 25 characters moves the guess of 0.065 s a third of the way to 0.0576.
+        Assert.True(Math.Abs(estimate.SecondsPerCharacter - (0.065 + 0.3 * (1.44 / 25 - 0.065))) < 1e-9);
+        Assert.Null(speed.EstimateFor("system").Rate);
+    }
+
     [Fact]
     public async Task ARouteChangeReachesWhoeverObserves()
     {

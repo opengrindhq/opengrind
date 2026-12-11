@@ -11,6 +11,10 @@ namespace OpenGrind.Speech;
 /// - Audio is stretched to the pace and scheduled only `AheadSeconds` ahead of the speaker, so a new pace (`SetPace`) is heard within
 ///   that, mid-sentence, as in a video player. Only the monitor's own thread, at high priority, stretches and schedules once a line has
 ///   begun: on a busy PC a thread-pool tick ran 0.2 s late and a preempted producer held the lock for 0.6 s, and the speaker ran dry.
+/// - A sentence's first audio waits until its cushion is enough: what is already scheduled ahead of it and the sound already made must
+///   outlast the longest wait between its pieces, plus what the speaker would gain on the engine over the rest of it at the pace
+///   (`SynthesisSpeed`). A fast PC starts at once. A slow one starts a line a little later rather than break up inside it, and one that
+///   makes speech more slowly than the pace plays each sentence once it is all made: pauses between sentences, never breaks inside one.
 /// - Every buffer is scheduled at an explicit sample time (`PlaybackTimeline`), so the player's position says exactly which chunk and
 ///   which part of it is coming out of the speaker. A 20 ms monitor turns that into `Started` (first audible sample), `Progress` (heard
 ///   text, word by word) and `Finished`.
@@ -44,7 +48,13 @@ public sealed class LocalSpeechOutput : ISpeechOutput, IDisposable
         public double SentencePause { get; init; } = 0.0;
         /// A line whose audio is waiting while the player's position hasn't moved for this long is ended: the device isn't rendering.
         public double StallSeconds { get; init; } = 1.0;
+        /// The longest wait between a sentence's pieces, before any sentence has measured it: a generous guess, so a session's first line
+        /// on a slow PC doesn't break before its own pieces say how fast they come.
+        public double FirstWaitGuess { get; init; } = 0.15;
     }
+
+    /// Where the voice's own log lines go: the app's log. Nothing by default.
+    public static Action<string>? Diagnostics { get; set; }
 
     private sealed class ChunkState(string text)
     {
@@ -68,6 +78,13 @@ public sealed class LocalSpeechOutput : ISpeechOutput, IDisposable
         /// Null while the sentence plays at the engine's own pace; made, changeable, the first time it doesn't.
         public TimeStretcher? Stretcher { get; set; }
         public StreamingResampler? Resampler { get; set; }
+        /// The engine's pieces as they arrived (its own voice only, not the fallback's or the cache's): how fast it makes them now.
+        public List<SynthesisSpeed.Arrival> Arrivals { get; } = [];
+        /// When the first audio came, and whether the cushion has let the sentence start.
+        public double? FirstAudioAt { get; set; }
+        public bool Opened { get; set; }
+        /// Where the sound starts in `Waiting`, once there is one.
+        public int? Onset { get; set; }
     }
 
     private sealed class Line(Guid id, int epoch, double openedAt, PlaybackTimeline timeline)
@@ -81,6 +98,11 @@ public sealed class LocalSpeechOutput : ISpeechOutput, IDisposable
         public bool Started { get; set; }
         public string LastProgress { get; set; } = "";
         public CancellationTokenSource Producer { get; } = new();
+        /// What went wrong for the speaker: silences inside a sentence where the voice ran dry, and sentences that started later than
+        /// their pause; and how long the line's first sound waited for its cushion. Logged when the line ends.
+        public List<double> Breaks { get; } = [];
+        public List<double> LateStarts { get; } = [];
+        public double Held { get; set; }
     }
 
     private abstract record Synthesis
@@ -99,6 +121,8 @@ public sealed class LocalSpeechOutput : ISpeechOutput, IDisposable
     private readonly PhraseCache cache;
     private readonly IInterviewClock clock;
     private readonly Configuration config;
+    /// How fast the engine makes speech on this PC: the stack's, kept across sessions.
+    private readonly SynthesisSpeed speed;
     /// The pace audio is stretched to as it is scheduled: the configuration's, until `SetPace`. Under the lock.
     private (double Rate, double Pause) pace;
     private readonly Lock gate = new();
@@ -112,8 +136,9 @@ public sealed class LocalSpeechOutput : ISpeechOutput, IDisposable
     private readonly HashSet<string> reportedFailures = [];
 
     /// `fallback`: the voice for a sentence `engine` fails on, the system voice by default (it needs no download and doesn't throw).
+    /// `speed`: how fast this PC makes speech, kept by the caller across sessions; a fresh one learns from nothing.
     public LocalSpeechOutput(AudioIO audio, ISpeechEngine engine, PhraseCache cache, IInterviewClock clock, Configuration? configuration = null,
-        ISpeechEngine? fallback = null)
+        ISpeechEngine? fallback = null, SynthesisSpeed? speed = null)
     {
         this.audio = audio;
         this.engine = engine;
@@ -121,6 +146,7 @@ public sealed class LocalSpeechOutput : ISpeechOutput, IDisposable
         this.cache = cache;
         this.clock = clock;
         config = configuration ?? new Configuration();
+        this.speed = speed ?? new SynthesisSpeed();
         pace = (config.SpeakingRate, config.SentencePause);
     }
 
@@ -179,6 +205,7 @@ public sealed class LocalSpeechOutput : ISpeechOutput, IDisposable
             // Half the fade is roughly audible; count the words that land in it.
             var position = PlayedPosition() + (long)(config.FadeSeconds / 2 * Rate);
             stream.Yield(new PlaybackEvent.Finished(line.Id, HeardTextOf(line, position), false, clock.Now));
+            LogBreaks(line);
             stopping = true;
         }
         var epoch = await audio.StopPlayback(config.FadeSeconds).ConfigureAwait(false);
@@ -277,6 +304,7 @@ public sealed class LocalSpeechOutput : ISpeechOutput, IDisposable
                     if (IsCurrent(line))
                     {
                         Drain(index, line);
+                        line.Chunks[index].Opened = true;
                         line.Chunks[index].SourceRate = null;
                         line.Chunks[index].Stretcher = null;
                         line.Chunks[index].Resampler = null;
@@ -306,6 +334,7 @@ public sealed class LocalSpeechOutput : ISpeechOutput, IDisposable
                 break;
             case Synthesis.Spoke spoke:
                 FinishChunk(index, line);
+                LearnSpeed(index, text, line);
                 bool stillCurrent;
                 lock (gate) stillCurrent = IsCurrent(line);
                 if (config.CacheLiveSentences && spoke.Samples.Length > 0 && stillCurrent)
@@ -322,7 +351,12 @@ public sealed class LocalSpeechOutput : ISpeechOutput, IDisposable
         {
             await foreach (var piece in tts.Synthesize(text, line.Producer.Token).ConfigureAwait(false))
             {
-                lock (gate) if (!IsCurrent(line)) return new Synthesis.Cancelled();
+                lock (gate)
+                {
+                    if (!IsCurrent(line)) return new Synthesis.Cancelled();
+                    if (tts.EngineID == engine.EngineID && piece.Length > 0)
+                        line.Chunks[index].Arrivals.Add(new SynthesisSpeed.Arrival(clock.Now, piece.Length / tts.SampleRate));
+                }
                 Schedule(piece, tts.SampleRate, index, line);
                 if (config.CacheLiveSentences) collected.AddRange(piece);
             }
@@ -336,6 +370,23 @@ public sealed class LocalSpeechOutput : ISpeechOutput, IDisposable
         lock (gate) if (!IsCurrent(line)) return new Synthesis.Cancelled();
         return new Synthesis.Spoke([.. collected]);
     }
+
+    /// Folds a sentence the engine made into what this PC's speed is known to be, and says once when the voice is made more slowly
+    /// than it plays: the pauses between sentences then are the voice catching up.
+    private void LearnSpeed(int index, string text, Line line)
+    {
+        bool tooSlow;
+        lock (gate)
+        {
+            if (!IsCurrent(line)) return;
+            speed.Record(engine.EngineID, [.. line.Chunks[index].Arrivals], text.Length);
+            tooSlow = speed.EstimateFor(engine.EngineID).Rate is { } made && made < pace.Rate * 0.95;
+        }
+        if (tooSlow) Report(TooSlow);
+    }
+
+    internal const string TooSlow = "This computer makes the voice more slowly than it plays at this speed, so it pauses between sentences. "
+        + "A slower speed plays without the pauses.";
 
     /// Once per kind of failure. Goes out as one of `AudioIO`'s problems, which the ears forward to the engine as a notice.
     private void Report(string message)
@@ -354,6 +405,7 @@ public sealed class LocalSpeechOutput : ISpeechOutput, IDisposable
         {
             if (!IsCurrent(line)) return;
             var chunk = line.Chunks[index];
+            chunk.FirstAudioAt ??= clock.Now;
             chunk.SourceRate = sourceRate;
             chunk.Waiting.AddRange(samples);
             if (line.Timeline.EndSample is null) Feed();
@@ -369,6 +421,12 @@ public sealed class LocalSpeechOutput : ISpeechOutput, IDisposable
         while (line.Chunks.FindIndex(c => !c.Complete) is var index and >= 0)
         {
             var chunk = line.Chunks[index];
+            if (!chunk.Opened)
+            {
+                if (!MayStart(index, line)) return;
+                chunk.Opened = true;
+                if (index == 0 && chunk.FirstAudioAt is { } first) line.Held = clock.Now - first;
+            }
             while (chunk.HasWaiting && line.Timeline.NextFree < horizon)
             {
                 // 20 ms of the engine's audio at a time: the pace is read for each piece.
@@ -383,6 +441,40 @@ public sealed class LocalSpeechOutput : ISpeechOutput, IDisposable
             FlushConversion(index, line);
             chunk.Complete = true;
         }
+    }
+
+    /// Whether a sentence's first audio may be scheduled: once it is all made, or once its cushion (what is scheduled ahead of it, its
+    /// lead-in and pause, and the sound already made, at the pace) covers the longest wait between pieces plus what the speaker would gain
+    /// on the engine over the rest of the sentence. A tick's lateness and the scheduling lead are added on top. Under the lock.
+    private bool MayStart(int index, Line line)
+    {
+        var chunk = line.Chunks[index];
+        if (chunk.Synthesized) return true;
+        if (chunk.SourceRate is not { } sourceRate || chunk.Waiting.Count == 0) return false;
+        chunk.Onset ??= SpeechTrimmer.SpeechSpan(System.Runtime.InteropServices.CollectionsMarshal.AsSpan(chunk.Waiting), sourceRate)?.Start;
+        // Still silence: nothing to play yet, and how much of it is kept is decided when the sound starts.
+        if (chunk.Onset is not { } onset) return false;
+        var estimate = CushionEstimate(chunk);
+        var timeline = line.Timeline;
+        var cushion = Math.Max(0, timeline.NextFree - (audio.PlaybackSampleTime ?? 0)) / Rate;
+        cushion += index == 0 ? config.LineLeadIn : config.SentenceLeadIn;
+        if (index > 0 && timeline.EndSample is not null) cushion += pace.Pause;
+        cushion += (chunk.Waiting.Count - onset) / sourceRate / pace.Rate;
+        var made = chunk.Waiting.Count / sourceRate;
+        var left = Math.Max(0, chunk.Text.Length * estimate.SecondsPerCharacter * 1.1 - made);
+        var falling = estimate.Rate is { } r ? Math.Max(0, left * (1 / r - 1 / pace.Rate)) : 0;
+        var needed = (estimate.LongestWait ?? config.FirstWaitGuess) + config.LeadSeconds + 2 * config.TickSeconds + falling;
+        return cushion >= needed;
+    }
+
+    /// What this PC's speed is known to be, made more careful by what the sentence's own pieces say: a PC that is busy now makes speech
+    /// more slowly than it did.
+    private SynthesisSpeed.Estimate CushionEstimate(ChunkState chunk)
+    {
+        var estimate = speed.EstimateFor(engine.EngineID);
+        if (SynthesisSpeed.RateOf(chunk.Arrivals) is { } live) estimate.Rate = Math.Min(estimate.Rate ?? live, live);
+        if (SynthesisSpeed.LongestWaitOf(chunk.Arrivals) is { } wait) estimate.LongestWait = Math.Max(estimate.LongestWait ?? wait, wait);
+        return estimate;
     }
 
     /// Schedules all of a sentence's waiting audio now, at the pace now: before another voice says it again. Under the lock.
@@ -451,8 +543,15 @@ public sealed class LocalSpeechOutput : ISpeechOutput, IDisposable
             chunk.SpeechEnd = offset + found.End;
         }
         chunk.Samples += samples.Length;
-        var start = line.Timeline.Reserve(samples.Length, index, audio.PlaybackSampleTime ?? 0, (long)(config.LeadSeconds * Rate),
-            gap: index == 0 ? 0 : (long)(pace.Pause * Rate));
+        var gap = index == 0 ? 0 : (long)(pace.Pause * Rate);
+        // Where it goes if the voice kept up: right after what is scheduled, or after the pause for a sentence's first audio.
+        long? planned = line.Timeline.EndSample is null ? null : line.Timeline.NextFree + (offset == 0 ? gap : 0);
+        var start = line.Timeline.Reserve(samples.Length, index, audio.PlaybackSampleTime ?? 0, (long)(config.LeadSeconds * Rate), gap: gap);
+        if (planned is { } due && start > due)
+        {
+            var late = (start - due) / Rate;
+            if (offset == 0) line.LateStarts.Add(late); else line.Breaks.Add(late);
+        }
         audio.Schedule(samples, start);
     }
 
@@ -503,6 +602,7 @@ public sealed class LocalSpeechOutput : ISpeechOutput, IDisposable
             line.Producer.Cancel();
             current = null;
             stream.Yield(new PlaybackEvent.Finished(line.Id, line.LastProgress, false, clock.Now));
+            LogBreaks(line);
             lastEnd = (audio.PlaybackEpoch, 0);
             _ = Task.Run(StartNextLine);
             return;
@@ -536,9 +636,23 @@ public sealed class LocalSpeechOutput : ISpeechOutput, IDisposable
             var completed = stalled || line.Chunks.All(c => !c.Failed && c.SpeechStart is not null);
             var text = completed ? string.Join(" ", line.Chunks.Select(c => c.Text)) : HeardTextOf(line, position);
             stream.Yield(new PlaybackEvent.Finished(line.Id, text, completed, clock.Now));
+            LogBreaks(line);
             _ = Task.Run(StartNextLine);
         }
     }
+
+    /// One log line for a line the voice broke up in, or whose start waited for its cushion: what a report of a stutter needs.
+    private void LogBreaks(Line line)
+    {
+        var breaks = line.Breaks.Where(b => b > 0.005).ToList();
+        var late = line.LateStarts.Where(b => b > 0.005).ToList();
+        if (Diagnostics is not { } write || breaks.Count == 0 && late.Count == 0 && line.Held <= 0.05) return;
+        var made = speed.EstimateFor(engine.EngineID).Rate is { } r ? r.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) : "unmeasured";
+        write($"Voice line: {breaks.Count} breaks inside sentences ({Ms(breaks.Sum())} ms, longest {Ms(breaks.DefaultIfEmpty(0).Max())} ms), "
+            + $"{late.Count} sentences late ({Ms(late.Sum())} ms), first sound held {Ms(line.Held)} ms; voice made at {made}x, speed {pace.Rate}x");
+    }
+
+    private static int Ms(double seconds) => (int)Math.Round(seconds * 1000);
 
     /// Where the line's first audible sample sits on the timeline: in the first sentence that has one.
     private static long? AudibleStart(Line line)
