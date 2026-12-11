@@ -52,7 +52,8 @@ public actor SpeechStack {
     public nonisolated let modelManager: ModelManager
     public nonisolated let paths: OpenGrindPaths
     nonisolated let phraseCache: PhraseCache
-    /// How fast this computer makes each voice's speech, learned in one session and used from the next one's first line.
+    /// How fast this computer makes each voice's speech, learned in one session and used from the next one's first line. Windows keeps
+    /// its own in `WindowsSpeechStack`, which builds the voice there.
     nonisolated let synthesisSpeed = SynthesisSpeed()
     private nonisolated let board: ModelStatusBoard
     /// When the models go: a few minutes after the last session lets go of them.
