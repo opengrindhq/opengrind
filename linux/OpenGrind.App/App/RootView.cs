@@ -52,8 +52,17 @@ public sealed class RootView : UserControl
         VerticalAlignment = VerticalAlignment.Top,
     };
 
+    private SheetDialog? startSheet;
+    private SheetDialog? helpSheet;
+
     /// Overlay panel for modal sheets (`SheetDialog` / `AccountSheets`).
     public Panel SheetLayer => sheetLayer;
+
+    /// The start sheet on screen, for tests and tour snapshots.
+    public Control? StartSheetContent => startSheet?.Sheet;
+
+    /// Help's start sheet on screen, for tests and tour snapshots.
+    public Control? HelpSheetContent => helpSheet?.Sheet;
 
     /// True when real CSD caption buttons are already mounted in `captionChromeLayer`.
     public bool HasCaptionChrome => captionChromeLayer.Content is not null;
@@ -87,6 +96,8 @@ public sealed class RootView : UserControl
             if (e.PropertyName == nameof(AppModel.Appearance)) ApplyAppearance();
             if (e.PropertyName == nameof(AppModel.SearchBox)) ShowSearch();
             if (e.PropertyName == nameof(AppModel.FullSolution)) ShowFullSolution();
+            if (e.PropertyName == nameof(AppModel.Setup)) _ = ShowStartSheet();
+            if (e.PropertyName == nameof(AppModel.HelpStart)) _ = ShowHelpStartSheet();
             if (e.PropertyName is nameof(AppModel.CurrentSection) or nameof(AppModel.Path) && App.FullSolution is not null) App.FullSolution = null;
             if (e.PropertyName == nameof(AppModel.TourShowsRecovery))
             {
@@ -101,6 +112,51 @@ public sealed class RootView : UserControl
             if (App.Appearance == AppAppearance.System) ApplyAppearance();
         };
         ApplyAppearance();
+        if (App.Setup is not null) _ = ShowStartSheet();
+        if (App.HelpStart is not null) _ = ShowHelpStartSheet();
+    }
+
+    private async Task ShowStartSheet()
+    {
+        if (App.Setup is not { } setup)
+        {
+            startSheet?.Hide();
+            startSheet = null;
+            return;
+        }
+        var dialog = new SheetDialog(sheetLayer);
+        dialog.Present(new StartSheet(setup, App));
+        startSheet?.Hide();
+        startSheet = dialog;
+        if (!setup.IsHelp) AccountSheets.StartSheet = dialog;
+        await dialog.ShowAsync();
+        if (AccountSheets.StartSheet == dialog) AccountSheets.StartSheet = null;
+        _ = AccountSheets.ShowPending(App, sheetLayer);
+        if (startSheet == dialog)
+        {
+            startSheet = null;
+            if (App.Setup == setup) App.CloseStartSheet();
+        }
+    }
+
+    private async Task ShowHelpStartSheet()
+    {
+        if (App.HelpStart is not { } setup)
+        {
+            helpSheet?.Hide();
+            helpSheet = null;
+            return;
+        }
+        var dialog = new SheetDialog(sheetLayer);
+        dialog.Present(new HelpStartSheet(setup, App));
+        helpSheet?.Hide();
+        helpSheet = dialog;
+        await dialog.ShowAsync();
+        if (helpSheet == dialog)
+        {
+            helpSheet = null;
+            if (App.HelpStart == setup) await App.CloseHelpStart();
+        }
     }
 
     /// Mounts the real CSD caption button strip (called by `MainWindow` when floating desktop CSD is active).

@@ -21,9 +21,9 @@ public static class AccountSheets
     internal static Func<AppModel, Action, Control>? MakeKeySheet { get; set; } = (app, close) => new KeySheetView(app, close);
     internal static Func<AppModel, AddVoiceModel, Action, Control>? MakeAddVoice { get; set; } = (app, model, close) => new AddVoiceSheet(app, model, close);
 
-    private static SheetDialog? Host() =>
+    private static SheetDialog? Host(AppModel app) =>
         onboarding is { IsOpen: true } ? onboarding
-        : StartSheet is { IsOpen: true } ? StartSheet
+        : StartSheet is { IsOpen: true } && app.Setup is { IsHelp: false } ? StartSheet
         : null;
 
     public static Control? Showing { get; private set; }
@@ -33,7 +33,7 @@ public static class AccountSheets
 
     public static async Task ShowPending(AppModel app, Panel host)
     {
-        if (Host() is { } nested)
+        if (Host(app) is { } nested)
         {
             ShowOver(app, nested);
             return;

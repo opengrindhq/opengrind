@@ -40,3 +40,13 @@ public sealed class AskTeacherButton : UserControl
         Content = button;
     }
 }
+
+public static class TalkHelpExtensions
+{
+    extension(SetupModel model)
+    {
+        public string HelpSubtitle => model.HelpFor?.HelpDesign is not null
+            ? $"{model.InterviewerName} looks at your work and asks questions to get you moving."
+            : $"{model.InterviewerName} looks at your code and runs and asks questions to get you moving.";
+    }
+}
