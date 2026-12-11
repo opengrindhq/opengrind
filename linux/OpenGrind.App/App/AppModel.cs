@@ -36,11 +36,17 @@ public sealed partial class AppModel : Observable
     }
 
     /// The update address the pointer this PC holds names, read from files only (no database), so the updater can start before anything else opens.
-    private static string? HeldUpdateAddress(string root)
+    internal static string? HeldUpdateAddress(string root)
     {
-        // M5 adds Linux release keys and update feed URL in formats/linux-update.schema.json + PointerPayload.Linux.
-        _ = root;
-        return null;
+        try
+        {
+            using var stream = typeof(AppModel).Assembly.GetManifestResourceStream("formats/server.json");
+            if (stream is null) return null;
+            using var copy = new MemoryStream();
+            stream.CopyTo(copy);
+            return ServerConfig.Decode(copy.ToArray()) is { } server ? CatalogConfig.Standard(root, server).HeldPointer()?.Payload.Linux?.Update : null;
+        }
+        catch { return null; }
     }
 
     public LocalDefaults Defaults { get; }

@@ -1,11 +1,126 @@
 using System.Diagnostics;
+using System.Runtime.InteropServices;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using Avalonia;
+using Avalonia.Controls.ApplicationLifetimes;
+using Avalonia.Threading;
+using Org.BouncyCastle.Crypto.Parameters;
+using Org.BouncyCastle.Crypto.Signers;
 
 namespace OpenGrind.App;
 
-/// The Linux half of the updater: identifies packaged AppImage/bundle installs versus unpackaged dev builds,
-/// and opens update links via `xdg-open` (Milestone 5 upgrades `Install` to in-place Ed25519-verified AppImage/tarball updates).
+public sealed record LinuxUpdateArtifact(string Url, long Size, string Sha256);
+
+public sealed record LinuxUpdateArch(LinuxUpdateArtifact AppImage, LinuxUpdateArtifact Tarball);
+
+public sealed record LinuxUpdatePayload(
+    string Version,
+    string Published,
+    string? Notes,
+    LinuxUpdateArch? X64,
+    LinuxUpdateArch? Arm64);
+
+/// Verifies `linux-update.json` release manifests (`formats/linux-update.schema.json`) using Ed25519.
+public static class LinuxUpdateManifest
+{
+    public const string SignaturePrefix = "opengrind-linux-update-v1\n";
+
+    private sealed record Envelope(string? Payload, string? Key, string? Sig);
+
+    private static readonly JsonSerializerOptions JsonOptions = new()
+    {
+        PropertyNameCaseInsensitive = true,
+    };
+
+    public static LinuxUpdatePayload Verify(byte[] data, IReadOnlyDictionary<string, string> trustedKeys)
+    {
+        Envelope? envelope;
+        try { envelope = JsonSerializer.Deserialize<Envelope>(data, JsonOptions); }
+        catch (Exception e) { throw new InvalidDataException($"The update manifest couldn't be read: {e.Message}", e); }
+
+        if (envelope is null || string.IsNullOrEmpty(envelope.Payload) || string.IsNullOrEmpty(envelope.Key) || string.IsNullOrEmpty(envelope.Sig))
+            throw new InvalidDataException("The update manifest is missing required envelope fields.");
+
+        if (!trustedKeys.TryGetValue(envelope.Key, out var trustedBase64))
+            throw new InvalidDataException($"The update manifest was signed with an untrusted key ({envelope.Key}).");
+
+        Ed25519PublicKeyParameters publicKey;
+        try
+        {
+            var raw = Convert.FromBase64String(trustedBase64);
+            if (raw.Length != Ed25519PublicKeyParameters.KeySize) throw new FormatException();
+            publicKey = new Ed25519PublicKeyParameters(raw, 0);
+        }
+        catch (Exception e)
+        {
+            throw new InvalidDataException($"The trusted key '{envelope.Key}' is malformed.", e);
+        }
+
+        byte[] sigBytes;
+        try { sigBytes = Convert.FromBase64String(envelope.Sig); }
+        catch (Exception e) { throw new InvalidDataException("The update manifest signature isn't valid base64.", e); }
+        if (sigBytes.Length != 64)
+            throw new InvalidDataException("The update manifest signature has the wrong length.");
+
+        var signedBytes = Encoding.UTF8.GetBytes(SignaturePrefix + envelope.Payload);
+        var signer = new Ed25519Signer();
+        signer.Init(false, publicKey);
+        signer.BlockUpdate(signedBytes, 0, signedBytes.Length);
+        if (!signer.VerifySignature(sigBytes))
+            throw new InvalidDataException("The update manifest signature is invalid.");
+
+        LinuxUpdatePayload? payload;
+        try { payload = JsonSerializer.Deserialize<LinuxUpdatePayload>(envelope.Payload, JsonOptions); }
+        catch (Exception e) { throw new InvalidDataException($"The update payload isn't valid JSON: {e.Message}", e); }
+
+        if (payload is null || string.IsNullOrWhiteSpace(payload.Version) || string.IsNullOrWhiteSpace(payload.Published))
+            throw new InvalidDataException("The update payload is missing version or published timestamp.");
+        if (payload.X64 is null && payload.Arm64 is null)
+            throw new InvalidDataException("The update payload contains no architecture entries.");
+
+        if (payload.X64 is not null) ValidateArch(payload.X64);
+        if (payload.Arm64 is not null) ValidateArch(payload.Arm64);
+        return payload;
+    }
+
+    public static LinuxUpdateArch? ArchFor(LinuxUpdatePayload payload, Architecture architecture) => architecture switch
+    {
+        Architecture.X64 => payload.X64,
+        Architecture.Arm64 => payload.Arm64,
+        _ => null,
+    };
+
+    private static void ValidateArch(LinuxUpdateArch arch)
+    {
+        if (arch.AppImage is null || arch.Tarball is null)
+            throw new InvalidDataException("Each architecture entry must include both appimage and tarball artifacts.");
+        ValidateArtifact(arch.AppImage);
+        ValidateArtifact(arch.Tarball);
+    }
+
+    private static void ValidateArtifact(LinuxUpdateArtifact artifact)
+    {
+        if (!Uri.TryCreate(artifact.Url, UriKind.Absolute, out var uri) || uri.Scheme != Uri.UriSchemeHttps || string.IsNullOrEmpty(uri.Host))
+            throw new InvalidDataException($"Artifact URL must be https: {artifact.Url}");
+        if (artifact.Size <= 0)
+            throw new InvalidDataException($"Artifact size must be positive: {artifact.Size}");
+        if (artifact.Sha256 is null || artifact.Sha256.Length != 64 || !artifact.Sha256.All(c => c is >= '0' and <= '9' or >= 'a' and <= 'f'))
+            throw new InvalidDataException("Artifact sha256 must be 64 lowercase hex characters.");
+    }
+}
+
+/// The Linux half of the updater: identifies packaged AppImage/tarball installs versus unpackaged dev builds,
+/// verifies Ed25519-signed `linux-update.json` manifests against bundled `linuxReleaseKeys`, performs atomic
+/// SHA-256-verified AppImage self-replacement, and falls back to `xdg-open` for read-only or tarball installs.
 public static class PackageUpdates
 {
+    public enum UpdateOutcome { ReplacedAppImage, OpenedDownload, Failed }
+
+    private const int MaxManifestBytes = 256 * 1024;
+    private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromMinutes(10) };
+
     /// What this program was installed from, or null when running unpackaged from a build tree.
     public static PackageFacts? Facts() =>
         FactsFromEnvironment(
@@ -20,8 +135,261 @@ public static class PackageUpdates
     /// Linux has no Microsoft Store; opens the download page when invoked.
     public static Task OpenStoreUpdates() => OpenUrl(new Uri("https://opengrind.dev"));
 
-    /// Opens the update address in the default desktop browser until the signed Linux self-updater lands in Milestone 5.
-    public static Task Install(Uri address) => OpenUrl(address);
+    /// Fetches and verifies the signed Linux update manifest, atomically replaces a writable AppImage
+    /// (verifying exact byte size and SHA-256) and relaunches it, or opens the download URL in the browser.
+    public static async Task Install(Uri address)
+    {
+        var keys = ReadReleaseKeys();
+        var outcome = await InstallAsync(
+            address,
+            keys,
+            RuntimeInformation.OSArchitecture,
+            Environment.GetEnvironmentVariable("APPIMAGE"),
+            DownloadBytesAsync,
+            DownloadStreamAsync,
+            url => OpenUrl(url),
+            RelaunchAppImage);
+        Log.Notice($"updater: install finished ({outcome})");
+    }
+
+    internal static IReadOnlyDictionary<string, string> ReadReleaseKeys(Stream? stream = null)
+    {
+        try
+        {
+            using var owned = stream is null
+                ? typeof(AppModel).Assembly.GetManifestResourceStream("formats/server.json")
+                : null;
+            var source = stream ?? owned;
+            if (source is null) return new Dictionary<string, string>();
+            using var doc = JsonDocument.Parse(source);
+            if (!doc.RootElement.TryGetProperty("linuxReleaseKeys", out var map) || map.ValueKind != JsonValueKind.Object)
+                return new Dictionary<string, string>();
+            var result = new Dictionary<string, string>(StringComparer.Ordinal);
+            foreach (var prop in map.EnumerateObject())
+            {
+                if (prop.Value.ValueKind == JsonValueKind.String && prop.Value.GetString() is { Length: > 0 } val)
+                    result[prop.Name] = val;
+            }
+            return result;
+        }
+        catch (Exception e)
+        {
+            Log.Error($"updater: couldn't read linuxReleaseKeys: {e.Message}");
+            return new Dictionary<string, string>();
+        }
+    }
+
+    internal static async Task<UpdateOutcome> InstallAsync(
+        Uri manifestAddress,
+        IReadOnlyDictionary<string, string> trustedKeys,
+        Architecture architecture,
+        string? appImagePath,
+        Func<Uri, CancellationToken, Task<byte[]>> fetchManifest,
+        Func<Uri, CancellationToken, Task<Stream>> fetchArtifactStream,
+        Func<Uri, Task> openDownload,
+        Action<string> relaunch,
+        CancellationToken ct = default)
+    {
+        if (manifestAddress.Scheme != Uri.UriSchemeHttps || string.IsNullOrEmpty(manifestAddress.Host))
+        {
+            Log.Error($"updater: refusing non-HTTPS manifest address: {manifestAddress}");
+            return UpdateOutcome.Failed;
+        }
+
+        LinuxUpdatePayload payload;
+        try
+        {
+            var manifestBytes = await fetchManifest(manifestAddress, ct).ConfigureAwait(false);
+            payload = LinuxUpdateManifest.Verify(manifestBytes, trustedKeys);
+        }
+        catch (Exception e)
+        {
+            Log.Error($"updater: manifest verification failed: {e.Message}");
+            return UpdateOutcome.Failed;
+        }
+
+        var arch = LinuxUpdateManifest.ArchFor(payload, architecture);
+        if (arch is null)
+        {
+            Log.Error($"updater: manifest {payload.Version} has no build for {architecture}");
+            return UpdateOutcome.Failed;
+        }
+
+        if (!string.IsNullOrWhiteSpace(appImagePath) && File.Exists(appImagePath) && Path.GetDirectoryName(appImagePath) is { Length: > 0 } dir)
+        {
+            var partPath = Path.Combine(dir, $".{Path.GetFileName(appImagePath)}.{Guid.NewGuid():N}.part");
+            FileStream? partStream = null;
+            var writable = false;
+            try
+            {
+                partStream = new FileStream(partPath, FileMode.CreateNew, FileAccess.Write, FileShare.None, 81920, useAsync: true);
+                writable = true;
+            }
+            catch (UnauthorizedAccessException)
+            {
+                // Read-only AppImage location (e.g., /usr/local/bin or /opt): fall back to opening download link.
+            }
+            catch (IOException)
+            {
+                // Read-only filesystem or non-writable mount: fall back to opening download link.
+            }
+
+            if (writable && partStream is not null)
+            {
+                try
+                {
+                    await using (partStream)
+                    {
+                        await DownloadVerifiedAsync(new Uri(arch.AppImage.Url), arch.AppImage.Size, arch.AppImage.Sha256, partStream, fetchArtifactStream, ct)
+                            .ConfigureAwait(false);
+                    }
+                    if (OperatingSystem.IsLinux())
+                    {
+                        File.SetUnixFileMode(partPath,
+                            UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute |
+                            UnixFileMode.GroupRead | UnixFileMode.GroupExecute |
+                            UnixFileMode.OtherRead | UnixFileMode.OtherExecute);
+                    }
+                    File.Move(partPath, appImagePath, overwrite: true);
+                    relaunch(appImagePath);
+                    return UpdateOutcome.ReplacedAppImage;
+                }
+                catch (Exception e)
+                {
+                    Log.Error($"updater: AppImage download/verify failed: {e.Message}");
+                    TryDelete(partPath);
+                    return UpdateOutcome.Failed;
+                }
+            }
+        }
+
+        try
+        {
+            await openDownload(new Uri(arch.Tarball.Url)).ConfigureAwait(false);
+            return UpdateOutcome.OpenedDownload;
+        }
+        catch (Exception e)
+        {
+            Log.Error($"updater: couldn't open tarball download URL: {e.Message}");
+            return UpdateOutcome.Failed;
+        }
+    }
+
+    private static async Task DownloadVerifiedAsync(
+        Uri url,
+        long expectedSize,
+        string expectedSha256,
+        Stream destination,
+        Func<Uri, CancellationToken, Task<Stream>> fetchStream,
+        CancellationToken ct)
+    {
+        await using var source = await fetchStream(url, ct).ConfigureAwait(false);
+        using var hasher = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        var buffer = new byte[64 * 1024];
+        long total = 0;
+        while (true)
+        {
+            var read = await source.ReadAsync(buffer, ct).ConfigureAwait(false);
+            if (read == 0) break;
+            total += read;
+            if (total > expectedSize)
+                throw new InvalidDataException($"Downloaded artifact exceeds expected size ({expectedSize} bytes).");
+            hasher.AppendData(buffer, 0, read);
+            await destination.WriteAsync(buffer.AsMemory(0, read), ct).ConfigureAwait(false);
+        }
+        if (total != expectedSize)
+            throw new InvalidDataException($"Downloaded artifact size {total} doesn't match expected {expectedSize} bytes.");
+        var actualHash = Convert.ToHexStringLower(hasher.GetHashAndReset());
+        if (!string.Equals(actualHash, expectedSha256, StringComparison.Ordinal))
+            throw new InvalidDataException($"Downloaded artifact SHA-256 mismatch (expected {expectedSha256}, got {actualHash}).");
+    }
+
+    private static async Task<byte[]> DownloadBytesAsync(Uri url, CancellationToken ct)
+    {
+        using var response = await Http.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false);
+        response.EnsureSuccessStatusCode();
+        if (response.Content.Headers.ContentLength is > MaxManifestBytes)
+            throw new InvalidDataException("Update manifest exceeds maximum allowed size.");
+        await using var stream = await response.Content.ReadAsStreamAsync(ct).ConfigureAwait(false);
+        using var ms = new MemoryStream();
+        var buffer = new byte[16 * 1024];
+        while (true)
+        {
+            var read = await stream.ReadAsync(buffer, ct).ConfigureAwait(false);
+            if (read == 0) break;
+            if (ms.Length + read > MaxManifestBytes)
+                throw new InvalidDataException("Update manifest exceeds maximum allowed size.");
+            ms.Write(buffer, 0, read);
+        }
+        return ms.ToArray();
+    }
+
+    private static async Task<Stream> DownloadStreamAsync(Uri url, CancellationToken ct)
+    {
+        var response = await Http.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false);
+        try
+        {
+            response.EnsureSuccessStatusCode();
+            var inner = await response.Content.ReadAsStreamAsync(ct).ConfigureAwait(false);
+            return new OwnedResponseStream(response, inner);
+        }
+        catch
+        {
+            response.Dispose();
+            throw;
+        }
+    }
+
+    private sealed class OwnedResponseStream(HttpResponseMessage response, Stream inner) : Stream
+    {
+        public override bool CanRead => inner.CanRead;
+        public override bool CanSeek => false;
+        public override bool CanWrite => false;
+        public override long Length => inner.Length;
+        public override long Position { get => inner.Position; set => throw new NotSupportedException(); }
+        public override void Flush() => inner.Flush();
+        public override int Read(byte[] buffer, int offset, int count) => inner.Read(buffer, offset, count);
+        public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default) => inner.ReadAsync(buffer, cancellationToken);
+        public override Task<int> ReadAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken) => inner.ReadAsync(buffer, offset, count, cancellationToken);
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+        public override void SetLength(long value) => throw new NotSupportedException();
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing) { inner.Dispose(); response.Dispose(); }
+            base.Dispose(disposing);
+        }
+        public override async ValueTask DisposeAsync()
+        {
+            await inner.DisposeAsync().ConfigureAwait(false);
+            response.Dispose();
+            await base.DisposeAsync().ConfigureAwait(false);
+        }
+    }
+
+    private static void RelaunchAppImage(string appImagePath)
+    {
+        try
+        {
+            var psi = new ProcessStartInfo(appImagePath)
+            {
+                UseShellExecute = false,
+                CreateNoWindow = true,
+            };
+            Process.Start(psi);
+            if (Application.Current?.ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
+                Dispatcher.UIThread.Post(() => desktop.Shutdown());
+        }
+        catch (Exception e)
+        {
+            Log.Error($"updater: couldn't relaunch updated AppImage: {e.Message}");
+        }
+    }
+
+    private static void TryDelete(string path)
+    {
+        try { if (File.Exists(path)) File.Delete(path); } catch { }
+    }
 
     /// Opens an http/https URI in the user's browser via `xdg-open` without invoking a shell.
     public static Task OpenUrl(Uri address)

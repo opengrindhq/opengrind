@@ -718,6 +718,8 @@ def check_pointer_rules(shards):
         ("min above latest", lambda p: p["apps"]["mac"].update(min="9.0.0"), "min"),
         ("a Windows update address that isn't an App Installer file", lambda p: p["apps"].update(windows={**p["apps"]["mac"], "update": "https://example.invalid/OpenGrind.msix"}), "appinstaller"),
         ("a Windows entry with no latest", lambda p: p["apps"].update(windows={"min": "0.1.0"}), "latest"),
+        ("a Linux update address that isn't JSON", lambda p: p["apps"].update(linux={**p["apps"]["mac"], "update": "https://example.invalid/OpenGrind.AppImage"}), "json"),
+        ("a Linux entry with no latest", lambda p: p["apps"].update(linux={"min": "0.1.0"}), "latest"),
         ("schema drift", lambda p: p.update(schema=version + 1), "schema"),
         ("a missing content shard", lambda p: p["shards"].pop("content-07"), "content-07"),
         ("a shard shards.json doesn't name", lambda p: p["shards"].update({"mystery": p["shards"]["core"]}), "mystery"),
@@ -733,13 +735,69 @@ def check_pointer_rules(shards):
     newer["somethingNew"] = 1
     newer["apps"]["mac"]["somethingNew"] = 1
     newer["apps"]["windows"] = {"min": "0.1.0", "latest": "0.1.0", "somethingNew": 2}
-    newer["apps"]["linux"] = {**newer["apps"]["mac"], "somethingNew": 3}
+    newer["apps"]["linux"] = {"min": "0.1.0", "latest": "0.1.0", "somethingNew": 3}
+    newer["apps"]["bsd"] = {**newer["apps"]["mac"], "somethingNew": 4}
     newer["shards"]["company-pages"] = newer["shards"]["core"]
     valid(newer, {**latest["$defs"]["payload"], "$defs": latest["$defs"]}, "a pointer with fields a client doesn't know")
     # The Windows entry: its update address is an App Installer file, and the Mac's entry stays what it was.
     windows = deepcopy(payload)
     windows["apps"]["windows"] = {"min": "0.1.0", "latest": "0.2.0", "update": "https://example.invalid/windows/OpenGrind.appinstaller", "notes": "n"}
     valid(windows, {**latest["$defs"]["payload"], "$defs": latest["$defs"]}, "a pointer with a Windows entry")
+    # The Linux entry: its update address is a signed JSON manifest.
+    linux = deepcopy(payload)
+    linux["apps"]["linux"] = {"min": "0.1.0", "latest": "0.2.0", "update": "https://example.invalid/linux/linux-update.json", "notes": "n"}
+    valid(linux, {**latest["$defs"]["payload"], "$defs": latest["$defs"]}, "a pointer with a Linux entry")
+
+
+def linux_update_problems(manifest, keys):
+    schema = schema_of(F / "linux-update.schema.json")
+    errs = [e.message[:200] for e in jsonschema.Draft202012Validator(schema).iter_errors(manifest)]
+    if errs:
+        return errs
+    try:
+        payload = json.loads(manifest["payload"])
+    except ValueError:
+        return ["the payload isn't JSON"]
+    errs = [e.message[:200] for e in jsonschema.Draft202012Validator({**schema["$defs"]["payload"], "$defs": schema["$defs"]}).iter_errors(payload)]
+    if errs:
+        return errs
+    if manifest["key"] not in keys:
+        errs.append(f"unknown key {manifest['key']}")
+    elif not ed25519_ok(base64.b64decode(keys[manifest["key"]]), f"opengrind-linux-update-v1\n{manifest['payload']}".encode(), base64.b64decode(manifest["sig"])):
+        errs.append("bad signature")
+    if not is_time(payload["published"]):
+        errs.append("published must be a real time")
+    return errs
+
+
+def check_linux_update():
+    schema = schema_of(F / "linux-update.schema.json")
+    jsonschema.Draft202012Validator.check_schema(schema)
+    manifest = json.loads((F / "examples/linux-update.json").read_text())
+    keys = {manifest["key"]: (F / "examples/linux-update-key.txt").read_text().strip()}
+    for problem in linux_update_problems(manifest, keys):
+        fail(f"examples/linux-update.json: {problem}")
+    payload = json.loads(manifest["payload"])
+
+    def broken(change):
+        changed = deepcopy(payload)
+        change(changed)
+        return {**manifest, "payload": json.dumps(changed, separators=(",", ":"))}
+
+    if "bad signature" not in linux_update_problems(broken(lambda p: p.update(version="9.9.9")), keys):
+        fail("a tampered linux-update.json passed the signature check")
+    if "unknown key example" not in linux_update_problems(manifest, {"other": keys["example"]}):
+        fail("a linux-update.json with an unknown key passed")
+    for label, change, needle in (
+        ("no architectures", lambda p: (p.pop("x64"), p.pop("arm64")), "not valid"),
+        ("bad published time", lambda p: p.update(published="2026-13-99T00:00:00Z"), "published"),
+        ("non-https url", lambda p: p["x64"]["appimage"].update(url="http://example.invalid/a"), "does not match"),
+        ("short sha256", lambda p: p["x64"]["appimage"].update(sha256="deadbeef"), "does not match"),
+        ("zero size", lambda p: p["x64"]["tarball"].update(size=0), "minimum"),
+        ("extra artifact field", lambda p: p["arm64"]["appimage"].update(extra=1), "Additional properties"),
+    ):
+        if not any(needle in e for e in linux_update_problems(broken(change), keys)):
+            fail(f"a broken linux-update.json passed: {label}")
 
 
 def lease_problems(lease):
@@ -760,6 +818,9 @@ def server_problems(setting):
         errs.append("one key can't be retired: use none or at least two")
     if setting["rescueKey"] is not None and setting["rescueKey"] not in keys:
         errs.append("rescueKey isn't one of pointerKeys")
+    lkeys = setting.get("linuxReleaseKeys") or {}
+    if any(len(base64.b64decode(k)) != 32 for k in lkeys.values()):
+        errs.append("a Linux release key isn't 32 bytes")
     fallback = setting["fallback"]
     if fallback is not None:
         name = fallback.split("/")[2]
@@ -887,7 +948,8 @@ def check_server():
         fail(f"server.json's rules refused a good setting: {server_problems(good)}")
     for bad in ({"pointerKeys": {"Main_Key!": key, "k2": key}}, {"pointerKeys": {"k1": "not a key", "k2": key}}, {"pointerKeys": {"k1": "AAAA", "k2": key}}, {"pointerKeys": {"k1": key}, "rescueKey": None},
                 {"rescueKey": "nobody"}, {"githubClientId": ""}, {"googleClientId": ""}, {"fallback": "https://a.workers.dev/backup"}, {"fallback": "https://other.workers.dev"},
-                {"fallback": "https://example.org/"}, {"fallback": "http://example.org"}, {"host": "https://a.workers.dev"}):
+                {"fallback": "https://example.org/"}, {"fallback": "http://example.org"}, {"host": "https://a.workers.dev"},
+                {"linuxReleaseKeys": {"Bad_Key!": key}}, {"linuxReleaseKeys": {"rel-1": "AAAA"}}):
         if not server_problems(good | bad):
             fail(f"server.json's rules accepted {bad}")
     if server_problems({k: v for k, v in good.items() if k != "githubClientId"}) == []:
@@ -1999,6 +2061,7 @@ def check_formats():
     # JSON and YAML formats.
     check_duplicate_keys()
     check_pointer_rules(shards)
+    check_linux_update()
     check_lease()
     check_server()
     check_models()

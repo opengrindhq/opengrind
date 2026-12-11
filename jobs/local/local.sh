@@ -47,6 +47,8 @@
 #                                          and the Store upload, built on the Windows VM and pulled to ~/.cache/opengrind-package/<version>/;
 #                                          signed with a test certificate only; nothing uploaded. --test installs and starts the Arm64 package in
 #                                          the VM, --tour also runs shared/tour.json from it. See windows/tools/package.sh.
+#   jobs/local/local.sh linux-release [--arch x64|arm64] [--docker] [--base-url <url>]  the Linux release: self-contained ReadyToRun AppImage,
+#                                          tarball and signed linux-update.json in linux/build/release/; nothing uploaded. See linux/tools/package.sh.
 #
 # The Publisher reads everything from the environment (see jobs/publish/publish.py): OPENGRIND_CF_ACCOUNT, and the token as
 # OPENGRIND_CF_TOKEN or as a named line in the file OPENGRIND_ENV_FILE points at (the job reads it, nothing prints it). This script
@@ -450,5 +452,6 @@ case "${1:-}" in
   windows) shift; windows_app "${1:-all}" ;;
   linux) shift; linux_app "${1:-all}" ;;
   windows-release) shift; windows/tools/package.sh "$@" ;;
-  *) sed -n 2,50p "$0"; exit 2 ;;
+  linux-release) shift; linux/tools/package.sh "$@" ;;
+  *) sed -n 2,52p "$0"; exit 2 ;;
 esac

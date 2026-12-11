@@ -154,7 +154,7 @@ public sealed class ReviewRegressionsTests : IDisposable
     }
 
     [Fact]
-    public void AppModel_HeldUpdateAddressLeavesCanUpdateFalseBeforeM5()
+    public void AppModel_DevBuildLeavesCanUpdateFalse()
     {
         var app = TestCatalog.CreateAppWithCatalog(tempDir);
         Assert.False(app.Updater.CanUpdate);

@@ -167,3 +167,126 @@ jobs:
         run: |
           security delete-keychain "$RUNNER_TEMP/release.keychain-db" 2>/dev/null || true
           rm -rf "$RUNNER_TEMP/keys"
+
+  linux-x64:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 60
+    environment: release
+    env:
+      TAG: ${{ inputs.tag }}
+      DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+      DOTNET_NOLOGO: "1"
+    steps:
+      - name: The tag is a version
+        run: |
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "the tag must be v<X.Y.Z>, not '$TAG'"; exit 1; }
+      - uses: actions/checkout@v7
+        with:
+          ref: refs/tags/${{ inputs.tag }}
+          fetch-depth: 0
+      - uses: actions/setup-dotnet@v6
+        with: {global-json-file: linux/global.json}
+      - name: Install runtime build dependencies and appimagetool (x86_64)
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq libfontconfig1 libice6 libsm6 libx11-6 libxext6 libxrender1 libxrandr2 libxi6 libxcursor1 libgl1 libpulse0 libsecret-1-0 file
+          curl -fsSL -o /tmp/appimagetool https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage
+          chmod +x /tmp/appimagetool
+      - name: Build Linux x64 AppImage and tarball
+        env:
+          APPIMAGETOOL: /tmp/appimagetool
+          OPENGRIND_GOOGLE_DESKTOP_CLIENT_SECRET: ${{ secrets.OPENGRIND_GOOGLE_DESKTOP_CLIENT_SECRET }}
+        run: jobs/local/local.sh linux-release --native --arch x64 --version "${TAG#v}" --require-appimage
+      - uses: actions/upload-artifact@v7
+        with:
+          name: linux-x64-${{ inputs.tag }}
+          path: |
+            linux/build/release/OpenGrind-*-x86_64.AppImage
+            linux/build/release/OpenGrind-*-linux-x64.tar.gz
+          if-no-files-found: error
+          retention-days: 1
+
+  linux-arm64:
+    runs-on: ubuntu-22.04-arm
+    timeout-minutes: 60
+    environment: release
+    env:
+      TAG: ${{ inputs.tag }}
+      DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+      DOTNET_NOLOGO: "1"
+    steps:
+      - name: The tag is a version
+        run: |
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "the tag must be v<X.Y.Z>, not '$TAG'"; exit 1; }
+      - uses: actions/checkout@v7
+        with:
+          ref: refs/tags/${{ inputs.tag }}
+          fetch-depth: 0
+      - uses: actions/setup-dotnet@v6
+        with: {global-json-file: linux/global.json}
+      - name: Install runtime build dependencies and appimagetool (aarch64)
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq libfontconfig1 libice6 libsm6 libx11-6 libxext6 libxrender1 libxrandr2 libxi6 libxcursor1 libgl1 libpulse0 libsecret-1-0 file
+          curl -fsSL -o /tmp/appimagetool https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-aarch64.AppImage
+          chmod +x /tmp/appimagetool
+      - name: Build Linux arm64 AppImage and tarball
+        env:
+          APPIMAGETOOL: /tmp/appimagetool
+          OPENGRIND_GOOGLE_DESKTOP_CLIENT_SECRET: ${{ secrets.OPENGRIND_GOOGLE_DESKTOP_CLIENT_SECRET }}
+        run: jobs/local/local.sh linux-release --native --arch arm64 --version "${TAG#v}" --require-appimage
+      - uses: actions/upload-artifact@v7
+        with:
+          name: linux-arm64-${{ inputs.tag }}
+          path: |
+            linux/build/release/OpenGrind-*-aarch64.AppImage
+            linux/build/release/OpenGrind-*-linux-arm64.tar.gz
+          if-no-files-found: error
+          retention-days: 1
+
+  linux-manifest:
+    needs: [mac, linux-x64, linux-arm64]
+    runs-on: ubuntu-22.04
+    timeout-minutes: 15
+    environment: release
+    env:
+      TAG: ${{ inputs.tag }}
+      OPENGRIND_RELEASE_URL: https://github.com/${{ github.repository }}/releases/download/${{ inputs.tag }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: refs/tags/${{ inputs.tag }}
+      - uses: actions/download-artifact@v7
+        with:
+          name: linux-x64-${{ inputs.tag }}
+          path: linux/build/release
+      - uses: actions/download-artifact@v7
+        with:
+          name: linux-arm64-${{ inputs.tag }}
+          path: linux/build/release
+      - name: Sign linux-update.json
+        env:
+          OPENGRIND_LINUX_UPDATE_KEY_B64: ${{ secrets.OPENGRIND_LINUX_UPDATE_KEY_B64 }}
+          OPENGRIND_LINUX_UPDATE_KEY_ID: ${{ vars.OPENGRIND_LINUX_UPDATE_KEY_ID }}
+        run: |
+          jobs/local/local.sh linux-release --version "${TAG#v}" --base-url "$OPENGRIND_RELEASE_URL" --manifest-only linux/build/release
+      - name: Upload Linux release assets to GitHub release
+        if: ${{ !inputs.dry_run }}
+        run: |
+          version="${TAG#v}"
+          gh release upload "$TAG" --clobber \
+            "linux/build/release/OpenGrind-$version-x86_64.AppImage" \
+            "linux/build/release/OpenGrind-$version-linux-x64.tar.gz" \
+            "linux/build/release/OpenGrind-$version-aarch64.AppImage" \
+            "linux/build/release/OpenGrind-$version-linux-arm64.tar.gz" \
+            "linux/build/release/linux-update.json"
+          echo "Uploaded Linux x64/arm64 packages and signed linux-update.json for $TAG." >> "$GITHUB_STEP_SUMMARY"
+      - name: Keep Linux artifacts for inspection (dry run)
+        if: ${{ inputs.dry_run }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: OpenGrind-Linux-${{ inputs.tag }}-dry-run
+          path: linux/build/release/*
+          if-no-files-found: error
+          retention-days: 7
