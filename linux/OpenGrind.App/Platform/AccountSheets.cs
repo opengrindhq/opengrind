@@ -187,6 +187,10 @@ public static class AccountSheets
         return confirmed;
     }
 
+    /// Presents a Signal-styled informational alert sheet with a single OK button.
+    public static Task InfoDialog(Panel host, string title, string message) =>
+        ConfirmDialog(host, title, message, primaryText: null, closeText: "OK");
+
     private sealed class AlertSheetView : UserControl, ISheetView
     {
         private readonly Action confirmAction;

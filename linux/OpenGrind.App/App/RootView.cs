@@ -343,7 +343,6 @@ public sealed class LibraryScreen : Grid
     private void Changed(object? sender, PropertyChangedEventArgs e)
     {
         if (e.PropertyName is nameof(AppModel.Place)) ShowSection();
-        if (e.PropertyName is nameof(AppModel.History) && app.CurrentSection == AppModel.Section.History && app.HistoryPath.Count > 0 && section.Content is not PracticeAttemptView) ShowSection();
         if (e.PropertyName is nameof(AppModel.CatalogWait) && (app.CatalogWait is not null || section.Content is CatalogWaitView)) ShowSection();
         if (e.PropertyName is nameof(AppModel.UserNotice) or nameof(AppModel.UpdateStatus) or nameof(AppModel.UpdateBannerDismissed)) ShowNotices();
         if (e.PropertyName is nameof(AppModel.Progress) && app.CurrentSection == AppModel.Section.Home && !app.ShowsHome) app.SettleHome();
@@ -412,23 +411,11 @@ public sealed class LibraryScreen : Grid
             AppModel.Section.Lists => MakeLists?.Invoke(app) ?? new ListsView(app),
             AppModel.Section.Companies => MakeCompanies?.Invoke(app) ?? new CompaniesView(app),
             AppModel.Section.Feed => MakeFeed?.Invoke(app) ?? Pending("Interview feed", "waveform.path.ecg"),
-            AppModel.Section.History => MakeHistory?.Invoke(app) ?? HistoryView(),
+            AppModel.Section.History => MakeHistory?.Invoke(app) ?? new HistoryStack(app),
             AppModel.Section.Share => MakeShare?.Invoke(app) ?? Pending("Share your interview", "plus"),
             AppModel.Section.Settings => MakeSettings?.Invoke(app) ?? new SettingsScreen(app),
             var other => Pending(other.Title(), other.SystemImage()),
         };
-    }
-
-    private Control HistoryView()
-    {
-        if (app.HistoryPath.Count == 0) return Pending("History", "clock.arrow.circlepath");
-        var id = app.HistoryPath[^1];
-        var entry = app.History.FirstOrDefault(e => e.Id == id);
-        // Mount PracticeAttemptView immediately when the entry is a practice attempt OR hasn't landed in History yet
-        // (FinishPractice calls OpenReport before ReloadHistory's background scan completes).
-        return entry is null || entry.IsPractice
-            ? new PracticeAttemptView(app, id)
-            : Pending("History", "clock.arrow.circlepath");
     }
 
     private LoadingSkeleton.ShapeType? WaitingShape()

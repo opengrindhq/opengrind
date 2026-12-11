@@ -155,14 +155,9 @@ internal sealed class PracticeTestsLabel : UserControl
 }
 
 /// A practice attempt opened from History or Question Attempts: Solved or Not solved with four figures, what to do next,
-/// hints and help, and the final code (or project changes). M5 plugs in timeline, diff, and Codebase review blocks.
+/// hints and help, and the final code (or project changes).
 public sealed class PracticeAttemptView : UserControl
 {
-    /// Plugged in by M5 Report/History views for rich timeline, project diff, and Codebase AI review.
-    internal static Func<PracticeOutcome, DateTimeOffset, List<SavedSession>, Control>? MakeTimeline { get; set; }
-    internal static Func<ProjectChanges, string, bool, Control>? MakeWhatYouChanged { get; set; }
-    internal static Func<AppModel, string, SessionDirectory, CodebaseAttempt, bool, List<(string Id, string Title)>, Action<bool>, Control>? MakeCodebaseReview { get; set; }
-
     public static List<string> Facts(SessionRecord record, PracticeOutcome practice, string language, bool reviewed)
     {
         var parts = record.BuildFormat is { } build ? new List<string> { build.Title } : [];
@@ -189,6 +184,7 @@ public sealed class PracticeAttemptView : UserControl
     private bool reviewed;
     private int? hintsTotal;
     private bool started;
+    private CodebaseAttemptReview? codebaseReview;
 
     private readonly Grid root = new();
     private readonly ContentControl headerHost = new() { HorizontalContentAlignment = HorizontalAlignment.Stretch, HorizontalAlignment = HorizontalAlignment.Stretch };
@@ -224,6 +220,7 @@ public sealed class PracticeAttemptView : UserControl
         root.Children.Clear();
         var bar = ActionBar();
         var rule = Hairline.Make();
+        rule.Margin = new Thickness(Metrics.PageMargin, 0, Metrics.PageMargin, 0);
         Grid.SetRow(rule, 1);
         bar.ZIndex = 1;
         rule.ZIndex = 1;
@@ -239,7 +236,7 @@ public sealed class PracticeAttemptView : UserControl
 
     private Control ActionBar()
     {
-        Control? actions = null;
+        var trailing = new List<Control>();
         if (entry is { } shown && app.Entry(shown.Problem.Id) is not null)
         {
             var interview = shown.Kind == SessionKind.Interview;
@@ -248,9 +245,11 @@ public sealed class PracticeAttemptView : UserControl
                 title: interview ? "Interview again" : "Practice again", symbol: "arrow.clockwise", isPrimary: true);
             btn.Help("Start this again, with the same choices");
             TopRow.Register(btn);
-            actions = btn;
+            trailing.Add(btn);
         }
-        return new PageHeader(app, actions: actions);
+        return new PageActions(app.BackTitle, app.Back,
+            export: entry is { } e ? new PageExport(Folder: e.Directory) : null,
+            trailing: trailing);
     }
 
     private Control Page(SessionHistoryEntry entry, PracticeOutcome practice)
@@ -268,21 +267,18 @@ public sealed class PracticeAttemptView : UserControl
 
         if (codebase is { } attempt)
         {
-            if (MakeCodebaseReview is not null)
-            {
-                page.Children.Add(MakeCodebaseReview(app, sessionID, new SessionDirectory(entry.Directory), attempt,
-                    practice.CodebaseInterview == true, codebasePhases, done => { reviewed = done; FillFacts(entry, practice); }));
-            }
-            else
-            {
-                page.Children.Add(new CodebaseVerdictSection(attempt) { Margin = new Thickness(0, 24, 0, 0) });
-            }
+            codebaseReview = new CodebaseAttemptReview(app, sessionID, new SessionDirectory(entry.Directory), attempt,
+                practice.CodebaseInterview == true, codebasePhases, done => { reviewed = done; FillFacts(entry, practice); },
+                rowId => codebaseReview?.RowFor(rowId)?.BringIntoView());
+            page.Children.Add(codebaseReview);
         }
-        else if (MakeTimeline is not null)
+        else
         {
-            var timeline = MakeTimeline(practice, entry.Record.StartedAt, helpSessions);
-            timeline.Margin = new Thickness(0, 26, 0, 0);
-            page.Children.Add(timeline);
+            var timeline = SessionTimeline.Practice(practice, entry.Record.StartedAt, helpSessions);
+            if (timeline.Seconds > 0 && (timeline.Lanes.Count > 0 || timeline.Bands.Count > 0 || timeline.Pins.Count > 0))
+            {
+                page.Children.Add(new SessionTimelineView(timeline, title: "How the session went") { Margin = new Thickness(0, 26, 0, 0) });
+            }
         }
 
         if (practice.ContinuedFrom is { } interviewID)
@@ -324,18 +320,14 @@ public sealed class PracticeAttemptView : UserControl
     private void FillFacts(SessionHistoryEntry entry, PracticeOutcome practice)
     {
         var facts = Facts(entry.Record, practice, entry.LanguageLabel, reviewed);
-        facts.Add(Format.MinutesUsed(practice.TimeTaken, practice.TargetMinutes));
-
-        var tags = Ui.Row(8, new KindTag(entry.Kind), new DifficultyPill(entry.Problem.Difficulty),
-            Ui.Text(Format.DateTime(entry.Date), 12, Palette.Label3));
-        foreach (var child in tags.Children) child.VerticalAlignment = VerticalAlignment.Center;
-
-        var title = new TextBlock { Text = entry.Problem.Title, Foreground = Palette.Label, TextWrapping = TextWrapping.Wrap };
-        Font.Display(title, 28, FontWeight.Bold);
-        var meta = Ui.Text(string.Join(" · ", facts), 12.5, Palette.Label2);
-        meta.TextWrapping = TextWrapping.Wrap;
-
-        headerHost.Content = Ui.Column(8, tags, title, meta);
+        if (entry.Kind == SessionKind.Interview) facts.Add(Format.MinutesUsed(practice.TimeTaken, practice.TargetMinutes));
+        headerHost.Content = new ReportHeader(
+            entry.Kind == SessionKind.Interview ? PageKind.Interview : PageKind.Practice,
+            entry.Problem.Title,
+            entry.Date,
+            lead: entry.Record.IsRandom ? "Random problem" : null,
+            difficulty: entry.Problem.Difficulty,
+            facts: facts);
     }
 
     private List<PastSolve> Past(SessionHistoryEntry entry, PracticeOutcome practice) =>
@@ -540,29 +532,30 @@ public sealed class PracticeAttemptView : UserControl
         workTwoColumns = pageWidth >= Metrics.TwoColumnWidth;
         notesBeside = pageWidth >= NotesBesideWidth;
         var isProject = entry.Record.BuildFormat is not null || entry.Record.CodebaseFormat is not null;
-        var codeColumn = Ui.Column(12, new SectionLabel("Final code"), CodeView(practice.FinalCode));
+        var codeColumn = Ui.Column(12, new SectionLabel("Final code"), new CodeBlock(practice.FinalCode, RawEnum.Of(entry.Language)));
         if (changesLoaded && isProject)
         {
-            var note = Ui.Text("This attempt was saved before its starting files were kept, so only the entry file is shown.", 12.5, Palette.Label3);
-            note.TextWrapping = TextWrapping.Wrap;
+            var note = ReportText.Wrapped("This attempt was saved before its starting files were kept, so only the entry file is shown.", 12.5, Palette.Label3);
             codeColumn.Children.Add(note);
         }
         codeColumn.Margin = new Thickness(0, 28, 0, 0);
         var notes = Notes(practice);
         if (!changesLoaded && isProject) return notes ?? new Grid();
-        if (changes is { } diff && MakeWhatYouChanged is not null)
+        if (changes is { } diff)
         {
-            var diffView = MakeWhatYouChanged(diff, RawEnum.Of(entry.Language), entry.Record.CodebaseFormat?.WithAI == true);
-            diffView.Margin = new Thickness(0, 28, 0, 0);
+            var diffView = new WhatYouChanged(diff, RawEnum.Of(entry.Language), entry.Record.CodebaseFormat?.WithAI == true)
+            {
+                Margin = new Thickness(0, 28, 0, 0),
+            };
             var column = Ui.Column(0, diffView);
-            if (boardImage is { } picture) column.Children.Add(Titled("Whiteboard", BoardPreview(picture), 28));
+            if (boardImage is { } picture) column.Children.Add(Titled("Whiteboard", new BoardPicture(picture), 28));
             if (notes is not null) column.Children.Add(notes);
             return column;
         }
         if (boardImage is { } board)
         {
             var columns = new OneOrTwoColumns(workTwoColumns, 32);
-            columns.Children.Add(Titled("Whiteboard", BoardPreview(board), 28));
+            columns.Children.Add(Titled("Whiteboard", new BoardPicture(board), 28));
             columns.Children.Add(OneOrTwoColumns.InSecondColumn(codeColumn));
             return notes is null ? columns : Ui.Column(0, columns, notes);
         }
@@ -571,48 +564,6 @@ public sealed class PracticeAttemptView : UserControl
         sides.Children.Add(codeColumn);
         sides.Children.Add(OneOrTwoColumns.InSecondColumn(notes));
         return sides;
-    }
-
-    private static Control CodeView(string code)
-    {
-        var box = new SelectableTextBlock { Text = code, Foreground = Palette.Label, TextWrapping = TextWrapping.NoWrap };
-        Font.Mono(box, 12.5);
-        return new Border
-        {
-            Padding = new Thickness(14, 12, 14, 12),
-            CornerRadius = new CornerRadius(10),
-            Background = Palette.Sunken,
-            BorderBrush = Palette.Line,
-            BorderThickness = new Thickness(1),
-            Child = new ScrollViewer
-            {
-                Content = box,
-                HorizontalScrollBarVisibility = ScrollBarVisibility.Auto,
-                VerticalScrollBarVisibility = ScrollBarVisibility.Disabled,
-            },
-        };
-    }
-
-    private static Control BoardPreview(byte[] png)
-    {
-        try
-        {
-            using var stream = new MemoryStream(png);
-            var image = new Image { Source = new Bitmap(stream), Stretch = Stretch.Uniform, MaxHeight = 420 };
-            return new Border
-            {
-                Padding = new Thickness(8),
-                CornerRadius = new CornerRadius(10),
-                Background = Palette.Raised,
-                BorderBrush = Palette.Line,
-                BorderThickness = new Thickness(1),
-                Child = image,
-            };
-        }
-        catch
-        {
-            return Ui.Text("Whiteboard snapshot unavailable.", 12, Palette.Label3);
-        }
     }
 
     private async Task<ProjectChanges?> Changes(SavedSession saved)
