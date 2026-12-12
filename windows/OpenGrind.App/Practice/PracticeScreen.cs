@@ -704,9 +704,10 @@ public sealed partial class PracticeEditorArea : UserControl
         }
     }
 
-    private FrameworkElement Row(bool showsLayout)
+    private FrameworkElement Row(bool showsLayout, bool showsKey)
     {
-        var row = new Grid { Padding = new Thickness(12, 0, 8, 0), ColumnSpacing = 10 };
+        // The gaps are margins on what is there: column spacing would also be kept between the columns that hold nothing.
+        var row = new Grid { Padding = new Thickness(12, 0, 8, 0) };
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
@@ -717,13 +718,13 @@ public sealed partial class PracticeEditorArea : UserControl
         row.Children.Add(new PanelTabs(model, model, app.Toolchains, Layout, root) { VerticalAlignment = VerticalAlignment.Stretch });
         if (showsLayout)
         {
-            var control = new PanelLayoutControl(Layout) { VerticalAlignment = VerticalAlignment.Center };
+            var control = new PanelLayoutControl(Layout) { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(10, 0, 0, 0) };
             Grid.SetColumn(control, 4);
             row.Children.Add(control);
         }
         if (model.Build is not null)
         {
-            var over = new BuildStartOverButton(model) { VerticalAlignment = VerticalAlignment.Center };
+            var over = new BuildStartOverButton(model) { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(10, 0, 0, 0) };
             Grid.SetColumn(over, 5);
             row.Children.Add(over);
         }
@@ -732,14 +733,14 @@ public sealed partial class PracticeEditorArea : UserControl
         {
             if (codebase.Format.WithAI && !showAssistant)
             {
-                var tile = new MiniAssistantTile(model, codebase, () => setShowAssistant?.Invoke(true)) { VerticalAlignment = VerticalAlignment.Center };
+                var tile = new MiniAssistantTile(model, codebase, () => setShowAssistant?.Invoke(true)) { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(10, 0, 0, 0) };
                 Grid.SetColumn(tile, 3);
                 row.Children.Add(tile);
             }
             // A Codebase room's Run is in the top row, beside its phases.
             return row;
         }
-        var run = new RunButton(model.IsRunningCode, RunHelp, model.Run) { VerticalAlignment = VerticalAlignment.Center };
+        var run = new RunButton(model.IsRunningCode, RunHelp, model.Run, showsKey: showsKey) { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(10, 0, 0, 0) };
         run.Button.IsEnabled = !(model.IsRunningCode || model.IsFinished);
         Grid.SetColumn(run, 6);
         row.Children.Add(run);

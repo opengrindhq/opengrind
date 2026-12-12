@@ -97,9 +97,8 @@ public sealed partial class CodebasePhaseSteps : UserControl
 
     private void Fit()
     {
-        if (row is null || row.ActualWidth <= 0) return;
-        var side = Math.Max(RoomTopRow.LeadingPastToggle + 14 + 140, row.Children.Count > 2 && row.Children[2] is FrameworkElement right ? right.DesiredSize.Width : 0);
-        var room = Math.Max(0, row.ActualWidth - 2 * side - 24);
+        if (row is null || row.ActualWidth <= 0 || double.IsInfinity(row.CentreRoom)) return;
+        var room = Math.Max(0, row.CentreRoom - 24);
         if (Math.Abs(MaxWidth - room) > 0.5 || double.IsInfinity(MaxWidth)) MaxWidth = room;
     }
 
