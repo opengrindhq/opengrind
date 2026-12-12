@@ -303,6 +303,9 @@ public sealed partial class EditorArea : UserControl
             DebugDrawer = model.ShowDebugDrawer ? new DebugDrawer(model) : null,
             Cases = ShowsCases ? TestCaseInput.Examples(model.Setup.Problem) : [],
             ProblemSignature = model.Setup.Problem.Signature,
+            HidesHidden = !model.IsLearn && !model.IsHelp,
+            Interviewer = model.Setup.InterviewerName,
+            PassedAfter = $"{model.Setup.InterviewerName} has seen this run.",
         };
         results.Content = inputs.HasNews ? new ResultsStrip(inputs, app.Defaults, resultsRoom, resultsChoices) : null;
         resultsHasNews = inputs.HasNews;
@@ -522,6 +525,13 @@ public sealed partial class ResultsStrip : UserControl
         public Signature? ProblemSignature { get; init; }
         /// Practice's Accepted moment, on the Result tab in place of the plain verdict (`SolveSlot`). Never in an interview.
         public SolveSlot? Solve { get; init; }
+        /// An interview counts its failing hidden tests and shows none of them, as a real interviewer wouldn't. Practice and lessons show the
+        /// first one's input once every example passes.
+        public bool HidesHidden { get; init; }
+        /// Who the interview's line about hidden tests points to.
+        public string Interviewer { get; init; } = "Sam";
+        /// What the all-passed card says after "Every test passed": "Sam has seen this run.", an assessment's "Submit part 1…".
+        public string? PassedAfter { get; init; }
 
         public bool Stale => RanIn is not null && RanIn != Current;
         public bool Settled => !IsRunning && !Stale && Notice is null;
@@ -634,7 +644,7 @@ public sealed partial class ResultsStrip : UserControl
         var tabs = Ui.Row(20);
         tabs.VerticalAlignment = VerticalAlignment.Stretch;
         if (inputs.HasTests) tabs.Children.Add(TabButton(tab, ResultsTab.Tests, inputs.TestsTitle));
-        tabs.Children.Add(TabButton(tab, ResultsTab.Result, "Result", Pip));
+        tabs.Children.Add(TabButton(tab, ResultsTab.Result, "Result", Pip, RunCount));
         if (inputs.DebugDrawer is not null) tabs.Children.Add(TabButton(tab, ResultsTab.Debug, "Debug"));
         head.Children.Add(tabs);
         if (tab == ResultsTab.Result && inputs.Location is { } location && inputs.Settled)
@@ -660,13 +670,18 @@ public sealed partial class ResultsStrip : UserControl
     /// The Result tab's dot: the last run's colour, once there is one.
     private SolidColorBrush? Pip => inputs.Summary is { } summary && inputs.Settled ? Color(summary.Tone) : null;
 
-    private FrameworkElement TabButton(ResultsTab tab, ResultsTab which, string title, SolidColorBrush? pip = null)
+    /// "19/19" beside the tab, in the run's colour, so a folded panel still says how the run went.
+    private (string Text, bool Passed)? RunCount =>
+        inputs.Summary is { } summary && inputs.Settled && summary.TabCount is { } text ? (text, summary.Tone == RunSummary.ToneType.Success) : null;
+
+    private FrameworkElement TabButton(ResultsTab tab, ResultsTab which, string title, SolidColorBrush? pip = null, (string Text, bool Passed)? count = null)
     {
         var on = tab == which;
         var words = Ui.Text(title, 12.5, on ? Palette.Label : Palette.Label3, on ? FontWeights.SemiBold : FontWeights.Medium);
         words.VerticalAlignment = VerticalAlignment.Center;
         var row = Ui.Row(5, words);
         if (pip is not null) row.Children.Add(new Ellipse { Width = 5, Height = 5, Fill = pip, VerticalAlignment = VerticalAlignment.Center });
+        if (count is { } c) row.Children.Add(new CountBadge(c.Text, c.Passed) { Margin = new Thickness(3, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center });
         row.VerticalAlignment = VerticalAlignment.Center;
         var face = new Grid { Padding = new Thickness(2, 0, 2, 0), Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent) };
         face.Children.Add(row);
@@ -723,8 +738,11 @@ public sealed partial class ResultsStrip : UserControl
 
     private void Run(RunSummary summary, StackPanel column)
     {
-        var key = inputs.Solve is not null && !choices.CaseTapped ? null : ShownKey(summary);
+        // Under the Accepted moment or the all-passed card, a case opens only when its chip is pressed: nothing is left to check.
+        var quiet = inputs.Solve is not null || (summary.AllPassed && !CustomRows.Any(r => r.Failed));
+        var key = quiet && !choices.CaseTapped ? null : ShownKey(summary);
         if (inputs.Solve is { } solve) column.Children.Add(SolveMoment(solve, summary));
+        else if (summary.AllPassed) column.Children.Add(PassedCard(summary));
         else column.Children.Add(Verdict(summary));
         if (inputs.Solve is null && summary.Message is { } message && !ShownInCase(message, summary, key)) column.Children.Add(ErrorBox(message));
         var chips = ChipKeys(summary);
@@ -757,38 +775,117 @@ public sealed partial class ResultsStrip : UserControl
         return quiet.Count == 0 ? null : string.Join(" · ", quiet);
     }
 
-    /// "Wrong answer" in its colour, then "0 of 19 tests · 88 ms"; a Build run's stages beside it, and a line under it when the room has one.
+    /// Every test passed, outside Practice's moment: the check, "Accepted" and "All 19 tests passed", the counts by kind, and the room's line.
+    /// Calm: no rise, no buttons, nothing opened.
+    private FrameworkElement PassedCard(RunSummary summary)
+    {
+        var words = Ui.Row(12, VerdictWord(summary.Verdict, Palette.Positive));
+        if (summary.PassedLine is { } passed) words.Children.Add(CountLine(passed));
+        var column = Ui.Column(8, WithTime(words, summary), Tally(summary));
+        column.Children.Add(Wrapped(ResultsTabs.PassedNote(summary.HiddenTotal, inputs.PassedAfter)));
+        if (summary.Note is { } note) column.Children.Add(Wrapped(note));
+        var check = new DrawnCheck(false, 26) { VerticalAlignment = VerticalAlignment.Top };
+        var body = new Grid { ColumnSpacing = 14 };
+        body.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        body.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        body.Children.Add(check);
+        Grid.SetColumn(column, 1);
+        body.Children.Add(column);
+        var card = MomentCard.Wrap(body, new Thickness(18, 14, 16, 14));
+        AutomationProperties.SetName(card, $"{summary.Verdict}. {summary.PassedLine}");
+        return card;
+    }
+
+    /// "Wrong answer" in its colour, "16 of 19 passed" and "3 remain", then the counts by kind; a line under them when the room has one.
     private FrameworkElement Verdict(RunSummary summary)
     {
-        var word = Ui.Text(summary.Verdict, 19, summary.Tone == RunSummary.ToneType.Neutral ? Palette.Label : Color(summary.Tone), FontWeights.SemiBold);
+        var words = Ui.Row(12, VerdictWord(summary.Verdict, summary.Tone == RunSummary.ToneType.Neutral ? Palette.Label : Color(summary.Tone)));
+        FrameworkElement top = words;
+        if (summary.Tone == RunSummary.ToneType.Failure && summary.PassedOfTotal is { } count)
+        {
+            words.Children.Add(CountLine(count));
+            if (summary.RemainLine is { } remain) words.Children.Add(new RemainPill(remain) { VerticalAlignment = VerticalAlignment.Bottom });
+            top = WithTime(words, summary);
+        }
+        else
+        {
+            // A run that is no verdict, or reached no test: its counts and time, quietly.
+            var quiet = new[] { summary.Counts, summary.WallTimeMs > 0 ? Format.Latency(summary.WallTimeMs / 1000) : null }.OfType<string>().ToList();
+            if (quiet.Count > 0)
+            {
+                var counts = Ui.Text(string.Join(" · ", quiet), 12.5, Palette.Label3);
+                counts.MaxLines = 1;
+                counts.VerticalAlignment = VerticalAlignment.Bottom;
+                counts.Margin = new Thickness(0, 0, 0, 2);
+                words.Children.Add(counts);
+            }
+        }
+        var column = Ui.Column(8, top);
+        if (summary.Tone != RunSummary.ToneType.Neutral && summary.Total > 0) column.Children.Add(Tally(summary));
+        if (summary.Note is { } note) column.Children.Add(Wrapped(note));
+        return column;
+    }
+
+    private static TextBlock VerdictWord(string text, SolidColorBrush brush)
+    {
+        var word = Ui.Text(text, 19, brush, FontWeights.SemiBold);
         word.CharacterSpacing = -16;
         word.VerticalAlignment = VerticalAlignment.Bottom;
-        var flow = new ChipFlow(12);
-        var words = Ui.Row(12, word);
-        var quiet = new[] { summary.Counts, summary.WallTimeMs > 0 ? Format.Latency(summary.WallTimeMs / 1000) : null }.OfType<string>().ToList();
-        if (quiet.Count > 0)
+        return word;
+    }
+
+    /// "16 of 19 passed", "All 19 tests passed": beside the verdict's word, on its baseline.
+    private static TextBlock CountLine(string text)
+    {
+        var line = Ui.Text(text, 13.5, Palette.Label, FontWeights.SemiBold);
+        line.MaxLines = 1;
+        line.VerticalAlignment = VerticalAlignment.Bottom;
+        line.Margin = new Thickness(0, 0, 0, 2);
+        return line;
+    }
+
+    private static TextBlock Wrapped(string text)
+    {
+        var line = Ui.Text(text, 12.5, Palette.Label2);
+        line.TextWrapping = TextWrapping.Wrap;
+        return line;
+    }
+
+    /// The verdict's words, with the run's time at the right.
+    private static FrameworkElement WithTime(FrameworkElement words, RunSummary summary)
+    {
+        if (summary.WallTimeMs <= 0) return words;
+        var time = Ui.Text(Format.Latency(summary.WallTimeMs / 1000), 12.5, Palette.Label3);
+        time.MaxLines = 1;
+        time.VerticalAlignment = VerticalAlignment.Bottom;
+        time.Margin = new Thickness(0, 0, 0, 2);
+        var row = new Grid { ColumnSpacing = 8 };
+        row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        row.Children.Add(words);
+        Grid.SetColumn(time, 1);
+        row.Children.Add(time);
+        return row;
+    }
+
+    /// The run's counts by kind, each with a tick per test: a Build run's stages, else the examples and the hidden tests.
+    private FrameworkElement Tally(RunSummary summary)
+    {
+        var flow = new ChipFlow(14);
+        if (inputs.Stages is { Count: > 0 } stages)
         {
-            var counts = Ui.Text(string.Join(" · ", quiet), 12.5, Palette.Label3);
-            counts.MaxLines = 1;
-            counts.VerticalAlignment = VerticalAlignment.Bottom;
-            counts.Margin = new Thickness(0, 0, 0, 2);
-            words.Children.Add(counts);
+            for (var index = 0; index < stages.Count; index++)
+            {
+                var stage = stages[index];
+                flow.Children.Add(new TickGroup($"{stage.Number} · {stage.Passed}/{stage.Ticks.Count}", stage.Ticks, rule: index > 0).Help(stage.Title));
+            }
         }
-        flow.Children.Add(words);
-        foreach (var stage in inputs.Stages ?? [])
+        else
         {
-            var ticks = new TickGroup($"{stage.Number} · {stage.Passed}/{stage.Ticks.Count}", stage.Ticks).Help(stage.Title);
-            ticks.Margin = new Thickness(0, 6, 0, 0);
-            flow.Children.Add(ticks);
+            if (summary.ExamplesCount is { } examples) flow.Children.Add(new TickGroup(examples, [.. summary.Visible.Select(c => c.Passed)], rule: false));
+            if (summary.HiddenCount is { } hidden) flow.Children.Add(new TickGroup(hidden, summary.HiddenTicks, rule: summary.ExamplesCount is not null));
         }
-        var column = Ui.Column(4, flow);
-        if (summary.Note is { } note)
-        {
-            var line = Ui.Text(note, 12.5, Palette.Label2);
-            line.TextWrapping = TextWrapping.Wrap;
-            column.Children.Add(line);
-        }
-        return column;
+        return flow;
     }
 
     // Cases
@@ -828,10 +925,13 @@ public sealed partial class ResultsStrip : UserControl
                 var own = Math.Max(0, inputs.CustomTests?.OwnTests.FindIndex(t => t.Id == custom.Id) ?? 0);
                 return $"Case {Math.Max(summary.Visible.Count, inputs.CustomTests?.Examples.Count ?? 0) + own + 1}";
             default:
-                var table = summary.Visible.FirstOrDefault() is { } first ? IsTable(first.Expected) : summary.FirstFailure is { } failure && IsTable(failure.Expected);
-                return table ? "Hidden dataset" : "Hidden test";
+                return HiddenIsTable(summary) ? "Hidden dataset" : "Hidden test";
         }
     }
+
+    /// A SQL question's hidden tests are datasets.
+    private static bool HiddenIsTable(RunSummary summary) =>
+        summary.Visible.FirstOrDefault() is { } first ? IsTable(first.Expected) : summary.FirstFailure is { } failure && IsTable(failure.Expected);
 
     /// An edited example's own run, which its chip shows in place of the question's.
     private CustomTestResult? EditedRun(int index)
@@ -867,7 +967,10 @@ public sealed partial class ResultsStrip : UserControl
                 mark = CaseChip.Mark.Failed;
                 break;
         }
-        return new CaseChip(CaseNumber(key, summary), mark, locked: key is CaseKey.Hidden, edited: edited, on: on, select: () =>
+        var title = key is CaseKey.Hidden
+            ? ResultsTabs.HiddenChipTitle(summary.HiddenTotal - summary.HiddenPassed, HiddenIsTable(summary), shows: !inputs.HidesHidden)
+            : CaseNumber(key, summary);
+        return new CaseChip(title, mark, locked: key is CaseKey.Hidden, edited: edited, on: on, select: () =>
         {
             choices.CaseTapped = true;
             Select(key);
@@ -892,6 +995,8 @@ public sealed partial class ResultsStrip : UserControl
                     return CaseDetail(result.Result, RunSummary.InputFields(result.Result.Args, own.Problem.Signature), CaseNumber(key, summary), fromReference: true, noExpected: result.NoExpected);
                 return QuietLine("Running…", null);
             default:
+                if (inputs.HidesHidden)
+                    return QuietLine(ResultsTabs.HiddenKept(summary.HiddenTotal - summary.HiddenPassed, HiddenIsTable(summary), inputs.Interviewer), "lock");
                 if (summary.FirstFailure is { Visible: false } failure)
                 {
                     // A hidden dataset is never shown, only the judge's sentence.
@@ -1167,6 +1272,37 @@ public sealed partial class CaseChip : UserControl
     }
 }
 
+/// "19/19" beside a results tab, in the run's colour on its tint: how the last run went, even with the panel folded.
+public sealed partial class CountBadge : UserControl
+{
+    public CountBadge(string text, bool passed)
+    {
+        var words = Ui.Text(text, 11, passed ? Palette.Positive : Palette.Negative, FontWeights.SemiBold, mono: true);
+        words.VerticalAlignment = VerticalAlignment.Center;
+        Content = new Border
+        {
+            Height = 17, Padding = new Thickness(6, 0, 6, 0), CornerRadius = new CornerRadius(5), Child = words,
+            Background = passed ? Palette.PositiveFill : Palette.NegativeFill,
+        };
+        AutomationProperties.SetName(this, $"{text} passed");
+        IsTabStop = false;
+    }
+}
+
+/// "3 remain" beside a failing run's count, in the negative colour on its tint.
+public sealed partial class RemainPill : UserControl
+{
+    public RemainPill(string text)
+    {
+        Content = new Border
+        {
+            Padding = new Thickness(9, 3, 9, 3), CornerRadius = new CornerRadius(11), Background = Palette.NegativeFill,
+            Child = Ui.Text(text, 12, Palette.Negative, FontWeights.SemiBold),
+        };
+        IsTabStop = false;
+    }
+}
+
 /// "nums =" over a case's box.
 public sealed partial class FieldName : UserControl
 {
@@ -1275,9 +1411,9 @@ public sealed partial class ResultTableView : UserControl
 /// tick is a button for its test's row.
 public sealed partial class TickGroup : UserControl
 {
-    public TickGroup(string label, List<bool> ticks, Action<int>? tap = null)
+    /// `rule` is the short divider before it; off for the first of a row.
+    public TickGroup(string label, List<bool> ticks, bool rule = true, Action<int>? tap = null)
     {
-        var rule = new Rectangle { Width = 1, Height = 16, Fill = Palette.Line2 };
         var words = Ui.Text(label, 11.5, Palette.Label2, FontWeights.Medium, mono: true);
         words.VerticalAlignment = VerticalAlignment.Center;
         var bars = Ui.Row(tap is null ? 2 : 0);
@@ -1296,7 +1432,11 @@ public sealed partial class TickGroup : UserControl
         }
         bars.VerticalAlignment = VerticalAlignment.Center;
         AutomationProperties.SetAccessibilityView(bars, Microsoft.UI.Xaml.Automation.Peers.AccessibilityView.Raw);
-        Content = Ui.Row(9, rule, words, bars);
+        var row = Ui.Row(9);
+        if (rule) row.Children.Add(new Rectangle { Width = 1, Height = 16, Fill = Palette.Line2 });
+        row.Children.Add(words);
+        row.Children.Add(bars);
+        Content = row;
         IsTabStop = false;
     }
 }

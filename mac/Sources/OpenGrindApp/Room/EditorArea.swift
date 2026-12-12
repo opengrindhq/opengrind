@@ -127,7 +127,9 @@ struct EditorArea: View {
                      lineLinks: ResultsStrip.LineLinks(accepts: { [model] in model.linksErrorLine($0) }, open: { [model] in model.revealErrorLine($0) }),
                      debugDrawer: model.showDebugDrawer ? AnyView(DebugDrawer(model: model)) : nil,
                      cases: showsCases ? TestCaseInput.examples(of: model.setup.problem) : [],
-                     problemSignature: model.setup.problem.signature)
+                     problemSignature: model.setup.problem.signature,
+                     hidesHidden: !model.isLearn && !model.isHelp, interviewer: model.setup.interviewerName,
+                     passedAfter: "\(model.setup.interviewerName) has seen this run.")
     }
 
     /// The Tests tab lists the examples in an interview on a question with a judge; a lesson, a design round and a Build round
@@ -278,6 +280,13 @@ struct ResultsStrip: View {
     var problemSignature: Signature? = nil
     /// Practice's Accepted moment, on the Result tab in place of the plain verdict (`SolveSlot`). Never in an interview.
     var solve: SolveSlot? = nil
+    /// An interview counts its failing hidden tests and shows none of them, as a real interviewer wouldn't. Practice and lessons show
+    /// the first one's input once every example passes.
+    var hidesHidden = false
+    /// Who the interview's line about hidden tests points to.
+    var interviewer = "Sam"
+    /// What the all-passed card says after "Every test passed": "Sam has seen this run.", an assessment's "Submit part 1…".
+    var passedAfter: String? = nil
     /// The tab the person picked; nil follows the room: Tests before the first run, Result from then on.
     @State private var chosenTab: ResultsTab?
     /// The case open on either tab.
@@ -348,7 +357,7 @@ struct ResultsStrip: View {
         HStack(spacing: 14) {
             HStack(spacing: 20) {
                 if hasTests { tabButton(.tests, testsTitle) }
-                tabButton(.result, "Result", pip: pip)
+                tabButton(.result, "Result", pip: pip, count: runCount)
                 if debugDrawer != nil { tabButton(.debug, "Debug") }
             }
             Spacer(minLength: 12)
@@ -378,7 +387,13 @@ struct ResultsStrip: View {
         return color(summary.tone)
     }
 
-    private func tabButton(_ which: ResultsTab, _ title: String, pip: Color? = nil) -> some View {
+    /// "19/19" beside the tab, in the run's colour, so a folded panel still says how the run went.
+    private var runCount: (text: String, passed: Bool)? {
+        guard let summary, settled, let text = summary.tabCount else { return nil }
+        return (text, summary.tone == .success)
+    }
+
+    private func tabButton(_ which: ResultsTab, _ title: String, pip: Color? = nil, count: (text: String, passed: Bool)? = nil) -> some View {
         let on = tab == which
         return Button {
             withAnimation(.easeOut(duration: 0.15)) { chosenTab = which }
@@ -388,6 +403,7 @@ struct ResultsStrip: View {
                     .font(.ui(12.5, on ? .semibold : .medium))
                     .foregroundStyle(on ? Palette.label : Palette.label3)
                 if let pip { Circle().fill(pip).frame(width: 5, height: 5) }
+                if let count { CountBadge(text: count.text, passed: count.passed).padding(.leading, 3) }
             }
             .padding(.horizontal, 2)
             .frame(maxHeight: .infinity)
@@ -453,10 +469,14 @@ struct ResultsStrip: View {
     }
 
     private func run(_ summary: RunSummary) -> some View {
-        let key = solve != nil && !caseTapped ? nil : shownKey(summary)
+        // Under the Accepted moment or the all-passed card, a case opens only when its chip is pressed: nothing is left to check.
+        let quiet = solve != nil || (summary.allPassed && !customRows.contains(where: \.failed))
+        let key = quiet && !caseTapped ? nil : shownKey(summary)
         return VStack(alignment: .leading, spacing: 14) {
             if let solve {
                 solveMoment(solve, summary: summary)
+            } else if summary.allPassed {
+                passedCard(summary)
             } else {
                 verdict(summary)
             }
@@ -497,13 +517,47 @@ struct ResultsStrip: View {
         return quiet.isEmpty ? nil : quiet.joined(separator: " · ")
     }
 
-    /// "Wrong answer" in its colour, then "0 of 19 tests · 88 ms"; a Build run's stages beside it, and a line under it when the room has one.
-    private func verdict(_ summary: RunSummary) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            ViewThatFits(in: .horizontal) {
-                HStack(alignment: .firstTextBaseline, spacing: 12) { verdictWords(summary); stageTicks }
-                VStack(alignment: .leading, spacing: 6) { verdictWords(summary); HStack(spacing: 14) { stageTicks } }
+    /// Every test passed, outside Practice's moment: the check, "Accepted" and "All 19 tests passed", the counts by kind, and the room's
+    /// line. Calm: no rise, no buttons, nothing opened.
+    private func passedCard(_ summary: RunSummary) -> some View {
+        HStack(alignment: .top, spacing: 14) {
+            DrawnCheck(size: 26, animates: false)
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(alignment: .firstTextBaseline, spacing: 12) {
+                    Text(summary.verdict)
+                        .font(.ui(19, .semibold))
+                        .tracking(-0.3)
+                        .foregroundStyle(Palette.positive)
+                        .fixedSize()
+                    if let line = summary.passedLine {
+                        Text(line).font(.ui(13.5, .semibold)).foregroundStyle(Palette.label).lineLimit(1)
+                    }
+                    Spacer(minLength: 8)
+                    time(summary)
+                }
+                tally(summary)
+                Text(ResultsTabs.passedNote(hidden: summary.hiddenTotal, after: passedAfter))
+                    .font(.ui(12.5))
+                    .foregroundStyle(Palette.label2)
+                    .fixedSize(horizontal: false, vertical: true)
+                if let note = summary.note {
+                    Text(note).font(.ui(12.5)).foregroundStyle(Palette.label2).fixedSize(horizontal: false, vertical: true)
+                }
             }
+        }
+        .padding(.leading, 18)
+        .padding(.trailing, 16)
+        .padding(.vertical, 14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .momentCard(animates: false)
+        .accessibilityElement(children: .combine)
+    }
+
+    /// "Wrong answer" in its colour, "16 of 19 passed" and "3 remain", then the counts by kind; a line under them when the room has one.
+    private func verdict(_ summary: RunSummary) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            verdictWords(summary)
+            if summary.tone != .neutral, summary.total > 0 { tally(summary) }
             if let note = summary.note {
                 Text(note)
                     .font(.ui(12.5))
@@ -520,23 +574,45 @@ struct ResultsStrip: View {
                 .tracking(-0.3)
                 .foregroundStyle(summary.tone == .neutral ? Palette.label : color(summary.tone))
                 .fixedSize()
-            // A Build run that passed says how many stages its tests cover.
-        let stageCount = (stages?.count ?? 0) > 1 ? "\(stages?.count ?? 0) stages" : nil
-        let quiet = [summary.counts, stageCount, summary.wallTimeMs > 0 ? Format.latency(summary.wallTimeMs / 1000) : nil].compactMap { $0 }
-            if !quiet.isEmpty {
-                Text(quiet.joined(separator: " · "))
-                    .font(.ui(12.5))
-                    .foregroundStyle(Palette.label3)
-                    .lineLimit(1)
+            if summary.tone == .failure, let count = summary.passedOfTotal {
+                Text(count).font(.ui(13.5, .semibold)).foregroundStyle(Palette.label).lineLimit(1)
+                if let remain = summary.remainLine { RemainPill(text: remain) }
+                Spacer(minLength: 8)
+                time(summary)
+            } else {
+                // A run that is no verdict, or reached no test: its counts and time, quietly.
+                let quiet = [summary.counts, summary.wallTimeMs > 0 ? Format.latency(summary.wallTimeMs / 1000) : nil].compactMap { $0 }
+                if !quiet.isEmpty {
+                    Text(quiet.joined(separator: " · "))
+                        .font(.ui(12.5))
+                        .foregroundStyle(Palette.label3)
+                        .lineLimit(1)
+                }
             }
         }
     }
 
-    @ViewBuilder private var stageTicks: some View {
-        if let stages {
-            ForEach(stages) { stage in
-                TickGroup(label: "\(stage.number) · \(stage.passed)/\(stage.ticks.count)", ticks: stage.ticks)
-                    .help(stage.title)
+    @ViewBuilder private func time(_ summary: RunSummary) -> some View {
+        if summary.wallTimeMs > 0 {
+            Text(Format.latency(summary.wallTimeMs / 1000)).font(.ui(12.5)).foregroundStyle(Palette.label3).fixedSize()
+        }
+    }
+
+    /// The run's counts by kind, each with a tick per test: a Build run's stages, else the examples and the hidden tests.
+    private func tally(_ summary: RunSummary) -> some View {
+        ChipFlow(spacing: 14) {
+            if let stages, !stages.isEmpty {
+                ForEach(Array(stages.enumerated()), id: \.element.id) { index, stage in
+                    TickGroup(label: "\(stage.number) · \(stage.passed)/\(stage.ticks.count)", ticks: stage.ticks, rule: index > 0)
+                        .help(stage.title)
+                }
+            } else {
+                if let examples = summary.examplesCount {
+                    TickGroup(label: examples, ticks: summary.visible.map(\.passed), rule: false)
+                }
+                if let hidden = summary.hiddenCount {
+                    TickGroup(label: hidden, ticks: summary.hiddenTicks, rule: summary.examplesCount != nil)
+                }
             }
         }
     }
@@ -572,9 +648,13 @@ struct ResultsStrip: View {
         case .custom(let id):
             let own = customTests?.ownTests.firstIndex { $0.id == id } ?? 0
             return "Case \(max(summary.visible.count, customTests?.examples.count ?? 0) + own + 1)"
-        case .hidden: return summary.visible.first.map { Self.isTable($0.expected) } ?? summary.firstFailure.map { Self.isTable($0.expected) } ?? false
-            ? "Hidden dataset" : "Hidden test"
+        case .hidden: return hiddenIsTable(summary) ? "Hidden dataset" : "Hidden test"
         }
+    }
+
+    /// A SQL question's hidden tests are datasets.
+    private func hiddenIsTable(_ summary: RunSummary) -> Bool {
+        summary.visible.first.map { Self.isTable($0.expected) } ?? summary.firstFailure.map { Self.isTable($0.expected) } ?? false
     }
 
     /// An edited example's own run, which its chip shows in place of the question's.
@@ -602,7 +682,10 @@ struct ResultsStrip: View {
         case .hidden:
             mark = .failed
         }
-        return CaseChip(title: caseNumber(key, summary), mark: mark, locked: key == .hidden, edited: edited, on: on) {
+        let title = key == .hidden
+            ? ResultsTabs.hiddenChipTitle(failing: summary.hiddenTotal - summary.hiddenPassed, table: hiddenIsTable(summary), shows: !hidesHidden)
+            : caseNumber(key, summary)
+        return CaseChip(title: title, mark: mark, locked: key == .hidden, edited: edited, on: on) {
             withAnimation(.easeOut(duration: 0.12)) {
                 selected = key
                 caseTapped = true
@@ -628,7 +711,10 @@ struct ResultsStrip: View {
                 quietLine("Running…", icon: nil)
             }
         case .hidden:
-            if let failure = summary.firstFailure, !failure.visible {
+            if hidesHidden {
+                quietLine(ResultsTabs.hiddenKept(failing: summary.hiddenTotal - summary.hiddenPassed, table: hiddenIsTable(summary),
+                                                 interviewer: interviewer), icon: "lock")
+            } else if let failure = summary.firstFailure, !failure.visible {
                 if Self.isTable(failure.expected) {
                     // A hidden dataset is never shown, only the judge's sentence.
                     errorBox(failure.error ?? "The table is not the expected one.")
@@ -944,6 +1030,38 @@ struct CaseChip: View {
     }
 }
 
+/// "19/19" beside a results tab, in the run's colour on its tint: how the last run went, even with the panel folded.
+struct CountBadge: View {
+    let text: String
+    let passed: Bool
+
+    var body: some View {
+        Text(text)
+            .font(.mono(11, .semibold))
+            .foregroundStyle(passed ? Palette.positive : Palette.negative)
+            .padding(.horizontal, 6)
+            .frame(height: 17)
+            .background(passed ? Palette.positiveFill : Palette.negativeFill, in: RoundedRectangle(cornerRadius: 5, style: .continuous))
+            .fixedSize()
+            .accessibilityLabel("\(text) passed")
+    }
+}
+
+/// "3 remain" beside a failing run's count, in the negative colour on its tint.
+struct RemainPill: View {
+    let text: String
+
+    var body: some View {
+        Text(text)
+            .font(.ui(12, .semibold))
+            .foregroundStyle(Palette.negative)
+            .padding(.horizontal, 9)
+            .padding(.vertical, 3)
+            .background(Palette.negativeFill, in: Capsule())
+            .fixedSize()
+    }
+}
+
 /// "nums =" over a case's box.
 struct FieldName: View {
     let name: String
@@ -1045,11 +1163,13 @@ struct ResultTableView: View {
 private struct TickGroup: View {
     let label: String
     let ticks: [Bool]
+    /// The short divider before it; off for the first of a row.
+    var rule = true
     var tap: ((Int) -> Void)? = nil
 
     var body: some View {
         HStack(spacing: 9) {
-            Rectangle().fill(Palette.line2).frame(width: 1, height: 16)
+            if rule { Rectangle().fill(Palette.line2).frame(width: 1, height: 16) }
             Text(label)
                 .font(.mono(11.5, .medium))
                 .foregroundStyle(Palette.label2)

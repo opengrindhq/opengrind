@@ -183,6 +183,30 @@ struct RunSummary: Equatable {
     /// "Hidden 22/22", nil without hidden tests.
     var hiddenCount: String? { hiddenTotal == 0 ? nil : "Hidden \(hiddenPassed)/\(hiddenTotal)" }
 
+    /// Every test that ran passed: the panel says so plainly, with nothing left open to check.
+    var allPassed: Bool { tone == .success && total > 0 && passed == total }
+
+    /// Tests that ran and didn't pass.
+    var remaining: Int { max(0, total - passed) }
+
+    /// "All 19 tests passed", "The test passed"; nil unless every test passed.
+    var passedLine: String? { allPassed ? (total == 1 ? "The test passed" : "All \(total) tests passed") : nil }
+
+    /// "16 of 19 passed", nil for a run that never reached its tests.
+    var passedOfTotal: String? { total == 0 ? nil : "\(passed) of \(total) passed" }
+
+    /// "3 remain", "1 remains"; nil when none does.
+    var remainLine: String? { Self.remainWords(remaining) }
+
+    /// "3 remain", "1 remains", nil for none: every room's words for the tests still failing.
+    static func remainWords(_ remaining: Int) -> String? {
+        remaining <= 0 ? nil : remaining == 1 ? "1 remains" : "\(remaining.formatted()) remain"
+    }
+
+    /// "19/19" on the Result tab, so a folded panel still says it; nil without tests, or for a run that is no verdict (a classic Build
+    /// question's).
+    var tabCount: String? { total == 0 || tone == .neutral ? nil : "\(passed)/\(total)" }
+
     /// The arguments of one case as the candidate would write them; a node given by position shows bare,
     /// `p = root[3]`, as the statement shows it.
     static func input(of result: CaseResult, signature: Signature?) -> String {

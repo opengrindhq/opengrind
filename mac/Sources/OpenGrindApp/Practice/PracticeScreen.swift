@@ -354,7 +354,13 @@ private struct PracticeEditorArea: View {
             lineLinks: ResultsStrip.LineLinks(accepts: { [model] in model.linksErrorLine($0) }, open: { [model] in model.revealErrorLine($0) }),
             customTests: model.customTests,
             cases: cases, testsTitle: model.build != nil ? "Stage tests" : "Tests", problemSignature: (model.build?.runDossier ?? model.problem).signature,
-            solve: model.isRunningCode ? nil : solveSlot)
+            solve: model.isRunningCode ? nil : solveSlot, passedAfter: passedAfter)
+    }
+
+    /// What the all-passed card adds: an assessment's next step, or that the hidden tests weren't there to run.
+    private var passedAfter: String? {
+        if model.testsMissing { return "The hidden tests aren't downloaded yet, so this run checked the examples only." }
+        return model.assessment != nil ? "Submit part 1 when you're ready." : nil
     }
 
     /// The Tests tab's examples: a Build room's for the stages Run checks, else the question's.

@@ -156,6 +156,29 @@ public sealed record RunSummary
     /// "Hidden 22/22", null without hidden tests.
     public string? HiddenCount => HiddenTotal == 0 ? null : $"Hidden {HiddenPassed}/{HiddenTotal}";
 
+    /// Every test that ran passed: the panel says so plainly, with nothing left open to check.
+    public bool AllPassed => Tone == ToneType.Success && Total > 0 && Passed == Total;
+
+    /// Tests that ran and didn't pass.
+    public int Remaining => Math.Max(0, Total - Passed);
+
+    /// "All 19 tests passed", "The test passed"; null unless every test passed.
+    public string? PassedLine => AllPassed ? (Total == 1 ? "The test passed" : $"All {Total} tests passed") : null;
+
+    /// "16 of 19 passed", null for a run that never reached its tests.
+    public string? PassedOfTotal => Total == 0 ? null : $"{Passed} of {Total} passed";
+
+    /// "3 remain", "1 remains"; null when none does.
+    public string? RemainLine => RemainWords(Remaining);
+
+    /// "3 remain", "1 remains", null for none: every room's words for the tests still failing.
+    public static string? RemainWords(int remaining) =>
+        remaining <= 0 ? null : remaining == 1 ? "1 remains" : $"{remaining.ToString("N0", System.Globalization.CultureInfo.InvariantCulture)} remain";
+
+    /// "19/19" on the Result tab, so a folded panel still says it; null without tests, or for a run that is no verdict (a classic Build
+    /// question's).
+    public string? TabCount => Total == 0 || Tone == ToneType.Neutral ? null : $"{Passed}/{Total}";
+
     /// The arguments of one case as the candidate would write them; a node given by position shows bare, `p = root[3]`, as the statement shows it.
     public static string Input(CaseResult result, Signature? signature) => string.Join(", ", InputLines(result, signature));
 
