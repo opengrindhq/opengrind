@@ -140,6 +140,9 @@ public sealed class SolutionPlace
     /// The step read last; null for the first.
     public int? Step { get; set; }
     public bool ShowsAll { get; set; }
+    /// A section to open at, by its id (a story's step or deep dive), set before the reader opens; the reader turns it into its step
+    /// and clears it. Null: the step kept.
+    public string? Section { get; set; }
     /// Kept in the page's memo.
     private readonly bool kept;
 
