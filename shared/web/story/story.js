@@ -14,7 +14,8 @@
   const svg = map ? map.querySelector('.rmap-fig svg[data-stages]') : null;
   const parts = (root) => Array.from(root.querySelectorAll('g[data-in], g[data-out]'));
   const mapParts = svg ? parts(svg) : [];
-  const steps = pages.filter((p) => p.dataset.kind === 'step').length;
+  // Counted from the way through, which lists every step: a page of one section holds one step at most.
+  const steps = map ? map.querySelectorAll('.rmap-path li').length : 0;
 
   // Stage s shows the parts with in <= s < out; those that come in at s are marked while `fresh`.
   const setStage = (list, s, fresh) => {

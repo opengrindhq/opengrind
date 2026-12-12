@@ -186,8 +186,10 @@ public static partial class SystemDesignStoryPage
         catch (IOException) { return ""; }
         catch (UnauthorizedAccessException) { return ""; }
     }
+#endif
 }
 
+#if !OG_PURE
 public static class SystemDesignStoryPageExtensions
 {
     extension(SystemDesignQuestion question)
