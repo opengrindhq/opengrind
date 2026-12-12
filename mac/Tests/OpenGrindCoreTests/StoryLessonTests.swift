@@ -1,0 +1,120 @@
+import Foundation
+import Testing
+@testable import OpenGrindCore
+
+/// A written lesson (a story question's `lesson.yaml`): its steps are taught as written. No big picture comes first; each step is
+/// framed, asked, its answer taken as the step expects, its beats said in order, and its exit check asked and waited for.
+extension Fixtures {
+    static let countTerm = StoryTerm(name: "counter row", plain: "a row that holds one running count", step: "one-table")
+
+    static var storyDossier: ProblemDossier {
+        var d = designDossier
+        let first = StoryStep(
+            id: "one-table", title: "Count every view", frame: "Views come in fast.", right: ["One row per page"],
+            wrong: [StoryWrongAnswer(says: "A file per view", breaks: "nothing ever adds them up", shows: "load")],
+            hint: "Think of one row for each page.",
+            beats: [StoryBeat(say: "Each view adds one to its page's row.", board: "diagram:one-table", note: "view → +1")],
+            exit: "Why does one row per page work for a small site?", term: countTerm, map: "diagram:one-table")
+        let second = StoryStep(
+            id: "batch", title: "Add up views in memory", frame: "At peak there are too many writes.", right: ["Add up, then write once"],
+            hint: "What if a server waited a second?", beats: [StoryBeat(say: "Each server adds up its views for a second.")],
+            map: "diagram:batch")
+        d.teaching = TeachingNotes(intuition: "", lesson: [
+            .init(ask: "What's the simplest way to count views?", goal: "They can answer: Why does one row per page work for a small site?",
+                  figures: ["load", "diagram:one-table"], story: first),
+            .init(ask: "How do we write less often?", goal: "Add up, then write once", figures: ["diagram:batch"], story: second),
+        ], recap: [StoryBeat(say: "Views are added up, then written once a second.", board: "diagram:batch")], terms: [countTerm])
+        return d
+    }
+}
+
+@Suite(.serialized) struct StoryLessonTests {
+    static let intro = "Hi, I'm Sam. We'll take this one step by step, and I'll ask you one question a step. Ready to start?"
+
+    func harness(style: TeachingStyle? = .socratic) throws -> Harness {
+        try Harness(thinkerEnabled: false, purpose: .learn, dossier: Fixtures.storyDossier, teachingStyle: style)
+    }
+
+    func answer(_ h: Harness, _ text: String, line: Int) async throws {
+        await h.engine.candidateTyped(text)
+        try await h.spokenLine(line)
+        try await eventually("line \(line) heard") { await h.engine.utterance == nil && h.output!.lines.count >= line }
+    }
+
+    @Test func aWrittenLessonHasNoBigPictureAndEachStepKeepsItsTitleAndMapStage() throws {
+        let teaching = try #require(Fixtures.storyDossier.teaching)
+        #expect(teaching.isStory && !DossierRenderer.opensWithMap(teaching))
+        let outline = try #require(LessonOutline(dossier: Fixtures.storyDossier))
+        #expect(outline.steps.map(\.title) == ["The question", "Count every view", "Add up views in memory", "Recap"])
+        #expect(outline.openingStep == nil, "no big picture: the map grows from the first step")
+        #expect(outline.mapPart(at: 1) == "diagram:one-table" && outline.mapPart(at: 2) == "diagram:batch")
+        #expect(outline.mapPart(at: 3) == "diagram:all", "the recap shows the map whole")
+        #expect(outline.steps[1].story?.exit == "Why does one row per page work for a small site?")
+    }
+
+    @Test func theTeacherIsGivenEachStepAsWritten() throws {
+        let walker = DossierRenderer.render(Fixtures.storyDossier, for: .walker)
+        for line in ["2. Count every view", "   Frame: Views come in fast.", "   Question: What's the simplest way to count views?",
+                     "   A right answer says: One row per page",
+                     "   A known wrong answer: \"A file per view\". It breaks because nothing ever adds them up. Show: load",
+                     "   The hint, once, when they are stuck: Think of one row for each page.",
+                     "   - Each view adds one to its page's row. [board: diagram:one-table] [note: view → +1]",
+                     "   Exit check: Why does one row per page work for a small site?",
+                     "   The word it teaches: counter row, meaning a row that holds one running count",
+                     "- counter row: a row that holds one running count (taught in: Count every view)",
+                     "- Views are added up, then written once a second. [board: diagram:batch]"] {
+            #expect(walker.contains(line), "\(line)")
+        }
+        #expect(!walker.contains("The big picture"))
+        let teacher = DossierRenderer.render(Fixtures.storyDossier, for: .teacher)
+        #expect(teacher.contains("The lesson, written step by step, in order (follow it") && teacher.contains("1. Count every view"))
+        var config = InterviewConfig(dossier: Fixtures.storyDossier, purpose: .learn)
+        config.teachingStyle = .socratic
+        let prompt = try TalkerPrompt(config: config).systemPrompt
+        #expect(prompt.contains("This lesson is written step by step.") && prompt.contains("The exit check."))
+        #expect(!prompt.contains("Your notes say to pose a step's question"))
+    }
+
+    @Test func aStepIsAskedThenItsBeatsCarryOnThenItsExitCheckWaits() async throws {
+        let h = try harness()
+        h.talker.enqueue(Self.intro)
+        for reply in ["[STEP 2] Views come in fast. What's the simplest way to count them?", "Yes. One row per page.",
+                      "Each view adds one. Why does one row per page work for a small site?",
+                      "Right, it stays small. [STEP 3] At peak there are too many writes. How do we write less often?"] {
+            h.talker.enqueue(reply)
+        }
+        await h.engine.start()
+        try await eventually("opening heard") { await h.engine.phase == .clarify }
+        try await answer(h, "Ready.", line: 2)
+        try await eventually("on the first written step") { await h.snapshot().lesson?.current == 1 }
+        var w = await h.engine.walk
+        #expect(w?.askedIn == 1)
+        #expect(try #require(await h.engine.lessonLine()).contains("Its question: asked. Their next words are their answer."))
+        try await answer(h, "One row per page.", line: 3)
+        #expect(stateText(h.talkerRequests[2]).contains("Its question: asked and answered. Now say the step's beats in order"))
+        #expect(stateText(h.talkerRequests[2]).contains("end one stretch on its exit check, \"Why does one row per page work"))
+        try await h.advance(by: 20)
+        try await h.spokenLine(4)
+        try await eventually("the exit check heard") { await h.engine.walk?.exitAskedIn == 1 }
+        #expect(await !h.engine.stepCarriesOn, "the exit check waits for their answer")
+        #expect(try #require(await h.engine.lessonLine()).contains("Its exit check: asked."))
+        let asked = h.talker.requestCount
+        try await h.advance(by: 20)
+        #expect(h.talker.requestCount == asked, "nothing carries on while it waits")
+        await h.engine.candidateTyped("Because a small site has few views.")
+        try await eventually("answered") { await h.engine.walk?.exitAnsweredIn == 1 }
+        try await eventually("asked for the reply") { h.talker.requestCount > asked }
+        #expect(stateText(h.talkerRequests[asked]).contains("Its exit check: asked and answered."))
+        try await h.spokenLine(5)
+        try await eventually("on the next step") { await h.snapshot().lesson?.current == 2 }
+        w = await h.engine.walk
+        #expect(w?.exitAskedIn == nil && w?.exitAnsweredIn == nil, "a new step starts afresh")
+    }
+
+    @Test func theStepLineBeforeItsQuestionGivesTheFrame() {
+        let step = Fixtures.storyDossier.teaching!.lesson[0]
+        let line = InterviewEngine.storyState(step.story!, ask: step.ask, WalkState(outline: LessonOutline(steps: []), asks: true), step: 1)
+        #expect(line.contains("Open the step with its frame, \"Views come in fast.\", with the map's stage up"))
+        #expect(line.contains("\"What's the simplest way to count views?\""))
+    }
+}

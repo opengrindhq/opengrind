@@ -128,15 +128,24 @@ public sealed record TeachingNotes
     /// The order a design lesson takes, a step for each question the design answers. Empty for a question
     /// written before it.
     public List<LessonStep> Lesson { get; set; } = [];
+    /// A written lesson's recap (a story question's `lesson.yaml`), said in order at the end. Null for a dossier's lesson.
+    public List<StoryBeat>? Recap { get; set; }
+    /// The words a written lesson teaches, each in its step, and the ones an interviewer holds back (`terms.yaml`). Null for a
+    /// dossier's lesson.
+    public List<StoryTerm>? Terms { get; set; }
 
-    public TeachingNotes(string intuition, List<string>? prerequisites = null, List<LessonStep>? lesson = null)
+    public TeachingNotes(string intuition, List<string>? prerequisites = null, List<LessonStep>? lesson = null, List<StoryBeat>? recap = null,
+                         List<StoryTerm>? terms = null)
     {
-        Intuition = intuition; Prerequisites = prerequisites ?? []; Lesson = lesson ?? [];
+        Intuition = intuition; Prerequisites = prerequisites ?? []; Lesson = lesson ?? []; Recap = recap; Terms = terms;
     }
 
     [JsonConstructor] internal TeachingNotes() { }
 
     [JsonIgnore] public bool IsEmpty => Intuition.Trim().Length == 0 && Prerequisites.Count == 0 && Lesson.Count == 0;
+
+    /// A written lesson: every step is a story's, written to be taught as it stands (`StoryStep`), not a goal to unpack.
+    [JsonIgnore] public bool IsStory => Lesson.Count > 0 && Lesson.All(s => s.Story != null);
 
     /// One step of a lesson: the question that opens it, what the learner can say or do before the lesson moves on (an exit
     /// test, not a script), and the figures that go up in it, by id or id:group, as their groups' roles allow.
@@ -145,14 +154,94 @@ public sealed record TeachingNotes
         [JsonRequired] public string Ask { get; set; } = "";
         [JsonRequired] public string Goal { get; set; } = "";
         public List<string>? Figures { get; set; }
+        /// The step as a story question's lesson writes it. Null in a dossier's lesson.
+        public StoryStep? Story { get; set; }
 
-        public LessonStep(string ask, string goal, List<string>? figures = null)
+        public LessonStep(string ask, string goal, List<string>? figures = null, StoryStep? story = null)
         {
-            Ask = ask; Goal = goal; Figures = figures;
+            Ask = ask; Goal = goal; Figures = figures; Story = story;
         }
 
         [JsonConstructor] internal LessonStep() { }
     }
+}
+
+/// One step of a written lesson (a story question's `lesson.yaml`, its numbers filled in): the step as its writer means it to be
+/// taught. The teacher frames it, asks its question, takes the answer by what the step expects, says its beats in order with their
+/// board moves and notes, and checks its exit. Figures are named as the board's menu names them (`id` or `id:group`).
+public sealed record StoryStep
+{
+    /// The outline's step id, and the step's title as the page heads it.
+    [JsonRequired] public string Id { get; set; } = "";
+    [JsonRequired] public string Title { get; set; } = "";
+    /// The problem this step solves, said before its question.
+    [JsonRequired] public string Frame { get; set; } = "";
+    /// What a right answer says, in a few words each.
+    [JsonRequired] public List<string> Right { get; set; } = [];
+    /// The wrong answers the writer expects, each with what breaks it and the figure that shows it.
+    [JsonRequired] public List<StoryWrongAnswer> Wrong { get; set; } = [];
+    /// The one hint for a learner who is stuck.
+    [JsonRequired] public string Hint { get; set; } = "";
+    [JsonRequired] public List<StoryBeat> Beats { get; set; } = [];
+    /// The check-yourself question the step ends on. Null when the page has none for it.
+    public string? Exit { get; set; }
+    /// The word this step teaches, if any.
+    public StoryTerm? Term { get; set; }
+    /// The growing map's stage beside this step (`diagram:<group>`); null before the map has a stage.
+    public string? Map { get; set; }
+
+    public StoryStep(string id, string title, string frame, List<string> right, List<StoryWrongAnswer>? wrong = null, string hint = "",
+                     List<StoryBeat>? beats = null, string? exit = null, StoryTerm? term = null, string? map = null)
+    {
+        Id = id; Title = title; Frame = frame; Right = right; Wrong = wrong ?? []; Hint = hint;
+        Beats = beats ?? []; Exit = exit; Term = term; Map = map;
+    }
+
+    [JsonConstructor] internal StoryStep() { }
+}
+
+/// A wrong answer a written lesson expects: what the learner says, why it breaks, and the figure that shows it breaking.
+public sealed record StoryWrongAnswer
+{
+    [JsonRequired] public string Says { get; set; } = "";
+    [JsonRequired] public string Breaks { get; set; } = "";
+    public string? Shows { get; set; }
+
+    public StoryWrongAnswer(string says, string breaks, string? shows = null) { Says = says; Breaks = breaks; Shows = shows; }
+
+    [JsonConstructor] internal StoryWrongAnswer() { }
+}
+
+/// One beat of a written lesson: a stretch to say, the board move that goes with it, and the note it writes.
+public sealed record StoryBeat
+{
+    [JsonRequired] public string Say { get; set; } = "";
+    public string? Board { get; set; }
+    public string? Note { get; set; }
+
+    public StoryBeat(string say, string? board = null, string? note = null) { Say = say; Board = board; Note = note; }
+
+    [JsonConstructor] internal StoryBeat() { }
+}
+
+/// A word a story question teaches: its standard name, its meaning in a few words, the step that teaches it, and for one the
+/// interviewer holds back, what to say instead.
+public sealed record StoryTerm
+{
+    [JsonRequired] public string Name { get; set; } = "";
+    [JsonRequired] public string Plain { get; set; } = "";
+    /// The outline step id (or scope, numbers, a deep dive's id) that teaches it.
+    [JsonRequired] public string Step { get; set; } = "";
+    public List<string>? Also { get; set; }
+    public bool? HeldBack { get; set; }
+    public string? SayInstead { get; set; }
+
+    public StoryTerm(string name, string plain, string step, List<string>? also = null, bool? heldBack = null, string? sayInstead = null)
+    {
+        Name = name; Plain = plain; Step = step; Also = also; HeldBack = heldBack; SayInstead = sayInstead;
+    }
+
+    [JsonConstructor] internal StoryTerm() { }
 }
 
 /// Words for a held-back phrase that name the thing without giving it away, for when the talk has to name it

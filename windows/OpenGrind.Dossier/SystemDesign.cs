@@ -200,9 +200,11 @@ public sealed record SystemDesignQuestion
     /// is where a system design interview is decided. Another kind of round has its own (`DesignRound.TimePlan`).
     public static TimePlan TimePlan => DesignRound.Hld.TimePlan;
 
-    /// The question as the engine takes it: a dossier with nothing to run. Null without a dossier.
+    /// The question as the engine takes it: a dossier with nothing to run. A story question's comes from its written lesson,
+    /// interview and practice (`SystemDesignStory.Dossier`). Null without either.
     public ProblemDossier? InterviewDossier(string? trackName = null)
     {
+        if (Story is { HasRooms: true } story) return story.Dossier(this, trackName);
         if (Dossier is not { } d) return null;
         var steps = d.Approaches.Select(a => new SolutionStep(
             a.Id, a.Name, a.Idea, "", "", a.Strong == true, a.KeyInsight, commonBugs: a.CommonMistakes ?? [])).ToList();

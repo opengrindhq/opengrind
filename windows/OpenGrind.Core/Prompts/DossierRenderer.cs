@@ -361,6 +361,12 @@ public static partial class DossierRenderer
             {
                 output.Add("Prerequisites (what a newcomer doesn't know yet: explain each in everyday words where it first comes up):\n" + Lines(t.Prerequisites, p => $"- {p}"));
             }
+            if (t.IsStory)
+            {
+                output.Add(StoryLessonText(WalkthroughSteps(t, menu), walks: true));
+                if (StoryTermsText(t) is { } words) output.Add(words);
+                return string.Join("\n", output);
+            }
             if (t.Lesson.Count > 0)
             {
                 var steps = WalkthroughSteps(t, menu);
@@ -370,6 +376,12 @@ public static partial class DossierRenderer
                         $"{i + 1}. Question: {step.Ask}\n   Goal: {step.Goal}"
                             + ((step.Figures ?? []).Count == 0 ? "" : "\n   Figures: " + string.Join(", ", step.Figures ?? [])))));
             }
+            return string.Join("\n", output);
+        }
+        if (t.IsStory)
+        {
+            output.Add(StoryLessonText(t.Lesson, walks: false));
+            if (StoryTermsText(t) is { } words) output.Add(words);
             return string.Join("\n", output);
         }
         if (t.Prerequisites.Count > 0)
@@ -389,11 +401,89 @@ public static partial class DossierRenderer
 
     /// A design walkthrough's steps: the question first, then the big picture when the lesson shows the whole-system map, the
     /// lesson as written, then a recap. `menu` is the board's figure ids, for the question's picture.
-    public static List<TeachingNotes.LessonStep> WalkthroughSteps(TeachingNotes t, IReadOnlyList<string>? menu = null) =>
-        [QuestionStep(menu ?? []), .. (OpensWithMap(t) ? [BigPictureStep(t)] : new List<TeachingNotes.LessonStep>()), .. t.Lesson, new TeachingNotes.LessonStep(
+    public static List<TeachingNotes.LessonStep> WalkthroughSteps(TeachingNotes t, IReadOnlyList<string>? menu = null)
+    {
+        if (t.IsStory) return [QuestionStep(menu ?? []), .. t.Lesson, StoryRecapStep(t)];
+        return [QuestionStep(menu ?? []), .. (OpensWithMap(t) ? [BigPictureStep(t)] : new List<TeachingNotes.LessonStep>()), .. t.Lesson, new TeachingNotes.LessonStep(
             ask: "Recap: what shaped the design?",
             goal: "Names the questions that decided the design, the trap to avoid and the one idea to keep.",
             figures: OpensWithMap(t) ? [$"{MapFigure}:all"] : null)];
+    }
+
+    /// A written lesson's recap: its beats in order, the map whole beside it. No big picture comes before a written lesson's first
+    /// step: its map grows from that step, and the recap is where it is seen whole.
+    internal static TeachingNotes.LessonStep StoryRecapStep(TeachingNotes t)
+    {
+        var beats = t.Recap ?? [];
+        var figures = new List<string> { $"{MapFigure}:all" };
+        foreach (var name in beats.Select(b => b.Board).OfType<string>())
+        {
+            if (!figures.Contains(name) && FigureID(name) != MapFigure) figures.Add(name);
+        }
+        return new(
+            ask: "Recap: what shaped the design?",
+            goal: beats.Count == 0 ? "Names the questions that decided the design, the trap to avoid and the one idea to keep."
+                : "The recap's beats, said in order, a stretch each, with the whole map up.",
+            figures: figures);
+    }
+
+    /// A written lesson's steps as the teacher's notes, numbered for its step tags when `walks` (the question and the recap round
+    /// them, from `WalkthroughSteps`): each step's frame, question, the answers it expects and the ones it knows are wrong, its
+    /// one hint, its beats with their board moves and notes, its exit check, its word and the map's stage beside it.
+    internal static string StoryLessonText(IReadOnlyList<TeachingNotes.LessonStep> steps, bool walks)
+    {
+        var head = walks
+            ? "The lesson, written step by step, in order (you take its steps one at a time. Open step n with [STEP n]. Each step is "
+                + "written to be taught as it stands: say its frame, ask its question, take the answer as the step expects, then say its "
+                + "beats in order in your own words, each with its board move and note, then its exit check):\n"
+            : "The lesson, written step by step, in order (follow it unless the learner leads elsewhere: frame each step, ask its "
+                + "question, take the answer as the step expects, say its beats in order in your own words, then its exit check):\n";
+        return head + string.Join("\n", steps.Select((step, i) =>
+        {
+            if (step.Story is not { } s)
+            {
+                var text = $"{i + 1}. Question: {step.Ask}\n   Goal: {step.Goal}";
+                if ((step.Figures ?? []).Count > 0) text += "\n   Figures: " + string.Join(", ", step.Figures ?? []);
+                return text;
+            }
+            var lines = new List<string> { $"{i + 1}. {s.Title}", $"   Frame: {s.Frame}", $"   Question: {step.Ask}" };
+            if (s.Right.Count > 0) lines.Add("   A right answer says: " + string.Join("; ", s.Right));
+            foreach (var w in s.Wrong)
+            {
+                lines.Add($"   A known wrong answer: \"{w.Says}\". It breaks because {w.Breaks}" + (w.Shows is { } shows ? $". Show: {shows}" : ""));
+            }
+            if (s.Hint.Length > 0) lines.Add($"   The hint, once, when they are stuck: {s.Hint}");
+            lines.Add("   Beats, in order:");
+            lines.AddRange(s.Beats.Select(b => "   - " + BeatText(b)));
+            if (s.Exit is { } exit) lines.Add($"   Exit check: {exit}");
+            if (s.Term is { } term) lines.Add($"   The word it teaches: {term.Name}, meaning {term.Plain}");
+            if (s.Map is { } map) lines.Add($"   The map beside it: {map}");
+            return string.Join("\n", lines);
+        }));
+    }
+
+    /// A beat as the notes list it: what to say, then its board move and its note.
+    internal static string BeatText(StoryBeat b) =>
+        b.Say + (b.Board is { } board ? $" [board: {board}]" : "") + (b.Note is { } note ? $" [note: {note}]" : "");
+
+    /// A written lesson's words and its recap: each word with its meaning and the step that teaches it, which is the first place
+    /// it may be said; the recap's beats in order. Null when it has neither.
+    internal static string? StoryTermsText(TeachingNotes t)
+    {
+        var output = new List<string>();
+        if (t.Terms is { Count: > 0 } terms)
+        {
+            var titles = new Dictionary<string, string>();
+            foreach (var s in t.Lesson.Select(l => l.Story).OfType<StoryStep>()) titles.TryAdd(s.Id, s.Title);
+            output.Add("Words (each is taught in its step, meaning first, then the name; never use one before its step):\n"
+                + string.Join("\n", terms.Select(w => $"- {w.Name}: {w.Plain} (taught in: {titles.GetValueOrDefault(w.Step, w.Step)})")));
+        }
+        if (t.Recap is { Count: > 0 } recap)
+        {
+            output.Add("The recap's beats, in order:\n" + string.Join("\n", recap.Select(b => "- " + BeatText(b))));
+        }
+        return output.Count == 0 ? null : string.Join("\n", output);
+    }
 
     /// The whole-system map's figure id: a design question's figure of the whole system, shown a group at a time.
     internal const string MapFigure = "diagram";
@@ -422,7 +512,7 @@ public static partial class DossierRenderer
 
     /// A design lesson opens on its map when its steps show the map: every design question with a lesson and a map does.
     public static bool OpensWithMap(TeachingNotes t) =>
-        t.Lesson.Any(step => (step.Figures ?? []).Any(f => FigureID(f) == MapFigure));
+        !t.IsStory && t.Lesson.Any(step => (step.Figures ?? []).Any(f => FigureID(f) == MapFigure));
 
     /// A design lesson's opening: the map, each part in a sentence, one request walked through it. The whole map, unless the
     /// lesson's first step names a group of it: then the map as far as that group, and later steps build the rest in place.

@@ -107,7 +107,9 @@ public sealed partial record TalkerPrompt
         }
         if (PromptName.Steps(config))
         {
-            values["EACH_STEP"] = PromptLibrary.Part("learn-steps-each");
+            // A written lesson (a story question's) has its own: its steps are taught as written, with an exit check each.
+            var written = design && config.Dossier.Teaching?.IsStory == true;
+            values["EACH_STEP"] = PromptLibrary.Part(written ? "learn-steps-each-story" : "learn-steps-each");
             values["QUESTIONS"] = QuestionTest(thinker: false);
         }
         return PromptLibrary.Render(template, PromptName.Speaker(config).RawValue, Merging(values, FigureValues(config)));
@@ -184,6 +186,13 @@ public sealed partial record TalkerPrompt
         if (others.Count > 0) code.Add($"They also have a draft in {string.Join(", ", others)}.");
         code.AddRange(BuildAttemptLines(seed.Build, config.Dossier.Build));
         code.AddRange(DesignAttemptLines(seed.Drawn));
+        if (seed.Checkpoints is { Count: > 0 } checkpoints)
+        {
+            code.Add(PromptLibrary.Part("design-help-checkpoints", new Dictionary<string, string>
+            {
+                ["CHECKPOINTS"] = string.Join("\n", checkpoints.Select((c, n) => $"{n + 1}. {c}")),
+            }));
+        }
         var runs = seed.Runs.Select(record =>
         {
             var prints = record.Result.DebugPrintLines(maxCases: 1, maxCharactersPerCase: 300).Select(l => "  " + l);

@@ -1,0 +1,144 @@
+using static OpenGrind.Core.Tests.EngineTestHelpers;
+
+namespace OpenGrind.Core.Tests;
+
+/// A written lesson (a story question's `lesson.yaml`): its steps are taught as written. No big picture comes first; each step is
+/// framed, asked, its answer taken as the step expects, its beats said in order, and its exit check asked and waited for.
+internal static partial class Fixtures
+{
+    public static readonly StoryTerm CountTerm = new("counter row", "a row that holds one running count", "one-table");
+
+    public static ProblemDossier StoryDossier
+    {
+        get
+        {
+            var d = DesignDossier;
+            var first = new StoryStep(
+                "one-table", "Count every view", "Views come in fast.", ["One row per page"],
+                wrong: [new StoryWrongAnswer("A file per view", "nothing ever adds them up", "load")],
+                hint: "Think of one row for each page.",
+                beats: [new StoryBeat("Each view adds one to its page's row.", "diagram:one-table", "view → +1")],
+                exit: "Why does one row per page work for a small site?", term: CountTerm, map: "diagram:one-table");
+            var second = new StoryStep(
+                "batch", "Add up views in memory", "At peak there are too many writes.", ["Add up, then write once"],
+                hint: "What if a server waited a second?", beats: [new StoryBeat("Each server adds up its views for a second.")],
+                map: "diagram:batch");
+            d.Teaching = new TeachingNotes("", lesson:
+            [
+                new("What's the simplest way to count views?", "They can answer: Why does one row per page work for a small site?",
+                    ["load", "diagram:one-table"], first),
+                new("How do we write less often?", "Add up, then write once", ["diagram:batch"], second),
+            ], recap: [new StoryBeat("Views are added up, then written once a second.", "diagram:batch")], terms: [CountTerm]);
+            return d;
+        }
+    }
+}
+
+public class StoryLessonTests
+{
+    private const string Intro = "Hi, I'm Sam. We'll take this one step by step, and I'll ask you one question a step. Ready to start?";
+
+    private static Harness MakeHarness(TeachingStyle? style = TeachingStyle.Socratic) =>
+        new(thinkerEnabled: false, purpose: SessionPurpose.Learn, dossier: Fixtures.StoryDossier, teachingStyle: style);
+
+    private static async Task Answer(Harness h, string text, int line)
+    {
+        await h.Engine.CandidateTyped(text);
+        await h.SpokenLine(line);
+        await Fakes.Eventually($"line {line} heard", async () => await h.Read(e => e.Utterance) is null && h.Output!.Lines.Count >= line);
+    }
+
+    [Fact]
+    public void AWrittenLessonHasNoBigPictureAndEachStepKeepsItsTitleAndMapStage()
+    {
+        var teaching = Fixtures.StoryDossier.Teaching!;
+        Assert.True(teaching.IsStory && !DossierRenderer.OpensWithMap(teaching));
+        var outline = LessonOutline.Of(Fixtures.StoryDossier)!;
+        Assert.Equal(["The question", "Count every view", "Add up views in memory", "Recap"], outline.Steps.Select(s => s.Title));
+        Assert.Null(outline.OpeningStep);   // no big picture: the map grows from the first step
+        Assert.True(outline.MapPart(1) == "diagram:one-table" && outline.MapPart(2) == "diagram:batch");
+        Assert.Equal("diagram:all", outline.MapPart(3));   // the recap shows the map whole
+        Assert.Equal("Why does one row per page work for a small site?", outline.Steps[1].Story?.Exit);
+    }
+
+    [Fact]
+    public void TheTeacherIsGivenEachStepAsWritten()
+    {
+        var walker = DossierRenderer.Render(Fixtures.StoryDossier, DossierRenderer.Audience.Walker);
+        foreach (var line in new[]
+                 {
+                     "2. Count every view", "   Frame: Views come in fast.", "   Question: What's the simplest way to count views?",
+                     "   A right answer says: One row per page",
+                     "   A known wrong answer: \"A file per view\". It breaks because nothing ever adds them up. Show: load",
+                     "   The hint, once, when they are stuck: Think of one row for each page.",
+                     "   - Each view adds one to its page's row. [board: diagram:one-table] [note: view → +1]",
+                     "   Exit check: Why does one row per page work for a small site?",
+                     "   The word it teaches: counter row, meaning a row that holds one running count",
+                     "- counter row: a row that holds one running count (taught in: Count every view)",
+                     "- Views are added up, then written once a second. [board: diagram:batch]",
+                 })
+        {
+            Assert.Contains(line, walker, StringComparison.Ordinal);
+        }
+        Assert.DoesNotContain("The big picture", walker, StringComparison.Ordinal);
+        var teacher = DossierRenderer.Render(Fixtures.StoryDossier, DossierRenderer.Audience.Teacher);
+        Assert.True(teacher.Contains("The lesson, written step by step, in order (follow it", StringComparison.Ordinal)
+                    && teacher.Contains("1. Count every view", StringComparison.Ordinal));
+        var config = new InterviewConfig(Fixtures.StoryDossier, purpose: SessionPurpose.Learn) { TeachingStyle = TeachingStyle.Socratic };
+        var prompt = new TalkerPrompt(config).SystemPrompt;
+        Assert.True(prompt.Contains("This lesson is written step by step.", StringComparison.Ordinal)
+                    && prompt.Contains("The exit check.", StringComparison.Ordinal));
+        Assert.DoesNotContain("Your notes say to pose a step's question", prompt, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task AStepIsAskedThenItsBeatsCarryOnThenItsExitCheckWaits()
+    {
+        var h = MakeHarness();
+        h.Talker.Enqueue(Intro);
+        foreach (var reply in new[]
+                 {
+                     "[STEP 2] Views come in fast. What's the simplest way to count them?", "Yes. One row per page.",
+                     "Each view adds one. Why does one row per page work for a small site?",
+                     "Right, it stays small. [STEP 3] At peak there are too many writes. How do we write less often?",
+                 })
+        {
+            h.Talker.Enqueue(reply);
+        }
+        await h.Engine.Start();
+        await Fakes.Eventually("opening heard", async () => await h.Phase() == Phase.Clarify);
+        await Answer(h, "Ready.", line: 2);
+        await Fakes.Eventually("on the first written step", async () => (await h.Snapshot()).Lesson?.Current == 1);
+        var w = await h.Read(e => e.Walk);
+        Assert.Equal(1, w?.AskedIn);
+        Assert.Contains("Its question: asked. Their next words are their answer.", await h.Read(e => e.LessonLine()), StringComparison.Ordinal);
+        await Answer(h, "One row per page.", line: 3);
+        Assert.Contains("Its question: asked and answered. Now say the step's beats in order", StateText(h.TalkerRequests[2]), StringComparison.Ordinal);
+        Assert.Contains("end one stretch on its exit check, \"Why does one row per page work", StateText(h.TalkerRequests[2]), StringComparison.Ordinal);
+        await h.Advance(20);
+        await h.SpokenLine(4);
+        await Fakes.Eventually("the exit check heard", async () => (await h.Read(e => e.Walk))?.ExitAskedIn == 1);
+        Assert.False(await h.Read(e => e.StepCarriesOn));   // the exit check waits for their answer
+        Assert.Contains("Its exit check: asked.", await h.Read(e => e.LessonLine()), StringComparison.Ordinal);
+        var asked = h.Talker.RequestCount;
+        await h.Advance(20);
+        Assert.Equal(asked, h.Talker.RequestCount);   // nothing carries on while it waits
+        await h.Engine.CandidateTyped("Because a small site has few views.");
+        await Fakes.Eventually("answered", async () => (await h.Read(e => e.Walk))?.ExitAnsweredIn == 1);
+        await Fakes.Eventually("asked for the reply", () => Task.FromResult(h.Talker.RequestCount > asked));
+        Assert.Contains("Its exit check: asked and answered.", StateText(h.TalkerRequests[asked]), StringComparison.Ordinal);
+        await h.SpokenLine(5);
+        await Fakes.Eventually("on the next step", async () => (await h.Snapshot()).Lesson?.Current == 2);
+        w = await h.Read(e => e.Walk);
+        Assert.True(w?.ExitAskedIn is null && w.ExitAnsweredIn is null, "a new step starts afresh");
+    }
+
+    [Fact]
+    public void TheStepLineBeforeItsQuestionGivesTheFrame()
+    {
+        var step = Fixtures.StoryDossier.Teaching!.Lesson[0];
+        var line = InterviewEngine.StoryState(step.Story!, step.Ask, new WalkState(new LessonOutline([]), asks: true), 1);
+        Assert.Contains("Open the step with its frame, \"Views come in fast.\", with the map's stage up", line, StringComparison.Ordinal);
+        Assert.Contains("\"What's the simplest way to count views?\"", line, StringComparison.Ordinal);
+    }
+}

@@ -19,12 +19,15 @@ public sealed record LessonOutline
         /// The recorded run the material names, step by step (`LessonOutline.RunSteps`): what one step covers and what each
         /// writes, so the teacher reads the board's numbers rather than guesses them. Null when it names none.
         public string? Run { get; set; }
+        /// The step as a story question's lesson writes it: its frame, expected answers, hint, beats and exit check. Null in
+        /// every other lesson.
+        public StoryStep? Story { get; set; }
 
         public Step(string title, string ask, string goal, List<string>? figures = null, bool isRecap = false, bool isCode = false,
-                    string? material = null, string? run = null)
+                    string? material = null, string? run = null, StoryStep? story = null)
         {
             Title = title; Ask = ask; Goal = goal; Figures = figures ?? []; IsRecap = isRecap; IsCode = isCode; Material = material;
-            Run = run;
+            Run = run; Story = story;
         }
     }
 
@@ -53,10 +56,11 @@ public sealed record LessonOutline
                 return new LessonOutline(numbered.Select((step, i) =>
                 {
                     var last = i == numbered.Count - 1;
-                    var title = last ? RecapTitle : i == 0 ? QuestionTitle : i == 1 && opens ? BigPictureTitle : OneLine(step.Ask);
+                    var title = last ? RecapTitle : i == 0 ? QuestionTitle : i == 1 && opens ? BigPictureTitle
+                        : step.Story is { } story ? OneLine(story.Title) : OneLine(step.Ask);
                     return new Step(
                         title: title, ask: OneLine(step.Ask), goal: OneLine(step.Goal),
-                        figures: step.Figures ?? [], isRecap: last);
+                        figures: step.Figures ?? [], isRecap: last, story: step.Story);
                 }).ToList());
             }
             case SessionFormat.Coding:
@@ -861,6 +865,7 @@ public sealed partial class InterviewEngine
         if (w.Asks && u.Step is { } opened && (opened != w.Current || reopened))
         {
             w.AskedIn = null; w.AnsweredIn = null; w.FollowUpWaits = false; w.AnswerReplyDue = false;
+            w.ExitAskedIn = null; w.ExitAnsweredIn = null;
         }
         if ((u.Step ?? w.Current) is { } asked && EndsOnAQuestion(heard))
         {
@@ -874,7 +879,15 @@ public sealed partial class InterviewEngine
                 // for its own answer. A later question in the explanation doesn't stop it.
                 if (w.AskedIn == asked && w.AnsweredIn == asked)
                 {
-                    if (w.AnswerReplyDue && !w.FollowUpWaits) { w.AnsweredIn = null; w.FollowUpWaits = true; }
+                    if (w.AnswerReplyDue && !w.FollowUpWaits)
+                    {
+                        w.AnsweredIn = null; w.FollowUpWaits = true;
+                    }
+                    else if (!w.AnswerReplyDue && w.Outline.Steps[asked].Story?.Exit is not null && w.ExitAskedIn != asked)
+                    {
+                        // A written step's line that ends on a question once its own is answered and replied to: its exit check.
+                        w.ExitAskedIn = asked;
+                    }
                 }
                 else
                 {
@@ -891,6 +904,12 @@ public sealed partial class InterviewEngine
             && w.AnsweredIn != toldIn && !w.FollowUpWaits)
         {
             w.AnsweredIn = toldIn;
+        }
+        // A silence nudge while a written step's exit check waits tells it: the step is done, and the lesson moves on.
+        if (w.Asks && u.Trigger == RunTrigger.Nudge && w.Current is { } exitIn && w.ExitAskedIn == exitIn && w.ExitAnsweredIn != exitIn
+            && (u.Step is null || u.Step == exitIn) && !EndsOnAQuestion(heard))
+        {
+            w.ExitAnsweredIn = exitIn;
         }
         if (w.Asks) w.AnswerReplyDue = false;
         if (u.Directives.Any(d => d is Directive.CloseLesson)) w.Closed = true;

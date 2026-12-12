@@ -32,6 +32,9 @@ public sealed record HelpSeed
     public TalkAttempt? Talk { get; set; }
     /// A Codebase room's work so far: its work log and the phases open; null for any other question.
     public CodebaseWork? Codebase { get; set; }
+    /// A story question's checkpoints, each a case and what passing it looks like, when the learner finished and asked Sam to check
+    /// their board against them. Null for any other help.
+    public List<string>? Checkpoints { get; set; }
 
     public HelpSeed(
         string code, List<CodeDraft>? drafts = null, List<TestRunRecord>? runs = null, List<HintShown>? hints = null,

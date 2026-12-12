@@ -107,9 +107,15 @@ public struct TeachingNotes: Codable, Sendable, Hashable {
     /// The order a design lesson takes, a step for each question the design answers. Empty for a
     /// question written before it.
     public var lesson: [LessonStep]
+    /// A written lesson's recap (a story question's `lesson.yaml`), said in order at the end. Nil for a dossier's lesson.
+    public var recap: [StoryBeat]? = nil
+    /// The words a written lesson teaches, each in its step, and the ones an interviewer holds back (`terms.yaml`). Nil for a
+    /// dossier's lesson.
+    public var terms: [StoryTerm]? = nil
 
-    public init(intuition: String, prerequisites: [String] = [], lesson: [LessonStep] = []) {
-        self.intuition = intuition; self.prerequisites = prerequisites; self.lesson = lesson
+    public init(intuition: String, prerequisites: [String] = [], lesson: [LessonStep] = [], recap: [StoryBeat]? = nil,
+                terms: [StoryTerm]? = nil) {
+        self.intuition = intuition; self.prerequisites = prerequisites; self.lesson = lesson; self.recap = recap; self.terms = terms
     }
 
     public init(from decoder: any Decoder) throws {
@@ -117,9 +123,14 @@ public struct TeachingNotes: Codable, Sendable, Hashable {
         intuition = try c.decodeIfPresent(String.self, forKey: .intuition) ?? ""
         prerequisites = try c.decodeIfPresent([String].self, forKey: .prerequisites) ?? []
         lesson = try c.decodeIfPresent([LessonStep].self, forKey: .lesson) ?? []
+        recap = try c.decodeIfPresent([StoryBeat].self, forKey: .recap)
+        terms = try c.decodeIfPresent([StoryTerm].self, forKey: .terms)
     }
 
     public var isEmpty: Bool { intuition.trimmed.isEmpty && prerequisites.isEmpty && lesson.isEmpty }
+
+    /// A written lesson: every step is a story's, written to be taught as it stands (`StoryStep`), not a goal to unpack.
+    public var isStory: Bool { !lesson.isEmpty && lesson.allSatisfy { $0.story != nil } }
 
     /// One step of a lesson: the question that opens it, what the learner can say or do before the lesson moves on (an
     /// exit test, not a script), and the figures that go up in it, by id or id:group, as their groups' roles allow.
@@ -127,7 +138,72 @@ public struct TeachingNotes: Codable, Sendable, Hashable {
         public var ask: String
         public var goal: String
         public var figures: [String]?
-        public init(ask: String, goal: String, figures: [String]? = nil) { self.ask = ask; self.goal = goal; self.figures = figures }
+        /// The step as a story question's lesson writes it. Nil in a dossier's lesson.
+        public var story: StoryStep?
+        public init(ask: String, goal: String, figures: [String]? = nil, story: StoryStep? = nil) {
+            self.ask = ask; self.goal = goal; self.figures = figures; self.story = story
+        }
+    }
+}
+
+/// One step of a written lesson (a story question's `lesson.yaml`, its numbers filled in): the step as its writer means it to be
+/// taught. The teacher frames it, asks its question, takes the answer by what the step expects, says its beats in order with
+/// their board moves and notes, and checks its exit. Figures are named as the board's menu names them (`id` or `id:group`).
+public struct StoryStep: Codable, Sendable, Hashable {
+    /// The outline's step id, and the step's title as the page heads it.
+    public var id: String
+    public var title: String
+    /// The problem this step solves, said before its question.
+    public var frame: String
+    /// What a right answer says, in a few words each.
+    public var right: [String]
+    /// The wrong answers the writer expects, each with what breaks it and the figure that shows it.
+    public var wrong: [StoryWrongAnswer]
+    /// The one hint for a learner who is stuck.
+    public var hint: String
+    public var beats: [StoryBeat]
+    /// The check-yourself question the step ends on. Nil when the page has none for it.
+    public var exit: String?
+    /// The word this step teaches, if any.
+    public var term: StoryTerm?
+    /// The growing map's stage beside this step (`diagram:<group>`); nil before the map has a stage.
+    public var map: String?
+
+    public init(id: String, title: String, frame: String, right: [String], wrong: [StoryWrongAnswer] = [], hint: String,
+                beats: [StoryBeat], exit: String? = nil, term: StoryTerm? = nil, map: String? = nil) {
+        self.id = id; self.title = title; self.frame = frame; self.right = right; self.wrong = wrong; self.hint = hint
+        self.beats = beats; self.exit = exit; self.term = term; self.map = map
+    }
+}
+
+/// A wrong answer a written lesson expects: what the learner says, why it breaks, and the figure that shows it breaking.
+public struct StoryWrongAnswer: Codable, Sendable, Hashable {
+    public var says: String
+    public var breaks: String
+    public var shows: String?
+    public init(says: String, breaks: String, shows: String? = nil) { self.says = says; self.breaks = breaks; self.shows = shows }
+}
+
+/// One beat of a written lesson: a stretch to say, the board move that goes with it, and the note it writes.
+public struct StoryBeat: Codable, Sendable, Hashable {
+    public var say: String
+    public var board: String?
+    public var note: String?
+    public init(say: String, board: String? = nil, note: String? = nil) { self.say = say; self.board = board; self.note = note }
+}
+
+/// A word a story question teaches: its standard name, its meaning in a few words, the step that teaches it, and for one the
+/// interviewer holds back, what to say instead.
+public struct StoryTerm: Codable, Sendable, Hashable {
+    public var name: String
+    public var plain: String
+    /// The outline step id (or scope, numbers, a deep dive's id) that teaches it.
+    public var step: String
+    public var also: [String]?
+    public var heldBack: Bool?
+    public var sayInstead: String?
+    public init(name: String, plain: String, step: String, also: [String]? = nil, heldBack: Bool? = nil, sayInstead: String? = nil) {
+        self.name = name; self.plain = plain; self.step = step; self.also = also; self.heldBack = heldBack; self.sayInstead = sayInstead
     }
 }
 

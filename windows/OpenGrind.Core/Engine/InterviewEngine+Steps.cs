@@ -15,7 +15,8 @@ public sealed partial class InterviewEngine
     /// Before the first step it waits: the opening opens step 1 itself and ends on its question. While a question of the step
     /// waits (the deciding question or its follow-up), it waits for them.
     internal bool StepCarriesOn =>
-        Walk is { Asks: true, YourTurn: false, Current: { } i } w && (w.AskedIn != i || w.AnsweredIn == i);
+        Walk is { Asks: true, YourTurn: false, Current: { } i } w && !(w.ExitAskedIn == i && w.ExitAnsweredIn != i)
+        && (w.AskedIn != i || w.AnsweredIn == i);
 
     /// A stepped lesson's step (not the recap, not Your turn) has run past twice its share of the time (`StepShares`), so
     /// every reply is told to close it and open the next (`Directive.StepOverrun`), not only the pace line, which a teacher
@@ -58,10 +59,18 @@ public sealed partial class InterviewEngine
     /// the lesson line now says to handle it and explain the rest.
     internal void StepAnswerHeard(string text)
     {
-        if (Walk is not { Asks: true, YourTurn: false, Current: { } i } w || w.AskedIn != i || w.AnsweredIn == i) return;
+        if (Walk is not { Asks: true, YourTurn: false, Current: { } i } w) return;
+        var exitWaits = w.ExitAskedIn == i && w.ExitAnsweredIn != i;
+        if (!exitWaits && (w.AskedIn != i || w.AnsweredIn == i)) return;
         if (Settings.DirectQuestions.AsksTheInterviewer(text, Phase) || Settings.TurnPolicy.AsksForThinkingTime(text)
             || Settings.BargeIn.IsBackchannel(text))
         {
+            return;
+        }
+        if (exitWaits)
+        {
+            w.ExitAnsweredIn = i;
+            LogGuard($"they answered step {i + 1}'s exit check");
             return;
         }
         w.AnsweredIn = i;
@@ -117,6 +126,15 @@ public sealed partial class InterviewEngine
                         : RecapLine(w.Outline.CodeStep is not null && !Config.Dossier.IsBuildRound,
                             map: step.Figures.Contains($"{DossierRenderer.MapFigure}:all")));
             }
+            else if (step.Story is { } story)
+            {
+                line += $"\"{story.Title}\".";
+                if (step.Figures.Count > 0) line += " Its figures: " + string.Join(", ", step.Figures) + ".";
+                if (MapPartShown(i) is { } part) line += MapPartLine.Replace("{part}", part, StringComparison.Ordinal);
+                line += PaceLine(i, w);
+                line += LostApplies && Lost.TeachRequests >= 2 && w.AnsweredIn != i
+                    ? QuestionDropped : StoryState(story, step.Ask, w, i);
+            }
             else
             {
                 line += $"\"{step.Ask}\".";
@@ -147,6 +165,32 @@ public sealed partial class InterviewEngine
         }
         return line;
     }
+
+    /// Where a written step stands, for the teacher's lesson line: its frame and question before it is asked; once asked, how
+    /// to take the answer; once answered, its beats and then its exit check; once that is asked, how to take its answer; and
+    /// once that is answered, the next step.
+    internal static string StoryState(StoryStep s, string ask, WalkState w, int i)
+    {
+        if (w.ExitAskedIn == i) return w.ExitAnsweredIn == i ? StoryExitAnswered : StoryExitAsked;
+        if (w.AnsweredIn == i) return StoryAnswered + (s.Exit is { } exit ? StoryExitNext.Replace("{exit}", exit, StringComparison.Ordinal) : StoryNoExit);
+        if (w.AskedIn == i) return StoryAsked;
+        return StoryNotAsked.Replace("{frame}", s.Frame, StringComparison.Ordinal).Replace("{ask}", ask, StringComparison.Ordinal);
+    }
+
+    internal const string StoryNotAsked = " Its question: not asked yet. Open the step with its frame, \"{frame}\", with the map's stage up, and end "
+        + "that reply on its question, in your own words: \"{ask}\". Then wait.";
+    internal const string StoryAsked = " Its question: asked. Their next words are their answer. Right, as the step's right answer says: \"Yes\", its "
+        + "point as a note, and leave out the beats it has already said. One of the step's known wrong answers: show its figure "
+        + "where it breaks, say why in a sentence, and ask the question once more. Stuck, \"I don't know\" or wrong a second time: "
+        + "give the step's hint, once; if that doesn't land, tell the answer plainly.";
+    internal const string StoryAnswered = " Its question: asked and answered. Now say the step's beats in order, from the first not yet said, one "
+        + "a stretch in your own words, each with its board move and its note, and ask nothing. The lesson carries on by itself.";
+    internal const string StoryExitNext = " Once every beat is said, end one stretch on its exit check, \"{exit}\", and wait for their answer.";
+    internal const string StoryNoExit = " Once every beat is said, open the next step with its tag.";
+    internal const string StoryExitAsked = " Its exit check: asked. Their next words are their answer: confirm a right one in a sentence, or give "
+        + "the right answer plainly, then open the next step with its tag.";
+    internal const string StoryExitAnswered = " Its exit check: asked and answered. Confirm or correct it in a sentence, then open the next "
+        + "step with its tag.";
 
     internal const string CodeStepNext = "the code, which they write themselves (the editor is theirs as it opens; show no solution)";
 

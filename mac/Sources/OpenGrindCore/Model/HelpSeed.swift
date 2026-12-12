@@ -35,6 +35,9 @@ public struct HelpSeed: Codable, Sendable, Hashable {
     /// A Codebase room's work so far: its work log and the phases open; nil for any other question. Its runs
     /// are `runs`, with each hidden or large test's id and values taken out, as the room shows them.
     public var codebase: CodebaseWork?
+    /// A story question's checkpoints, each a case and what passing it looks like, when the learner finished and asked Sam to check
+    /// their board against them. Nil for any other help.
+    public var checkpoints: [String]? = nil
 
     public init(
         code: String, drafts: [CodeDraft] = [], runs: [TestRunRecord] = [], hints: [HintShown] = [], solutionShownAt: TimeInterval? = nil,

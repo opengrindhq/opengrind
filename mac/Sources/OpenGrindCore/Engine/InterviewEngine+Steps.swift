@@ -15,6 +15,7 @@ extension InterviewEngine {
     /// waits (the deciding question or its follow-up), it waits for them.
     var stepCarriesOn: Bool {
         guard let w = walk, w.asks, !w.yourTurn, let i = w.current else { return false }
+        if w.exitAskedIn == i, w.exitAnsweredIn != i { return false }
         return w.askedIn != i || w.answeredIn == i
     }
 
@@ -56,9 +57,17 @@ extension InterviewEngine {
     /// words are a question to the teacher, a request for time to think, or a listening "okay". The teacher judges the answer;
     /// the lesson line now says to handle it and explain the rest.
     func stepAnswerHeard(_ text: String) {
-        guard var w = walk, w.asks, !w.yourTurn, let i = w.current, w.askedIn == i, w.answeredIn != i else { return }
+        guard var w = walk, w.asks, !w.yourTurn, let i = w.current else { return }
+        let exitWaits = w.exitAskedIn == i && w.exitAnsweredIn != i
+        guard exitWaits || (w.askedIn == i && w.answeredIn != i) else { return }
         if settings.directQuestions.asksTheInterviewer(text, phase: phase) || settings.turnPolicy.asksForThinkingTime(text)
             || settings.bargeIn.isBackchannel(text) {
+            return
+        }
+        if exitWaits {
+            w.exitAnsweredIn = i
+            walk = w
+            logGuard("they answered step \(i + 1)'s exit check")
             return
         }
         w.answeredIn = i
@@ -106,6 +115,13 @@ extension InterviewEngine {
                     + (w.recapAsked ? Self.recapAskedLine : w.recapHeard ? Self.recapHeardLine
                         : Self.recapLine(code: w.outline.codeStep != nil && !config.dossier.isBuildRound,
                             map: step.figures.contains("\(DossierRenderer.mapFigure):all")))
+            } else if let story = step.story {
+                line += "\"\(story.title)\"."
+                if !step.figures.isEmpty { line += " Its figures: " + step.figures.joined(separator: ", ") + "." }
+                if let part = mapPartShown(at: i) { line += Self.mapPartLine.replacingOccurrences(of: "{part}", with: part) }
+                line += paceLine(step: i, w)
+                line += lostApplies && lost.teachRequests >= 2 && w.answeredIn != i
+                    ? Self.questionDropped : Self.storyState(story, ask: step.ask, w, step: i)
             } else {
                 line += "\"\(step.ask)\"."
                 if !step.goal.isEmpty { line += " Its goal: " + step.goal + (step.goal.last.map { ".!?".contains($0) } == true ? "" : ".") }
@@ -131,6 +147,35 @@ extension InterviewEngine {
         }
         return line
     }
+
+    /// Where a written step stands, for the teacher's lesson line: its frame and question before it is asked; once asked, how
+    /// to take the answer; once answered, its beats and then its exit check; once that is asked, how to take its answer; and
+    /// once that is answered, the next step.
+    static func storyState(_ s: StoryStep, ask: String, _ w: WalkState, step i: Int) -> String {
+        if w.exitAskedIn == i {
+            return w.exitAnsweredIn == i ? storyExitAnswered : storyExitAsked
+        }
+        if w.answeredIn == i {
+            return storyAnswered + (s.exit.map { storyExitNext.replacingOccurrences(of: "{exit}", with: $0) } ?? storyNoExit)
+        }
+        if w.askedIn == i { return storyAsked }
+        return storyNotAsked.replacingOccurrences(of: "{frame}", with: s.frame).replacingOccurrences(of: "{ask}", with: ask)
+    }
+
+    static let storyNotAsked = " Its question: not asked yet. Open the step with its frame, \"{frame}\", with the map's stage up, and end "
+        + "that reply on its question, in your own words: \"{ask}\". Then wait."
+    static let storyAsked = " Its question: asked. Their next words are their answer. Right, as the step's right answer says: \"Yes\", its "
+        + "point as a note, and leave out the beats it has already said. One of the step's known wrong answers: show its figure "
+        + "where it breaks, say why in a sentence, and ask the question once more. Stuck, \"I don't know\" or wrong a second time: "
+        + "give the step's hint, once; if that doesn't land, tell the answer plainly."
+    static let storyAnswered = " Its question: asked and answered. Now say the step's beats in order, from the first not yet said, one "
+        + "a stretch in your own words, each with its board move and its note, and ask nothing. The lesson carries on by itself."
+    static let storyExitNext = " Once every beat is said, end one stretch on its exit check, \"{exit}\", and wait for their answer."
+    static let storyNoExit = " Once every beat is said, open the next step with its tag."
+    static let storyExitAsked = " Its exit check: asked. Their next words are their answer: confirm a right one in a sentence, or give "
+        + "the right answer plainly, then open the next step with its tag."
+    static let storyExitAnswered = " Its exit check: asked and answered. Confirm or correct it in a sentence, then open the next "
+        + "step with its tag."
 
     static let codeStepNext = "the code, which they write themselves (the editor is theirs as it opens; show no solution)"
 

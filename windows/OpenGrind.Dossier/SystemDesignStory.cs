@@ -6,7 +6,7 @@ namespace OpenGrind.Dossier;
 /// A design question written as a story, as the build publishes it under `story` (`formats/story.schema.json`): the page in
 /// sections (the question, scope, the numbers, every step, the final design, the interview, the recap, then the deep dives), with
 /// their HTML finished, and the growing map each step is read beside. Null on a question written as a chapter.
-public sealed record SystemDesignStory
+public sealed partial record SystemDesignStory
 {
     /// One section of the page.
     public sealed record Section
@@ -106,11 +106,19 @@ public sealed record SystemDesignStory
     public MapType? Map { get; set; }
     public LevelsType? Levels { get; set; }
     [JsonRequired] public List<Check> CheckYourself { get; set; } = [];
+    /// What Learn, Interview and Practice read (`SystemDesignStory+Rooms.cs`). Null until the question has them.
+    public List<Number>? Numbers { get; set; }
+    public List<Term>? Terms { get; set; }
+    public LessonType? Lesson { get; set; }
+    public InterviewType? Interview { get; set; }
+    public PracticeType? Practice { get; set; }
 
     public SystemDesignStory(int format = 1, string wayIn = "", List<Section>? sections = null, MapType? map = null, LevelsType? levels = null,
-                             List<Check>? checkYourself = null)
+                             List<Check>? checkYourself = null, List<Number>? numbers = null, List<Term>? terms = null, LessonType? lesson = null,
+                             InterviewType? interview = null, PracticeType? practice = null)
     {
         Format = format; WayIn = wayIn; Sections = sections ?? []; Map = map; Levels = levels; CheckYourself = checkYourself ?? [];
+        Numbers = numbers; Terms = terms; Lesson = lesson; Interview = interview; Practice = practice;
     }
 
     [JsonConstructor] internal SystemDesignStory() { }

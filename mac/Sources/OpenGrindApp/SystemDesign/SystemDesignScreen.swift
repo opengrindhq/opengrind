@@ -118,23 +118,39 @@ struct SystemDesignScreen: View {
                 Color.clear.contentShape(Rectangle())
                     .onTapGesture { model.showsFinish = false }
                     .accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: 14) {
-                    SolveHeadline(word: card.headline, quiet: nil, animates: animates)
-                    SolveCardView(card: card, animates: animates, isOpening: false,
-                                  goNext: { app.designGoNext() }, compare: { model.compare() }, quiet: { app.designCardQuiet() })
+                // The checkpoints can make the card taller than the room: then it scrolls inside its own frame.
+                ViewThatFits(in: .vertical) {
+                    finishCard(card, animates: animates)
+                    ScrollView { finishCard(card, animates: animates).padding(.bottom, 24) }
                 }
-                .padding(.horizontal, 20)
-                .padding(.vertical, 18)
-                .frame(maxWidth: 600, alignment: .leading)
-                .fixedSize(horizontal: false, vertical: true)
-                .background(Palette.panel, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Palette.line2, lineWidth: 1))
-                .shadow(color: .black.opacity(0.12), radius: 20, y: 8)
-                .padding(.horizontal, 32)
-                .padding(.top, 110)
-                .onAppear { model.finishDrawn = true }
             }
         }
+    }
+
+    /// The finished card itself: the headline, the card, and a story question's checkpoints.
+    private func finishCard(_ card: SolveCard, animates: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 14) {
+            SolveHeadline(word: card.headline, quiet: nil, animates: animates)
+            SolveCardView(card: card, animates: animates, isOpening: false,
+                          goNext: { app.designGoNext() }, compare: { model.compare() }, quiet: { app.designCardQuiet() })
+            if !model.checkpoints.isEmpty {
+                DesignCheckpointsView(
+                    checkpoints: model.checkpoints, checks: $model.checks, stepTitle: { model.stepTitle($0) },
+                    read: { model.read(step: $0) },
+                    askSam: app.offersHelp(on: model) ? { app.askToCheck(model) } : nil)
+                    .momentCard(animates: animates)
+            }
+        }
+        .padding(.horizontal, 20)
+        .padding(.vertical, 18)
+        .frame(maxWidth: 600, alignment: .leading)
+        .fixedSize(horizontal: false, vertical: true)
+        .background(Palette.panel, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Palette.line2, lineWidth: 1))
+        .shadow(color: .black.opacity(0.12), radius: 20, y: 8)
+        .padding(.horizontal, 32)
+        .padding(.top, 110)
+        .onAppear { model.finishDrawn = true }
     }
 
     private func handle(width: CGFloat, room: CGFloat) -> some View {

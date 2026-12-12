@@ -108,6 +108,27 @@ final class SystemDesignPractice {
     /// The solution, if this question has one. Questions without one show nothing about it.
     var chapter: SystemDesignChapterHTML? { question?.chapter }
 
+    /// A story question's checkpoints, shown under the finished card; none for any other question.
+    var checkpoints: [SystemDesignStory.Practice.Checkpoint] { question?.story?.practice?.checkpoints ?? [] }
+    /// What this visit ticked and the hints it opened. Kept while the room is open, never saved.
+    var checks = DesignChecks()
+    /// Ask Sam was asked from the checkpoints: the help that starts next checks the board against them.
+    @ObservationIgnored var checkRequested = false
+
+    /// The title a step is read under, for a checkpoint's Read link: the story's step, without its number.
+    func stepTitle(_ id: String) -> String? {
+        guard let step = question?.story?.steps.first(where: { $0.id == id }) else { return nil }
+        return SystemDesignStory.plainTitle(step.title)
+    }
+
+    /// A checkpoint's Read: the solution opens at the step that teaches it, and the card steps aside.
+    func read(step id: String) {
+        showsFinish = false
+        guard chapter != nil || question?.story != nil else { return }
+        solutionPlace.section = id
+        solutionOpen = true
+    }
+
     func load(repo: CatalogRepository?) async {
         do {
             let id = listing.id
@@ -224,6 +245,14 @@ extension AppModel {
         }
     }
 
+    /// The checkpoints' Ask Sam: the card steps aside and help starts as Ask Sam starts it, told to check the board against them.
+    func askToCheck(_ practice: SystemDesignPractice) {
+        guard offersHelp(on: practice), !practice.checkpoints.isEmpty else { return }
+        practice.checkRequested = true
+        practice.showsFinish = false
+        askForHelp(practice)
+    }
+
     /// The card's quiet button: back to the list, or out of the room to where it was opened from.
     func designCardQuiet() {
         guard let practice = systemDesignPractice else { return }
@@ -278,7 +307,10 @@ extension SystemDesignPractice: HelpedAttempt {
         _ = await board.currentScene()
         let drawn = hasDrawing
         handoverPicture = drawn ? await board.currentSnapshot() : nil
-        return HelpSeed(code: "", solutionShownAt: solutionOpenedAt, openSeconds: openSeconds, earlier: earlier, past: past, drawn: drawn)
+        var seed = HelpSeed(code: "", solutionShownAt: solutionOpenedAt, openSeconds: openSeconds, earlier: earlier, past: past, drawn: drawn)
+        if checkRequested, !checkpoints.isEmpty { seed.checkpoints = DesignChecks.helpLines(checkpoints) }
+        checkRequested = false
+        return seed
     }
 
     /// The drawing and its picture: the room's board opens on them, and a page with nothing drawn hands across nothing.
