@@ -153,6 +153,8 @@ struct SystemDesignPageView: NSViewRepresentable {
         controller.addUserScript(WKUserScript(source: Self.expandScript, injectionTime: .atDocumentEnd, forMainFrameOnly: true, in: .defaultClient))
         controller.addUserScript(WKUserScript(source: Self.codeScript, injectionTime: .atDocumentEnd, forMainFrameOnly: true, in: .defaultClient))
         controller.addUserScript(WKUserScript(source: Self.followScript, injectionTime: .atDocumentEnd, forMainFrameOnly: true, in: .defaultClient))
+        // A story's page: the map at its stage, Think first, staged pictures. It does nothing on any other page.
+        controller.addUserScript(WKUserScript(source: SystemDesignStoryPage.script, injectionTime: .atDocumentEnd, forMainFrameOnly: true, in: .defaultClient))
         for name in ["expandFigure", "codeLanguage", "copyCode", "pageScroll"] {
             controller.add(context.coordinator.proxy, contentWorld: .defaultClient, name: name)
         }
