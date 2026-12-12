@@ -24,7 +24,7 @@ import { chooseSteps, playRun } from "./run.js";
 import { checkNote } from "./notecheck.js";
 import { nowValues, runLine } from "./runline.js";
 import { runVariableFigure, runView } from "./runview.js";
-import { goneAt, stagedResolve, wordsAt } from "./stages.js";
+import { goneAt, laidStaged, stagedResolve, wordsAt } from "./stages.js";
 import { prepareRunView, prepareStepped } from "./stepping.js";
 import { caught } from "./values.js";
 import { drawerFigure } from "./drawer.js";
@@ -213,7 +213,7 @@ export function createBoard({ layout, placeMarks, check, host: realHost, measure
     if (staged.list.length > 1 || staged.leaves.size) Object.defineProperty(resolved, "stages", { value: staged, enumerable: false });
     let laid;
     try {
-      laid = layout(staged.list, { room: room(), leaves: staged.leaves, ...(measure ? { measure } : {}) });
+      laid = laidStaged(staged, layout, { room: room(), leaves: staged.leaves, ...(measure ? { measure } : {}) });
     } catch (error) {
       return { figure, refuse: { code: "newer-format", at: "", hint: `this board can't lay out ${figure.id}: ${error.message}` } };
     }

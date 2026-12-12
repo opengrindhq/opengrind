@@ -14,8 +14,8 @@ for await (const line of lines) {
   if (!line.trim()) continue;
   let answer;
   try {
-    const { figure, id, label, at } = JSON.parse(line);
-    const got = sketch(figure, { id, label, ...(typeof at === "string" ? { at } : {}) });
+    const { figure, id, label, at, values, figures } = JSON.parse(line);
+    const got = sketch(figure, { id, label, ...(typeof at === "string" ? { at } : {}), ...(values ? { values } : {}), ...(Array.isArray(figures) ? { figures } : {}) });
     const problems = [...got.problems, ...(got.missing?.length ? [`the sketch font has no ${got.missing.join(" ")}: say it in other words`] : [])];
     answer = { svg: got.svg ?? null, width: got.width ?? null, height: got.height ?? null, ...(got.stages ? { stages: got.stages } : {}), problems };
   } catch (error) {

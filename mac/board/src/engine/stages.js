@@ -37,9 +37,16 @@ export function stagedResolve(figure, session, resolveFn = resolve) {
   const list = [first];
   const stateOf = [];
   let values = {};
+  // The longest value each changed name takes at any stage, for a layout that sizes by one state's words (laidStaged).
+  const widest = {};
+  const keep = (change) => {
+    for (const [name, value] of Object.entries(change)) if (!(name in widest) || String(value).length > String(widest[name]).length) widest[name] = value;
+  };
   for (const group of groups) {
     const change = byId.get(group.id)?.given;
     if (change && Object.keys(change).length) {
+      for (const name of Object.keys(change)) if (!(name in widest)) keep({ [name]: figure.data?.given?.[name] ?? "" });
+      keep(change);
       values = { ...values, ...change };
       const data = { ...(figure.data ?? {}), given: { ...(figure.data?.given ?? {}), ...values } };
       const state = { ...base, given: { ...data.given, ...derived(data) } };
@@ -51,7 +58,53 @@ export function stagedResolve(figure, session, resolveFn = resolve) {
   }
   const leaves = leavesOf(first, byId);
   if (leaves.refuse) return leaves;
-  return { list, stateOf, leaves };
+  let wide = null;
+  if (list.length > 1) {
+    const data = { ...(figure.data ?? {}), given: { ...(figure.data?.given ?? {}), ...widest } };
+    wide = resolveFn(figure, session, { ...base, given: { ...data.given, ...derived(data) } });
+    if (wide.refuse) wide = null;
+  }
+  return { list, stateOf, leaves, wide };
+}
+
+/**
+ * The staged figure laid out. A layout that keeps every state's words (laid.texts) takes all the states at once. One that keeps
+ * only the first state's (a network) is laid out with each changed name at its longest, so every stage's words fit, and each
+ * state's words are read from that state laid out alone: a text by its part and its place among that part's texts.
+ */
+export function laidStaged(staged, layout, options) {
+  const laid = layout(staged.list, options);
+  if (laid.refuse || staged.list.length < 2 || laid.texts || !staged.wide) return laid;
+  const base = layout([staged.wide], options);
+  if (base.refuse) return laid;
+  const keyed = (items) => {
+    const seen = new Map();
+    return items.map((item) => {
+      if (item.t !== "text") return null;
+      const n = seen.get(item.part) ?? 0;
+      seen.set(item.part, n + 1);
+      return `${item.part}#${n}`;
+    });
+  };
+  const baseKeys = keyed(base.items);
+  const words = staged.list.map((r) => {
+    const alone = layout([r], options);
+    if (alone.refuse) return new Map();
+    const keys = keyed(alone.items);
+    const out = new Map(alone.items.flatMap((item, i) => (keys[i] ? [[keys[i], item.text]] : [])));
+    out.parts = new Set(alone.items.filter((item) => item.t === "text").map((item) => item.part));
+    return out;
+  });
+  const texts = {};
+  base.items.forEach((item, i) => {
+    if (!baseKeys[i]) return;
+    // A part whose words wrap to fewer lines at a state leaves its other lines empty there.
+    const each = words.map((w) => w.get(baseKeys[i]) ?? (w.parts?.has(item.part) ? "" : item.text));
+    if (each.some((w) => w !== item.text)) texts[i] = each;
+  });
+  // The geometry is the widest state's; until a stage changes them, its words are the first state's.
+  const items = base.items.map((item, i) => (texts[i] ? { ...item, text: texts[i][0] } : item));
+  return { ...base, items, ...(Object.keys(texts).length ? { texts } : {}) };
 }
 
 /** The group each part leaves at, by key: its own group's drop, or the earliest of what it hangs on. */

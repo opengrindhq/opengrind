@@ -267,7 +267,16 @@ function body(r, fig, where, session, pointer = "") {
     case "picture": {
       if (b.file) refuse("newer-format", `${at}.file`, "the board can't show a stored picture file");
       (b.items ?? []).forEach((item, i) => r.text(item, "label", `${at}.items[${i}]`));
-      (b.sketch?.parts ?? []).forEach((part, i) => r.text(part, "name", `${at}.sketch.parts[${i}]`));
+      (b.sketch?.parts ?? []).forEach((part, i) => {
+        r.text(part, "name", `${at}.sketch.parts[${i}]`);
+        // A text shape's words are a text like any other (placeholders.form): "text x y size words".
+        if (Array.isArray(part.shapes))
+          part.shapes = part.shapes.map((shape, j) => {
+            const m = typeof shape === "string" ? /^(\s*text(?:\s+\S+){3}\s+)(.*)$/.exec(shape) : null;
+            if (!m || !m[2].includes("{{")) return shape;
+            return m[1] + fill(m[2], r.ctx(`${at}.sketch.parts[${i}].shapes[${j}]`)).text;
+          });
+      });
       break;
     }
     case "card": {

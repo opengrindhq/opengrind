@@ -16,7 +16,7 @@ import { FONTS, ink } from "../src/engine/ink.js";
 import { layout } from "../src/engine/layout/index.js";
 import { placeMarks } from "../src/engine/layout/marks.js";
 import { revealPlan } from "../src/engine/reveal.js";
-import { isStaged, stagedResolve, wordsAt } from "../src/engine/stages.js";
+import { isStaged, laidStaged, stagedResolve, wordsAt } from "../src/engine/stages.js";
 import { plainPen, setPlainPen } from "../src/ink.js";
 import GLYPHS from "./glyphs.json" with { type: "json" };
 
@@ -43,13 +43,15 @@ const transparent = (c) => !c || c === "transparent" || c === "none";
  *   screen reader says; at: a reveal group's id, to draw the figure as it stands there
  * @returns {{svg?: string, width?: number, height?: number, stages?: string[], problems: string[]}}
  */
-export function sketch(figure, { id, label, at }) {
-  const session = { room: "page", facts: null, values: { estimates: {} }, figures: [figure] };
+export function sketch(figure, { id, label, at, values, figures = [] }) {
+  // values: the question's estimates by id, and their words as the page writes them (estimateTexts); figures: the question's
+  // other figures, which a part's of names (a sequence's actor that is a node of the system).
+  const session = { room: "page", facts: null, values: values ?? { estimates: {} }, figures: [figure, ...figures] };
   const staged = stagedResolve(figure, session);
   if (staged.refuse) return { problems: [`the board can't draw it: ${staged.refuse.code}${staged.refuse.hint ? ` (${staged.refuse.hint})` : ""}`] };
   const { list, stateOf, leaves } = staged;
   const first = list[0];
-  const laid = layout(list, { room: "page", plan: revealPlan(first), leaves });
+  const laid = laidStaged(staged, layout, { room: "page", plan: revealPlan(first), leaves });
   if (laid.refuse) return { problems: [`the board can't lay it out: ${laid.refuse.code}`] };
   const problems = [];
   // A system network is drawn in the system look, unless it asks for the clean one.
@@ -63,7 +65,7 @@ export function sketch(figure, { id, label, at }) {
   // The figure's stored marks, placed once over the whole figure: a figure written in stages (or in a look) shows them, each from
   // its own group and the groups of what it marks, until what it marks leaves.
   const marked = (isStaged(figure) || figure.look) && first.marks.length;
-  const placing = marked ? first.marks.filter((m) => !m.hidden).map((m) => ({ ...m, written: m.at, hidden: false })) : [];
+  const placing = marked ? first.marks.filter((m) => !m.hidden).map((m) => ({ ...m, written: m.at, hidden: false, group: m.group })) : [];
   const placed = placing.length ? placeMarks(laid, placing, { room: "page", resolved: first }) : { items: [] };
   const markSpan = new Map(
     placing.map((m) => {

@@ -21,14 +21,15 @@ _drawer = None
 _sketches = {}
 
 
-def sketch(fig, at=None):
+def sketch(fig, at=None, values=None, figures=()):
     """A figure drawn as the board draws it, by the board's own engine (sketch.mjs): {svg, width, stages, problems}. Every
     stage in one SVG, an element shown at some stages only tagged with data-in and data-out (docs/mac/modules/board.md, the
     reading page); with at, a reveal group's id, the figure as it stands at that group, in the whole figure's frame.
     One Node process serves the whole run; a figure drawn once is not drawn again."""
     global _drawer
     request = {"figure": fig, "id": "f" + hashlib.sha1(json.dumps([fig, at], sort_keys=True).encode()).hexdigest()[:8],
-               "label": fig.get("caption") or fig.get("title") or fig["id"], **({"at": at} if at else {})}
+               "label": fig.get("caption") or fig.get("title") or fig["id"], **({"at": at} if at else {}),
+               **({"values": values} if values else {}), **({"figures": list(figures)} if figures else {})}
     key = json.dumps(request, sort_keys=True)
     if key in _sketches:
         return _sketches[key]
@@ -69,6 +70,18 @@ def engine_drawn(fig):
     style = body(fig).get("style")
     kinds = {n.get("kind") for n in body(fig).get("nodes", [])}
     return style == "system" or (style == "ring" and bool(kinds & {"place", "key"})) or (style == "flow" and "unknown" in kinds)
+
+
+def as_written(fig):
+    """Whether the engine draws the figure as written: one that names its look or changes between stages. The engine reads
+    data.given at each stage and the estimates itself, so a bar keeps its number and a value a stage changes is still a
+    placeholder; a part's of reads the question's other figures."""
+    return "look" in fig or staged(fig)
+
+
+def _as_written(fig, figures, values, texts, at=None):
+    others = [f for f in figures.values() if f is not fig and f.get("form") == "network"] if '"of"' in json.dumps(fig) else []
+    return sketch(fig, at, {"estimates": values or {}, "estimateTexts": texts or {}}, others)
 
 
 def staged(fig):
@@ -213,6 +226,11 @@ def _row(fig):
 def draw(fig, figures, values, texts, build=False, units=None, at=None):
     """The written figure itself is the drawing input; no legacy page figure is made. at, a reveal group's id: the figure as it
     stands at that group, which only the board's own engine draws (a figure that names its look or changes between stages)."""
+    if as_written(fig):
+        drawn = _as_written(fig, figures, values, texts, at)
+        if not drawn["svg"]:
+            raise ValueError(f"figure {fig['id']}: " + "; ".join(drawn["problems"]))
+        return drawn["svg"]
     fig = _shown(copy.deepcopy(fig), _values(fig))
     if fig["form"] != "chart":
         fig = _estimate_text(fig, texts)
@@ -257,6 +275,8 @@ def draw(fig, figures, values, texts, build=False, units=None, at=None):
 
 def drawing_problems(fig, figures, values, texts, build=False, units=None):
     """The chapter's readable-drawing checks over the same direct input it publishes."""
+    if as_written(fig):
+        return _as_written(fig, figures, values, texts)["problems"]
     fig = _shown(copy.deepcopy(fig), _values(fig))
     if fig["form"] != "chart":
         fig = _estimate_text(fig, texts)
