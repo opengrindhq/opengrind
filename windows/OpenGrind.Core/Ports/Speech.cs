@@ -19,7 +19,9 @@ public interface ISpeechInput
     Task SetInterviewerSpeaking(bool speaking);
     /// Bias recognition toward these terms (identifiers from the code, algorithm names).
     Task SetVocabulary(List<string> terms);
-    /// Push-to-talk released: speech in progress ends now, without waiting for a pause.
+    /// Push-to-talk released, or muted mid-turn: speech in progress ends now, without waiting
+    /// for a pause, and its turn is analysed as at any pause. Speech after it is no part of that
+    /// turn until the next `CommitTurn`; it is reported only as speech started.
     Task EndSpeech() => Task.CompletedTask;
     /// Whether `Start()` begins with a room measurement that ends in `RoomMeasured`.
     bool MeasuresRoom => false;

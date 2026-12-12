@@ -42,27 +42,78 @@ public sealed class MicrophoneGateTests : IDisposable
     }
 
     [Fact]
-    public async Task MutingMidSentenceEndsTheTurnNow()
+    public async Task MutingMidSentenceEndsTheTurnOnItsOwnWords()
     {
         inner.Send(new SpeechInputEvent.SpeechStarted(1));
         inner.Send(new SpeechInputEvent.Partial("so I would", 1.5));
         await WaitFor(2);
         await gate.SetMuted(true);
         Assert.True(gate.IsMuted);
-        await WaitFor(4);
-        // A pause at the mute, and the meter drops.
-        Assert.Equal([new SpeechInputEvent.Paused(10), new SpeechInputEvent.Level(0)], collected.Elements.TakeLast(2));
+        Assert.Equal(["endSpeech"], inner.CallLog); // the ears end the speech now, as a push-to-talk release
+        await WaitFor(3);
+        Assert.Equal(new SpeechInputEvent.Level(0), collected.Elements[^1]); // the meter drops
 
-        // What they say while muted never reaches the engine; problems still do.
-        inner.Send(new SpeechInputEvent.Partial("so I would sort it, sorry, the dog", 3));
+        // The ended turn's pause, score, evidence and clean transcript come through; its tail
+        // partial and what they say while muted don't. Problems always do.
+        inner.Send(new SpeechInputEvent.Paused(1.8));
+        inner.Send(new SpeechInputEvent.Partial("so I would sort", 1.9));
+        inner.Send(new SpeechInputEvent.TurnScore(0.3, 1.8));
+        inner.Send(new SpeechInputEvent.Evidence(new SpeechEvidence(0.8, 0.7, 1, 1, 30)));
+        inner.Send(new SpeechInputEvent.Transcript("So I would sort.", 1, 1.8));
+        inner.Send(new SpeechInputEvent.SpeechStarted(3));
+        inner.Send(new SpeechInputEvent.Partial("sorry, the dog", 3.5));
         inner.Send(new SpeechInputEvent.Paused(4));
-        inner.Send(new SpeechInputEvent.Transcript("So I would sort it. Sorry, the dog.", 1, 4));
+        inner.Send(new SpeechInputEvent.Transcript("Sorry, the dog.", 3, 4));
         inner.Send(new SpeechInputEvent.Level(0.8f));
         inner.Send(new SpeechInputEvent.Problem("The microphone was disconnected."));
-        await WaitFor(5);
-        await FixtureWaiting.Settle(); // quiet: no event after the five
-        Assert.Equal(5, collected.Elements.Count);
-        Assert.Equal(new SpeechInputEvent.Problem("The microphone was disconnected."), collected.Elements[^1]);
+        await WaitFor(8);
+        await FixtureWaiting.Settle(); // quiet: no event after the eight
+        Assert.Equal(
+            ["SpeechStarted", "Partial", "Level", "Paused", "TurnScore", "Evidence", "Transcript", "Problem"],
+            collected.Elements.Select(e => e.GetType().Name));
+    }
+
+    [Fact]
+    public async Task TalkingWhileMutedIsReportedOnceASecond()
+    {
+        using var reports = new Collector<double>(gate.SpeechWhileMuted);
+        await gate.SetMuted(true);
+        inner.Send(new SpeechInputEvent.SpeechStarted(1));
+        await FixtureWaiting.Eventually(() => reports.Elements.SequenceEqual([10.0]));
+        inner.Send(new SpeechInputEvent.Partial("so", 1.2));
+        await FixtureWaiting.Settle(); // quiet: the partial is under a second after the first report
+        clock.Advance(0.5);
+        inner.Send(new SpeechInputEvent.Partial("so the", 1.7));
+        await FixtureWaiting.Settle(); // quiet: under a second since the last report
+        Assert.Equal([10.0], reports.Elements);
+        clock.Advance(0.5);
+        inner.Send(new SpeechInputEvent.Partial("so the answer", 2.2));
+        await FixtureWaiting.Eventually(() => reports.Elements.SequenceEqual([10.0, 11.0]));
+        clock.Advance(2);
+        inner.Send(new SpeechInputEvent.Level(0.9f));
+        inner.Send(new SpeechInputEvent.Problem("x"));
+        await FixtureWaiting.Settle(); // quiet: a level or a problem isn't talking
+        Assert.Equal([10.0, 11.0], reports.Elements);
+        await gate.SetMuted(false);
+        inner.Send(new SpeechInputEvent.SpeechStarted(5));
+        await FixtureWaiting.Eventually(() => collected.Elements.Contains(new SpeechInputEvent.SpeechStarted(5)));
+        Assert.Equal([10.0, 11.0], reports.Elements); // heard, so not reported
+    }
+
+    [Fact]
+    public async Task TheEndedTurnsTailIsntTalkingWhileMuted()
+    {
+        using var reports = new Collector<double>(gate.SpeechWhileMuted);
+        inner.Send(new SpeechInputEvent.SpeechStarted(1));
+        await WaitFor(1);
+        await gate.SetMuted(true);
+        inner.Send(new SpeechInputEvent.Paused(1.5));
+        inner.Send(new SpeechInputEvent.Partial("so I", 1.6));
+        await WaitFor(3);
+        await FixtureWaiting.Settle(); // quiet: no report for the tail
+        Assert.Empty(reports.Elements); // the recogniser catching up on words said before the mute
+        inner.Send(new SpeechInputEvent.SpeechStarted(2)); // the ears saying they talk on: new speech
+        await FixtureWaiting.Eventually(() => reports.Elements.SequenceEqual([10.0]));
     }
 
     [Fact]
@@ -107,10 +158,10 @@ public sealed class MicrophoneGateTests : IDisposable
     }
 
     [Fact]
-    public async Task TheEngineEndsAMutedTurnAndStaysQuiet()
+    public async Task TheEngineEndsAMutedTurnOnItsCleanWords()
     {
-        // Through a real engine: mute mid-sentence, and the turn ends on the low-score silence
-        // threshold with the partial text, rather than hanging open.
+        // Through a real engine: mute mid-sentence, and the turn ends as at any pause, on the
+        // ended turn's own score and its clean transcript rather than the partial.
         var talker = new ScriptedChatModel(new ScriptedChatModel.Script.ByPurpose(new()
         {
             [ChatRequest.PurposeType.Talker] = [new ScriptedChatModel.Response("Hi, the problem is on your screen."), new ScriptedChatModel.Response("Okay, keep going.")],
@@ -131,14 +182,20 @@ public sealed class MicrophoneGateTests : IDisposable
         ears.Send(new SpeechInputEvent.Partial("can the list be", engineClock.Now + 0.5));
         await FixtureWaiting.Eventually("turn open", async () => (await engine.CurrentSnapshot()).CandidateSpeaking);
         await gate.SetMuted(true);
+        Assert.Equal("endSpeech", ears.CallLog[^1]);
+        // What the ears send once they have ended the speech.
+        ears.Send(new SpeechInputEvent.Paused(engineClock.Now));
+        ears.Send(new SpeechInputEvent.TurnScore(0.95, engineClock.Now));
+        ears.Send(new SpeechInputEvent.Evidence(new SpeechEvidence(1, 0.9, 1, 1, 30)));
+        ears.Send(new SpeechInputEvent.Transcript("Can the list be empty?", engineClock.Now - 1, engineClock.Now));
         await FixtureWaiting.Eventually("turn paused", async () => !(await engine.CurrentSnapshot()).CandidateSpeaking);
-        for (var i = 0; i < 12; i++)
+        for (var i = 0; i < 4; i++)
         {
             engineClock.Advance(0.25);
             await FixtureWaiting.Settle(5);
         }
-        await FixtureWaiting.Eventually("the partial became a turn", async () =>
-            (await engine.CurrentSnapshot()).Transcript.Any(e => e.Speaker == Speaker.Candidate && e.Text == "can the list be"));
+        await FixtureWaiting.Eventually("the clean words became a turn", async () =>
+            (await engine.CurrentSnapshot()).Transcript.Any(e => e.Speaker == Speaker.Candidate && e.Text == "Can the list be empty?"));
         await engine.End();
     }
 }

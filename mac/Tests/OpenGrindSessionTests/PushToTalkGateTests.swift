@@ -71,10 +71,10 @@ struct PushToTalkGateTests {
         inner.send(.speechStarted(at: 11))
         try await eventually { heard.count == 1 }
         await gate.setMuted(true)
-        try await eventually { heard.count == 2 }
-        #expect(collected.elements.suffix(2) == [.paused(at: 10), .level(0)], "cut off like any mute, not a release")
-        #expect(!inner.callLog.contains("endSpeech"))
+        #expect(inner.callLog == ["commit", "endSpeech"], "the held turn ends on its own words, as at a release")
+        try await eventually { collected.elements.last == .level(0) }
         await gate.setTalkHeld(false)
+        #expect(inner.callLog == ["commit", "endSpeech"], "already shut: the release changes nothing")
         await gate.setTalkHeld(true)
         inner.send(.speechStarted(at: 14))
         await settle()  // quiet: nothing heard while muted passes

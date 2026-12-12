@@ -80,7 +80,11 @@ public class SessionRobustnessTests
         var commits = ears.CallLog.Count(c => c == "commit");
         await session.SetMicrophoneMuted(true);
         Assert.True(session.State.IsMicrophoneMuted, "supplied ears sit behind the same mute gate");
+        Assert.False(session.State.IsTalkingWhileMuted);
+        ears.Send(new SpeechInputEvent.SpeechStarted(clock.Now));
+        await FixtureWaiting.Eventually("talking while muted says so", () => session.State.IsTalkingWhileMuted);
         await session.SetMicrophoneMuted(false);
+        Assert.False(session.State.IsTalkingWhileMuted, "unmuting takes it down");
         Assert.Equal(commits + 1, ears.CallLog.Count(c => c == "commit")); // unmuting discards what was heard while muted
 
         var result = await session.End();

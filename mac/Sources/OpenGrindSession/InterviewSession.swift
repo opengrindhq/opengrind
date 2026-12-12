@@ -71,6 +71,10 @@ public actor InterviewSession {
     private var snapshotTask: Task<Void, Never>?
     /// Re-primes the talker's prompt cache after long silences, while the interview runs.
     private var cacheKeeperTask: Task<Void, Never>?
+    /// Follows the gate's `speechWhileMuted`, for "You're muted".
+    private var mutedSpeechTask: Task<Void, Never>?
+    /// Takes "You're muted" down a while after the last speech heard while muted.
+    private var mutedHintTimer: Task<Void, Never>?
     private var reportInput: ReportInput?
     private var engineHasCode = false
     /// The report (or summary) call while `finish` waits on it, so a quit can cancel it.
@@ -620,6 +624,12 @@ public actor InterviewSession {
                 await input.setPushToTalk(true)
                 state.talkKey = settings.hearing.talkKey
             }
+            if let input = io?.input {
+                let heard = input.speechWhileMuted
+                mutedSpeechTask = Task { [weak self] in
+                    for await _ in heard { await self?.heardWhileMuted() }
+                }
+            }
         }
 
         var talker = models.talker
@@ -881,9 +891,35 @@ public actor InterviewSession {
         guard let input = io?.input else { return }
         await input.setMuted(muted)
         state.isMicrophoneMuted = muted
-        // A mute ends a held turn the way a release would have, but with mute's cut-off.
+        if !muted { stopMutedHint() }
+        // A mute ends a held turn the way a release does.
         if muted, state.isTalkHeld { await engine?.setTalkHeld(false) }
         if !muted, state.isTalkHeld { await engine?.setTalkHeld(true) }
+        publish()
+    }
+
+    /// How long "You're muted" stays up after the last speech heard while muted.
+    static let mutedHintSeconds: Double = 4
+
+    /// The gate dropped speech because the microphone is muted: say so, for a few seconds.
+    private func heardWhileMuted() {
+        guard state.isMicrophoneMuted, isRunning else { return }
+        mutedHintTimer?.cancel()
+        mutedHintTimer = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(Self.mutedHintSeconds))
+            guard !Task.isCancelled else { return }
+            await self?.stopMutedHint()
+        }
+        guard !state.isTalkingWhileMuted else { return }
+        state.isTalkingWhileMuted = true
+        publish()
+    }
+
+    private func stopMutedHint() {
+        mutedHintTimer?.cancel()
+        mutedHintTimer = nil
+        guard state.isTalkingWhileMuted else { return }
+        state.isTalkingWhileMuted = false
         publish()
     }
 
@@ -1163,7 +1199,12 @@ public actor InterviewSession {
         io?.shutdown()
         io = nil
         letGoOfSpeech()
+        mutedSpeechTask?.cancel()
+        mutedSpeechTask = nil
+        mutedHintTimer?.cancel()
+        mutedHintTimer = nil
         state.isMicrophoneMuted = false
+        state.isTalkingWhileMuted = false
         state.isTalkHeld = false
 
         let language = setup.language

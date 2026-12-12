@@ -72,7 +72,11 @@ struct SessionRobustnessTests {
         let commits = ears.callLog.filter { $0 == "commit" }.count
         await session.setMicrophoneMuted(true)
         #expect(await session.state.isMicrophoneMuted, "supplied ears sit behind the same mute gate")
+        #expect(await !session.state.isTalkingWhileMuted)
+        ears.send(.speechStarted(at: clock.now))
+        try await eventually("talking while muted says so") { await session.state.isTalkingWhileMuted }
         await session.setMicrophoneMuted(false)
+        #expect(await !session.state.isTalkingWhileMuted, "unmuting takes it down")
         #expect(ears.callLog.filter { $0 == "commit" }.count == commits + 1, "unmuting discards what was heard while muted")
 
         let result = try await session.end()

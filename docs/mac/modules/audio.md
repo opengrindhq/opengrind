@@ -163,7 +163,9 @@ On the bench Noisy room heard 119 of 150 short answers under the fan (Normal 124
 
 ### Push-to-talk
 
-`SpeechInput.endSpeech()` (the talk key released) makes the tracker pause at the current sample (`forcePause`) and the pipeline analyse that pause as any other: score, evidence, re-decode. The 200 ms of silence a pause normally needs isn't waited for; the audio after the release isn't heard (the gate shuts). The re-decode then covers the speech up to the release, ~50–150 ms after it.
+`SpeechInput.endSpeech()` (the talk key released, or the microphone muted mid-turn) makes the tracker pause at the current sample (`forcePause`) and the pipeline analyse that pause as any other: score, evidence, re-decode. The 200 ms of silence a pause normally needs isn't waited for; the audio after it isn't heard (the gate shuts). The re-decode then covers the speech up to the release, ~50–150 ms after it.
+
+Until the next commit the turn stays ended (`turnEnded`): an onset only moves `stretchStart` and is emitted as `speechStarted`, which opens nothing. A resumption would have bumped the generation and discarded the pause's score and transcript, which is what happened to someone who muted mid-sentence and kept talking. The `speechStarted` is safe because only the microphone gate calls `endSpeech` and it stays shut until it commits; it drops the event and, when muted, reports it so the room can say "You're muted". A commit while they are still talking opens the next turn at `stretchStart`, as any commit mid-speech does.
 
 ### Degraded modes
 

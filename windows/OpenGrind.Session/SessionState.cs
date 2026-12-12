@@ -281,6 +281,9 @@ public sealed record SessionState
     /// The problem as the room may show it (identity hidden in a random interview until finished).
     public ProblemPresentation Problem { get; set; }
     public bool IsMicrophoneMuted { get; set; }
+    /// The microphone is muted and the candidate was heard talking in the last few seconds: the
+    /// room says "You're muted".
+    public bool IsTalkingWhileMuted { get; set; }
     /// Push-to-talk's key, when this interview listens only while it is held (voice mode).
     public TalkKey? TalkKey { get; set; }
     /// The talk key or the room's hold button is down.

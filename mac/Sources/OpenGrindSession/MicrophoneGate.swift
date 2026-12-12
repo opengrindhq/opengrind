@@ -9,18 +9,18 @@ import Synchronization
 ///
 /// - While muted, voice events (speech started, partials, pauses, scores, transcripts, levels)
 ///   are dropped. Problems still go through.
-/// - Muting while the candidate is mid-sentence sends the engine a `paused` at the moment of
-///   the mute, so their turn ends the way a cut-off call would: what was said so far is the
-///   turn. Without it the engine would keep a turn open (and the "listening" state) for as
-///   long as the mute lasts.
+/// - Muting with a turn open (mid-sentence, or paused with its transcript still to come) ends it
+///   on the words said before the mute: the ears end the speech now (`SpeechInput.endSpeech`) and
+///   that turn's pause, score, evidence and transcript still come through, so the engine decides
+///   the end of the turn as at any pause, on the re-decoded words. Nothing new does.
 /// - Unmuting discards whatever the ears accumulated while muted (`commitTurn`), so a cough or
 ///   an aside to someone in the room never leaks into the next transcript.
+/// - Speech heard while muted is reported on `speechWhileMuted`, at most once a second, so the
+///   room can say "You're muted".
 ///
 /// Push-to-talk (`setPushToTalk`) uses the same gate: shut unless the talk key is held.
 /// Pressing opens it like unmuting (what was heard before the press is discarded). Releasing
-/// asks the ears to end the speech now (`SpeechInput.endSpeech`) and lets that turn's pause,
-/// score, evidence and transcript through, so the turn ends on its last words; anything new
-/// stays out until the next press. Mute wins over a held key.
+/// ends the held turn the way muting does. Mute wins over a held key.
 ///
 /// The microphone itself stays open. Closing and reopening VPIO capture rebuilds the audio
 /// graph (docs/mac/modules/audio.md § AudioIO), which restarts the player's timeline and would cut
@@ -28,23 +28,26 @@ import Synchronization
 /// `setInterviewerSpeaking`, `setVocabulary`) always pass through.
 public final class MicrophoneGate: SpeechInput {
     public let events: AsyncStream<SpeechInputEvent>
+    /// The engine-clock time of speech the gate dropped because it was muted, at most once a second.
+    public let speechWhileMuted: AsyncStream<TimeInterval>
     private let inner: any SpeechInput
-    private let clock: any InterviewClock
     private let gate: Gate
     private let forwarding: Task<Void, Never>
 
-    /// - Parameter clock: the engine's clock, for the time of the synthetic pause on mute.
+    /// - Parameter clock: the engine's clock, for the times on `speechWhileMuted`.
     public init(wrapping inner: any SpeechInput, clock: any InterviewClock) {
         self.inner = inner
-        self.clock = clock
         let (events, continuation) = AsyncStream.makeStream(of: SpeechInputEvent.self)
         self.events = events
-        let gate = Gate(continuation: continuation)
+        let (mutedSpeech, mutedContinuation) = AsyncStream.makeStream(of: TimeInterval.self, bufferingPolicy: .bufferingNewest(1))
+        speechWhileMuted = mutedSpeech
+        let gate = Gate(continuation: continuation, mutedSpeech: mutedContinuation)
         self.gate = gate
         let source = inner.events
         forwarding = Task {
-            for await event in source { gate.forward(event) }
+            for await event in source { gate.forward(event, now: clock.now) }
             continuation.finish()
+            mutedContinuation.finish()
         }
     }
 
@@ -58,68 +61,75 @@ public final class MicrophoneGate: SpeechInput {
 
     /// Mutes or unmutes. Muting mid-turn ends the turn at this moment (see the type's notes).
     public func setMuted(_ muted: Bool) async {
-        await act(gate.change(now: clock.now) { $0.muted = muted })
+        await act(gate.change { $0.muted = muted })
     }
 
     /// Turns push-to-talk on (the gate shuts until the key is held) or off.
     public func setPushToTalk(_ on: Bool) async {
-        await act(gate.change(now: clock.now) { $0.pushToTalk = on; $0.held = false })
+        await act(gate.change { $0.pushToTalk = on; $0.held = false })
     }
 
     /// The talk key went down or up (push-to-talk).
     public func setTalkHeld(_ held: Bool) async {
-        await act(gate.change(now: clock.now) { $0.held = held })
+        await act(gate.change { $0.held = held })
     }
 
     private func act(_ change: Gate.Change) async {
         switch change {
         case .opened: await inner.commitTurn()
-        case .released: await inner.endSpeech()
+        case .ending: await inner.endSpeech()
         case .shut, .none: break
         }
     }
 
     /// The mute state and the output continuation, behind one lock so that forwarded events
-    /// and the synthetic pause from `setMuted` come out in a single order.
+    /// and the level reset on a shut come out in a single order.
     private final class Gate: Sendable {
         enum Change {
             case none
             /// Opened (unmuted, or the talk key pressed): discard what was heard while shut.
             case opened
-            /// Shut by mute, or by push-to-talk being turned on.
+            /// Shut with no turn open.
             case shut
-            /// Shut by releasing the talk key: the turn in progress ends now.
-            case released
+            /// Shut with a turn open (muted, or the talk key released): it ends now, on its own words.
+            case ending
         }
 
         struct State {
             var muted = false
             var pushToTalk = false
             var held = false
-            /// The last voice event forwarded left a turn in progress (speech not yet paused).
-            var speaking = false
             /// A turn was forwarded and its transcript hasn't been.
             var turnOpen = false
-            /// After a release: the open turn's closing events still pass.
+            /// Shut with a turn open: that turn's closing events still pass.
             var closing = false
+            /// When speech dropped while muted was last reported.
+            var mutedSpeechReportedAt: TimeInterval?
             var open: Bool { !muted && (!pushToTalk || held) }
         }
 
         private let state = Mutex(State())
         private let continuation: AsyncStream<SpeechInputEvent>.Continuation
+        private let mutedSpeech: AsyncStream<TimeInterval>.Continuation
 
-        init(continuation: AsyncStream<SpeechInputEvent>.Continuation) {
+        init(continuation: AsyncStream<SpeechInputEvent>.Continuation, mutedSpeech: AsyncStream<TimeInterval>.Continuation) {
             self.continuation = continuation
+            self.mutedSpeech = mutedSpeech
         }
 
         var isMuted: Bool { state.withLock { $0.muted } }
 
-        func forward(_ event: SpeechInputEvent) {
+        func forward(_ event: SpeechInputEvent, now: TimeInterval) {
             state.withLock { s in
-                guard MicrophoneGate.passes(event, open: s.open, closing: s.closing) else { return }
+                guard MicrophoneGate.passes(event, open: s.open, closing: s.closing) else {
+                    if s.muted, event.isNewSpeech(closing: s.closing), s.mutedSpeechReportedAt.map({ now - $0 >= 1 }) ?? true {
+                        s.mutedSpeechReportedAt = now
+                        mutedSpeech.yield(now)
+                    }
+                    return
+                }
                 switch event {
-                case .speechStarted, .resumed, .partial: s.speaking = true; s.turnOpen = true
-                case .paused: s.speaking = false
+                case .speechStarted, .resumed, .partial: s.turnOpen = true
                 case .transcript: s.turnOpen = false; s.closing = false
                 default: break
                 }
@@ -128,34 +138,35 @@ public final class MicrophoneGate: SpeechInput {
         }
 
         /// Applies `update` and says what the ears must do about it.
-        func change(now: TimeInterval, _ update: (inout State) -> Void) -> Change {
+        func change(_ update: (inout State) -> Void) -> Change {
             state.withLock { s in
                 let wasOpen = s.open
-                let wasHeld = s.held && !s.muted
                 update(&s)
                 guard wasOpen != s.open else { return .none }
                 if s.open {
                     s.closing = false
                     return .opened
                 }
-                if wasHeld && s.pushToTalk && !s.muted {
-                    // Released: the ears end the speech themselves; its pause, score and
-                    // transcript still come through.
-                    s.closing = s.turnOpen
-                    continuation.yield(.level(0))
-                    return .released
-                }
-                s.closing = false
-                if s.speaking {
-                    s.speaking = false
-                    continuation.yield(.paused(at: now))
-                }
+                // A turn in progress ends on the words said before this moment: the ears end the
+                // speech themselves; its pause, score, evidence and transcript still come through.
+                s.closing = s.turnOpen
                 continuation.yield(.level(0))
-                return .shut
+                return s.closing ? .ending : .shut
             }
         }
 
-        func finish() { continuation.finish() }
+        /// The engine ended the turn: anything of it still to come is no longer wanted.
+        func turnCommitted() {
+            state.withLock { s in
+                s.turnOpen = false
+                s.closing = false
+            }
+        }
+
+        func finish() {
+            continuation.finish()
+            mutedSpeech.finish()
+        }
     }
 
     static func passes(_ event: SpeechInputEvent, open: Bool, closing: Bool = false) -> Bool {
@@ -171,9 +182,24 @@ public final class MicrophoneGate: SpeechInput {
 
     public func start() async throws { try await inner.start() }
     public func stop() async { await inner.stop() }
-    public func commitTurn() async { await inner.commitTurn() }
+    public func commitTurn() async {
+        gate.turnCommitted()
+        await inner.commitTurn()
+    }
     public func endSpeech() async { await inner.endSpeech() }
     public func setInterviewerSpeaking(_ speaking: Bool) async { await inner.setInterviewerSpeaking(speaking) }
     public func setVocabulary(_ terms: [String]) async { await inner.setVocabulary(terms) }
     public var measuresRoom: Bool { inner.measuresRoom }
+}
+
+private extension SpeechInputEvent {
+    /// The candidate speaking: what makes the room say "You're muted". A partial while a turn is
+    /// closing is that turn's tail, not new speech.
+    func isNewSpeech(closing: Bool) -> Bool {
+        switch self {
+        case .speechStarted, .resumed: true
+        case .partial: !closing
+        default: false
+        }
+    }
 }

@@ -219,6 +219,9 @@ public struct SessionState: Sendable, Hashable {
     /// The problem as the room may show it (identity hidden in a random interview until finished).
     public var problem: ProblemPresentation
     public var isMicrophoneMuted: Bool
+    /// The microphone is muted and the candidate was heard talking in the last few seconds: the
+    /// room says "You're muted".
+    public var isTalkingWhileMuted = false
     /// Push-to-talk's key, when this interview listens only while it is held (voice mode).
     public var talkKey: TalkKey? = nil
     /// The talk key or the room's hold button is down.

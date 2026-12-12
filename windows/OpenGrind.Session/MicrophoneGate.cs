@@ -9,18 +9,18 @@ namespace OpenGrind.Session;
 ///
 /// - While muted, voice events (speech started, partials, pauses, scores, transcripts, levels)
 ///   are dropped. Problems still go through.
-/// - Muting while the candidate is mid-sentence sends the engine a `Paused` at the moment of
-///   the mute, so their turn ends the way a cut-off call would: what was said so far is the
-///   turn. Without it the engine would keep a turn open (and the "listening" state) for as
-///   long as the mute lasts.
+/// - Muting with a turn open (mid-sentence, or paused with its transcript still to come) ends it
+///   on the words said before the mute: the ears end the speech now (`ISpeechInput.EndSpeech`) and
+///   that turn's pause, score, evidence and transcript still come through, so the engine decides
+///   the end of the turn as at any pause, on the re-decoded words. Nothing new does.
 /// - Unmuting discards whatever the ears accumulated while muted (`CommitTurn`), so a cough or
 ///   an aside to someone in the room never leaks into the next transcript.
+/// - Speech heard while muted is reported on `SpeechWhileMuted`, at most once a second, so the
+///   room can say "You're muted".
 ///
 /// Push-to-talk (`SetPushToTalk`) uses the same gate: shut unless the talk key is held.
 /// Pressing opens it like unmuting (what was heard before the press is discarded). Releasing
-/// asks the ears to end the speech now (`ISpeechInput.EndSpeech`) and lets that turn's pause,
-/// score, evidence and transcript through, so the turn ends on its last words; anything new
-/// stays out until the next press. Mute wins over a held key.
+/// ends the held turn the way muting does. Mute wins over a held key.
 ///
 /// The microphone itself stays open. Closing and reopening VPIO capture rebuilds the audio
 /// graph (docs/mac/modules/audio.md § AudioIO), which restarts the player's timeline and would cut
@@ -30,29 +30,32 @@ public sealed class MicrophoneGate : ISpeechInput, IDisposable
 {
     private readonly AsyncStreamSource<SpeechInputEvent> source = AsyncStreamSource<SpeechInputEvent>.Unbounded();
     public IAsyncEnumerable<SpeechInputEvent> Events => source.Stream;
+    private readonly AsyncStreamSource<double> mutedSpeech = AsyncStreamSource<double>.Newest(1);
+    /// The engine-clock time of speech the gate dropped because it was muted, at most once a second.
+    public IAsyncEnumerable<double> SpeechWhileMuted => mutedSpeech.Stream;
     private readonly ISpeechInput inner;
-    private readonly IInterviewClock clock;
     private readonly GateState gate;
     private readonly CancellationTokenSource forwarding = new();
 
-    /// - Parameter clock: the engine's clock, for the time of the synthetic pause on mute.
+    /// - Parameter clock: the engine's clock, for the times on `SpeechWhileMuted`.
     public MicrophoneGate(ISpeechInput wrapping, IInterviewClock clock)
     {
         inner = wrapping;
-        this.clock = clock;
-        gate = new GateState(source);
+        gate = new GateState(source, mutedSpeech);
         var events = wrapping.Events;
         var token = forwarding.Token;
         var state = gate;
         var output = source;
+        var muted = mutedSpeech;
         _ = Task.Run(async () =>
         {
             try
             {
-                await foreach (var @event in events.WithCancellation(token)) state.Forward(@event);
+                await foreach (var @event in events.WithCancellation(token)) state.Forward(@event, clock.Now);
             }
             catch { }
             output.Finish();
+            muted.Finish();
         });
     }
 
@@ -66,20 +69,20 @@ public sealed class MicrophoneGate : ISpeechInput, IDisposable
     public bool IsMuted => gate.IsMuted;
 
     /// Mutes or unmutes. Muting mid-turn ends the turn at this moment (see the type's notes).
-    public Task SetMuted(bool muted) => Act(gate.Change(clock.Now, s => s.Muted = muted));
+    public Task SetMuted(bool muted) => Act(gate.Change(s => s.Muted = muted));
 
     /// Turns push-to-talk on (the gate shuts until the key is held) or off.
-    public Task SetPushToTalk(bool on) => Act(gate.Change(clock.Now, s => { s.PushToTalk = on; s.Held = false; }));
+    public Task SetPushToTalk(bool on) => Act(gate.Change(s => { s.PushToTalk = on; s.Held = false; }));
 
     /// The talk key went down or up (push-to-talk).
-    public Task SetTalkHeld(bool held) => Act(gate.Change(clock.Now, s => s.Held = held));
+    public Task SetTalkHeld(bool held) => Act(gate.Change(s => s.Held = held));
 
     private async Task Act(GateChange change)
     {
         switch (change)
         {
             case GateChange.Opened: await inner.CommitTurn().ConfigureAwait(false); break;
-            case GateChange.Released: await inner.EndSpeech().ConfigureAwait(false); break;
+            case GateChange.Ending: await inner.EndSpeech().ConfigureAwait(false); break;
             case GateChange.Shut or GateChange.None: break;
         }
     }
@@ -89,27 +92,27 @@ public sealed class MicrophoneGate : ISpeechInput, IDisposable
         None,
         /// Opened (unmuted, or the talk key pressed): discard what was heard while shut.
         Opened,
-        /// Shut by mute, or by push-to-talk being turned on.
+        /// Shut with no turn open.
         Shut,
-        /// Shut by releasing the talk key: the turn in progress ends now.
-        Released,
+        /// Shut with a turn open (muted, or the talk key released): it ends now, on its own words.
+        Ending,
     }
 
     /// The mute state and the output, behind one lock so that forwarded events
-    /// and the synthetic pause from `SetMuted` come out in a single order.
-    private sealed class GateState(AsyncStreamSource<SpeechInputEvent> output)
+    /// and the level reset on a shut come out in a single order.
+    private sealed class GateState(AsyncStreamSource<SpeechInputEvent> output, AsyncStreamSource<double> mutedSpeech)
     {
         public sealed class StateType
         {
             public bool Muted;
             public bool PushToTalk;
             public bool Held;
-            /// The last voice event forwarded left a turn in progress (speech not yet paused).
-            public bool Speaking;
             /// A turn was forwarded and its transcript hasn't been.
             public bool TurnOpen;
-            /// After a release: the open turn's closing events still pass.
+            /// Shut with a turn open: that turn's closing events still pass.
             public bool Closing;
+            /// When speech dropped while muted was last reported.
+            public double? MutedSpeechReportedAt;
             public bool Open => !Muted && (!PushToTalk || Held);
         }
 
@@ -121,17 +124,24 @@ public sealed class MicrophoneGate : ISpeechInput, IDisposable
             get { lock (gate) return state.Muted; }
         }
 
-        public void Forward(SpeechInputEvent @event)
+        public void Forward(SpeechInputEvent @event, double now)
         {
             lock (gate)
             {
-                if (!Passes(@event, state.Open, state.Closing)) return;
+                if (!Passes(@event, state.Open, state.Closing))
+                {
+                    if (state.Muted && IsNewSpeech(@event, state.Closing)
+                        && (state.MutedSpeechReportedAt is not { } reported || now - reported >= 1))
+                    {
+                        state.MutedSpeechReportedAt = now;
+                        mutedSpeech.Yield(now);
+                    }
+                    return;
+                }
                 switch (@event)
                 {
                     case SpeechInputEvent.SpeechStarted or SpeechInputEvent.Resumed or SpeechInputEvent.Partial:
-                        state.Speaking = true; state.TurnOpen = true; break;
-                    case SpeechInputEvent.Paused:
-                        state.Speaking = false; break;
+                        state.TurnOpen = true; break;
                     case SpeechInputEvent.Transcript:
                         state.TurnOpen = false; state.Closing = false; break;
                 }
@@ -140,12 +150,11 @@ public sealed class MicrophoneGate : ISpeechInput, IDisposable
         }
 
         /// Applies `update` and says what the ears must do about it.
-        public GateChange Change(double now, Action<StateType> update)
+        public GateChange Change(Action<StateType> update)
         {
             lock (gate)
             {
                 var wasOpen = state.Open;
-                var wasHeld = state.Held && !state.Muted;
                 update(state);
                 if (wasOpen == state.Open) return GateChange.None;
                 if (state.Open)
@@ -153,26 +162,29 @@ public sealed class MicrophoneGate : ISpeechInput, IDisposable
                     state.Closing = false;
                     return GateChange.Opened;
                 }
-                if (wasHeld && state.PushToTalk && !state.Muted)
-                {
-                    // Released: the ears end the speech themselves; its pause, score and
-                    // transcript still come through.
-                    state.Closing = state.TurnOpen;
-                    output.Yield(new SpeechInputEvent.Level(0));
-                    return GateChange.Released;
-                }
-                state.Closing = false;
-                if (state.Speaking)
-                {
-                    state.Speaking = false;
-                    output.Yield(new SpeechInputEvent.Paused(now));
-                }
+                // A turn in progress ends on the words said before this moment: the ears end the
+                // speech themselves; its pause, score, evidence and transcript still come through.
+                state.Closing = state.TurnOpen;
                 output.Yield(new SpeechInputEvent.Level(0));
-                return GateChange.Shut;
+                return state.Closing ? GateChange.Ending : GateChange.Shut;
             }
         }
 
-        public void Finish() => output.Finish();
+        /// The engine ended the turn: anything of it still to come is no longer wanted.
+        public void TurnCommitted()
+        {
+            lock (gate)
+            {
+                state.TurnOpen = false;
+                state.Closing = false;
+            }
+        }
+
+        public void Finish()
+        {
+            output.Finish();
+            mutedSpeech.Finish();
+        }
     }
 
     internal static bool Passes(SpeechInputEvent @event, bool open, bool closing = false)
@@ -186,11 +198,24 @@ public sealed class MicrophoneGate : ISpeechInput, IDisposable
         };
     }
 
+    /// The candidate speaking: what makes the room say "You're muted". A partial while a turn is
+    /// closing is that turn's tail, not new speech.
+    private static bool IsNewSpeech(SpeechInputEvent @event, bool closing) => @event switch
+    {
+        SpeechInputEvent.SpeechStarted or SpeechInputEvent.Resumed => true,
+        SpeechInputEvent.Partial => !closing,
+        _ => false,
+    };
+
     // MARK: - ISpeechInput
 
     public Task Start() => inner.Start();
     public Task Stop() => inner.Stop();
-    public Task CommitTurn() => inner.CommitTurn();
+    public Task CommitTurn()
+    {
+        gate.TurnCommitted();
+        return inner.CommitTurn();
+    }
     public Task EndSpeech() => inner.EndSpeech();
     public Task SetInterviewerSpeaking(bool speaking) => inner.SetInterviewerSpeaking(speaking);
     public Task SetVocabulary(List<string> terms) => inner.SetVocabulary(terms);

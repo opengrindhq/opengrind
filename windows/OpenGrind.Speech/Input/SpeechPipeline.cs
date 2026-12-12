@@ -145,6 +145,15 @@ public sealed class SpeechPipeline : IDisposable
     private readonly List<(int Start, int End, float Probability)> recentWindows = [];
     private readonly List<(int End, float AboveFloor)> recentFrames = [];
 
+    /// The turn was ended by `EndSpeech` (push-to-talk released, or muted mid-turn): its pause's
+    /// analysis still comes, but speech after it isn't part of it. A resumption would have started
+    /// a new pause and thrown that analysis away, and the turn's transcript with it. Until the next
+    /// commit, an onset only moves `stretchStart` (so a commit mid-speech opens the next turn there)
+    /// and is reported as speech started, which opens nothing here: only the microphone gate calls
+    /// `EndSpeech`, and it stays shut until it commits, so the report only ever tells a muted gate
+    /// that the candidate is talking.
+    private bool turnEnded;
+
     // Room measurement.
     private List<float> roomFrames = [];
     private float roomPeakVoice;
@@ -224,6 +233,7 @@ public sealed class SpeechPipeline : IDisposable
                 break;
             case Command.EndSpeech:
                 if (tracker.ForcePause(Total) is { } forced) await Apply(forced, Total).ConfigureAwait(false);
+                if (turnStart is not null) turnEnded = true;
                 break;
             case Command.InterviewerSpeaking speaking:
                 if (speaking.Speaking)
@@ -307,6 +317,21 @@ public sealed class SpeechPipeline : IDisposable
 
     private async Task Apply(VoiceActivityTracker.Transition transition, int position)
     {
+        if (turnEnded)
+        {
+            switch (transition)
+            {
+                case VoiceActivityTracker.Transition.SpeechStarted { Sample: var started }:
+                    stretchStart = started;
+                    emit(new SpeechInputEvent.SpeechStarted(clock.TimeOfSample(started)));
+                    break;
+                case VoiceActivityTracker.Transition.Resumed { Sample: var resumed }:
+                    stretchStart = resumed;
+                    emit(new SpeechInputEvent.SpeechStarted(clock.TimeOfSample(resumed)));
+                    break;
+            }
+            return;
+        }
         switch (transition)
         {
             case VoiceActivityTracker.Transition.SpeechStarted started:
@@ -613,6 +638,7 @@ public sealed class SpeechPipeline : IDisposable
 
     private async Task Commit()
     {
+        turnEnded = false;
         generation++;
         EndTurnDecodes();
         tracker.CommitTurn();
