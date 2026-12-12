@@ -1,0 +1,383 @@
+# Sam's lesson for Top K: one entry per outline step, in its order, written ahead for speech.
+# Numbers are {{id}} from numbers.yaml; a board is a figure, figure@group, or map@step.
+steps:
+- step: one-table
+  frame: We're building the counting behind a trending page. It shows the 100 most-watched videos of the
+    last minute, hour and day. Let's start with the simplest thing that works.
+  ask: What's the simplest way to show the 100 most-watched videos of the last hour?
+  answers:
+    right:
+    - A table with a row per video per minute. Add up each video's last 60 minutes, and sort.
+    - Count views per video per minute, then sum the window and keep the top 100.
+    wrong:
+    - says: Keep one running count per video
+      breaks: It can't tell the last hour from all time. A video that was big last week would still lead.
+      shows: window-slide@one-table
+  hint: The hour moves forward every minute. What would you need to keep, to know only the last 60 minutes?
+  beats:
+  - say: Keep a table with one row per video per minute. Each view adds one to its row.
+    board: minute-table@rows
+    note: a row per video per minute
+  - say: Say Asha watches a video called Bluefin at 10:05. Bluefin's 10:05 row goes up by one.
+  - say: To show the last hour, add up each video's last 60 minutes, and sort. At 10:06, that's 9:06 to
+      10:05.
+    board: minute-table@window
+  - say: 'The last hour is a sliding window: a stretch of time that moves forward every minute. At 10:06
+      it gains 10:05 and loses 9:05.'
+    board: window-slide@one-table
+    note: 'sliding window: moves every minute'
+  - say: That's fine for a small app. At our size, neither the views nor the page loads would fit. We'll
+      get there. First, the reports.
+    board: map@one-table
+  term: sliding-window
+- step: daily-ranking
+  frame: There's a second ask. Every morning, finance wants the exact top 100 for the day before, midnight
+    to midnight.
+  ask: What's the least we can add to give them that?
+  answers:
+    right:
+    - A job at midnight that runs the same query over the day that just ended, and saves its top 100.
+    - Save each finished day's top 100 once, and let reports read that.
+    wrong:
+    - says: Let reports read the live day list
+      breaks: At nine in the morning, the live day runs from nine yesterday to nine today. Reports need
+        midnight to midnight.
+      shows: two-days@daily-ranking
+  hint: The live day slides. A report's day doesn't. When does yesterday stop changing?
+  beats:
+  - say: The live list for the day won't do. It slides, so at nine in the morning it covers nine yesterday
+      to nine today.
+    board: two-days@daily-ranking
+  - say: So at midnight, a job runs the same query over the day that just ended, and saves its top 100.
+      Reports read the saved list.
+    board: map@daily-ranking
+    note: 'midnight job: saves the day''s top 100'
+  - say: A day like this, fixed and never overlapping the next, is a tumbling window.
+    note: 'tumbling window: fixed, no overlap'
+  - say: From here on there are two answers. A live one that moves every minute, and an exact one that
+      doesn't. Keep both in mind.
+  term: tumbling-window
+- step: rank-once
+  frame: Now the page itself. It gets {{page_loads}}. With one table, every load adds up and sorts every
+    row in its window.
+  ask: Thousands of people open the page every second. Do we need to rank for each of them?
+  answers:
+    right:
+    - No. The lists change once a minute, so rank once a minute and keep the answers in a cache.
+    - Work out the three lists each minute, and serve them from a cache.
+    wrong:
+    - says: Add copies of the database to share the reads
+      breaks: Each copy still adds up and sorts billions of rows for every load. The work per load is
+        the problem.
+  hint: How often do the lists actually change?
+  beats:
+  - say: The lists only change once a minute. So rank once a minute.
+    note: rank once a minute
+  - say: 'When a minute ends, a ranker runs each window''s query, and saves the three answers in a cache:
+      a fast store that keeps answers ready, such as Redis.'
+    board: map@rank-once
+    note: 'cache: answers kept ready'
+  - say: Now a page load just reads the cache. Here's one minute of page loads, before and after.
+    board: rank-timeline
+  - say: Everyone sees the same three small lists, so a CDN can sit in front of the cache too.
+  - say: The cost is freshness. A list changes once a minute, a few seconds after the minute ends. That's
+      what we were asked for.
+  - say: Two problems remain. Every view is still a write to one table. And the ranker adds up a whole
+      day of rows every minute.
+  term: cache
+- step: count-in-memory
+  frame: Every view is still a write to one table. Let's see what that means at our size.
+  ask: One database takes about {{db_writes}}. We get {{peak_views}}. What now?
+  answers:
+    right:
+    - Stop writing each view. Put the views on a log, and count them in memory on servers that read it.
+    - Count in memory, fed by a log such as Kafka, and keep the raw views in files.
+    wrong:
+    - says: A bigger database
+      breaks: None comes near {{peak_views}}.
+      shows: write-load@gap
+    - says: Split the table over many databases
+      breaks: It works, at a cost. It takes {{db_shards}}, and a disk write per view, for a count we need
+        for one minute.
+    - says: A Redis sorted set, adding one per view
+      breaks: 'It works, at a cost: a network write per view. And the hour and the day still need adding
+        up from minutes.'
+  hint: We only need each minute's count for about a minute. Does it have to go to disk at all?
+  beats:
+  - say: Here are the two, to scale. No single database comes near.
+    board: write-load@gap
+  - say: So count in memory. Ingest servers take the views from phones, and put each one on a log, such
+      as Kafka.
+    board: map@count-in-memory
+    note: 'log: a list that only grows'
+  - say: A log is a list of messages that only grows. Each reader works through it at its own pace, and
+      can go back and read it again.
+  - say: Servers we call aggregators read the log. Each one keeps a hash map in memory, from video to
+      count, for the open minute.
+  - say: One aggregator takes about {{aggregator_rate}}, so we run enough of them for the peak, plus one
+      spare.
+    board: write-load@aggs
+  - say: The table is gone, so the midnight job needs the views from somewhere. The ingest servers also
+      save every view to files, in object storage such as S3. The midnight job reads yesterday's files.
+  - say: The log earns its place. It soaks up bursts. And if an aggregator crashes, the views are still
+      in the log, so the restarted one reads them again.
+  - say: Each aggregator now ends the minute with its own counts. How do they become one top 100? Remember
+      the puzzle from the start.
+  term: log
+- step: split-by-item
+  frame: Each aggregator ends a minute with its own top 100, and a ranker merges them. This is where the
+    puzzle comes in.
+  ask: Each aggregator saw a random share of the views. Can the ranker just keep the best 100 of their
+    top lists?
+  answers:
+    right:
+    - No. A video can be just off every list and still lead in total. Split the views by video, so each
+      count is whole on one aggregator.
+    - Only if all of a video's views go to one aggregator. Route each view by its video's id.
+    wrong:
+    - says: Yes, the top videos will be near the top of every list
+      breaks: C is third on both machines, so neither list has it. Yet its total, 81, beats them all.
+      shows: merge@totals
+  hint: Look at C. Where is it on each machine's list, and what's its total?
+  beats:
+  - say: Two machines each list their top two. A and B on one, D and E on the other.
+    board: merge@puzzle
+  - say: Now look at everything each one saw. C is third on both, so neither list has it. But its total,
+      81, is the biggest of all.
+    board: merge@totals
+    note: third everywhere, first in total
+  - say: Longer lists make a miss rarer, but never impossible.
+  - say: The fix is to split views by video, not at random. The ingest server hashes the video's id to
+      pick a partition of the log, and one aggregator reads each partition.
+    board: map@split-by-item
+  - say: 'The video''s id is the partition key: the field that decides where each view goes.'
+    note: 'partition key: the video''s id'
+  - say: Now each video's count is whole on one aggregator. A video in the overall top 100 must be in
+      its own aggregator's top 100. So the merge is exact.
+    board: merge@by-video
+  - say: 'The cost: one very popular video lands on one aggregator. We''ll come back to that. And so far,
+      only the minute is ranked.'
+  term: partition-key
+- step: slide
+  frame: So far we rank one minute. But the hour and the day must slide every minute too.
+  ask: Every minute, the hour gains the newest minute and loses its oldest. What does each aggregator
+    have to keep?
+  answers:
+    right:
+    - Every closed minute's counts, so it can add the new minute and take out the old one.
+    - Running totals for each window, plus each minute's counts until that minute leaves.
+    wrong:
+    - says: Keep only each minute's top 100
+      breaks: A video that's 101st in every minute is never counted, and can still lead the day.
+    - says: Add up all of the hour's views again every minute
+      breaks: It works, at a cost. Every view gets counted 60 times for the hour, and 1,440 times for
+        the day.
+  hint: To take 9:05 out of the hour at 10:06, what do you still need to have?
+  beats:
+  - say: Keep every closed minute's counts, and build each window from them. Picture the hour as a ring
+      of 60 slots, one per minute.
+    board: window-slide@slide
+    note: add the new minute, take out the old
+  - say: When 10:05 closes, the aggregator adds its counts to the hour's running totals, and takes out
+      9:05's.
+  - say: The day works the same way, with 1,440 minutes. That many won't fit in memory, so they go on
+      disk. Only the day's running totals stay in memory.
+    board: map@slide
+  - say: Now the day must be ranked every minute, from hundreds of millions of totals. Sorting them all
+      is slow, and nearly all that work is thrown away.
+  - say: A min-heap finds the top 100 in one pass. It keeps the best 100 so far, with the smallest of
+      them on top. A count gets in only if it beats the top.
+    board: heap
+    note: 'min-heap: the smallest of the best on top'
+  - say: Here it keeps a top two. A 50 beats E's 9, so E leaves. B 45 beats D's 10, so D leaves. C 40
+      can't beat 45, so it's turned away.
+  - say: 'This works, and every count is exact. But look at what it holds on each aggregator: {{day_disk_bytes}}
+      on disk, and {{day_map_bytes}} in memory.'
+    board: day-memory@slide
+  - say: Nearly all of that counts videos watched a few times, which will never rank. And it grows with
+      every new video.
+  term: min-heap
+- step: sketch
+  frame: Exact counting works, but its cost grows with every new video. The live lists only need to be
+    within 1% near the bottom, and reports get the exact day from the midnight job.
+  ask: Exact counts cost a lot of disk and memory on every aggregator, for counts that only need to be
+    within 1%. What could we give up?
+  answers:
+    right:
+    - 'A little exactness. Use a Count-Min Sketch: a fixed-size grid of cells that never reads low.'
+    - Keep approximate counts in a structure whose size doesn't grow with the number of videos.
+    wrong:
+    - says: Keep exact counts on disk
+      breaks: 'It works, at a cost: disk and memory on every aggregator, growing with every new video.'
+      shows: day-memory@slide
+    - says: A Bloom filter
+      breaks: A Bloom filter says whether a video was seen, not how often.
+  hint: What if many videos shared a few counters, and you accepted a count that might read a little high?
+  beats:
+  - say: Give up a little exactness, for a size that never grows. A Count-Min Sketch is a small grid of
+      cells that estimates any video's count.
+    note: 'Count-Min Sketch: fixed size, never low'
+  - say: It has a few rows of cells, and each row has its own hash. A view of Bluefin adds one to one
+      cell in every row.
+    board: sketch-grid@cells
+  - say: To read Bluefin, take the smallest of its cells. They read 7, 5 and 7, because others share two
+      of them. The smallest, 5, is its true count.
+    board: sketch-grid@bluefin
+  - say: Minnow shares a cell in every row. So it reads 5, though it has only 2. A cell can read high,
+      but never low.
+    board: sketch-grid@minnow
+    note: take the smallest cell
+  - say: The extra comes from other videos' views, so it hurts small videos most. Near the bottom of the
+      list, where counts are big, it hardly shows.
+  - say: Sketches also fit our ring. Their size is fixed, and two sketches add or subtract cell by cell.
+      So each slot now holds a sketch.
+    board: window-slide@sketch
+  - say: A day of minute sketches takes {{ring_bytes}} on each aggregator, all in memory.
+    board: day-memory@sketch
+  - say: The cost is a small error. Near the bottom of the list, fewer than one count in a hundred reads
+      more than {{cms_bound_share}} too high.
+  - say: Exact counting is still a fine answer. The sketch trades a little accuracy for a size that never
+      grows. In an interview, say which you'd pick, and why.
+    board: map@sketch
+  term: count-min-sketch
+- step: candidates
+  frame: One thing is lost. A sketch holds counts, not names.
+  ask: The sketch can tell you Bluefin's count, but not that Bluefin exists. Where do the names come from?
+  answers:
+    right:
+    - From each minute. Before a minute's exact map is dropped, keep the names of its top videos, then
+      ask the day's sketch about them.
+    - Keep each minute's top names, and rank the day from those names only.
+    wrong:
+    - says: Ask the sketch about every video there is
+      breaks: That's billions of lookups, every minute.
+    - says: Keep the name of every video seen today
+      breaks: 'It works, at a cost: that''s the per-video memory the sketch just gave up.'
+  hint: Each minute, right before its exact map is dropped, you know exactly which videos were biggest.
+  beats:
+  - say: The names come from the minutes. Before a closing minute's map is dropped, the aggregator keeps
+      the names of that minute's top {{candidates}}.
+    board: candidates@lists
+  - say: To rank the day, it asks the day's sketch about every name on the day's lists, and keeps the
+      best 100 with a heap.
+    board: candidates@top
+  - say: Can a top video slip through? Take one that never made a minute's list. In every minute, that
+      many videos on its aggregator beat it.
+  - say: So over the day, it gets at most a two-thousandth of its aggregator's views. That's {{missed_share}}
+      of what the last video on the list gets. It can't make the list.
+    note: on no list, so not in the top 100
+  - say: 'The names on these lists are the heavy hitters: the few videos that take a big share of the
+      views.'
+    note: heavy hitters
+  - say: One problem is left from the split. Every view of a video still goes to one aggregator.
+  term: heavy-hitters
+- step: hot-video
+  frame: Bluefin goes viral, and takes a big share of all views. Every one of them goes to Bluefin's aggregator.
+  ask: Bluefin goes viral, {{viral_rate}}, all on one aggregator. What do we do?
+  answers:
+    right:
+    - Add up before sending. Each ingest server sums each video's views for a second, and sends one message
+      per video.
+    - Combine views per video at the ingest servers, so the aggregator gets counts, not single views.
+    wrong:
+    - says: Add more aggregators
+      breaks: Bluefin still lands on one.
+    - says: Split Bluefin across aggregators
+      breaks: It works, at a cost. Its count is no longer whole on one aggregator, so the merge has to
+        add its parts back.
+  hint: Does the aggregator need every view one by one, or just how many there were?
+  beats:
+  - say: 'Here''s Bluefin''s {{viral_rate}}, beside the {{aggregator_rate}} that one aggregator takes.
+      Bluefin is a hot key: one key that sends its machine more than it can take.'
+    board: viral@rates
+    note: hot key
+  - say: So add up before sending. Each ingest server sums its views per video for one second, then sends
+      one message per video.
+    board: presum
+  - say: 'On one ingest server, a second of Bluefin is thousands of views. They travel as one message:
+      Bluefin, and its count.'
+  - say: However viral Bluefin gets, its aggregator now gets one message a second from each ingest server.
+    board: viral@summed
+  - say: 'It costs a little delay: a view waits up to a second. And an ingest server answers the phone
+      only once that second is in the files and the log. If it crashes first, the phone sends again.'
+    board: map@hot-video
+  term: hot-key
+- step: late-views
+  frame: Our ingest servers in one region go down for twenty minutes. Phones there hold on to their views.
+    When the region comes back, all those views arrive at once.
+  ask: Asha's view of Bluefin at 10:05 reaches us at 10:20. Which minute should it count in?
+  answers:
+    right:
+    - 10:05, the minute it happened.
+    - The minute it happened, by the time the phone stamped on it.
+    wrong:
+    - says: The minute it arrived
+      breaks: That region's views would vanish during the outage, then spike when it ends, though nobody
+        watched any differently.
+      shows: late-view@arrived
+    - says: Wait 20 minutes before closing any minute
+      breaks: 'It works, at a cost: every list would be 20 minutes old.'
+  hint: Which clock tells you what people were watching at 10:05?
+  beats:
+  - say: It counts in 10:05, the minute it happened. Here's Asha's view on two clocks.
+    board: late-view@arrived
+  - say: 'So each view counts by its event time: when it happened, not when it arrived.'
+    note: 'event time: when it happened'
+  - say: Phone clocks can be wrong. So the phone also stamps the moment it sends, and the ingest server
+      shifts the batch by the gap from its own clock.
+  - say: Now, when is a minute done? The aggregator waits {{grace_s}} after 10:05 ends, then closes it
+      and sends its lists.
+    board: lateness@late-views
+  - say: For {{lateness_min}} after the minute ends, a late view of it still goes into its map, its sketch
+      and the sums. If a list changes, the aggregator sends it again.
+  - say: Then it drops the minute's map. Only {{very_late_share}} of views come later than that. Asha's
+      view, which waited out the outage, is one of them.
+  term: event-time
+- step: recount
+  frame: The live day missed Asha's view. And at 10:20, her phone sent its batch, lost the reply, and
+    sent it again. So the files hold her views twice.
+  ask: The live day missed views more than {{lateness_min}} late, and a resent batch sits twice in the
+    files. How do we get yesterday exact?
+  answers:
+    right:
+    - Turn the midnight job into a recount. Wait for late views, read the day's files by when each view
+      happened, and count each view id once.
+    - Recount the day later from the raw files, dropping repeated view ids.
+    wrong:
+    - says: Save the live day list at midnight
+      breaks: It misses the late views, and it's only within 1%.
+    - says: Make the live lists exact
+      breaks: 'It works, at a cost: the exact counts the sketch gave up. And it would still miss views
+        more than {{lateness_min}} late.'
+  hint: The files hold every view, with its id and the time it happened. What if you read them a few hours
+    later?
+  beats:
+  - say: The midnight job becomes a recount. It waits until {{recount_cutoff}} after midnight, so late
+      views have time to arrive.
+    board: two-days@recount
+    note: 'recount: exact, a few hours late'
+  - say: Then it reads the day's files, counts each view in the minute it happened, and keeps one copy
+      of each view id. A resent view keeps its id.
+  - say: It's the query from step 1, over files, by event time, with each view counted once. A batch job
+      such as Spark runs it.
+    board: lateness@recount
+  - say: 'So there are two paths: a fast one that''s nearly right, and a slow one that''s exact. That''s
+      a lambda architecture.'
+    board: map@recount
+    note: 'lambda: fast path, exact path'
+  - say: The cost is time. The exact day comes in the morning, not at midnight. And exact means exact
+      over the views that arrived by then.
+  term: lambda-architecture
+recap:
+- say: Here's the whole system. We started with one table, and let each number break it.
+  board: map
+- say: Page loads gave us a ranker and a cache. Millions of views a second gave us a log and aggregators,
+    split by video so the merge is exact.
+  board: flow-view
+- say: Windows that slide gave us minute pieces. Memory gave us a sketch per minute, with each minute's
+    top names to ask it about.
+- say: A viral video gave us sums at the ingest servers. Late views gave us event time, a short wait and
+    corrections.
+  board: flow-close
+- say: 'And reports get an exact recount each morning: slow and exact, beside fast and nearly right.'
+- say: If you remember one thing, make it this. Each part is there because a number broke something simpler.
