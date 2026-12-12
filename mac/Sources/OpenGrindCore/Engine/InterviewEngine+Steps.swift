@@ -28,6 +28,14 @@ extension InterviewEngine {
         return elapsed - w.stepStartedAt > 2 * stepShares(w.outline)[i]
     }
 
+    /// A written step whose question was answered and whose exit check is still to ask: an overrun asks it before the next
+    /// step opens (`Directive.stepOverrunExit`). Told only to open the next step, judged lessons skipped the exit check.
+    var overrunExitDue: Bool {
+        guard let w = walk, let i = w.current, w.outline.steps.indices.contains(i), w.outline.steps[i].story?.exit != nil
+        else { return false }
+        return w.answeredIn == i && w.exitAskedIn != i
+    }
+
     /// The step's deciding question and its one follow-up: the questions a step opens with that the backstop doesn't count.
     static let questionsExemptAStep = 2
 

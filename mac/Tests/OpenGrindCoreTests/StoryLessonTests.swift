@@ -90,13 +90,16 @@ extension Fixtures {
         var w = await h.engine.walk
         #expect(w?.askedIn == 1)
         #expect(try #require(await h.engine.lessonLine()).contains("Its question: asked. Their next words are their answer."))
+        #expect(await !h.engine.overrunExitDue, "the step's question isn't answered yet")
         try await answer(h, "One row per page.", line: 3)
+        #expect(await h.engine.overrunExitDue, "an overrun now asks the exit check before the next step")
         #expect(stateText(h.talkerRequests[2]).contains("Its question: asked and answered. Now say the step's beats in order"))
         #expect(stateText(h.talkerRequests[2]).contains("end one stretch on its exit check, \"Why does one row per page work"))
         try await h.advance(by: 20)
         try await h.spokenLine(4)
         try await eventually("the exit check heard") { await h.engine.walk?.exitAskedIn == 1 }
         #expect(await !h.engine.stepCarriesOn, "the exit check waits for their answer")
+        #expect(await !h.engine.overrunExitDue, "asked: an overrun opens the next step")
         #expect(try #require(await h.engine.lessonLine()).contains("Its exit check: asked."))
         let asked = h.talker.requestCount
         try await h.advance(by: 20)
@@ -109,6 +112,13 @@ extension Fixtures {
         try await eventually("on the next step") { await h.snapshot().lesson?.current == 2 }
         w = await h.engine.walk
         #expect(w?.exitAskedIn == nil && w?.exitAnsweredIn == nil, "a new step starts afresh")
+    }
+
+    @Test func anOverrunTagStaysWithinTheFirstSentenceAndAWrittenStepAsksItsExitFirst() {
+        let close = Directive.stepOverrun.text(for: .systemDesign)
+        #expect(close.contains("one sentence at most") && close.contains("A tag after a second sentence is not read."))
+        let exit = Directive.stepOverrunExit.text(for: .systemDesign)
+        #expect(exit.contains("end the reply on the step's exit check") && !exit.contains("tag"))
     }
 
     @Test func theStepLineBeforeItsQuestionGivesTheFrame() {

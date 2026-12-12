@@ -236,7 +236,7 @@ extension InterviewEngine {
     /// The directives of a request made in this state: explain while lost, or after replies in a row that asked. None beside
     /// the nudge that gives the answer, which says as much.
     func lostDirectives(_ s: LostState, given: [Directive] = []) -> [Directive] {
-        let overrun: [Directive] = stepOverrun ? [.stepOverrun] : []
+        let overrun: [Directive] = stepOverrun ? [overrunExitDue ? .stepOverrunExit : .stepOverrun] : []
         guard lostApplies, !given.contains(.answerYourQuestion) else { return overrun }
         if s.on { return [.explainWhileLost] + overrun }
         if s.questionsInARow >= settings.lost.questionsInARow { return [.explainNext] + overrun }

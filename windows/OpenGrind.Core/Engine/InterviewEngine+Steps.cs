@@ -26,6 +26,12 @@ public sealed partial class InterviewEngine
         && i >= 0 && i + 1 < w.Outline.Steps.Count && !w.Outline.Steps[i].IsRecap
         && Elapsed - w.StepStartedAt > 2 * StepShares(w.Outline)[i];
 
+    /// A written step whose question was answered and whose exit check is still to ask: an overrun asks it before the next
+    /// step opens (`Directive.StepOverrunExit`). Told only to open the next step, judged lessons skipped the exit check.
+    internal bool OverrunExitDue =>
+        Walk is { Current: { } i } w && i >= 0 && i < w.Outline.Steps.Count && w.Outline.Steps[i].Story?.Exit is not null
+        && w.AnsweredIn == i && w.ExitAskedIn != i;
+
     /// The step's deciding question and its one follow-up: the questions a step opens with that the backstop doesn't count.
     internal const int QuestionsExemptAStep = 2;
 

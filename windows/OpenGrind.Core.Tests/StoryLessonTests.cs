@@ -112,13 +112,16 @@ public class StoryLessonTests
         var w = await h.Read(e => e.Walk);
         Assert.Equal(1, w?.AskedIn);
         Assert.Contains("Its question: asked. Their next words are their answer.", await h.Read(e => e.LessonLine()), StringComparison.Ordinal);
+        Assert.False(await h.Read(e => e.OverrunExitDue));   // the step's question isn't answered yet
         await Answer(h, "One row per page.", line: 3);
+        Assert.True(await h.Read(e => e.OverrunExitDue));   // an overrun now asks the exit check before the next step
         Assert.Contains("Its question: asked and answered. Now say the step's beats in order", StateText(h.TalkerRequests[2]), StringComparison.Ordinal);
         Assert.Contains("end one stretch on its exit check, \"Why does one row per page work", StateText(h.TalkerRequests[2]), StringComparison.Ordinal);
         await h.Advance(20);
         await h.SpokenLine(4);
         await Fakes.Eventually("the exit check heard", async () => (await h.Read(e => e.Walk))?.ExitAskedIn == 1);
         Assert.False(await h.Read(e => e.StepCarriesOn));   // the exit check waits for their answer
+        Assert.False(await h.Read(e => e.OverrunExitDue));   // asked: an overrun opens the next step
         Assert.Contains("Its exit check: asked.", await h.Read(e => e.LessonLine()), StringComparison.Ordinal);
         var asked = h.Talker.RequestCount;
         await h.Advance(20);
@@ -131,6 +134,17 @@ public class StoryLessonTests
         await Fakes.Eventually("on the next step", async () => (await h.Snapshot()).Lesson?.Current == 2);
         w = await h.Read(e => e.Walk);
         Assert.True(w?.ExitAskedIn is null && w?.ExitAnsweredIn is null, "a new step starts afresh");
+    }
+
+    [Fact]
+    public void AnOverrunTagStaysWithinTheFirstSentenceAndAWrittenStepAsksItsExitFirst()
+    {
+        var close = new Directive.StepOverrun().TextFor(SessionFormat.SystemDesign);
+        Assert.True(close.Contains("one sentence at most", StringComparison.Ordinal)
+                    && close.Contains("A tag after a second sentence is not read.", StringComparison.Ordinal));
+        var exit = new Directive.StepOverrunExit().TextFor(SessionFormat.SystemDesign);
+        Assert.True(exit.Contains("end the reply on the step's exit check", StringComparison.Ordinal)
+                    && !exit.Contains("tag", StringComparison.Ordinal));
     }
 
     [Fact]

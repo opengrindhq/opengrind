@@ -275,7 +275,7 @@ public sealed partial class InterviewEngine
     /// the nudge that gives the answer, which says as much.
     internal List<Directive> LostDirectives(LostState s, List<Directive>? given = null)
     {
-        List<Directive> overrun = StepOverrun ? [new Directive.StepOverrun()] : [];
+        List<Directive> overrun = StepOverrun ? [OverrunExitDue ? new Directive.StepOverrunExit() : new Directive.StepOverrun()] : [];
         if (!LostApplies || (given ?? []).Contains(new Directive.AnswerYourQuestion())) return overrun;
         if (s.On) return [new Directive.ExplainWhileLost(), .. overrun];
         if (s.QuestionsInARow >= Settings.Lost.QuestionsInARow) return [new Directive.ExplainNext(), .. overrun];
