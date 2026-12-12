@@ -1175,13 +1175,15 @@ struct ControlDock: View {
     }
 
     private func stateBlock(muted: Bool) -> some View {
-        Group {
+        // Talking while muted: the line says so, in the mute's colour, until they stop or unmute.
+        let talkingWhileMuted = muted && model.state.isTalkingWhileMuted
+        return Group {
             VStack(alignment: .leading, spacing: 1) {
-                Text(stateLine)
+                Text(talkingWhileMuted ? "You're muted" : stateLine)
                     .font(.ui(12.5, .semibold))
-                    .foregroundStyle(Palette.label)
+                    .foregroundStyle(talkingWhileMuted ? Palette.end : Palette.label)
                 HStack(spacing: 5) {
-                    Text(muted ? "Muted" : "Mute")
+                    Text(talkingWhileMuted ? "Unmute" : muted ? "Muted" : "Mute")
                     KeyHint("⌘M", style: .plain, color: muted ? Palette.end : Palette.label3)
                 }
                 .font(.ui(11))

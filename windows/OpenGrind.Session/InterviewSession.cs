@@ -74,6 +74,10 @@ public sealed class InterviewSession : IBoardFeedback
     private EngineTask? snapshotTask;
     /// Re-primes the talker's prompt cache after long silences, while the interview runs.
     private EngineTask? cacheKeeperTask;
+    /// Follows the gate's `SpeechWhileMuted`, for "You're muted".
+    private EngineTask? mutedSpeechTask;
+    /// Takes "You're muted" down a while after the last speech heard while muted.
+    private EngineTask? mutedHintTimer;
     private ReportInput? reportInput;
     private bool engineHasCode;
     /// The report (or summary) call while `Finish` waits on it, so a quit can cancel it.
@@ -692,6 +696,14 @@ public sealed class InterviewSession : IBoardFeedback
                 await input.SetPushToTalk(true);
                 state.TalkKey = Settings.Hearing.TalkKey;
             }
+            if (io?.Input is { } gate)
+            {
+                var heard = gate.SpeechWhileMuted;
+                mutedSpeechTask = Actor.Spawn(async token =>
+                {
+                    await foreach (var _ in heard.WithCancellation(token)) HeardWhileMuted();
+                });
+            }
         }
 
         var talker = chatModels.Talker;
@@ -977,11 +989,40 @@ public sealed class InterviewSession : IBoardFeedback
         if (io?.Input is not { } input) return;
         await input.SetMuted(muted);
         state.IsMicrophoneMuted = muted;
-        // A mute ends a held turn the way a release would have, but with mute's cut-off.
+        if (!muted) StopMutedHint();
+        // A mute ends a held turn the way a release does.
         if (muted && state.IsTalkHeld && engine is { } a) await a.SetTalkHeld(false);
         if (!muted && state.IsTalkHeld && engine is { } b) await b.SetTalkHeld(true);
         Publish();
     });
+
+    /// How long "You're muted" stays up after the last speech heard while muted.
+    internal const double MutedHintSeconds = 4;
+
+    /// The gate dropped speech because the microphone is muted: say so, for a few seconds.
+    private void HeardWhileMuted()
+    {
+        if (!state.IsMicrophoneMuted || !IsRunning) return;
+        mutedHintTimer?.Cancel();
+        mutedHintTimer = Actor.Spawn(async token =>
+        {
+            await Task.Delay(TimeSpan.FromSeconds(MutedHintSeconds), token);
+            if (token.IsCancellationRequested) return;
+            StopMutedHint();
+        });
+        if (state.IsTalkingWhileMuted) return;
+        state.IsTalkingWhileMuted = true;
+        Publish();
+    }
+
+    private void StopMutedHint()
+    {
+        mutedHintTimer?.Cancel();
+        mutedHintTimer = null;
+        if (!state.IsTalkingWhileMuted) return;
+        state.IsTalkingWhileMuted = false;
+        Publish();
+    }
 
     /// The talk key or the room's hold button went down or up (push-to-talk; a no-op
     /// otherwise). Down opens the microphone; up ends the turn on the spot.
@@ -1295,7 +1336,12 @@ public sealed class InterviewSession : IBoardFeedback
         io?.Shutdown();
         io = null;
         LetGoOfSpeech();
+        mutedSpeechTask?.Cancel();
+        mutedSpeechTask = null;
+        mutedHintTimer?.Cancel();
+        mutedHintTimer = null;
         state.IsMicrophoneMuted = false;
+        state.IsTalkingWhileMuted = false;
         state.IsTalkHeld = false;
 
         var language = Setup.Language;

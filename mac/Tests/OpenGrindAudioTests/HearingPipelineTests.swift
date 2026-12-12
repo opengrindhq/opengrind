@@ -65,6 +65,35 @@ import Testing
         #expect(events.map(\.kind).suffix(4) == ["paused", "score", "evidence", "transcript"])
     }
 
+    @Test func speechAfterTheEndKeepsTheEndedTurnsAnalysis() async throws {
+        // Muted mid-sentence and still talking: the words before the mute stay that turn's, its
+        // analysis isn't thrown away by a resumption, and the new speech is only reported.
+        let input = makeInput()
+        let log = EventLog<SpeechInputEvent>()
+        await log.follow(input.events)
+        try await input.start()
+        await input.inject(samples: silence(seconds: 0.5) + tone(seconds: 1.0))
+        await input.waitUntilIdle()
+        await input.endSpeech()
+        await input.inject(samples: silence(seconds: 0.5) + tone(seconds: 1.0) + silence(seconds: 1.0))
+        await input.waitUntilIdle()
+        await log.catchUp(to: input.eventsSent)
+        let events = await log.events.filter { $0.kind != "level" && $0.kind != "partial" }
+        // (A pause is scored again as its silence lengthens: the later scores are left out.)
+        #expect(events.map(\.kind).prefix(5) == ["started", "paused", "score", "evidence", "transcript"])
+        #expect(events.map(\.kind).filter { $0 != "score" } == ["started", "paused", "evidence", "transcript", "started"])
+        #expect(events.contains(.paused(at: 1.5)))
+        #expect(events.last.map { if case .speechStarted(let at) = $0 { abs(at - 2.0) < 0.1 } else { false } } == true)
+
+        // The next commit, with the candidate quiet, opens nothing; speech after it is a turn again.
+        await input.commitTurn()
+        await input.inject(samples: tone(seconds: 0.6) + silence(seconds: 1.0))
+        await input.waitUntilIdle()
+        await log.catchUp(to: input.eventsSent)
+        let after = await log.events.filter { $0.kind != "level" && $0.kind != "partial" }.dropFirst(events.count)
+        #expect(after.map(\.kind).prefix(5) == ["started", "paused", "score", "evidence", "transcript"])
+    }
+
     @Test func endSpeechWithNothingSaidDoesNothing() async throws {
         let input = makeInput()
         let log = EventLog<SpeechInputEvent>()

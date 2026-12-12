@@ -117,6 +117,35 @@ public class SpeechPipelineTests
     }
 
     [Fact]
+    public async Task SpeechAfterTheEndKeepsTheEndedTurnsAnalysis()
+    {
+        // Muted mid-sentence and still talking: the words before the mute stay that turn's, its
+        // analysis isn't thrown away by a resumption, and the new speech is only reported.
+        var input = MakeInput();
+        var log = new EventLog<SpeechInputEvent>();
+        log.Follow(input.Events);
+        await input.Start();
+        input.Inject(Concat(Silence(0.5), Tone(1.0)));
+        await input.WaitUntilIdle();
+        await input.EndSpeech();
+        input.Inject(Concat(Silence(0.5), Tone(1.0), Silence(1.0)));
+        await input.WaitUntilIdle();
+        await log.CatchUp(input.EventsSent);
+        var events = log.Events.Where(e => e.Kind() is not ("level" or "partial" or "score" or "evidence")).ToList();
+        Assert.Equal(["started", "paused", "transcript", "started"], events.Select(e => e.Kind()));
+        Assert.Equal(new SpeechInputEvent.Paused(1.5), events[1]);
+        Assert.Equal(2.0, ((SpeechInputEvent.SpeechStarted)events[3]).At, 1);
+
+        // The next commit, with the candidate quiet, opens nothing; speech after it is a turn again.
+        await input.CommitTurn();
+        input.Inject(Concat(Tone(0.6), Silence(1.0)));
+        await input.WaitUntilIdle();
+        await log.CatchUp(input.EventsSent);
+        var after = log.Events.Where(e => e.Kind() is not ("level" or "partial" or "score" or "evidence")).Skip(events.Count);
+        Assert.Equal(["started", "paused", "transcript"], after.Select(e => e.Kind()));
+    }
+
+    [Fact]
     public async Task APauseThatEndsBeforeItsAnalysisGetsNoScoreOrTranscript()
     {
         var input = MakeInput(turnEnd: new SlowTurnEnd(), configuration: PipelineConfiguration.FileInput with { Analysis = PipelineConfiguration.AnalysisMode.Concurrent });

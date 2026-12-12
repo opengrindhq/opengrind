@@ -18,8 +18,9 @@ public protocol SpeechInput: AnyObject, Sendable {
     func setInterviewerSpeaking(_ speaking: Bool) async
     /// Bias recognition toward these terms (identifiers from the code, algorithm names).
     func setVocabulary(_ terms: [String]) async
-    /// Push-to-talk released: speech in progress ends now, without waiting for a pause, and
-    /// its turn is analysed as at any pause.
+    /// Push-to-talk released, or muted mid-turn: speech in progress ends now, without waiting
+    /// for a pause, and its turn is analysed as at any pause. Speech after it is no part of that
+    /// turn until the next `commitTurn`; it is reported only as speech started.
     func endSpeech() async
     /// Whether `start()` begins with a room measurement that ends in `roomMeasured`. The engine
     /// holds the first line until it does, since the interviewer's voice would end it early.

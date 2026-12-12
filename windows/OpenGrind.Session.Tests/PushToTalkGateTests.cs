@@ -85,11 +85,10 @@ public sealed class PushToTalkGateTests : IDisposable
         inner.Send(new SpeechInputEvent.SpeechStarted(11));
         await FixtureWaiting.Eventually(() => Heard.Count == 1);
         await gate.SetMuted(true);
-        await FixtureWaiting.Eventually(() => Heard.Count == 2);
-        // Cut off like any mute, not a release.
-        Assert.Equal([new SpeechInputEvent.Paused(10), new SpeechInputEvent.Level(0)], collected.Elements.TakeLast(2));
-        Assert.DoesNotContain("endSpeech", inner.CallLog);
+        Assert.Equal(["commit", "endSpeech"], inner.CallLog); // the held turn ends on its own words, as at a release
+        await FixtureWaiting.Eventually(() => collected.Elements.Count > 0 && collected.Elements[^1] == new SpeechInputEvent.Level(0));
         await gate.SetTalkHeld(false);
+        Assert.Equal(["commit", "endSpeech"], inner.CallLog); // already shut: the release changes nothing
         await gate.SetTalkHeld(true);
         inner.Send(new SpeechInputEvent.SpeechStarted(14));
         await FixtureWaiting.Settle(); // quiet: nothing heard while muted passes

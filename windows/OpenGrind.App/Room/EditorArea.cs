@@ -1455,7 +1455,7 @@ public sealed partial class ControlDock : UserControl
         else
         {
             var muted = model.State.IsMicrophoneMuted;
-            var key = $"{muted}|{model.IsLive}|{model.TalkKey}|{StateLine}|{Math.Round(model.MicrophoneLevel, 2)}";
+            var key = $"{muted}|{model.State.IsTalkingWhileMuted}|{model.IsLive}|{model.TalkKey}|{StateLine}|{Math.Round(model.MicrophoneLevel, 2)}";
             if (key != microphoneFor)
             {
                 microphoneFor = key;
@@ -1562,8 +1562,10 @@ public sealed partial class ControlDock : UserControl
         }
         else
         {
-            var state = Ui.Text(StateLine, 12.5, Palette.Label, FontWeights.SemiBold);
-            var word = Ui.Text(muted ? "Muted" : "Mute", 11, muted ? Palette.End : Palette.Label3);
+            // Talking while muted: the line says so, in the mute's colour, until they stop or unmute.
+            var talkingWhileMuted = muted && model.State.IsTalkingWhileMuted;
+            var state = Ui.Text(talkingWhileMuted ? "You're muted" : StateLine, 12.5, talkingWhileMuted ? Palette.End : Palette.Label, FontWeights.SemiBold);
+            var word = Ui.Text(talkingWhileMuted ? "Unmute" : muted ? "Muted" : "Mute", 11, muted ? Palette.End : Palette.Label3);
             word.VerticalAlignment = VerticalAlignment.Center;
             var hint = new KeyHint("Ctrl+M", KeyHint.StyleKind.Plain, muted ? Palette.End : Palette.Label3) { VerticalAlignment = VerticalAlignment.Center };
             var block = Ui.Column(1, state, Ui.Row(5, word, hint));

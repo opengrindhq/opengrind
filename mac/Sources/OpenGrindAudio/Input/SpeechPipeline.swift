@@ -171,6 +171,15 @@ actor SpeechPipeline {
     private var recentWindows: [(start: Int, end: Int, probability: Float)] = []
     private var recentFrames: [(end: Int, aboveFloor: Float)] = []
 
+    /// The turn was ended by `endSpeech` (push-to-talk released, or muted mid-turn): its pause's
+    /// analysis still comes, but speech after it isn't part of it. A resumption would have started
+    /// a new pause and thrown that analysis away, and the turn's transcript with it. Until the next
+    /// commit, an onset only moves `stretchStart` (so a commit mid-speech opens the next turn there)
+    /// and is reported as speech started, which opens nothing here: only the microphone gate calls
+    /// `endSpeech`, and it stays shut until it commits, so the report only ever tells a muted gate
+    /// that the candidate is talking.
+    private var turnEnded = false
+
     // Room measurement: frame levels and the highest Silero probability since capture began,
     // until it is done (`room` nil while measuring, or when not measuring at all).
     private var roomFrames: [Float] = []
@@ -240,6 +249,7 @@ actor SpeechPipeline {
             await commit()
         case .endSpeech:
             if let transition = tracker.forcePause(at: total) { await apply(transition, at: total) }
+            if turnStart != nil { turnEnded = true }
         case .interviewerSpeaking(let speaking):
             if speaking {
                 tracker.interviewerSpeaking = true
@@ -310,6 +320,15 @@ actor SpeechPipeline {
     }
 
     private func apply(_ transition: VoiceActivityTracker.Transition, at position: Int) async {
+        if turnEnded {
+            switch transition {
+            case .speechStarted(let sample), .resumed(let sample):
+                stretchStart = sample
+                emit(.speechStarted(at: clock.time(ofSample: sample)))
+            case .paused: break
+            }
+            return
+        }
         switch transition {
         case .speechStarted(let sample):
             generation += 1
@@ -603,6 +622,7 @@ actor SpeechPipeline {
     // MARK: - Commit
 
     private func commit() async {
+        turnEnded = false
         generation += 1
         endTurnDecodes()
         tracker.commitTurn()
