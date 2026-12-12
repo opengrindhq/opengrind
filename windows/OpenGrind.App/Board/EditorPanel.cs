@@ -314,15 +314,15 @@ public sealed partial class PaneDivider : Grid
 /// row's content.
 public sealed partial class EditorTabRow : UserControl
 {
-    private readonly Func<bool, FrameworkElement> row;
-    private bool? shows;
+    private readonly Func<bool, bool, FrameworkElement> row;
+    private (bool Layout, bool Key)? shows;
 
-    public EditorTabRow(Func<bool, FrameworkElement> row)
+    public EditorTabRow(Func<bool, bool, FrameworkElement> row)
     {
         this.row = row;
         Height = 44;
         SizeChanged += (_, e) => Lay(e.NewSize.Width);
-        Content = row(true);
+        Content = row(true, true);
         IsTabStop = false;
     }
 
@@ -335,13 +335,13 @@ public sealed partial class EditorTabRow : UserControl
 
     private void Lay(double width)
     {
-        // The roomiest version that fits (SwiftUI's `ViewThatFits`).
+        // The roomiest version that fits (SwiftUI's `ViewThatFits`): the layout control goes first, then Run's key hint.
         FrameworkElement? chosen = null;
-        var choice = false;
-        foreach (var layout in new[] { true, false })
+        (bool Layout, bool Key) choice = default;
+        foreach (var (layout, key) in new[] { (true, true), (false, true), (false, false) })
         {
-            chosen = row(layout);
-            choice = layout;
+            chosen = row(layout, key);
+            choice = (layout, key);
             chosen.Measure(new Windows.Foundation.Size(double.PositiveInfinity, 44));
             if (width <= 0 || chosen.DesiredSize.Width <= width) break;
         }
@@ -356,7 +356,7 @@ public sealed partial class RunButton : UserControl
 {
     /// `filled`: the room's one filled button, the next thing to do. A Codebase room's Run is secondary while the explain step is the one to
     /// work on, and once every step is done and Finish is the next thing.
-    public RunButton(bool isRunning, string help, Action action, bool filled = true)
+    public RunButton(bool isRunning, string help, Action action, bool filled = true, bool showsKey = true)
     {
         var kind = filled ? OpenGrindButton.Kind.Primary : OpenGrindButton.Kind.Secondary;
         var label = Ui.Row(7);
@@ -369,7 +369,7 @@ public sealed partial class RunButton : UserControl
             label.Children.Add(play);
         }
         label.Children.Add(OpenGrindButton.Words("Run", kind));
-        label.Children.Add(new KeyHint(KeyHint.Windows("⌘↩"), filled ? KeyHint.StyleKind.OnAccent : KeyHint.StyleKind.Cap));
+        if (showsKey) label.Children.Add(new KeyHint(KeyHint.Windows("⌘↩"), filled ? KeyHint.StyleKind.OnAccent : KeyHint.StyleKind.Cap));
         var button = new OpenGrindButton(label, kind);
         button.Click += (_, _) => action();
         button.Help(help);

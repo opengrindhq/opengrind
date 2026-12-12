@@ -242,9 +242,10 @@ public sealed partial class EditorArea : UserControl
         if (e.PropertyName == nameof(AppModel.Toolchains)) tabRow.Refresh();
     }
 
-    private FrameworkElement Row(bool showsLayout)
+    private FrameworkElement Row(bool showsLayout, bool showsKey)
     {
-        var row = new Grid { Padding = new Thickness(12, 0, 8, 0), ColumnSpacing = 10 };
+        // The gaps are margins on what is there: column spacing would also be kept between the columns that hold nothing.
+        var row = new Grid { Padding = new Thickness(12, 0, 8, 0) };
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
@@ -254,20 +255,20 @@ public sealed partial class EditorArea : UserControl
         row.Children.Add(new PanelTabs(model, model, app.Toolchains, Layout, root) { VerticalAlignment = VerticalAlignment.Stretch });
         if (!showInterviewer)
         {
-            var tile = new MiniInterviewerTile(model, () => setShowInterviewer(true)) { VerticalAlignment = VerticalAlignment.Center };
+            var tile = new MiniInterviewerTile(model, () => setShowInterviewer(true)) { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(10, 0, 0, 0) };
             Grid.SetColumn(tile, 3);
             row.Children.Add(tile);
         }
         if (showsLayout)
         {
-            var control = new PanelLayoutControl(Layout, LayoutInForce) { VerticalAlignment = VerticalAlignment.Center };
+            var control = new PanelLayoutControl(Layout, LayoutInForce) { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(10, 0, 0, 0) };
             Grid.SetColumn(control, 4);
             row.Children.Add(control);
         }
         if (!model.IsDesign)
         {
             var help = model.SolutionShown is null ? "Run the tests (Ctrl+Enter)" : "Run comes on when it's your turn";
-            var run = new RunButton(model.IsRunningCode, help, model.RunCode) { VerticalAlignment = VerticalAlignment.Center };
+            var run = new RunButton(model.IsRunningCode, help, model.RunCode, showsKey: showsKey) { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(10, 0, 0, 0) };
             run.Button.IsEnabled = model.CanRunCode;
             Grid.SetColumn(run, 5);
             row.Children.Add(run);
@@ -1533,6 +1534,8 @@ public sealed partial class ControlDock : UserControl
     private string? lessonFor;
     private LessonSpeedControl? speedControl;
     private FrameworkElement? replyField;
+    /// The reply field's own width, and the least it is narrowed to.
+    private const double ReplyWidth = 300, ReplyNarrowest = 170;
     private PromptedField? reply;
     private string? microphoneFor;
     private bool? captionsFor;
@@ -1561,6 +1564,25 @@ public sealed partial class ControlDock : UserControl
         Draw();
         model.PropertyChanged += Changed;
         Unloaded += (_, _) => model.PropertyChanged -= Changed;
+    }
+
+    /// In a narrow editor the reply field takes what the dock's buttons leave, so a lesson's controls stay on screen.
+    protected override Windows.Foundation.Size MeasureOverride(Windows.Foundation.Size availableSize)
+    {
+        if (replyField is { } field && input.Content == field && !double.IsInfinity(availableSize.Width))
+        {
+            var unlimited = new Windows.Foundation.Size(double.PositiveInfinity, double.PositiveInfinity);
+            // The bar's padding and border, the gaps between its parts, and a margin from the editor's edges.
+            var others = 16.0 + 16;
+            foreach (var part in new FrameworkElement[] { lessonControl, captions })
+            {
+                part.Measure(unlimited);
+                if (part.DesiredSize.Width > 0) others += part.DesiredSize.Width + 6;
+            }
+            var width = Math.Clamp(availableSize.Width - others, ReplyNarrowest, ReplyWidth);
+            if (Math.Abs(field.Width - width) > 0.5) field.Width = width;
+        }
+        return base.MeasureOverride(availableSize);
     }
 
     private void Changed(object? sender, PropertyChangedEventArgs e)
@@ -1782,7 +1804,7 @@ public sealed partial class ControlDock : UserControl
         row.Children.Add(hint);
         var well = new Border
         {
-            Padding = new Thickness(12, 9, 8, 9), MinWidth = 170, MaxWidth = 300, Width = 300, MinHeight = 36, CornerRadius = new CornerRadius(9),
+            Padding = new Thickness(12, 9, 8, 9), MinWidth = ReplyNarrowest, MaxWidth = ReplyWidth, Width = ReplyWidth, MinHeight = 36, CornerRadius = new CornerRadius(9),
             Background = Palette.Panel, BorderBrush = Palette.Line, BorderThickness = new Thickness(1), Child = row, VerticalAlignment = VerticalAlignment.Center,
         };
         box.GotFocus += (_, _) => { well.BorderBrush = Palette.AccentColor; well.BorderThickness = new Thickness(1.5); };

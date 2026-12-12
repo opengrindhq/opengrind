@@ -362,8 +362,11 @@ public sealed partial class RoomTopBar : UserControl
     }
 }
 
-/// A room's top row: Back alone on the left, where a page's Back is, something centred on the window, and the room's Finish on the right. Back leaves early; Finish completes. On Windows the caption buttons sit at the right end of the row, so Finish keeps clear
+/// A room's top row: Back alone on the left, where a page's Back is, something in the middle, and the room's Finish on the right. Back leaves early; Finish completes. On Windows the caption buttons sit at the right end of the row, so Finish keeps clear
 /// of them; the problem's toggle is at the left edge, before Back.
+///
+/// The middle is centred on the window while both sides can be equally wide. The right side is wide here (Finish and the caption buttons), so in
+/// a narrow window it keeps its own width and the middle moves left, rather than running over Finish.
 public sealed partial class RoomTopRow : Grid
 {
     /// The caption buttons' width at the right of the tall title bar, and a gap.
@@ -375,9 +378,17 @@ public sealed partial class RoomTopRow : Grid
     /// Each side keeps room for Back to name a page of ordinary length; the centre goes compact before Back shortens to nothing.
     private const double SideMinimum = LeadingPastToggle + 14 + 140;
 
+    private readonly FrameworkElement trailing;
+    private readonly PhaseCapsule? capsule;
+
+    /// What the two sides leave the middle, as last measured.
+    public double CentreRoom { get; private set; } = double.PositiveInfinity;
+
     /// `leadingToggle`: the problem's toggle is at the leading edge, before Back, so Back starts a gap past it.
-    public RoomTopRow(UIElement back, UIElement? centre, UIElement trailing, bool leadingToggle = true)
+    public RoomTopRow(UIElement back, UIElement? centre, FrameworkElement trailing, bool leadingToggle = true)
     {
+        this.trailing = trailing;
+        capsule = centre as PhaseCapsule;
         Height = Metrics.ToolbarHeight;
         ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star), MinWidth = SideMinimum });
         ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
@@ -392,22 +403,26 @@ public sealed partial class RoomTopRow : Grid
             SetColumn(c, 1);
             Children.Add(c);
         }
-        // As wide as the left side, so the middle stays the window's middle.
         var right = new Grid { Padding = new Thickness(14, 0, CaptionReserve, 0), VerticalAlignment = VerticalAlignment.Center };
-        if (trailing is FrameworkElement t) t.HorizontalAlignment = HorizontalAlignment.Right;
+        trailing.HorizontalAlignment = HorizontalAlignment.Right;
         right.Children.Add(trailing);
         SetColumn(right, 2);
         Children.Add(right);
-        // The phases take what both sides leave them, and go compact when that isn't enough (`PhaseCapsule.Room`).
-        if (centre is PhaseCapsule capsule)
+    }
+
+    protected override Windows.Foundation.Size MeasureOverride(Windows.Foundation.Size availableSize)
+    {
+        // The right side's whole width, asked for with no limit: measured inside its column it would report no more than the column.
+        trailing.Measure(new Windows.Foundation.Size(double.PositiveInfinity, availableSize.Height));
+        var side = Math.Max(SideMinimum, 14 + CaptionReserve + Math.Ceiling(trailing.DesiredSize.Width));
+        if (Math.Abs(ColumnDefinitions[2].MinWidth - side) > 0.5) ColumnDefinitions[2].MinWidth = side;
+        if (!double.IsInfinity(availableSize.Width))
         {
-            SizeChanged += (_, e) =>
-            {
-                var trailingWidth = trailing is FrameworkElement f ? f.DesiredSize.Width : 0;
-                var side = Math.Max(SideMinimum, 14 + CaptionReserve + trailingWidth);
-                capsule.Room = Math.Max(0, e.NewSize.Width - 2 * side);
-            };
+            CentreRoom = Math.Max(0, availableSize.Width - SideMinimum - side);
+            // The phases go compact when that isn't enough (`PhaseCapsule.Room`).
+            if (capsule is not null) capsule.Room = CentreRoom;
         }
+        return base.MeasureOverride(availableSize);
     }
 }
 
@@ -717,7 +732,10 @@ public sealed partial class PhaseCapsule : UserControl
             var question = Ui.Text(title, 12, Palette.Label2, FontWeights.Medium);
             question.MaxLines = 1;
             question.TextTrimming = TextTrimming.CharacterEllipsis;
-            question.MaxWidth = 340;
+            // What the row leaves it beside the step's number, up to 340.
+            var taken = new Windows.Foundation.Size(double.PositiveInfinity, double.PositiveInfinity);
+            row.Children[0].Measure(taken);
+            question.MaxWidth = Math.Clamp(room - row.Children[0].DesiredSize.Width - 30, 60, 340);
             question.VerticalAlignment = VerticalAlignment.Center;
             question.Margin = new Thickness(0, 0, 7, 0);
             row.Children.Add(question);
