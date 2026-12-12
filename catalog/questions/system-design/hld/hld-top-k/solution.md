@@ -15,7 +15,7 @@ Ask before you design. These answers shape everything after.
 | You ask | They say |
 |---|---|
 | Which windows? | The last minute, hour and day, each moving every minute. And each finished day, exact, for reports. |
-| How fresh? | A few seconds after each minute ends is fine. |
+| How fresh? | Within seconds of each minute ending is fine. |
 | How exact? | The right videos, with counts within about 1% near the bottom of the list. Reports want the day exact. |
 | Whose midnight ends a day? | UTC. Other time zones can come later. |
 | Someone watches a video twice. Is that two views? | Yes. But one view that a phone sends twice counts once. |
@@ -58,7 +58,7 @@ The last hour is a **sliding window**: a stretch of time that moves forward ever
 
 {{figure: window-slide@one-table}}
 
-That's fine for a small app. But every page load adds up and sorts every row in its window, and a day holds billions of rows. At our size, neither the views nor the page loads would fit. First, though, the reports.
+That's fine for a small app. But each page load adds up and sorts every row in its window, and a day holds billions of rows. At our size, one table can't take every view, and no page load can sort a day. Before fixing that, the reports need their own answer.
 
 ## Step 2: Keep each finished day's exact ranking {#daily-ranking}
 
@@ -72,7 +72,7 @@ The live list for the day won't do. It covers the last 24 hours, and slides. So 
 
 So at midnight, a job runs the same query over the day that just ended, and saves its top 100. Reports read the saved list. A day like this, fixed and never overlapping the next, is a **tumbling window**.
 
-It costs one query a night. And from here on there are two answers: a live one that moves every minute, and an exact one that doesn't. Keep both in mind.
+It costs one query a night. And from here on there are two answers: a live one that moves every minute, and an exact one that doesn't.
 
 ## Step 3: Serve thousands of page loads a second {#rank-once}
 
@@ -86,15 +86,15 @@ When a minute ends, a ranker runs each window's query. It saves the three answer
 
 {{figure: rank-timeline}}
 
-{{fig:rank-timeline}} shows one minute of page loads, before and after. Copies of the database wouldn't help. Each copy would still add up and sort billions of rows for every load. Everyone sees the same three small lists, so a CDN can sit in front of the cache too.
+{{fig:rank-timeline}} shows one minute of page loads, before and after. Copies of the database wouldn't help. Each copy would still add up and sort billions of rows for every load. Everyone sees the same three small lists, so a CDN, which keeps copies on servers near each reader, can serve them too.
 
-The cost is freshness. A list changes once a minute, a few seconds after the minute ends, and that's what was asked for.
+The cost is freshness. A list changes once a minute, seconds after the minute ends, and that's what was asked for.
 
 Two problems remain. Every view is still a write to one table. And the ranker still adds up a whole day of rows every minute.
 
 ## Step 4: Count millions of views a second {#count-in-memory}
 
-Every view is still a write to one table.
+Start with the writes. Every view still adds one to a row of one table.
 
 > Think first: One database takes about {{db_writes}}. We get {{peak_views}}. What now?
 
@@ -114,11 +114,11 @@ Ingest servers take the views from phones and put each one on a **log**, such as
 
 Servers we call aggregators read the log. Each one keeps a hash map in memory, from video to count, for the minute that's open. One aggregator takes about {{aggregator_rate}}, so we run enough of them for the peak, plus one spare. For now, any aggregator may get any view.
 
-The table is gone, so the midnight job needs the views from somewhere else. The ingest servers also save every view to files in object storage, such as S3. The midnight job reads yesterday's files.
+The table is gone, so the midnight job needs the views from somewhere else. The ingest servers also save every view to files in object storage, such as S3: cheap storage for big files. They file each view under the day it happened. The midnight job reads yesterday's files.
 
-The log earns its place. It soaks up bursts, so an aggregator can fall behind without losing views. And if an aggregator crashes, its counts in memory are gone, but the log still holds the views. The restarted aggregator reads them again.
+The log does two jobs. It soaks up bursts, so an aggregator can fall behind without losing views. And if an aggregator crashes, its counts in memory are gone, but the log still holds the views. The restarted aggregator reads them again.
 
-Each aggregator now ends the minute with its own counts. How do all their counts become one top 100? Remember the puzzle.
+Each aggregator now ends the minute with its own counts. Turning them into one top 100 is the puzzle from the start.
 
 ## Step 5: Combine the aggregators' top lists {#split-by-item}
 
@@ -162,7 +162,7 @@ The day works the same way, with 1,440 minutes. That many minutes won't fit in m
 
 The day must now be ranked every minute, from hundreds of millions of totals on each aggregator. Sorting them all each minute is slow, and nearly all of that work is thrown away.
 
-> Know first: a **min-heap** keeps the best 100 so far, with the smallest of them on top. A count gets in only if it beats the top, and then takes its place. So one pass over the counts finds the top 100.
+> Know first: a **min-heap** keeps the best 100 so far, with the smallest of them on top. A new count gets in only if it beats that smallest one, and then pushes it out. So one pass over the counts finds the top 100.
 
 {{figure: heap}}
 
@@ -172,7 +172,7 @@ This works, and every count is exact. {{fig:day-memory}} shows what it holds on 
 
 {{figure: day-memory@slide}}
 
-Nearly all of that counts videos watched a few times, which will never rank. And it grows with every new video.
+Most of that memory counts videos watched a few times, which will never rank. And it grows with every new video.
 
 ## Step 7: Shrink the day's counts {#sketch}
 
@@ -190,7 +190,7 @@ It has a few rows of cells, and each row has its own hash. A view of Bluefin add
 
 Two of Bluefin's cells are shared with Minnow, so they read high. Its third cell holds only Bluefin's views, so the smallest of its cells is its true count. Minnow shares a cell in every row, so even its smallest cell reads high.
 
-So a cell can read high, but never low, and the smallest cell has the least extra. The extra comes from other videos' views, so it hurts small videos most. Near the bottom of the list, where counts are big, it hardly shows.
+So a cell can read high, but never low, and the smallest cell has the least extra. The extra comes from other videos' views, so it hurts small videos most. Even the last video on the top 100 has millions of views, so there it hardly shows.
 
 Sketches also fit the windows from step 6. A sketch's size is fixed, however many videos it sees. And two sketches add or subtract cell by cell. So the ring stays, with a sketch in each slot instead of a map.
 
@@ -200,9 +200,9 @@ When a minute closes, the aggregator folds its exact map into a sketch and drops
 
 {{figure: day-memory@sketch}}
 
-The cost is a small error. Near the bottom of the list, fewer than one count in a hundred reads more than {{cms_bound_share}} too high. The merge adds no error of its own, since each video's estimate is still whole on one aggregator.
+The cost is a small error. For videos near the bottom of the top 100, fewer than one count in a hundred reads more than {{cms_bound_share}} too high. Each video still lives on one aggregator, so the merge adds no error of its own.
 
-Exact counting is still a fine answer in an interview. The sketch trades a little accuracy for a size that never grows, so say which you'd pick, and why. Sizing the sketch, under Go deeper, shows where its error comes from.
+Exact counting is still a fine answer in an interview. Say which you'd pick, and why: the sketch trades a little accuracy for a size that never grows. Sizing the sketch, under Go deeper, shows where its error comes from.
 
 One thing is lost, though. A sketch holds counts, not names.
 
@@ -218,11 +218,11 @@ To rank the day, it asks the day's sketch about every name on the day's minute l
 
 {{figure: candidates}}
 
-Those lists are enough. Take a video that never made a minute's top {{candidates}}. In every minute, that many videos on its aggregator had at least as many views.
+Those lists are enough. Take a video that never made a minute's top {{candidates}}. Then every minute, that many others on its aggregator had at least as many views as it did.
 
-So over the day, it gets at most a two-thousandth of its aggregator's views. That's {{missed_share}} of what the last video on the list gets, so it can't make the list.
+So over the day, it gets at most a two-thousandth of its aggregator's views. That's {{missed_share}} of what the last video on the list gets, so it can't make the list. Go deeper works through the numbers.
 
-The names on these lists are the day's **heavy hitters**: the few videos that take a big share of the views. Each minute, ranking the day asks the sketch about a few million names. That's well under a second of work.
+The names on these lists are the day's **heavy hitters**: the few videos that take a big share of the views. Each minute, ranking the day asks the sketch about a few million names. The sketch is only a few megabytes, so it stays in the processor's cache, and that's well under a second of work.
 
 Asking about every video there is would mean billions of lookups every minute. Keeping the name of every video seen today would bring back the memory that step 7 gave up.
 
@@ -238,19 +238,19 @@ Bluefin goes viral, and takes a big share of all views. Every one of them goes t
 
 {{figure: viral}}
 
-Adding aggregators won't help. Bluefin still lands on one. Splitting Bluefin's views across aggregators would work, at a cost. Its count would no longer be whole on one aggregator, so the merge would have to add the parts back.
+Adding aggregators won't help. Bluefin still lands on one. We could split Bluefin's views across aggregators. But then no aggregator holds its whole count, and the merge would have to add the parts back.
 
-Instead, add up before sending. Each ingest server sums its views per video for one second, then sends one message per video. On one ingest server, a second of Bluefin is thousands of views. They travel as one message: Bluefin, and its count.
+So add up before sending. Each ingest server sums its views per video for one second, then sends one message per video. On one ingest server, a second of Bluefin is thousands of views. They travel as one message: Bluefin, and its count.
 
 {{figure: presum}}
 
 However viral Bluefin gets, its aggregator now gets one message a second from each ingest server. This helps every popular video at once, so several hot videos on one aggregator are fine too.
 
-It costs a little delay: a view waits up to a second before it counts. And an ingest server now holds a second of views in memory. It answers a phone only after that second's views are in the files and its sums are in the log. If it crashes first, the phone sends the views again.
+It costs a little delay: a view waits up to a second before it counts. And an ingest server now holds a second of views in memory. It answers a phone only once that second's views are safe in the files, and its sums are in the log. If it crashes first, the phone sends the views again.
 
 ## Step 10: Count each view in the minute it happened {#late-views}
 
-Our ingest servers in one region go down for twenty minutes. Phones there keep playing videos, and hold on to their views. When the region comes back, all those views arrive at once.
+A view can wait much longer than a second. Our ingest servers in one region go down for twenty minutes. Phones there keep playing videos, and hold on to their views. When the region comes back, all those views arrive at once.
 
 > Think first: Asha's view of Bluefin at 10:05 reaches us at 10:20. Which minute should it count in?
 
@@ -262,7 +262,9 @@ So each view counts by its **event time**, when it happened, not when it arrived
 
 The phone stamps each view with its own clock. Phone clocks can be wrong, so the phone also stamps the moment it sends. The ingest server shifts the batch by the gap between that stamp and its own clock. A phone whose clock runs three minutes fast still lands in the right minute.
 
-Next, an aggregator has to decide when a minute is done. Waiting 20 minutes would make every list 20 minutes old. Instead, each minute gets a short wait, then a longer stretch for corrections. So a minute's map no longer goes the moment the minute closes.
+Each ingest server now adds up each second by video and by minute. When the region comes back, Bluefin's views of 10:05 travel apart from its views of 10:20. On a normal day, that's still one message per video a second.
+
+Next, an aggregator has to decide when a minute is done. If it waited twenty minutes, every list would be twenty minutes old. So each minute gets a short wait before its first list, then a longer stretch for corrections. Its map stays until that stretch ends.
 
 1. The aggregator waits {{grace_s}} after 10:05 ends, then closes it. It folds the map into a sketch, adds it to the sums, keeps the names, and sends its lists.
 2. For {{lateness_min}} after the minute ends, a late view of it still goes into its map, its sketch, and the hour's and the day's sums. If a list or the names change, the aggregator sends them again.
@@ -314,21 +316,21 @@ Here's the whole system.
 
 {{figure: map}}
 
-Two flows run through it. The first is Asha's view, end to end.
+Two flows run through it. The first is one view on a normal day, end to end.
 
 {{figure: flow-view}}
 
-1. Asha's app stamps her view of Bluefin with the time and an id, and sends it to an ingest server.
-2. The ingest server fixes the time by the phone's clock, and writes the view to the day's files.
-3. It adds the view to Bluefin's sum for this second.
-4. At the end of the second, it sends Bluefin's sum to Bluefin's partition of the log, and answers the phone.
-5. Bluefin's aggregator adds the sum to 10:05, the minute the views happened in.
+1. A phone stamps a view of Bluefin with the time and an id, and sends it to an ingest server.
+2. The ingest server fixes the time by the phone's clock, and writes the view to the files for the day it happened.
+3. It adds the view to this second's sum for Bluefin and 10:05, the minute it happened.
+4. At the end of the second, it sends that sum to Bluefin's partition of the log, and answers the phone.
+5. Bluefin's aggregator adds the sum to its map for 10:05.
 
 The second is a minute closing, then a page load.
 
 {{figure: flow-close}}
 
-1. A few seconds after 10:05 ends, each aggregator closes it.
+1. Each aggregator waits {{grace_s}} after 10:05 ends, then closes it.
 2. It folds the minute into a sketch, adds it to the hour's and the day's sums, and takes out the minutes that leave.
 3. It keeps the names of the minute's top {{candidates}}.
 4. For each window, it asks that window's sum about the names on its lists. It keeps the best 100, and sends them to the ranker.
@@ -351,7 +353,7 @@ Spend your time where the interviewer will push: counting across machines, slidi
 | 15 | Steps 7 to 9: the sketch, the names, the viral video |
 | 5 | Steps 10 and 11: late views and the recount |
 
-Don't open with arithmetic. Give the two sizes from the scope, then do each sum when it decides something. Here, that's the write gap, the day's memory, and the sketch's error.
+Don't open with arithmetic. Give the two sizes from the scope, then do each sum when it decides something. Here, that's the views against one database, the day's memory, and the sketch's error.
 
 Expect a push on one of these. Each is answered under Go deeper.
 
@@ -388,15 +390,17 @@ These go past what most interviews reach. Read them once the core makes sense.
 
 ### Sizing the sketch {#sizing}
 
-A sketch's width sets its error, and its depth sets how sure you can be.
+A sketch's width is how many cells each row has, and its depth is how many rows it has. The width sets its error, and the depth sets how sure you can be.
 
-Each row has {{cms_width}}. An aggregator's {{shard_day_views}} a day spread over a row's cells. So a video's cell holds, on average, the aggregator's views divided by the width, besides its own.
+Each row has {{cms_width}}. On an average aggregator, {{shard_day_views}} a day spread over a row's cells. So a video's cell holds, on average, the aggregator's views divided by the width, besides its own.
 
-A cell holds more than twice the average at most half the time. So in one row, a video's extra stays under {{cms_bound}} at least half the time.
+Other videos' views in a video's cell are more than twice that average at most half the time. So in one row, a video's extra stays under about {{cms_bound}} at least half the time.
 
 Each of the {{cms_depth}} has its own hash, so the rows miss on their own. So the chance that all of them are over is at most a half for each row, multiplied together: {{cms_fail}}. That's where "fewer than one in a hundred" comes from.
 
 Against the last video on the list, with {{kth_count}} a day, that extra is {{cms_bound_share}}. The typical extra is much smaller, since the smallest of a video's cells is usually far below the bound.
+
+A viral video on the same aggregator barely changes this. Its views sit in one cell a row, and another video almost never shares that cell in every row.
 
 A minute's cells can be small: a cell of {{cell_bytes}} holds up to {{cell_limit}}. The day's sums can't use cells that small.
 
@@ -406,7 +410,7 @@ So the sums use cells of {{sum_cell_bytes}}, which never fill.
 
 {{figure: sketch-error}}
 
-Check the sketch every morning. Compare the live day's top 100 with the recount's. The gap is the sketch's real error, measured rather than assumed, and it tells you when to widen the sketch.
+Check the sketch every morning. Compare the live day's top 100, as it stood at midnight, with the recount's. The gap is the sketch's error, plus the views that came too late or twice. It's measured rather than assumed, and it tells you when to widen the sketch.
 
 ### Why the minute lists never miss a top video {#no-miss}
 
@@ -424,9 +428,9 @@ The same argument covers the hour, with the hour's views in place of the day's. 
 
 Step 10 closes a minute {{grace_s}} after it ends. That assumes every ingest server is still sending. If one goes quiet, its views for that minute may still be on the way.
 
-So once a second, each ingest server puts a **watermark** in its partitions. It's a mark that says no earlier views are still coming from it. An aggregator closes 10:05 once every partition's mark is past it.
+So once a second, each ingest server puts a **watermark** in every partition. It's a mark that says every view it received before that time has been sent. An aggregator closes 10:05 once every ingest server's mark is past the end of it. A view a phone held longer is late, and step 10's corrections take it.
 
-A quiet ingest server would hold every minute open. So an aggregator skips a partition that has sent nothing for a few seconds. If that partition's views come later, they count as corrections.
+A quiet ingest server would hold every minute open. So an aggregator stops waiting for a server whose marks have stopped for a few seconds. If that server's views come later, they count as corrections.
 
 {{figure: watermark}}
 
@@ -440,15 +444,15 @@ An aggregator keeps everything in memory, so a restart loses it all. To recover,
 
 A restarted aggregator loads its last checkpoint, then reads the log from the place the checkpoint names. Every view after that place is counted once, and none before it is counted again.
 
-Most of the state doesn't change between checkpoints. The ring of sketches is the biggest part, at {{ring_bytes}}, but only its newest minute is new. So each checkpoint writes that minute, the sums, and the open minutes.
+Most of the state doesn't change between checkpoints. The ring of sketches is the biggest part, at {{ring_bytes}}, but only its last few minutes change: the newest, and those still taking late views. So each checkpoint writes those minutes, the sums, the open maps and the name lists.
 
 ### Adding an aggregator {#add-aggregator}
 
-Views are split by partition, not by aggregator. So give the log more partitions than aggregators, say ten for each, and give each partition its own sketches and name lists. Each partition sees a tenth of its aggregator's views, so its sketches can be a tenth as wide for the same error. The memory stays the same.
+Views are split by partition, not by aggregator. So give the log more partitions than aggregators, say ten for each, and give each partition its own sketches and name lists. Each partition sees a tenth of its aggregator's views. So its sketches can be a tenth as wide and its name lists a tenth as long, with the same error and memory.
 
 Adding an aggregator then moves some partitions to it. That's **rebalancing**.
 
-A partition moves on a minute boundary. Its old aggregator saves the partition's sketches, sums and lists. The new one loads them, and reads on from the same place in the log.
+A partition moves on a minute boundary. Its old aggregator saves the partition's sketches, its sums, its name lists and its open maps. The new one loads them, and reads on from the same place in the log.
 
 {{figure: add-aggregator}}
 
