@@ -84,6 +84,8 @@ No. The lists only change once a minute, so rank once a minute.
 
 When a minute ends, a ranker runs each window's query. It saves the three answers in a **cache**: a fast store that keeps answers ready, such as Redis. A page load reads the cache and never sorts.
 
+The ranker is a small job on its own machine, with a spare. It swaps in all three new lists at once, so a page never sees a half-written one.
+
 {{figure: rank-timeline}}
 
 {{fig:rank-timeline}} shows one minute of page loads, before and after. Copies of the database wouldn't help. Each copy would still add up and sort billions of rows for every load. Everyone sees the same three small lists, so a CDN, which keeps copies on servers near each reader, can serve them too.
