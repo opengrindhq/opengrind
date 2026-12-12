@@ -1,6 +1,6 @@
 # Writing a solution
 
-How to add a system design (HLD or ML) solution or a Build solution to a question that has only a statement, how to move a written one to the figure format, and how to write an app task, in the order that works. Follow the steps in order: each one is checked before the next leans on it.
+How every explanation reads, whatever its kind; then how to add a system design (HLD or ML) solution or a Build solution to a question that has only a statement, how to move a written one to the figure format, and how to write an app task, in the order that works. Follow the steps in order: each one is checked before the next leans on it.
 
 What each file holds, and the bar each part must meet, are in `catalog-format.md`; this page doesn't repeat them. Read it next to the section for your kind:
 
@@ -10,9 +10,166 @@ What each file holds, and the bar each part must meet, are in `catalog-format.md
 
 The figures' own rules are in `formats/question-figures.json` (this file's rules) and `formats/figure.json` (the format's rules); their shapes are `formats/question-figures.schema.json` and `formats/figure.schema.json`. When this page and those files disagree, the files win, and this page is fixed.
 
-**The examples to follow.** Three questions are written in the figure format: URL Shortener for HLD, Video Recommendation for ML, Parking Lot for Build. Read the one for your kind in full before writing: `figures.yaml`, `chapter.html` and `dossier.yaml`. For how a chapter reads, News Feed, Chat System, Ride Sharing, Payment System and Stock Exchange, and the Build questions LRU cache, rate limiter, bank and Splitwise, are good too, but their figures are still in the older format: don't copy their figures.
+**The examples to follow.** Three questions are written in the figure format: URL Shortener for HLD, Video Recommendation for ML, Parking Lot for Build. Read the one for your kind in full before writing: `figures.yaml`, `chapter.html` and `dossier.yaml`. Copy their files' shape, not their order: they open on the whole system, and "How an explanation reads" below says where an explanation starts. News Feed, Chat System, Ride Sharing, Payment System and Stock Exchange, and the Build questions LRU cache, rate limiter, bank and Splitwise, are fuller examples of the files, but their figures are still in the older format: don't copy their figures.
 
 **Rules that hold for every kind.** Written fresh in plain words, never copied. No outside site named or linked. No number, cost or result written by hand: HLD and ML numbers are formulas, a figure's numbers are bound by name, and Build answers come from running the reference. The check enforces what it can count; the rest is a reader's judgement, so every solution gets a second reader ("Review" below).
+
+## How an explanation reads
+
+This holds for every explanation of every kind: a design solution, a Build chapter, a coding solution, Sam's lessons, the interviewer's notes and practice. The aim is a page a person follows on the first read, which sounds like a good teacher at a whiteboard. The sections after this one say how today's files hold an explanation. A design question still in `chapter.html` keeps its five steps, which the check requires: tell the story inside them.
+
+### One story per question
+
+There is no template for the middle of an explanation. Each question gets the story that makes it click.
+
+**Write the outline first,** from the question alone, before any other file. It answers five things:
+
+1. What's hard about this question, in a sentence or two.
+2. The way in (below), and why it suits this question.
+3. The running example: one concrete thing followed through the whole story, with the few values it uses. One viewer and one video, one message, or two buyers and one seat.
+4. The steps, a line each: the reason to move, the idea, what it costs, and what it leaves open.
+5. The pictures, each with its kind and the step that shows it.
+
+Someone else reads the outline before any prose exists. Does each step have a reason you can see? Is there one idea per step? Could a newcomer follow the first step? Would another way in make it click faster? Is every number the reason for something? Fixing a story here is cheap; fixing it after 3,000 words isn't. Until a question's folder holds its outline, put the outline in the pull request description.
+
+**A step** is what every use shares. It has:
+
+- one reason to move: a number that breaks the last design, an example that fails, or a requirement not met yet;
+- one idea that answers it;
+- one picture of that idea;
+- what the idea costs;
+- what it leaves open, which leads to the next step.
+
+Each step has a short id, such as `split-by-item`, so a lesson, the interviewer and practice can point at it.
+
+**What every explanation keeps,** so a reader never feels lost:
+
+- It opens with the question, and one picture of it.
+- It says what we're building, and what we're not, before designing.
+- Numbers appear only where they decide something, when they decide it.
+- The core ends with the final design, or the final code, in one picture. A design's main flows are numbered.
+- Optional deep dives come after the core, never inside it.
+- "In the interview" says how to spend the time, and what mid, senior and staff should each show.
+- A recap: one summary picture, and a "check yourself" question for each step.
+
+Between the scope and the final design, the story is the question's own.
+
+**Ways in.** Pick one main way in, and mix in others where they help.
+
+| Way in | How it moves | Suits questions like |
+|---|---|---|
+| Grow by requirement | The simplest design for each thing users do, one at a time | a news feed, file sync, a coding judge |
+| Grow by pressure | Start naive, let each number break it, and fix one bottleneck at a time | top K, ad clicks, metrics, a web crawler |
+| Follow one thing through | Trace one message, ride or file from start to end, adding a part wherever it gets stuck | chat, ride hailing, video upload |
+| One hard idea, slowly | Build one concept with small pictures before any system | consistent hashing, collaborative editing, geo search |
+| Compare on one input | Run each candidate on the same tiny input, side by side | a rate limiter, an ID generator, feed fan-out |
+| Break every step | Walk the happy path, then crash, retry and duplicate each step, and fix it | payments, a job scheduler, notifications |
+| Two people, one thing | Start from a conflict, such as two buyers clicking seat 12A, then build up locks and queues | ticket booking, auctions, flash sales |
+| Background first | A short primer on the domain before any design | video streaming, stock trading |
+
+So stories start in very different places. Consistent hashing starts with three cache servers and `hash mod 3`: add a fourth, and 3 keys in every 4 move. Ticket booking starts with two buyers clicking seat 12A in the same second. A rate limiter runs the same ten requests through four algorithms.
+
+**Moves inside a step:**
+
+- the number that breaks the last design;
+- a tiny worked example: five videos, two counters;
+- options side by side, each with a one-line verdict: breaks, works at a cost, or our pick;
+- a short list of what a first design gets wrong, each fixed by a later step;
+- an algorithm's cost split into parts, then each part cut down;
+- a numbered flow;
+- the wrong answer people give, shown failing;
+- real SQL or an API call, where it makes the idea concrete;
+- a "know first" box for a concept the step leans on.
+
+### Numbers
+
+Every number is computed from stated assumptions, never typed. What matters for the reader is how many they see. A number appears only if it changes a decision: if taking it out changes nothing, it goes. At most two in a paragraph. A counting question may need fifteen, and a question about correctness may need none. The rest stay in the estimates, for the interviewer and for anyone who opens them.
+
+### Pictures
+
+A picture for every idea, about one every 150 to 250 words of the core. Use whatever kind and style explains it best:
+
+- a hand-drawn map or sketch, for systems and ideas;
+- a clean chart, for sizes and rates;
+- an animation, for things that move: a heap taking a value, minutes sliding past, messages in flight;
+- a timeline, a table or a code trace;
+- a mock screen, when the question is about what a user sees.
+
+The rules:
+
+- One idea per picture, built in stages, each stage adding one thing.
+- Real values from the running example, never `x` and `y`.
+- Number the arrows of any flow, and give each number a line in the text.
+- The title names what's shown, never the conclusion: "Two counters, split at random", not "A random split loses C".
+- A design question has one growing map: a stage for each step, new parts lit, replaced parts crossed out and then gone. The final design is its last stage.
+- Pick the kind that fits the idea, not what the engine draws today. If the engine can't draw it yet, the engine is extended. A picture only one question needs may be drawn by hand, as long as it can still be shown a stage at a time.
+
+### Words
+
+**Order.** Start where a newcomer can follow: the simplest design that works, or the smallest example. Every change has a reason you can see. Concrete comes before abstract: show the count going wrong before naming the rule.
+
+**Density.** One idea per paragraph, and one new term per step. Edge cases go to deep dives.
+
+**Names.**
+
+- Use the standard name, the one people search for and say in an interview, with a plain meaning the first time: "a Count-Min Sketch, a small grid of counters that can only overcount".
+- One name per thing, in every file.
+- Name a well-known tool once, as an example: "a log, such as Kafka". The design never depends on one product.
+- No invented jargon, and no noun stacks such as "the minute top-list candidate merge stage".
+
+**Sentences.**
+
+- About 14 words on average, most between 8 and 20, none over 30.
+- One clause where you can. Active voice. "We" for the design, "you" for the reader.
+- Paragraphs of at most four sentences, or 70 words.
+
+**Cut what makes text sound machine-written:**
+
+- openers and closers such as "It's worth noting", "In summary" and "Let's dive in";
+- puffed-up words: robust, seamless, crucial, leverage, delve, powerful;
+- "not just X, but Y", lists of three for rhythm, and questions asked only to be answered;
+- a bold label on every bullet, em dashes, and hedges such as "typically" where we know the number.
+
+**Before and after.** An opening that asks the reader to hold too much at once:
+
+> Counting one item is easy, and ranking a few million players is a sorted list. This question is neither. The stream holds billions of different items a day, so no machine can keep an exact count of every one for every window, and yet the people reading the dashboard want the right items at the top, with counts they can trust, a few seconds after each minute ends.
+
+The same opening, rewritten:
+
+> A video app has a trending page. It shows the 100 most-watched videos of the last hour, and it changes every minute. Behind it, 2 million views arrive every second.
+
+### One story, four uses
+
+The same steps, numbers and pictures serve reading, learning, interviews and practice, so the four never disagree. Each use is shaped for its job.
+
+- **Reading:** the steps in order, the final design, the deep dives, then how to present it in an interview.
+- **Learning with Sam:** the same steps, written ahead for speech. Each step has:
+  - a short frame;
+  - the one question that decides it;
+  - the right answer, and the wrong answers people give, each with the picture where it breaks;
+  - short spoken beats, with what goes on the board;
+  - at most one new term;
+  - the exit: what the learner can say at the end.
+
+  Don't write an opening overview. The map grows from the first step, and the recap shows it whole.
+- **Interview:** a real interview's order, whatever the way in. Each phase points at the steps a strong answer reaches, the deep dives become the pushes, and what each level should reach is written down.
+- **Practice:** checkpoints, small cases the learner's own design must survive ("C is third on both counters: does it still come out first?"). Each has three hints, from a nudge to the answer, and opens the step that answers it.
+
+### Every kind
+
+The same rules hold for every kind. Each kind has its usual ways in, and each question's outline still picks its own.
+
+- **System design:** usually grow by requirement or by pressure.
+- **ML:** a baseline that needs no training first, then grow by pressure. The data flow, from logs to labels to a model to serving, is the growing map.
+- **GenAI:** one model call that does the task first, then grow by what breaks it: grounding, tools, evaluation, safety, cost.
+- **AI infrastructure:** grow by pressure from one accelerator serving or training one model, or break every step of a long job.
+- **Build:** grow by requirement, the class picture growing a class at a time.
+- **Coding:** the brute force first, then the insight, each on a tiny input with a traced run you can step through. Show the wrong answer people try, failing a real test. Always include the answer most interviewers expect.
+- **SQL:** the tables with a few rows first, then the query a clause at a time, each clause's result shown on those rows.
+
+### How it's checked
+
+In order: someone reads the outline before any prose. The files are checked: they parse, their ids match, and every number resolves. A readability pass lists the worst lines: long sentences, big paragraphs, crowded numbers, more than one new term in a step, and the phrases above. A second reader checks correctness, as a senior engineer would. A fresh reader with no notes reads one step at a time, answers its exit question, and marks the first sentence where they got lost. Then a pass for voice rewrites what sounds machine-made, and the meaning is checked again. Simulated sessions run the lesson and the interview. A maintainer reads the first question of each kind in full, then one in ten.
 
 ## The files
 
@@ -191,10 +348,10 @@ A lesson can put the whole-system map up a box at a time, light each part as it 
 
 The question folder is `catalog/questions/system-design/hld/<id>/`.
 
-1. **Decide the design first.** Write down the requirements, the scale, the whole system and the two or three deep dives before any file. Most rewrites came from finding the design halfway through the writing.
+1. **Write the outline, then decide the design,** before any file: the story ("One story per question", above), the requirements, the scale, the final system and the two or three deep dives. Most rewrites came from finding the design halfway through the writing.
 2. **Write `solution.yaml`:** the estimates (assumptions and formulas), then `commonMistakes`, `vocabulary` and `rubric`. The schema caps them: 3 to 32 assumptions, 3 to 32 formulas listed as sums (up to 16 more may be `aside`, worked out only for a table or to place a figure's parts), 3 to 6 each of `commonMistakes` and of the rubric's strong and weak lists, 6 to 16 vocabulary terms of 40 characters or less. Write to the caps from the start; a pilot lost rounds to them. Then check that each claim you mean to make holds at these numbers: a node 23% full does not "evict once full", a 1.2x overload is not one "copies can't absorb", and a stampede rate is the one after the near cache. A failure case that is not a failure at the estimates is a wrong lesson. Size what the design depends on (the logs, the labels) too, leave headroom in fleet sizing (N+1, a target utilisation), and give every claim a number or drop it.
 3. **Write `figures.yaml`.** First `diagram`, with its groups in the order the design is built up; then the flows, each actor `of: diagram`; then the figures of step 2 (the bars of the estimates and the tables) and of each deep dive. For each figure, pick its pattern of groups, write its title, and put every chosen value in `given` as you go. A figure shown at one lesson step must not hold the answer parts of a later step: the whole schema at the sizing step gave the version columns away. Split a table figure into reveal groups by lesson step.
-4. **Write `chapter.html`,** five steps in order, to the standard in `catalog-format.md`. Put every number in as `{{id}}`, and every figure in with a sentence that says what to notice. For each fix, write the line "what can still go wrong": a mechanism has limits of its own (a delete marker's lifetime, eviction, a restart), and they are the second push. Where a ring gives each node many places, there is no single "next node"; don't write as if there were. Decide every choice an interviewer would leave open, in the chapter.
+4. **Write `chapter.html`,** five steps in order, to the standard in `catalog-format.md`, telling the outline's story inside them: in step 3, grow the design from the simplest one that works, a step at a time, and end on the whole system. Put every number in as `{{id}}`, and every figure in with a sentence that says what to notice. For each fix, write the line "what can still go wrong": a mechanism has limits of its own (a delete marker's lifetime, eviction, a restart), and they are the second push. Where a ring gives each node many places, there is no single "next node"; don't write as if there were. Decide every choice an interviewer would leave open, in the chapter.
 5. **Run the checks** ("The checks", 1 to 3) until they pass. When a figure is crowded, split it in two rather than shrinking its labels.
 6. **Look at it** (see "Looking at a design chapter"), every figure, light and dark.
 7. **Write `dossier.yaml`** so Learn and Interview open for it. It takes the solution's `{{id}}` numbers; nothing in it is typed twice. How is under "An HLD dossier".
@@ -210,7 +367,7 @@ Write it last, from the chapter: it must say what the chapter says. URL Shortene
 3. **Approaches run from the first sketch to the chapter's design,** and the wrong ones come from `commonMistakes` and the rubric's weak list, each with a case, a probe the interviewer can say, and the figure that shows the case. The build adds `commonMistakes` and `vocabulary` to the notes, so don't copy them in.
 4. **One deep dive for each `h3` in step 4,** the question being the problem it opens with; the good answer is its options, its choice and what can still go wrong; then its figures and its push. Follow-ups come from step 5 (what breaks first, what we would build next) and the interviewer's questions in the chapter.
 5. **Hold back the names of the strong answer's ideas, and keep them out of everything said aloud:** clarifications, the wrong designs' cases and probes, hints, the deep-dive and follow-up questions, and the figures' titles, labels and early groups. The app drops an interviewer sentence that says one until the candidate has said it or a hint containing it is reached. A question can point at the problem without naming the fix: "a month from now, how do you know the money is right?", not "how do you reconcile?". Write the safe words.
-6. **Write the lesson** from the chapter's order: requirements, estimates, the data, the system grown a group at a time, each deep dive, a walk through the flows, what breaks first.
+6. **Write the lesson** from the outline's steps, one idea a step: requirements, the numbers that decide, the system grown a group at a time from the simplest design, each deep dive, a walk through the flows, what breaks first.
 7. **Run the checks, all five.** The listing in `system-design.json` must show `learn` and `interview` in `modes`.
 
 **What readers found in the first six AI infrastructure questions,** and they hold for any HLD question; look for them before a reader has to:
