@@ -43,7 +43,7 @@ Docs say how to use and change the repo. They don't record what changed or why: 
 - `docs/diagrams/`: the README's pictures and buttons as code. Edit a spec, run `jobs/local/local.sh diagrams`, commit the spec and both SVGs. `check` fails when an SVG is out of date.
 
 Rules:
-- **No other Markdown files** anywhere, except question content in `catalog/questions/` (`statement.md`, `learn.md`, `solutions/editorial.md`, and a design question's `solution.md`, with the one in the story checks' test fixture), an app's README in each framework (`catalog/apps/<app>/<framework>/README.md`, its API contract), the Mac app's prompt templates (`mac/Sources/OpenGrindCore/Resources/Prompts/`), which are data, and GitHub's own files in `.github/`. `jobs/check-docs` enforces this.
+- **No other Markdown files** anywhere, except question content in `catalog/questions/` (`statement.md`, `learn.md`, `solutions/editorial.md`, and a design question's `solution.md`, with the story checks' test question's own), an app's README in each framework (`catalog/apps/<app>/<framework>/README.md`, its API contract), the Mac app's prompt templates (`mac/Sources/OpenGrindCore/Resources/Prompts/`), which are data, and GitHub's own files in `.github/`. `jobs/check-docs` enforces this.
 - **Docs never restate code.** No API listings, no field-by-field copies of what a schema already says, no step-by-step of what a function does.
 - **Update the docs in the same change** as the code they describe.
 - Write plainly, in short sentences, from the reader's side.
