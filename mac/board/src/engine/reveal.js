@@ -29,7 +29,12 @@ export function revealPlan(resolved) {
   const plan = [];
   resolved.groups.forEach((group, g) => {
     const mine = parts.filter((p) => p.group === g);
-    if (!mine.length) return;
+    // A group with no parts of its own is still a step when it does something: drops parts, changes values or brings
+    // stored marks (figure.json reveal.drop, reveal.given). Shown, it shows nothing new; the board reads its stage.
+    if (!mine.length) {
+      if (group.acts || (resolved.marks ?? []).some((m) => m.group === g)) plan.push({ group: group.id, keys: [] });
+      return;
+    }
     if (!group.each || !mine.some((p) => LEADS.has(p.kind))) {
       plan.push({ group: group.id, keys: ordered(mine) });
       return;
