@@ -1367,12 +1367,17 @@ def _kind(node, used):
     return {"integer": "WHOLE", "number": "NUMBER", "boolean": "true|false"}[t]
 
 
+def _free_map(node):
+    """A map with no fields of its own (a group's given): the outline has no words for it, so it is left out."""
+    return isinstance(node, dict) and node.get("type") == "object" and "properties" not in node and "$ref" not in node
+
+
 def _object(node, used, body=None, hidden=()):
     """An object's fields: a key with ? may be left out. body folds the fields named by a closed list into one key; hidden fields
     are left out."""
     req, parts, folded = node.get("required", []), [], False
     for key, sub in node["properties"].items():
-        if key in hidden:
+        if key in hidden or _free_map(sub):
             continue
         if body and key in body:
             if not folded:

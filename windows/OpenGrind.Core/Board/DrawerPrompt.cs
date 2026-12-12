@@ -210,7 +210,7 @@ file sealed class DrawerFormat
         var folded = false;
         foreach (var (key, sub) in node["properties"]?.Pairs ?? [])
         {
-            if (hidden.Contains(key)) continue;
+            if (hidden.Contains(key) || IsFreeMap(sub)) continue;
             if (body.Contains(key))
             {
                 if (!folded)
@@ -224,6 +224,10 @@ file sealed class DrawerFormat
         }
         return "{" + string.Join(", ", parts) + "}";
     }
+
+    /// <summary>A map with no fields of its own (a group's given): the outline has no words for it, so it is left out.</summary>
+    public static bool IsFreeMap(SheetJSON node) =>
+        node["type"]?.String == "object" && node["properties"] is null && node["$ref"] is null;
 
     public string Outline(HashSet<string> hidden)
     {
