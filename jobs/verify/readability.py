@@ -146,7 +146,9 @@ def report(folder):
         n_sent, n_words = len(sentences(heard(t))), len(words(heard(t)))
         if n_sent > PARA_SENTENCES or n_words > PARA_WORDS:
             big.append(f"  {w}: {n_sent} sentences, {n_words} words: {heard(t)[:90]}…")
-        nums = md.NUMBER.findall(t) + re.findall(r"(?<![\w.])\d[\d,.]*\s?(?:%|[KMBT]\b)?", md.NUMBER.sub("", t))
+        # A clock time (10:05, 10:06:10) is one number.
+        nums = md.NUMBER.findall(t) + re.findall(r"(?<![\w.:])\d{1,2}(?::\d\d)+(?![\d:])|(?<![\w.:])\d[\d,.]*\s?(?:%|[KMBT]\b)?",
+                                                 md.NUMBER.sub("", t))
         if len(nums) > PARA_NUMBERS and kind != "lesson":
             crowded.append(f"  {w}: {len(nums)} numbers: {md.plain(t)[:90]}…")
     if big:
