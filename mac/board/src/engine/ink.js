@@ -291,16 +291,18 @@ const boundsOf = (it) => {
   if (it.t !== "line") return it;
   const xs = it.pts.map((p) => p[0]);
   const ys = it.pts.map((p) => p[1]);
-  return { x: Math.min(...xs), y: Math.min(...ys), w: Math.max(...xs) - Math.min(...xs), h: Math.max(...ys) - Math.min(...ys) };
+  // Half a pixel round it, so a straight line along a box's side meets that box.
+  return { x: Math.min(...xs) - 0.5, y: Math.min(...ys) - 0.5, w: Math.max(...xs) - Math.min(...xs) + 1, h: Math.max(...ys) - Math.min(...ys) + 1 };
 };
 const meets = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
 
 /**
  * The order items are drawn in, as [["i" | "m", index]]: the Laid's items in their order, then the
- * marks'. A mark's filled box is a tint under what it marks, so it goes just before the first words
- * it touches, else right after the last of the figure's boxes it wholly holds (its target's own
- * box); drawn over them, an opaque tint hid a whole table's words. A tint in a part's own shape goes
- * under the first item it touches.
+ * marks'. A mark's filled box is a tint under what it marks: it goes over the filled boxes it meets
+ * that are its target's own body or stand behind it (boxes it holds or that hold it), and under
+ * every other item it meets, so a node's outline, its icon, a line and the words stay on top; drawn
+ * over them, an opaque tint hid a whole table's words, and a cylinder's lid and sides. A tint in a
+ * part's own shape goes under the first item it touches.
  */
 export function inkOrder(laid, markItems = []) {
   const order = laid.items.map((_, i) => ["i", i]);
@@ -315,10 +317,10 @@ export function inkOrder(laid, markItems = []) {
       return void order.splice(k < 0 ? order.length : k, 0, ["m", m]);
     }
     if (item.t !== "box" || !item.fill) return void later.push(["m", m]);
-    let at = laid.items.findIndex((it) => it.t === "text" && it.text !== "" && meets(item, it));
+    let at = laid.items.findIndex((it) => meets(item, boundsOf(it)) && !behindTint(item, it));
     if (at < 0) {
       laid.items.forEach((it, i) => {
-        if ((it.t === "box" || it.t === "pic") && holds(item, it)) at = i + 1;
+        if (behindTint(item, it) && meets(item, it)) at = i + 1;
       });
       if (at < 0) return void later.push(["m", m]);
     }
@@ -328,6 +330,33 @@ export function inkOrder(laid, markItems = []) {
     order.splice(k, 0, ["m", m]);
   });
   return [...order, ...later];
+}
+
+/** A filled box a tint goes over: its target's own body, or a box behind it. */
+const behindTint = (tint, it) => it.t === "box" && Boolean(it.fill) && (holds(tint, it) || holds(it, tint));
+
+/**
+ * The items a filled mark is drawn over that it should be under, in a drawing order: [{mark, item}] by index. Only another
+ * mark, or a filled box the tint goes over (behindTint), may be drawn before a tint it meets. Empty when every tint is under.
+ */
+export function tintsOver(laid, markItems, order = inkOrder(laid, markItems)) {
+  const out = [];
+  const seen = [];
+  for (const [from, i] of order) {
+    if (from === "i") {
+      seen.push(i);
+      continue;
+    }
+    const mark = markItems[i];
+    if (!mark.fill || (mark.t !== "box" && mark.t !== "line")) continue;
+    const area = boundsOf(mark);
+    for (const j of seen) {
+      const it = laid.items[j];
+      if (it.t === "text" && it.text === "") continue;
+      if (meets(area, boundsOf(it)) && !(mark.t === "box" && behindTint(mark, it))) out.push({ mark: i, item: j });
+    }
+  }
+  return out;
 }
 
 /** The ident an element's skeleton came from, back to its item: `<item ident>` or `<item ident>.<n>`. */
