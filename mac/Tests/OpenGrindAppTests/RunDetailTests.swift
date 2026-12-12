@@ -108,6 +108,31 @@ struct RunDetailTests {
         #expect(RunSummary.verdict(failing: raised) == "Runtime error")
     }
 
+    @Test func aRunSaysWhetherEveryTestPassedAndWhatRemains() {
+        let all = RunSummary(AppFixtures.run([("ex1", true, true), ("ex2", true, true), ("h1", true, false)], status: .passed))
+        #expect(all.allPassed && all.passedLine == "All 3 tests passed" && all.remainLine == nil && all.tabCount == "3/3")
+        #expect(RunSummary(AppFixtures.run([("ex1", true, true)], status: .passed)).passedLine == "The test passed")
+        let some = RunSummary(AppFixtures.run([("ex1", true, true), ("ex2", false, true), ("h1", true, false), ("h2", false, false)], status: .failed))
+        #expect(!some.allPassed && some.passedLine == nil)
+        #expect(some.passedOfTotal == "2 of 4 passed" && some.remainLine == "2 remain" && some.tabCount == "2/4")
+        #expect(RunSummary.remainWords(1) == "1 remains" && RunSummary.remainWords(0) == nil)
+        let broken = RunSummary(AppFixtures.run([], status: .compileError))
+        #expect(!broken.allPassed && broken.passedOfTotal == nil && broken.tabCount == nil, "a run that reached no test has no count")
+    }
+
+    @Test func anInterviewCountsHiddenFailuresAndShowsNone() {
+        #expect(ResultsTabs.hiddenChipTitle(failing: 3, table: false, shows: false) == "3 hidden tests")
+        #expect(ResultsTabs.hiddenChipTitle(failing: 1, table: true, shows: false) == "1 hidden dataset")
+        #expect(ResultsTabs.hiddenChipTitle(failing: 3, table: false, shows: true) == "Hidden test 1 of 3")
+        #expect(ResultsTabs.hiddenChipTitle(failing: 1, table: false, shows: true) == "Hidden test")
+        let kept = ResultsTabs.hiddenKept(failing: 2, table: false, interviewer: "Sam")
+        #expect(kept.hasPrefix("2 hidden tests fail. In an interview, hidden tests are counted but never shown"))
+        #expect(kept.hasSuffix("talk it through with Sam."))
+        #expect(ResultsTabs.hiddenKept(failing: 1, table: true, interviewer: "Sam").hasPrefix("1 hidden dataset fails."))
+        #expect(ResultsTabs.passedNote(hidden: 4, after: "Sam has seen this run.") == "Every test passed, the hidden ones too. Sam has seen this run.")
+        #expect(ResultsTabs.passedNote(hidden: 0, after: nil) == "Every test passed.")
+    }
+
     @Test func caseFieldsAreNamedAfterTheSignature() {
         let signature = Signature.function(FunctionSignature(name: "two_sum", params: [Param(name: "nums", type: .list(.int)), Param(name: "target", type: .int)], returns: .list(.int)))
         let fields = RunSummary.inputFields(of: [.array([.int(5), .int(-2)]), .int(9)], signature: signature)

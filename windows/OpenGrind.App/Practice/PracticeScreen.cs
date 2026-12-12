@@ -805,9 +805,15 @@ public sealed partial class PracticeEditorArea : UserControl
             TestsTitle = model.Build is not null ? "Stage tests" : "Tests",
             ProblemSignature = (model.Build?.RunDossier ?? model.Problem).Signature,
             Solve = solve,
+            PassedAfter = PassedAfter,
         };
         results.Content = inputs.HasNews ? new ResultsStrip(inputs, app.Defaults, resultsRoom, resultsChoices) : null;
     }
+
+    /// What the all-passed card adds: an assessment's next step, or that the hidden tests weren't there to run.
+    private string? PassedAfter =>
+        model.TestsMissing ? "The hidden tests aren't downloaded yet, so this run checked the examples only."
+        : model.Assessment is not null ? "Submit part 1 when you're ready." : null;
 
     /// Whether the results strip was last drawn with the Accepted moment.
     private bool solveDrawn;

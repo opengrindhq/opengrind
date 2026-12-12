@@ -156,32 +156,29 @@ public sealed partial class CodebaseOutput
     /// The headline over a run: how many tests passed, and what the run opened.
     public static string Headline(CodebaseRoom codebase, CodebaseRun run, int passed, int total)
     {
+        var (count, follow) = HeadlineParts(codebase, run, passed, total);
+        return follow is null ? count : $"{count}. {follow}";
+    }
+
+    /// The headline's count ("All 12 tests passed", "9 of 12 tests passed") and the sentence after it, if the room has one.
+    public static (string Count, string? Follow) HeadlineParts(CodebaseRoom codebase, CodebaseRun run, int passed, int total)
+    {
         switch (run.Result.Status)
         {
-            case RunResult.StatusType.CompileError: return "The project didn't compile or load.";
-            case RunResult.StatusType.Unavailable: return run.Result.Message ?? "This language can't run here.";
-            case RunResult.StatusType.InternalError: return run.Result.Message ?? "The run didn't finish.";
+            case RunResult.StatusType.CompileError: return ("The project didn't compile or load.", null);
+            case RunResult.StatusType.Unavailable: return (run.Result.Message ?? "This language can't run here.", null);
+            case RunResult.StatusType.InternalError: return (run.Result.Message ?? "The run didn't finish.", null);
         }
-        var line = $"{passed} of {Format.Count(total, "test")} passed";
-        if (codebase.Question.TestsMissing)
-        {
-            // The large tests come with the hidden ones, and Finish can't judge without them.
-            line += ". The hidden and large tests aren't downloaded yet, so Finish can't judge them.";
-        }
-        else if (codebase.JustOpened is { } opened)
-        {
-            line += $". {opened.Title} is open.";
-        }
-        else if (codebase.Session.Progress.IsComplete && codebase.Format != CodebaseFormat.Assessment)
-        {
-            // A run of the round judged no hidden test: passing it isn't passing the phases.
-            line += ". Every phase is open. Finish runs the hidden tests.";
-        }
-        else if (codebase.Session.Progress.IsComplete)
-        {
-            line += ". Submit when you're ready.";
-        }
-        return line;
+        var count = run.Result.Status == RunResult.StatusType.Passed && total > 0 && passed == total
+            ? (total == 1 ? "The test passed" : $"All {total} tests passed")
+            : $"{passed} of {Format.Count(total, "test")} passed";
+        // The large tests come with the hidden ones, and Finish can't judge without them.
+        if (codebase.Question.TestsMissing) return (count, "The hidden and large tests aren't downloaded yet, so Finish can't judge them.");
+        if (codebase.JustOpened is { } opened) return (count, $"{opened.Title} is open.");
+        // A run of the round judged no hidden test: passing it isn't passing the phases.
+        if (codebase.Session.Progress.IsComplete && codebase.Format != CodebaseFormat.Assessment) return (count, "Every phase is open. Finish runs the hidden tests.");
+        if (codebase.Session.Progress.IsComplete) return (count, "Submit when you're ready.");
+        return (count, null);
     }
 
     /// Every word the output draws for a run, in order: what a test reads to check that nothing held back is on screen. The view draws its
@@ -1780,6 +1777,10 @@ public sealed partial class CodebaseOutput
         {
             var passed = lastRun.Result.Status == RunResult.StatusType.Passed;
             title.Children.Add(new Microsoft.UI.Xaml.Shapes.Ellipse { Width = 5, Height = 5, Fill = passed ? Palette.Positive : Palette.Negative, VerticalAlignment = VerticalAlignment.Center });
+            var counts = RunCounts(lastRun);
+            // "12/12", so a folded panel still says how the run went.
+            if (counts.Total > 0 && lastRun.Result.Status.RanTests)
+                title.Children.Add(new CountBadge($"{counts.Passed}/{counts.Total}", passed) { Margin = new Thickness(3, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center });
         }
         var tab = new Grid { Padding = new Thickness(2, 0, 2, 0) };
         tab.Children.Add(title);
@@ -1801,13 +1802,40 @@ public sealed partial class CodebaseOutput
         return head;
     }
 
-    /// A run's headline, large, in its colour.
-    private static TextBlock VerdictLine(string text, bool passed)
+    /// A run's headline, large, in its colour: the check before it when every test passed, and "3 remain" after it when some didn't.
+    private static FrameworkElement VerdictLine(string text, bool passed, int remaining = 0)
     {
         var line = Ui.Text(text, 17, passed ? Palette.Positive : Palette.Negative, FontWeights.SemiBold);
         line.CharacterSpacing = -12;
         line.TextWrapping = TextWrapping.Wrap;
-        return line;
+        line.VerticalAlignment = VerticalAlignment.Center;
+        var row = new Grid { ColumnSpacing = 10 };
+        row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Auto) });
+        row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        if (passed) row.Children.Add(new DrawnCheck(false, 20) { VerticalAlignment = VerticalAlignment.Center });
+        Grid.SetColumn(line, 1);
+        row.Children.Add(line);
+        if (!passed && RunSummary.RemainWords(remaining) is { } remain)
+        {
+            var pill = new RemainPill(remain) { VerticalAlignment = VerticalAlignment.Center };
+            Grid.SetColumn(pill, 2);
+            row.Children.Add(pill);
+        }
+        return row;
+    }
+
+    /// The tests a run judged and how many passed: an app task's visible tests, else each phase's.
+    private (int Passed, int Total) RunCounts(CodebaseRun run)
+    {
+        if (run.Report is { } report)
+        {
+            var visible = run.Dossier.Tests.Where(t => t.Visible).ToList();
+            var lines = CodebaseAppRun.Output(report, visible, codebase.Session.Language);
+            return (lines.Count(l => l.Kind == CodebaseAppRun.Line.KindType.Passed), visible.Count);
+        }
+        var rows = CodebaseRoom.Rows(run, codebase.Question, codebase.Session.Language);
+        return (rows.Sum(r => r.Passed), rows.Sum(r => r.Tests.Count));
     }
 
     /// What Run says while it works: an app task's framework takes a while to start.
@@ -1822,6 +1850,7 @@ public sealed partial class CodebaseOutput
         var lines = CodebaseAppRun.Output(report, run.Dossier.Tests.Where(t => t.Visible).ToList(), codebase.Session.Language);
         var passed = lines.Count(l => l.Kind == CodebaseAppRun.Line.KindType.Passed);
         var console = CodebaseAppRun.Console(report, run.Dossier.Tests);
+        // "2 of 3 tests failed" already says what remains.
         column.Children.Add(VerdictLine(CodebaseAppRun.Headline(run.Result.Status, passed, run.Dossier.Tests.Count(t => t.Visible)),
             run.Result.Status == RunResult.StatusType.Passed));
         FrameworkElement? head = null;
@@ -1940,7 +1969,15 @@ public sealed partial class CodebaseOutput
         var rows = CodebaseRoom.Rows(run, codebase.Question, codebase.Session.Language);
         var passed = rows.Sum(r => r.Passed);
         var total = rows.Sum(r => r.Tests.Count);
-        column.Children.Add(VerdictLine(Headline(codebase, run, passed, total), run.Result.Status == RunResult.StatusType.Passed));
+        var (count, follow) = HeadlineParts(codebase, run, passed, total);
+        column.Children.Add(VerdictLine(count, run.Result.Status == RunResult.StatusType.Passed, run.Result.Status.RanTests ? total - passed : 0));
+        if (follow is not null)
+        {
+            var then = Ui.Text(follow, 12.5, Palette.Label2);
+            then.TextWrapping = TextWrapping.Wrap;
+            then.Margin = new Thickness(0, -10, 0, 0);
+            column.Children.Add(then);
+        }
         FrameworkElement? head = null;
         if (model.CodebaseErrorLocation is { } location)
         {

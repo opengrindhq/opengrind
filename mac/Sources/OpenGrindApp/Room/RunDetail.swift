@@ -202,6 +202,28 @@ enum ResultsTabs {
         }
     }
 
+    /// The failing hidden tests' chip: "Hidden test", "Hidden test 1 of 3" where the first one's input shows, "3 hidden tests" in an
+    /// interview, which shows none. A SQL question's are datasets.
+    static func hiddenChipTitle(failing: Int, table: Bool, shows: Bool) -> String {
+        let noun = table ? "dataset" : "test"
+        guard shows else { return Format.count(failing, "hidden \(noun)") }
+        return failing > 1 ? "Hidden \(noun) 1 of \(failing)" : "Hidden \(noun)"
+    }
+
+    /// What an interview says in place of a failing hidden test's input: a real interviewer counts them and shows none.
+    static func hiddenKept(failing: Int, table: Bool, interviewer: String) -> String {
+        let noun = table ? "dataset" : "test"
+        let count = failing == 1 ? "1 hidden \(noun) fails." : "\(failing.formatted()) hidden \(noun)s fail."
+        return "\(count) In an interview, hidden tests are counted but never shown, as in a real one. "
+            + "Find the case yourself, or talk it through with \(interviewer)."
+    }
+
+    /// The all-passed card's line: the hidden tests passed too, when there were any, then what the room adds.
+    static func passedNote(hidden: Int, after: String?) -> String {
+        let lead = hidden > 0 ? "Every test passed, the hidden ones too." : "Every test passed."
+        return after.map { "\(lead) \($0)" } ?? lead
+    }
+
     /// The line beside a SQL answer's two tables: the judge's own sentence, when it has one, how rows are compared, and what a tint means.
     static func tableNote(_ comparison: TableComparison, ordered: Bool, judge: String? = nil) -> String {
         var words = judge.map { [$0.trimmingCharacters(in: .whitespacesAndNewlines)] } ?? []

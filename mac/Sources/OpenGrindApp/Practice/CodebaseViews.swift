@@ -1096,6 +1096,12 @@ struct CodebaseOutput: View {
                 Text("Result").font(.ui(12.5, .semibold)).foregroundStyle(Palette.label)
                 if !model.isRunningCode, let run = codebase.session.lastRun {
                     Circle().fill(run.result.status == .passed ? Palette.positive : Palette.negative).frame(width: 5, height: 5)
+                    let counts = runCounts(run)
+                    if counts.total > 0, run.result.status.ranTests {
+                        // "12/12", so a folded panel still says how the run went.
+                        let passed = run.result.status == .passed
+                        CountBadge(text: "\(counts.passed)/\(counts.total)", passed: passed).padding(.leading, 3)
+                    }
                 }
             }
             .padding(.horizontal, 2)
@@ -1146,13 +1152,28 @@ struct CodebaseOutput: View {
         .onAppear { solve.drawn() }
     }
 
-    /// A run's headline, large, in its colour.
-    private func verdictLine(_ text: String, passed: Bool) -> some View {
-        Text(text)
-            .font(.ui(17, .semibold))
-            .tracking(-0.2)
-            .foregroundStyle(passed ? Palette.positive : Palette.negative)
-            .fixedSize(horizontal: false, vertical: true)
+    /// A run's headline, large, in its colour: the check before it when every test passed, and "3 remain" after it when some didn't.
+    private func verdictLine(_ text: String, passed: Bool, remaining: Int = 0) -> some View {
+        HStack(alignment: .center, spacing: 10) {
+            if passed { DrawnCheck(size: 20, animates: false) }
+            Text(text)
+                .font(.ui(17, .semibold))
+                .tracking(-0.2)
+                .foregroundStyle(passed ? Palette.positive : Palette.negative)
+                .fixedSize(horizontal: false, vertical: true)
+            if !passed, let remain = RunSummary.remainWords(remaining) { RemainPill(text: remain) }
+        }
+    }
+
+    /// The tests a run judged and how many passed: an app task's visible tests, else each phase's.
+    private func runCounts(_ run: CodebaseRun) -> (passed: Int, total: Int) {
+        if let report = run.report {
+            let visible = run.dossier.tests.filter(\.visible)
+            let lines = CodebaseAppRun.output(report, tests: visible, language: codebase.session.language)
+            return (lines.filter { $0.kind == .passed }.count, visible.count)
+        }
+        let rows = CodebaseRoom.rows(of: run, question: codebase.question, language: codebase.session.language)
+        return (rows.reduce(0) { $0 + $1.passed }, rows.reduce(0) { $0 + $1.tests.count })
     }
 
     /// What Run says while it works: an app task's framework takes a while to start.
@@ -1164,6 +1185,7 @@ struct CodebaseOutput: View {
     private func appVerdict(_ run: CodebaseRun, report: AppReport) -> some View {
         let lines = CodebaseAppRun.output(report, tests: run.dossier.tests.filter(\.visible), language: codebase.session.language)
         let passed = lines.filter { $0.kind == .passed }.count
+        // "2 of 3 tests failed" already says what remains.
         return verdictLine(CodebaseAppRun.headline(run.result.status, passed: passed, of: run.dossier.tests.filter(\.visible).count),
                            passed: run.result.status == .passed)
     }
@@ -1280,11 +1302,17 @@ struct CodebaseOutput: View {
         .disabled(line == nil || codebase.session.project.files[path] == nil)
     }
 
-    /// A run's headline.
+    /// A run's headline, then what the room adds on its own line.
     private func runVerdict(_ run: CodebaseRun) -> some View {
-        let rows = CodebaseRoom.rows(of: run, question: codebase.question, language: codebase.session.language)
-        return verdictLine(headline(run, passed: rows.reduce(0) { $0 + $1.passed }, total: rows.reduce(0) { $0 + $1.tests.count }),
-                           passed: run.result.status == .passed)
+        let counts = runCounts(run)
+        let parts = headlineParts(run, passed: counts.passed, total: counts.total)
+        return VStack(alignment: .leading, spacing: 4) {
+            verdictLine(parts.count, passed: run.result.status == .passed,
+                        remaining: run.result.status.ranTests ? counts.total - counts.passed : 0)
+            if let follow = parts.follow {
+                Text(follow).font(.ui(12.5)).foregroundStyle(Palette.label2).fixedSize(horizontal: false, vertical: true)
+            }
+        }
     }
 
     /// Under it, the whole message of a run that reached no test, and each phase's tests.
@@ -1380,25 +1408,33 @@ struct CodebaseOutput: View {
     }
 
     private func headline(_ run: CodebaseRun, passed: Int, total: Int) -> String {
+        let parts = headlineParts(run, passed: passed, total: total)
+        return parts.follow.map { "\(parts.count). \($0)" } ?? parts.count
+    }
+
+    /// The headline's count ("All 12 tests passed", "9 of 12 tests passed") and the sentence after it, if the room has one.
+    private func headlineParts(_ run: CodebaseRun, passed: Int, total: Int) -> (count: String, follow: String?) {
         switch run.result.status {
-        case .compileError: return "The project didn't compile or load."
-        case .unavailable: return run.result.message ?? "This language can't run here."
-        case .internalError: return run.result.message ?? "The run didn't finish."
+        case .compileError: return ("The project didn't compile or load.", nil)
+        case .unavailable: return (run.result.message ?? "This language can't run here.", nil)
+        case .internalError: return (run.result.message ?? "The run didn't finish.", nil)
         default: break
         }
-        var line = "\(passed) of \(Format.count(total, "test")) passed"
+        let count = run.result.status == .passed && total > 0 && passed == total
+            ? (total == 1 ? "The test passed" : "All \(total) tests passed")
+            : "\(passed) of \(Format.count(total, "test")) passed"
         if codebase.question.testsMissing {
             // The large tests come with the hidden ones, and Finish can't judge without them.
-            line += ". The hidden and large tests aren't downloaded yet, so Finish can't judge them."
+            return (count, "The hidden and large tests aren't downloaded yet, so Finish can't judge them.")
         } else if let opened = codebase.justOpened {
-            line += ". \(opened.title) is open."
+            return (count, "\(opened.title) is open.")
         } else if codebase.session.progress.isComplete, codebase.format != .assessment {
             // A run of the round judged no hidden test: passing it isn't passing the phases.
-            line += ". Every phase is open. Finish runs the hidden tests."
+            return (count, "Every phase is open. Finish runs the hidden tests.")
         } else if codebase.session.progress.isComplete {
-            line += ". Submit when you're ready."
+            return (count, "Submit when you're ready.")
         }
-        return line
+        return (count, nil)
     }
 
     private func phaseRow(_ row: CodebaseOutputRow) -> some View {

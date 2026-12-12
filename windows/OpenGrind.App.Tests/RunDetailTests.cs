@@ -131,6 +131,44 @@ public class RunDetailTests
     }
 
     [Fact]
+    public void ARunSaysWhetherEveryTestPassedAndWhatRemains()
+    {
+        var all = new RunSummary(RunFixtures.Run([("ex1", true, true), ("ex2", true, true), ("h1", true, false)], RunResult.StatusType.Passed));
+        Assert.True(all.AllPassed);
+        Assert.Equal("All 3 tests passed", all.PassedLine);
+        Assert.Null(all.RemainLine);
+        Assert.Equal("3/3", all.TabCount);
+        Assert.Equal("The test passed", new RunSummary(RunFixtures.Run([("ex1", true, true)], RunResult.StatusType.Passed)).PassedLine);
+        var some = new RunSummary(RunFixtures.Run([("ex1", true, true), ("ex2", false, true), ("h1", true, false), ("h2", false, false)], RunResult.StatusType.Failed));
+        Assert.False(some.AllPassed);
+        Assert.Null(some.PassedLine);
+        Assert.Equal("2 of 4 passed", some.PassedOfTotal);
+        Assert.Equal("2 remain", some.RemainLine);
+        Assert.Equal("2/4", some.TabCount);
+        Assert.Equal("1 remains", RunSummary.RemainWords(1));
+        Assert.Null(RunSummary.RemainWords(0));
+        var broken = new RunSummary(RunFixtures.Run([], RunResult.StatusType.CompileError));
+        Assert.False(broken.AllPassed);
+        Assert.Null(broken.PassedOfTotal);
+        Assert.Null(broken.TabCount); // a run that reached no test has no count
+    }
+
+    [Fact]
+    public void AnInterviewCountsHiddenFailuresAndShowsNone()
+    {
+        Assert.Equal("3 hidden tests", ResultsTabs.HiddenChipTitle(3, table: false, shows: false));
+        Assert.Equal("1 hidden dataset", ResultsTabs.HiddenChipTitle(1, table: true, shows: false));
+        Assert.Equal("Hidden test 1 of 3", ResultsTabs.HiddenChipTitle(3, table: false, shows: true));
+        Assert.Equal("Hidden test", ResultsTabs.HiddenChipTitle(1, table: false, shows: true));
+        var kept = ResultsTabs.HiddenKept(2, table: false, interviewer: "Sam");
+        Assert.StartsWith("2 hidden tests fail. In an interview, hidden tests are counted but never shown", kept);
+        Assert.EndsWith("talk it through with Sam.", kept);
+        Assert.StartsWith("1 hidden dataset fails.", ResultsTabs.HiddenKept(1, table: true, interviewer: "Sam"));
+        Assert.Equal("Every test passed, the hidden ones too. Sam has seen this run.", ResultsTabs.PassedNote(4, "Sam has seen this run."));
+        Assert.Equal("Every test passed.", ResultsTabs.PassedNote(0, null));
+    }
+
+    [Fact]
     public void CaseFieldsAreNamedAfterTheSignature()
     {
         var signature = new Signature.Function(new FunctionSignature("two_sum",

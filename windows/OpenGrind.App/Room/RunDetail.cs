@@ -191,6 +191,31 @@ public static class ResultsTabs
         _ => summary.HiddenPassed < summary.HiddenTotal,
     };
 
+    /// The failing hidden tests' chip: "Hidden test", "Hidden test 1 of 3" where the first one's input shows, "3 hidden tests" in an interview,
+    /// which shows none. A SQL question's are datasets.
+    public static string HiddenChipTitle(int failing, bool table, bool shows)
+    {
+        var noun = table ? "dataset" : "test";
+        if (!shows) return Format.Count(failing, $"hidden {noun}");
+        return failing > 1 ? $"Hidden {noun} 1 of {failing}" : $"Hidden {noun}";
+    }
+
+    /// What an interview says in place of a failing hidden test's input: a real interviewer counts them and shows none.
+    public static string HiddenKept(int failing, bool table, string interviewer)
+    {
+        var noun = table ? "dataset" : "test";
+        var count = failing == 1 ? $"1 hidden {noun} fails." : $"{failing.ToString("N0", System.Globalization.CultureInfo.InvariantCulture)} hidden {noun}s fail.";
+        return $"{count} In an interview, hidden tests are counted but never shown, as in a real one. "
+            + $"Find the case yourself, or talk it through with {interviewer}.";
+    }
+
+    /// The all-passed card's line: the hidden tests passed too, when there were any, then what the room adds.
+    public static string PassedNote(int hidden, string? after)
+    {
+        var lead = hidden > 0 ? "Every test passed, the hidden ones too." : "Every test passed.";
+        return after is null ? lead : $"{lead} {after}";
+    }
+
     /// The line beside a SQL answer's two tables: the judge's own sentence, when it has one, how rows are compared, and what a tint means.
     public static string TableNote(TableComparison comparison, bool ordered, string? judge = null)
     {
