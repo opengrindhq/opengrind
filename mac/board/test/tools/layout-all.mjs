@@ -69,10 +69,32 @@ export async function runOne(figure, session, room) {
     const marks = placeMarks(laid, resolvedList[0].marks ?? [], { room });
     const problems = check(laid, marks.items, room, resolvedList);
     for (const r of marks.refused) problems.push({ code: `mark ${r.code}`, at: `mark:${r.id}`, hint: r.hint });
+    problems.push(...(await tintsHiding(laid, marks.items, resolvedList[0], room)));
     return { stage: "check", code: problems.length ? null : "ok", laid, markItems: marks.items, problems };
   } catch (error) {
     return { stage: "error", code: String(error.message).split("\n")[0].slice(0, 80), problems: [] };
   }
+}
+
+/**
+ * A tint drawn over what it should be under (ink.js tintsOver): the figure's stored marks, and a point's soft tint on each of
+ * its parts in turn, as the teacher's point leaves one. Each is a "hidden" problem, which fails the gate: an opaque tint
+ * drawn over a part hides it.
+ */
+async function tintsHiding(laid, stored, resolved, room) {
+  const { tintsOver } = await engine("ink.js");
+  const { placeMarks } = await engine("layout/marks.js");
+  const out = [];
+  const say = (found, items, what) => {
+    for (const { mark, item } of found) out.push({ code: "hidden", at: items[mark].part, hint: `${what} is drawn over ${laid.items[item].part} (${laid.items[item].t}${laid.items[item].text ? ` "${laid.items[item].text}"` : ""})` });
+  };
+  say(tintsOver(laid, stored), stored, "a stored mark's tint");
+  for (const part of resolved.parts ?? []) {
+    const point = { id: "point", kind: "highlight", soft: true, at: ["0"], targets: [[part.key]], hidden: false };
+    const placed = placeMarks(laid, [point], { room });
+    say(tintsOver(laid, placed.items), placed.items, `a point's tint on ${part.key}`);
+  }
+  return out;
 }
 
 /**
@@ -229,7 +251,7 @@ async function main(argv) {
       for (const code of codes) bucket[code] = (bucket[code] ?? 0) + 1;
       // A figure a question stores must be showable in a lesson, where the teacher shows it: too-big fails it there.
       // So must a stored figure's example groups in an interview, where the interviewer may put them up.
-      const failing = (p) => p.code === "overlap" || p.code === "clipped" || (stored && (room === "lesson" || room === "interview") && p.code === "too-big");
+      const failing = (p) => p.code === "overlap" || p.code === "clipped" || p.code === "hidden" || (stored && (room === "lesson" || room === "interview") && p.code === "too-big");
       if (stored && room === "interview" && out.laid) examples.push({ source, ...(await inkOf(out.laid, out.markItems)), width:Math.ceil(out.laid.width), height: Math.ceil(out.laid.height), over: out.problems.filter((p) => p.code === "too-big") });
       // A system diagram is always drawn in the system look, never plain.
       const plain = form === "network/system" && out.laid && !out.laid.items.some((it) => it.sketch);
