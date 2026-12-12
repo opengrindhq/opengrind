@@ -61,6 +61,12 @@ public abstract record BoardMessage
     }
 }
 
+/// The app's own Reduce animations, as `AppModel` last set it, for a board opened now.
+public static class BoardMotion
+{
+    public static bool Reduced { get; set; }
+}
+
 /// What the board starts with, injected as `window.opengrindConfig` before the page's script runs, so the first frame already has the right
 /// colours and drawing.
 public sealed record BoardConfiguration
@@ -76,7 +82,7 @@ public sealed record BoardConfiguration
     public ColorTheme ColorTheme { get; set; } = ColorTheme.Current;
     /// The app's own Reduce animations as the page opens: figures then come in, change stage and leave without moving. Windows' own
     /// animation setting reaches the page by itself.
-    public bool ReduceMotion { get; set; } = Motion.Reduced;
+    public bool ReduceMotion { get; set; } = BoardMotion.Reduced;
 
     public string UserScriptSource
     {
