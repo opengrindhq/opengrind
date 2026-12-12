@@ -16,6 +16,8 @@
 //
 // --svg DIR also draws every laid figure (laid-svg.mjs). --marks prints how each mark kind fares
 // filled to its keeps with words at its length limit, on a figure of each of this package's forms.
+// With --pages and the lesson room, each page's figures are also shown on a live lesson board up to each of their reveal
+// groups, as the teacher's cues do, and a refusal fails the gate.
 // --defects FILE writes defects.mjs's report of every laid figure as JSON (per figure, counts by
 // kind and what was found; a summary by room and form) and prints the summary. It is a measure,
 // never part of the gate.
@@ -106,6 +108,40 @@ function figuresOfPages(dir) {
     for (const figure of b.figures) out.push({ source: `${path.basename(file, ".json")}/${figure.id}`, figure, session, stored: true });
   }
   return out;
+}
+
+/**
+ * Each built page's figures shown on a live board in a lesson, every figure up to every one of its reveal groups, as the
+ * teacher's show cues do: any refusal is listed. A group a lesson can't name never reaches the teacher's cues.
+ */
+async function groupWalk(dirs) {
+  const { createBoard } = await engine("board.js");
+  const { layout } = await engine("layout/index.js");
+  const { placeMarks } = await engine("layout/marks.js");
+  const { check } = await engine("layout/check.js");
+  const { fakeHost } = await import(path.join(board, "test/engine/board-fakes.mjs"));
+  const failures = [];
+  let shown = 0;
+  let seq = 0;
+  for (const dir of dirs.filter(existsSync)) {
+    for (const file of readdirSync(dir).filter((f) => f.endsWith(".json")).sort()) {
+      const b = JSON.parse(readFileSync(path.join(dir, file), "utf8")).board;
+      if (!b || !Array.isArray(b.figures) || !b.figures.length) continue;
+      const host = fakeHost();
+      const live = createBoard({ layout, placeMarks, check, host });
+      live.open({ room: "lesson", facts: b.facts ?? {}, figures: b.figures, values: b.values ?? {} });
+      for (const figure of b.figures) {
+        const groups = [...new Set((Array.isArray(figure.figures) ? figure.figures : [figure]).flatMap((f) => (f.reveal ?? []).map((g) => g.id)))];
+        for (const upto of groups) {
+          const cue = { verb: "show", text: "show", args: { figure: figure.id, upto } };
+          const got = live.apply({ text: "[BOARD …]", cues: [cue] }, ++seq).results[0];
+          shown += 1;
+          if (!got.ok) failures.push(`lesson ${path.basename(file, ".json")}/${figure.id}:${upto}: show refused, ${got.code}: ${got.hint}`);
+        }
+      }
+    }
+  }
+  return { failures, shown };
 }
 
 function figuresOfExamples(dir) {
@@ -206,6 +242,11 @@ async function main(argv) {
       }
       if (svg && out.laid) drawn.push({ caption: `${room} ${source}${out.problems.length ? ` [${out.problems.map((p) => p.code).join(", ")}]` : ""}`, laid: out.laid, markItems: out.markItems, room, source });
     }
+  }
+  if (rooms.includes("lesson") && take("--pages").length) {
+    const walked = await groupWalk(take("--pages"));
+    failures.push(...walked.failures);
+    console.log(`groups shown on a live lesson board: ${walked.shown}, refused ${walked.failures.length}`);
   }
   console.log(`${sources.length} figures, ${rooms.join(", ")}`);
   printCounts(counts);
