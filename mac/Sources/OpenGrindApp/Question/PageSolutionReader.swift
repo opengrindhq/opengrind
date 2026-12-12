@@ -39,6 +39,9 @@ final class SolutionPlace {
     /// The step read last; nil for the first.
     var step: Int?
     var showsAll: Bool
+    /// A section to open at, by its id (a story's step or deep dive), set before the reader opens; the reader turns it into its step
+    /// and clears it. Nil: the step kept.
+    var section: String?
     /// Kept in the page's memo.
     @ObservationIgnored private let kept: Bool
 
@@ -345,7 +348,10 @@ struct SolutionRail: View {
                     ForEach(Array(steps.enumerated()), id: \.element.id) { index, step in
                         let state: SolutionRailRow.Mark = step.number == current ? .current
                             : (currentIndex.map { index < $0 } ?? false) ? .done : .ahead
-                        SolutionRailRow(step: step, badge: step.number == question ? "Q" : "\(step.number)", mark: state) { go(step.number) }
+                        if let heading = step.heading {
+                            SectionLabel(heading).frame(maxWidth: .infinity, alignment: .leading).padding(.top, 14).padding(.bottom, 4).padding(.leading, 8)
+                        }
+                        SolutionRailRow(step: step, badge: step.number == question ? "Q" : step.mark, mark: state) { go(step.number) }
                     }
                 }
                 .padding(.top, heading == nil ? 16 : 8)
@@ -399,11 +405,14 @@ struct SolutionRailRow: View {
         let shape = RoundedRectangle(cornerRadius: 6, style: .continuous)
         switch mark {
         case .current:
-            Text(badge).font(.mono(11, .semibold)).foregroundStyle(Palette.onAccent)
+            Text(badge.isEmpty ? "•" : badge).font(.mono(11, .semibold)).foregroundStyle(Palette.onAccent)
                 .frame(width: 20, height: 20).background(Palette.accent, in: shape)
         case .done:
             Image(systemName: "checkmark").font(.ui(9.5, .bold)).foregroundStyle(Palette.positive)
                 .frame(width: 20, height: 20).background(Palette.positiveFill, in: shape)
+        case .ahead where badge.isEmpty:
+            // A section that isn't a step: a dot where a step has its number.
+            Circle().fill(Palette.line2).frame(width: 6, height: 6).frame(width: 20, height: 20)
         case .ahead:
             Text(badge).font(.mono(11, .medium)).foregroundStyle(Palette.label2)
                 .frame(width: 20, height: 20).background(Palette.panel, in: shape)

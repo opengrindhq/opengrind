@@ -9,7 +9,14 @@ struct ChapterStep: Identifiable, Equatable {
     var help: String
     /// What the full window's list says under the title: "3 hints", "O(n) time · best", "0–5 min".
     var detail: String?
+    /// What its badge says where that isn't its number: a story's step number, or "" for a section that isn't a step (a dot).
+    var badge: String?
+    /// Over it in the list, where a part of the solution starts ("Go deeper").
+    var heading: String?
     var id: Int { number }
+
+    /// Its badge: "Q" for the question, its number, or what `badge` says.
+    var mark: String { badge ?? (number == 0 ? "Q" : "\(number)") }
 }
 
 extension SystemDesignChapterHTML {
