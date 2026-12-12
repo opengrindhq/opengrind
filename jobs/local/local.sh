@@ -16,6 +16,8 @@
 #                                          changed questions, or in full when it or what it reads changed (jobs/verify/changed.py --kinds)
 #                                          CI sets CHECK_NO_APP_SUITES, CHECK_VERIFY_ELSEWHERE and CHECK_NO_FULL_BUILD to hand those parts to its
 #                                          own jobs (jobs/local/ci_plan.py decides which run)
+#   jobs/local/local.sh readability ids…   the lines that read hardest in each design question's explanation (gate 2 of
+#                                          docs/writing-solutions.md), listed to fix, never scored; exits 1 when it lists any. Not part of check
 #   jobs/local/local.sh catalog            the whole catalog's build and the drawing-needs bench on its pages, the part of check that takes longest
 #   jobs/local/local.sh tests              the whole Swift suite, on demand (a change to shared code, before a release): the built catalog
 #                                          and the dev shards prepared first, so no test skips for want of them, and a missing toolchain
@@ -369,7 +371,7 @@ case "${1:-}" in
       echo "skipped: the board's build check and the page drawer's tests need mac/board/build.sh run once"
     fi
     [ -n "${CHECK_NO_FULL_BUILD:-}" ] || needs_bench
-    "$PY" -m py_compile jobs/review/posts.py jobs/verify/changed.py jobs/verify/system_design.py jobs/verify/sql.py jobs/verify/lld_build.py jobs/verify/lld_lesson.py jobs/verify/codebase.py jobs/verify/apps.py jobs/verify/codebase_chapter.py jobs/verify/rooms.py jobs/verify/sd_chapter.py jobs/verify/sd_figures.py jobs/verify/lld_chapter.py jobs/verify/runner.py jobs/verify/kinds.py jobs/verify/formats.py jobs/publish/*.py jobs/verify/levels.py jobs/verify/plain.py jobs/verify/former.py jobs/verify/repeat.py jobs/verify/repeat_selftest.py jobs/verify/figure_format.py jobs/verify/figure_reading.py jobs/verify/figure_convert.py jobs/verify/conformance.py mac/Sources/OpenGrindRunner/Resources/Harness/recorder.py jobs/verify/runs.py jobs/verify/run_reading.py jobs/verify/run_cases.py jobs/verify/live_cases.py
+    "$PY" -m py_compile jobs/review/posts.py jobs/verify/changed.py jobs/verify/system_design.py jobs/verify/story.py jobs/verify/story_markdown.py jobs/verify/readability.py jobs/verify/sql.py jobs/verify/lld_build.py jobs/verify/lld_lesson.py jobs/verify/codebase.py jobs/verify/apps.py jobs/verify/codebase_chapter.py jobs/verify/rooms.py jobs/verify/sd_chapter.py jobs/verify/sd_figures.py jobs/verify/lld_chapter.py jobs/verify/runner.py jobs/verify/kinds.py jobs/verify/formats.py jobs/publish/*.py jobs/verify/levels.py jobs/verify/plain.py jobs/verify/former.py jobs/verify/repeat.py jobs/verify/repeat_selftest.py jobs/verify/figure_format.py jobs/verify/figure_reading.py jobs/verify/figure_convert.py jobs/verify/conformance.py mac/Sources/OpenGrindRunner/Resources/Harness/recorder.py jobs/verify/runs.py jobs/verify/run_reading.py jobs/verify/run_cases.py jobs/verify/live_cases.py
     if [ "${1:-}" = all ]; then ids=""; elif [ $# -gt 0 ]; then ids="$*"; else ids=$("$PY" jobs/verify/changed.py "${CHECK_BASE:-origin/main}" | xargs); fi
     # verify.py runs DSA questions only; system design, Build and Codebase were checked above.
     if [ -n "$ids" ] && [ "$ids" != all ]; then ids=$(for i in $ids; do [ ! -d "catalog/questions/dsa/$i" ] || echo "$i"; done | xargs); fi
@@ -413,5 +415,6 @@ case "${1:-}" in
   release) shift; mac/scripts/release.sh "$@" ;;
   windows) shift; windows_app "${1:-all}" ;;
   windows-release) shift; windows/tools/package.sh "$@" ;;
-  *) sed -n 2,48p "$0"; exit 2 ;;
+  readability) shift; "$PY" jobs/verify/readability.py "$@" ;;
+  *) sed -n 2,50p "$0"; exit 2 ;;
 esac
