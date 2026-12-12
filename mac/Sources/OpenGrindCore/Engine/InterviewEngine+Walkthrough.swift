@@ -935,7 +935,8 @@ extension InterviewEngine {
     func closingQuestionAllowed(step: Int?) -> Bool {
         guard let w = walk, let i = step ?? w.current, w.outline.steps.indices.contains(i) else { return true }
         let s = w.outline.steps[i]
-        if w.asks { return s.isRecap || w.askedIn != i }
+        // A written step's stretch may end on its exit check once its own question is answered.
+        if w.asks { return s.isRecap || w.askedIn != i || (s.story?.exit != nil && w.answeredIn == i && w.exitAskedIn != i) }
         return s.isRecap || s.isCode || mayCheckIn(at: i, w)
     }
 

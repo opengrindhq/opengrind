@@ -130,7 +130,7 @@ public class StoryLessonTests
         await h.SpokenLine(5);
         await Fakes.Eventually("on the next step", async () => (await h.Snapshot()).Lesson?.Current == 2);
         w = await h.Read(e => e.Walk);
-        Assert.True(w?.ExitAskedIn is null && w.ExitAnsweredIn is null, "a new step starts afresh");
+        Assert.True(w?.ExitAskedIn is null && w?.ExitAnsweredIn is null, "a new step starts afresh");
     }
 
     [Fact]

@@ -1024,7 +1024,8 @@ public sealed partial class InterviewEngine
     {
         if (Walk is not { } w || (step ?? w.Current) is not { } i || i < 0 || i >= w.Outline.Steps.Count) return true;
         var s = w.Outline.Steps[i];
-        if (w.Asks) return s.IsRecap || w.AskedIn != i;
+        // A written step's stretch may end on its exit check once its own question is answered.
+        if (w.Asks) return s.IsRecap || w.AskedIn != i || (s.Story?.Exit is not null && w.AnsweredIn == i && w.ExitAskedIn != i);
         return s.IsRecap || s.IsCode || MayCheckIn(i, w);
     }
 

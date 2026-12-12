@@ -232,7 +232,7 @@ extension SystemDesignStory {
     public var hasRooms: Bool { lesson != nil && interview != nil }
 
     /// A step's title without its "Step N: ", as the lesson's step list shows it.
-    static func plainTitle(_ title: String) -> String {
+    public static func plainTitle(_ title: String) -> String {
         guard let colon = title.range(of: ": "), title.hasPrefix("Step ") else { return title }
         return String(title[colon.upperBound...])
     }
