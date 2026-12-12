@@ -189,6 +189,7 @@ public sealed partial class SystemDesignPageView : Grid
                 await page.ExecuteScriptAsync(ExpandScript);
                 await page.ExecuteScriptAsync(CodeScript);
                 await page.ExecuteScriptAsync(FollowScript);
+                await page.ExecuteScriptAsync(SystemDesignStoryPage.Script);
                 await page.ExecuteScriptAsync(FollowCall());
                 if (zoom is { } z) await ApplyZoom(z);
             }

@@ -27,6 +27,8 @@ public sealed class LocalDefaults
     public string? EvidenceWindow { get; set; }
     /// The code language a solution is read in (`question.solutionLanguage`).
     public string SolutionLanguage { get; set; } = "python";
+    /// A story's steps show their question first and their answer on a tap (`question.thinkFirst`).
+    public bool ThinkFirst { get; set; }
     /// What a page keeps for itself under a key of its own (the folds of a list), as UserDefaults keeps it on the Mac.
     private readonly Dictionary<string, string> values = [];
     /// Off for a tour, which never changes the person's files.
@@ -62,6 +64,7 @@ public sealed class LocalDefaults
             if (r.TryGetProperty("showTopics", out var t)) settings.ShowTopics = t.ValueKind == JsonValueKind.True;
             if (r.TryGetProperty("evidenceWindow", out var e)) settings.EvidenceWindow = e.GetString();
             if (r.TryGetProperty("solutionLanguage", out var l) && l.GetString() is { Length: > 0 } language) settings.SolutionLanguage = language;
+            if (r.TryGetProperty("thinkFirst", out var think)) settings.ThinkFirst = think.ValueKind == JsonValueKind.True;
             if (r.TryGetProperty("values", out var v) && v.ValueKind == JsonValueKind.Object)
             {
                 foreach (var pair in v.EnumerateObject()) if (pair.Value.GetString() is { } text) settings.values[pair.Name] = text;
@@ -96,6 +99,7 @@ public sealed class LocalDefaults
             json.WriteBoolean("showTopics", ShowTopics);
             if (EvidenceWindow is not null) json.WriteString("evidenceWindow", EvidenceWindow);
             json.WriteString("solutionLanguage", SolutionLanguage);
+            json.WriteBoolean("thinkFirst", ThinkFirst);
             if (values.Count > 0)
             {
                 json.WriteStartObject("values");

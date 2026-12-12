@@ -205,8 +205,8 @@ public sealed partial class SystemDesignQuestionView : UserControl
             case QuestionTabRequest.Tab.Solutions:
                 return WhenLoaded(question =>
                 {
-                    if (question.Chapter is not { } chapter) return new Grid();
-                    var solution = new PageSolution(question.Title, "System design", new PageSolution.Kind.SystemDesign(chapter, question), solutionPlace)
+                    if (question.SolutionKind is not { } kind) return new Grid();
+                    var solution = new PageSolution(question.Title, "System design", kind, solutionPlace)
                     {
                         Practice = () =>
                         {
@@ -215,8 +215,9 @@ public sealed partial class SystemDesignQuestionView : UserControl
                             app.OpenSystemDesign(id);
                         },
                     };
-                    var figures = SystemDesignChapter.FigureCount(chapter);
-                    List<ChapterStep> steps = [new ChapterStep(0, "The question", "The question"), .. chapter.ReaderSteps];
+                    var figures = question.Story is { Sections.Count: > 0 } story ? story.Sections.Sum(s => s.Figures.Count)
+                        : question.Chapter is { } chapter ? SystemDesignChapter.FigureCount(chapter) : 0;
+                    var steps = question.SolutionSteps;
                     return new SolutionCard("System design", steps, solutionPlace, () =>
                     {
                         if (!revealed)

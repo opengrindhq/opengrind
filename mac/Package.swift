@@ -86,7 +86,7 @@ let package = Package(
                 "OpenGrindCore", "OpenGrindData", "OpenGrindLLM", "OpenGrindAudio", "OpenGrindRunner", "OpenGrindDossier", "OpenGrindSession",
                 .product(name: "Sparkle", package: "Sparkle"),
             ],
-            resources: [.copy("Resources/Editor"), .copy("Resources/Board"), .copy("Resources/Themes")],
+            resources: [.copy("Resources/Editor"), .copy("Resources/Board"), .copy("Resources/Story"), .copy("Resources/Themes")],
             swiftSettings: relaxed
         ),
         .executableTarget(
