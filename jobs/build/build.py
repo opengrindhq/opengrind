@@ -175,6 +175,17 @@ def build_system_design(q_dir):
     q, statement, sol = sd.load(q_dir)
     full = {**q, "domain": "system-design", "statement": statement, "solution": None}
     numbers = None
+    if sd.story.is_story(q_dir):
+        # Written as a story: the story for the new readers, and today's chapter made from it for the readers that know only
+        # chapters. Learn and Interview open once the apps read the story's lesson and interview.
+        full["story"], full["chapter"], numbers = sd.story.build(q_dir, q)
+        given = sd.story.load(q_dir)["numbers"] or {}
+        full["solution"] = {"estimation": {"assumptions": given.get("given") or [], "formulas": given.get("sums") or [],
+                                           "results": full["story"]["numbers"]}}
+        full["board"] = board_of(q_dir, numbers)
+        listing = {**{k: q.get(k) for k in ("id", "title", "knownAs", "track", "category", "difficulty")},
+                   "hasSolution": True, "modes": ["practice"]}
+        return full, listing
     if sol:
         numbers = sd.compute(sol)
         sol = sd.render(sol, {n["id"]: n["text"] for n in numbers})

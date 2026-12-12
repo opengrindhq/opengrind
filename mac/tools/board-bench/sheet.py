@@ -122,6 +122,10 @@ class Question:
         self.id = doc.get("id") or self.dir.name
         build = self._yaml("build.yaml")
         solution = self._yaml("solution.yaml")
+        if not solution and (self.dir / "numbers.yaml").exists():
+            # A question written as a story keeps its numbers in numbers.yaml: values given, and sums.
+            numbers = self._yaml("numbers.yaml")
+            solution = {"estimation": {"assumptions": numbers.get("given") or [], "formulas": numbers.get("sums") or []}}
         sig = doc.get("signature") or build.get("signature") or {}
         self.kind = sig.get("kind") if sig else None
         self.params = [(p["name"], str(p["type"]), p.get("passed", True) is not False) for p in sig.get("params") or []] if self.kind != "class" else []
