@@ -42,6 +42,8 @@ public sealed record SystemDesignStory
         /// Its body, finished, the heading left out. A step's think-first question is `p.think` and what follows it is
         /// `div.after-think`.
         [JsonRequired] public string Html { get; set; } = "";
+        /// A step's idea in a sentence, as plain text.
+        public string? Idea { get; set; }
         /// A step's think-first question.
         public string? Think { get; set; }
         /// A step's check-yourself question.
@@ -50,10 +52,10 @@ public sealed record SystemDesignStory
         public string? Map { get; set; }
         [JsonRequired] public List<Figure> Figures { get; set; } = [];
 
-        public Section(string id, KindType kind, string title, int? number = null, string html = "", string? think = null, string? exit = null,
+        public Section(string id, KindType kind, string title, int? number = null, string html = "", string? idea = null, string? think = null, string? exit = null,
                        string? map = null, List<Figure>? figures = null)
         {
-            Id = id; Kind = kind; Title = title; Number = number; Html = html;
+            Id = id; Kind = kind; Title = title; Number = number; Html = html; Idea = idea;
             Think = think; Exit = exit; Map = map; Figures = figures ?? [];
         }
 

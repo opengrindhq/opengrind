@@ -34,6 +34,8 @@ public struct SystemDesignStory: Decodable, Sendable, Hashable {
         /// Its body, finished, the heading left out. A step's think-first question is `p.think` and what follows it is
         /// `div.after-think`.
         public var html: String
+        /// A step's idea in a sentence, as plain text.
+        public var idea: String?
         /// A step's think-first question.
         public var think: String?
         /// A step's check-yourself question.
@@ -42,9 +44,9 @@ public struct SystemDesignStory: Decodable, Sendable, Hashable {
         public var map: String?
         public var figures: [Figure]
 
-        public init(id: String, kind: Kind, title: String, number: Int? = nil, html: String, think: String? = nil, exit: String? = nil,
+        public init(id: String, kind: Kind, title: String, number: Int? = nil, html: String, idea: String? = nil, think: String? = nil, exit: String? = nil,
                     map: String? = nil, figures: [Figure] = []) {
-            self.id = id; self.kind = kind; self.title = title; self.number = number; self.html = html
+            self.id = id; self.kind = kind; self.title = title; self.number = number; self.html = html; self.idea = idea
             self.think = think; self.exit = exit; self.map = map; self.figures = figures
         }
     }
