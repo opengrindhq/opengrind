@@ -199,7 +199,7 @@ private struct DrawerFormat: Sendable {
         let required = Set(node["required"]?.array.compactMap(\.string) ?? [])
         var parts: [String] = [], folded = false
         for (key, sub) in node["properties"]?.pairs ?? [] {
-            if hidden.contains(key) { continue }
+            if hidden.contains(key) || isFreeMap(sub) { continue }
             if body.contains(key) {
                 if !folded {
                     parts.append("FORM: BODY")
@@ -210,6 +210,11 @@ private struct DrawerFormat: Sendable {
             parts.append("\(key)\(required.contains(key) ? "" : "?"): " + (try kind(sub, &used)))
         }
         return "{" + parts.joined(separator: ", ") + "}"
+    }
+
+    /// A map with no fields of its own (a group's given): the outline has no words for it, so it is left out.
+    func isFreeMap(_ node: SheetJSON) -> Bool {
+        node["type"]?.string == "object" && node["properties"] == nil && node["$ref"] == nil
     }
 
     func outline(hidden: Set<String>) throws -> String {
