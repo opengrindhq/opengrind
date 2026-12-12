@@ -236,7 +236,7 @@ public static class SystemDesignChapter
         .ref { display: block; font: 12.5px {{WebFonts.Mono}}; color: var(--ink2); }
         .schema-note { font-size: 13px; line-height: 1.45; color: var(--ink2); margin: 9px 0 0; }
         .schema-rows { margin-top: 16px; overflow-x: auto; }
-        .schema-rows-title { font-size: 12px; color: var(--ink3); margin-bottom: 5px; }
+        .schema-rows-title { position: sticky; left: 0; font-size: 12px; color: var(--ink3); margin-bottom: 5px; }
         .schema-rows th { font: 400 12px {{WebFonts.Mono}}; color: var(--ink3); padding: 3px 14px 5px 0; vertical-align: bottom; }
         .schema-rows td { font: 12.5px/1.5 {{WebFonts.Mono}}; white-space: nowrap; padding: 5px 14px 5px 0; }
         {{BuildChapterPage.Css}}

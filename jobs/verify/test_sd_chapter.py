@@ -379,3 +379,32 @@ class QuestionSketch(unittest.TestCase):
         plain = copy.deepcopy(self.QUESTION)
         plain["network"]["nodes"][1]["kind"] = "step"
         self.assertFalse(written.engine_drawn(plain))
+
+
+class ExampleRows(unittest.TestCase):
+    """A tables figure's example rows are headed by their own columns, which are often fewer than the table's."""
+
+    FIG = {"form": "network", "network": {"style": "tables", "nodes": [{"id": "t", "label": "t", "compartments": [
+        {"title": "columns", "lines": [{"text": "a", "sub": "int"}, {"text": "b", "sub": "int"}, {"text": "c", "sub": "int"}]},
+        {"title": "example rows", "columns": ["a", "c"], "lines": [{"cells": ["1", "3"]}]}]}]}}
+
+    def test_rows_are_headed_by_their_own_columns(self):
+        html = written.figs.schema_html({"tables": written._tables(self.FIG)})
+        rows = html.split('class="schema-rows"')[1]
+        self.assertEqual(re.findall(r"<th>(.*?)</th>", rows), ["a", "c"])
+
+    def test_a_row_that_does_not_fit_its_columns_fails(self):
+        fig = copy.deepcopy(self.FIG)
+        fig["network"]["nodes"][0]["compartments"][1]["lines"][0]["cells"] = ["1"]
+        with self.assertRaises(ValueError):
+            written.figs.schema_html({"tables": written._tables(fig)})
+
+
+class RaggedTables(unittest.TestCase):
+    def test_a_label_row_spanning_too_few_columns_is_found(self):
+        html = '<table><thead><tr><th>a</th><th>b</th><th>c</th></tr></thead><tr><td colspan="2">x</td></tr><tr><td>1</td><td>2</td><td>3</td></tr></table>'
+        self.assertEqual(len(sd.ragged_tables(html)), 1)
+
+    def test_a_full_table_passes(self):
+        html = '<table><tr><th></th><th>b</th></tr><tr><td colspan="2">x</td></tr><tr><td>1</td><td>2</td></tr></table>'
+        self.assertEqual(sd.ragged_tables(html), [])

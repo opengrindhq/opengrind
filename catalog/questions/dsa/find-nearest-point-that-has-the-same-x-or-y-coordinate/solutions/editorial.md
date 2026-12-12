@@ -9,9 +9,9 @@ On the first example, with `x = 2, y = 5` and `points = [[5, 1], [2, 8], [2, 3],
 | Index `i` | Point | Valid? | Distance | Best distance | Best index |
 |---|---|---|---|---|---|
 | 0 | [5, 1] | No | — | `∞` | -1 |
-| 1 | [2, 8] | Yes (`px == 2`) | `|2-2| + |8-5| = 3` | 3 | 1 |
-| 2 | [2, 3] | Yes (`px == 2`) | `|2-2| + |3-5| = 2` | 2 | 2 |
-| 3 | [7, 5] | Yes (`py == 5`) | `|7-2| + |5-5| = 5` | 2 | 2 |
+| 1 | [2, 8] | Yes (`px == 2`) | `abs(2-2) + abs(8-5) = 3` | 3 | 1 |
+| 2 | [2, 3] | Yes (`px == 2`) | `abs(2-2) + abs(3-5) = 2` | 2 | 2 |
+| 3 | [7, 5] | Yes (`py == 5`) | `abs(7-2) + abs(5-5) = 5` | 2 | 2 |
 | 4 | [6, 2] | No | — | 2 | 2 |
 
 The closest valid point is at index 2 with distance 2.
