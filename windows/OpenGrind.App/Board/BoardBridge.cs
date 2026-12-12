@@ -74,6 +74,9 @@ public sealed record BoardConfiguration
     public BoardHint Hint { get; set; } = BoardHint.Interview("the interviewer");
     /// The app's colour theme as the page opens; `BoardController` sends the new one when it changes.
     public ColorTheme ColorTheme { get; set; } = ColorTheme.Current;
+    /// The app's own Reduce animations as the page opens: figures then come in, change stage and leave without moving. Windows' own
+    /// animation setting reaches the page by itself.
+    public bool ReduceMotion { get; set; } = Motion.Reduced;
 
     public string UserScriptSource
     {
@@ -84,6 +87,7 @@ public sealed record BoardConfiguration
                 ["accent"] = ColorTheme.BoardAccent(),
                 ["bottomInset"] = BottomInset,
                 ["hint"] = new JsonObject { ["detail"] = Hint.Detail, ["title"] = Hint.Title },
+                ["reduceMotion"] = ReduceMotion,
                 ["theme"] = AppIsDark ? "dark" : "light",
             };
             if (Scene is not null) json["scene"] = Scene;

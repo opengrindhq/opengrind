@@ -14,9 +14,9 @@ import rough from "roughjs/bundled/rough.esm.js";
 
 import { FONTS, ink } from "../src/engine/ink.js";
 import { layout } from "../src/engine/layout/index.js";
-import { resolve } from "../src/engine/resolve.js";
+import { placeMarks } from "../src/engine/layout/marks.js";
 import { revealPlan } from "../src/engine/reveal.js";
-import { statesOf } from "../src/engine/state.js";
+import { isStaged, stagedResolve, wordsAt } from "../src/engine/stages.js";
 import { plainPen, setPlainPen } from "../src/ink.js";
 import GLYPHS from "./glyphs.json" with { type: "json" };
 
@@ -31,52 +31,123 @@ const esc = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replac
 const transparent = (c) => !c || c === "transparent" || c === "none";
 
 /**
- * Lays out a system network for the page and draws it.
+ * Lays out a figure for the page and draws it.
+ *
+ * A figure with stages (reveal groups) is drawn once for each and the drawings merged: an element shown at some stages only is
+ * wrapped in <g data-in="i" data-out="j">, shown at stage s when i <= s < j (no data-out: to the end), with the stages' group
+ * ids in the svg's data-stages. An element the last stage doesn't show has opacity 0, so a page with no stepper shows the
+ * last stage. With at, only that stage is drawn, in the whole figure's frame, so every stage has the same size.
  *
  * @param {object} figure a format-1 figure, its words already filled in
- * @param {{id: string, label: string}} options id: unique on the page, it prefixes the glyph ids; label: what a screen
- *   reader says
- * @returns {{svg?: string, width?: number, height?: number, problems: string[]}}
+ * @param {{id: string, label: string, at?: string}} options id: unique on the page, it prefixes the glyph ids; label: what a
+ *   screen reader says; at: a reveal group's id, to draw the figure as it stands there
+ * @returns {{svg?: string, width?: number, height?: number, stages?: string[], problems: string[]}}
  */
-export function sketch(figure, { id, label }) {
+export function sketch(figure, { id, label, at }) {
   const session = { room: "page", facts: null, values: { estimates: {} }, figures: [figure] };
-  const resolvedList = [];
-  for (const state of statesOf(figure, session)) {
-    const r = resolve(figure, session, state);
-    if (r.refuse) return { problems: [`the board can't draw it: ${r.refuse.code}${r.refuse.hint ? ` (${r.refuse.hint})` : ""}`] };
-    resolvedList.push(r);
-  }
-  const laid = layout(resolvedList, { room: "page", plan: revealPlan(resolvedList[0]) });
+  const staged = stagedResolve(figure, session);
+  if (staged.refuse) return { problems: [`the board can't draw it: ${staged.refuse.code}${staged.refuse.hint ? ` (${staged.refuse.hint})` : ""}`] };
+  const { list, stateOf, leaves } = staged;
+  const first = list[0];
+  const laid = layout(list, { room: "page", plan: revealPlan(first), leaves });
   if (laid.refuse) return { problems: [`the board can't lay it out: ${laid.refuse.code}`] };
   const problems = [];
-  // A grid is drawn in the board's plain look, its words in the board's own fonts; a network is drawn in the system look.
-  if (figure.form === "network" && !laid.items.some((it) => it.sketch)) problems.push("the board draws it plain, not in the system look");
-  // The page's caption names the figure; the board's own title over it would say it twice.
-  const shown = laid.items.flatMap((it, i) => (it.part === "/title" ? [] : [i]));
-  // A grid is in the plain pen, as a lesson draws it; the system look has its own colours.
+  // A system network is drawn in the system look, unless it asks for the clean one.
+  if (figure.form === "network" && figure.look !== "clean" && !laid.items.some((it) => it.sketch)) problems.push("the board draws it plain, not in the system look");
+  const groups = first.groups;
+  const only = at === undefined ? null : groups.findIndex((g) => g.id === at);
+  if (only === -1) return { problems: [`the figure has no reveal group ${at}`] };
+  const byKey = new Map(first.parts.map((p) => [p.key, p]));
+  const inOf = (key) => byKey.get(key)?.group ?? 0;
+  const outOf = (key) => leaves.get(key) ?? Infinity;
+  // The figure's stored marks, placed once over the whole figure: a figure written in stages (or in a look) shows them, each from
+  // its own group and the groups of what it marks, until what it marks leaves.
+  const marked = (isStaged(figure) || figure.look) && first.marks.length;
+  const placing = marked ? first.marks.filter((m) => !m.hidden).map((m) => ({ ...m, written: m.at, hidden: false })) : [];
+  const placed = placing.length ? placeMarks(laid, placing, { room: "page", resolved: first }) : { items: [] };
+  const markSpan = new Map(
+    placing.map((m) => {
+      const keys = [...m.targets.flat(), ...(m.to ?? [])];
+      return [`mark:${m.id}`, [Math.max(m.group ?? 0, ...keys.map(inOf)), Math.min(Infinity, ...keys.map(outOf))]];
+    }),
+  );
+  const spanOf = (part) => markSpan.get(part) ?? [inOf(part), outOf(part)];
+  const stages = groups.map((_, s) => s);
+  // A grid, a row, a chart and every other plain form are in the plain pen, as a lesson draws them; the system look has its own colours.
   const was = plainPen();
-  setPlainPen(figure.form === "grid" || was);
-  let elements;
+  setPlainPen(figure.form !== "network" || was);
+  const drawn = [];
   try {
-    elements = ink(laid, [], { origin: [0, 0], figure: figure.id, shown });
+    for (const s of stages) {
+      const now = wordsAt(laid, stateOf[s]);
+      const shown = now.items.flatMap((it, i) => {
+        if (it.part === "/title") return [];
+        const [a, b] = spanOf(it.part);
+        return a <= s && s < b ? [i] : [];
+      });
+      const marks = (placed.items ?? []).filter((it) => {
+        const [a, b] = spanOf(it.part);
+        return a <= s && s < b;
+      });
+      drawn.push(ink(now, marks, { origin: [0, 0], figure: figure.id, shown }));
+    }
   } finally {
     setPlainPen(was);
   }
-  return { ...draw(elements, { id, label }), problems };
+  const ids = groups.map((g) => g.id);
+  return { ...draw(drawn, { id, label, only, ids }), problems, stages: ids };
 }
 
-/** The skeletons as one SVG, cropped to their ink. */
-export function draw(elements, { id, label }) {
+/**
+ * The skeletons of each stage as one SVG, cropped to the ink of every stage. An element drawn the same at several stages is one
+ * element; one drawn at only some carries the stages it is shown at (sketch, above).
+ */
+export function draw(stages, { id, label, only = null, ids = [] }) {
+  if (stages.length && !Array.isArray(stages[0])) stages = [stages];
   const used = new Map();
   const missing = new Set();
-  const body = elements.map((el) => element(el, used, missing)).join("");
-  const [x0, y0, x1, y1] = bounds(elements);
+  const all = stages.flat();
+  const [x0, y0, x1, y1] = bounds(all);
   const width = Math.ceil(x1 - x0 + 2 * MARGIN);
   const height = Math.ceil(y1 - y0 + 2 * MARGIN);
+  // Each element's drawing, and the stages it is in, in the order first met: a later stage's new element after what it joins.
+  const seen = new Map();
+  const order = [];
+  stages.forEach((els, s) => {
+    if (only !== null && s !== only) return;
+    let after = -1;
+    for (const el of els) {
+      const out = element(el, used, missing);
+      if (!out) continue;
+      let at = seen.get(out);
+      if (!at) {
+        at = { out, in: [] };
+        seen.set(out, at);
+        order.splice(after + 1, 0, at);
+      }
+      at.in.push(s);
+      after = order.indexOf(at);
+    }
+  });
+  const last = stages.length - 1;
+  const staged = only === null && stages.length > 1;
+  const body = order
+    .flatMap(({ out, in: at }) => {
+      if (!staged || at.length === stages.length) return [out];
+      // Shown at runs of stages: one copy for each run.
+      const runs = [];
+      for (const s of at) {
+        if (runs.length && runs.at(-1)[1] === s) runs.at(-1)[1] = s + 1;
+        else runs.push([s, s + 1]);
+      }
+      return runs.map(([a, b]) => `<g data-in="${a}"${b <= last ? ` data-out="${b}" opacity="0"` : ""}>${out}</g>`);
+    })
+    .join("");
   const defs = [...used].map(([cp, ref]) => `<path id="${ref}" d="${GLYPHS.glyphs[cp][1]}"/>`).join("");
+  const stagesAttr = staged ? ` data-stages="${ids.map(esc).join(" ")}"` : "";
   const svg =
     `<svg class="sd sketch" xmlns="http://www.w3.org/2000/svg" viewBox="${n(x0 - MARGIN)} ${n(y0 - MARGIN)} ${width} ${height}" ` +
-    `style="max-width:${width}px" role="img" aria-label="${esc(label)}">` +
+    `style="max-width:${width}px" role="img" aria-label="${esc(label)}"${stagesAttr}>` +
     `<defs>${defs}</defs>` +
     `<g stroke-linecap="round" stroke-linejoin="round">${body}</g></svg>`;
   return { svg, width, height, missing: [...missing] };

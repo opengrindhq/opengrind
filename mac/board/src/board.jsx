@@ -27,7 +27,7 @@ import { NotesColumn } from "./notes.js";
 import { BoardOverlay, drawPenDot } from "./overlay.js";
 import { PADDING, PICTURE_BACKGROUND, candidateElementCount, elementCount, pictureDimensions, sceneVersion } from "./picture.js";
 import { BoardReporter, systemClock } from "./reporter.js";
-import { glideAt, penAt, revealAt } from "./reveal.js";
+import { glideAt, leaveAt, penAt, revealAt } from "./reveal.js";
 import { parseScene } from "./scene.js";
 import { READABLE, freeArea, freeAreas, planShow } from "./view.js";
 import { checkThemeName, resolveTheme } from "./theme.js";
@@ -115,6 +115,8 @@ export class OpenGrindBoard {
   /** A figure coming in piece by piece (`#engineReveal`), or null. */
   #anim = null;
   #reducedMotion = null;
+  /** The app's own Reduce animations, from opengrindConfig.reduceMotion: still, as the system's reduced motion is. */
+  #appReduced = false;
   /** Frames of drawings coming in, and their cost: for the smoke test's numbers. */
   #frameStats = { count: 0, totalMs: 0, maxMs: 0 };
   /** The board engine's host (engine/host.js), made on first use: nothing changes until then. */
@@ -138,7 +140,7 @@ export class OpenGrindBoard {
    * @param {HTMLElement} options.parent
    * @param {(message: object) => void} options.post
    * @param {MediaQueryList} [options.prefersDark]
-   * @param {{theme?: string, scene?: string, bottomInset?: number, hint?: {title: string, detail: string}}} [options.initial]
+   * @param {{theme?: string, scene?: string, bottomInset?: number, hint?: {title: string, detail: string}, reduceMotion?: boolean}} [options.initial]
    * @param {(message: string) => void} [options.warn]
    * @param {typeof systemClock} [options.clock]
    */
@@ -166,6 +168,10 @@ export class OpenGrindBoard {
       } catch (error) {
         warn(`opengrindConfig.bottomInset: ${error.message}`);
       }
+    }
+    if (initial.reduceMotion !== undefined) {
+      if (typeof initial.reduceMotion === "boolean") this.#appReduced = initial.reduceMotion;
+      else warn("opengrindConfig.reduceMotion: expected true or false");
     }
     if (initial.hint !== undefined) {
       if (typeof initial.hint?.title === "string" && typeof initial.hint?.detail === "string") {
@@ -597,7 +603,7 @@ export class OpenGrindBoard {
     const appState = this.#api.getAppState();
     // Excalidraw centres a box at a zoom: the box the view will cover, centred where the plan puts it.
     const centre = { type: "rectangle", x: -plan.scrollX, y: -plan.scrollY, width: appState.width / plan.zoom, height: appState.height / plan.zoom, angle: 0, isDeleted: false };
-    const animate = this.#reducedMotion?.matches !== true;
+    const animate = !this.#reduced();
     this.#api.scrollToContent([centre], { fitToViewport: true, viewportZoomFactor: 1, minZoom: plan.zoom, maxZoom: plan.zoom, animate, duration: VIEW_MOVE_MS });
     this.#viewMoveUntil = animate ? performance.now() + VIEW_MOVE_MS : 0;
     this.#viewTarget = { zoom: plan.zoom, scrollX: plan.scrollX, scrollY: plan.scrollY };
@@ -705,15 +711,18 @@ export class OpenGrindBoard {
    * Runs a reveal: `order` (elements, already in the scene at their end state) fade in one after
    * another behind the pen-tip dot, and `moved` glide from where they were.
    */
-  #runReveal(order, moved, timeline, live) {
+  #runReveal(order, moved, timeline, live, gone = []) {
     const final = new Map();
     for (const el of order) final.set(el.id, { opacity: el.opacity });
     for (const m of moved) final.set(m.id, { ...final.get(m.id), x: m.to.x, y: m.to.y });
+    // A part that left fades out and is gone at the end: what saving and the picture see is its end, gone.
+    for (const el of gone) final.set(el.id, { isDeleted: true });
     const anim = {
       startedAt: performance.now(),
       timeline,
       appear: new Map(order.map((el, i) => [el.id, i])),
       glide: new Map(moved.map((m) => [m.id, m])),
+      leave: new Map(gone.map((el) => [el.id, el.opacity])),
       final,
       pen: order.map((el) => penPoint(el, live)),
       cut: false,
@@ -762,6 +771,11 @@ export class OpenGrindBoard {
       const update = {};
       const i = anim.appear.get(el.id);
       if (i !== undefined) update.opacity = Math.round(end.opacity * revealAt(timeline, i, t));
+      if (anim.leave.has(el.id)) {
+        const k = leaveAt(timeline, t);
+        if (k >= 1) update.isDeleted = true;
+        else update.opacity = Math.round(anim.leave.get(el.id) * (1 - k));
+      }
       const glide = anim.glide.get(el.id);
       if (glide) {
         const k = glideAt(timeline, t);
@@ -811,7 +825,7 @@ export class OpenGrindBoard {
       convert: (skeletons) => convertToExcalidrawElements(skeletons, { regenerateIds: false }),
       commit: (elements) => this.#commitEngine(elements),
       settle: () => this.#finishAnimation({ cut: true }),
-      reveal: ({ order, timeline, moved }) => this.#engineReveal(order, timeline, moved),
+      reveal: ({ order, timeline, moved, leaving }) => this.#engineReveal(order, timeline, moved, leaving),
       show: (elements, figureId, options) => this.#showEngine(elements, figureId, options),
       view: () => {
         const appState = this.#api.getAppState();
@@ -829,7 +843,7 @@ export class OpenGrindBoard {
       },
       pointAt: (rects) => this.#pointEngine(rects),
       lastLaser: () => this.#laser.last,
-      reducedMotion: () => this.#reducedMotion?.matches === true || this.#reporter.isPointerDown,
+      reducedMotion: () => this.#reduced() || this.#reporter.isPointerDown,
       move: (el, at) => newElementWith(el, at),
     });
     return this.#engineHost;
@@ -865,12 +879,18 @@ export class OpenGrindBoard {
     this.#reporter.interviewerDrew();
   }
 
+  /** Whether motion is still: the system's reduced motion, or the app's own Reduce animations. */
+  #reduced() {
+    return this.#reducedMotion?.matches === true || this.#appReduced;
+  }
+
   /** The engine's new elements come in in the order it gives; moved ones glide. */
-  #engineReveal(order, timeline, moved) {
+  #engineReveal(order, timeline, moved, leaving = []) {
     const live = new Map(this.#api.getSceneElementsIncludingDeleted().map((el) => [el.id, el]));
     const elements = order.map((id) => live.get(id)).filter((el) => el && !el.isDeleted);
-    if (elements.length === 0 && moved.length === 0) return;
-    this.#runReveal(elements, moved, timeline, live);
+    const gone = leaving.map((id) => live.get(id)).filter((el) => el && !el.isDeleted);
+    if (elements.length === 0 && moved.length === 0 && gone.length === 0) return;
+    this.#runReveal(elements, moved, timeline, live, gone);
   }
 
   // MARK: - The laser
@@ -892,7 +912,7 @@ export class OpenGrindBoard {
     delay = Math.max(delay, this.#viewMoveUntil - performance.now() + 30);
     const start = () => {
       this.#laserStartedAt = performance.now();
-      this.#laser.point(rects, performance.now(), { reducedMotion: this.#reducedMotion?.matches === true });
+      this.#laser.point(rects, performance.now(), { reducedMotion: this.#reduced() });
       this.#overlay.add(this.#laserSource);
     };
     if (delay > 0) setTimeout(start, delay);

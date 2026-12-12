@@ -694,6 +694,8 @@ function marksOf(r, resolved, fig, where, taken, out) {
     // A mark's text a placeholder left empty is one space, as the schema needs a text (the reference's tidy).
     if (words !== undefined) mark.text = words === "" ? " " : words;
     const entry = { id, kind: mark.kind, at, targets: targets.map((t) => t.keys) };
+    // The group a stored mark comes with (figure.json reveal.drop): kept off the contract, read by stages.js and the board.
+    if (mark.reveal) Object.defineProperty(entry, "group", { value: resolved.groups.findIndex((g) => g.id === mark.reveal), enumerable: false });
     let toHidden = false;
     if (to !== undefined) {
       const end = ofRun(rawTo, `${w}.to`) ?? targetsOf(resolved, to, w, { raw: rawTo, kind: mark.kind });

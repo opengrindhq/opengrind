@@ -21,12 +21,14 @@ _drawer = None
 _sketches = {}
 
 
-def sketch(fig):
-    """A system network drawn as the board draws it, by the board's own engine (sketch.mjs): {svg, width, problems}.
+def sketch(fig, at=None):
+    """A figure drawn as the board draws it, by the board's own engine (sketch.mjs): {svg, width, stages, problems}. Every
+    stage in one SVG, an element shown at some stages only tagged with data-in and data-out (docs/mac/modules/board.md, the
+    reading page); with at, a reveal group's id, the figure as it stands at that group, in the whole figure's frame.
     One Node process serves the whole run; a figure drawn once is not drawn again."""
     global _drawer
-    request = {"figure": fig, "id": "f" + hashlib.sha1(json.dumps(fig, sort_keys=True).encode()).hexdigest()[:8],
-               "label": fig.get("caption") or fig["title"]}
+    request = {"figure": fig, "id": "f" + hashlib.sha1(json.dumps([fig, at], sort_keys=True).encode()).hexdigest()[:8],
+               "label": fig.get("caption") or fig.get("title") or fig["id"], **({"at": at} if at else {})}
     key = json.dumps(request, sort_keys=True)
     if key in _sketches:
         return _sketches[key]
@@ -57,15 +59,22 @@ def body(fig):
 
 def engine_drawn(fig):
     """Whether the reading page draws this figure with the board's own engine (sketch.mjs): a grid, a tree, the whole
-    system, a ring of places (a ring whose nodes are places and keys, formats/figure.json layout.ring), and a question
-    picture (a flow with a node of kind unknown, layout.question)."""
-    if fig["form"] in ("grid", "tree"):
+    system, a ring of places (a ring whose nodes are places and keys, formats/figure.json layout.ring), a question
+    picture (a flow with a node of kind unknown, layout.question), and any figure that names its look or changes between
+    stages."""
+    if fig["form"] in ("grid", "tree") or "look" in fig or staged(fig):
         return True
     if fig["form"] != "network":
         return False
     style = body(fig).get("style")
     kinds = {n.get("kind") for n in body(fig).get("nodes", [])}
     return style == "system" or (style == "ring" and bool(kinds & {"place", "key"})) or (style == "flow" and "unknown" in kinds)
+
+
+def staged(fig):
+    """Whether a figure changes between its stages: a group that drops parts or changes values (formats/figure.json reveal)."""
+    groups = [g for f in fig.get("figures", [fig]) for g in f.get("reveal", [])]
+    return any(g.get("drop") or g.get("given") for g in groups)
 
 
 def is_flow(fig):
@@ -201,16 +210,19 @@ def _row(fig):
     return {"rows": rows}
 
 
-def draw(fig, figures, values, texts, build=False, units=None):
-    """The written figure itself is the drawing input; no legacy page figure is made."""
+def draw(fig, figures, values, texts, build=False, units=None, at=None):
+    """The written figure itself is the drawing input; no legacy page figure is made. at, a reveal group's id: the figure as it
+    stands at that group, which only the board's own engine draws (a figure that names its look or changes between stages)."""
     fig = _shown(copy.deepcopy(fig), _values(fig))
     if fig["form"] != "chart":
         fig = _estimate_text(fig, texts)
     diagram = figures.get("diagram")
     caption = fig.get("caption") or fig["title"]
     style = body(fig).get("style") if fig["form"] == "network" else None
+    if at is not None and not engine_drawn(fig):
+        raise ValueError(f"figure {fig['id']}: only a figure with a look or stages is drawn at one group; give it a look")
     if engine_drawn(fig):   # drawn by the board's own engine
-        drawn = sketch(fig)
+        drawn = sketch(fig, at)
         if not drawn["svg"]:
             raise ValueError(f"figure {fig['id']}: " + "; ".join(drawn["problems"]))
         return drawn["svg"]

@@ -24,7 +24,7 @@ import { chooseSteps, playRun } from "./run.js";
 import { checkNote } from "./notecheck.js";
 import { nowValues, runLine } from "./runline.js";
 import { runVariableFigure, runView } from "./runview.js";
-import { statesOf } from "./state.js";
+import { goneAt, stagedResolve, wordsAt } from "./stages.js";
 import { prepareRunView, prepareStepped } from "./stepping.js";
 import { caught } from "./values.js";
 import { drawerFigure } from "./drawer.js";
@@ -206,12 +206,14 @@ export function createBoard({ layout, placeMarks, check, host: realHost, measure
 
   /** A stored figure resolved and laid out, or a refusal {code, at, hint}. */
   function prepare(figure) {
-    const [state] = statesOf(figure, resolveSession());
-    const resolved = resolve(figure, resolveSession(), state);
-    if (resolved.refuse) return { figure, refuse: resolved.refuse };
+    // A figure in stages is resolved once for each set of values its groups give, and laid out over all of them (stages.js).
+    const staged = stagedResolve(figure, resolveSession());
+    if (staged.refuse) return { figure, refuse: staged.refuse };
+    const resolved = staged.list[0];
+    if (staged.list.length > 1 || staged.leaves.size) Object.defineProperty(resolved, "stages", { value: staged, enumerable: false });
     let laid;
     try {
-      laid = layout([resolved], { room: room(), ...(measure ? { measure } : {}) });
+      laid = layout(staged.list, { room: room(), leaves: staged.leaves, ...(measure ? { measure } : {}) });
     } catch (error) {
       return { figure, refuse: { code: "newer-format", at: "", hint: `this board can't lay out ${figure.id}: ${error.message}` } };
     }
@@ -323,11 +325,28 @@ export function createBoard({ layout, placeMarks, check, host: realHost, measure
   /** find, or findLive for an address that holds @name. */
   const findAny = (address) => (typeof address === "string" && !address.startsWith('"') && /@[A-Za-z_]/.test(address) ? findLive(address) : find(address));
 
-  /** The item indices on view: every reveal step shown so far. */
-  const shownItems = (entry) => [...new Set(entry.laid.reveal.slice(0, entry.steps).flat())].sort((a, b) => a - b);
+  /** The group a figure stands at: the group of the last reveal step shown. */
+  const groupAt = (entry) => {
+    const step = entry.plan[Math.max(0, entry.steps - 1)];
+    return step ? Math.max(0, entry.resolved.groups.findIndex((g) => g.id === step.group)) : 0;
+  };
+
+  /** The keys of the parts that have left by the group a figure stands at (figure.json reveal.drop). */
+  const goneOf = (entry) => (entry.resolved.stages?.leaves.size ? goneAt(entry.resolved.stages.leaves, groupAt(entry)) : null);
+
+  /** The item indices on view: every reveal step shown so far, less what has left. */
+  const shownItems = (entry) => {
+    const gone = goneOf(entry);
+    const items = [...new Set(entry.laid.reveal.slice(0, entry.steps).flat())];
+    return (gone ? items.filter((i) => !gone.has(entry.laid.items[i]?.part)) : items).sort((a, b) => a - b);
+  };
 
   /** The keys on view. */
-  const shownKeys = (entry) => new Set(entry.plan.slice(0, entry.steps).flatMap((s) => s.keys));
+  const shownKeys = (entry) => {
+    const gone = goneOf(entry);
+    const keys = entry.plan.slice(0, entry.steps).flatMap((s) => s.keys);
+    return new Set(gone ? keys.filter((k) => !gone.has(k)) : keys);
+  };
 
   /**
    * Whether a mark's target is on view. A part key is on view when its step is shown. A key that is no
@@ -369,7 +388,9 @@ export function createBoard({ layout, placeMarks, check, host: realHost, measure
       const to = mark.stored ? mark.toTargets : mark.to ? (mark.toFigure ? readOther(mark.to) : read(mark.to)) : undefined;
       const missing = targets.some((t) => !t) || (mark.to && !to);
       const unshown = !missing && (targets.flat().some((k) => !onView(entry, keysNow, k)) || (to ?? []).some((k) => !(other ? onView(other, shownKeys(other), k) : onView(entry, keysNow, k))));
-      const out = { id: mark.id, kind: mark.kind, at: mark.at, written: mark.written ?? mark.at, targets: missing ? targets.map((t) => t ?? []) : targets, hidden: Boolean(missing || unshown || mark.storedHidden) };
+      // A stored mark of a later group waits for it (figure.json reveal.drop: a cross comes before its part leaves).
+      const early = mark.stored && mark.group > groupAt(entry);
+      const out = { id: mark.id, kind: mark.kind, at: mark.at, written: mark.written ?? mark.at, targets: missing ? targets.map((t) => t ?? []) : targets, hidden: Boolean(missing || unshown || early || mark.storedHidden) };
       if (mark.toFigure) out.across = mark.toFigure;
       if (to) out.to = to;
       if (typeof mark.to === "string") out.toAt = mark.to;
@@ -422,6 +443,8 @@ export function createBoard({ layout, placeMarks, check, host: realHost, measure
     const marks = resolvedMarks(entry);
     let laid = entry.laid;
     let shown = shownItems(entry);
+    // A figure in stages shows the words of the group it stands at (figure.json reveal.given).
+    if (entry.resolved.stages?.list.length > 1) laid = wordsAt(laid, entry.resolved.stages.stateOf[groupAt(entry)]);
     // A figure of a run is drawn at its step from the layout of every step: only words, fill tints and which parts are
     // there change (stepping.js).
     if (entry.stepped) ({ laid, shown } = entry.stepped.drawnAt(entry.k, shown));
@@ -1403,7 +1426,7 @@ export function createBoard({ layout, placeMarks, check, host: realHost, measure
   /** The stored marks of a figure at a step, as an entry keeps them. */
   const storedMarks = (resolved) =>
     resolved.marks.flatMap((m) => {
-      const base = { ...m, stored: true, toTargets: m.to, storedHidden: m.hidden };
+      const base = { ...m, stored: true, toTargets: m.to, storedHidden: m.hidden, ...(m.group !== undefined ? { group: m.group } : {}) };
       if (!m.kept?.length) return [base];
       // A kept mark is drawn on what it names now and on what it named before (steps.keep): a kind of many targets as
       // one mark on them all, any other once more for each earlier step, those copies drawn but not reported.

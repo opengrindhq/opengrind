@@ -285,6 +285,7 @@ final class AppModel {
     var settings: OpenGrindSettings {
         didSet {
             if settings != oldValue { saveSettings() }
+            BoardMotion.shared.reduced = reducesAnimations
             if settings.recognition.model != oldValue.recognition.model || settings.voice.engine != oldValue.voice.engine {
                 if let speechDownloadsTracker { forgetUnneededVoiceModels(in: speechDownloadsTracker) }
             }
@@ -559,6 +560,7 @@ final class AppModel {
         appearanceOverride = options.appearance
         accentOverride = options.accent
         Self.current = self
+        BoardMotion.shared.reduced = reducesAnimations
         rooms = RoomsModel(
             source: { [weak self] in self?.repo },
             // user.db when it is open; in memory (nothing kept) when the launch has no user.db.

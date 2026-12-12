@@ -95,6 +95,8 @@ public class BoardMessageTests
         Assert.Equal(84, (double?)obj["bottomInset"]);
         Assert.Contains("Sam sees the board", (string?)obj["hint"]!["detail"]);
         Assert.DoesNotContain("\"scene\"", new BoardConfiguration().UserScriptSource);
+        var still = JsonNode.Parse((configuration with { ReduceMotion = true }).UserScriptSource[prefix.Length..^1])!.AsObject();
+        Assert.True((bool?)still["reduceMotion"], "the app's Reduce animations reaches the board");
         // The accent goes in for both appearances.
         Assert.NotNull(obj["accent"]!["light"]!["accent"]);
         Assert.NotNull(obj["accent"]!["dark"]!["stroke"]);
