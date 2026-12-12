@@ -271,6 +271,8 @@ export function createHost(page) {
       // A Laid drawn for what is shown (layout/shown.js) names the Laid it came from: that is the same layout.
       const layoutOf = (l) => l?.base ?? l;
       if (laid.inner) fig.inner = laid.inner;
+      // The same layout written again (a later stage, a step): what it no longer draws left, and may fade out.
+      const same = Boolean(fig.laid) && layoutOf(laid) === layoutOf(fig.laid);
       if (fig.laid && layoutOf(laid) !== layoutOf(fig.laid) && lastWritten !== null && lastWritten !== id) {
         const at = newPlace(id, laid.width, laid.height);
         clock += 1;
@@ -339,13 +341,19 @@ export function createHost(page) {
       // tint under the words it marks), else on top.
       const placed = new Set();
       const next = [];
+      const leaving = [];
       for (const el of live) {
         if (engineFigure(el) !== id) {
           if (!made.has(el.id)) next.push(el);
           continue;
         }
         const replacement = keep.get(el.id) ?? made.get(el.id);
-        if (!replacement) continue;
+        if (!replacement) {
+          // What this write no longer draws: a part that left (figure.json reveal.drop) fades out where the board animates;
+          // the reveal takes it away at its end. Anything else goes at once.
+          if (!el.isDeleted && same && fig.written.has(el.id) && !page.reducedMotion()) leaving.push(el);
+          continue;
+        }
         next.push(replacement);
         placed.add(el.id);
       }
@@ -371,13 +379,16 @@ export function createHost(page) {
       mine.forEach((i, j) => {
         next[i] = inOrder[j];
       });
+      // Leaving elements stay in the scene until their fade ends, under the figure's new ink.
+      if (leaving.length) next.unshift(...leaving);
       page.commit(next);
       fig.written = written;
       makeRoom(id);
 
       const entries = skeletons.map((s) => ({ id: s.id, key: keyOf.get(itemIdentOf(s.customData.engine.ident)) ?? "m:0" }));
-      const plan = animate(laid.reveal, entries, { fresh: new Set(made.keys()), moving: moved.length > 0, reducedMotion: page.reducedMotion() });
-      if (plan.timeline) page.reveal({ order: plan.order, timeline: plan.timeline, moved });
+      const plan = animate(laid.reveal, entries, { fresh: new Set(made.keys()), moving: moved.length > 0, leaving: leaving.length > 0, reducedMotion: page.reducedMotion() });
+      if (plan.timeline) page.reveal({ order: plan.order, timeline: plan.timeline, moved, leaving: leaving.map((el) => el.id) });
+      else if (leaving.length) page.commit(next.filter((el) => !leaving.includes(el)));
       // The page shows the figure, and with it what this write changed: what it put in and what glided to a new place (a
       // pointer that follows a run's variable). Nothing changed: the figure itself. The board's own ink (the arrows between
       // figures, under @board) is no figure: written again after every tag, it never takes the view from the figure the

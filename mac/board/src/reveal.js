@@ -13,6 +13,8 @@ export const REVEAL = Object.freeze({
   fade: 110,
   /** An element that only moved glides there. */
   glide: 250,
+  /** A part that left fades out, while what comes in is drawn. */
+  leave: 300,
   /** The pen-tip dot lingers, then fades, after the last element. */
   penFade: 220,
 });
@@ -21,13 +23,13 @@ export const REVEAL = Object.freeze({
  * When each of `count` new elements appears: the gliding first (if anything moves), then one
  * element a step, each fading in over `fade`. The whole within `REVEAL.total`.
  */
-export function revealTimeline(count, { moving = false } = {}) {
+export function revealTimeline(count, { moving = false, leaving = false } = {}) {
   const start = moving ? Math.round(REVEAL.glide * 0.6) : 0;
   const room = REVEAL.total - start - REVEAL.fade;
   const step = count <= 1 ? REVEAL.step : Math.max(REVEAL.minStep, Math.min(REVEAL.step, room / (count - 1)));
   const fade = Math.min(REVEAL.fade, Math.max(40, step * 1.6));
   const last = count === 0 ? 0 : start + (count - 1) * step + fade;
-  return { start, step, fade, glide: moving ? REVEAL.glide : 0, end: Math.max(moving ? REVEAL.glide : 0, last) };
+  return { start, step, fade, glide: moving ? REVEAL.glide : 0, leave: leaving ? REVEAL.leave : 0, end: Math.max(moving ? REVEAL.glide : 0, leaving ? REVEAL.leave : 0, last) };
 }
 
 const clamp01 = (v) => Math.min(1, Math.max(0, v));
@@ -36,6 +38,11 @@ export const easeInOut = (k) => (k < 0.5 ? 2 * k * k : 1 - (-2 * k + 2) ** 2 / 2
 /** How far in (0 to 1) the `i`th new element is at `t` ms. */
 export function revealAt(timeline, i, t) {
   return clamp01((t - (timeline.start + i * timeline.step)) / timeline.fade);
+}
+
+/** How far gone (0 to 1, eased) the leaving elements are at `t` ms. */
+export function leaveAt(timeline, t) {
+  return timeline.leave ? easeInOut(clamp01(t / timeline.leave)) : 1;
 }
 
 /** How far along (0 to 1, eased) the gliding elements are at `t` ms. */

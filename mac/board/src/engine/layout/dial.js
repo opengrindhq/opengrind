@@ -190,8 +190,9 @@ export function lay(resolvedList, ctx) {
   const c = [0, 0];
   const onCircle = (i, r = R) => [r * Math.cos(angle(i)), r * Math.sin(angle(i))];
 
-  // Who draws first: the circle goes with the node that shows first.
-  const shownFirst = model.nodes.filter((m) => !m.absent).sort((a, b) => (groupOf.get(a.key) ?? 0) - (groupOf.get(b.key) ?? 0) || a.i - b.i)[0] ?? model.nodes[0];
+  // Who draws first: the circle goes with the node that shows first, of those the one that stays longest (figure.json reveal.drop).
+  const stays = (m) => ctx.leaves?.get(m.key) ?? Infinity;
+  const shownFirst = model.nodes.filter((m) => !m.absent).sort((a, b) => (groupOf.get(a.key) ?? 0) - (groupOf.get(b.key) ?? 0) || stays(b) - stays(a) || a.i - b.i)[0] ?? model.nodes[0];
 
   // The title, over the circle and every word.
   const wordBoxes = nodes.map((_, i) => wordsBox(i, R)).filter(Boolean);

@@ -13,12 +13,12 @@ import { revealTimeline } from "../reveal.js";
  * @param {number[][]} steps the Laid's reveal: item indices, one list per reveal step
  * @param {{key: string, id: string}[]} entries what was written, in ink order: key is "i:<item index>"
  *   for an item of the Laid and "m:<index>" for a mark item
- * @param {{fresh: Set<string>, moving?: boolean, reducedMotion?: boolean}} options fresh: the ids
- *   of elements that are new to the board
+ * @param {{fresh: Set<string>, moving?: boolean, leaving?: boolean, reducedMotion?: boolean}} options fresh: the ids
+ *   of elements that are new to the board; leaving: some of the figure's elements fade out (a part that left)
  * @returns {{order: string[], timeline: object | null}} element ids in the order they appear;
  *   items by reveal step (a shown item no step names after them), then marks
  */
-export function animate(steps, entries, { fresh, moving = false, reducedMotion = false }) {
+export function animate(steps, entries, { fresh, moving = false, leaving = false, reducedMotion = false }) {
   if (reducedMotion) return { order: [], timeline: null };
   const rank = new Map();
   steps.forEach((step, s) => step.forEach((index, k) => rank.set(`i:${index}`, [s, k])));
@@ -32,6 +32,6 @@ export function animate(steps, entries, { fresh, moving = false, reducedMotion =
     })
     .sort((a, b) => a.s - b.s || a.k - b.k || a.n - b.n);
   const order = placed.map((entry) => entry.id);
-  if (order.length === 0 && !moving) return { order, timeline: null };
-  return { order, timeline: revealTimeline(order.length, { moving }) };
+  if (order.length === 0 && !moving && !leaving) return { order, timeline: null };
+  return { order, timeline: revealTimeline(order.length, { moving, leaving }) };
 }

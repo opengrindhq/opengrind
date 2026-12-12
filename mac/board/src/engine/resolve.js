@@ -267,7 +267,16 @@ function body(r, fig, where, session, pointer = "") {
     case "picture": {
       if (b.file) refuse("newer-format", `${at}.file`, "the board can't show a stored picture file");
       (b.items ?? []).forEach((item, i) => r.text(item, "label", `${at}.items[${i}]`));
-      (b.sketch?.parts ?? []).forEach((part, i) => r.text(part, "name", `${at}.sketch.parts[${i}]`));
+      (b.sketch?.parts ?? []).forEach((part, i) => {
+        r.text(part, "name", `${at}.sketch.parts[${i}]`);
+        // A text shape's words are a text like any other (placeholders.form): "text x y size words".
+        if (Array.isArray(part.shapes))
+          part.shapes = part.shapes.map((shape, j) => {
+            const m = typeof shape === "string" ? /^(\s*text(?:\s+\S+){3}\s+)(.*)$/.exec(shape) : null;
+            if (!m || !m[2].includes("{{")) return shape;
+            return m[1] + fill(m[2], r.ctx(`${at}.sketch.parts[${i}].shapes[${j}]`)).text;
+          });
+      });
       break;
     }
     case "card": {
@@ -694,6 +703,8 @@ function marksOf(r, resolved, fig, where, taken, out) {
     // A mark's text a placeholder left empty is one space, as the schema needs a text (the reference's tidy).
     if (words !== undefined) mark.text = words === "" ? " " : words;
     const entry = { id, kind: mark.kind, at, targets: targets.map((t) => t.keys) };
+    // The group a stored mark comes with (figure.json reveal.drop): kept off the contract, read by stages.js and the board.
+    if (mark.reveal) Object.defineProperty(entry, "group", { value: resolved.groups.findIndex((g) => g.id === mark.reveal), enumerable: false });
     let toHidden = false;
     if (to !== undefined) {
       const end = ofRun(rawTo, `${w}.to`) ?? targetsOf(resolved, to, w, { raw: rawTo, kind: mark.kind });

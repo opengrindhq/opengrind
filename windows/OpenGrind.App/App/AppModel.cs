@@ -109,6 +109,7 @@ public sealed partial class AppModel : Observable
         settings = loaded;
         SettingsProblem = problem;
         Motion.SetReduced(ReducesAnimations);
+        BoardMotion.Reduced = ReducesAnimations;
         appearance = Options.Appearance ?? settings.Appearance;
         colorTheme = OpenGrind.App.ColorTheme.Named(Options.Accent ?? (settings.Accent.Length == 0 ? null : settings.Accent));
         OpenGrind.App.ColorTheme.Current = colorTheme;
@@ -544,6 +545,7 @@ public sealed partial class AppModel : Observable
         if (settings.Appearance != appearance && Options.Appearance is null) Appearance = settings.Appearance;
         if (Options.Accent is null && settings.Accent != colorTheme.Id && ColorTheme.All.Any(t => t.Id == settings.Accent)) ColorTheme = ColorTheme.Named(settings.Accent);
         Motion.SetReduced(ReducesAnimations);
+        BoardMotion.Reduced = ReducesAnimations;
         Changed(nameof(Settings));
     }
 

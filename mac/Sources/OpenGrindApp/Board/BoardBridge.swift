@@ -55,6 +55,13 @@ enum BoardMessage: Equatable {
     }
 }
 
+/// The app's own Reduce animations, as `AppModel` last set it, for a board opened now. Written on the main thread only, as
+/// `ThemeState` is; the Windows twin reads `Motion.Reduced`.
+final class BoardMotion: @unchecked Sendable {
+    static let shared = BoardMotion()
+    var reduced = false
+}
+
 /// What the board starts with, injected as `window.opengrindConfig` before the page's script runs,
 /// so the first frame already has the right colours and drawing.
 struct BoardConfiguration: Equatable {
@@ -67,6 +74,9 @@ struct BoardConfiguration: Equatable {
     var hint = BoardHint.interview(interviewer: "the interviewer")
     /// The app's colour theme as the page opens; `BoardController` sends the new one when it changes.
     var colorTheme: ColorTheme = .current
+    /// The app's own Reduce animations as the page opens: figures then come in, change stage and leave without moving.
+    /// The system's Reduce Motion reaches the page by itself.
+    var reduceMotion: Bool = BoardMotion.shared.reduced
 
     var userScriptSource: String {
         var object: [String: Any] = [
@@ -74,6 +84,7 @@ struct BoardConfiguration: Equatable {
             "accent": colorTheme.boardAccent,
             "bottomInset": bottomInset,
             "hint": ["title": hint.title, "detail": hint.detail],
+            "reduceMotion": reduceMotion,
         ]
         if let scene { object["scene"] = scene }
         let data = (try? JSONSerialization.data(withJSONObject: object, options: [.sortedKeys])) ?? Data("{}".utf8)

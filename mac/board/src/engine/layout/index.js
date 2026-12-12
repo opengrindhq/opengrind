@@ -78,7 +78,7 @@ function spacedTitle(resolved) {
  * ctx: room (page, lesson or interview); measure and style default to the shipped ones; plan
  * defaults to revealPlan of the first state.
  */
-export function layout(resolvedList, { room, measure = shippedMeasure, style = STYLE, plan } = {}) {
+export function layout(resolvedList, { room, measure = shippedMeasure, style = STYLE, plan, leaves } = {}) {
   if (!Array.isArray(resolvedList) || resolvedList.length === 0) throw new Error("layout: needs one Resolved per state");
   resolvedList = resolvedList.map(spacedTitle);
   const id = resolvedList[0].figure?.id;
@@ -87,17 +87,58 @@ export function layout(resolvedList, { room, measure = shippedMeasure, style = S
   if (!name) {
     return { refuse: { code: "newer-format", at: "/form", hint: "this board can't lay out that form" } };
   }
-  const ctx = { room, measure, style, plan: plan ?? revealPlan(resolvedList[0]), layFor };
-  const laid = MODULES[name].lay(resolvedList, ctx);
+  const look = lookOf(resolvedList[0].figure, name);
+  const ctx = { room, measure: look ? measureIn(measure, look) : measure, style, plan: plan ?? revealPlan(resolvedList[0]), layFor, ...(leaves?.size ? { leaves } : {}) };
+  const lay = (list, more) => {
+    const got = MODULES[name].lay(list, more);
+    return look && !got.refuse ? drawnIn(got, look) : got;
+  };
+  const laid = lay(resolvedList, ctx);
   if (laid.refuse || fits(laid, room, resolvedList)) return laid;
   // Too wide for the room: laid again with the engine's own choices made narrower, the first that fits kept, so a figure a
   // question stores can be shown. A layered network's direction is a hint (figure.json layout.about), and how many tables
   // stand in a row is the engine's (layout.tables).
   for (const [list, more] of narrower(name, resolvedList)) {
-    const again = MODULES[name].lay(list, { ...ctx, ...more });
+    const again = lay(list, { ...ctx, ...more });
     if (!again.refuse && fits(again, room, list)) return again;
   }
   return laid;
+}
+
+/**
+ * The figure's look (formats/figure.json open.look): sketch draws any form by hand, in the sketch font with rough lines; clean
+ * draws it plain. Null when the figure asks for none, or for the look its module draws anyway, or a word this client doesn't
+ * know: the form then draws as it always has. A scene's look is its figures' too.
+ */
+function lookOf(figure, module) {
+  const look = figure?.look;
+  if (look !== "sketch" && look !== "clean") return null;
+  const own = SKETCHED.has(module) || (module === "ring" && figure.network?.nodes?.some((n) => n.kind === "place" || n.kind === "key"));
+  return (look === "sketch") === own ? null : look;
+}
+
+/** The modules that draw in the sketch look already: the system, a question picture, states, classes. */
+const SKETCHED = new Set(["system", "question", "states", "classes"]);
+
+/** Words measured in the look's font: the sketch font for the hand font, or back. Code stays in mono. */
+function measureIn(measure, look) {
+  const [from, to] = look === "sketch" ? ["hand", "sketch"] : ["sketch", "hand"];
+  const swap = (opts) => (opts?.font === from ? { ...opts, font: to } : opts);
+  return { ...measure, text: (str, opts) => measure.text(str, swap(opts)), wrap: (str, opts) => measure.wrap(str, swap(opts)) };
+}
+
+/** A Laid in the look: its words in the look's font, its boxes and lines rough for sketch and smooth for clean. */
+function drawnIn(laid, look) {
+  const [from, to] = look === "sketch" ? ["hand", "sketch"] : ["sketch", "hand"];
+  const items = laid.items.map((item) => {
+    if (item.t === "text") return item.font === from ? { ...item, font: to } : item;
+    if (item.t !== "box" && item.t !== "line") return item;
+    if (look === "sketch") return item.sketch ? item : { ...item, sketch: true };
+    if (!item.sketch) return item;
+    const { sketch, ...plain } = item;
+    return plain;
+  });
+  return { ...laid, items };
 }
 
 /** Whether a laid figure's ink fits the room, as check measures it. */

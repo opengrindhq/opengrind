@@ -86,3 +86,29 @@ test("a grid is drawn in the board's look too, its words as SVG text in the page
   assert.ok(got.svg.includes(">an empty board<") && got.svg.includes(">yes<"));
   assert.equal(got.svg, sketch(grid, { id: "g1", label: "When can the rule change?" }).svg);
 });
+
+test("a picture's text shape fills its placeholders, and a network's labels follow a group's given", () => {
+  const picture = {
+    format: 1, id: "clock", form: "picture", look: "sketch",
+    data: { given: { at: "nine" } },
+    reveal: [{ id: "first" }, { id: "later", given: { at: "six" } }],
+    picture: { sketch: { parts: [{ id: "time", name: "time", shapes: ["rect 0 0 120 40", "text 4 20 14 ready at {{given.at}}"] }] } },
+  };
+  const first = sketch(picture, { id: "p1", label: "clock", at: "first" });
+  assert.deepEqual(first.problems, []);
+  // Words are drawn as glyphs: "ready at nine" is eleven, "ready at six" ten, and the bare placeholder many more.
+  const glyphs = (svg) => (svg.match(/<use /g) ?? []).length;
+  assert.equal(glyphs(first.svg), 11);
+  assert.equal(glyphs(sketch(picture, { id: "p1", label: "clock", at: "later" }).svg), 10);
+
+  const net = {
+    format: 1, id: "jobs", form: "network",
+    data: { given: { job: "Midnight job" } },
+    reveal: [{ id: "a" }, { id: "b", given: { job: "Recount" } }],
+    network: { style: "system", nodes: [{ id: "j", label: "{{given.job}}", kind: "service" }, { id: "s", label: "Store", kind: "database" }], edges: [{ from: "j", to: "s" }] },
+  };
+  const whole = sketch(net, { id: "n1", label: "jobs" });
+  assert.deepEqual(whole.problems, []);
+  assert.match(whole.svg, /data-stages="a b"/);
+  assert.notEqual(sketch(net, { id: "n1", label: "jobs", at: "a" }).svg, sketch(net, { id: "n1", label: "jobs", at: "b" }).svg);
+});
