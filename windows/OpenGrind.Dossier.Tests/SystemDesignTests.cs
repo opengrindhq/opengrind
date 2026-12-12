@@ -87,7 +87,7 @@ public class BuiltSystemDesignTests
         Assert.Equal(index.Questions.Count, index.Questions.Select(q => q.Id).Distinct().Count());
     }
 
-    /// Every solution is a finished page: five steps, no placeholder left, nothing that loads
+    /// Every solution is a finished page: its steps in order, no placeholder left, nothing that loads
     [Fact]
     public void Solutions()
     {
@@ -98,10 +98,14 @@ public class BuiltSystemDesignTests
         {
             var q = Library.SystemDesignQuestion(listing.Id);
             var chapter = Assert.IsType<SystemDesignChapterHTML>(q.Chapter);
-            Assert.Equal([1, 2, 3, 4, 5], chapter.Steps.Select(s => s.StepNumber).ToList());
+            // Five steps, or more for a question written as a story: its question, its steps and what follows them.
+            var steps = chapter.Steps.Select(s => s.StepNumber).ToList();
+            Assert.True(steps.Count >= 5, $"{listing.Id} has {steps.Count} steps");
+            Assert.Equal(Enumerable.Range(1, steps.Count).ToList(), steps);
             var html = string.Concat(chapter.Steps.Select(s => s.Html));
             Assert.False(html.Contains("{{", StringComparison.Ordinal), $"{listing.Id} has an unreplaced number");
-            Assert.True(html.Contains("<svg class=\"sd\"", StringComparison.Ordinal), $"{listing.Id} has no figure");
+            // A story's pictures may be drawn by hand, as class "sd sketch".
+            Assert.True(html.Contains("<svg class=\"sd", StringComparison.Ordinal), $"{listing.Id} has no figure");
             Assert.True(!html.Contains("<script", StringComparison.Ordinal) && !html.Contains(" src=", StringComparison.Ordinal));
         }
     }
