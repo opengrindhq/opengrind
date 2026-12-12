@@ -120,8 +120,11 @@ enum SystemDesignTour {
                         await snap("sd-solution-all-\(suffix)", wait: 1200)
                         p.solutionPlace.showsAll = false
                         p.solutionPlace.step = 2
-                        // Back to the board: the question and the drawing as they were, the solution a press away.
-                        p.solutionOpen = false
+                        // Back to the board, clicked as the mouse clicks it: the question and the drawing as they were.
+                        if !(await SolutionTour.clickBack(app, closed: { !p.solutionOpen })) {
+                            Log.error("System design tour: Back didn't close the solution")
+                            p.solutionOpen = false
+                        }
                         await snap("sd-solution-back-to-board-\(suffix)", wait: 1000)
                         p.solutionOpen = true
                         if let window = NSApp.windows.first(where: \.isVisible) {

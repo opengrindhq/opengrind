@@ -233,6 +233,7 @@ public sealed partial class FullSolutionWindow : UserControl
             var button = new OpenGrindButton(Ui.Row(5, chevron, OpenGrindButton.Words(words, OpenGrindButton.Kind.Ghost)), OpenGrindButton.Kind.Ghost);
             button.Click += (_, _) => close();
             button.Help($"{words} (Esc)");
+            AutomationProperties.SetName(button, words);
             button.Margin = new Thickness(-OpenGrindButton.Inset(OpenGrindButton.Size.Regular), 0, 0, 0);
             TopRow.Register(button);
             back = button;

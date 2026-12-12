@@ -49,6 +49,8 @@ enum SharedTour {
                 let opened = await open(stop.open, app)
                 if !opened { notes.append("\(stop.id): could not open \(stop.open)") }
                 await settle(app.libraryWindow)
+                // For a check that acts on the window from outside the app (a real click), the stop stays this long before its picture.
+                if let hold = ProcessInfo.processInfo.environment["OG_TOUR_HOLD"].flatMap(Double.init) { try? await Task.sleep(for: .seconds(hold)) }
                 await WindowSnapshot.saveAll("\(stop.id)-\(name)", into: directory, exact: true)
                 app.loadingHold = nil
                 if app.isOnboardingPresented {
