@@ -444,10 +444,17 @@ public struct BoardSight: Sendable {
 
     /// The report less its hidden marks (`formats/sheet.json` report.hidden): the teacher's own, never on the learner's
     /// screen. Told them, a simulated learner answered about a mark nobody could see (13 Dec). Less a figure's next group
-    /// too (report.next), which isn't drawn yet: a learner read "Next: token-bucket" aloud before that step (13 Dec).
+    /// too (report.next), which isn't drawn yet: a learner read "Next: token-bucket" aloud before that step (13 Dec). And
+    /// less the figure and group ids (report.focus, figure, shown, all, gone), which the page never draws as words: a learner
+    /// read the group id "stub" as a word and took it for an empty list (13 Dec).
     static func visible(_ text: String) -> String {
-        text.split(separator: "\n", omittingEmptySubsequences: false).map { whole -> String in
-            let line = whole.replacingOccurrences(of: #" Next: [^.]*\.(?= Values: | Marks: |$)"#, with: "", options: .regularExpression)
+        text.split(separator: "\n", omittingEmptySubsequences: false).compactMap { whole -> String? in
+            if whole.hasPrefix("In focus: ") { return nil }
+            var line = whole.replacingOccurrences(of: #" Next: [^.]*\.(?= Values: | Marks: |$)"#, with: "", options: .regularExpression)
+            line = line.replacingOccurrences(of: #" All shown\.(?= Values: | Marks: |$)"#, with: "", options: .regularExpression)
+            line = line.replacingOccurrences(of: #" Shown: [^.]*\.(?= Values: | Marks: |$)"#, with: "", options: .regularExpression)
+            line = line.replacingOccurrences(of: #"^[^ :()]+ \(([^)]*)\): "#, with: "A figure ($1): ", options: .regularExpression)
+            line = line.replacingOccurrences(of: #"^[^ :()]+: erased\.$"#, with: "A figure: erased.", options: .regularExpression)
             guard line.hasSuffix("."), let r = line.range(of: " Marks: ", options: .backwards) else { return String(line) }
             let body = line[r.upperBound..<line.index(before: line.endIndex)]
             var items: [String] = [], item = "", quoted = false
