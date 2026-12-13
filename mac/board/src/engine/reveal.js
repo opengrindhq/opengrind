@@ -24,12 +24,29 @@ const ordered = (parts) => [...parts].sort((a, b) => insideOf(a.kind) - insideOf
  * @returns {{group: string, part?: string, keys: string[]}[]} one entry per reveal step; inside a
  *   step keys go name, boxes, lines, words
  */
+/** The ids of the groups of a figure, or of a scene's figures, that drop parts, change values or bring stored marks. */
+function actingGroups(fig) {
+  const members = Array.isArray(fig.figures) ? fig.figures : [fig];
+  const out = new Set();
+  for (const m of members) {
+    for (const g of m.reveal ?? []) if (g.drop?.length || (g.given && Object.keys(g.given).length)) out.add(g.id);
+    for (const mark of m.marks ?? []) if (mark.reveal) out.add(mark.reveal);
+  }
+  return out;
+}
+
 export function revealPlan(resolved) {
   const parts = resolved.parts ?? [];
   const plan = [];
+  const acting = actingGroups(resolved.figure ?? {});
   resolved.groups.forEach((group, g) => {
     const mine = parts.filter((p) => p.group === g);
-    if (!mine.length) return;
+    // A group with no parts of its own is still a step when it does something: drops parts, changes values or brings
+    // stored marks (figure.json reveal.drop, reveal.given). Shown, it shows nothing new; the board reads its stage.
+    if (!mine.length) {
+      if (acting.has(group.id)) plan.push({ group: group.id, keys: [] });
+      return;
+    }
     if (!group.each || !mine.some((p) => LEADS.has(p.kind))) {
       plan.push({ group: group.id, keys: ordered(mine) });
       return;

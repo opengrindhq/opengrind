@@ -1404,6 +1404,8 @@ def body_problems(fig, where, room, data=None, context=None):
             used.add(mark["reveal"])
             if mark["reveal"] not in groups:
                 bad("bad-id", f"marks[{i}].reveal", f"no reveal group is named {mark['reveal']}")
+    # A group that takes parts away or changes values changes the figure, as one that adds a part does (figure.json reveal.drop).
+    used |= {g["id"] for g in fig.get("reveal", []) if g.get("drop") or g.get("given")}
     for group in groups[1:]:
         if group not in used:
             bad("empty-group", "reveal", f"no part appears with {group}")
@@ -1621,6 +1623,16 @@ def problems(doc, context=None, room="page"):
             out += mark_problems(mark, f"{where}marks[{j}]", fig, ids, texts, made_from, "run" in data)
         out += claim_problems(fig, where, data, context)
         for j, group in enumerate(fig.get("reveal", [])):
+            # A drop names parts as a cross mark does; a given changes a value data.given already holds (figure.json reveal).
+            drop = group.get("drop", [])
+            for k in range(0, len(drop), RULES["marks"]["cross"]["targets"]):
+                found = mark_problems({"kind": "cross", "at": drop[k:k + RULES["marks"]["cross"]["targets"]]}, f"{where}reveal[{j}].drop", fig, ids, texts, made_from, "run" in data)
+                out += [p for p in found if p[0] != "bad-mark"]
+            if j == 0 and drop:
+                out.append(("bad-body", f"{where}reveal[{j}].drop", "the first group has nothing shown before it to take away"))
+            for name in group.get("given", {}):
+                if name not in data.get("given", {}):
+                    out.append(("unbound-name", f"{where}reveal[{j}].given.{name}", f"data.given holds no {name} for this group to change"))
             if "stage" in group and context is not None and group["stage"] not in context.get("stages", []):
                 out.append(("bad-id", f"{where}reveal[{j}].stage", f"no stage is named {group['stage']}"))
         if "file" in fig.get("picture", {}) and made != "writer":

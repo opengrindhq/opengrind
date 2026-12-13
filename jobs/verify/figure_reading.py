@@ -1376,11 +1376,19 @@ def fill_texts(node, state, kind=None, field=None):
                 node[k] = [[fill(c, state) if isinstance(c, str) else c for c in r] for r in v]
             elif k == "cells" and isinstance(v, list) and v and isinstance(v[0], str):
                 node[k] = [fill(c, state) for c in v]
+            elif k == "shapes" and isinstance(v, list):
+                # A text shape's words are a text like any other (placeholders.form): "text x y size words".
+                node[k] = [_shape_text(x, state) for x in v]
             else:
                 fill_texts(v, state, {"points": "point", "spans": "span"}.get(k, kind), k)
     elif isinstance(node, list):
         for x in node:
             fill_texts(x, state, kind, field)
+
+
+def _shape_text(shape, state):
+    m = re.match(r"(\s*text(?:\s+\S+){3}\s+)(.*)$", shape) if isinstance(shape, str) else None
+    return m.group(1) + fill(m.group(2), state) if m and "{{" in m.group(2) else shape
 
 
 def defaults(fig):
@@ -2469,6 +2477,13 @@ def mark_target(resolved, address, member, state, kind, at, ctx=None):
 LEADS = {"message", "gridrow", "cell", "cardline", "carditem", "point", "span", "node", "item", "sketchpart"}
 
 
+def _acting_groups(fig):
+    """The ids of the groups of a figure, or of a scene's figures, that drop parts, change values or bring stored marks."""
+    members = fig.get("figures") or [fig]
+    out = {g["id"] for m in members for g in m.get("reveal", []) if g.get("drop") or g.get("given")}
+    return out | {mk["reveal"] for m in members for mk in m.get("marks", []) if mk.get("reveal")}
+
+
 def reveal_plan(resolved):
     """One entry per reveal step. A group gives one step, or with each one step per part (figure.json reveal.each):
     a message, a row of a grid, a cell, a line or item of a card, a point, a span, a node, an item of a picture or a part of a
@@ -2479,6 +2494,10 @@ def reveal_plan(resolved):
     for gi, group in enumerate(resolved["groups"]):
         mine = [p for p in resolved["parts"] if p["group"] == gi]
         if not mine:
+            # A group with no parts of its own is still a step when it does something: drops parts, changes values or brings
+            # stored marks (figure.json reveal.drop, reveal.given). Shown, it shows nothing new.
+            if group["id"] in _acting_groups(resolved.get("figure") or {}):
+                plan.append({"group": group["id"], "keys": []})
             continue
         if not group["each"] or not any(p["kind"] in LEADS for p in mine):
             plan.append({"group": group["id"], "keys": ordered(mine)})

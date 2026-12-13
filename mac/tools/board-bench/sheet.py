@@ -1360,11 +1360,17 @@ def _kind(node, used):
         return f"[{_kind(node['items'], used)}]"
     if t == "object" and "properties" in node:
         return _object(node, used)
+    if t == "object":
+        # A map by name (a group's given): its keys' kind, then the values a given holds.
+        return "{" + _kind(node.get("propertyNames", {"type": "string"}), used) + ": " + MAP_VALUE + "}"
     if t == ["string", "null"]:
         return "TEXT|null"
     if t == "string":
         return "TEXT" + (f" matching {node['pattern']}" if "pattern" in node else "")
     return {"integer": "WHOLE", "number": "NUMBER", "boolean": "true|false"}[t]
+
+
+MAP_VALUE = "NUMBER|TEXT|[NUMBER]|[TEXT]"
 
 
 def _object(node, used, body=None, hidden=()):
@@ -1403,7 +1409,8 @@ def outline_text(hidden=()):
         done.add(name)
         mine = []
         node = DEFS[name]
-        lines.append(f"{meta(name)}: " + (_object(node, mine) if node.get("type") == "object" else _kind(node, mine)))
+        # Where the reply may give no values, a group may change none either (its given).
+        lines.append(f"{meta(name)}: " + (_object(node, mine, hidden=set(hidden) & {"given"}) if node.get("type") == "object" else _kind(node, mine)))
         queue += [m for m in mine if m not in done]
     reached = {r for r in re.findall(r"\b[A-Z][A-Z_]+\b", "\n".join(lines))}
     for name in NAMED_TEXTS:

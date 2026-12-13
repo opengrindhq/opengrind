@@ -248,6 +248,7 @@ export function check(laid, markItems = [], room, resolved) {
       const strikes = boxes.filter((j) => inside(markBounds[m], bounds[j]));
       for (const j of texts) {
         if (strikes.some((b) => inside(bounds[j], bounds[b]))) continue;
+        if (mark.struck?.includes(items[j].part)) continue; // a cross through the words of the part it strikes
         if (lineCrosses(mark.pts, bounds[j])) report("overlap", mark.part, `a line of ${name(mark.part)} runs through the words "${items[j].text}"`);
       }
       markItems.forEach((other, k) => {

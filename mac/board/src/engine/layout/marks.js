@@ -147,6 +147,8 @@ export function placeMarks(laid, marks, ctx = {}) {
     const part = `mark:${mark.id}`;
     const saved = { rects: state.rects.length, ink: state.ink.slice(), arcs: state.arcs.length, ends: state.ends.length, leaders: state.leaders.length };
     const made = KINDS[mark.kind]?.(env, mark, part, at, to);
+    // A cross strikes its parts' own words on purpose: the check lets its lines through them, and nothing else.
+    if (made && mark.kind === "cross") for (const item of made) Object.defineProperty(item, "struck", { value: (mark.targets ?? []).flat(), enumerable: false });
     if (!made) {
       state.rects.length = saved.rects;
       state.ink = saved.ink;

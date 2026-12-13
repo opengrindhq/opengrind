@@ -190,6 +190,8 @@ file sealed class DrawerFormat
         var type = node["type"];
         if (type?.String == "array" && node["items"] is { } items) return "[" + Kind(items, used) + "]";
         if (type?.String == "object" && node["properties"] is not null) return Object(node, used);
+        // A map by name (a group's given): its keys' kind, then the values a given holds.
+        if (type?.String == "object") return "{" + (node["propertyNames"] is { } names ? Kind(names, used) : "TEXT") + ": NUMBER|TEXT|[NUMBER]|[TEXT]}";
         if (type is not null && type.Array.Count == 2 && type.Array.Select(t => t.String).SequenceEqual(["string", "null"])) return "TEXT|null";
         switch (type?.String)
         {
@@ -249,7 +251,8 @@ file sealed class DrawerFormat
             done.Add(name);
             var mine = new List<string>();
             var node = Def(name);
-            lines.Add($"{Meta(name)}: " + (node["type"]?.String == "object" ? Object(node, mine) : Kind(node, mine)));
+            // Where the reply may give no values, a group may change none either (its given).
+            lines.Add($"{Meta(name)}: " + (node["type"]?.String == "object" ? Object(node, mine, hidden: new HashSet<string>(hidden.Where(h => h == "given"))) : Kind(node, mine)));
             queue.AddRange(mine.Where(m => !done.Contains(m)));
         }
         var reached = DrawerWords.WordRuns(string.Join("\n", lines));

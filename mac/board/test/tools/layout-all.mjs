@@ -16,6 +16,8 @@
 //
 // --svg DIR also draws every laid figure (laid-svg.mjs). --marks prints how each mark kind fares
 // filled to its keeps with words at its length limit, on a figure of each of this package's forms.
+// With --pages and the lesson room, each page's figures are also shown on a live lesson board up to each of their reveal
+// groups, as the teacher's cues do, and a refusal fails the gate.
 // --defects FILE writes defects.mjs's report of every laid figure as JSON (per figure, counts by
 // kind and what was found; a summary by room and form) and prints the summary. It is a measure,
 // never part of the gate.
@@ -67,10 +69,32 @@ export async function runOne(figure, session, room) {
     const marks = placeMarks(laid, resolvedList[0].marks ?? [], { room });
     const problems = check(laid, marks.items, room, resolvedList);
     for (const r of marks.refused) problems.push({ code: `mark ${r.code}`, at: `mark:${r.id}`, hint: r.hint });
+    problems.push(...(await tintsHiding(laid, marks.items, resolvedList[0], room)));
     return { stage: "check", code: problems.length ? null : "ok", laid, markItems: marks.items, problems };
   } catch (error) {
     return { stage: "error", code: String(error.message).split("\n")[0].slice(0, 80), problems: [] };
   }
+}
+
+/**
+ * A tint drawn over what it should be under (ink.js tintsOver): the figure's stored marks, and a point's soft tint on each of
+ * its parts in turn, as the teacher's point leaves one. Each is a "hidden" problem, which fails the gate: an opaque tint
+ * drawn over a part hides it.
+ */
+async function tintsHiding(laid, stored, resolved, room) {
+  const { tintsOver } = await engine("ink.js");
+  const { placeMarks } = await engine("layout/marks.js");
+  const out = [];
+  const say = (found, items, what) => {
+    for (const { mark, item } of found) out.push({ code: "hidden", at: items[mark].part, hint: `${what} is drawn over ${laid.items[item].part} (${laid.items[item].t}${laid.items[item].text ? ` "${laid.items[item].text}"` : ""})` });
+  };
+  say(tintsOver(laid, stored), stored, "a stored mark's tint");
+  for (const part of resolved.parts ?? []) {
+    const point = { id: "point", kind: "highlight", soft: true, at: ["0"], targets: [[part.key]], hidden: false };
+    const placed = placeMarks(laid, [point], { room });
+    say(tintsOver(laid, placed.items), placed.items, `a point's tint on ${part.key}`);
+  }
+  return out;
 }
 
 /**
@@ -106,6 +130,40 @@ function figuresOfPages(dir) {
     for (const figure of b.figures) out.push({ source: `${path.basename(file, ".json")}/${figure.id}`, figure, session, stored: true });
   }
   return out;
+}
+
+/**
+ * Each built page's figures shown on a live board in a lesson, every figure up to every one of its reveal groups, as the
+ * teacher's show cues do: any refusal is listed. A group a lesson can't name never reaches the teacher's cues.
+ */
+async function groupWalk(dirs) {
+  const { createBoard } = await engine("board.js");
+  const { layout } = await engine("layout/index.js");
+  const { placeMarks } = await engine("layout/marks.js");
+  const { check } = await engine("layout/check.js");
+  const { fakeHost } = await import(path.join(board, "test/engine/board-fakes.mjs"));
+  const failures = [];
+  let shown = 0;
+  let seq = 0;
+  for (const dir of dirs.filter(existsSync)) {
+    for (const file of readdirSync(dir).filter((f) => f.endsWith(".json")).sort()) {
+      const b = JSON.parse(readFileSync(path.join(dir, file), "utf8")).board;
+      if (!b || !Array.isArray(b.figures) || !b.figures.length) continue;
+      const host = fakeHost();
+      const live = createBoard({ layout, placeMarks, check, host });
+      live.open({ room: "lesson", facts: b.facts ?? {}, figures: b.figures, values: b.values ?? {} });
+      for (const figure of b.figures) {
+        const groups = [...new Set((Array.isArray(figure.figures) ? figure.figures : [figure]).flatMap((f) => (f.reveal ?? []).map((g) => g.id)))];
+        for (const upto of groups) {
+          const cue = { verb: "show", text: "show", args: { figure: figure.id, upto } };
+          const got = live.apply({ text: "[BOARD …]", cues: [cue] }, ++seq).results[0];
+          shown += 1;
+          if (!got.ok) failures.push(`lesson ${path.basename(file, ".json")}/${figure.id}:${upto}: show refused, ${got.code}: ${got.hint}`);
+        }
+      }
+    }
+  }
+  return { failures, shown };
 }
 
 function figuresOfExamples(dir) {
@@ -193,7 +251,7 @@ async function main(argv) {
       for (const code of codes) bucket[code] = (bucket[code] ?? 0) + 1;
       // A figure a question stores must be showable in a lesson, where the teacher shows it: too-big fails it there.
       // So must a stored figure's example groups in an interview, where the interviewer may put them up.
-      const failing = (p) => p.code === "overlap" || p.code === "clipped" || (stored && (room === "lesson" || room === "interview") && p.code === "too-big");
+      const failing = (p) => p.code === "overlap" || p.code === "clipped" || p.code === "hidden" || (stored && (room === "lesson" || room === "interview") && p.code === "too-big");
       if (stored && room === "interview" && out.laid) examples.push({ source, ...(await inkOf(out.laid, out.markItems)), width:Math.ceil(out.laid.width), height: Math.ceil(out.laid.height), over: out.problems.filter((p) => p.code === "too-big") });
       // A system diagram is always drawn in the system look, never plain.
       const plain = form === "network/system" && out.laid && !out.laid.items.some((it) => it.sketch);
@@ -206,6 +264,11 @@ async function main(argv) {
       }
       if (svg && out.laid) drawn.push({ caption: `${room} ${source}${out.problems.length ? ` [${out.problems.map((p) => p.code).join(", ")}]` : ""}`, laid: out.laid, markItems: out.markItems, room, source });
     }
+  }
+  if (rooms.includes("lesson") && take("--pages").length) {
+    const walked = await groupWalk(take("--pages"));
+    failures.push(...walked.failures);
+    console.log(`groups shown on a live lesson board: ${walked.shown}, refused ${walked.failures.length}`);
   }
   console.log(`${sources.length} figures, ${rooms.join(", ")}`);
   printCounts(counts);

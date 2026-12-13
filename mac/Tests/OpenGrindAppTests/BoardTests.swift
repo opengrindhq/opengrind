@@ -87,6 +87,10 @@ struct BoardMessageTests {
         #expect((object["bottomInset"] as? NSNumber)?.doubleValue == 84)
         #expect((object["hint"] as? [String: String])?["detail"]?.contains("Sam sees the board") == true)
         #expect(!BoardConfiguration().userScriptSource.contains("\"scene\""), "an empty board has no scene")
+        var still = configuration
+        still.reduceMotion = true
+        let stillObject = try #require(try JSONSerialization.jsonObject(with: Data(String(still.userScriptSource.dropFirst("window.opengrindConfig = ".count).dropLast()).utf8)) as? [String: Any])
+        #expect(stillObject["reduceMotion"] as? Bool == true, "the app's Reduce animations reaches the board")
     }
 
     @Test func theDemoSceneIsAValidScene() throws {
