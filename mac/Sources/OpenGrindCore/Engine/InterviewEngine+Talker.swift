@@ -202,6 +202,9 @@ extension InterviewEngine {
         return context
     }
 
+    /// Said when the talker answers a question put to it with [WAIT] twice.
+    static let directQuestionFallback = "Your call. Go with the one you think matters most, and tell me why."
+
     /// The phase's neutral line, one not said in the last few lines.
     func fallbackLine() -> String {
         OutputFilter.fallbackLine(for: phase, avoiding: recentLines(), teaching: teaching, walking: walking)
@@ -427,6 +430,14 @@ extension InterviewEngine {
                 if waitAnswersADirectQuestion(r) {
                     logGuard("[WAIT] to a question for the interviewer (\"\(r.turnText ?? "")\"): asked again for an answer")
                     askAgain(r, adding: .answerDirectQuestion, retryOf: .wait)
+                } else if r.retryOf == .wait, r.directives.contains(.answerDirectQuestion), config.dossier.isDesign {
+                    // A design interview asked again for an answer and still [WAIT]: the candidate isn't left in silence. Three "do you want X or
+                    // Y?" questions in one interview went unanswered until they asked again (13 Dec).
+                    logGuard("[WAIT] again to their question: said the stock answer")
+                    run?.closedEarly = true
+                    appendChunk(Self.directQuestionFallback)
+                    run?.delivered += 1
+                    finishRun()
                 } else {
                     finishWaited()
                 }

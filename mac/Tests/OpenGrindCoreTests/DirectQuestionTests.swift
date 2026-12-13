@@ -120,6 +120,13 @@ import Testing
         #expect(h.talker.requestCount == again + 1)
     }
 
+    @Test func aDesignQuestionWaitedTwiceGetsTheStockAnswer() async throws {
+        let h = try Harness(mode: .text, settings: quietSettings(), dossier: Fixtures.designDossier)
+        try await h.startThroughIntro()
+        try await h.typed("Do you want me to size the budget, or go through how the list is built?", replies: "[WAIT]", "[WAIT]")
+        #expect(await interviewerLines(h).last == InterviewEngine.directQuestionFallback, "not left in silence")
+    }
+
     @Test func aTypedQuestionGetsItsAnswer() async throws {
         let h = try Harness(mode: .text, settings: quietSettings())
         try await h.startThroughIntro()
