@@ -43,6 +43,8 @@ public sealed record PhaseGuardSettings
         "i will stop here", "i'll stop there",
         "i think i need to stop here", "i think i'll stop here", "that's enough for today", "that's enough for now",
         "that's all for now", "let's pick this up next time", "let's pick it up next time",
+        "we ran out of time", "ran out of time", "pick up next time", "pick it up next time", "pick that up next time",
+        "to pick up next time", "leave the rest for next time", "let's wrap up", "let's wrap up here", "i'd like to wrap up",
     ];
 
     /// About their code, not an answer to the interviewer: "That works." and "That should work."
@@ -569,7 +571,17 @@ internal sealed record PhaseGuards
     public bool AsksToStop(string text) => stop.IsSaid(text);
 
     /// A lesson's learner says goodbye or that they're stopping (`GoodbyePhrases`).
-    public bool SaysGoodbye(string text) => goodbye.IsSaid(text);
+    public bool SaysGoodbye(string text) =>
+        goodbye.IsSaid(text) || Sentences(text).Any(sentence => sentence.Clauses.Any(clause =>
+        {
+            var core = Core(clause);
+            return GoodbyeEndings.Any(end => core.Count >= end.Length && core.Skip(core.Count - end.Length).SequenceEqual(end));
+        }));
+
+    /// A goodbye that ends a longer clause: "Let's leave the viral video as the one to pick up next time." (13 Dec, a learner's
+    /// last words, refused as no goodbye). Only endings that close a session; "for next time" alone also defers one topic.
+    internal static readonly string[][] GoodbyeEndings = new[] { "pick up next time", "pick it up next time", "pick that up next time", "ran out of time" }
+        .Select(p => p.Split(' ')).ToArray();
 
     /// Words of the candidate's own account of how they'd solve it. Counted: statements, the
     /// statement in a tag question ("That's linear, right?"), and a proposal asked as a question

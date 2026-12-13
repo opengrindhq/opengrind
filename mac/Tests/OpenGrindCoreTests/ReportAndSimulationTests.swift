@@ -168,6 +168,13 @@ import Testing
         #expect(sight.event(for: BoardReport(through: 2, text: "The board is empty."))?.contains("The board is empty.") == true, "cleared is news")
     }
 
+    @Test func aHiddenMarkIsNeverToldToTheLearner() {
+        let line = "map (network): The map. Shown: g1. Marks: p1 at a \"hot, cold\", p2 at b (hidden), p3 at c."
+        #expect(BoardSight.visible(line) == "map (network): The map. Shown: g1. Marks: p1 at a \"hot, cold\", p3 at c.")
+        #expect(BoardSight.visible("x (row): X. Marks: p2 at b (hidden).\ny (row): Y.") == "x (row): X.\ny (row): Y.")
+        #expect(BoardSight.visible("y (row): Y. Marks: p1 at a.") == "y (row): Y. Marks: p1 at a.")
+    }
+
     @Test func conversationAlternatesAndDecodes() throws {
         var sim = try SimulatedCandidate(dossier: Fixtures.dossier, language: .python, persona: .average)
         _ = sim.request(interviewerSaid: "Hi.", currentCode: "", elapsed: 10, remaining: 2690)

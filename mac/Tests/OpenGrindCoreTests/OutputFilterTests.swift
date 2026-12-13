@@ -120,7 +120,8 @@ import Testing
     @Test func linesToTheCandidateStay() {
         for line in ["Ask yourself what happens when the array is empty.", "Tell me what they add up to.",
                      "Many candidates forget the empty case.", "Push them onto the heap first.", "Let's see what they sum to.",
-                     "What's the next thing you'd do?", "Help me understand why that works.", "Can you ask what they mean by k?"] {
+                     "What's the next thing you'd do?", "Help me understand why that works.", "Can you ask what they mean by k?",
+                     "They want yesterday's top 100, midnight to midnight."] {
             #expect(clean(line) == line, "\(line)")
         }
     }
@@ -305,6 +306,20 @@ import Testing
     @Test func introAllowsALongerTurn() {
         var s = filter.session(context: OutputFilter.Context(phase: .intro))
         for i in 1...6 { #expect(s.process("Sentence \(i).") != nil) }
+    }
+
+    @Test func anOpeningWithCapsOfItsOwnKeepsThem() {
+        var settings = EngineSettings()
+        settings.adaptForLearning()
+        settings.adaptForSteps()
+        var s = OutputFilter(dossier: Fixtures.dossier, settings: settings.outputFilter).session(context: OutputFilter.Context(phase: .intro))
+        s.startStretch(longCaps: true)
+        for i in 1...10 { #expect(s.process("Sentence \(i).") != nil, "the whole question, past the long form's five") }
+        #expect(s.process("Eleven.") == nil)
+        var later = OutputFilter(dossier: Fixtures.dossier, settings: settings.outputFilter).session(context: approach)
+        later.startStretch(longCaps: true)
+        for i in 1...5 { _ = later.process("Sentence \(i).") }
+        #expect(later.process("Six.") == nil, "a step's opening keeps the long form")
     }
 
     @Test func fallbackWhenEverythingWasFilteredOut() {

@@ -114,12 +114,16 @@ enum Directive: Hashable, Sendable {
     /// corrects itself in words, and the correction would be spoken.
     func text(for format: SessionFormat, round: DesignRound = .hld) -> String {
         switch self {
-        case .intro, .learnIntro, .walkIntro, .stepsIntro: return formatText(for: format, round: round) + " " + Self.noTagOnOpening
+        case .intro, .learnIntro, .walkIntro: return formatText(for: format, round: round) + " " + Self.noTagOnOpening
+        // A stepped lesson's opening is step 1's too: told both "start with [STEP 1]" and "no tag", two teachers of 13 Dec took
+        // the second and opened with no step and no question.
+        case .stepsIntro: return formatText(for: format, round: round) + " " + Self.onlyTheStepTagOnOpening
         default: return formatText(for: format, round: round)
         }
     }
 
     static let noTagOnOpening = "No tag on this turn: start with the greeting itself."
+    static let onlyTheStepTagOnOpening = "[STEP 1] is the only tag before the greeting, then board tags as usual: no other tag on this turn."
 
     private func formatText(for format: SessionFormat, round: DesignRound) -> String {
         if case .lessonMoveRefused(let tag, let reason) = self { return Self.lessonMoveRefused(tag, reason: reason, format: format) }

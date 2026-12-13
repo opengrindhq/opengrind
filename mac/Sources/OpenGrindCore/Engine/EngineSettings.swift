@@ -176,13 +176,16 @@ public struct EngineSettings: Sendable {
     ///
     /// The long caps also hold a step's opening, from its tag on (`OutputFilter.Session.startStretch`). An answer to a short
     /// question of theirs gets three sentences: at two, "Wait, so the sketch is never exact?" lost the counter-example that
-    /// answered it (13 Dec, eight answers in one lesson cut to two sentences).
+    /// answered it (13 Dec, eight answers in one lesson cut to two sentences). The opening greets and states the whole question,
+    /// its numbers each with a note, in about a minute: ten sentences or 170 words.
     public mutating func adaptForSteps() {
         adaptForSocratic()
         outputFilter.longFormMaxSentences = 5
         outputFilter.longFormMaxWords = 85
         outputFilter.shortAnswerMaxSentences = 3
         outputFilter.shortAnswerMaxWords = 55
+        outputFilter.openingMaxSentences = 10
+        outputFilter.openingMaxWords = 170
     }
 }
 
@@ -258,6 +261,9 @@ public struct SilenceSettings: Sendable, Hashable {
     public var walkQuestionShare: Double = 0.5
     /// A written step's time for each of its stretches (`InterviewEngine.stepShares`): about a stretch said and taken in.
     public var walkStoryStretch: TimeInterval = 45
+    /// A written lesson's steps share at most this much time: their beats' shares are scaled down to fit. Top K's eleven steps of
+    /// four to nine beats came to 78 minutes, so no step was ever twice its share and a lesson reached seven of them (13 Dec).
+    public var walkStoryLesson: TimeInterval = 2400
     /// A walkthrough is well behind once the steps already done took more than this many times their share: from then on
     /// a step leaves out its side points. Steps vary by about this much on their own, so it takes the learner's questions as
     /// well to get here. Never an explanation cut short: the learner can still ask anything.

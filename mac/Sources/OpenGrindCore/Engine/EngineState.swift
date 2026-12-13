@@ -240,6 +240,8 @@ struct TalkerRun {
     /// Drawings that stood between the last sentence heard and the first one the length cap cut: they follow the reply's last
     /// sentence, as tags after it do (round four).
     var beforeCut: [PlacedDrawing] = []
+    /// The reply's last sentence so far was cut for length: in a lesson, a tag after it goes with it (`trailingDrawings`).
+    var lastCut = false
     var drawingCount = 0
     /// The step's part of the map this reply lights, waiting for the reply's first tag or sentence (`releaseMapLight`).
     var mapLight: String?
@@ -298,6 +300,8 @@ struct WalkState {
     var note: Directive?
     /// A step tag that named no step, until a request has told the teacher and its reply was heard.
     var outOfRange: Int?
+    /// A written lesson's step tag that skipped ahead or went back, until a step opens in order.
+    var outOfOrder: Int?
     /// The step they picked (from 1), until a reply to the pick, or one that opens that step, is heard. A sound that cancels
     /// the pick's request before it is heard doesn't lose it (`reissuePickedStep`); words of theirs replace it.
     var pickedPending: Int?

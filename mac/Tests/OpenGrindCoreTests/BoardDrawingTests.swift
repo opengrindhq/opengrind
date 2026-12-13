@@ -20,7 +20,7 @@ import Testing
                      "show me on the board", "Can you write it down?", "a diagram would help"] {
             #expect(BoardDrawingPolicy.asksForADrawing(text), "\(text)")
         }
-        for text in ["I'd keep a dashboard of counts", "Let me think about it", "The keyboard is fine", "What's the onboarding"] {
+        for text in ["I'd keep a dashboard of counts", "Let me think about it", "The keyboard is fine", "What's the onboarding", "so the sketch is a tiny summary per minute", "But the board says one sketch each, and I don't know what a sketch is", "I'll put that on the board under reports"] {
             #expect(!BoardDrawingPolicy.asksForADrawing(text), "\(text)")
         }
     }

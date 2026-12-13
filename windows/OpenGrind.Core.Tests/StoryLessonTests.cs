@@ -137,6 +137,23 @@ public class StoryLessonTests
     }
 
     [Fact]
+    public async Task ATagThatSkipsAheadIsIgnoredAndTheTeacherIsTold()
+    {
+        var h = MakeHarness();
+        h.Talker.Enqueue(Intro);
+        h.Talker.Enqueue("[STEP 2] Views come in fast. What's the simplest way to count them?");
+        h.Talker.Enqueue("[STEP 4] Views are added up, then written once a second.");
+        await h.Engine.Start();
+        await Fakes.Eventually("opening heard", async () => await h.Phase() == Phase.Clarify);
+        await Answer(h, "Ready.", line: 2);
+        await Fakes.Eventually("on the first written step", async () => (await h.Snapshot()).Lesson?.Current == 1);
+        await Answer(h, "Can we skip to the end?", line: 3);
+        Assert.Equal(1, (await h.Snapshot()).Lesson?.Current);   // the recap's tag skipped a step, so it stays shut
+        Assert.Equal(4, (await h.Read(e => e.Walk))?.OutOfOrder);
+        Assert.Contains("Your tag [STEP 4] was out of order, so it was ignored", await h.Read(e => e.LessonLine()), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task AWrittenStepsTimeGrowsWithItsBeats()
     {
         var h = MakeHarness();
@@ -144,6 +161,22 @@ public class StoryLessonTests
         Assert.Equal([90.0, 180, 180, 180], await h.Read(e => e.StepShares(outline)));   // a one-beat step keeps the plain share
         outline.Steps[1].Story = outline.Steps[1].Story! with { Beats = Enumerable.Repeat(new StoryBeat("One more beat."), 6).ToList() };
         Assert.Equal(45.0 * 9, (await h.Read(e => e.StepShares(outline)))[1]);   // six beats, the frame, the answer and the exit
+        // Written steps too long for a lesson are scaled down together to fit it.
+        var written = Enumerable.Range(0, outline.Steps.Count).Where(i => outline.Steps[i].Story is not null).ToList();
+        foreach (var i in written)
+            outline.Steps[i].Story = outline.Steps[i].Story! with { Beats = Enumerable.Repeat(new StoryBeat("One more beat."), 40).ToList() };
+        var shares = await h.Read(e => e.StepShares(outline));
+        Assert.True(Math.Abs(written.Sum(i => shares[i]) - 2400) < 1e-6);   // they fill the written lesson's time and no more
+        Assert.Equal(90.0, shares[0]);   // the question step keeps its share
+    }
+
+    [Fact]
+    public void ASteppedOpeningAsksForItsStepTagAndNoOther()
+    {
+        var opening = new Directive.StepsIntro("Sam").TextFor(SessionFormat.SystemDesign);
+        Assert.True(opening.Contains("start it with [STEP 1]", StringComparison.Ordinal)
+                    && opening.Contains("[STEP 1] is the only tag before the greeting", StringComparison.Ordinal));
+        Assert.DoesNotContain("No tag on this turn", opening, StringComparison.Ordinal);
     }
 
     [Fact]

@@ -23,6 +23,10 @@ public sealed record OutputFilter
         /// Caps for intro (presenting the problem) and wrap-up (closing), which run longer.
         public int LongFormMaxSentences { get; set; }
         public int LongFormMaxWords { get; set; }
+        /// The opening's own caps, when it carries more than the long form allows: a stepped lesson's states the whole
+        /// question (13 Dec: cut at five sentences, its numbers were never said and their notes never went up). Null: the long form.
+        public int? OpeningMaxSentences { get; set; }
+        public int? OpeningMaxWords { get; set; }
         /// A walkthrough's answer to a short turn of theirs (at most `ShortTurnWords` words: "So it's the cache, right?"), which
         /// otherwise ran to a full stretch of sixty to seventy-five words. A carry-on keeps the stretch's caps.
         public int ShortTurnWords { get; set; } = 10;
@@ -225,6 +229,7 @@ public sealed record OutputFilter
             {
                 var s = Filter.FilterSettings;
                 if (ShortAnswer) return (s.ShortAnswerMaxSentences, s.ShortAnswerMaxWords);
+                if (Context.Phase == Phase.Intro && s.OpeningMaxSentences is { } sentences && s.OpeningMaxWords is { } words) return (sentences, words);
                 return LongForm || Context.Phase == Phase.Intro || Context.Phase == Phase.WrapUp
                     ? (s.LongFormMaxSentences, s.LongFormMaxWords) : (s.MaxSentences, s.MaxWords);
             }
@@ -394,8 +399,10 @@ public sealed record OutputFilter
     /// "They asked how free_spots should count, so that's theirs to define." The candidate reported in the third person,
     /// which an interviewer never does to their face.
     /// "They misread one thing: watching twice counts as two views." (13 Dec): a cue's situation label said before its line.
+    /// Not "want": a lesson tells what a story's people want ("They want yesterday's top 100, midnight to midnight."), and a
+    /// step's frame was lost to it (13 Dec).
     internal static readonly Regex ReportsTheCandidate = I(
-        @"^(?:they|they'?ve|they have)\s+(?:just\s+)?(?:asked|said|wanted|want|meant|seem|seemed|are asking|'re asking|already|misread|missed|mixed up|confused|forgot|skipped|guessed)\b");
+        @"^(?:they|they'?ve|they have)\s+(?:just\s+)?(?:asked|said|meant|seem|seemed|are asking|'re asking|already|misread|missed|mixed up|confused|forgot|skipped|guessed)\b");
 
     internal static readonly Regex SecondPerson = I(@"\b(?:you|your|yours|yourself)\b");
 

@@ -177,6 +177,11 @@ public sealed partial class InterviewEngine
         {
             line += $" Your tag {LessonOutline.Tag(bad)} named no step of this lesson, so it was ignored.";
         }
+        if (w.OutOfOrder is { } skipped)
+        {
+            line += $" Your tag {LessonOutline.Tag(skipped)} was out of order, so it was ignored: steps open one after another. "
+                + "When they ask for a later part, say in a sentence that it comes later, and go on with this step.";
+        }
         return line;
     }
 

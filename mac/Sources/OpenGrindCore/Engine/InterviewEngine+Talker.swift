@@ -600,6 +600,19 @@ extension InterviewEngine {
         }
     }
 
+    /// Tags after the reply's last sentence. In a lesson, when that sentence was cut for length, they go with it: a cut opening's
+    /// last note ("20K page loads a second") went up alone while its number and the three before it were never said (13 Dec).
+    /// An interview's follow the last sentence heard, as a tag before the cut does (round four).
+    func trailingDrawings(_ finished: TalkerRun) -> [PlacedDrawing] {
+        guard finished.lastCut, !finished.drawings.isEmpty, !(config.usesCues && boardRoom == .interview) else { return finished.drawings }
+        for drawing in finished.drawings.map(\.drawing) {
+            logGuard("dropped a board tag (its sentence was cut for length): \(drawing.tag)")
+            noteDrawingProblem(drawing.tag, "not drawn: your reply ran long and the sentence it went with was cut; draw it when you say it, in a shorter reply",
+                               thinker: "not drawn: the voice's reply ran long and the sentence it went with was cut; a line that carries a tag is short")
+        }
+        return []
+    }
+
     /// `[NEED_THINKER]`: say the stock holding line, force a thinker run, ask again later.
     func beginStall() {
         guard run != nil else { return }
@@ -616,6 +629,7 @@ extension InterviewEngine {
         guard var r = run else { return }
         let droppedBefore = r.filter.dropped.count
         guard let text = r.filter.process(sentence) else {
+            if r.filter.dropped.count > droppedBefore, r.filter.dropped.last == .lengthCap { r.lastCut = true }
             // The filter session records why the sentence was dropped. Cut for length, it takes
             // the drawings tagged for it along: a picture whose words nobody hears is unexplained.
             // On 12 Nov a first reply lost eight sentences to the cap, and its diagram of
@@ -641,6 +655,7 @@ extension InterviewEngine {
             return
         }
         r.delivered += 1
+        r.lastCut = false
         if r.latency.firstSentenceAt == nil { r.latency.firstSentenceAt = now }
         var release = [text]
         var releaseTags: [[PlacedDrawing]]?
@@ -827,7 +842,8 @@ extension InterviewEngine {
         if finished.directives.contains(.timeUp) { actions.append(.endInterview(.timeUp)) }
         if finished.endRequested { actions.append(.endInterview(.completed)) }
         if finished.stalled { actions.append(.stallFollowUp) }
-        if !(finished.beforeCut + finished.drawings).isEmpty { attachTrailingDrawings(finished.beforeCut + finished.drawings) }
+        let trailing = finished.beforeCut + trailingDrawings(finished)
+        if !trailing.isEmpty { attachTrailingDrawings(trailing) }
         logReply(finished, spoken: utterance?.displayText)
         askLessonNote(for: finished)
         utterance?.latency = finished.latency

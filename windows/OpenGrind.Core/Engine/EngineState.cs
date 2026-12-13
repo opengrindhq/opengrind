@@ -295,6 +295,8 @@ internal sealed record TalkerRun
     /// Drawings that stood between the last sentence heard and the first one the length cap cut: they follow the reply's last
     /// sentence, as tags after it do (round four).
     public List<PlacedDrawing> BeforeCut { get; set; } = [];
+    /// The reply's last sentence so far was cut for length: in a lesson, a tag after it goes with it (`TrailingDrawings`).
+    public bool LastCut { get; set; }
     public int DrawingCount { get; set; } = 0;
     /// The step's part of the map this reply lights, waiting for the reply's first tag or sentence (`ReleaseMapLight`).
     public string? MapLight { get; set; }
@@ -362,6 +364,8 @@ internal sealed record WalkState
     public Directive? Note { get; set; }
     /// A step tag that named no step, until a request has told the teacher and its reply was heard.
     public int? OutOfRange { get; set; }
+    /// A written lesson's step tag that skipped ahead or went back, until a step opens in order.
+    public int? OutOfOrder { get; set; }
     /// The step they picked (from 1), until a reply to the pick, or one that opens that step, is heard. A sound that cancels
     /// the pick's request before it is heard doesn't lose it (`ReissuePickedStep`); words of theirs replace it.
     public int? PickedPending { get; set; }

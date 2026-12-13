@@ -389,10 +389,37 @@ public sealed class BoardSight
     public string? Event(BoardReport? report)
     {
         if (report is null) return null;
-        var seen = string.Join("\n", new[] { report.Text }.Concat(report.Run is { } run ? [run.Text] : []));
+        var seen = string.Join("\n", new[] { Visible(report.Text) }.Concat(report.Run is { } run ? [run.Text] : []));
         if (seen == told) return null;
         if (told is null && report.Figures.Count == 0 && report.Run is null) return null;
         told = seen;
         return "The shared whiteboard changed. It now shows, as the board describes it:\n" + seen;
     }
+
+    /// The report less its hidden marks (`formats/sheet.json` report.hidden): the teacher's own, never on the learner's
+    /// screen. Told them, a simulated learner answered about a mark nobody could see (13 Dec).
+    internal static string Visible(string text) =>
+        string.Join("\n", text.Split('\n').Select(line =>
+        {
+            var at = line.LastIndexOf(" Marks: ", StringComparison.Ordinal);
+            if (!line.EndsWith('.') || at < 0) return line;
+            var body = line[(at + " Marks: ".Length)..^1];
+            var items = new List<string>();
+            var item = new System.Text.StringBuilder();
+            var quoted = false;
+            for (var i = 0; i < body.Length; i++)
+            {
+                var c = body[i];
+                if (c == '"') quoted = !quoted;
+                if (!quoted && c == ',' && i + 1 < body.Length && body[i + 1] == ' ')
+                {
+                    items.Add(item.ToString()); item.Clear(); i++; continue;
+                }
+                item.Append(c);
+            }
+            items.Add(item.ToString());
+            var kept = items.Where(m => !m.EndsWith(" (hidden)", StringComparison.Ordinal)).ToList();
+            if (kept.Count == items.Count) return line;
+            return line[..at] + (kept.Count == 0 ? "" : " Marks: " + string.Join(", ", kept) + ".");
+        }));
 }
