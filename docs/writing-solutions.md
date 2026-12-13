@@ -171,6 +171,50 @@ The same rules hold for every kind. Each kind has its usual ways in, and each qu
 
 In order: someone reads the outline before any prose. The files are checked: they parse, their ids match, and every number resolves. A readability pass lists the worst lines: long sentences, big paragraphs, crowded numbers, more than one new term in a step, and the phrases above. A second reader checks correctness, as a senior engineer would. A fresh reader with no notes reads one step at a time, answers its exit question, and marks the first sentence where they got lost. Then a pass for voice rewrites what sounds machine-made, and the meaning is checked again. Simulated sessions run the lesson and the interview. A maintainer reads the first question of each kind in full, then one in ten.
 
+### What reviews keep catching
+
+The first question written this way went through every check above. These are what the readers caught, and they hold for any question.
+
+**The argument.**
+
+- Check every "this breaks" against the question's own numbers. If the simpler design still fits, the next idea is a trade, not a necessity: say what it buys. A senior reader catches an overclaim at once.
+- A bound that holds with some probability says the probability ("for more than 99 videos in 100").
+- One idea per step. A step that carries two is split.
+- A well-known trick the question barely needs goes in a "know first" box, not a step of its own.
+- A wrong answer fails for a reason present at that step, never one a later step brings in.
+- Plant the payoff early: a puzzle in the question section, paid off in the step that answers it.
+- Cover the pushes interviewers really ask for the question, in a step or a deep dive.
+
+**The data.**
+
+- Data flows the same way through every step. If a later step drops something (ids, after summing), name where it can still be found, early.
+- When a step changes what the data is keyed by (the time it happened, not the time it arrived), go back over every earlier mechanism.
+- Saved state, and work handed to another machine, carry everything later steps let change.
+- A measured error names everything else in the gap.
+- The final flow's example is a normal case, not the one that went wrong earlier.
+
+**Names and words.**
+
+- Standard role names, the ones said in interviews. An invented one clashes with a nearby word ("counter" against "count").
+- Names in the running example are capitalised, so no sentence starts in lower case.
+- Gloss every tool or term a newcomer may not know, and define a name before reusing it.
+- Open each step from the last one's open problem. Vary the words that close a choice ("at a cost", "instead", "our pick").
+
+**Lessons and interviews.**
+
+- A beat is one spoken stretch with one idea. A cost that leads to the next step goes in that step's frame.
+- When the reading holds an idea back ("for now, any machine may get any view"), the lesson says so too, or the teacher fills the gap with the next step.
+- Write down the small practical answers learners ask (who runs this job, how the cached lists are swapped), or the teacher says the design leaves them open.
+- An interviewer's push never names the design it tests.
+
+**Pictures.**
+
+- No digits typed in labels, titles or details; values come from the figure's givens.
+- A grid with more than one stage gets a header stage (its columns) first, or its first stage is blank.
+- Every stage shows or changes something.
+- A part whose words change between stages keeps its first stage's box, so keep the line count the same.
+- Look at every page in the app's reader before anyone reviews it. A figure that passes the checks can still open at the wrong size or under the side map.
+
 ## The files
 
 A design question's folder holds these.
@@ -501,6 +545,22 @@ An ML round is talked through on a board, like HLD: no code, nothing to run. Wha
 - A model trained on every window but run only on the windows a cheap pass flagged. Train each stage on what reaches it.
 - A zero-miss test that the stated recall would fail most of the time. A rule-of-three bound holds only if the true miss rate is well under the target; say what happens on the first miss.
 - Most pushes copied the chapter's own interviewer follow-ups word for word. A push must test something the chapter does not answer in the same words, and its answer goes in `goodAnswer`.
+
+## Starting a new kind of question
+
+Every kind moves to the story way in the same order the first one did. Most of it is already decided in "How an explanation reads"; the work is finding what this kind does differently.
+
+1. **Study how the kind is taught.** Read across many open explanations of it, not one: for each, note its way in, its length, how often it shows a picture, what it shows first, and whether it says what each level should reach. Measure this kind's current solutions the same way, and a lesson or two. Put the findings in the pull request description, in our own words. Never copy text, pictures or examples.
+2. **Decide what's different,** and say why in the pull request:
+   - the ways in it uses most ("Every kind" above is a first guess);
+   - which anchors change: a coding question ends on the final code, a Build question on its class picture, a SQL question on its final query;
+   - its growing picture: the map for a design, the data flow for ML, the class picture for Build, the data structure on a tiny input for coding, the tables and the result for SQL;
+   - which of today's files it keeps: tests, runnable solutions and wrong ones, a Build blueprint and its reference stay;
+   - its interview phases, minutes and rubric;
+   - the picture kinds its first question needs that the engine can't draw yet.
+3. **Build alongside one pilot question:** the file formats and their checks, the pictures, the reader on the site and in both apps, and the teacher's rooms. Fix the built JSON's shape first and post a sample, so the reader and the rooms can start before the pilot's files exist. Both apps change together.
+4. **Write the pilot through every check** in "How it's checked", in order, starting from the outline. Look at every page in the reader before anyone reviews it. A maintainer reads it in full, takes the lesson and tries practice before more are written.
+5. **Then five more, each a different way in,** so the kind doesn't drift into one template. Add what the reviews catch to "What reviews keep catching", then lock the kind's section on this page and roll out.
 
 ## A new kind of design round
 
