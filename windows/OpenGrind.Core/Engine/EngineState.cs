@@ -385,6 +385,10 @@ internal sealed record WalkState
     /// At the recap: a line of it was heard. From then on a carry-on only asks whether to go over anything (`AskGoOver`): a
     /// recap whose closing question was cut had been said a second time.
     public bool RecapHeard { get; set; } = false;
+    /// Recap lines heard whole. A map recap walks the map in three or four stretches, so it is heard only after
+    /// `InterviewEngine.MapRecapStretches` of them, or once one asks: a walk cut to its first sentence was taken for the whole
+    /// recap, and the lesson went straight to asking what to go over (13 Dec).
+    public int RecapLines { get; set; } = 0;
     /// The goodbye asked for after that question was heard: the lesson carries on no further by itself.
     public bool Closed { get; set; } = false;
     /// A stepped Socratic lesson: the teacher asks one deciding question a step and waits for the learner, carries on through

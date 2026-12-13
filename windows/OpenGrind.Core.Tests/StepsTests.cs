@@ -59,7 +59,8 @@ public class StepsTests
         Assert.True(stepping && !walking);
         var s = await h.Read(e => e.Settings);
         Assert.True(s.OutputFilter.MaxSentences == 4 && s.OutputFilter.MaxWords == 60 && s.OutputFilter.KeepsClosingQuestion);
-        Assert.True(s.OutputFilter.LongFormMaxSentences == 5 && s.OutputFilter.LongFormMaxWords == 85, "the recap's caps");
+        Assert.True(s.OutputFilter.LongFormMaxSentences == 5 && s.OutputFilter.LongFormMaxWords == 85, "the recap's and a step opening's caps");
+        Assert.True(s.OutputFilter.ShortAnswerMaxSentences == 3 && s.OutputFilter.ShortAnswerMaxWords == 55, "an answer to a short question");
         Assert.True(await MakeHarness(thinker: true).Read(e => e.Settings.ThinkerSchedule.Enabled), "the second mentor stays on");
         Assert.False(await MakeHarness(dossier: Fixtures.DesignDossier).Read(e => e.Stepping));
         Assert.False(await MakeHarness(purpose: SessionPurpose.Help, style: null).Read(e => e.Stepping));

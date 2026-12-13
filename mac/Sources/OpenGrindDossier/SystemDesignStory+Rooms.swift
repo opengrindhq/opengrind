@@ -340,7 +340,7 @@ extension SystemDesignStory {
 
     /// The interviewer's notes: the writer's notes, the opening line, the path with its minutes, and what each level reaches.
     /// Judged interviews handed over the fixes and the sizes the candidate should have worked out.
-    static let noAnswersGiven = "Give no answer of theirs away: a good answer, a fix, a size or a sum below is for judging and pushing, never to say. When they are stuck, ask a smaller question; never name the mechanism or its numbers."
+    static let noAnswersGiven = "Give no answer of theirs away: a good answer, a fix, a size or a sum below is for judging and pushing, never to say. When they are stuck, ask a smaller question; never name the mechanism or its numbers. Quote back only what they said: a number from these notes is yours, never \"you had\"."
 
     func interviewerNotes(_ interview: Interview, titles: [String: String]) -> String {
         var out: [String] = []

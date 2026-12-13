@@ -838,14 +838,10 @@ public sealed partial class InterviewEngine
         }
         Run?.Step = number - 1;
         if (w.Current != number - 1) LightMapPart(number - 1);
-        // A reply that opens a step is the lesson, not a short answer. The recap says the lesson again on purpose: no
-        // repetition check, and the long caps, so its closing question isn't cut and asked for again.
-        Run?.Filter.ShortAnswer = false;
-        if (w.Outline.Steps[number - 1].IsRecap)
-        {
-            Run?.Repetition = null;
-            Run?.Filter.LongForm = true;
-        }
+        // A reply that opens a step is the lesson, not a short answer: from the tag on it is a stretch of its own under the
+        // long caps, whatever came before it (`StartStretch`). The recap says the lesson again on purpose: no repetition check.
+        Run?.Filter.StartStretch();
+        if (w.Outline.Steps[number - 1].IsRecap) Run?.Repetition = null;
         if (Run?.UtteranceID is { } id && Utterance is { } u && u.Id == id) u.Step = number - 1;
     }
 
@@ -857,8 +853,13 @@ public sealed partial class InterviewEngine
         if (Walk is not { YourTurn: false } w) return;
         w.EmptyCarryOns = 0;
         w.LastLineShowedFigure = u.PutFigure;
-        // The recap heard to its end is not said again; one cut off is.
-        if ((u.Step ?? w.Current) is { } at && w.Outline.Steps[at].IsRecap && u.FeedDone && heard == u.DisplayText) w.RecapHeard = true;
+        // The recap heard to its end is not said again; one cut off is. A map recap is heard once its stretches are.
+        if ((u.Step ?? w.Current) is { } at && w.Outline.Steps[at].IsRecap && u.FeedDone && heard == u.DisplayText)
+        {
+            w.RecapLines += 1;
+            var walksTheMap = w.Outline.Steps[at].Figures.Contains($"{DossierRenderer.MapFigure}:all");
+            if (!walksTheMap || w.RecapLines >= MapRecapStretches) w.RecapHeard = true;
+        }
         // A stepped lesson's line that opens another step starts that step's question afresh, a step gone back to included,
         // and so does the current step picked again in the list.
         var reopened = w.Asks && u.Trigger == RunTrigger.PickedStep && u.Step is not null && u.Step == w.Current;
@@ -1243,5 +1244,8 @@ public sealed partial class InterviewEngine
     internal const string RecapHeardLine = "They have heard the recap: don't say it again. Ask once whether there's anything they'd like "
         + "to go over again, and stop there.";
     internal const string RecapAskedLine = "You have asked whether there's anything to go over again. If they said no, or nothing, close now "
-        + "with [END] and a short goodbye. If they named something, go over it briefly, then close the same way.";
+        + "with [END] and a short goodbye. If they named something, go over it in a short stretch or two, with no [END], and "
+        + "ask whether that settles it; close only once they have nothing more.";
+    /// The map recap's stretches heard before it counts as heard (`WalkState.RecapLines`).
+    internal const int MapRecapStretches = 3;
 }

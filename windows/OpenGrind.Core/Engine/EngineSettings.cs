@@ -188,10 +188,14 @@ public sealed record EngineSettings
     /// A stepped Socratic lesson on top of `AdaptForLearning`, which the engine applies itself as it does the others: a
     /// Socratic lesson's caps, and a walkthrough's for the recap, which says the lesson again (the learning caps would let it run
     /// to ten sentences). The second mentor stays on: it writes each step's deciding question.
+    ///
+    /// The long caps also hold a step's opening, from its tag on (`OutputFilter.Session.StartStretch`). An answer to a short
+    /// question of theirs gets three sentences: at two, "Wait, so the sketch is never exact?" lost the counter-example that
+    /// answered it (13 Dec, eight answers in one lesson cut to two sentences).
     public void AdaptForSteps()
     {
         AdaptForSocratic();
-        OutputFilter = OutputFilter with { LongFormMaxSentences = 5, LongFormMaxWords = 85 };
+        OutputFilter = OutputFilter with { LongFormMaxSentences = 5, LongFormMaxWords = 85, ShortAnswerMaxSentences = 3, ShortAnswerMaxWords = 55 };
     }
 }
 

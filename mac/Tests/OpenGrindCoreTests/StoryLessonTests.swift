@@ -124,7 +124,7 @@ extension Fixtures {
 
     @Test func anOverrunTagStaysWithinTheFirstSentenceAndAWrittenStepAsksItsExitFirst() {
         let close = Directive.stepOverrun.text(for: .systemDesign)
-        #expect(close.contains("one sentence at most") && close.contains("A tag after a second sentence is not read."))
+        #expect(close.contains("one sentence at most") && close.contains("Then the tag, at the start of a sentence"))
         let exit = Directive.stepOverrunExit.text(for: .systemDesign)
         #expect(exit.contains("end the reply on the step's exit check") && !exit.contains("tag"))
     }

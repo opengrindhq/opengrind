@@ -390,7 +390,7 @@ public sealed partial record SystemDesignStory
 
     /// The interviewer's notes: the writer's notes, the opening line, the path with its minutes, and what each level reaches.
     /// Judged interviews handed over the fixes and the sizes the candidate should have worked out.
-    internal const string NoAnswersGiven = "Give no answer of theirs away: a good answer, a fix, a size or a sum below is for judging and pushing, never to say. When they are stuck, ask a smaller question; never name the mechanism or its numbers.";
+    internal const string NoAnswersGiven = "Give no answer of theirs away: a good answer, a fix, a size or a sum below is for judging and pushing, never to say. When they are stuck, ask a smaller question; never name the mechanism or its numbers. Quote back only what they said: a number from these notes is yours, never \"you had\".";
 
     internal string InterviewerNotes(InterviewType interview, Dictionary<string, string> titles)
     {

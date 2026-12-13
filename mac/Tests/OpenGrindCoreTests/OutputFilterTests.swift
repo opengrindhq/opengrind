@@ -103,12 +103,14 @@ import Testing
     @Test func onlyTheTextAfterTheLastLabelIsSaid() {
         #expect(clean("Interviewer: What's the time complexity?") == "What's the time complexity?")
         #expect(clean("Answer: yes, it can be negative.") == "Yes, it can be negative.")
+        #expect(clean("Beat to say: the live day slides.") == "The live day slides.", "a story lesson's own note label")
         #expect(filter.filter("Say: Take your time.\nAsk: What would you check first?", context: approach) == "What would you check first?")
     }
 
     @Test(arguments: ["The candidate seems stuck on the trace.", "Let the candidate's loop finish.", "Help them finish the sum.",
                       "Ask them to trace the second example.", "Ask what total they get from those two trades.",
-                      "So the next thing to do is a hint about the order.", "Remind her that the list can be empty."])
+                      "So the next thing to do is a hint about the order.", "Remind her that the list can be empty.",
+                      "They misread one thing: watching twice counts as two views."])
     func dropsNarrationAndInstructions(line: String) {
         #expect(filter.clean(line, context: approach) == .drop(.narration))
     }
@@ -254,6 +256,15 @@ import Testing
         #expect(s.process("Two.") == "Two.")
         #expect(s.process("Three.") == "Three.")
         #expect(s.process("Four.") == nil)
+        #expect(s.dropped == [.lengthCap])
+    }
+
+    @Test func aStepOpeningIsAStretchOfItsOwnUnderTheLongCaps() {
+        var s = filter.session(context: approach)
+        for line in ["One.", "Two.", "Three."] { #expect(s.process(line) == line) }
+        #expect(s.process("Four.") == nil)
+        s.startStretch()
+        for line in ["Five.", "Six.", "Seven.", "Eight."] { #expect(s.process(line) == line, "the new step's frame and board") }
         #expect(s.dropped == [.lengthCap])
     }
 

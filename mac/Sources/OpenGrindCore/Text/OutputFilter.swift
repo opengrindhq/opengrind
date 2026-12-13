@@ -185,6 +185,8 @@ public struct OutputFilter: Sendable {
         public var shortAnswer = false
         /// The reply runs long whatever the phase: a walkthrough's recap, written while the stage is still the lesson's.
         public var longForm = false
+        /// Sentences kept before the stretch the caps now count (`startStretch`).
+        private var stretchStart = 0
 
         init(filter: OutputFilter, context: Context) {
             self.filter = filter
@@ -196,6 +198,18 @@ public struct OutputFilter: Sendable {
             if shortAnswer { return (s.shortAnswerMaxSentences, s.shortAnswerMaxWords) }
             return longForm || context.phase == .intro || context.phase == .wrapUp
                 ? (s.longFormMaxSentences, s.longFormMaxWords) : (s.maxSentences, s.maxWords)
+        }
+
+        /// A lesson step opens here, at the reply's start or after a sentence or two that closed the step before: what follows
+        /// is a stretch of its own under the long caps (a step's frame, its board and its question). Counted with what came
+        /// before, the new step lost its frame, board and numbers to the cap and its bare question was asked (13 Dec).
+        public mutating func startStretch() {
+            stretchStart = kept.count
+            words = 0
+            capped = false
+            askedPastCap = false
+            shortAnswer = false
+            longForm = true
         }
 
         /// A sentence that asks: it ends on a question mark, closing quotes and brackets aside.
@@ -223,7 +237,7 @@ public struct OutputFilter: Sendable {
                 }
                 // The first sentence always survives the word cap: an over-long sentence is
                 // better than silence, and the prompt keeps first sentences short anyway.
-                if !kept.isEmpty && words + count > limits.words {
+                if kept.count > stretchStart && words + count > limits.words {
                     capped = true
                     if filter.settings.keepsClosingQuestion, Self.asks(text), count <= filter.settings.closingQuestionMostWords {
                         askedPastCap = true
@@ -236,7 +250,7 @@ public struct OutputFilter: Sendable {
                 }
                 kept.append(text)
                 words += count
-                if kept.count >= limits.sentences { capped = true }
+                if kept.count - stretchStart >= limits.sentences { capped = true }
                 return text
             }
         }
@@ -309,7 +323,9 @@ public struct OutputFilter: Sendable {
 
     /// "Ask: What total do you get?": a label the model put before the line it meant to say,
     /// after a paragraph of planning. The label goes and the line stays.
-    static let speechLabel = Rx.make(#"^(?:ask|say|reply|response|answer|interviewer|you say)\s*:\s*"#, .caseInsensitive)
+    /// A story lesson's own note labels count too: "Beat to say: the live day slides, ..." was said aloud (13 Dec).
+    static let speechLabel = Rx.make(
+        #"^(?:ask|say|reply|response|answer|interviewer|you say|(?:the )?beat(?: to say)?|frame|exit check|line to say)\s*:\s*"#, .caseInsensitive)
 
     static func hasSpeechLabel(_ sentence: String) -> Bool { Rx.matches(speechLabel, sentence) }
 
@@ -337,8 +353,9 @@ public struct OutputFilter: Sendable {
     static let thirdPerson = Rx.make(#"\b(?:they|them|their|theirs|themselves)\b"#, .caseInsensitive)
     /// "They asked how free_spots should count, so that's theirs to define." A Build mock's interviewer said this aloud: the
     /// candidate reported in the third person, which an interviewer never does to their face.
+    /// "They misread one thing: watching twice counts as two views." (13 Dec): a cue's situation label said before its line.
     static let reportsTheCandidate = Rx.make(
-        #"^(?:they|they'?ve|they have)\s+(?:just\s+)?(?:asked|said|wanted|want|meant|seem|seemed|are asking|'re asking|already)\b"#, .caseInsensitive)
+        #"^(?:they|they'?ve|they have)\s+(?:just\s+)?(?:asked|said|wanted|want|meant|seem|seemed|are asking|'re asking|already|misread|missed|mixed up|confused|forgot|skipped|guessed)\b"#, .caseInsensitive)
 
     static let secondPerson = Rx.make(#"\b(?:you|your|yours|yourself)\b"#, .caseInsensitive)
 

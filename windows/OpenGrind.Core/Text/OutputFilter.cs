@@ -210,6 +210,8 @@ public sealed record OutputFilter
         public bool ShortAnswer { get; set; } = false;
         /// The reply runs long whatever the phase: a walkthrough's recap, written while the stage is still the lesson's.
         public bool LongForm { get; set; } = false;
+        /// Sentences kept before the stretch the caps now count (`StartStretch`).
+        private int stretchStart = 0;
 
         internal Session(OutputFilter filter, Context context)
         {
@@ -226,6 +228,19 @@ public sealed record OutputFilter
                 return LongForm || Context.Phase == Phase.Intro || Context.Phase == Phase.WrapUp
                     ? (s.LongFormMaxSentences, s.LongFormMaxWords) : (s.MaxSentences, s.MaxWords);
             }
+        }
+
+        /// A lesson step opens here, at the reply's start or after a sentence or two that closed the step before: what follows
+        /// is a stretch of its own under the long caps (a step's frame, its board and its question). Counted with what came
+        /// before, the new step lost its frame, board and numbers to the cap and its bare question was asked (13 Dec).
+        public void StartStretch()
+        {
+            stretchStart = Kept.Count;
+            words = 0;
+            capped = false;
+            askedPastCap = false;
+            ShortAnswer = false;
+            LongForm = true;
         }
 
         /// Returns the sentence to speak, or null if it was dropped.
@@ -260,7 +275,7 @@ public sealed record OutputFilter
                     }
                     // The first sentence always survives the word cap: an over-long sentence is
                     // better than silence, and the prompt keeps first sentences short anyway.
-                    if (Kept.Count > 0 && words + count > Limits.Words)
+                    if (Kept.Count > stretchStart && words + count > Limits.Words)
                     {
                         capped = true;
                         if (Filter.FilterSettings.KeepsClosingQuestion && Asks(text) && count <= Filter.FilterSettings.ClosingQuestionMostWords)
@@ -275,7 +290,7 @@ public sealed record OutputFilter
                     }
                     Kept.Add(text);
                     words += count;
-                    if (Kept.Count >= Limits.Sentences) capped = true;
+                    if (Kept.Count - stretchStart >= Limits.Sentences) capped = true;
                     return text;
                 default:
                     return null;
@@ -347,7 +362,9 @@ public sealed record OutputFilter
 
     /// "Ask: What total do you get?": a label the model put before the line it meant to say,
     /// after a paragraph of planning. The label goes and the line stays.
-    internal static readonly Regex SpeechLabel = I(@"^(?:ask|say|reply|response|answer|interviewer|you say)\s*:\s*");
+    /// A story lesson's own note labels count too: "Beat to say: the live day slides, ..." was said aloud (13 Dec).
+    internal static readonly Regex SpeechLabel = I(
+        @"^(?:ask|say|reply|response|answer|interviewer|you say|(?:the )?beat(?: to say)?|frame|exit check|line to say)\s*:\s*");
 
     internal static bool HasSpeechLabel(string sentence) => Rx.Matches(SpeechLabel, sentence);
 
@@ -375,8 +392,9 @@ public sealed record OutputFilter
     internal static readonly Regex ThirdPerson = I(@"\b(?:they|them|their|theirs|themselves)\b");
     /// "They asked how free_spots should count, so that's theirs to define." The candidate reported in the third person,
     /// which an interviewer never does to their face.
+    /// "They misread one thing: watching twice counts as two views." (13 Dec): a cue's situation label said before its line.
     internal static readonly Regex ReportsTheCandidate = I(
-        @"^(?:they|they'?ve|they have)\s+(?:just\s+)?(?:asked|said|wanted|want|meant|seem|seemed|are asking|'re asking|already)\b");
+        @"^(?:they|they'?ve|they have)\s+(?:just\s+)?(?:asked|said|wanted|want|meant|seem|seemed|are asking|'re asking|already|misread|missed|mixed up|confused|forgot|skipped|guessed)\b");
 
     internal static readonly Regex SecondPerson = I(@"\b(?:you|your|yours|yourself)\b");
 

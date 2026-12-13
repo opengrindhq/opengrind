@@ -150,6 +150,12 @@ extension InterviewEngine {
             line += " Next: step \(next + 1), \(what), opened with \(LessonOutline.tag(next + 1))"
                 + (w.current == nil ? " at the start of this reply, the opening." : " once this step's goal is met.")
         }
+        // A written lesson names the steps after that, so a lesson that ends early says what is left, not what was taught
+        // (13 Dec: "the heap and the sketch sizing are still open", both taught, with two steps never opened).
+        if let i = w.current, steps[i].story != nil {
+            let later = steps.indices.filter { $0 > i + 1 && !steps[$0].isRecap }.compactMap { steps[$0].story?.title }
+            if !later.isEmpty { line += " After that: " + later.map { "\"\($0)\"" }.joined(separator: ", ") + "." }
+        }
         if let bad = w.outOfRange {
             line += " Your tag \(LessonOutline.tag(bad)) named no step of this lesson, so it was ignored."
         }

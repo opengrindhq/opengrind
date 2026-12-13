@@ -165,6 +165,14 @@ public sealed partial class InterviewEngine
             line += $" Next: step {next + 1}, {what}, opened with {LessonOutline.Tag(next + 1)}"
                 + (w.Current is null ? " at the start of this reply, the opening." : " once this step's goal is met.");
         }
+        // A written lesson names the steps after that, so a lesson that ends early says what is left, not what was taught
+        // (13 Dec: "the heap and the sketch sizing are still open", both taught, with two steps never opened).
+        if (w.Current is { } at && steps[at].Story is not null)
+        {
+            var later = Enumerable.Range(0, steps.Count).Where(k => k > at + 1 && !steps[k].IsRecap)
+                .Select(k => steps[k].Story?.Title).OfType<string>().Select(t => $"\"{t}\"").ToList();
+            if (later.Count > 0) line += " After that: " + string.Join(", ", later) + ".";
+        }
         if (w.OutOfRange is { } bad)
         {
             line += $" Your tag {LessonOutline.Tag(bad)} named no step of this lesson, so it was ignored.";

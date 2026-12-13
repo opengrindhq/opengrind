@@ -151,7 +151,7 @@ public class StoryLessonTests
     {
         var close = new Directive.StepOverrun().TextFor(SessionFormat.SystemDesign);
         Assert.True(close.Contains("one sentence at most", StringComparison.Ordinal)
-                    && close.Contains("A tag after a second sentence is not read.", StringComparison.Ordinal));
+                    && close.Contains("Then the tag, at the start of a sentence", StringComparison.Ordinal));
         var exit = new Directive.StepOverrunExit().TextFor(SessionFormat.SystemDesign);
         Assert.True(exit.Contains("end the reply on the step's exit check", StringComparison.Ordinal)
                     && !exit.Contains("tag", StringComparison.Ordinal));

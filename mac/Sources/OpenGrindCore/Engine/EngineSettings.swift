@@ -173,10 +173,16 @@ public struct EngineSettings: Sendable {
     /// A stepped Socratic lesson on top of `adaptForLearning`, which the engine applies itself as it does the others: a
     /// Socratic lesson's caps, and a walkthrough's for the recap, which says the lesson again (the learning caps would let it run
     /// to ten sentences). The second mentor stays on: it writes each step's deciding question.
+    ///
+    /// The long caps also hold a step's opening, from its tag on (`OutputFilter.Session.startStretch`). An answer to a short
+    /// question of theirs gets three sentences: at two, "Wait, so the sketch is never exact?" lost the counter-example that
+    /// answered it (13 Dec, eight answers in one lesson cut to two sentences).
     public mutating func adaptForSteps() {
         adaptForSocratic()
         outputFilter.longFormMaxSentences = 5
         outputFilter.longFormMaxWords = 85
+        outputFilter.shortAnswerMaxSentences = 3
+        outputFilter.shortAnswerMaxWords = 55
     }
 }
 
