@@ -5,7 +5,8 @@
 Needs PyYAML and jsonschema only; nothing is compiled or run. For each question it checks:
 the files and schemas, that the track and category exist, that every estimation result computes from its formula,
 that every message of a flow follows an edge of the diagram, that the chapter and its figures meet the standard
-(sd_chapter.py), and that no text links to or names an outside site. --show prints the computed estimates.
+(sd_chapter.py), and that no text links to or names an outside site. A question written as a story (an outline.yaml) is
+checked by story.py instead of the chapter checks. --show prints the computed estimates.
 
 `jobs/build/build.py` imports this file for the same computation, so what is checked is what is published.
 """
@@ -17,6 +18,7 @@ import jsonschema, yaml
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import sd_chapter  # noqa: E402
+import story  # noqa: E402
 import question_figures as qf  # noqa: E402
 CAT = Path(next((a.split("=", 1)[1] for a in sys.argv if a.startswith("--catalog=")), ROOT / "catalog"))
 SD = CAT / "questions/system-design"
@@ -390,6 +392,12 @@ def check(d, schemas, taxonomy, dsa_ids, show=False):
         ok(25 <= words <= 220, f"statement is {words} words (25 to 220)")
     texts = [("title", q["title"])] + [("knownAs", k) for k in q.get("knownAs", [])] + ([("statement", statement)] if statement else [])
 
+    if story.is_story(d):
+        # Written as a story: its own files and checks (story.py), and nothing of a chapter's.
+        ok(q["track"] in SOLUTION_TRACKS, f"track {q['track']} has no solution format yet")
+        fails.extend(story.problems(d, q["track"]))
+        sol = None
+
     if sol is not None:
         ok(q["track"] in SOLUTION_TRACKS, f"track {q['track']} has no solution format yet")
         errs = sorted(jsonschema.Draft202012Validator(schemas["solution"]).iter_errors(sol), key=lambda e: list(e.path))
@@ -508,7 +516,7 @@ def main():
         if d.name in seen:
             fails.append(f"id also used in {seen[d.name]}")
         seen[d.name] = d.parent.name
-        has = (d / "solution.yaml").exists()
+        has = (d / "solution.yaml").exists() or story.is_story(d)
         with_solution += has
         print(f"{'FAIL' if fails else 'ok  '} {d.parent.name}/{d.name}" + ("" if has else "  (statement only)"))
         for f in fails:

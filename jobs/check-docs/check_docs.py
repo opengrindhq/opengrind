@@ -8,6 +8,7 @@ ALLOWED = [
     ".github/CONTRIBUTING.md", ".github/SECURITY.md", ".github/PULL_REQUEST_TEMPLATE.md",
     "docs/*.md", "docs/mac/*.md", "docs/mac/modules/*.md",
     "catalog/questions/*/*/statement.md", "catalog/questions/*/*/learn.md", "catalog/questions/*/*/solutions/editorial.md",
+    "catalog/questions/system-design/*/*/solution.md", "jobs/verify/fixtures/story/*/solution.md", "jobs/verify/fixtures/story/*/statement.md",
     "catalog/apps/*/*/README.md",
     "mac/Sources/OpenGrindCore/Resources/Prompts/*.md",
 ]

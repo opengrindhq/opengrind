@@ -1,0 +1,1 @@
+A busy site wants to show how many times each of its pages was viewed today. The number on the page may be a minute behind, but it must count every view, even at the evening peak when views arrive fastest.

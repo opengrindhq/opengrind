@@ -168,6 +168,43 @@ The dossier names figures by id (`hash`), or by id and one of its groups (`diagr
 - **Numbers in the dossier** are estimates, `{{id}}`. The dossier can't name a given value, so a push or a probe that uses a figure's case says its values in words that match the figure ("eighty-four last minute, thirty so far"), and the reviewer checks they agree.
 - **`neverReveal` and `safeWords`**: hold back the names of the strong answer's ideas. A held-back phrase may not appear in a figure's title, in a group label, or in any text of an example or setup group, since the sheet gives those to the voice from the start (a figure whose groups all name a stage waits for that stage). The check matches a phrase where a word starts, so "exploration" also catches "explorations". Give each phrase of `neverReveal` a `safeWords` entry, in block style: `for`, the phrase, and `say`, words that name the thing without giving it away ("the numbers a server holds" for "blocks of numbers"). Those words must hold no held-back phrase.
 
+## A design question written as a story
+
+A design question can be written as a story instead of a chapter: an outline first, then the files that tell it. A folder with `outline.yaml` is one, and its checks are its own. What each file holds is in `catalog-format.md`; the schemas are `catalog/schema/system-design-*.schema.json`. A chapter question keeps its files until it is rewritten; the two never mix in one folder.
+
+1. **Write `outline.yaml` first,** from the question alone, and have it read before any prose. It owns the step ids every other file names. Each step says its reason, its idea, its cost, what it leaves open, the numbers and pictures it uses, the one term it teaches (or null), the question that decides it (`ask`) and its exit, which becomes the step's check-yourself question.
+2. **Write `numbers.yaml`:** the values given, then the sums worked out from them, as an estimation block is written today. Only the numbers that decide something are shown; the rest may stay `aside`. Write units as words ("views a second"): the story says a number in words ("2 million views a second"), and the board writes it short ("2M views a second").
+3. **Write `figures.yaml`.** The growing map is the figure `diagram`. Its groups are named after the steps that add them, in the outline's order, plus `final` if the last stage adds a part. A step with no group of its own shows the latest earlier stage. Every other picture of the outline is a figure here, with the look the outline gives it.
+4. **Write `terms.yaml`:** each term's standard name, a plain meaning of a few words, and the step that teaches it. Mark `held_back` what a candidate should name first, with `say_instead`.
+5. **Write `solution.md`.** Its headings are fixed: `## The question {#question}`, `## What we're building {#scope}`, `## The numbers that matter {#numbers}` (only when the outline lists `numbers_that_matter`), then `## Step N: <the outline's title> {#<step id>}` for each step in order, `## The final design {#final}`, `## In the interview {#interview}`, `## Recap {#recap}`, and `## Go deeper {#go-deeper}` with a `### <title> {#<id>}` for each deep dive. What it may hold:
+
+   | Write | What the build puts there |
+   |---|---|
+   | `{{peak_events}}` | the number in words, with its unit |
+   | `{{fig:merge}}` | "Figure 4", the number of that figure's placement |
+   | a line `{{figure: merge}}` | the figure, drawn, numbered, with its caption |
+   | a line `{{figure: merge@random}}`, `{{figure: map@heap}}` | the figure as it stands at that group; the map at that step's stage |
+   | `> Think first: <question>` | the step's think-first question; the rest of the step opens behind it when the reader's switch is on. One per step |
+   | `> Know first: <text>` | a box for a concept the step leans on |
+   | a line `{{levels}}`, in the interview section | what mid, senior and staff reach, from `interview.yaml` |
+   | a line `{{check-yourself}}`, in the recap | one question per step, from the outline's exits |
+   | `[heaps](pattern:heap)` | a link to a pattern page; no other link |
+
+   Also paragraphs, `-` and `1.` lists of one level, pipe tables, fenced code (`sql`, `json` or `text`), `**bold**` for a term's first use, `*italic*` and `` `code` ``. No raw HTML. The reader puts the map beside every step at its stage, so you needn't place it.
+6. **Run the checks** (`local.sh check <id>`, or `python jobs/verify/system_design.py <id>` while you write), then build the question and read `q/<id>.json`: `story.sections` is the page, `chapter` the same page for today's readers.
+7. **Run the readability list,** `jobs/local/local.sh readability <id>`, and rewrite what it lists: long sentences, big paragraphs, crowded numbers, more than one new term in a step, the cut phrases, em dashes and noun stacks. It lists lines; it never scores.
+8. **Write `lesson.yaml`, `interview.yaml` and `practice.yaml`** from the same steps (catalog-format.md says what each holds). Hints live only in practice's checkpoints, three each, from a nudge to the answer.
+9. **Run the checks again,** then review and land (below).
+
+What the check refuses, beyond the schemas:
+
+- headings that aren't the fixed ones, or steps not the outline's, in its order, with its titles;
+- a `{{id}}` that is no number, a given used nowhere, a step that doesn't show a number its outline line lists, and a number's computed text typed by hand (a worked example's own value, a `given` of figures.yaml, may be typed);
+- an outline picture never placed, a placement or a picture reference (`shows`, `board`) that names no figure or group, and a figure never shown;
+- a term said before the step that teaches it, and a held-back term in the interviewer's spoken lines (opening, answers, probes and pushes), a figure's title or caption, or an example or setup group's label;
+- a lesson without every step in order, an interview path that misses a step or runs outside 35 to 60 minutes, and a rubric without its track's six rows;
+- an outside site, math markup, and a figure that can't be drawn at the page's width.
+
 ## A system design lesson that builds its map
 
 A lesson can put the whole-system map up a box at a time, light each part as it is taught, open a box in place to show what it keeps, and end on the whole map. The board and the app do that for every question; the question's `figures.yaml` and `dossier.yaml` turn it on. URL Shortener's are the example. To convert a question:

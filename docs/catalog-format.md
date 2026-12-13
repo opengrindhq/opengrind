@@ -284,6 +284,23 @@ questions/system-design/<track>/<id>/
 
 `id` starts with the track (`hld-url-shortener`) and never matches a DSA id. `difficulty` is `easy`, `medium`, `hard` or `expert`. Tracks and their categories are in `topics/system-design.yaml`; the schemas are `system-design-*.schema.json` in `catalog/schema/`. A question without `solution.yaml` is a statement only, which is enough to show in Explore and for Practice to start from.
 
+A question can instead be **written as a story** (`docs/writing-solutions.md`, "A design question written as a story"). Its folder holds `outline.yaml` in place of `solution.yaml`, `chapter.html` and `dossier.yaml`:
+
+```
+questions/system-design/<track>/<id>/
+  question.yaml, statement.md   as above
+  outline.yaml     the story's spine: what's hard, the way in, the running example, the steps, the pictures; it owns the step ids
+  numbers.yaml     the values given and the sums worked out from them; a text shows one with {{id}}
+  figures.yaml     every picture; diagram is the growing map, its groups named by the steps that add them
+  terms.yaml       each term's standard name, plain meaning and the step that teaches it; what the interviewer holds back
+  solution.md      the written solution, in fixed sections around the steps
+  lesson.yaml      optional: Sam's lesson, one entry per step
+  interview.yaml   optional: the interviewer's opening, clarifications, path, probes, wrong roads, levels and rubric
+  practice.yaml    optional: the plan, checkpoints with three hints each, a self-check per level, variants
+```
+
+The schemas are `catalog/schema/system-design-{outline,numbers,terms,lesson,story-interview,practice}.schema.json`; `jobs/verify/story.py` checks what they can't say. The build puts `story` in `q/<id>.json` (its shape is `formats/story.schema.json`): the page's sections as HTML with the figures drawn, the map drawn once, the levels and check-yourself questions, the numbers, the terms, and the lesson, interview and practice with their numbers in words. It also makes `chapter` from the same sections, one step each, so a reader that knows only chapters shows a story question too. A number reads in words in the story ("2 million views a second") and short on the board ("2M views a second").
+
 **chapter.html** is the solution as you read it: five `<section step="n">`, in the order of a 45-minute interview, holding the writing and any plain tables. The timings and general advice for each step are not here: they are the same for every question and live in `topics/system-design-phases.yaml`. Only a short list of tags, attributes and class names is allowed, and `jobs/verify/sd_chapter.py` has the list.
 
 What goes in it besides the writing:

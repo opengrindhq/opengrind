@@ -479,6 +479,9 @@ def _examples(folder):
 def _ctx(folder):
     folder = Path(folder)
     q, sol, build = _yaml(folder / "question.yaml"), _yaml(folder / "solution.yaml"), _yaml(folder / "build.yaml")
+    if not sol and (folder / "numbers.yaml").exists():   # a question written as a story: its numbers.yaml
+        numbers = _yaml(folder / "numbers.yaml")
+        sol = {"estimation": {"assumptions": numbers.get("given") or [], "formulas": numbers.get("sums") or []}}
     sig = q.get("signature") or build.get("signature") or {}
     params = [(p["name"], str(p["type"]), p.get("passed", True) is not False) for p in sig.get("params") or []] if sig.get("kind") != "class" else []
     hl = sol.get("highLevel") or build.get("highLevel") or {}
