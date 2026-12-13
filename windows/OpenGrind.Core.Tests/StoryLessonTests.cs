@@ -119,6 +119,9 @@ public class StoryLessonTests
         Assert.Contains("end one stretch on its exit check, \"Why does one row per page work", StateText(h.TalkerRequests[2]), StringComparison.Ordinal);
         await h.Advance(20);
         await h.SpokenLine(4);
+        // the carry-on while the exit check is due ends on it, not on the next step
+        Assert.Contains("end this stretch on its exit check", StateText(h.TalkerRequests[3]), StringComparison.Ordinal);
+        Assert.DoesNotContain("open the next one with its step tag", StateText(h.TalkerRequests[3]), StringComparison.Ordinal);
         await Fakes.Eventually("the exit check heard", async () => (await h.Read(e => e.Walk))?.ExitAskedIn == 1);
         Assert.False(await h.Read(e => e.StepCarriesOn));   // the exit check waits for their answer
         Assert.False(await h.Read(e => e.OverrunExitDue));   // asked: an overrun opens the next step

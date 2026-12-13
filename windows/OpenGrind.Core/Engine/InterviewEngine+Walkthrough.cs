@@ -667,14 +667,14 @@ public sealed partial class InterviewEngine
     // MARK: - Carrying on
 
     /// What a carry-on asks for: the next stretch, a note left by an empty reply, and a drawing when the last stretches
-    /// drew nothing. Once the recap was heard, only its question whether to go over anything; after that question met
-    /// silence, the goodbye.
+    /// drew nothing; while a step's exit check is still to ask, the stretch ends on it once the step is done. Once the recap
+    /// was heard, only its question whether to go over anything; after that question met silence, the goodbye.
     internal List<Directive> CarryOnDirectives =>
         Walk is { AtRecap: true, RecapAsked: true }
             ? [new Directive.CloseLesson()]
             : Walk is { AtRecap: true, RecapHeard: true }
             ? [new Directive.AskGoOver()]
-            : [new Directive.ContinueLesson(), .. Walk?.Note is { } note ? new List<Directive> { note } : [], .. DrawDirective(forTurn: "")];
+            : [OverrunExitDue ? new Directive.ContinueLessonToExit() : new Directive.ContinueLesson(), .. Walk?.Note is { } note ? new List<Directive> { note } : [], .. DrawDirective(forTurn: "")];
 
     /// The next stretch, once a heard line is followed by the beat. It is asked at the line's end and held until the beat
     /// passes, so the gap is about the beat, not the beat plus the model's first sound. Nothing is asked while they speak,

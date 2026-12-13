@@ -623,12 +623,12 @@ extension InterviewEngine {
     // MARK: - Carrying on
 
     /// What a carry-on asks for: the next stretch, a note left by an empty reply, and a drawing when the last stretches
-    /// drew nothing. Once the recap was heard, only its question whether to go over anything; after that question met
-    /// silence, the goodbye.
+    /// drew nothing; while a step's exit check is still to ask, the stretch ends on it once the step is done. Once the recap
+    /// was heard, only its question whether to go over anything; after that question met silence, the goodbye.
     var carryOnDirectives: [Directive] {
         if let w = walk, w.atRecap, w.recapAsked { return [.closeLesson] }
         if let w = walk, w.atRecap, w.recapHeard { return [.askGoOver] }
-        return [.continueLesson] + (walk?.note.map { [$0] } ?? []) + drawDirective(forTurn: "")
+        return [overrunExitDue ? .continueLessonToExit : .continueLesson] + (walk?.note.map { [$0] } ?? []) + drawDirective(forTurn: "")
     }
 
     /// The next stretch, once a heard line is followed by the beat. It is asked at the line's end and held until the beat

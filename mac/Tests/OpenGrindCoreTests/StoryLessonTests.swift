@@ -97,6 +97,9 @@ extension Fixtures {
         #expect(stateText(h.talkerRequests[2]).contains("end one stretch on its exit check, \"Why does one row per page work"))
         try await h.advance(by: 20)
         try await h.spokenLine(4)
+        #expect(stateText(h.talkerRequests[3]).contains("end this stretch on its exit check"),
+                "the carry-on while the exit check is due ends on it, not on the next step")
+        #expect(!stateText(h.talkerRequests[3]).contains("open the next one with its step tag"))
         try await eventually("the exit check heard") { await h.engine.walk?.exitAskedIn == 1 }
         #expect(await !h.engine.stepCarriesOn, "the exit check waits for their answer")
         #expect(await !h.engine.overrunExitDue, "asked: an overrun opens the next step")
