@@ -182,7 +182,7 @@ The first question written this way went through every check above. These are wh
 - One idea per step. A step that carries two is split.
 - A well-known trick the question barely needs goes in a "know first" box, not a step of its own.
 - A wrong answer fails for a reason present at that step, never one a later step brings in.
-- Plant the payoff early: a puzzle in the question section, paid off in the step that answers it.
+- Plant the payoff early: one problem to keep in mind, set in the question section and answered in a later step. Call it a problem, not a puzzle.
 - Cover the pushes interviewers really ask for the question, in a step or a deep dive.
 
 **The data.**
