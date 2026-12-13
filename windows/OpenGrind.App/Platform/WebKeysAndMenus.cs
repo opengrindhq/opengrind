@@ -8,11 +8,12 @@ public static class RoomKeys
     /// the room's menu keys, so Ctrl+Enter (the page's own `run`) and Ctrl+[ (the editor's outdent, the Mac's ⌘[ being Back there) are left out:
     ///   Ctrl+P Go to file, Ctrl+Shift+F Search, Ctrl+L and Ctrl+K a Codebase room's selected lines, Ctrl+Shift+S the problem,
     ///   Ctrl+1 and Ctrl+2 code and board, Ctrl+. finish, Ctrl+Alt+I the assistant, Ctrl+Alt+. and Ctrl+Alt+, a lesson's speed, Ctrl+J the results,
-    ///   Ctrl+M mute (the editor's own Ctrl+M switches Tab to move focus), Ctrl+Shift+C captions, Ctrl+Shift+D the debug drawer, Ctrl+T the transcript.
+    ///   Ctrl+M mute (the editor's own Ctrl+M switches Tab to move focus), Ctrl+Shift+C captions, Ctrl+Shift+D the debug drawer, Ctrl+T the transcript, Ctrl+Alt+L the theme
+    ///   (the editor's own Ctrl+Shift+L selects every match, so the theme takes Alt).
     public static readonly string[] Names =
     [
         "KeyP", "shift+KeyF", "KeyL", "KeyK", "shift+KeyS", "Digit1", "Digit2", "Period", "alt+KeyI", "alt+Period", "alt+Comma", "KeyJ",
-        "KeyM", "shift+KeyC", "shift+KeyD", "KeyT",
+        "KeyM", "shift+KeyC", "shift+KeyD", "KeyT", "alt+KeyL",
     ];
 
     /// The page script that passes them on and keeps them from the editor.

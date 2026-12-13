@@ -130,6 +130,9 @@ struct OpenGrindCommands: Commands {
             Picker("Appearance", selection: Binding(get: { app.appearance }, set: { app.appearance = $0 })) {
                 ForEach(AppAppearance.allCases) { Text($0.title).tag($0) }
             }
+            // The rooms' switch: works everywhere, a room included (the editor leaves ⌥⌘L alone; its ⇧⌘L selects every match).
+            Button("Switch Light and Dark") { app.switchTheme() }
+                .keyboardShortcut("l", modifiers: [.command, .option])
             // The colour theme, as Settings → Appearance → Colour lists it.
             Picker("Colour", selection: Binding(get: { app.colorTheme.id }, set: { app.colorTheme = ColorTheme.named($0) })) {
                 ForEach(ColorTheme.all) { Text($0.name).tag($0.id) }

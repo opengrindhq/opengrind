@@ -311,6 +311,8 @@ public sealed partial class InterviewRoomView : UserControl
         // A lesson's speed (the room's control). With Ctrl, so typing never changes it; Ctrl+Shift+. and , are the board's font size.
         Add((VirtualKey)190, control | VirtualKeyModifiers.Menu, model.SpeedUp);
         Add((VirtualKey)188, control | VirtualKeyModifiers.Menu, model.SlowDown);
+        // The theme, from the editor's page; the window's own key (`OpenGrindCommands`) takes it everywhere else.
+        pageKeys[(VirtualKey.L, control | VirtualKeyModifiers.Menu)] = app.SwitchTheme;
         root.KeyboardAcceleratorPlacementMode = KeyboardAcceleratorPlacementMode.Hidden;
         model.Editor.RoomKey += PageKey;
         Unloaded += (_, _) => model.Editor.RoomKey -= PageKey;
@@ -342,7 +344,9 @@ public sealed partial class RoomTopBar : UserControl
                 IsHitTestVisible = false,
             };
         }
-        trailing = Ui.Row(8, new RoomEndButton(model), sideToggle);
+        var theme = new ThemeSwitchButton(app);
+        TopRow.Register(theme);
+        trailing = Ui.Row(8, theme, new RoomEndButton(model), sideToggle);
         Content = new RoomTopRow(new RoomBackLink(app), centre, trailing, leadingToggle: !model.IsCardHelp);
         IsTabStop = false;
         if (capsule is null) return;

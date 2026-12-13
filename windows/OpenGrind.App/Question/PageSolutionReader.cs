@@ -279,7 +279,9 @@ public sealed partial class FullSolutionWindow : UserControl
         });
         lacks.MaxLines = 1;
         lacks.TextTrimming = TextTrimming.CharacterEllipsis;
-        var trailing = Ui.Row(10, format, languageTrack, lacks, allTrack, thinkToggle);
+        var theme = new ThemeSwitchButton(app);
+        TopRow.Register(theme);
+        var trailing = Ui.Row(10, theme, format, languageTrack, lacks, allTrack, thinkToggle);
         if (solution.Practice is { } practice)
         {
             var keys = KeyHint.Windows("⌘↩");

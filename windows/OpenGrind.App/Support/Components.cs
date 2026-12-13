@@ -516,6 +516,33 @@ public sealed partial class IconButton : PlainButton
     }
 }
 
+/// A room's switch between light and dark, in its top row and the solution reader's (Ctrl+Alt+L, the Mac's View → Switch Light and Dark, does
+/// the same): a moon while the app is light, a sun while it is dark. The palette says when it changed, and the button is drawn again then.
+public sealed partial class ThemeSwitchButton : UserControl
+{
+    private readonly AppModel app;
+    private bool? shownDark;
+
+    public ThemeSwitchButton(AppModel app)
+    {
+        this.app = app;
+        IsTabStop = false;
+        VerticalAlignment = VerticalAlignment.Center;
+        Show();
+        Loaded += (_, _) => { Palette.Changed += Show; Show(); };
+        Unloaded += (_, _) => Palette.Changed -= Show;
+    }
+
+    private void Show()
+    {
+        var dark = Palette.IsDark;
+        if (shownDark == dark) return;
+        shownDark = dark;
+        Content = new IconButton(dark ? "sun.max" : "moon", dark ? "Light theme" : "Dark theme", app.SwitchTheme,
+            help: dark ? "Switch to the light theme (Ctrl+Alt+L)" : "Switch to the dark theme (Ctrl+Alt+L)");
+    }
+}
+
 /// A list row's background: raised and outlined when selected, a faint fill on hover.
 public static class RowBackground
 {

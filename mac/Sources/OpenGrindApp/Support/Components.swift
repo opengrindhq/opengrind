@@ -615,6 +615,19 @@ struct IconButton: View {
     }
 }
 
+/// A room's switch between light and dark, in its top row and the solution reader's (View → Switch Light and Dark, ⌥⌘L, does the same):
+/// a moon while the app is light, a sun while it is dark.
+struct ThemeSwitchButton: View {
+    let app: AppModel
+    @Environment(\.colorScheme) private var scheme
+
+    var body: some View {
+        let dark = scheme == .dark
+        IconButton(systemImage: dark ? "sun.max" : "moon", label: dark ? "Light theme" : "Dark theme",
+                   help: dark ? "Switch to the light theme (⌥⌘L)" : "Switch to the dark theme (⌥⌘L)") { app.switchTheme() }
+    }
+}
+
 /// How a square icon control looks, for one that isn't a plain button (a dropdown's face).
 struct IconFace: View {
     let systemImage: String

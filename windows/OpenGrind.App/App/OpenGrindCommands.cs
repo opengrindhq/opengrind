@@ -56,6 +56,8 @@ public static class OpenGrindCommands
         Add(VirtualKey.R, control | alt | shift, app.StartAssessmentRun, () => !RoomOpen() && app.CanStartAssessmentRun());
         // View → Show topics: a question page's topics, wherever the keyboard is (the Mac's toggle works in a room too).
         Add(VirtualKey.T, control | alt, app.ToggleShowTopics);
+        // View → Switch Light and Dark, wherever the keyboard is, a room included (the editor's page passes it on: `RoomKeys`).
+        Add(VirtualKey.L, control | alt, app.SwitchTheme);
         // Like the sidebar's button: a draft can't be kept while nothing saves.
         Add(VirtualKey.P, control | shift, () => app.WhenNoSheetIsUp(() => app.Show(AppModel.Section.Share)),
             () => !RoomOpen() && !app.IsNavigationHeld && !app.IsSheetUp && !app.ProgressIsReadOnly);

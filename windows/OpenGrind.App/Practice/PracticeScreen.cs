@@ -304,6 +304,9 @@ public sealed partial class PracticeScreen : UserControl
     private void DrawTopRow()
     {
         FrameworkElement trailing = model.Assessment is { } run ? new AssessmentRunControls(run, model, app) : FinishButton();
+        var theme = new ThemeSwitchButton(app);
+        TopRow.Register(theme);
+        trailing = Ui.Row(8, theme, trailing);
         if (HasAssistant)
         {
             var toggle = new IconButton("sidebar.right", showAssistant ? "Hide the assistant" : "Show the assistant", () => SetShowAssistant(!showAssistant),
@@ -443,6 +446,8 @@ public sealed partial class PracticeScreen : UserControl
             Add(VirtualKey.L, VirtualKeyModifiers.Control, model.CiteSelection);
             Add(VirtualKey.K, VirtualKeyModifiers.Control, model.AskAboutSelection);
         }
+        // The theme, from the editor's page; the window's own key (`OpenGrindCommands`) takes it everywhere else.
+        pageKeys[(VirtualKey.L, VirtualKeyModifiers.Control | VirtualKeyModifiers.Menu)] = app.SwitchTheme;
         root.KeyboardAcceleratorPlacementMode = KeyboardAcceleratorPlacementMode.Hidden;
         model.Editor.RoomKey += PageKey;
         Unloaded += (_, _) => model.Editor.RoomKey -= PageKey;

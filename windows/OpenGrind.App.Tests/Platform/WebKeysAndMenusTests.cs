@@ -16,6 +16,7 @@ public class WebKeysAndMenusTests
         Assert.Equal((190, true, false), RoomKeys.Parse("alt+Period"));
         Assert.Equal((188, true, false), RoomKeys.Parse("alt+Comma"));
         Assert.Equal((0x49, true, false), RoomKeys.Parse("alt+KeyI"));
+        Assert.Equal((0x4C, true, false), RoomKeys.Parse("alt+KeyL"));
         Assert.Null(RoomKeys.Parse("BracketLeft"));
     }
 

@@ -156,6 +156,7 @@ private struct PracticeTopBar: View {
         } centre: {
             if let codebase = model.codebase { CodebasePhaseSteps(model: model, codebase: codebase) } else { EmptyView() }
         } trailing: {
+            ThemeSwitchButton(app: app)
             if let run = model.assessment {
                 AssessmentRunControls(run: run, model: model, app: app)
             } else {
