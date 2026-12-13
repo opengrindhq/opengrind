@@ -171,7 +171,8 @@ public class OutputFilterTests
     {
         foreach (var line in new[] { "Ask yourself what happens when the array is empty.", "Tell me what they add up to.",
                      "Many candidates forget the empty case.", "Push them onto the heap first.", "Let's see what they sum to.",
-                     "What's the next thing you'd do?", "Help me understand why that works.", "Can you ask what they mean by k?" })
+                     "What's the next thing you'd do?", "Help me understand why that works.", "Can you ask what they mean by k?",
+                     "They want yesterday's top 100, midnight to midnight." })
         {
             Assert.Equal(line, Clean(line));
         }
@@ -394,6 +395,22 @@ public class OutputFilterTests
     {
         var s = filter.NewSession(new Context(Phase.Intro));
         for (var i = 1; i <= 6; i++) Assert.NotNull(s.Process($"Sentence {i}."));
+    }
+
+    [Fact]
+    public void AnOpeningWithCapsOfItsOwnKeepsThem()
+    {
+        var settings = new EngineSettings();
+        settings.AdaptForLearning();
+        settings.AdaptForSteps();
+        var s = new OutputFilter(Fixtures.Dossier, settings.OutputFilter).NewSession(new Context(Phase.Intro));
+        s.StartStretch(true);
+        for (var i = 1; i <= 10; i++) Assert.NotNull(s.Process($"Sentence {i}."));   // the whole question
+        Assert.Null(s.Process("Eleven."));
+        var later = new OutputFilter(Fixtures.Dossier, settings.OutputFilter).NewSession(approach);
+        later.StartStretch(true);
+        for (var i = 1; i <= 5; i++) later.Process($"Sentence {i}.");
+        Assert.Null(later.Process("Six."));   // a step's opening keeps the long form
     }
 
     [Fact]

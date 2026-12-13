@@ -704,6 +704,21 @@ public sealed partial class InterviewEngine
         }
     }
 
+    /// Tags after the reply's last sentence. In a lesson, when that sentence was cut for length, they go with it: a cut opening's
+    /// last note ("20K page loads a second") went up alone while its number and the three before it were never said (13 Dec).
+    /// An interview's follow the last sentence heard, as a tag before the cut does (round four).
+    internal List<PlacedDrawing> TrailingDrawings(TalkerRun finished)
+    {
+        if (!finished.LastCut || finished.Drawings.Count == 0 || (Config.UsesCues && BoardRoom == BoardRoom.Interview)) return finished.Drawings;
+        foreach (var drawing in finished.Drawings.Select(p => p.Drawing))
+        {
+            LogGuard($"dropped a board tag (its sentence was cut for length): {drawing.Tag}");
+            NoteDrawingProblem(drawing.Tag, "not drawn: your reply ran long and the sentence it went with was cut; draw it when you say it, in a shorter reply",
+                               thinker: "not drawn: the voice's reply ran long and the sentence it went with was cut; a line that carries a tag is short");
+        }
+        return [];
+    }
+
     /// `[NEED_THINKER]`: say the stock holding line, force a thinker run, ask again later.
     internal void BeginStall()
     {
@@ -723,6 +738,7 @@ public sealed partial class InterviewEngine
         var droppedBefore = r.Filter.Dropped.Count;
         if (r.Filter.Process(sentence) is not { } text)
         {
+            if (r.Filter.Dropped.Count > droppedBefore && r.Filter.Dropped[^1] == OutputFilter.DropReason.LengthCap) r.LastCut = true;
             // The filter session records why the sentence was dropped. Cut for length, it takes
             // the drawings tagged for it along: a picture whose words nobody hears is unexplained.
             // On 12 Nov a first reply lost eight sentences to the cap, and its diagram of
@@ -749,6 +765,7 @@ public sealed partial class InterviewEngine
             return;
         }
         r.Delivered += 1;
+        r.LastCut = false;
         if (r.Latency.FirstSentenceAt is null) r.Latency.FirstSentenceAt = Now;
         List<string> release = [text];
         List<List<PlacedDrawing>>? releaseTags = null;
@@ -975,7 +992,7 @@ public sealed partial class InterviewEngine
         if (finished.Directives.Any(d => d is Directive.TimeUp)) actions.Add(new FinishAction.EndInterview(EndReason.TimeUp));
         if (finished.EndRequested) actions.Add(new FinishAction.EndInterview(EndReason.Completed));
         if (finished.Stalled) actions.Add(new FinishAction.StallFollowUp());
-        List<PlacedDrawing> trailing = [.. finished.BeforeCut, .. finished.Drawings];
+        List<PlacedDrawing> trailing = [.. finished.BeforeCut, .. TrailingDrawings(finished)];
         if (trailing.Count > 0) AttachTrailingDrawings(trailing);
         LogReply(finished, spoken: Utterance?.DisplayText);
         AskLessonNote(finished);

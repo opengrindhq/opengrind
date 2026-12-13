@@ -295,6 +295,8 @@ internal sealed record TalkerRun
     /// Drawings that stood between the last sentence heard and the first one the length cap cut: they follow the reply's last
     /// sentence, as tags after it do (round four).
     public List<PlacedDrawing> BeforeCut { get; set; } = [];
+    /// The reply's last sentence so far was cut for length: in a lesson, a tag after it goes with it (`TrailingDrawings`).
+    public bool LastCut { get; set; }
     public int DrawingCount { get; set; } = 0;
     /// The step's part of the map this reply lights, waiting for the reply's first tag or sentence (`ReleaseMapLight`).
     public string? MapLight { get; set; }

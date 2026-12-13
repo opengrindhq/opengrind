@@ -240,6 +240,8 @@ struct TalkerRun {
     /// Drawings that stood between the last sentence heard and the first one the length cap cut: they follow the reply's last
     /// sentence, as tags after it do (round four).
     var beforeCut: [PlacedDrawing] = []
+    /// The reply's last sentence so far was cut for length: in a lesson, a tag after it goes with it (`trailingDrawings`).
+    var lastCut = false
     var drawingCount = 0
     /// The step's part of the map this reply lights, waiting for the reply's first tag or sentence (`releaseMapLight`).
     var mapLight: String?

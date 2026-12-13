@@ -499,7 +499,19 @@ struct PhaseGuards {
     func asksToStop(_ text: String) -> Bool { stop.isSaid(in: text) }
 
     /// A lesson's learner says goodbye or that they're stopping (`goodbyePhrases`).
-    func saysGoodbye(_ text: String) -> Bool { goodbye.isSaid(in: text) }
+    func saysGoodbye(_ text: String) -> Bool {
+        goodbye.isSaid(in: text) || Self.sentences(text).contains { sentence in
+            sentence.clauses.contains { clause in
+                let core = Self.core(clause)
+                return Self.goodbyeEndings.contains { core.count >= $0.count && Array(core.suffix($0.count)) == $0 }
+            }
+        }
+    }
+
+    /// A goodbye that ends a longer clause: "Let's leave the viral video as the one to pick up next time." (13 Dec, a learner's
+    /// last words, refused as no goodbye). Only endings that close a session; "for next time" alone also defers one topic.
+    static let goodbyeEndings: [[String]] = ["pick up next time", "pick it up next time", "pick that up next time", "ran out of time"]
+        .map { $0.split(separator: " ").map(String.init) }
 
     /// Words of the candidate's own account of how they'd solve it. Counted: statements, the
     /// statement in a tag question ("That's linear, right?"), and a proposal asked as a question

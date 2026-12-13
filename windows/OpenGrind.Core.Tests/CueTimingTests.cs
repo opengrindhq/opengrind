@@ -332,6 +332,24 @@ public class CueTimingTests
         Assert.Contains(await h.Read(e => e.DrawingProblems), p => p.Contains(lines[1], StringComparison.Ordinal));
     }
 
+    /// In a lesson, a tag after a last sentence the cap cut goes with it: a cut opening's last note went up alone (13 Dec).
+    [Fact]
+    public async Task ATagAfterALastSentenceCutForLengthGoesWithItInALesson()
+    {
+        var (facts, lines) = WorkedLines(BoardRoom.Lesson);
+        var h = new CueHarness(facts, SessionPurpose.Learn);
+        await h.StartThroughIntro();
+        var output = h.Output!;
+        var eight = string.Join(" ", Enumerable.Range(1, 8).Select(i => $"Point {i} is short."));
+        h.Talker.Enqueue($"{lines[0]} {eight} This one is cut. {lines[1]}");
+        await h.Engine.CandidateTyped("Explain it all.");
+        await Fakes.Eventually(() => output.Lines is [_, { FeedFinished: true }]);
+        output.Complete(output.Lines[1].Id);
+        await Fakes.Eventually(async () => await h.Read(e => e.Utterance) is null);
+        Assert.Equal([lines[0]], await h.DrawnTags());
+        Assert.Contains(await h.Read(e => e.DrawingProblems), p => p.Contains(lines[1], StringComparison.Ordinal));
+    }
+
     /// A speculative reply's tags are read only when it is committed; one that is cancelled draws nothing.
     [Fact]
     public async Task ASpeculativeRunCommitsItsTagsOnlyAtCommit()

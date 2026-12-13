@@ -191,11 +191,13 @@ public sealed record EngineSettings
     ///
     /// The long caps also hold a step's opening, from its tag on (`OutputFilter.Session.StartStretch`). An answer to a short
     /// question of theirs gets three sentences: at two, "Wait, so the sketch is never exact?" lost the counter-example that
-    /// answered it (13 Dec, eight answers in one lesson cut to two sentences).
+    /// answered it (13 Dec, eight answers in one lesson cut to two sentences). The opening greets and states the whole question,
+    /// its numbers each with a note, in about a minute: ten sentences or 170 words.
     public void AdaptForSteps()
     {
         AdaptForSocratic();
-        OutputFilter = OutputFilter with { LongFormMaxSentences = 5, LongFormMaxWords = 85, ShortAnswerMaxSentences = 3, ShortAnswerMaxWords = 55 };
+        OutputFilter = OutputFilter with { LongFormMaxSentences = 5, LongFormMaxWords = 85, ShortAnswerMaxSentences = 3, ShortAnswerMaxWords = 55,
+            OpeningMaxSentences = 10, OpeningMaxWords = 170 };
     }
 }
 

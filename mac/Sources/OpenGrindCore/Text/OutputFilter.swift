@@ -17,6 +17,10 @@ public struct OutputFilter: Sendable {
         /// Caps for intro (presenting the problem) and wrap-up (closing), which run longer.
         public var longFormMaxSentences: Int
         public var longFormMaxWords: Int
+        /// The opening's own caps, when it carries more than the long form allows: a stepped lesson's states the whole
+        /// question (13 Dec: cut at five sentences, its numbers were never said and their notes never went up). Nil: the long form.
+        public var openingMaxSentences: Int? = nil
+        public var openingMaxWords: Int? = nil
         /// A walkthrough's answer to a short turn of theirs (at most `shortTurnWords` words: "So it's the cache, right?"), which
         /// otherwise ran to a full stretch of sixty to seventy-five words. A carry-on keeps the stretch's caps.
         public var shortTurnWords = 10
@@ -196,6 +200,7 @@ public struct OutputFilter: Sendable {
         private var limits: (sentences: Int, words: Int) {
             let s = filter.settings
             if shortAnswer { return (s.shortAnswerMaxSentences, s.shortAnswerMaxWords) }
+            if context.phase == .intro, let sentences = s.openingMaxSentences, let words = s.openingMaxWords { return (sentences, words) }
             return longForm || context.phase == .intro || context.phase == .wrapUp
                 ? (s.longFormMaxSentences, s.longFormMaxWords) : (s.maxSentences, s.maxWords)
         }
@@ -355,8 +360,10 @@ public struct OutputFilter: Sendable {
     /// "They asked how free_spots should count, so that's theirs to define." A Build mock's interviewer said this aloud: the
     /// candidate reported in the third person, which an interviewer never does to their face.
     /// "They misread one thing: watching twice counts as two views." (13 Dec): a cue's situation label said before its line.
+    /// Not "want": a lesson tells what a story's people want ("They want yesterday's top 100, midnight to midnight."), and a
+    /// step's frame was lost to it (13 Dec).
     static let reportsTheCandidate = Rx.make(
-        #"^(?:they|they'?ve|they have)\s+(?:just\s+)?(?:asked|said|wanted|want|meant|seem|seemed|are asking|'re asking|already|misread|missed|mixed up|confused|forgot|skipped|guessed)\b"#, .caseInsensitive)
+        #"^(?:they|they'?ve|they have)\s+(?:just\s+)?(?:asked|said|meant|seem|seemed|are asking|'re asking|already|misread|missed|mixed up|confused|forgot|skipped|guessed)\b"#, .caseInsensitive)
 
     static let secondPerson = Rx.make(#"\b(?:you|your|yours|yourself)\b"#, .caseInsensitive)
 

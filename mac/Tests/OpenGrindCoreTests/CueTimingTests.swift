@@ -287,6 +287,22 @@ func workedLines(room: BoardRoom, needs: (BoardHas) -> Bool = { _ in true }, cou
         #expect(await h.engine.drawingProblems.contains { $0.contains(lines[1]) })
     }
 
+    /// In a lesson, a tag after a last sentence the cap cut goes with it: a cut opening's last note went up alone (13 Dec).
+    @Test func aTagAfterALastSentenceCutForLengthGoesWithItInALesson() async throws {
+        let (facts, lines) = try workedLines(room: .lesson)
+        let h = try CueHarness(facts: facts, purpose: .learn)
+        try await h.startThroughIntro()
+        let output = try #require(h.output)
+        let eight = (1...8).map { "Point \($0) is short." }.joined(separator: " ")
+        h.talker.enqueue("\(lines[0]) \(eight) This one is cut. \(lines[1])")
+        await h.engine.candidateTyped("Explain it all.")
+        try await eventually { output.lines.count == 2 && output.lines[1].feedFinished }
+        output.complete(output.lines[1].id)
+        try await eventually { await h.engine.utterance == nil }
+        #expect(await h.drawnTags() == [lines[0]])
+        #expect(await h.engine.drawingProblems.contains { $0.contains(lines[1]) })
+    }
+
     /// A speculative reply's tags are read only when it is committed; one that is cancelled draws nothing.
     @Test func aSpeculativeRunCommitsItsTagsOnlyAtCommit() async throws {
         let (facts, lines) = try workedLines(room: .interview, needs: \.tests)

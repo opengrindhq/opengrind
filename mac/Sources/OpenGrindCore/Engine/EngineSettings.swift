@@ -176,13 +176,16 @@ public struct EngineSettings: Sendable {
     ///
     /// The long caps also hold a step's opening, from its tag on (`OutputFilter.Session.startStretch`). An answer to a short
     /// question of theirs gets three sentences: at two, "Wait, so the sketch is never exact?" lost the counter-example that
-    /// answered it (13 Dec, eight answers in one lesson cut to two sentences).
+    /// answered it (13 Dec, eight answers in one lesson cut to two sentences). The opening greets and states the whole question,
+    /// its numbers each with a note, in about a minute: ten sentences or 170 words.
     public mutating func adaptForSteps() {
         adaptForSocratic()
         outputFilter.longFormMaxSentences = 5
         outputFilter.longFormMaxWords = 85
         outputFilter.shortAnswerMaxSentences = 3
         outputFilter.shortAnswerMaxWords = 55
+        outputFilter.openingMaxSentences = 10
+        outputFilter.openingMaxWords = 170
     }
 }
 
