@@ -80,7 +80,7 @@ class HldStandard(unittest.TestCase):
     """A format-1 HLD chapter is held to HLD's standard (docs/catalog-format.md), read the same way."""
 
     def test_the_pilot_passes_and_a_deep_dive_without_its_choice_fails(self):
-        d = sd.SD / "hld/hld-url-shortener"
+        d = sd.SD / "hld/hld-api-gateway"
         _, _, sol = sd.load(d)
         html, figures = (d / "chapter.html").read_text(), qf.figures(d)
         check = lambda h: sd.check_solution(sol, chapter=h, track="hld", written_figures=figures)
@@ -129,13 +129,13 @@ class UnitTwice(unittest.TestCase):
             self.assertEqual(sd.unit_problems(d, sol, sd.load_dossier(d)), [], d.name)
 
     def test_the_check_reads_the_figures_and_the_dossier_too(self):
-        d = sd.SD / "hld/hld-rate-limiter"
+        d = sd.SD / "hld/hld-api-gateway"
         _, _, sol = sd.load(d)
         dossier = copy.deepcopy(sd.load_dossier(d))
-        dossier["scale"] = ["About {{api_servers}} servers take traffic."]
+        dossier["scale"] = ["About {{zones}} zones take traffic."]
         found = sd.unit_problems(d, sol, dossier)
         self.assertEqual(len(found), 1)
-        self.assertTrue(found[0].startswith("dossier.yaml scale[0]: '{{api_servers}} servers take'"), found)
+        self.assertTrue(found[0].startswith("dossier.yaml scale[0]: '{{zones}} zones take'"), found)
 
 
 class Rounding(unittest.TestCase):
