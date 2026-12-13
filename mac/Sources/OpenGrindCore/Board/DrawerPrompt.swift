@@ -185,6 +185,12 @@ private struct DrawerFormat: Sendable {
         let type = node["type"]
         if type?.string == "array", let items = node["items"] { return "[" + (try kind(items, &used)) + "]" }
         if type?.string == "object", node["properties"] != nil { return try object(node, &used) }
+        // A map by name (a group's given): its keys' kind, then the values a given holds.
+        if type?.string == "object" {
+            var keys = "TEXT"
+            if let names = node["propertyNames"] { keys = try kind(names, &used) }
+            return "{" + keys + ": NUMBER|TEXT|[NUMBER]|[TEXT]}"
+        }
         if let type, type.array.count == 2, type.array.map(\.string) == ["string", "null"] { return "TEXT|null" }
         switch type?.string {
         case "string": return "TEXT" + (node["pattern"]?.string.map { " matching \($0)" } ?? "")
@@ -199,7 +205,7 @@ private struct DrawerFormat: Sendable {
         let required = Set(node["required"]?.array.compactMap(\.string) ?? [])
         var parts: [String] = [], folded = false
         for (key, sub) in node["properties"]?.pairs ?? [] {
-            if hidden.contains(key) || isFreeMap(sub) { continue }
+            if hidden.contains(key) { continue }
             if body.contains(key) {
                 if !folded {
                     parts.append("FORM: BODY")
@@ -210,11 +216,6 @@ private struct DrawerFormat: Sendable {
             parts.append("\(key)\(required.contains(key) ? "" : "?"): " + (try kind(sub, &used)))
         }
         return "{" + parts.joined(separator: ", ") + "}"
-    }
-
-    /// A map with no fields of its own (a group's given): the outline has no words for it, so it is left out.
-    func isFreeMap(_ node: SheetJSON) -> Bool {
-        node["type"]?.string == "object" && node["properties"] == nil && node["$ref"] == nil
     }
 
     func outline(hidden: Set<String>) throws -> String {
@@ -235,7 +236,8 @@ private struct DrawerFormat: Sendable {
             done.insert(name)
             var mine: [String] = []
             let node = try def(name)
-            lines.append("\(meta(name)): " + (node["type"]?.string == "object" ? try object(node, &mine) : try kind(node, &mine)))
+            // Where the reply may give no values, a group may change none either (its given).
+            lines.append("\(meta(name)): " + (node["type"]?.string == "object" ? try object(node, &mine, hidden: hidden.intersection(["given"])) : try kind(node, &mine)))
             queue += mine.filter { !done.contains($0) }
         }
         let reached = wordRuns(lines.joined(separator: "\n"))
