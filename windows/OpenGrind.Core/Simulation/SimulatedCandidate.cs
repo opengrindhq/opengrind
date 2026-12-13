@@ -398,11 +398,17 @@ public sealed class BoardSight
 
     /// The report less its hidden marks (`formats/sheet.json` report.hidden): the teacher's own, never on the learner's
     /// screen. Told them, a simulated learner answered about a mark nobody could see (13 Dec). Less a figure's next group
-    /// too (report.next), which isn't drawn yet: a learner read "Next: token-bucket" aloud before that step (13 Dec).
+    /// too (report.next), which isn't drawn yet: a learner read "Next: token-bucket" aloud before that step (13 Dec). And
+    /// less the figure and group ids (report.focus, figure, shown, all, gone), which the page never draws as words: a learner
+    /// read the group id "stub" as a word and took it for an empty list (13 Dec).
     internal static string Visible(string text) =>
-        string.Join("\n", text.Split('\n').Select(whole =>
+        string.Join("\n", text.Split('\n').Where(whole => !whole.StartsWith("In focus: ", StringComparison.Ordinal)).Select(whole =>
         {
             var line = System.Text.RegularExpressions.Regex.Replace(whole, @" Next: [^.]*\.(?= Values: | Marks: |$)", "");
+            line = System.Text.RegularExpressions.Regex.Replace(line, @" All shown\.(?= Values: | Marks: |$)", "");
+            line = System.Text.RegularExpressions.Regex.Replace(line, @" Shown: [^.]*\.(?= Values: | Marks: |$)", "");
+            line = System.Text.RegularExpressions.Regex.Replace(line, @"^[^ :()]+ \(([^)]*)\): ", "A figure ($1): ");
+            line = System.Text.RegularExpressions.Regex.Replace(line, @"^[^ :()]+: erased\.$", "A figure: erased.");
             var at = line.LastIndexOf(" Marks: ", StringComparison.Ordinal);
             if (!line.EndsWith('.') || at < 0) return line;
             var body = line[(at + " Marks: ".Length)..^1];

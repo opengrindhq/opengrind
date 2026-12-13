@@ -170,11 +170,13 @@ import Testing
 
     @Test func aHiddenMarkIsNeverToldToTheLearner() {
         let line = "map (network): The map. Shown: g1. Marks: p1 at a \"hot, cold\", p2 at b (hidden), p3 at c."
-        #expect(BoardSight.visible(line) == "map (network): The map. Shown: g1. Marks: p1 at a \"hot, cold\", p3 at c.")
-        #expect(BoardSight.visible("x (row): X. Marks: p2 at b (hidden).\ny (row): Y.") == "x (row): X.\ny (row): Y.")
+        #expect(BoardSight.visible(line) == "A figure (network): The map. Marks: p1 at a \"hot, cold\", p3 at c.")
+        #expect(BoardSight.visible("x (row): X. Marks: p2 at b (hidden).\ny (row): Y.") == "A figure (row): X.\nA figure (row): Y.")
         #expect(BoardSight.visible("d (network, system): D. Shown: a. Next: b (1 of 3). Values: X.\ne (grid): E. Next: c.")
-                == "d (network, system): D. Shown: a. Values: X.\ne (grid): E.", "the next group isn't drawn yet")
-        #expect(BoardSight.visible("y (row): Y. Marks: p1 at a.") == "y (row): Y. Marks: p1 at a.")
+                == "A figure (network, system): D. Values: X.\nA figure (grid): E.", "the next group isn't drawn yet")
+        #expect(BoardSight.visible("On the board, oldest first:\nIn focus: stub-list.\nstub-list (row): Leo's list. Shown: stub, rebuilt. All shown. Values: none / P31.\nold-map: erased.")
+                == "On the board, oldest first:\nA figure (row): Leo's list. Values: none / P31.\nA figure: erased.", "ids are never drawn as words")
+        #expect(BoardSight.visible("y (row): Y. Marks: p1 at a.") == "A figure (row): Y. Marks: p1 at a.")
     }
 
     @Test func conversationAlternatesAndDecodes() throws {
