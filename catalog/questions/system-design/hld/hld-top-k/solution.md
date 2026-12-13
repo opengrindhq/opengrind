@@ -4,9 +4,9 @@ A video app has a trending page. It shows the 100 most-watched videos of the las
 
 {{figure: question}}
 
-Here's a puzzle to keep in mind. Two machines each count half of the views, and each lists its top two, as {{fig:merge}} shows. From these two lists, can you tell which video has the most views in total? Step 5 answers it.
+Here's one problem to keep in mind. Two machines each count half of the views, and each lists its top two, as {{fig:merge}} shows. From these two lists, can you tell which video has the most views in total? Step 5 answers it.
 
-{{figure: merge@puzzle}}
+{{figure: merge@lists}}
 
 ## What we're building {#scope}
 
@@ -120,7 +120,7 @@ The table is gone, so the midnight job needs the views from somewhere else. The 
 
 The log does two jobs. It soaks up bursts, so an aggregator can fall behind without losing views. And if an aggregator crashes, its counts in memory are gone, but the log still holds the views. The restarted aggregator reads them again.
 
-Each aggregator now ends the minute with its own counts. Turning them into one top 100 is the puzzle from the start.
+Each aggregator now ends the minute with its own counts. Turning them into one top 100 is the problem from the start.
 
 ## Step 5: Combine the aggregators' top lists {#split-by-item}
 
@@ -128,7 +128,7 @@ At the end of each minute, each aggregator sends its top 100 to the ranker. The 
 
 > Think first: Each aggregator saw a random share of the views. Can the ranker just keep the best 100 of their top lists?
 
-No, and the puzzle shows why. Here are the two machines from the question, as two aggregators that each keep their top two.
+No, and the problem from the start shows why. Here are the two machines from the question, as two aggregators that each keep their top two.
 
 {{figure: merge@totals}}
 
