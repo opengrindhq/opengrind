@@ -360,11 +360,14 @@ internal sealed record PhaseGuards
     /// How many turns of theirs count as a real go at the deep dive.
     internal const int DeepDiveTurns = 4;
 
+    /// A real go at the deep dive is its turns and, timed, half its time: a strong candidate's four quick turns took an interview
+    /// to trade-offs with twenty minutes left, and they ran out of things to ask (13 Dec).
     public bool TradeoffsAllowed(PhaseFacts f)
     {
-        var earned = f.TestingTurns >= DeepDiveTurns || f.AskedToStop;
-        if (f.Untimed) return earned;
-        return earned || f.TimeUp || f.Elapsed >= FollowUpsOpenAt(f);
+        var turns = f.TestingTurns >= DeepDiveTurns;
+        if (f.Untimed) return turns || f.AskedToStop;
+        var deepDiveHad = f.Phase != Phase.Testing || f.PhaseElapsed >= f.Budget(Phase.Testing) / 2;
+        return (turns && deepDiveHad) || f.AskedToStop || f.TimeUp || f.Elapsed >= FollowUpsOpenAt(f);
     }
 
     /// Why Learn refuses an early close.

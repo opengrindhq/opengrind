@@ -482,8 +482,9 @@ public struct OutputFilter: Sendable {
     private static let bold = Rx.make(#"(\*\*|__)(?=\S)(.+?)(?<=\S)\1"#)
     private static let italicStar = Rx.make(#"(?<![\w*])\*(?=\S)([^*\n]+?)(?<=\S)\*(?![\w*])"#)
     private static let italicUnderscore = Rx.make(#"(?<![\w_])_(?=\S)([^_\n]+?)(?<=\S)_(?![\w_])"#)
-    /// "[laughs]" but not "nums[left]": a stage direction never follows a word character.
-    private static let stageDirection = Rx.make(#"(?<![\w\]])\[[A-Za-z _-]{3,24}\]"#)
+    /// "[laughs]" but not "nums[left]": a stage direction never follows a word character. "[Sam, still on the interview]" was
+    /// said aloud (13 Dec).
+    private static let stageDirection = Rx.make(#"(?<![\w\]])\[(?=[^\]]*[A-Za-z]{3})[A-Za-z ,'’_-]{3,48}\]"#)
     /// "</br>", "<br>", "<b>": markup a model slips into speech (round one of the walkthrough simulations), never "a < b".
     private static let markup = Rx.make(#"</?(?:br|p|b|i|u|em|strong|span|div|li|ul|ol|sub|sup|hr|small|code)\s*/?>"#,
                                         .caseInsensitive)

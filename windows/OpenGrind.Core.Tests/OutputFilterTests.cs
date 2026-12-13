@@ -48,6 +48,7 @@ public class OutputFilterTests
     public void DropsStageDirectionsAndEmoji()
     {
         Assert.Equal("Fair enough.", Clean("[laughs] Fair enough."));
+        Assert.Equal("Thanks.", Clean("[Sam, still on the interview] Thanks."));
         Assert.Equal("Nice try", Clean("Nice try 😀"));
     }
 

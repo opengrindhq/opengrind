@@ -35,6 +35,7 @@ import Testing
 
     @Test func dropsStageDirectionsAndEmoji() {
         #expect(clean("[laughs] Fair enough.") == "Fair enough.")
+        #expect(clean("[Sam, still on the interview] Thanks.") == "Thanks.")
         #expect(clean("Nice try 😀") == "Nice try")
     }
 

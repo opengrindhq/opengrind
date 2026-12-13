@@ -100,7 +100,9 @@ public class SystemDesignPhaseTests
     public void Tradeoffs()
     {
         Assert.True(Refused(guards.Verdict(ControlTag.ToFollowUps, Facts(Phase.Testing, at: 16, phaseStartedAt: 15, drawn: true, turns: 1))));
-        Assert.Equal(Accept, guards.Verdict(ControlTag.ToFollowUps, Facts(Phase.Testing, at: 16, phaseStartedAt: 15, drawn: true, turns: PhaseGuards.DeepDiveTurns)));
+        Assert.True(Refused(guards.Verdict(ControlTag.ToFollowUps, Facts(Phase.Testing, at: 16, phaseStartedAt: 15, drawn: true, turns: PhaseGuards.DeepDiveTurns))));   // four quick turns are not yet a real go
+        var half = 15 + Fixtures.DesignDossier.TimePlan.Minutes(Phase.Testing) / 2;
+        Assert.Equal(Accept, guards.Verdict(ControlTag.ToFollowUps, Facts(Phase.Testing, at: half, phaseStartedAt: 15, drawn: true, turns: PhaseGuards.DeepDiveTurns)));
         Assert.Equal(Accept, guards.Verdict(ControlTag.ToFollowUps, Facts(Phase.Testing, at: 30, phaseStartedAt: 15, drawn: true, turns: 1)));
     }
 

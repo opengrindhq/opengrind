@@ -84,7 +84,10 @@ struct SystemDesignPhaseTests {
     @Test("Trade-offs open after a real go at the deep dive, or by the clock")
     func tradeoffs() {
         #expect(refused(guards.verdict(for: .toFollowUps, facts(.testing, at: 16, phaseStartedAt: 15, drawn: true, turns: 1))))
-        #expect(guards.verdict(for: .toFollowUps, facts(.testing, at: 16, phaseStartedAt: 15, drawn: true, turns: PhaseGuards.deepDiveTurns)) == .accept)
+        #expect(refused(guards.verdict(for: .toFollowUps, facts(.testing, at: 16, phaseStartedAt: 15, drawn: true, turns: PhaseGuards.deepDiveTurns))),
+                "four quick turns are not yet a real go")
+        let half = 15 + Fixtures.designDossier.timePlan.minutes(for: .testing) / 2
+        #expect(guards.verdict(for: .toFollowUps, facts(.testing, at: half, phaseStartedAt: 15, drawn: true, turns: PhaseGuards.deepDiveTurns)) == .accept)
         #expect(guards.verdict(for: .toFollowUps, facts(.testing, at: 30, phaseStartedAt: 15, drawn: true, turns: 1)) == .accept)
     }
 

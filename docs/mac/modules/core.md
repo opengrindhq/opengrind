@@ -230,6 +230,7 @@ The check runs on filtered sentences as they stream and holds back only a reply 
 | `[TO_CODING]` approach words / code lines | 15 / 2 | about one real sentence of approach; two lines is more than a stray keystroke. Small talk and clarifying questions don't count, proposals asked as questions do (§ Phase guards) |
 | "done" opens follow-ups | after one candidate turn in testing, with the code unchanged since and no failing run of it | § Phase guards |
 | follow-ups open by the clock | half the plan's coding + testing time left before the follow-up window (minute 27 of 45) | phase guards |
+| a design interview's trade-offs open | four turns in the deep dive and half its budget, or by the clock as above | four quick turns from a strong candidate opened them with twenty minutes left, which ran out of things to ask |
 | earliest close for an early finisher | ⅔ of the interview (minute 30 of 45), and follow-ups have had their budget; a design interview's trade-offs run until its last five minutes, or wrap-up's budget when that is more (a fast candidate was told "about out of time" with 11 minutes left; at wrap-up's budget alone, goodbyes with four minutes left were refused) | same |
 | repetition | last 3 lines, ≥ 4 key words | three covers a nudge between two repeats (the observed loop); four keeps "Yes, it can." repeatable |
 | time limits | 600 / 300 s at 45 min, scaled in proportion | § Time limits |
