@@ -227,10 +227,10 @@ public sealed partial class InterviewEngine
         return context;
     }
 
-    /// The phase's neutral line, one not said in the last few lines.
     /// Said when the talker answers a question put to it with [WAIT] twice.
     internal const string DirectQuestionFallback = "Your call. Go with the one you think matters most, and tell me why.";
 
+    /// The phase's neutral line, one not said in the last few lines.
     internal string FallbackLine() =>
         OpenGrind.Core.OutputFilter.FallbackLine(Phase, RecentLines(), Teaching, Walking);
 
