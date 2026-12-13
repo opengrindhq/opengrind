@@ -420,7 +420,7 @@ About 90 cases (see `SpokenTextNormalizerTests`). Order matters: Big-O is rewrit
 - `numbers`: magnitudes, units and rates, read before the code rules ("10k" → "10 thousand", "300ms" → "300 milliseconds", "TB/day" → "terabytes per day", "2x" → "2 times").
 - `capitals`: acronyms a writer may type in lower case ("request id", `user_id`). They are put in capitals, since a voice says "id" as a word.
 - `words`: respellings, exact case, applied before the code rules and again after them ("ID" → "eye dee", "NoSQL" → "no sequel", "XOR" → "ex or").
-- `homographs`: a word said two ways, rewritten only when its neighbours decide it ("a read replica" → "reed", "the row was read" stays).
+- `homographs`: a word said two ways, rewritten by its neighbours, or by `otherwise` when they don't decide. "read" is "reed" unless a past-tense neighbour says otherwise ("the row was read", "read by", "read so far" stay): the voices say it "red" as written, and in Sam's lines the present tense is far more common.
 
 To add a word: render the candidates as written and respelled with `opengrind bench pronounce --raw --line …` (PocketTTS voices, and `--voice kokoro:af_heart`), in a short sentence and on their own, and keep a spelling only when the recogniser hears it right in most takes of both engines. Leave out a word the voices already say right, an acronym that is also an English word or unit, and a homograph whose two readings differ only in stress ("record", "object"): the recogniser can't tell them apart, so the bench can't prove a fix. Then add a case to `PronunciationTests` in both apps.
 

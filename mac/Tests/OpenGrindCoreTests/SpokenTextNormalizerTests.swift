@@ -210,7 +210,7 @@ import Testing
     let n = SpokenTextNormalizer()
 
     @Test(arguments: [
-        // "read" is said "reed" where its neighbours make it present tense or a noun, and left where they don't.
+        // "read" is said "reed" unless its neighbours make it past tense: the voices say it "red" as written.
         ("Add a read replica.", "Add a reed replica."),
         ("It handles 10k reads per second.", "It handles 10 thousand reeds per second."),
         ("The read path is cheap.", "The reed path is cheap."),
@@ -223,6 +223,11 @@ import Testing
         ("Every row we've read is cached.", "Every row we've read is cached."),
         ("The rows read by the worker are cached.", "The rows read by the worker are cached."),
         ("I read your answer.", "I read your answer."),
+        ("Then read the next value.", "Then reed the next value."),
+        ("Count the letters and read them back.", "Count the letters and reed them back."),
+        ("What does a page read?", "What does a page reed?"),
+        ("Keep the prefix read so far.", "Keep the prefix read so far."),
+        ("The value it read earlier is stale.", "The value it read earlier is stale."),
     ])
     func read(input: String, expected: String) {
         #expect(n.normalize(input) == expected)

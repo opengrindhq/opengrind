@@ -27,6 +27,8 @@ public struct Pronunciation: @unchecked Sendable {   // NSRegularExpression is i
             var word: String
             var say: String
             var always: Bool?
+            /// Said the table's way when nothing else decides.
+            var otherwise: Bool?
             var atStart: Bool?
             var beforeHyphen: Bool?
             var skipBack: [String]?
@@ -157,7 +159,7 @@ public struct Pronunciation: @unchecked Sendable {   // NSRegularExpression is i
         return result as String
     }
 
-    /// Whether a homograph is said the table's way here. When nothing decides, it is left as written.
+    /// Whether a homograph is said the table's way here. When nothing decides, `otherwise` does.
     static func decide(_ h: File.Homograph, before: String, after: String) -> Bool {
         if h.always == true { return true }
         if h.beforeHyphen == true, after.first == "-" { return true }
@@ -170,7 +172,7 @@ public struct Pronunciation: @unchecked Sendable {   // NSRegularExpression is i
         if let prev, (h.sayAfter ?? []).contains(prev) { return true }
         if let next, (h.sayBefore ?? []).contains(next) { return true }
         if prev == nil, h.atStart == true { return true }
-        return false
+        return h.otherwise == true
     }
 
     /// The words before, nearest first, back to the start of the sentence. Lowercased; a contraction is

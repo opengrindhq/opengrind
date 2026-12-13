@@ -187,7 +187,7 @@ public class PronunciationTests
 {
     private readonly SpokenTextNormalizer n = new();
 
-    /// "read" is said "reed" where its neighbours make it present tense or a noun, and left where they don't.
+    /// "read" is said "reed" unless its neighbours make it past tense: the voices say it "red" as written.
     [Theory]
     [InlineData("Add a read replica.", "Add a reed replica.")]
     [InlineData("It handles 10k reads per second.", "It handles 10 thousand reeds per second.")]
@@ -201,6 +201,11 @@ public class PronunciationTests
     [InlineData("Every row we've read is cached.", "Every row we've read is cached.")]
     [InlineData("The rows read by the worker are cached.", "The rows read by the worker are cached.")]
     [InlineData("I read your answer.", "I read your answer.")]
+    [InlineData("Then read the next value.", "Then reed the next value.")]
+    [InlineData("Count the letters and read them back.", "Count the letters and reed them back.")]
+    [InlineData("What does a page read?", "What does a page reed?")]
+    [InlineData("Keep the prefix read so far.", "Keep the prefix read so far.")]
+    [InlineData("The value it read earlier is stale.", "The value it read earlier is stale.")]
     public void Read(string input, string expected) => Assert.Equal(expected, n.Normalize(input));
 
     [Theory]
