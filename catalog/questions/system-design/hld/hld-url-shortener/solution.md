@@ -4,11 +4,11 @@ Maya runs a bakery. She pastes the long address of her winter menu into our serv
 
 {{figure: question}}
 
-Here's a puzzle to keep in mind. Her friend Leo opens the link on Monday. That night, Maya deletes it. On Tuesday, Leo taps it again.
+Here's one problem to keep in mind. Her friend Leo opens the link on Monday. That night, Maya deletes it. On Tuesday, Leo taps it again.
 
 Where does he land, and does Maya's count go up? Step 5 starts the answer, and step 8 finishes it.
 
-{{figure: leo-week@puzzle}}
+{{figure: leo-week@problem}}
 
 ## What we're building {#scope}
 
@@ -173,7 +173,7 @@ The catch is retries. By the last year, {{fill_share}} of all codes are in use, 
 
 Random codes aren't secret, either. A scanner guessing at random finds a real link that same share of the time. Go deeper limits scanners.
 
-Making links is settled. Now back to the puzzle from the start.
+Making links is settled. Now back to the problem from the start.
 
 ## Step 5: Choose which redirect to send {#which-redirect}
 

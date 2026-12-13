@@ -6,11 +6,11 @@ A social app has a home feed. Leo follows three accounts: his friends Maya and J
 
 Maya posts a photo at 9:00. We'll follow that post to Leo's phone, through a reload, a scroll, a delete, and a month Leo spends away.
 
-Here's a puzzle to keep in mind. Maya has three followers: Leo, Ana and Ben. Nova has {{celeb_followers}}. Should Nova's post reach her readers the same way Maya's does?
+Here's one problem to keep in mind. Maya has three followers: Leo, Ana and Ben. Nova has {{celeb_followers}}. Should Nova's post reach her readers the same way Maya's does?
 
 {{fig:two-authors}} shows the two side by side. Step 6 answers it.
 
-{{figure: two-authors@puzzle}}
+{{figure: two-authors@problem}}
 
 ## What we're building {#scope}
 
@@ -193,7 +193,7 @@ The post service adds the new id to Maya's own list before it answers: one write
 
 Now Maya always sees what she just wrote, a promise called **read-your-writes**. It costs one more write while she waits. Followers still see the post a few seconds later.
 
-But every post still goes to all its author's followers, and Nova's goes to millions. Remember the puzzle.
+But every post still goes to all its author's followers, and Nova's goes to millions. Remember the problem we kept in mind.
 
 ## Step 6: Handle accounts with millions of followers {#celebrities}
 
@@ -227,7 +227,7 @@ Take Leo. His list holds Maya's P10 and Jon's P8. Nova's newest is P9, read from
 
 {{figure: two-authors@answer}}
 
-That answers the puzzle. It's called **hybrid fan-out**: most authors are pushed when they post, and a few big ones are pulled at open. Pulling was costly in step 1, but it's cheap here. An open pulls only the few big accounts a person follows, and millions read the same few posts, so they stay in the post store's cache.
+That answers the problem from the start. It's called **hybrid fan-out**: most authors are pushed when they post, and a few big ones are pulled at open. Pulling was costly in step 1, but it's cheap here. An open pulls only the few big accounts a person follows, and millions read the same few posts, so they stay in the post store's cache.
 
 The cost: two paths to build and test, and one extra read at each open for each big account the person follows.
 

@@ -4,9 +4,9 @@ Our company sells a public API. A customer on the standard plan may call each ro
 
 {{figure: question}}
 
-Here's a puzzle to keep in mind. Juniper is a small company on the standard plan. Its requests spread over all our API servers, and each server counts Juniper on its own. In one minute Juniper sends {{split_admit}}, as {{fig:forty-counters}} shows.
+Here's one problem to keep in mind. Juniper is a small company on the standard plan. Its requests spread over all our API servers, and each server counts Juniper on its own. In one minute Juniper sends {{split_admit}}, as {{fig:forty-counters}} shows.
 
-{{figure: forty-counters@puzzle}}
+{{figure: forty-counters@problem}}
 
 Every server sees Juniper under its limit, so none refuses anything. Juniper gets far past its plan, and nobody notices. Where should its count live? Step 6 answers it.
 
@@ -173,7 +173,7 @@ All of this still lives on one server, and we have {{api_servers}}.
 
 ## Step 6: Share one count across every server {#shared-count}
 
-Back to the puzzle. Each server sees only its share of Juniper's requests, so none refuses, and together they allow {{split_admit}} a minute.
+Back to the problem we kept in mind. Each server sees only its share of Juniper's requests, so none refuses, and together they allow {{split_admit}} a minute.
 
 > Think first: Juniper's requests are spread over every server. Where does its count live?
 
