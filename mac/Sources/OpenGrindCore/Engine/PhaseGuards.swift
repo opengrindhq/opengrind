@@ -362,17 +362,23 @@ struct PhaseGuards {
     }
 
     /// Wrap-up may come when only the follow-up and wrap-up budgets are left, when the candidate
-    /// asked to stop, or once follow-ups have had their time.
+    /// asked to stop, or once follow-ups have had their time. A design interview's trade-offs are part of the design, not a
+    /// coda: there wrap-up comes only with its own budget left (`closeOpensAt`).
     func closingAllowed(_ f: PhaseFacts) -> Bool {
         if f.untimed { return f.askedToStop || f.phase >= .followUps || f.lastRun?.passedEveryTest == true }
-        if f.timeUp || f.askedToStop || f.left <= f.closingWindow { return true }
+        if f.timeUp || f.askedToStop || f.left <= (f.designing ? f.budget(.wrapUp) : f.closingWindow) { return true }
         return f.phase >= .followUps && f.elapsed >= closeOpensAt(f)
     }
 
     /// In follow-ups: the time from which closing is allowed. Follow-ups get at least their
     /// budget, and an early finisher keeps getting them until `earliestCloseShare` of the
     /// interview has passed (never later than the planned follow-up window).
+    ///
+    /// A design interview keeps its trade-offs until only wrap-up's budget is left: a candidate who reached them early was
+    /// told "we're about out of time" with 11 minutes left, and another's interview ended at 31 of 45 (13 Dec). The interview's
+    /// probes and wrong roads fill the time.
     func closeOpensAt(_ f: PhaseFacts) -> TimeInterval {
+        if f.designing { return f.total - f.budget(.wrapUp) }
         let start = f.phase == .followUps ? f.phaseStartedAt : f.elapsed
         return min(f.total - f.closingWindow, max(start + f.budget(.followUps), settings.earliestCloseShare * f.total))
     }

@@ -188,10 +188,14 @@ public sealed record EngineSettings
     /// A stepped Socratic lesson on top of `AdaptForLearning`, which the engine applies itself as it does the others: a
     /// Socratic lesson's caps, and a walkthrough's for the recap, which says the lesson again (the learning caps would let it run
     /// to ten sentences). The second mentor stays on: it writes each step's deciding question.
+    ///
+    /// The long caps also hold a step's opening, from its tag on (`OutputFilter.Session.StartStretch`). An answer to a short
+    /// question of theirs gets three sentences: at two, "Wait, so the sketch is never exact?" lost the counter-example that
+    /// answered it (13 Dec, eight answers in one lesson cut to two sentences).
     public void AdaptForSteps()
     {
         AdaptForSocratic();
-        OutputFilter = OutputFilter with { LongFormMaxSentences = 5, LongFormMaxWords = 85 };
+        OutputFilter = OutputFilter with { LongFormMaxSentences = 5, LongFormMaxWords = 85, ShortAnswerMaxSentences = 3, ShortAnswerMaxWords = 55 };
     }
 }
 
@@ -268,6 +272,8 @@ public sealed record SilenceSettings
     public double WalkOpeningShare { get; set; } = 2;
     /// A design lesson's question step is about a minute, two to four stretches: half a step's share.
     public double WalkQuestionShare { get; set; } = 0.5;
+    /// A written step's time for each of its stretches (`InterviewEngine.StepShares`): about a stretch said and taken in.
+    public double WalkStoryStretch { get; set; } = 45;
     /// A walkthrough is well behind once the steps already done took more than this many times their share: from then on
     /// a step leaves out its side points. Steps vary by about this much on their own, so it takes the learner's questions as
     /// well to get here. Never an explanation cut short: the learner can still ask anything.

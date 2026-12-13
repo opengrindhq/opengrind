@@ -778,13 +778,11 @@ extension InterviewEngine {
         }
         run?.step = number - 1
         if w.current != number - 1 { lightMapPart(step: number - 1) }
-        // A reply that opens a step is the lesson, not a short answer. The recap says the lesson again on purpose: no
-        // repetition check, and the long caps, so its closing question isn't cut and asked for again.
-        run?.filter.shortAnswer = false
-        if w.outline.steps[number - 1].isRecap {
-            run?.repetition = nil
-            run?.filter.longForm = true
-        }
+        // A reply that opens a step is the lesson, not a short answer: from the tag on it is a stretch of its own under the
+        // long caps in a stepped lesson and at the recap, whatever came before it (`startStretch`). A walkthrough's stretch keeps
+        // its short caps. The recap says the lesson again on purpose: no repetition check.
+        run?.filter.startStretch(longCaps: w.asks || w.outline.steps[number - 1].isRecap)
+        if w.outline.steps[number - 1].isRecap { run?.repetition = nil }
         if let id = run?.utteranceID, utterance?.id == id { utterance?.step = number - 1 }
     }
 
@@ -795,8 +793,12 @@ extension InterviewEngine {
         guard var w = walk, !w.yourTurn else { return }
         w.emptyCarryOns = 0
         w.lastLineShowedFigure = u.putFigure
-        // The recap heard to its end is not said again; one cut off is.
-        if let step = u.step ?? w.current, w.outline.steps[step].isRecap, u.feedDone, heard == u.displayText { w.recapHeard = true }
+        // The recap heard to its end is not said again; one cut off is. A map recap is heard once its stretches are.
+        if let step = u.step ?? w.current, w.outline.steps[step].isRecap, u.feedDone, heard == u.displayText {
+            w.recapLines += 1
+            let walksTheMap = w.outline.steps[step].figures.contains("\(DossierRenderer.mapFigure):all")
+            if !walksTheMap || w.recapLines >= Self.mapRecapStretches { w.recapHeard = true }
+        }
         // A stepped lesson's line that opens another step starts that step's question afresh, a step gone back to included,
         // and so does the current step picked again in the list.
         let reopened = w.asks && u.trigger == .pickedStep && u.step != nil && u.step == w.current
@@ -1060,11 +1062,16 @@ extension InterviewEngine {
     }
 
     /// Each step's share of the lesson's time: `walkStepTarget`, the opening on the whole `walkOpeningShare` times it and the
-    /// question `walkQuestionShare` times it.
+    /// question `walkQuestionShare` times it. A written step gets `walkStoryStretch` for each of its stretches (frame and question,
+    /// the answer, each beat, the exit check) when that is more: judged story steps of six beats were pushed shut at twice
+    /// the plain share, their exit checks and a promised idea left out.
     func stepShares(_ outline: LessonOutline) -> [TimeInterval] {
         let s = settings.silence
         return outline.steps.indices.map { i in
-            i == outline.openingStep ? s.walkStepTarget * s.walkOpeningShare
+            if let story = outline.steps[i].story {
+                return max(s.walkStepTarget, s.walkStoryStretch * Double(story.beats.count + 3))
+            }
+            return i == outline.openingStep ? s.walkStepTarget * s.walkOpeningShare
                 : i == outline.questionStep ? s.walkStepTarget * s.walkQuestionShare : s.walkStepTarget
         }
     }
@@ -1148,5 +1155,8 @@ extension InterviewEngine {
     static let recapHeardLine = "They have heard the recap: don't say it again. Ask once whether there's anything they'd like "
         + "to go over again, and stop there."
     static let recapAskedLine = "You have asked whether there's anything to go over again. If they said no, or nothing, close now "
-        + "with [END] and a short goodbye. If they named something, go over it briefly, then close the same way."
+        + "with [END] and a short goodbye. If they named something, go over it in a short stretch or two, with no [END], and "
+        + "ask whether that settles it; close only once they have nothing more."
+    /// The map recap's stretches heard before it counts as heard (`WalkState.recapLines`).
+    static let mapRecapStretches = 3
 }

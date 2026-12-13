@@ -321,6 +321,10 @@ struct WalkState {
     /// At the recap: a line of it was heard. From then on a carry-on only asks whether to go over anything (`askGoOver`): a
     /// recap whose closing question was cut had been said a second time.
     var recapHeard = false
+    /// Recap lines heard whole. A map recap walks the map in three or four stretches, so it is heard only after
+    /// `InterviewEngine.mapRecapStretches` of them, or once one asks: a walk cut to its first sentence was taken for the whole
+    /// recap, and the lesson went straight to asking what to go over (13 Dec).
+    var recapLines = 0
     /// The goodbye asked for after that question was heard: the lesson carries on no further by itself.
     var closed = false
     /// A stepped Socratic lesson: the teacher asks one deciding question a step and waits for the learner, carries on through

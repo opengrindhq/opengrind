@@ -56,7 +56,8 @@ import Testing
         #expect(stepping && !walking)
         let s = await h.engine.settings
         #expect(s.outputFilter.maxSentences == 4 && s.outputFilter.maxWords == 60 && s.outputFilter.keepsClosingQuestion)
-        #expect(s.outputFilter.longFormMaxSentences == 5 && s.outputFilter.longFormMaxWords == 85, "the recap's caps")
+        #expect(s.outputFilter.longFormMaxSentences == 5 && s.outputFilter.longFormMaxWords == 85, "the recap's and a step opening's caps")
+        #expect(s.outputFilter.shortAnswerMaxSentences == 3 && s.outputFilter.shortAnswerMaxWords == 55, "an answer to a short question")
         #expect(await (try harness(thinker: true)).engine.settings.thinkerSchedule.enabled, "the second mentor stays on")
         #expect(await !(try harness(dossier: Fixtures.designDossier)).engine.stepping)
         #expect(await !(try harness(purpose: .help, style: nil)).engine.stepping)

@@ -1251,6 +1251,25 @@ public class WalkthroughTests
     }
 
     [Fact]
+    public async Task AMapRecapIsHeardOnlyOnceItsStretchesAre()
+    {
+        var d = Fixtures.WalkDossier;
+        d.Teaching!.Lesson[0].Figures = ["diagram:start"];
+        var h = MakeHarness(dossier: d);
+        await Begin(h, "[STEP 6] We started with one table, and each number broke it.", "Reads went to the cache first.",
+            "The hot key broke next, so it got copies.", "Anything you'd like to go over again?");
+        await h.Advance(3.25);
+        await h.SpokenLine(2);
+        Assert.Contains("The whole map is on the board. Walk it once", await h.Read(e => e.LessonLine()), StringComparison.Ordinal);
+        await h.Advance(3.25);
+        await h.SpokenLine(3);
+        Assert.Contains("The whole map is on the board. Walk it once", await h.Read(e => e.LessonLine()), StringComparison.Ordinal);
+        await h.Advance(3.25);
+        await h.SpokenLine(4);
+        Assert.Contains("They have heard the recap: don't say it again.", await h.Read(e => e.LessonLine()), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task TheRecapRunsLongSoItsQuestionIsNotCut()
     {
         var h = MakeHarness();

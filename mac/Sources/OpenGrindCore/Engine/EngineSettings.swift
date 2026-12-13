@@ -173,10 +173,16 @@ public struct EngineSettings: Sendable {
     /// A stepped Socratic lesson on top of `adaptForLearning`, which the engine applies itself as it does the others: a
     /// Socratic lesson's caps, and a walkthrough's for the recap, which says the lesson again (the learning caps would let it run
     /// to ten sentences). The second mentor stays on: it writes each step's deciding question.
+    ///
+    /// The long caps also hold a step's opening, from its tag on (`OutputFilter.Session.startStretch`). An answer to a short
+    /// question of theirs gets three sentences: at two, "Wait, so the sketch is never exact?" lost the counter-example that
+    /// answered it (13 Dec, eight answers in one lesson cut to two sentences).
     public mutating func adaptForSteps() {
         adaptForSocratic()
         outputFilter.longFormMaxSentences = 5
         outputFilter.longFormMaxWords = 85
+        outputFilter.shortAnswerMaxSentences = 3
+        outputFilter.shortAnswerMaxWords = 55
     }
 }
 
@@ -250,6 +256,8 @@ public struct SilenceSettings: Sendable, Hashable {
     public var walkOpeningShare: Double = 2
     /// A design lesson's question step is about a minute, two to four stretches: half a step's share.
     public var walkQuestionShare: Double = 0.5
+    /// A written step's time for each of its stretches (`InterviewEngine.stepShares`): about a stretch said and taken in.
+    public var walkStoryStretch: TimeInterval = 45
     /// A walkthrough is well behind once the steps already done took more than this many times their share: from then on
     /// a step leaves out its side points. Steps vary by about this much on their own, so it takes the learner's questions as
     /// well to get here. Never an explanation cut short: the learner can still ask anything.

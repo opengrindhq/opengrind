@@ -104,6 +104,18 @@ public class SystemDesignPhaseTests
         Assert.Equal(Accept, guards.Verdict(ControlTag.ToFollowUps, Facts(Phase.Testing, at: 30, phaseStartedAt: 15, drawn: true, turns: 1)));
     }
 
+    // Trade-offs keep the time until only wrap-up's is left
+    [Fact]
+    public void TradeoffsKeepTheTime()
+    {
+        var opens = (45 - Fixtures.DesignDossier.TimePlan.Minutes(Phase.WrapUp)) * 60;
+        Assert.Equal(opens, guards.CloseOpensAt(Facts(Phase.FollowUps, at: 26, phaseStartedAt: 25, drawn: true)));
+        Assert.True(Refused(guards.Verdict(ControlTag.ToWrapUp, Facts(Phase.FollowUps, at: 34, phaseStartedAt: 25, drawn: true))),
+            "11 minutes left is no time to close");
+        Assert.Equal(Accept, guards.Verdict(ControlTag.ToWrapUp, Facts(Phase.FollowUps, at: opens / 60, phaseStartedAt: 25, drawn: true)));
+        Assert.Equal(Accept, guards.Verdict(ControlTag.ToWrapUp, Facts(Phase.FollowUps, at: 34, phaseStartedAt: 25, drawn: true, stop: true)));
+    }
+
     // Learn has no clock: the same moves, on the work alone
     [Fact]
     public void Learn()

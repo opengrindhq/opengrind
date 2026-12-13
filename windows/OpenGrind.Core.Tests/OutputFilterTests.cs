@@ -146,6 +146,7 @@ public class OutputFilterTests
     {
         Assert.Equal("What's the time complexity?", Clean("Interviewer: What's the time complexity?"));
         Assert.Equal("Yes, it can be negative.", Clean("Answer: yes, it can be negative."));
+        Assert.Equal("The live day slides.", Clean("Beat to say: the live day slides."));
         Assert.Equal("What would you check first?", filter.Filter("Say: Take your time.\nAsk: What would you check first?", approach));
     }
 
@@ -157,6 +158,7 @@ public class OutputFilterTests
     [InlineData("Ask what total they get from those two trades.")]
     [InlineData("So the next thing to do is a hint about the order.")]
     [InlineData("Remind her that the list can be empty.")]
+    [InlineData("They misread one thing: watching twice counts as two views.")]
     public void DropsNarrationAndInstructions(string line)
     {
         Assert.Equal(Drop(DropReason.Narration), filter.Clean(line, approach));
@@ -325,6 +327,17 @@ public class OutputFilterTests
     }
 
     // MARK: Session: caps and fallback
+
+    [Fact]
+    public void AStepOpeningIsAStretchOfItsOwnUnderTheLongCaps()
+    {
+        var s = filter.NewSession(approach);
+        foreach (var line in new[] { "One.", "Two.", "Three." }) Assert.Equal(line, s.Process(line));
+        Assert.Null(s.Process("Four."));
+        s.StartStretch(true);
+        foreach (var line in new[] { "Five.", "Six.", "Seven.", "Eight." }) Assert.Equal(line, s.Process(line));
+        Assert.Equal([DropReason.LengthCap], s.Dropped);
+    }
 
     [Fact]
     public void CapsSentencesAndWords()

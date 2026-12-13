@@ -90,7 +90,9 @@ public static class ControlTagExtensions
 /// - A walkthrough's step tag (`[STEP 4]`, `LessonOutline.Tag`) before the reply's first words, board and control tags aside,
 ///   is reported as `.step`. It is not a `ControlTag`: it carries a number. One written late, within or just after the first
 ///   sentence ("Now one request through every box. [STEP 9]"), still opens its step, as if it stood first: dropped, the step
-///   never showed in the list (round one of the walkthrough simulations). Further on, or a second one, it is a stray.
+///   never showed in the list (round one of the walkthrough simulations). So does one further on that follows a finished
+///   sentence: a reply that closes one step in two or three sentences and then opens the next lost the new step, its board
+///   and its frame (story lessons of 13 Dec, six times in two lessons). Inside a later sentence, or a second one, it is a stray.
 /// - Short bracketed stage directions ("[laughs]", "[pause]") are dropped silently.
 /// - Fenced code blocks are dropped: the interviewer never reads code aloud.
 /// - An unclosed tag-like bracket at the end of the stream (a reply cut by the token cap) is dropped too.
@@ -291,8 +293,9 @@ public sealed record TalkerReplyParser
                 }
                 var inner = Slice(i + 1, close);
                 var end = close + 1;
-                // Before the first words, or late within the first sentence or just after it (`.step`).
-                var lateStep = wordsYet && sentenceEnds + (previous.Length == 1 && ".!?".Contains(previous, StringComparison.Ordinal) ? 1 : 0) <= 1;
+                // Before the first words, late within the first sentence or just after it, or after any finished sentence (`.step`).
+                var lateStep = wordsYet && (sentenceEnds + (previous.Length == 1 && ".!?".Contains(previous, StringComparison.Ordinal) ? 1 : 0) <= 1
+                    || lastWritten is { Length: 1 } && ".!?".Contains(lastWritten, StringComparison.Ordinal));
                 if (!indexing && (!wordsYet || lateStep) && !stepGiven && StepNumber(inner) is { } step)
                 {
                     FlushText();

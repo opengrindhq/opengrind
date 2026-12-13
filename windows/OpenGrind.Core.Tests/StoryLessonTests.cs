@@ -137,11 +137,21 @@ public class StoryLessonTests
     }
 
     [Fact]
+    public async Task AWrittenStepsTimeGrowsWithItsBeats()
+    {
+        var h = MakeHarness();
+        var outline = LessonOutline.Of(Fixtures.StoryDossier)!;
+        Assert.Equal([90.0, 180, 180, 180], await h.Read(e => e.StepShares(outline)));   // a one-beat step keeps the plain share
+        outline.Steps[1].Story = outline.Steps[1].Story! with { Beats = Enumerable.Repeat(new StoryBeat("One more beat."), 6).ToList() };
+        Assert.Equal(45.0 * 9, (await h.Read(e => e.StepShares(outline)))[1]);   // six beats, the frame, the answer and the exit
+    }
+
+    [Fact]
     public void AnOverrunTagStaysWithinTheFirstSentenceAndAWrittenStepAsksItsExitFirst()
     {
         var close = new Directive.StepOverrun().TextFor(SessionFormat.SystemDesign);
         Assert.True(close.Contains("one sentence at most", StringComparison.Ordinal)
-                    && close.Contains("A tag after a second sentence is not read.", StringComparison.Ordinal));
+                    && close.Contains("Then the tag, at the start of a sentence", StringComparison.Ordinal));
         var exit = new Directive.StepOverrunExit().TextFor(SessionFormat.SystemDesign);
         Assert.True(exit.Contains("end the reply on the step's exit check", StringComparison.Ordinal)
                     && !exit.Contains("tag", StringComparison.Ordinal));

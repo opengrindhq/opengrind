@@ -422,19 +422,25 @@ internal sealed record PhaseGuards
         f.Total - f.ClosingWindow - Settings.FollowUpsAfterShare * (f.Budget(Phase.Coding) + f.Budget(Phase.Testing));
 
     /// Wrap-up may come when only the follow-up and wrap-up budgets are left, when the candidate
-    /// asked to stop, or once follow-ups have had their time.
+    /// asked to stop, or once follow-ups have had their time. A design interview's trade-offs are part of the design, not a
+    /// coda: there wrap-up comes only with its own budget left (`CloseOpensAt`).
     public bool ClosingAllowed(PhaseFacts f)
     {
         if (f.Untimed) return f.AskedToStop || f.Phase >= Phase.FollowUps || f.LastRun?.PassedEveryTest == true;
-        if (f.TimeUp || f.AskedToStop || f.Left <= f.ClosingWindow) return true;
+        if (f.TimeUp || f.AskedToStop || f.Left <= (f.Designing ? f.Budget(Phase.WrapUp) : f.ClosingWindow)) return true;
         return f.Phase >= Phase.FollowUps && f.Elapsed >= CloseOpensAt(f);
     }
 
     /// In follow-ups: the time from which closing is allowed. Follow-ups get at least their
     /// budget, and an early finisher keeps getting them until `earliestCloseShare` of the
     /// interview has passed (never later than the planned follow-up window).
+    ///
+    /// A design interview keeps its trade-offs until only wrap-up's budget is left: a candidate who reached them early was
+    /// told "we're about out of time" with 11 minutes left, and another's interview ended at 31 of 45 (13 Dec). The interview's
+    /// probes and wrong roads fill the time.
     public double CloseOpensAt(PhaseFacts f)
     {
+        if (f.Designing) return f.Total - f.Budget(Phase.WrapUp);
         var start = f.Phase == Phase.FollowUps ? f.PhaseStartedAt : f.Elapsed;
         return Math.Min(f.Total - f.ClosingWindow, Math.Max(start + f.Budget(Phase.FollowUps), Settings.EarliestCloseShare * f.Total));
     }

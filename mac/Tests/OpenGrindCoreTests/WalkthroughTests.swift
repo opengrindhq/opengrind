@@ -819,6 +819,24 @@ extension Fixtures {
         try await eventually("ended") { await h.engine.ended }
     }
 
+    @Test func aMapRecapIsHeardOnlyOnceItsStretchesAre() async throws {
+        var d = Fixtures.walkDossier
+        d.teaching?.lesson[0].figures = ["diagram:start"]
+        let h = try harness(dossier: d)
+        try await begin(h, "[STEP 6] We started with one table, and each number broke it.", "Reads went to the cache first.",
+                        "The hot key broke next, so it got copies.", "Anything you'd like to go over again?")
+        try await h.advance(by: 3.25)
+        try await h.spokenLine(2)
+        #expect(try #require(await h.engine.lessonLine()).contains("The whole map is on the board. Walk it once"),
+                "one stretch is only the start of the walk")
+        try await h.advance(by: 3.25)
+        try await h.spokenLine(3)
+        #expect(try #require(await h.engine.lessonLine()).contains("The whole map is on the board. Walk it once"))
+        try await h.advance(by: 3.25)
+        try await h.spokenLine(4)
+        #expect(try #require(await h.engine.lessonLine()).contains("They have heard the recap: don't say it again."))
+    }
+
     @Test func theRecapRunsLongSoItsQuestionIsNotCut() async throws {
         let h = try harness()
         let recap = "[STEP 5] To sum up, reads go to the cache first. The hot key is what breaks first under load. "

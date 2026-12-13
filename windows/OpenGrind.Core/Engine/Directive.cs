@@ -503,7 +503,7 @@ internal abstract record Directive
                     return "Carry on the lesson from where it stopped, in one small stretch: one idea in two or three short sentences, about "
                 + "forty words, with its point written as a note. If the step "
                         + "you're on is done, open the next one with its step tag, as the lesson line says. If your last turn answered "
-                        + "their question, start with a few words naming where the lesson was (\"Back to the write path.\"), then finish "
+                        + "their question, start with a few words naming where the lesson was, worded afresh each time, then finish "
                         + "the thought that was cut. Don't repeat what they heard, and don't end on a question you mean to answer yourself.";
                 case PickedStep { Number: var number }:
                     return $"They picked step {number} in the lesson's list. Go there now: open your reply with {LessonOutline.Tag(number)}, "
@@ -540,8 +540,8 @@ internal abstract record Directive
                 case StepOverrun:
                     return "This step has run past twice its time (the lesson line's pace). Close it in this reply. Before the next step's "
                         + "tag say one sentence at most: an answer to what they just asked, if anything, with the step's point, and that "
-                        + "you can come back to it at the end. Then the tag, and open that step, framed and ending on its question. A tag "
-                        + "after a second sentence is not read.";
+                        + "you can come back to it at the end. Then the tag, at the start of a sentence, and open that step, framed and ending on its "
+                        + "question.";
                 case StepOverrunExit:
                     return "This step has run past twice its time (the lesson line's pace). In this reply, answer what they just asked, "
                         + "if anything, in a sentence; don't follow a side question further, and say you can come back to it at the end. "
