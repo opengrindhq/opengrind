@@ -88,14 +88,15 @@ struct SystemDesignPhaseTests {
         #expect(guards.verdict(for: .toFollowUps, facts(.testing, at: 30, phaseStartedAt: 15, drawn: true, turns: 1)) == .accept)
     }
 
-    @Test("Trade-offs keep the time until only wrap-up's is left")
+    @Test("Trade-offs keep the time until the last five minutes")
     func tradeoffsKeepTheTime() {
-        let opens = (45 - Fixtures.designDossier.timePlan.minutes(for: .wrapUp)) * 60
+        let opens = 45 * 60 - max(Fixtures.designDossier.timePlan.minutes(for: .wrapUp) * 60, PhaseGuards.designClosesWithin)
         #expect(guards.closeOpensAt(facts(.followUps, at: 26, phaseStartedAt: 25, drawn: true)) == opens)
         #expect(refused(guards.verdict(for: .toWrapUp, facts(.followUps, at: 34, phaseStartedAt: 25, drawn: true))),
                 "11 minutes left is no time to close")
         #expect(guards.verdict(for: .toWrapUp, facts(.followUps, at: opens / 60, phaseStartedAt: 25, drawn: true)) == .accept)
         #expect(guards.verdict(for: .toWrapUp, facts(.followUps, at: 34, phaseStartedAt: 25, drawn: true, stop: true)) == .accept)
+        #expect(guards.verdict(for: .end, facts(.followUps, at: 41, phaseStartedAt: 25, drawn: true)) == .accept, "a goodbye with four minutes left")
     }
 
     @Test("Learn has no clock: the same moves, on the work alone")

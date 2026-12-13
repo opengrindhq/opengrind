@@ -386,13 +386,14 @@ struct CandidateProgress {
     var testingTurns = 0
     /// Their latest turn asks to end the interview ("can we end the interview?").
     var askedToStop = false
-    /// Their latest turn says goodbye or that they're stopping (a lesson's `[END]` goes through).
+    /// They have said goodbye or that they're stopping (a lesson's `[END]` goes through). It stays said: a learner who said
+    /// "so I'll stop there" and then "Thanks, that helped a lot" had four goodbyes refused (13 Dec).
     var saidGoodbye = false
 
     /// Takes in one candidate turn, said in `phase` with `code` in the editor.
     mutating func note(_ text: String, phase: Phase, problemRevealed: Bool, code: String, guards: PhaseGuards) {
         askedToStop = guards.asksToStop(text)
-        saidGoodbye = guards.saysGoodbye(text)
+        saidGoodbye = saidGoodbye || guards.saysGoodbye(text)
         if problemRevealed && phase < .coding { approachWords += guards.statementWords(text) }
         if phase == .testing { testingTurns += 1 }
         if phase >= .coding && guards.saysDone(text) { doneWithCode = code }

@@ -108,12 +108,13 @@ public class SystemDesignPhaseTests
     [Fact]
     public void TradeoffsKeepTheTime()
     {
-        var opens = (45 - Fixtures.DesignDossier.TimePlan.Minutes(Phase.WrapUp)) * 60;
+        var opens = 45 * 60 - Math.Max(Fixtures.DesignDossier.TimePlan.Minutes(Phase.WrapUp) * 60, PhaseGuards.DesignClosesWithin);
         Assert.Equal(opens, guards.CloseOpensAt(Facts(Phase.FollowUps, at: 26, phaseStartedAt: 25, drawn: true)));
         Assert.True(Refused(guards.Verdict(ControlTag.ToWrapUp, Facts(Phase.FollowUps, at: 34, phaseStartedAt: 25, drawn: true))),
             "11 minutes left is no time to close");
         Assert.Equal(Accept, guards.Verdict(ControlTag.ToWrapUp, Facts(Phase.FollowUps, at: opens / 60, phaseStartedAt: 25, drawn: true)));
         Assert.Equal(Accept, guards.Verdict(ControlTag.ToWrapUp, Facts(Phase.FollowUps, at: 34, phaseStartedAt: 25, drawn: true, stop: true)));
+        Assert.Equal(Accept, guards.Verdict(ControlTag.End, Facts(Phase.FollowUps, at: 41, phaseStartedAt: 25, drawn: true)));   // a goodbye with four minutes left
     }
 
     // Learn has no clock: the same moves, on the work alone

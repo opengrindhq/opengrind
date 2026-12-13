@@ -179,6 +179,15 @@ public class OutputFilterTests
     }
 
     [Fact]
+    public void AReplyToTheirTurnDropsTheyOpeningAboutThem()
+    {
+        var replying = new Context(Phase.Approach) { LastCandidateTurn = "We're almost out of time, so I'll stop there." };
+        Assert.Equal(Drop(DropReason.Narration), filter.Clean("They're stopping, and they want the viral part to write down.", replying));
+        Assert.NotNull(Clean("They want yesterday's top 100, midnight to midnight."));   // a lesson's own stretch tells a story's people
+        Assert.NotNull(Clean("They want you to keep a running count.", replying));   // said to them
+    }
+
+    [Fact]
     public void NarrationAloneFallsBack()
     {
         var s = filter.NewSession(approach);

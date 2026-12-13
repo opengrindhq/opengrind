@@ -429,20 +429,27 @@ internal sealed record PhaseGuards
     public bool ClosingAllowed(PhaseFacts f)
     {
         if (f.Untimed) return f.AskedToStop || f.Phase >= Phase.FollowUps || f.LastRun?.PassedEveryTest == true;
-        if (f.TimeUp || f.AskedToStop || f.Left <= (f.Designing ? f.Budget(Phase.WrapUp) : f.ClosingWindow)) return true;
+        if (f.TimeUp || f.AskedToStop || f.Left <= (f.Designing ? DesignCloseWindow(f) : f.ClosingWindow)) return true;
         return f.Phase >= Phase.FollowUps && f.Elapsed >= CloseOpensAt(f);
     }
+
+    /// A design interview may close in its last five minutes, or its wrap-up's budget when that is more. At wrap-up's budget
+    /// alone, interviewers closing with two to six minutes left were refused up to eight times and said a stock line instead of
+    /// their goodbye (13 Dec).
+    public const double DesignClosesWithin = 300;
+
+    public double DesignCloseWindow(PhaseFacts f) => Math.Max(f.Budget(Phase.WrapUp), DesignClosesWithin);
 
     /// In follow-ups: the time from which closing is allowed. Follow-ups get at least their
     /// budget, and an early finisher keeps getting them until `earliestCloseShare` of the
     /// interview has passed (never later than the planned follow-up window).
     ///
-    /// A design interview keeps its trade-offs until only wrap-up's budget is left: a candidate who reached them early was
+    /// A design interview keeps its trade-offs until its close window (`designCloseWindow`): a candidate who reached them early was
     /// told "we're about out of time" with 11 minutes left, and another's interview ended at 31 of 45 (13 Dec). The interview's
     /// probes and wrong roads fill the time.
     public double CloseOpensAt(PhaseFacts f)
     {
-        if (f.Designing) return f.Total - f.Budget(Phase.WrapUp);
+        if (f.Designing) return f.Total - DesignCloseWindow(f);
         var start = f.Phase == Phase.FollowUps ? f.PhaseStartedAt : f.Elapsed;
         return Math.Min(f.Total - f.ClosingWindow, Math.Max(start + f.Budget(Phase.FollowUps), Settings.EarliestCloseShare * f.Total));
     }
@@ -580,7 +587,8 @@ internal sealed record PhaseGuards
 
     /// A goodbye that ends a longer clause: "Let's leave the viral video as the one to pick up next time." (13 Dec, a learner's
     /// last words, refused as no goodbye). Only endings that close a session; "for next time" alone also defers one topic.
-    internal static readonly string[][] GoodbyeEndings = new[] { "pick up next time", "pick it up next time", "pick that up next time", "ran out of time" }
+    internal static readonly string[][] GoodbyeEndings = new[] { "pick up next time", "pick it up next time", "pick that up next time", "out of time",
+        "i'll stop there", "i'll stop here", "let's stop there", "let's stop here", "we can stop there", "we can stop here", "before we finish" }
         .Select(p => p.Split(' ')).ToArray();
 
     /// Words of the candidate's own account of how they'd solve it. Counted: statements, the

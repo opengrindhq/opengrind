@@ -135,6 +135,9 @@ public struct OutputFilter: Sendable {
         if !settings.honestAboutAI, Rx.matches(Self.aiIdentity, s) { return .drop(.aiIdentity) }
         if Rx.matches(Self.internalTerms, s) { return .drop(.internalTerm) }
         if Self.narrates(s) { return .drop(.narration) }
+        if !context.lastCandidateTurn.isEmpty, Rx.matches(Self.reportsTheirTurn, s), !Rx.matches(Self.secondPerson, s) {
+            return .drop(.narration)
+        }
         if settings.holdsHands || settings.dropsEchoes, context.phase != .intro, context.phase != .wrapUp, context.phase != .ended {
             if settings.holdsHands, Rx.matches(Self.directs, s) || Rx.matches(Self.announces, s) { return .drop(.directing) }
             if Self.echoes(s, of: context.lastCandidateTurn) { return .drop(.directing) }
@@ -364,6 +367,13 @@ public struct OutputFilter: Sendable {
     /// step's frame was lost to it (13 Dec).
     static let reportsTheCandidate = Rx.make(
         #"^(?:they|they'?ve|they have)\s+(?:just\s+)?(?:asked|said|meant|seem|seemed|are asking|'re asking|already|misread|missed|mixed up|confused|forgot|skipped|guessed)\b"#, .caseInsensitive)
+
+    /// In a reply to their own turn, "they" opening a sentence is them: "They're stopping, and they want the viral part to write
+    /// down." was said to a learner who had just said they'd stop (13 Dec). A story's people ("They want yesterday's top 100")
+    /// are told in the lesson's own stretches, which answer no turn.
+    static let reportsTheirTurn = Rx.make(
+        #"^(?:they|they['’]?re|they are|they['’]?ve|they have)\s+(?:just\s+)?(?:want|wanted|stopping|done|finishing|wrapping|leaving|asking|ready|stuck|lost|trying)\b"#,
+        .caseInsensitive)
 
     static let secondPerson = Rx.make(#"\b(?:you|your|yours|yourself)\b"#, .caseInsensitive)
 
