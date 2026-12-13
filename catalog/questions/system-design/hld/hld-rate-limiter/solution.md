@@ -1,6 +1,6 @@
 ## The question {#question}
 
-Our company sells a public API. A customer on the standard plan may call each route {{plan_limit}} a minute, and every answer says how many are left. The requests land on {{api_servers}}, behind one load balancer. Design the limiter that allows or refuses each request.
+Our company sells a public API. A customer on the standard plan may call each route {{plan_limit}} a minute, and every answer says how many are left. The requests land on {{api_servers}}, behind one load balancer, the machine that spreads requests over them. Design the limiter that allows or refuses each request.
 
 {{figure: question}}
 
@@ -25,7 +25,7 @@ Ask before you design. These answers shape everything after.
 We're building four things:
 
 - allow or refuse each request against its customer's limit on that route, in any rolling minute;
-- limit callers with no API key by their address;
+- limit callers with no API key (the secret an app sends to say who's calling) by their address;
 - tell every caller its limit and what's left, and a refused caller when to try again;
 - take a new limit at a stated time on every server, and roll it back.
 
