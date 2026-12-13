@@ -228,6 +228,9 @@ public sealed partial class InterviewEngine
     }
 
     /// The phase's neutral line, one not said in the last few lines.
+    /// Said when the talker answers a question put to it with [WAIT] twice.
+    internal const string DirectQuestionFallback = "Your call. Go with the one you think matters most, and tell me why.";
+
     internal string FallbackLine() =>
         OpenGrind.Core.OutputFilter.FallbackLine(Phase, RecentLines(), Teaching, Walking);
 
@@ -498,6 +501,16 @@ public sealed partial class InterviewEngine
                         {
                             LogGuard($"[WAIT] to a question for the interviewer (\"{r.TurnText ?? ""}\"): asked again for an answer");
                             AskAgain(r, new Directive.AnswerDirectQuestion(), retryOf: ControlTag.Wait);
+                        }
+                        else if (r.RetryOf == ControlTag.Wait && r.Directives.Any(d => d is Directive.AnswerDirectQuestion) && Config.Dossier.IsDesign)
+                        {
+                            // A design interview asked again for an answer and still [WAIT]: the candidate isn't left in silence. Three "do you want X or
+                            // Y?" questions in one interview went unanswered until they asked again (13 Dec).
+                            LogGuard("[WAIT] again to their question: said the stock answer");
+                            Run?.ClosedEarly = true;
+                            AppendChunk(DirectQuestionFallback);
+                            Run?.Delivered += 1;
+                            FinishRun();
                         }
                         else
                         {
