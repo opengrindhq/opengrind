@@ -1,0 +1,193 @@
+# Practice on your own: the plan, and the checkpoints a design must pass, three hints each.
+brief: Design a link shortener. Someone pastes a long address and gets a short link. Anyone who opens
+  it lands on that address. The owner sees opens per day, and can delete the link. About {{new_per_day}}
+  are made, each is opened {{read_write_ratio}} times, and links are kept {{retention_years}}.
+plan:
+- part: 'Scope: how many links, how long, counts and deletes'
+  minutes: 5
+- part: A first design, short codes, and where links live
+  minutes: 5
+- part: Picking codes on many servers
+  minutes: 10
+- part: The redirect, the cache, and counting
+  minutes: 15
+- part: Deleting everywhere, and a viral link
+  minutes: 10
+checkpoints:
+- id: one-open
+  case: Leo opens Maya's short link. What does your server send back, and who fetches the menu?
+  passes: A redirect with the long address. Leo's browser fetches the menu itself.
+  steps:
+  - first-link
+  hints:
+  - Does the menu's page have to pass through your servers?
+  - The browser can be told to go somewhere else.
+  - Answer with a redirect that carries the long address, and let the browser go there.
+- id: code-size
+  case: Your service has kept links for {{retention_years}}. How long is the newest code?
+  passes: '{{code_length}} in base 62, worked out from the links kept.'
+  steps:
+  - code-length
+  hints:
+  - How many links will you keep in all?
+  - Each character could be more than a digit.
+  - Use digits, small and capital letters, and find the length whose codes cover every link.
+- id: one-lookup
+  case: Every link you keep, with copies, comes to {{stored_bytes}}. Leo opens Maya's link. How many machines
+    does his open ask?
+  passes: One shard. The links are split by a hash of the code, and an open knows the code.
+  steps:
+  - split-store
+  hints:
+  - What does Leo's open know about the link?
+  - The key you split by should be something every open has.
+  - Split by a hash of the code, so a lookup goes to one shard.
+- id: same-address
+  case: Maya and Tom shorten the same address in the same second, on two servers. Then Tom deletes his.
+    Does Maya's link still work?
+  passes: Yes. Each has their own code and row, because codes don't come from the address.
+  steps:
+  - pick-codes
+  hints:
+  - Where does your code come from?
+  - If the code comes from the address, two owners share it.
+  - Draw codes at random, so each owner gets their own row.
+- id: same-code
+  case: Two create servers draw the same code in the same instant. What happens to each?
+  passes: One insert wins. The shard refuses the other, which draws again.
+  steps:
+  - pick-codes
+  hints:
+  - Where do both inserts land?
+  - The shard holds each code once.
+  - Insert only if the code is free; the loser draws again.
+- id: walk
+  case: Leo changes one character of Maya's code. Does he land on someone else's link?
+  passes: Rarely. Random codes say nothing about their neighbours, though by the last year a guess hits
+    {{fill_share}} of the time.
+  steps:
+  - pick-codes
+  - code-length
+  hints:
+  - Do your codes count up?
+  - Counted codes have neighbours that are real links.
+  - Draw codes at random, and say how full the codes get.
+- id: tuesday
+  case: Leo opened Maya's link on Monday. She deleted it that night. On Tuesday he taps it again. Does
+    your service see the tap?
+  passes: Yes. A 302 makes his browser ask every time.
+  steps:
+  - which-redirect
+  hints:
+  - Does his browser remember the answer?
+  - One redirect is remembered for good, the other isn't.
+  - Send a 302, so every open comes back to you.
+- id: peak-opens
+  case: Opens reach {{peak_read_qps}}. Does each one wait on a disk?
+  passes: No. Most are answered from a cache in front of the shards, spread over nodes by code.
+  steps:
+  - cache
+  hints:
+  - Are all links opened equally often?
+  - A few popular links take most opens.
+  - Keep popular codes in memory in front of the shards, and read a shard only on a miss.
+- id: slow-count
+  case: Counting slows down. How long does Leo wait for the menu?
+  passes: No longer than before. The event goes on a queue after he's answered. Only Maya's count runs
+    late.
+  steps:
+  - count-events
+  hints:
+  - Does Leo need his open counted before he's answered?
+  - Something could hold the opens until they're added up.
+  - Answer first, then put an event on a queue that a worker adds up.
+- id: cached-count
+  case: Leo's open is answered from the cache. Does Maya's count go up?
+  passes: Yes. The redirect server sends the event, whatever answered the lookup.
+  steps:
+  - count-events
+  hints:
+  - Which part sees every open?
+  - The cache answers, but who sends the event?
+  - The redirect server puts the event on the queue after every open.
+- id: slow-refill
+  case: A slow open reads Maya's row just before her delete, and writes it to the cache just after. Where
+    does Leo land next?
+  passes: On 410 Gone. The delete left a gone marker that refills can't cover.
+  steps:
+  - delete-link
+  hints:
+  - What's in the cache after the slow write?
+  - Clearing the entry leaves room for the refill.
+  - Write a gone marker, and let refills only write where nothing is.
+- id: reuse
+  case: A year after Maya deletes her link, can a stranger get her code?
+  passes: No. The row is kept, marked deleted, so the code is never free again.
+  steps:
+  - delete-link
+  hints:
+  - What happens to the row on delete?
+  - Her old flyers still carry that code.
+  - Mark the row deleted and keep it, so the code is never handed out again.
+- id: viral
+  case: A chef shares Maya's link, and it gets {{viral_qps}}. Does one machine take every open?
+  passes: No. Each redirect server keeps the code for a few seconds, so the cache node sees a few reads
+    a second.
+  steps:
+  - hot-link
+  hints:
+  - Where does Maya's code live in your cache?
+  - Adding nodes leaves her code on one of them.
+  - Keep busy codes in a small cache inside each redirect server, for a few seconds.
+- id: create-twice
+  case: Maya's create succeeds, but the reply is lost and her browser sends it again. How many links does
+    she have?
+  passes: One. The create carries a key, and the retry finds it and returns the same link.
+  steps:
+  - create-twice
+  hints:
+  - How would the server know it's the same create?
+  - The browser could send something with every try.
+  - Send a key made once per create, saved with the code, so a retry returns the same link.
+- id: cold-cache
+  case: The cache restarts at the busiest hour. What do the shards see in the first second?
+  passes: Far less than every open. Misses for one code wait for one read on each server, the cache is
+    warmed first, and shard reads are capped.
+  steps:
+  - cold-cache
+  hints:
+  - Every open is now a miss. How many are for the same code?
+  - Many misses for one code could share one read.
+  - Merge misses per code, warm the cache before traffic, and cap each shard's reads.
+self_check:
+  mid:
+  - I asked how many links, how often each is opened, and how long they last.
+  - I sized the code from the links kept, in base 62.
+  - I split the links by code, and put a cache in front.
+  - I counted opens off the request path.
+  senior:
+  - I compared ways to pick codes on the same case, and handled a taken code.
+  - I sent a 302, and said why a 301 breaks counting and deleting.
+  - I sized the cache and spread it over nodes by code.
+  - I said what each choice costs.
+  staff:
+  - I closed the race between a delete and a slow refill.
+  - I handled a viral link, and said what it costs a delete.
+  - I covered a create sent twice and a cold cache at peak.
+  - I counted each open once, and said how I'd add shards.
+variants:
+- id: edit-link
+  title: Change where a link points
+  change: The owner can change a link's long address after it's printed. What changes in the cache, and
+    in the redirect you send?
+- id: expiry
+  title: Links that expire
+  change: Each link may carry an expiry date. What answers an open after it, and how do cached copies
+    know?
+- id: private-links
+  title: Private links
+  change: Some links may be opened only by people the owner names. What does an open need now?
+- id: by-country
+  title: Opens by country
+  change: The owner wants opens per day by country. What does the event carry, and what does the counter
+    keep?

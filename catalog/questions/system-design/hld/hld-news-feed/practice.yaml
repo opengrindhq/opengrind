@@ -1,0 +1,188 @@
+# Practice on your own: the plan, and the checkpoints a design must pass, three hints each.
+brief: Design the home feed of a social app. People follow accounts, and see those accounts' newest posts
+  first, scrolling back as far as they like. {{dau}} open it each day, and they write {{posts_per_day}}.
+  Most accounts have about {{avg_followers}}, and a few have {{celeb_followers}}.
+plan:
+- part: 'Scope: sizes, freshness, deletes, ranking'
+  minutes: 5
+- part: A first design, and paging
+  minutes: 8
+- part: When the feed is built, and how
+  minutes: 12
+- part: The author's own post, and big accounts
+  minutes: 12
+- part: Deletes, and people who come back
+  minutes: 8
+checkpoints:
+- id: open-reads
+  case: Leo follows Maya, Jon and Nova, and opens the app. How many places does your design read for his
+    page?
+  passes: One list, plus one read for each big account he follows. Not every account he follows.
+  steps:
+  - pull-on-open
+  - feed-lists
+  - celebrities
+  hints:
+  - Count what an open reads if the feed is built at open.
+  - What if Leo's feed were ready before he opened it?
+  - Read his ready list of ids, plus the newest posts of the few big accounts he follows.
+- id: page-two
+  case: 'Leo reads page one: P9, P8, P7. Maya posts P10. What''s on Leo''s page two?'
+  passes: P6, P5, P4. The next page starts after the last id shown, so a new post can't shift it.
+  steps:
+  - cursor
+  hints:
+  - What happens to every post's place when a new one lands at the top?
+  - Find something about Leo's place that doesn't move when posts are added.
+  - Send back the last id shown, and ask for posts older than it.
+- id: same-ms
+  case: Two posts are made in the same millisecond, on two servers. Can your paging skip one?
+  passes: No. An id holds the time, the machine and a counter, so no two are equal.
+  steps:
+  - cursor
+  - time-ids
+  hints:
+  - What does your cursor compare?
+  - Time alone can tie.
+  - Make ids from the time, then the machine's number, then a counter.
+- id: opens-vs-posts
+  case: At peak, building every feed at open is {{pull_lookups}}. What does your design do instead, and
+    what does it cost?
+  passes: 'Lists of post ids, filled when a post is written: {{peak_fanout_qps}}, and {{feed_cache_memory}}
+    of cache for active people.'
+  steps:
+  - feed-lists
+  - sizing
+  hints:
+  - People open the app far more often than they post.
+  - Move the work to when a post is written.
+  - Keep a list of post ids per person, add each new post to its followers' lists, and size the memory.
+- id: edit-typo
+  case: Maya fixes a typo in P10. How many places change?
+  passes: One. Lists hold ids, and the post's body lives once in the post store.
+  steps:
+  - feed-lists
+  - delete
+  hints:
+  - What do your lists hold?
+  - Where does the post's text live?
+  - Keep ids in the lists, so the body changes in one place.
+- id: slow-node
+  case: A cache node restarts while Maya posts. Does her post hang or fail?
+  passes: No. The post is saved, an event is queued, and she gets her answer. Workers fill the lists after.
+  steps:
+  - fan-out-queue
+  hints:
+  - What does Maya need done before she gets an answer?
+  - Only the saved post.
+  - Save, queue an event, answer, and let workers fill the lists.
+- id: worker-dies
+  case: A worker dies after adding P10 to Leo's and Ana's lists. Does Ben get it? Does Leo get it twice?
+  passes: Ben gets it when the event comes back. Leo's list already holds P10, so adding it again changes
+    nothing.
+  steps:
+  - fan-out-queue
+  hints:
+  - What does the queue do with an event no worker finished?
+  - It hands it out again.
+  - 'Make adding an id safe to repeat: a list that holds it already stays the same.'
+- id: own-reload
+  case: Maya posts at 9:00:00 and reloads at 9:00:01. The workers reach her list at 9:00:03. What does
+    she see?
+  passes: Her post. Her own list is written in the request, before she gets her answer.
+  steps:
+  - own-post
+  hints:
+  - Which list does Maya's reload read?
+  - That one list can be written before she gets her answer.
+  - Add the id to the author's own list in the request, and leave the rest to the workers.
+- id: nova-posts
+  case: Nova, with {{celeb_followers}}, posts. How long does your fleet spend on it, and does Maya's next
+    post wait?
+  passes: None, and no. Big accounts aren't copied into lists. An open reads their newest posts and merges
+    them by id.
+  steps:
+  - celebrities
+  - big-line
+  hints:
+  - Work out the fleet time for one of Nova's posts.
+  - How many big accounts does one person follow?
+  - Skip big accounts' posts in the workers, and read them at open.
+- id: merge
+  case: Leo's list holds P10 and P8. Nova's newest is P9. What's on his page, and where does the next
+    page start?
+  passes: P10, P9, P8, merged by id. The next page is ids older than P8, from both.
+  steps:
+  - celebrities
+  hints:
+  - The two sources hold the same kind of id.
+  - Ids sort by time.
+  - Merge by id, and apply the cursor to both.
+- id: delete
+  case: Maya deletes P10, and it's in Leo's list. What does his next open show?
+  passes: P9, P8, P7. The post store marks P10 deleted; the batch load gets no body, and the page skips
+    it.
+  steps:
+  - delete
+  hints:
+  - Does the delete have to reach every list?
+  - Every open loads bodies from one place.
+  - Mark it deleted where it's stored, drop it from the cache, and skip ids with no body.
+- id: away
+  case: Leo comes back after a month, and Maya posted P31 while he was away. What's on his feed?
+  passes: A full feed, rebuilt from his follows on the miss. No worker made a list of one for him.
+  steps:
+  - rebuild
+  hints:
+  - What would a worker do with P31 if it found no list for Leo?
+  - A list of one looks like a whole feed.
+  - Add only to lists that exist, and rebuild on a miss.
+- id: lost-event
+  case: The post server dies after saving P10 and before queueing its event. Do the followers get it?
+  passes: Yes. The event was saved in the same write as the post, and a relay sends it.
+  steps:
+  - lost-event
+  hints:
+  - What's saved, and what isn't?
+  - Save the event with the post.
+  - Write the event into a table in the same write as the post, and have a relay send unsent ones.
+- id: unfollow
+  case: Leo unfollows Jon. Do Jon's posts still show on Leo's next page?
+  passes: No. A short job takes Jon's ids out of the list, and until then each page is checked against
+    the follows.
+  steps:
+  - follow-unfollow
+  hints:
+  - What's still in Leo's list?
+  - The follows changed at once; the list didn't.
+  - Take the ids out in the background, and filter each page by the follows meanwhile.
+self_check:
+  mid:
+  - I asked about sizes, followers, freshness, deletes and ranking.
+  - I built a first feed at open from posts and follows.
+  - I paged by the last id shown.
+  - I moved to ready lists of post ids once I'd compared opens with posts.
+  senior:
+  - I filled the lists from a queue, after the author got an answer.
+  - I wrote the author's own list in the request.
+  - I pulled big accounts at open and merged by id.
+  - I deleted with a mark where the post is stored.
+  - I rebuilt a missing list, and kept workers from making a list of one.
+  staff:
+  - I drew the big-account line from fleet time, with two lines.
+  - I closed the gap between saving a post and queueing its event.
+  - I sized the feed cache and said how each store is split.
+  - I covered falling behind, a lost cache node, ranked paging and regions.
+variants:
+- id: follow-topics
+  title: Following topics, not just accounts
+  change: People can follow a topic as well as accounts. A busy topic gets thousands of posts a minute.
+    What changes?
+- id: close-friends
+  title: Posts for close friends only
+  change: An author can post to a short list of close friends. Where does your design check who sees a
+    post?
+- id: ranked
+  title: A ranked feed
+  change: Rank each feed by what the person is likely to enjoy, not by time. What changes in the lists
+    and in paging?
