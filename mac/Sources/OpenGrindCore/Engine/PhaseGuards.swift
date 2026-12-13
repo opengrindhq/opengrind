@@ -304,10 +304,13 @@ struct PhaseGuards {
     /// How many turns of theirs count as a real go at the deep dive.
     static let deepDiveTurns = 4
 
+    /// A real go at the deep dive is its turns and, timed, half its time: a strong candidate's four quick turns took an interview
+    /// to trade-offs with twenty minutes left, and they ran out of things to ask (13 Dec).
     func tradeoffsAllowed(_ f: PhaseFacts) -> Bool {
-        let earned = f.testingTurns >= Self.deepDiveTurns || f.askedToStop
-        if f.untimed { return earned }
-        return earned || f.timeUp || f.elapsed >= followUpsOpenAt(f)
+        let turns = f.testingTurns >= Self.deepDiveTurns
+        if f.untimed { return turns || f.askedToStop }
+        let deepDiveHad = f.phase != .testing || f.phaseElapsed >= f.budget(.testing) / 2
+        return (turns && deepDiveHad) || f.askedToStop || f.timeUp || f.elapsed >= followUpsOpenAt(f)
     }
 
     /// Why Learn refuses an early close.

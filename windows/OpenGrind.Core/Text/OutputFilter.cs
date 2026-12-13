@@ -512,8 +512,9 @@ public sealed record OutputFilter
     private static readonly Regex Bold = Rx.Make(@"(\*\*|__)(?=\S)(.+?)(?<=\S)\1");
     private static readonly Regex ItalicStar = Rx.Make(@"(?<![\w*])\*(?=\S)([^*\n]+?)(?<=\S)\*(?![\w*])");
     private static readonly Regex ItalicUnderscore = Rx.Make(@"(?<![\w_])_(?=\S)([^_\n]+?)(?<=\S)_(?![\w_])");
-    /// "[laughs]" but not "nums[left]": a stage direction never follows a word character.
-    private static readonly Regex StageDirection = Rx.Make(@"(?<![\w\]])\[[A-Za-z _-]{3,24}\]");
+    /// "[laughs]" but not "nums[left]": a stage direction never follows a word character. "[Sam, still on the interview]" was
+    /// said aloud (13 Dec).
+    private static readonly Regex StageDirection = Rx.Make(@"(?<![\w\]])\[(?=[^\]]*[A-Za-z]{3})[A-Za-z ,'’_-]{3,48}\]");
     /// "</br>", "<br>", "<b>": markup a model slips into speech (round one of the walkthrough simulations), never "a < b".
     private static readonly Regex Markup = I(@"</?(?:br|p|b|i|u|em|strong|span|div|li|ul|ol|sub|sup|hr|small|code)\s*/?>");
     private static readonly Regex Spaces = Rx.Make(@"\s+");
