@@ -817,6 +817,7 @@ extension InterviewEngine {
             w.exitAskedIn = nil; w.exitAnsweredIn = nil; w.questionWaitsIn = nil
             w.outOfOrder = nil
         }
+        let replyToAnswer = w.asks && w.answerReplyDue
         if let step = u.step ?? w.current, Self.endsOnAQuestion(heard) {
             if w.outline.steps[step].isRecap {
                 w.recapAsked = true
@@ -826,8 +827,9 @@ extension InterviewEngine {
                 if w.askedIn == step, w.answeredIn == step {
                     if w.answerReplyDue, !w.followUpWaits {
                         w.answeredIn = nil; w.followUpWaits = true
-                    } else if !w.answerReplyDue, w.outline.steps[step].story?.exit != nil, w.exitAskedIn != step {
-                        // A written step's line that ends on a question once its own is answered and replied to: its exit check.
+                    } else if !w.answerReplyDue || w.followUpWaits, w.outline.steps[step].story?.exit != nil, w.exitAskedIn != step {
+                        // A written step's line that ends on a question once its own is answered and replied to: its exit check;
+                        // so is a question in the reply to the follow-up's answer, as the follow-up is used.
                         w.exitAskedIn = step
                     }
                 } else {
@@ -837,10 +839,12 @@ extension InterviewEngine {
                 w.checkedInAt = step
             }
         }
-        // A question in the reply to an answered exit check waits for their words (a question earlier in the explanation
-        // doesn't); a nudge, or a line ending on no question, ends the wait.
+        // A question in the reply to an answer, the exit check's included, waits for their words (a question earlier in the
+        // explanation doesn't); a nudge, or a line ending on no question, ends the wait. Not waited for, a carry-on 15 s later
+        // answered the reply's own question ("The ones left are the capitals.", 13 Dec).
         if w.asks, let step = u.step ?? w.current, !w.outline.steps[step].isRecap {
-            w.questionWaitsIn = Self.endsOnAQuestion(heard) && w.exitAnsweredIn == step && u.trigger != .nudge ? step : nil
+            w.questionWaitsIn = Self.endsOnAQuestion(heard) && (w.exitAnsweredIn == step || replyToAnswer) && u.trigger != .nudge
+                ? step : nil
         }
         // A silence nudge told the deciding question's answer: the step counts as told, and its explanation carries on.
         if w.asks, u.directives.contains(.answerYourQuestion), let i = w.current, w.askedIn == i, w.answeredIn != i, !w.followUpWaits {
