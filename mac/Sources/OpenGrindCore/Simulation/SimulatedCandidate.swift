@@ -443,9 +443,11 @@ public struct BoardSight: Sendable {
     }
 
     /// The report less its hidden marks (`formats/sheet.json` report.hidden): the teacher's own, never on the learner's
-    /// screen. Told them, a simulated learner answered about a mark nobody could see (13 Dec).
+    /// screen. Told them, a simulated learner answered about a mark nobody could see (13 Dec). Less a figure's next group
+    /// too (report.next), which isn't drawn yet: a learner read "Next: token-bucket" aloud before that step (13 Dec).
     static func visible(_ text: String) -> String {
-        text.split(separator: "\n", omittingEmptySubsequences: false).map { line -> String in
+        text.split(separator: "\n", omittingEmptySubsequences: false).map { whole -> String in
+            let line = whole.replacingOccurrences(of: #" Next: [^.]*\.(?= Values: | Marks: |$)"#, with: "", options: .regularExpression)
             guard line.hasSuffix("."), let r = line.range(of: " Marks: ", options: .backwards) else { return String(line) }
             let body = line[r.upperBound..<line.index(before: line.endIndex)]
             var items: [String] = [], item = "", quoted = false

@@ -877,7 +877,7 @@ public sealed partial class InterviewEngine
         if (w.Asks && u.Step is { } opened && (opened != w.Current || reopened))
         {
             w.AskedIn = null; w.AnsweredIn = null; w.FollowUpWaits = false; w.AnswerReplyDue = false;
-            w.ExitAskedIn = null; w.ExitAnsweredIn = null;
+            w.ExitAskedIn = null; w.ExitAnsweredIn = null; w.QuestionWaitsIn = null;
             w.OutOfOrder = null;
         }
         if ((u.Step ?? w.Current) is { } asked && EndsOnAQuestion(heard))
@@ -911,6 +911,12 @@ public sealed partial class InterviewEngine
             {
                 w.CheckedInAt = asked;
             }
+        }
+        // A question in the reply to an answered exit check waits for their words (a question earlier in the explanation
+        // doesn't); a nudge, or a line ending on no question, ends the wait.
+        if (w.Asks && (u.Step ?? w.Current) is { } waitIn && !w.Outline.Steps[waitIn].IsRecap)
+        {
+            w.QuestionWaitsIn = EndsOnAQuestion(heard) && w.ExitAnsweredIn == waitIn && u.Trigger != RunTrigger.Nudge ? waitIn : null;
         }
         // A silence nudge told the deciding question's answer: the step counts as told, and its explanation carries on.
         if (w.Asks && u.Directives.Any(d => d is Directive.AnswerYourQuestion) && w.Current is { } toldIn && w.AskedIn == toldIn

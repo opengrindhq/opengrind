@@ -140,6 +140,38 @@ public class StoryLessonTests
     }
 
     [Fact]
+    public async Task AQuestionAfterTheExitCheckWaitsForTheirWords()
+    {
+        var h = MakeHarness();
+        h.Talker.Enqueue(Intro);
+        foreach (var reply in new[]
+                 {
+                     "[STEP 2] Views come in fast. What's the simplest way to count them?", "Yes. One row per page.",
+                     "Each view adds one. Why does one row per page work for a small site?",
+                     "Right. And what happens to that row at peak?", "Yes, it gets hot. On we go.",
+                 })
+        {
+            h.Talker.Enqueue(reply);
+        }
+        await h.Engine.Start();
+        await Fakes.Eventually("opening heard", async () => await h.Phase() == Phase.Clarify);
+        await Answer(h, "Ready.", line: 2);
+        await Answer(h, "One row per page.", line: 3);
+        await h.Advance(20);
+        await h.SpokenLine(4);
+        await Fakes.Eventually("the exit check heard", async () => (await h.Read(e => e.Walk))?.ExitAskedIn == 1);
+        await Answer(h, "Because a small site has few views.", line: 5);
+        Assert.Equal(1, (await h.Read(e => e.Walk))?.QuestionWaitsIn);
+        Assert.False(await h.Read(e => e.StepCarriesOn));   // the question in the reply waits for their words
+        var asked = h.Talker.RequestCount;
+        await h.Advance(20);
+        Assert.Equal(asked, h.Talker.RequestCount);   // nothing carries on over it
+        await Answer(h, "It gets written too often.", line: 6);
+        Assert.Null((await h.Read(e => e.Walk))?.QuestionWaitsIn);
+        Assert.True(await h.Read(e => e.StepCarriesOn));   // answered: the step carries on
+    }
+
+    [Fact]
     public async Task AnAnswerEndingOnACheckIsAnAnswerAndAQuestionAloneIsNot()
     {
         var h = MakeHarness();
