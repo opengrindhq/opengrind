@@ -123,7 +123,7 @@ import Testing
 ///   way's step passes the moves worked by hand to "Watch it run", the code and edge cases name the idea by its short name, and
 ///   a variant the lesson already answered is said in one line. `talker.coding.learn`, `talker.coding.walk`,
 ///   `learnSummary.system.coding` and `learnSummary.system.coding.walk` re-recorded. No other key moved.
-/// - 13 Dec: the design report counts a nudge as help, faults nothing nobody raised, and keeps signal, score and summary in
+/// - 13 Dec: the design report counts an interviewer's nudge as help, faults nothing nobody raised, and keeps signal, score and summary in
 ///   agreement. `report.system.hld` and `report.system.ml` re-recorded. No other key moved.
 ///
 /// Record: `OPENGRIND_RECORD_PROMPT_SNAPSHOT=1 swift test --filter PromptSnapshotTests` rewrites the fixture
