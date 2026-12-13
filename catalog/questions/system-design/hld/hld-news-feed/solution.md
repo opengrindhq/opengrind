@@ -274,11 +274,11 @@ This is **cache-aside**: on a miss, build the answer from the store, save it in 
 
 Workers have a rule to keep too. While Leo is away, Maya posts P31. A worker that started a list for Leo would make a list of one post, and his next open would take it for his whole feed.
 
-{{figure: stub-list@stub}}
+{{figure: leo-away@one-post}}
 
 So fan-out workers, and the author's own write from step 5, add only to lists that exist. Leo's next open misses, and rebuilds the whole list. The check and the add are one step, a small script the cache runs. As two steps, a list could expire between them, and the add would start a list of one.
 
-{{figure: stub-list@rebuilt}}
+{{figure: leo-away@rebuilt}}
 
 | Option | Verdict |
 |---|---|
