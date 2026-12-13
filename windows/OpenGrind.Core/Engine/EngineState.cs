@@ -362,6 +362,8 @@ internal sealed record WalkState
     public Directive? Note { get; set; }
     /// A step tag that named no step, until a request has told the teacher and its reply was heard.
     public int? OutOfRange { get; set; }
+    /// A written lesson's step tag that skipped ahead or went back, until a step opens in order.
+    public int? OutOfOrder { get; set; }
     /// The step they picked (from 1), until a reply to the pick, or one that opens that step, is heard. A sound that cancels
     /// the pick's request before it is heard doesn't lose it (`ReissuePickedStep`); words of theirs replace it.
     public int? PickedPending { get; set; }

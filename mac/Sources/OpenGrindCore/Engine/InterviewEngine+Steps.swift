@@ -159,6 +159,10 @@ extension InterviewEngine {
         if let bad = w.outOfRange {
             line += " Your tag \(LessonOutline.tag(bad)) named no step of this lesson, so it was ignored."
         }
+        if let skipped = w.outOfOrder {
+            line += " Your tag \(LessonOutline.tag(skipped)) was out of order, so it was ignored: steps open one after another. "
+                + "When they ask for a later part, say in a sentence that it comes later, and go on with this step."
+        }
         return line
     }
 

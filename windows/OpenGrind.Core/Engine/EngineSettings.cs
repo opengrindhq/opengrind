@@ -274,6 +274,9 @@ public sealed record SilenceSettings
     public double WalkQuestionShare { get; set; } = 0.5;
     /// A written step's time for each of its stretches (`InterviewEngine.StepShares`): about a stretch said and taken in.
     public double WalkStoryStretch { get; set; } = 45;
+    /// A written lesson's steps share at most this much time: their beats' shares are scaled down to fit. Top K's eleven steps of
+    /// four to nine beats came to 78 minutes, so no step was ever twice its share and a lesson reached seven of them (13 Dec).
+    public double WalkStoryLesson { get; set; } = 2400;
     /// A walkthrough is well behind once the steps already done took more than this many times their share: from then on
     /// a step leaves out its side points. Steps vary by about this much on their own, so it takes the learner's questions as
     /// well to get here. Never an explanation cut short: the learner can still ask anything.

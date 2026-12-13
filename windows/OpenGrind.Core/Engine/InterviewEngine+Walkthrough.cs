@@ -836,6 +836,16 @@ public sealed partial class InterviewEngine
             LogGuard($"ignored {LessonOutline.Tag(number)}: the lesson has {w.Outline.Steps.Count} steps");
             return;
         }
+        // A written lesson goes step by step: a tag that skips ahead or goes back, unless the learner picked that step, is
+        // ignored. Taken, a learner's "can we go to page loads next?" opened steps 1 2 3 5 6 4 5 7, one step's answer given
+        // away with its question never asked (13 Dec).
+        if (w.Asks && w.Outline.Steps.Any(st => st.Story is not null) && Run?.Trigger != RunTrigger.PickedStep && w.Current is { } current
+            && number - 1 != current && number - 1 != current + 1)
+        {
+            w.OutOfOrder = number;
+            LogGuard($"ignored {LessonOutline.Tag(number)}: out of order on step {current + 1}");
+            return;
+        }
         Run?.Step = number - 1;
         if (w.Current != number - 1) LightMapPart(number - 1);
         // A reply that opens a step is the lesson, not a short answer: from the tag on it is a stretch of its own under the
@@ -868,6 +878,7 @@ public sealed partial class InterviewEngine
         {
             w.AskedIn = null; w.AnsweredIn = null; w.FollowUpWaits = false; w.AnswerReplyDue = false;
             w.ExitAskedIn = null; w.ExitAnsweredIn = null;
+            w.OutOfOrder = null;
         }
         if ((u.Step ?? w.Current) is { } asked && EndsOnAQuestion(heard))
         {
@@ -1153,13 +1164,19 @@ public sealed partial class InterviewEngine
 
     /// Each step's share of the lesson's time: `WalkStepTarget`, the opening on the whole `WalkOpeningShare` times it and the
     /// question `WalkQuestionShare` times it.
+    ///
+    /// The written steps together take at most `WalkStoryLesson`: past it, each one's share is scaled down to fit.
     internal List<double> StepShares(LessonOutline outline)
     {
         var s = Settings.Silence;
-        return outline.Steps.Select((step, i) =>
+        var shares = outline.Steps.Select((step, i) =>
             step.Story is { } story ? Math.Max(s.WalkStepTarget, s.WalkStoryStretch * (story.Beats.Count + 3))
                 : i == outline.OpeningStep ? s.WalkStepTarget * s.WalkOpeningShare
                 : i == outline.QuestionStep ? s.WalkStepTarget * s.WalkQuestionShare : s.WalkStepTarget).ToList();
+        var written = outline.Steps.Select((step, i) => step.Story is not null ? shares[i] : 0).Sum();
+        if (written <= s.WalkStoryLesson) return shares;
+        var scale = s.WalkStoryLesson / written;
+        return outline.Steps.Select((step, i) => step.Story is not null ? shares[i] * scale : shares[i]).ToList();
     }
 
     // MARK: - The map

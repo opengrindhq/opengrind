@@ -112,12 +112,20 @@ public enum BoardDrawingPolicy: String, Codable, Sendable, Hashable, CaseIterabl
     /// A teacher, who draws freely and is told when a drawing doesn't reach the board.
     public var isTeaching: Bool { self == .teaching || self == .designTeaching || self == .sqlTeaching }
 
-    /// Whether the candidate's words ask for something to be drawn or shown on the board.
+    /// Whether the candidate's words ask for something to be drawn or shown on the board. A verb aimed at the interviewer asks;
+    /// a board word (board, diagram, picture) asks only beside a request ("can you", "please", "would help"). A question's own
+    /// "sketch" and "the board says ..." asked nothing: taken as asks, they had 19 replies of a lesson draw, later steps' figures
+    /// among them (13 Dec).
     public static func asksForADrawing(_ text: String) -> Bool {
         let lower = " " + text.lowercased().filter { $0.isLetter || $0 == " " || $0 == "'" } + " "
-        let phrases = [" draw", " sketch", " whiteboard", " board ", " boards ", " diagram", " picture", " visuali",
-                       " show me", " write it down", " write that down", " write them down", " write it out", " write that out"]
-        return phrases.contains { lower.contains($0) }
+        let verbs = [" draw", " you sketch", " to sketch", " please sketch", " sketch it", " sketch that", " sketch this",
+                     " sketch out", " visuali", " show me", " write it down", " write that down", " write them down",
+                     " write it out", " write that out"]
+        let nouns = [" whiteboard", " board ", " boards ", " diagram", " picture"]
+        let requests = [" can you ", " could you ", " would you ", " will you ", " please ", " would help", " i'd like to see",
+                        " let me see", " can i see", " could i see", " can we see"]
+        return verbs.contains { lower.contains($0) }
+            || nouns.contains { lower.contains($0) } && requests.contains { lower.contains($0) }
     }
 }
 

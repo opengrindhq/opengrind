@@ -298,6 +298,8 @@ struct WalkState {
     var note: Directive?
     /// A step tag that named no step, until a request has told the teacher and its reply was heard.
     var outOfRange: Int?
+    /// A written lesson's step tag that skipped ahead or went back, until a step opens in order.
+    var outOfOrder: Int?
     /// The step they picked (from 1), until a reply to the pick, or one that opens that step, is heard. A sound that cancels
     /// the pick's request before it is heard doesn't lose it (`reissuePickedStep`); words of theirs replace it.
     var pickedPending: Int?

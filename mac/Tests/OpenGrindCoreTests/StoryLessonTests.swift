@@ -114,12 +114,33 @@ extension Fixtures {
         #expect(w?.exitAskedIn == nil && w?.exitAnsweredIn == nil, "a new step starts afresh")
     }
 
+    @Test func aTagThatSkipsAheadIsIgnoredAndTheTeacherIsTold() async throws {
+        let h = try harness()
+        h.talker.enqueue(Self.intro)
+        h.talker.enqueue("[STEP 2] Views come in fast. What's the simplest way to count them?")
+        h.talker.enqueue("[STEP 4] Views are added up, then written once a second.")
+        await h.engine.start()
+        try await eventually("opening heard") { await h.engine.phase == .clarify }
+        try await answer(h, "Ready.", line: 2)
+        try await eventually("on the first written step") { await h.snapshot().lesson?.current == 1 }
+        try await answer(h, "Can we skip to the end?", line: 3)
+        #expect(await h.snapshot().lesson?.current == 1, "the recap's tag skipped a step, so it stays shut")
+        #expect(await h.engine.walk?.outOfOrder == 4)
+        #expect(try #require(await h.engine.lessonLine()).contains("Your tag [STEP 4] was out of order, so it was ignored"))
+    }
+
     @Test func aWrittenStepsTimeGrowsWithItsBeats() async throws {
         let h = try harness()
         var outline = try #require(LessonOutline(dossier: Fixtures.storyDossier))
         #expect(await h.engine.stepShares(outline) == [90, 180, 180, 180], "a one-beat step keeps the plain share")
         outline.steps[1].story?.beats = Array(repeating: StoryBeat(say: "One more beat."), count: 6)
         #expect(await h.engine.stepShares(outline)[1] == 45 * 9, "six beats, the frame, the answer and the exit: a stretch each")
+        // Written steps too long for a lesson are scaled down together to fit it.
+        let written = outline.steps.indices.filter { outline.steps[$0].story != nil }
+        for i in written { outline.steps[i].story?.beats = Array(repeating: StoryBeat(say: "One more beat."), count: 40) }
+        let shares = await h.engine.stepShares(outline)
+        #expect(abs(written.map { shares[$0] }.reduce(0, +) - 2400) < 1e-6, "they fill the written lesson's time and no more")
+        #expect(shares[0] == 90, "the question step keeps its share")
     }
 
     @Test func anOverrunTagStaysWithinTheFirstSentenceAndAWrittenStepAsksItsExitFirst() {
@@ -127,6 +148,12 @@ extension Fixtures {
         #expect(close.contains("one sentence at most") && close.contains("Then the tag, at the start of a sentence"))
         let exit = Directive.stepOverrunExit.text(for: .systemDesign)
         #expect(exit.contains("end the reply on the step's exit check") && !exit.contains("tag"))
+    }
+
+    @Test func aSteppedOpeningAsksForItsStepTagAndNoOther() {
+        let opening = Directive.stepsIntro(teacherName: "Sam").text(for: .systemDesign)
+        #expect(opening.contains("start it with [STEP 1]") && opening.contains("[STEP 1] is the only tag before the greeting"))
+        #expect(!opening.contains("No tag on this turn"))
     }
 
     @Test func theStepLineBeforeItsQuestionGivesTheFrame() {

@@ -125,10 +125,17 @@ public enum BoardDrawingPolicy
 
 public static class BoardDrawingPolicyExtensions
 {
-    private static readonly string[] phrases =
+    private static readonly string[] drawVerbs =
     [
-        " draw", " sketch", " whiteboard", " board ", " boards ", " diagram", " picture", " visuali",
-        " show me", " write it down", " write that down", " write them down", " write it out", " write that out",
+        " draw", " you sketch", " to sketch", " please sketch", " sketch it", " sketch that", " sketch this",
+        " sketch out", " visuali", " show me", " write it down", " write that down", " write them down",
+        " write it out", " write that out",
+    ];
+    private static readonly string[] boardNouns = [" whiteboard", " board ", " boards ", " diagram", " picture"];
+    private static readonly string[] requests =
+    [
+        " can you ", " could you ", " would you ", " will you ", " please ", " would help", " i'd like to see",
+        " let me see", " can i see", " could i see", " can we see",
     ];
 
     extension(BoardDrawingPolicy)
@@ -149,12 +156,16 @@ public static class BoardDrawingPolicyExtensions
             _ => BoardDrawingPolicy.Off,
         };
 
-        /// Whether the candidate's words ask for something to be drawn or shown on the board.
+        /// Whether the candidate's words ask for something to be drawn or shown on the board. A verb aimed at the interviewer asks;
+        /// a board word (board, diagram, picture) asks only beside a request ("can you", "please", "would help"). A question's own
+        /// "sketch" and "the board says ..." asked nothing: taken as asks, they had 19 replies of a lesson draw, later steps' figures
+        /// among them (13 Dec).
         public static bool AsksForADrawing(string text)
         {
             var kept = Characters.Of(text.ToLowerInvariant()).Where(c => Characters.IsLetter(c) || c == " " || c == "'");
             var lower = " " + string.Concat(kept) + " ";
-            return phrases.Any(p => lower.Contains(p, StringComparison.Ordinal));
+            bool Has(string p) => lower.Contains(p, StringComparison.Ordinal);
+            return drawVerbs.Any(Has) || boardNouns.Any(Has) && requests.Any(Has);
         }
     }
 

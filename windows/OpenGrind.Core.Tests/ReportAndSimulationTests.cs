@@ -182,6 +182,15 @@ public class SimulatedCandidateTests
     }
 
     [Fact]
+    public void AHiddenMarkIsNeverToldToTheLearner()
+    {
+        var line = "map (network): The map. Shown: g1. Marks: p1 at a \"hot, cold\", p2 at b (hidden), p3 at c.";
+        Assert.Equal("map (network): The map. Shown: g1. Marks: p1 at a \"hot, cold\", p3 at c.", BoardSight.Visible(line));
+        Assert.Equal("x (row): X.\ny (row): Y.", BoardSight.Visible("x (row): X. Marks: p2 at b (hidden).\ny (row): Y."));
+        Assert.Equal("y (row): Y. Marks: p1 at a.", BoardSight.Visible("y (row): Y. Marks: p1 at a."));
+    }
+
+    [Fact]
     public void TheBoardIsSeenAsThePageReportsItWhenItChanges()
     {
         var sight = new BoardSight();

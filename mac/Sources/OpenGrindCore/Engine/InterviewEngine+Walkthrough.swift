@@ -776,6 +776,16 @@ extension InterviewEngine {
             logGuard("ignored \(LessonOutline.tag(number)): the lesson has \(w.outline.steps.count) steps")
             return
         }
+        // A written lesson goes step by step: a tag that skips ahead or goes back, unless the learner picked that step, is
+        // ignored. Taken, a learner's "can we go to page loads next?" opened steps 1 2 3 5 6 4 5 7, one step's answer given
+        // away with its question never asked (13 Dec).
+        if w.asks, w.outline.steps.contains(where: { $0.story != nil }), run?.trigger != .pickedStep, let current = w.current,
+           number - 1 != current, number - 1 != current + 1 {
+            w.outOfOrder = number
+            walk = w
+            logGuard("ignored \(LessonOutline.tag(number)): out of order on step \(current + 1)")
+            return
+        }
         run?.step = number - 1
         if w.current != number - 1 { lightMapPart(step: number - 1) }
         // A reply that opens a step is the lesson, not a short answer: from the tag on it is a stretch of its own under the
@@ -805,6 +815,7 @@ extension InterviewEngine {
         if w.asks, let opened = u.step, opened != w.current || reopened {
             w.askedIn = nil; w.answeredIn = nil; w.followUpWaits = false; w.answerReplyDue = false
             w.exitAskedIn = nil; w.exitAnsweredIn = nil
+            w.outOfOrder = nil
         }
         if let step = u.step ?? w.current, Self.endsOnAQuestion(heard) {
             if w.outline.steps[step].isRecap {
@@ -1065,15 +1076,21 @@ extension InterviewEngine {
     /// question `walkQuestionShare` times it. A written step gets `walkStoryStretch` for each of its stretches (frame and question,
     /// the answer, each beat, the exit check) when that is more: judged story steps of six beats were pushed shut at twice
     /// the plain share, their exit checks and a promised idea left out.
+    ///
+    /// The written steps together take at most `walkStoryLesson`: past it, each one's share is scaled down to fit.
     func stepShares(_ outline: LessonOutline) -> [TimeInterval] {
         let s = settings.silence
-        return outline.steps.indices.map { i in
+        let shares = outline.steps.indices.map { i in
             if let story = outline.steps[i].story {
                 return max(s.walkStepTarget, s.walkStoryStretch * Double(story.beats.count + 3))
             }
             return i == outline.openingStep ? s.walkStepTarget * s.walkOpeningShare
                 : i == outline.questionStep ? s.walkStepTarget * s.walkQuestionShare : s.walkStepTarget
         }
+        let written = outline.steps.indices.filter { outline.steps[$0].story != nil }.map { shares[$0] }.reduce(0, +)
+        guard written > s.walkStoryLesson else { return shares }
+        let scale = s.walkStoryLesson / written
+        return outline.steps.indices.map { outline.steps[$0].story != nil ? shares[$0] * scale : shares[$0] }
     }
 
     // MARK: - The map

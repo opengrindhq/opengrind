@@ -43,6 +43,8 @@ public sealed record PhaseGuardSettings
         "i will stop here", "i'll stop there",
         "i think i need to stop here", "i think i'll stop here", "that's enough for today", "that's enough for now",
         "that's all for now", "let's pick this up next time", "let's pick it up next time",
+        "we ran out of time", "ran out of time", "pick up next time", "pick it up next time", "pick that up next time",
+        "to pick up next time", "leave the rest for next time", "let's wrap up", "let's wrap up here", "i'd like to wrap up",
     ];
 
     /// About their code, not an answer to the interviewer: "That works." and "That should work."

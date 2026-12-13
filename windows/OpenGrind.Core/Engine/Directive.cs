@@ -116,12 +116,16 @@ internal abstract record Directive
     {
         switch (this)
         {
-            case Intro or LearnIntro or WalkIntro or StepsIntro: return FormatText(format, round) + " " + NoTagOnOpening;
+            case Intro or LearnIntro or WalkIntro: return FormatText(format, round) + " " + NoTagOnOpening;
+            // A stepped lesson's opening is step 1's too: told both "start with [STEP 1]" and "no tag", two teachers of 13 Dec took
+            // the second and opened with no step and no question.
+            case StepsIntro: return FormatText(format, round) + " " + OnlyTheStepTagOnOpening;
             default: return FormatText(format, round);
         }
     }
 
     public const string NoTagOnOpening = "No tag on this turn: start with the greeting itself.";
+    public const string OnlyTheStepTagOnOpening = "[STEP 1] is the only tag before the greeting, then board tags as usual: no other tag on this turn.";
 
     private string FormatText(SessionFormat format, DesignRound round)
     {
