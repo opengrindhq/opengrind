@@ -297,7 +297,9 @@ import Testing
         var s = OutputFilter(dossier: Fixtures.dossier, settings: settings).session(context: approach)
         for sentence in ["One.", "Two.", "Three.", "Four."] { #expect(s.process(sentence) == sentence) }
         #expect(s.process("Five.") == nil, "an explanation past the cut")
-        #expect(s.process("So which one fits here?") == "So which one fits here?", "its question is still asked")
+        #expect(s.process("Say a node dies.") == nil, "held for the question")
+        #expect(s.process("So which one fits here?") == "Say a node dies. So which one fits here?",
+                "its question is still asked, with the sentence just before it that sets it up")
         #expect(s.process("Six?") == nil, "and nothing after it")
         var words = OutputFilter(dossier: Fixtures.dossier, settings: settings).session(context: approach)
         let forty = Array(repeating: "word", count: 40).joined(separator: " ") + "."

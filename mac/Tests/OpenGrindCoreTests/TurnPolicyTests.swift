@@ -100,6 +100,7 @@ import Testing
         #expect(policy.asksForThinkingTime("Hold on, one sec."))
         #expect(!policy.asksForThinkingTime("I think it's linear."))
         #expect(!policy.asksForThinkingTime("Let me see the example again: what is k?"))
+        #expect(!policy.asksForThinkingTime("Um, so over what span. Let me think. The window is six buckets, so it's really fifty to sixty seconds, and I don't think that's a real per-minute guarantee."), "a whole answer after it asks for no time")
     }
 }
 

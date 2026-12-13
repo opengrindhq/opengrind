@@ -88,6 +88,9 @@ public struct TurnPolicy: Sendable, Hashable {
     public static let defaultContinuationPhrases = [
         "let me think", "let me see", "you know", "kind of", "sort of", "i guess", "i mean", "and then", "so then",
     ]
+    /// The last words of a turn an ask for time to think must fall in.
+    static let thinkingAskTailWords = 12
+
     public static let defaultThinkingTimePhrases = [
         "let me think", "give me a minute", "give me a second", "give me a moment", "give me a sec",
         "one second", "one sec", "just a second", "just a sec", "hold on", "bear with me", "let me take a moment",
@@ -154,9 +157,10 @@ public struct TurnPolicy: Sendable, Hashable {
         return !t.hasSuffix("...")
     }
 
-    /// True if the candidate asked for time to think ("let me think", "give me a minute").
+    /// True if the candidate asked for time to think ("let me think", "give me a minute") at the end of their turn. A "let me
+    /// think" followed by a whole answer asked for nothing, and "Sure, take your time." answered it (13 Dec).
     public func asksForThinkingTime(_ text: String) -> Bool {
-        let key = text.lowercased().spokenWords.joined(separator: " ")
+        let key = text.lowercased().spokenWords.suffix(Self.thinkingAskTailWords).joined(separator: " ")
         return thinkingTimePhrases.contains { OutputFilter.containsPhrase(key, $0) }
     }
 }
