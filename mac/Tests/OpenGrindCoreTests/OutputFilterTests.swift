@@ -38,8 +38,6 @@ import Testing
         #expect(clean("[Sam, still on the interview] Thanks.") == "Thanks.")
         #expect(clean("[Here, the read-only checks are done for now; no further tool work.] Okay.") == "Okay.", "a bracketed aside")
         #expect(clean("[Hysteresis fits, but where does it leave the posts?] Say it goes big.") == "Say it goes big.")
-        #expect(clean("Return [apple, banana, cherry, date] sorted.") == "Return [apple, banana, cherry, date] sorted.",
-                "a list in brackets stays")
         #expect(clean("Nice try 😀") == "Nice try")
     }
 

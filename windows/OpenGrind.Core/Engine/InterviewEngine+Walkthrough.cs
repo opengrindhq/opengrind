@@ -848,10 +848,10 @@ public sealed partial class InterviewEngine
         }
         // The next step, with words said and this step's exit check still to ask: the reply ends before it, and the carry-on
         // asks the exit check (`ContinueLessonToExit`). Taken, a judged lesson skipped the exit check in 5 of 11 steps (13 Dec).
-        if (w.Asks && w.Outline.Steps.Any(st => st.Story is not null) && Run?.Trigger != RunTrigger.PickedStep && w.Current is { } cur
-            && number - 1 == cur + 1 && OverrunExitDue && (Run?.Delivered ?? 0) > 0)
+        if (w.Asks && w.Outline.Steps.Any(st => st.Story is not null) && Run?.Trigger != RunTrigger.PickedStep && w.Current is { } openStep
+            && number - 1 == openStep + 1 && OverrunExitDue && (Run?.Delivered ?? 0) > 0)
         {
-            LogGuard($"held {LessonOutline.Tag(number)}: step {cur + 1}'s exit check is still to ask, so the reply ends here");
+            LogGuard($"held {LessonOutline.Tag(number)}: step {openStep + 1}'s exit check is still to ask, so the reply ends here");
             Run?.ClosedEarly = true;
             FinishRun();
             return;
