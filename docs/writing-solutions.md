@@ -360,6 +360,7 @@ What the check refuses, beyond the schemas:
 - an outline picture never placed, a placement or a picture reference (`shows`, `board`) that names no figure or group, and a figure never shown;
 - a term said before the step that teaches it, and a held-back term in the interviewer's spoken lines (opening, answers, probes and pushes), a figure's title or caption, or an example or setup group's label;
 - a lesson without every step in order, an interview path that misses a step or runs outside 35 to 60 minutes, and a rubric without its track's six rows;
+- a figure that doesn't say its look, sketch or clean;
 - an outside site, math markup, and a figure that can't be drawn at the page's width.
 
 ## A system design lesson that builds its map
