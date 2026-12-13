@@ -1,3 +1,1 @@
-Design a service that shortens web addresses. A person pastes a long address and gets back a short link they can share. Anyone who opens the short link lands on the original page.
-
-Millions of people use it, and links are opened far more often than they are made. Walk me through how a link is created, how a visit is sent to the right page quickly, and how an owner can see how many times their link was opened.
+Maya runs a bakery. She pastes her winter menu's long web address into a service and gets back a short link, which she prints on her flyers. Anyone who opens the short link lands on the menu. Maya can see how many times it was opened each day, and she can delete it. Design that service, for millions of new links a day, each opened far more often than it is made.
