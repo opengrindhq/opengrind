@@ -172,6 +172,8 @@ import Testing
         let line = "map (network): The map. Shown: g1. Marks: p1 at a \"hot, cold\", p2 at b (hidden), p3 at c."
         #expect(BoardSight.visible(line) == "map (network): The map. Shown: g1. Marks: p1 at a \"hot, cold\", p3 at c.")
         #expect(BoardSight.visible("x (row): X. Marks: p2 at b (hidden).\ny (row): Y.") == "x (row): X.\ny (row): Y.")
+        #expect(BoardSight.visible("d (network, system): D. Shown: a. Next: b (1 of 3). Values: X.\ne (grid): E. Next: c.")
+                == "d (network, system): D. Shown: a. Values: X.\ne (grid): E.", "the next group isn't drawn yet")
         #expect(BoardSight.visible("y (row): Y. Marks: p1 at a.") == "y (row): Y. Marks: p1 at a.")
     }
 

@@ -117,6 +117,32 @@ extension Fixtures {
         #expect(w?.exitAskedIn == nil && w?.exitAnsweredIn == nil, "a new step starts afresh")
     }
 
+    @Test func aQuestionAfterTheExitCheckWaitsForTheirWords() async throws {
+        let h = try harness()
+        h.talker.enqueue(Self.intro)
+        for reply in ["[STEP 2] Views come in fast. What's the simplest way to count them?", "Yes. One row per page.",
+                      "Each view adds one. Why does one row per page work for a small site?",
+                      "Right. And what happens to that row at peak?", "Yes, it gets hot. On we go."] {
+            h.talker.enqueue(reply)
+        }
+        await h.engine.start()
+        try await eventually("opening heard") { await h.engine.phase == .clarify }
+        try await answer(h, "Ready.", line: 2)
+        try await answer(h, "One row per page.", line: 3)
+        try await h.advance(by: 20)
+        try await h.spokenLine(4)
+        try await eventually("the exit check heard") { await h.engine.walk?.exitAskedIn == 1 }
+        try await answer(h, "Because a small site has few views.", line: 5)
+        #expect(await h.engine.walk?.questionWaitsIn == 1)
+        #expect(await !h.engine.stepCarriesOn, "the question in the reply waits for their words")
+        let asked = h.talker.requestCount
+        try await h.advance(by: 20)
+        #expect(h.talker.requestCount == asked, "nothing carries on over it")
+        try await answer(h, "It gets written too often.", line: 6)
+        #expect(await h.engine.walk?.questionWaitsIn == nil)
+        #expect(await h.engine.stepCarriesOn, "answered: the step carries on")
+    }
+
     @Test func anAnswerEndingOnACheckIsAnAnswerAndAQuestionAloneIsNot() async throws {
         let h = try harness()
         h.talker.enqueue(Self.intro)

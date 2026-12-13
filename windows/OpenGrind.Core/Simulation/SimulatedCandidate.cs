@@ -397,10 +397,12 @@ public sealed class BoardSight
     }
 
     /// The report less its hidden marks (`formats/sheet.json` report.hidden): the teacher's own, never on the learner's
-    /// screen. Told them, a simulated learner answered about a mark nobody could see (13 Dec).
+    /// screen. Told them, a simulated learner answered about a mark nobody could see (13 Dec). Less a figure's next group
+    /// too (report.next), which isn't drawn yet: a learner read "Next: token-bucket" aloud before that step (13 Dec).
     internal static string Visible(string text) =>
-        string.Join("\n", text.Split('\n').Select(line =>
+        string.Join("\n", text.Split('\n').Select(whole =>
         {
+            var line = System.Text.RegularExpressions.Regex.Replace(whole, @" Next: [^.]*\.(?= Values: | Marks: |$)", "");
             var at = line.LastIndexOf(" Marks: ", StringComparison.Ordinal);
             if (!line.EndsWith('.') || at < 0) return line;
             var body = line[(at + " Marks: ".Length)..^1];

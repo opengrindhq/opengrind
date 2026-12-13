@@ -16,6 +16,7 @@ public sealed partial class InterviewEngine
     /// waits (the deciding question or its follow-up), it waits for them.
     internal bool StepCarriesOn =>
         Walk is { Asks: true, YourTurn: false, Current: { } i } w && !(w.ExitAskedIn == i && w.ExitAnsweredIn != i)
+        && w.QuestionWaitsIn != i
         && (w.AskedIn != i || w.AnsweredIn == i);
 
     /// A stepped lesson's step (not the recap, not Your turn) has run past twice its share of the time (`StepShares`), so
@@ -71,6 +72,7 @@ public sealed partial class InterviewEngine
     internal void StepAnswerHeard(string text)
     {
         if (Walk is not { Asks: true, YourTurn: false, Current: { } i } w) return;
+        w.QuestionWaitsIn = null;
         var exitWaits = w.ExitAskedIn == i && w.ExitAnsweredIn != i;
         if (!exitWaits && (w.AskedIn != i || w.AnsweredIn == i)) return;
         var onlyAsks = Settings.DirectQuestions.AsksTheInterviewer(text, Phase) && PhaseGuards.StatementWords(text) < AnswerWords;

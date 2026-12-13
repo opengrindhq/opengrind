@@ -187,6 +187,9 @@ public class SimulatedCandidateTests
         var line = "map (network): The map. Shown: g1. Marks: p1 at a \"hot, cold\", p2 at b (hidden), p3 at c.";
         Assert.Equal("map (network): The map. Shown: g1. Marks: p1 at a \"hot, cold\", p3 at c.", BoardSight.Visible(line));
         Assert.Equal("x (row): X.\ny (row): Y.", BoardSight.Visible("x (row): X. Marks: p2 at b (hidden).\ny (row): Y."));
+        // the next group isn't drawn yet
+        Assert.Equal("d (network, system): D. Shown: a. Values: X.\ne (grid): E.",
+            BoardSight.Visible("d (network, system): D. Shown: a. Next: b (1 of 3). Values: X.\ne (grid): E. Next: c."));
         Assert.Equal("y (row): Y. Marks: p1 at a.", BoardSight.Visible("y (row): Y. Marks: p1 at a."));
     }
 

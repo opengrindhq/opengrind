@@ -814,7 +814,7 @@ extension InterviewEngine {
         let reopened = w.asks && u.trigger == .pickedStep && u.step != nil && u.step == w.current
         if w.asks, let opened = u.step, opened != w.current || reopened {
             w.askedIn = nil; w.answeredIn = nil; w.followUpWaits = false; w.answerReplyDue = false
-            w.exitAskedIn = nil; w.exitAnsweredIn = nil
+            w.exitAskedIn = nil; w.exitAnsweredIn = nil; w.questionWaitsIn = nil
             w.outOfOrder = nil
         }
         if let step = u.step ?? w.current, Self.endsOnAQuestion(heard) {
@@ -836,6 +836,11 @@ extension InterviewEngine {
             } else {
                 w.checkedInAt = step
             }
+        }
+        // A question in the reply to an answered exit check waits for their words (a question earlier in the explanation
+        // doesn't); a nudge, or a line ending on no question, ends the wait.
+        if w.asks, let step = u.step ?? w.current, !w.outline.steps[step].isRecap {
+            w.questionWaitsIn = Self.endsOnAQuestion(heard) && w.exitAnsweredIn == step && u.trigger != .nudge ? step : nil
         }
         // A silence nudge told the deciding question's answer: the step counts as told, and its explanation carries on.
         if w.asks, u.directives.contains(.answerYourQuestion), let i = w.current, w.askedIn == i, w.answeredIn != i, !w.followUpWaits {

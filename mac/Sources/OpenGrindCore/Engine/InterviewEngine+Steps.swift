@@ -16,6 +16,7 @@ extension InterviewEngine {
     var stepCarriesOn: Bool {
         guard let w = walk, w.asks, !w.yourTurn, let i = w.current else { return false }
         if w.exitAskedIn == i, w.exitAnsweredIn != i { return false }
+        if w.questionWaitsIn == i { return false }
         return w.askedIn != i || w.answeredIn == i
     }
 
@@ -71,6 +72,7 @@ extension InterviewEngine {
 
     func stepAnswerHeard(_ text: String) {
         guard var w = walk, w.asks, !w.yourTurn, let i = w.current else { return }
+        if w.questionWaitsIn != nil { w.questionWaitsIn = nil; walk = w }
         let exitWaits = w.exitAskedIn == i && w.exitAnsweredIn != i
         guard exitWaits || (w.askedIn == i && w.answeredIn != i) else { return }
         let onlyAsks = settings.directQuestions.asksTheInterviewer(text, phase: phase)
