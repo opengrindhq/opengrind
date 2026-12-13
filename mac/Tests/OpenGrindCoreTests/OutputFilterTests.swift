@@ -263,7 +263,7 @@ import Testing
         var s = filter.session(context: approach)
         for line in ["One.", "Two.", "Three."] { #expect(s.process(line) == line) }
         #expect(s.process("Four.") == nil)
-        s.startStretch()
+        s.startStretch(longCaps: true)
         for line in ["Five.", "Six.", "Seven.", "Eight."] { #expect(s.process(line) == line, "the new step's frame and board") }
         #expect(s.dropped == [.lengthCap])
     }

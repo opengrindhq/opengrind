@@ -334,7 +334,7 @@ public class OutputFilterTests
         var s = filter.NewSession(approach);
         foreach (var line in new[] { "One.", "Two.", "Three." }) Assert.Equal(line, s.Process(line));
         Assert.Null(s.Process("Four."));
-        s.StartStretch();
+        s.StartStretch(true);
         foreach (var line in new[] { "Five.", "Six.", "Seven.", "Eight." }) Assert.Equal(line, s.Process(line));
         Assert.Equal([DropReason.LengthCap], s.Dropped);
     }

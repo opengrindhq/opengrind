@@ -201,15 +201,16 @@ public struct OutputFilter: Sendable {
         }
 
         /// A lesson step opens here, at the reply's start or after a sentence or two that closed the step before: what follows
-        /// is a stretch of its own under the long caps (a step's frame, its board and its question). Counted with what came
-        /// before, the new step lost its frame, board and numbers to the cap and its bare question was asked (13 Dec).
-        public mutating func startStretch() {
+        /// is a stretch of its own, under the long caps when `longCaps` (a stepped lesson's frame, board and question, or the
+        /// recap). Counted with what came before, the new step lost its frame, board and numbers to the cap and its bare
+        /// question was asked (13 Dec).
+        public mutating func startStretch(longCaps: Bool) {
             stretchStart = kept.count
             words = 0
             capped = false
             askedPastCap = false
             shortAnswer = false
-            longForm = true
+            if longCaps { longForm = true }
         }
 
         /// A sentence that asks: it ends on a question mark, closing quotes and brackets aside.

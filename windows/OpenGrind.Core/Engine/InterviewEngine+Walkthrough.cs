@@ -839,8 +839,9 @@ public sealed partial class InterviewEngine
         Run?.Step = number - 1;
         if (w.Current != number - 1) LightMapPart(number - 1);
         // A reply that opens a step is the lesson, not a short answer: from the tag on it is a stretch of its own under the
-        // long caps, whatever came before it (`StartStretch`). The recap says the lesson again on purpose: no repetition check.
-        Run?.Filter.StartStretch();
+        // long caps in a stepped lesson and at the recap, whatever came before it (`StartStretch`). A walkthrough's stretch keeps
+        // its short caps. The recap says the lesson again on purpose: no repetition check.
+        Run?.Filter.StartStretch(w.Asks || w.Outline.Steps[number - 1].IsRecap);
         if (w.Outline.Steps[number - 1].IsRecap) Run?.Repetition = null;
         if (Run?.UtteranceID is { } id && Utterance is { } u && u.Id == id) u.Step = number - 1;
     }

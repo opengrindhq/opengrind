@@ -779,8 +779,9 @@ extension InterviewEngine {
         run?.step = number - 1
         if w.current != number - 1 { lightMapPart(step: number - 1) }
         // A reply that opens a step is the lesson, not a short answer: from the tag on it is a stretch of its own under the
-        // long caps, whatever came before it (`startStretch`). The recap says the lesson again on purpose: no repetition check.
-        run?.filter.startStretch()
+        // long caps in a stepped lesson and at the recap, whatever came before it (`startStretch`). A walkthrough's stretch keeps
+        // its short caps. The recap says the lesson again on purpose: no repetition check.
+        run?.filter.startStretch(longCaps: w.asks || w.outline.steps[number - 1].isRecap)
         if w.outline.steps[number - 1].isRecap { run?.repetition = nil }
         if let id = run?.utteranceID, utterance?.id == id { utterance?.step = number - 1 }
     }

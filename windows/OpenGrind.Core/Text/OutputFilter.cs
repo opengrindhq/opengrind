@@ -231,16 +231,17 @@ public sealed record OutputFilter
         }
 
         /// A lesson step opens here, at the reply's start or after a sentence or two that closed the step before: what follows
-        /// is a stretch of its own under the long caps (a step's frame, its board and its question). Counted with what came
-        /// before, the new step lost its frame, board and numbers to the cap and its bare question was asked (13 Dec).
-        public void StartStretch()
+        /// is a stretch of its own, under the long caps when `longCaps` (a stepped lesson's frame, board and question, or the
+        /// recap). Counted with what came before, the new step lost its frame, board and numbers to the cap and its bare
+        /// question was asked (13 Dec).
+        public void StartStretch(bool longCaps)
         {
             stretchStart = Kept.Count;
             words = 0;
             capped = false;
             askedPastCap = false;
             ShortAnswer = false;
-            LongForm = true;
+            if (longCaps) LongForm = true;
         }
 
         /// Returns the sentence to speak, or null if it was dropped.
