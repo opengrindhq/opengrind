@@ -1,0 +1,176 @@
+# The interviewer's notes for Top K, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: Let's design the trending page of a video app. It shows the 100 most-watched videos of the last
+  minute, the last hour and the last day. How would you count the views behind it?
+clarifications:
+- ask: Which windows does the page need?
+  answer: The last minute, hour and day, each moving every minute. Reports also want each finished day's
+    top 100, exact.
+- ask: How fresh do the lists need to be?
+  answer: Within seconds of each minute ending is fine.
+- ask: How exact do the counts need to be?
+  answer: The right videos, with counts within about 1% near the bottom of the list. Reports want the
+    day exact.
+- ask: Whose midnight ends a day?
+  answer: UTC. Other time zones can come later.
+- ask: If someone watches a video twice, is that two views?
+  answer: Yes. But one view that a phone sends twice counts once.
+- ask: How many views do we get?
+  answer: About {{peak_views}} at peak.
+  shows: question
+- ask: How many people open the page?
+  answer: About {{page_loads}}.
+- ask: How many different videos are watched?
+  answer: About {{distinct_day}} in a day.
+- ask: Do we need lists per country?
+  answer: Not now. One list for the whole world.
+path:
+- phase: Scope, and the two sizes
+  minutes: 5
+  steps: []
+- phase: 'A first design: one table, a saved day, a cached ranking'
+  minutes: 5
+  steps:
+  - one-table
+  - daily-ranking
+  - rank-once
+- phase: 'Counting at scale: in memory, split by video, sliding windows'
+  minutes: 15
+  steps:
+  - count-in-memory
+  - split-by-item
+  - slide
+- phase: Memory, names and the viral video
+  minutes: 15
+  steps:
+  - sketch
+  - candidates
+  - hot-video
+- phase: Late views and exact reports
+  minutes: 5
+  steps:
+  - late-views
+  - recount
+probes:
+- step: count-in-memory
+  first: What does one database do with {{peak_views}}?
+  push:
+  - Where do the views go instead?
+  - What happens to the counts if a counting server crashes?
+  good: Shows that no single database writes that fast, counts in memory behind a log, and keeps every
+    view in files for the nightly job. Knows the log lets a restarted server read the views again.
+- step: split-by-item
+  first: Each counting server sends its top 100. Is the merged list right?
+  push:
+  - What about a video that's 101st on every server?
+  - How would you make the merge exact?
+  good: Sees that a video just off every list can still lead in total, and routes every view of a video
+    to one server, so each count is whole and the merge is exact.
+- step: slide
+  first: The hour moves every minute. What do you keep, and how do you rank it?
+  push:
+  - How do you find the top 100 of hundreds of millions of totals each minute?
+  good: Builds each window from minute pieces, adds the new minute and takes out the old one, and ranks
+    with a heap of 100 rather than a full sort.
+- step: sketch
+  first: How much memory does a sliding day take on one server?
+  push:
+  - Could it be smaller if the counts may be a little off?
+  - Can your counts ever read low?
+  good: Sizes the exact day, then trades a little accuracy for a fixed-size summary per minute that reads
+    high but never low. States the error near the bottom of the list, or keeps exact counts and says what
+    they cost.
+- step: candidates
+  first: Your summary gives counts but not names. How do you know which videos to rank?
+  push:
+  - Could that way miss a video that belongs in the top 100?
+  good: Keeps each minute's top names and asks the day's counts about those. Argues that a video on no
+    minute's list can't reach the top 100.
+- step: hot-video
+  first: One video gets a fifth of all views. What breaks?
+  push:
+  - Does adding more servers help?
+  good: Sees that one server takes every view of that video, and sums views per video at the ingest servers
+    for a second before sending.
+- step: late-views
+  first: A region goes down for 20 minutes, then sends all its views at once. Which minute do those views
+    count in?
+  push:
+  - When is a minute done?
+  - What if a phone's clock is wrong?
+  good: Counts each view by when it happened, closes a minute after a short wait, takes corrections for
+    a few minutes, and fixes a phone's clock by the time it sent.
+- step: recount
+  first: Finance wants yesterday exact, with late views and without repeats. How?
+  push:
+  - What if a phone sends the same batch twice?
+  good: Recounts the day from the files after a cutoff, by when each view happened, keeping one copy of
+    each view id. Says the exact day comes hours after midnight.
+- step: sizing
+  first: How big should your summary be, and how wrong can it get?
+  good: Width sets the error and depth sets how sure you are. Works the bound near the bottom of the list,
+    and checks it against the recount each morning.
+- step: minute-done
+  first: One ingest server goes quiet. Does every minute wait for it?
+  good: Uses per-server marks to know when a minute is done, stops waiting for a quiet server after a
+    few seconds, and counts its late views as corrections.
+- step: restart
+  first: A counting server restarts halfway through a minute. What's lost?
+  good: Nothing. It loads its last checkpoint and reads the log again from the saved place, so each view
+    counts once.
+- step: add-aggregator
+  first: Traffic doubles. How do you add a counting server?
+  good: Gives the log more partitions than servers, and moves some partitions with their state on a minute
+    boundary. Each video still lives on one server, so the merge stays exact.
+wrong_roads:
+- says: Write every view to a database, and query it for each page load
+  exposes: No database takes {{peak_views}}, and each load would sort billions of rows.
+  shows: write-load
+- says: Merge each server's top 100 when views are spread at random
+  exposes: A video just off every list can lead in total.
+  shows: merge@totals
+- says: Keep only each minute's top 100, and add them up
+  exposes: A video that's 101st every minute is never counted.
+- says: Count each view in the minute it arrives
+  exposes: An outage makes videos dip, then spike, for no reason.
+  shows: late-view
+- says: Count with a Bloom filter
+  exposes: It says whether a video was seen, not how often.
+levels:
+  mid: Counts in memory behind a log, ranks once a minute into a cache, and saves each day for reports.
+    Splits views by video once pushed, and builds the hour and the day from minutes.
+  senior: Splits views by video without a push, and says why the merge is then exact. Works out what exact
+    counting costs, then picks it or a sketch and says why. Keeps each minute's top names, and handles
+    a viral video by summing at the ingest servers.
+  staff: 'Shows why the minute lists can''t miss a top video, and bounds the sketch''s error near the
+    bottom of the list. Designs late and repeated views end to end: event time, a short wait, corrections
+    and a recount. Covers restarts, a quiet ingest server, adding aggregators and checking the sketch
+    against the recount.'
+rubric:
+- dimension: requirements
+  strong: Asks which windows, how fresh, how exact, whose midnight and whether repeats count. Separates
+    the live lists from the exact reports.
+  weak: Designs one ranking, and never asks about windows, freshness or exactness.
+- dimension: estimation
+  strong: 'Gives the two sizes up front, then does each sum where it decides something: the views against
+    one database, the day''s memory, the sketch''s error.'
+  weak: Opens with long arithmetic that decides nothing, or never sizes the memory.
+- dimension: architecture
+  strong: Ingest servers, a log split by video, aggregators with minute sketches and names, a ranker and
+    a cache, and files with a recount.
+  weak: A database written once per view and queried once per page load.
+- dimension: deepDive
+  strong: Proves the merge exact once views are split by video. Explains why the sketch reads high but
+    never low, and why the minute lists can't miss a top video.
+  weak: Names a sketch without saying why its answers are safe to use.
+- dimension: tradeoffs
+  strong: 'Says what each choice costs: freshness for the cache, accuracy for the sketch, a second of
+    delay for summing, hours for the exact day.'
+  weak: Presents every choice as free.
+- dimension: communication
+  strong: Starts simple, and names the number that breaks each step before fixing it.
+  weak: Draws the final system first, and can't say why each part is there.
+notes: 'Listen for the merge. Most candidates merge top lists from servers that saw random views, and
+  miss a video that''s third everywhere. Don''t name the sketch for them: let them describe a fixed-size
+  count that can read high. Push on late views only once the core works. A candidate who keeps exact counts
+  and sizes them is fine; ask what the memory costs, and whether they''d trade it.'

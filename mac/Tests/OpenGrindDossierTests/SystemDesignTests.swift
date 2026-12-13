@@ -72,17 +72,21 @@ struct BuiltSystemDesignTests {
         #expect(Set(index.questions.map(\.id)).count == index.questions.count)
     }
 
-    @Test("Every solution is a finished page: five steps, no placeholder left, nothing that loads", .enabled(if: BuiltSystemDesignTests.available))
+    @Test("Every solution is a finished page: its steps in order, no placeholder left, nothing that loads", .enabled(if: BuiltSystemDesignTests.available))
     func solutions() throws {
         let index = try #require(Self.library.systemDesignIndex())
         // Build questions share the listing but are pages of their own, tested in the Build suites.
         for listing in index.questions where listing.hasSolution && listing.track != "lld" {
             let q = try Self.library.systemDesignQuestion(id: listing.id)
             let chapter = try #require(q.chapter, "\(listing.id) lists a solution but has no chapter")
-            #expect(chapter.steps.map(\.step) == [1, 2, 3, 4, 5])
+            // Five steps, or more for a question written as a story: its question, its steps and what follows them.
+            let steps = chapter.steps.map(\.step)
+            #expect(steps.count >= 5, "\(listing.id) has \(steps.count) steps")
+            #expect(steps == Array(1..<(steps.count + 1)), "\(listing.id)'s steps run \(steps)")
             let html = chapter.steps.map(\.html).joined()
             #expect(!html.contains("{{"), "\(listing.id) has an unreplaced number")
-            #expect(html.contains("<svg class=\"sd\""), "\(listing.id) has no figure")
+            // A story's pictures may be drawn by hand, as class "sd sketch".
+            #expect(html.contains("<svg class=\"sd"), "\(listing.id) has no figure")
             #expect(!html.contains("<script") && !html.contains(" src="))
         }
     }
