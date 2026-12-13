@@ -109,11 +109,11 @@ struct DesignCheckpointsView: View {
                 HStack(spacing: 14) {
                     if checks.hasMoreHints(checkpoint) {
                         Button(checks.hints(checkpoint).isEmpty ? "Hint" : "Another hint") { checks.nextHint(checkpoint) }
-                            .buttonStyle(.link).font(.ui(12))
+                            .buttonStyle(TextLinkStyle()).font(.ui(12))
                     }
                     if let step = checkpoint.steps.first, let title = stepTitle(step) {
                         Button("Read: \(title)") { read(step) }
-                            .buttonStyle(.link).font(.ui(12)).lineLimit(1)
+                            .buttonStyle(TextLinkStyle()).font(.ui(12)).lineLimit(1)
                             .help("Open the solution at the step that teaches this")
                     }
                 }

@@ -301,9 +301,9 @@ struct OneLookTests {
         #expect(SystemDesignChapter.css.contains("body.bare article { margin: 0; max-width: \(width)px;"))
         // The question page shows a DSA statement at its reading size, so a design statement there matches that.
         #expect(SystemDesignChapter.css.contains("font-size: 15.5px; line-height: 1.68; }"))
-        #expect(StatementHTML.css.contains("body.reading { font-size: 15.5px; line-height: 1.68; }"), "the size it matches")
+        #expect(StatementHTML.readingCSS.contains("body.reading { font-size: 15.5px; line-height: 1.68; }"), "the size it matches")
         #expect(SystemDesignChapter.css.contains("body.bare .statement h2 { font-size: 18.5px; }"))
-        #expect(StatementHTML.css.contains("body.reading .statement h2 { font-size: 18.5px; }"))
+        #expect(StatementHTML.readingCSS.contains("body.reading .statement h2 { font-size: 18.5px; }"))
     }
 
     @Test("Sentence case, in the words that were left")
