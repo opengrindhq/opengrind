@@ -159,6 +159,13 @@ extension Fixtures {
         #expect(shares[0] == 90, "the question step keeps its share")
     }
 
+    @Test func aLongWrittenLessonsRecapTakesMoreStretches() throws {
+        var outline = try #require(LessonOutline(dossier: Fixtures.storyDossier))
+        #expect(InterviewEngine.recapStretches(outline) == 3, "two written steps: the map recap's three")
+        outline.steps.insert(contentsOf: Array(repeating: outline.steps[1], count: 9), at: 2)
+        #expect(InterviewEngine.recapStretches(outline) == 6, "eleven: about two a stretch")
+    }
+
     @Test func anOverrunTagStaysWithinTheFirstSentenceAndAWrittenStepAsksItsExitFirst() {
         let close = Directive.stepOverrun.text(for: .systemDesign)
         #expect(close.contains("one sentence at most") && close.contains("Then the tag, at the start of a sentence"))

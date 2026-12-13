@@ -150,13 +150,16 @@ public struct EngineSettings: Sendable {
     /// A stretch is short: one idea in two or three short sentences, about 40 words. The owner's lessons of 3 Dec averaged
     /// 65 words a reply with three or four new ideas in it, too much to take in at once. The cap drops whole sentences, so a
     /// capped stretch ends where a sentence did, and the next carry-on goes on from what was heard. The opening and the recap
-    /// get a little more; a short turn of theirs keeps the short answer's caps.
+    /// get a little more; a short turn of theirs keeps the short answer's caps, three sentences: at two, eight answers to a
+    /// curious learner's questions lost the sentence with their point and its board move (13 Dec).
     public mutating func adaptForWalkthrough() {
         thinkerSchedule.enabled = false
         outputFilter.maxSentences = 4
         outputFilter.maxWords = 60
         outputFilter.longFormMaxSentences = 5
         outputFilter.longFormMaxWords = 85
+        outputFilter.shortAnswerMaxSentences = 3
+        outputFilter.shortAnswerMaxWords = 55
         lines = .walkthrough
     }
 

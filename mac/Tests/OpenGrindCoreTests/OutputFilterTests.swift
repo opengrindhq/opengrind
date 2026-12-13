@@ -127,6 +127,11 @@ import Testing
         }
     }
 
+    @Test func aSentenceAboutTheHiddenNotesIsDropped() {
+        #expect(filter.clean("The notes don't set a minimum watch time.", context: approach) == .drop(.internalTerm))
+        #expect(clean("I'll put that in the notes column.") != nil)
+    }
+
     @Test func aReplyToTheirTurnDropsTheyOpeningAboutThem() {
         var replying = approach
         replying.lastCandidateTurn = "We're almost out of time, so I'll stop there."
