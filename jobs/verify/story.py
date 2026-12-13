@@ -364,6 +364,9 @@ def problems(folder, track="hld"):
             out.append(f"figures.yaml {flow['id']}: a final flow is a numbered sequence with a detail on every message")
     if outline["final"].get("stored") and outline["final"]["stored"] not in figures:
         out.append(f"outline.yaml final stored: {outline['final']['stored']} is no figure of figures.yaml")
+    for fid, fig in figures.items():
+        if "look" not in fig:
+            out.append(f"figures.yaml {fid}: a story's figure says its look, sketch or clean, so the engine draws it and can show it a stage at a time")
     if diagram is not None:
         order = steps + [FINAL]
         groups = [g["id"] for g in diagram["reveal"]]

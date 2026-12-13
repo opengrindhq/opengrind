@@ -117,8 +117,12 @@ class Story(unittest.TestCase):
         (self.tmp / "chapter.html").write_text("<section step=\"1\"></section>")
         self.refused("keeps no chapter.html")
 
+    def test_every_figure_says_its_look(self):
+        self.edit("figures.yaml", "- id: write-load\n  look: clean\n", "- id: write-load\n")
+        self.refused("figures.yaml write-load: a story's figure says its look")
+
     def test_every_figure_is_shown(self):
-        self.edit("figures.yaml", "- id: flow-view", "- id: unused\n  form: chart\n  title: Nothing\n  reveal:\n  - {id: r, role: answer}\n  chart:\n    x: {kind: category}\n    y: {scale: linear}\n    series:\n    - id: bars\n      kind: bars\n      points:\n      - {label: One, value: '{{db_writes}}'}\n- id: flow-view")
+        self.edit("figures.yaml", "- id: flow-view", "- id: unused\n  look: clean\n  form: chart\n  title: Nothing\n  reveal:\n  - {id: r, role: answer}\n  chart:\n    x: {kind: category}\n    y: {scale: linear}\n    series:\n    - id: bars\n      kind: bars\n      points:\n      - {label: One, value: '{{db_writes}}'}\n- id: flow-view")
         self.refused("figures.yaml unused: never shown")
 
 
