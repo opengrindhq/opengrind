@@ -138,6 +138,7 @@ public class TurnPolicyTests
         Assert.True(policy.AsksForThinkingTime("Hold on, one sec."));
         Assert.False(policy.AsksForThinkingTime("I think it's linear."));
         Assert.False(policy.AsksForThinkingTime("Let me see the example again: what is k?"));
+        Assert.False(policy.AsksForThinkingTime("Um, so over what span. Let me think. The window is six buckets, so it's really fifty to sixty seconds, and I don't think that's a real per-minute guarantee."));   // a whole answer after it asks for no time
     }
 }
 

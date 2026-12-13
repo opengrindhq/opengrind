@@ -188,6 +188,9 @@ public struct OutputFilter: Sendable {
         private var capped = false
         /// A question was said past the cap (`Settings.keepsClosingQuestion`): nothing more is.
         private var askedPastCap = false
+        /// The sentence just cut by the cap, said after all if the closing question comes next: cut alone, "Now say there's
+        /// only one copy, and a cache node dies." left "What happens next?" asking about nothing (13 Dec).
+        private var heldSetup: String?
         /// The reply answers a short turn of theirs: the short answer's caps (`Settings.shortAnswerMaxWords`).
         public var shortAnswer = false
         /// The reply runs long whatever the phase: a walkthrough's recap, written while the stage is still the lesson's.
@@ -217,6 +220,7 @@ public struct OutputFilter: Sendable {
             words = 0
             capped = false
             askedPastCap = false
+            heldSetup = nil
             shortAnswer = false
             if longCaps { longForm = true }
         }
@@ -238,24 +242,17 @@ public struct OutputFilter: Sendable {
                 if kept.isEmpty { text = Openers.vary(text, recentLines: context.recentLines) }
                 let count = text.spokenWords.count
                 if capped {
-                    guard Self.asks(text), count <= filter.settings.closingQuestionMostWords else { dropped.append(.lengthCap); return nil }
-                    askedPastCap = true
-                    kept.append(text)
-                    words += count
-                    return text
+                    guard Self.asks(text), count <= filter.settings.closingQuestionMostWords else { return holdOrDrop(text, count) }
+                    return keepClosingQuestion(text, count)
                 }
                 // The first sentence always survives the word cap: an over-long sentence is
                 // better than silence, and the prompt keeps first sentences short anyway.
                 if kept.count > stretchStart && words + count > limits.words {
                     capped = true
                     if filter.settings.keepsClosingQuestion, Self.asks(text), count <= filter.settings.closingQuestionMostWords {
-                        askedPastCap = true
-                        kept.append(text)
-                        words += count
-                        return text
+                        return keepClosingQuestion(text, count)
                     }
-                    dropped.append(.lengthCap)
-                    return nil
+                    return holdOrDrop(text, count)
                 }
                 kept.append(text)
                 words += count
@@ -263,6 +260,26 @@ public struct OutputFilter: Sendable {
                 return text
             }
         }
+
+        /// The closing question said past the cap, with the sentence held just before it.
+        private mutating func keepClosingQuestion(_ question: String, _ count: Int) -> String {
+            askedPastCap = true
+            let text = heldSetup.map { $0 + " " + question } ?? question
+            heldSetup = nil
+            kept.append(text)
+            words += text.spokenWords.count
+            return text
+        }
+
+        /// A sentence past the cap is dropped; with a closing question still to come, it is held in case that question is next.
+        private mutating func holdOrDrop(_ text: String, _ count: Int) -> String? {
+            dropped.append(.lengthCap)
+            heldSetup = filter.settings.keepsClosingQuestion && !Self.asks(text) && count <= Self.setupMostWords ? text : nil
+            return nil
+        }
+
+        /// The longest sentence held to set up a closing question.
+        static let setupMostWords = 20
 
         /// Call at the end of the turn. If every sentence was removed for its content, returns
         /// a neutral line to say instead (and counts it as kept).

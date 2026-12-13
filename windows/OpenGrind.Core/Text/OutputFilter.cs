@@ -211,6 +211,9 @@ public sealed record OutputFilter
         private bool capped = false;
         /// A question was said past the cap (`Settings.KeepsClosingQuestion`): nothing more is.
         private bool askedPastCap = false;
+        /// The sentence just cut by the cap, said after all if the closing question comes next: cut alone, "Now say there's
+        /// only one copy, and a cache node dies." left "What happens next?" asking about nothing (13 Dec).
+        private string? heldSetup;
         /// The reply answers a short turn of theirs: the short answer's caps (`Settings.ShortAnswerMaxWords`).
         public bool ShortAnswer { get; set; } = false;
         /// The reply runs long whatever the phase: a walkthrough's recap, written while the stage is still the lesson's.
@@ -246,6 +249,7 @@ public sealed record OutputFilter
             words = 0;
             capped = false;
             askedPastCap = false;
+            heldSetup = null;
             ShortAnswer = false;
             if (longCaps) LongForm = true;
         }
@@ -274,11 +278,8 @@ public sealed record OutputFilter
                     var count = text.SpokenWords.Count;
                     if (capped)
                     {
-                        if (!Asks(text) || count > Filter.FilterSettings.ClosingQuestionMostWords) { Dropped.Add(DropReason.LengthCap); return null; }
-                        askedPastCap = true;
-                        Kept.Add(text);
-                        words += count;
-                        return text;
+                        if (!Asks(text) || count > Filter.FilterSettings.ClosingQuestionMostWords) return HoldOrDrop(text, count);
+                        return KeepClosingQuestion(text, count);
                     }
                     // The first sentence always survives the word cap: an over-long sentence is
                     // better than silence, and the prompt keeps first sentences short anyway.
@@ -286,14 +287,8 @@ public sealed record OutputFilter
                     {
                         capped = true;
                         if (Filter.FilterSettings.KeepsClosingQuestion && Asks(text) && count <= Filter.FilterSettings.ClosingQuestionMostWords)
-                        {
-                            askedPastCap = true;
-                            Kept.Add(text);
-                            words += count;
-                            return text;
-                        }
-                        Dropped.Add(DropReason.LengthCap);
-                        return null;
+                            return KeepClosingQuestion(text, count);
+                        return HoldOrDrop(text, count);
                     }
                     Kept.Add(text);
                     words += count;
@@ -303,6 +298,28 @@ public sealed record OutputFilter
                     return null;
             }
         }
+
+        /// The closing question said past the cap, with the sentence held just before it.
+        private string KeepClosingQuestion(string question, int count)
+        {
+            askedPastCap = true;
+            var text = heldSetup is { } setup ? setup + " " + question : question;
+            heldSetup = null;
+            Kept.Add(text);
+            words += text.SpokenWords.Count;
+            return text;
+        }
+
+        /// A sentence past the cap is dropped; with a closing question still to come, it is held in case that question is next.
+        private string? HoldOrDrop(string text, int count)
+        {
+            Dropped.Add(DropReason.LengthCap);
+            heldSetup = Filter.FilterSettings.KeepsClosingQuestion && !Asks(text) && count <= SetupMostWords ? text : null;
+            return null;
+        }
+
+        /// The longest sentence held to set up a closing question.
+        internal const int SetupMostWords = 20;
 
         /// Call at the end of the turn. If every sentence was removed for its content, returns
         /// a neutral line to say instead (and counts it as kept).

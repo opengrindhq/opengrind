@@ -385,7 +385,9 @@ public class OutputFilterTests
         var s = new OutputFilter(Fixtures.Dossier, settings).NewSession(approach);
         foreach (var sentence in new[] { "One.", "Two.", "Three.", "Four." }) Assert.Equal(sentence, s.Process(sentence));
         Assert.Null(s.Process("Five."));   // an explanation past the cut
-        Assert.Equal("So which one fits here?", s.Process("So which one fits here?"));   // its question is still asked
+        Assert.Null(s.Process("Say a node dies."));   // held for the question
+        // its question is still asked, with the sentence just before it that sets it up
+        Assert.Equal("Say a node dies. So which one fits here?", s.Process("So which one fits here?"));
         Assert.Null(s.Process("Six?"));   // and nothing after it
         var words = new OutputFilter(Fixtures.Dossier, settings).NewSession(approach);
         var forty = string.Join(" ", Enumerable.Repeat("word", 40)) + ".";
