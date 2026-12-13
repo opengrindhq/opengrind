@@ -268,8 +268,9 @@ struct FullSolutionWindow: View {
         }
     }
 
-    /// The step's own controls, the switch between one and all, and Practice.
+    /// The theme switch, the step's own controls, the switch between one and all, and Practice.
     @ViewBuilder private func controls(_ book: SolutionBook) -> some View {
+        ThemeSwitchButton(app: app)
         if let format = book.format {
             Text(format).font(.ui(12.5, .medium)).foregroundStyle(Palette.label2).lineLimit(1).fixedSize()
         }

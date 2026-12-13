@@ -121,6 +121,7 @@ private struct RoomTopBar: View {
                     .allowsHitTesting(false)
             }
         } trailing: {
+            ThemeSwitchButton(app: app)
             RoomEndButton(model: model)
         }
     }

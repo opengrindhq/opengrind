@@ -308,7 +308,9 @@ public sealed partial class SystemDesignScreen : UserControl
             IsHitTestVisible = false,
         };
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(pill, "Practice, nothing is graded");
-        var trailing = Ui.Row(8, new QuestionFlagButton(app, QuestionFlagSubject.Of(model.Listing)));
+        var theme = new ThemeSwitchButton(app);
+        TopRow.Register(theme);
+        var trailing = Ui.Row(8, theme, new QuestionFlagButton(app, QuestionFlagSubject.Of(model.Listing)));
         if (model.Listing.HasRooms)
         {
             // The board is this screen's work, so neither way out of it is the filled button.

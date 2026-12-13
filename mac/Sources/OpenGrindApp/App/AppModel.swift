@@ -1176,6 +1176,13 @@ final class AppModel {
         Log.notice("Appearance: \(appearance.rawValue)")
     }
 
+    /// Light to dark, or dark to light, from what is on screen (the system's look under Match the system): a room's theme switch and ⌥⌘L.
+    /// Match the system stays in Settings.
+    func switchTheme() {
+        let dark = NSApplication.shared.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
+        appearance = dark ? .light : .dark
+    }
+
     /// Puts `colorTheme` on screen (`ThemeState`, which `Palette` and the web pages follow) and
     /// gives the Dock its icon (`dockIconToRemember` says what the Dock plug-in is told).
     func applyColorTheme() {
