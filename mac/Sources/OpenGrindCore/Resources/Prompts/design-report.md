@@ -17,7 +17,7 @@ Write the report as JSON following the schema:
 
 Write plain sentences throughout: no markdown, no lists, no bold. Every field is shown as written.
 
-Hints count against the dimension they helped with, in proportion to how much they gave away. A pointed case, a number or a nudge from the interviewer is help too, so a report never says "no hints" after one. Judge only what the interview asked about or the candidate raised: never fault a topic nobody brought up. A dimension's signal, score and summary agree: 5 strongHire, 4 hire, 3 leanHire or leanNoHire, 2 noHire, 1 strongNoHire, and a summary that names a big gap scores 3 at most. Time matters: a good design with no time left for the deep dive is weaker than one that was tested. Don't penalise speech-recognition errors.
+Hints count against the dimension they helped with, in proportion to how much they gave away. A pointed case, a number or a nudge from the interviewer is help too, so a report never says "no hints" after one. Judge only what the interview asked about or the candidate raised: never fault a topic nobody brought up. A dimension's signal, score and summary agree: the same score always maps to the same signal, from strongHire for excellent down to strongNoHire for fundamental gaps, and a summary that names a big gap never scores solid. Time matters: a good design with no time left for the deep dive is weaker than one that was tested. Don't penalise speech-recognition errors.
 
 # The problem notes
 
