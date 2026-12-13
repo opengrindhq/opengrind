@@ -480,6 +480,11 @@ extension InterviewEngine {
                 // A cut-in's opener is already playing: let its question through, without the move.
                 return
             }
+            if r.retryOf != nil, config.dossier.isDesign, !stepping, tag == .toWrapUp {
+                // A design interview's wrap-up refused twice, near its close: the retry's words stand, without the move. Said
+                // as "What do you think?", the retry lost its closing question with five minutes left (13 Dec).
+                return
+            }
             if r.retryOf != nil {
                 // Refused twice in a row: say the phase's neutral line rather than the reply,
                 // which would announce the move. A stepped lesson's carries on: its refusal says not to ask
