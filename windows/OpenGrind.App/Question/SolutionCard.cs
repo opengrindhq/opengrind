@@ -47,7 +47,8 @@ public sealed partial class SolutionCard : UserControl
         var stopped = Stopped();
         if (stopped is not null)
         {
-            var words = Ui.Text($"You stopped at step {stopped.Number}, {stopped.Title}", 13, Palette.AccentText, FontWeights.Medium);
+            var words = Ui.Text(stopped.Mark is "" or "Q" ? $"You stopped at {stopped.Title}" : $"You stopped at step {stopped.Mark}, {stopped.Title}", 13,
+                Palette.AccentText, FontWeights.Medium);
             words.MaxLines = 1;
             words.TextTrimming = TextTrimming.CharacterEllipsis;
             words.VerticalAlignment = VerticalAlignment.Center;
@@ -168,8 +169,7 @@ public sealed partial class SolutionCardRow : UserControl
 {
     public SolutionCardRow(ChapterStep step, Action action)
     {
-        var number = Ui.Text(step.Number == 0 ? "Q" : step.Number.ToString(System.Globalization.CultureInfo.InvariantCulture), 12, Palette.AccentText,
-            FontWeights.SemiBold, mono: true);
+        var number = Ui.Text(step.Mark, 12, Palette.AccentText, FontWeights.SemiBold, mono: true);
         var name = Ui.Text(step.Title, 13.5, Palette.Label);
         name.MaxLines = 1;
         name.TextTrimming = TextTrimming.CharacterEllipsis;

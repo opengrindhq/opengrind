@@ -135,6 +135,26 @@ public sealed partial class SystemDesignPractice : Observable
     /// The solution, if this question has one. Questions without one show nothing about it.
     public SystemDesignChapterHTML? Chapter => Question?.Chapter;
 
+    /// A story question's checkpoints, shown under the finished card; none for any other question.
+    public List<SystemDesignStory.PracticeType.Checkpoint> Checkpoints => Question?.Story?.Practice?.Checkpoints ?? [];
+    /// What this visit ticked and the hints it opened. Kept while the room is open, never saved.
+    public DesignChecks Checks { get; } = new();
+    /// Ask Sam was asked from the checkpoints: the help that starts next checks the board against them.
+    public bool CheckRequested { get; set; }
+
+    /// The title a step is read under, for a checkpoint's Read link: the story's step, without its number.
+    public string? StepTitle(string id) =>
+        Question?.Story?.Steps.FirstOrDefault(s => s.Id == id) is { } step ? SystemDesignStory.PlainTitle(step.Title) : null;
+
+    /// A checkpoint's Read: the solution opens at the step that teaches it, and the card steps aside.
+    public void Read(string step)
+    {
+        ShowsFinish = false;
+        if (Chapter is null && Question?.Story is null) return;
+        SolutionPlace.Section = step;
+        SolutionOpen = true;
+    }
+
     public async Task Load(CatalogRepository? repo)
     {
         try
@@ -259,6 +279,15 @@ public sealed partial class AppModel
         if (SystemDesign.Listing(next.Id) is not null && Path.Count > 0 && Path[^1] == new Route.SystemDesignQuestion(next.Id)) OpenSystemDesign(next.Id);
     }
 
+    /// The checkpoints' Ask Sam: the card steps aside and help starts as Ask Sam starts it, told to check the board against them.
+    public void AskToCheck(SystemDesignPractice practice)
+    {
+        if (!OffersHelp(practice) || practice.Checkpoints.Count == 0) return;
+        practice.CheckRequested = true;
+        practice.ShowsFinish = false;
+        AskForHelp(practice);
+    }
+
     /// The card's quiet button: back to the list, or out of the room to where it was opened from.
     public async void DesignCardQuiet()
     {
@@ -318,7 +347,10 @@ public sealed partial class SystemDesignPractice : IHelpedAttempt
         await Board.CurrentScene();
         var drawn = HasDrawing;
         handoverPicture = drawn ? await Board.CurrentSnapshot() : null;
-        return new HelpSeed("", solutionShownAt: SolutionOpenedAt, openSeconds: OpenSeconds, earlier: earlier, past: past, drawn: drawn);
+        var seed = new HelpSeed("", solutionShownAt: SolutionOpenedAt, openSeconds: OpenSeconds, earlier: earlier, past: past, drawn: drawn);
+        if (CheckRequested && Checkpoints.Count > 0) seed.Checkpoints = DesignChecks.HelpLines(Checkpoints);
+        CheckRequested = false;
+        return seed;
     }
 
     /// The drawing and its picture: the room's board opens on them, and a page with nothing drawn hands across nothing.

@@ -1,0 +1,161 @@
+import Foundation
+import OpenGrindDossier
+
+/// A design question written as a story, as the solution reader shows it: the question, then a page for every section after it
+/// (what we build, the numbers, each step, the final design, the interview, the recap, the deep dives), each read beside the
+/// growing map at its stage. The page is the chapter's inert page; `story.js` (shared/web/story) is ours, run by the reader in the
+/// app's own script world: it shows the map's stage, holds a step's answer back under Think first, and steps staged pictures.
+enum SystemDesignStoryPage {
+    /// The sections read as pages after the question, in order. The deep dives' own heading is a heading in the list, not a page.
+    static func sections(_ story: SystemDesignStory) -> [SystemDesignStory.Section] {
+        story.sections.filter { $0.kind != .question && $0.kind != .goDeeper }
+    }
+
+    /// A step's title without its "Step N:", which the reader shows apart.
+    static func shortTitle(_ section: SystemDesignStory.Section) -> String {
+        guard section.kind == .step, let range = section.title.range(of: #"^Step\s+\d+\s*:\s*"#, options: .regularExpression) else {
+            return section.title
+        }
+        return String(section.title[range.upperBound...])
+    }
+
+    /// What a page says it is, over its title: "Step 3 of 10", "Before the design".
+    static func eyebrow(_ section: SystemDesignStory.Section, steps: Int) -> String {
+        switch section.kind {
+        case .question: "The question"
+        case .step: "Step \(section.number ?? 0) of \(steps)"
+        case .scope, .numbers: "Before the design"
+        case .final: "The design, whole"
+        case .interview, .recap: "After the design"
+        case .deeper, .goDeeper: "Go deeper · optional"
+        }
+    }
+
+    /// The reader's steps: the question (0), then a page per section, numbered on. A step's badge is its own number; any other
+    /// section's is a dot. The first deep dive starts "Go deeper".
+    static func steps(_ story: SystemDesignStory) -> [ChapterStep] {
+        let pages = sections(story)
+        let count = story.steps.count
+        let firstDeeper = pages.firstIndex { $0.kind == .deeper }
+        return [ChapterStep(number: 0, title: "The question", help: "The question")] + pages.enumerated().map { index, section in
+            let title = shortTitle(section)
+            return ChapterStep(number: index + 1, title: title, help: "\(eyebrow(section, steps: count)) · \(title)",
+                               badge: section.kind == .step ? "\(section.number ?? 0)" : "", heading: index == firstDeeper ? "Go deeper" : nil)
+        }
+    }
+
+    /// The page of each section, by its id: where the reader opens to show one (a practice checkpoint's step).
+    static func pageNumbers(_ story: SystemDesignStory) -> [String: Int] {
+        Dictionary(sections(story).enumerated().map { ($1.id, $0 + 1) }, uniquingKeysWith: { first, _ in first })
+    }
+
+    /// The map's stage read beside a section, as an index into its stages (-1: none, the way through the steps shows instead), and
+    /// whether the section adds that stage. A step shows its own stage or the latest before it; the final design and everything after
+    /// it, the whole map.
+    static func stage(of section: SystemDesignStory.Section, in story: SystemDesignStory) -> (index: Int, owns: Bool) {
+        let stages = story.map?.stages ?? []
+        switch section.kind {
+        case .question, .scope, .numbers, .goDeeper:
+            return (-1, false)
+        case .step:
+            let index = section.map.flatMap { stages.firstIndex(of: $0) } ?? -1
+            return (index, index >= 0 && section.map == section.id)
+        case .final:
+            return (section.map.flatMap { stages.firstIndex(of: $0) } ?? stages.count - 1, false)
+        case .interview, .recap, .deeper:
+            return (stages.count - 1, false)
+        }
+    }
+
+    /// One page (nil: every page after the question, one under another), beside the map. `thinking` holds each step's answer
+    /// back until it is asked for; `still` moves nothing.
+    static func page(_ story: SystemDesignStory, question: SystemDesignQuestion, at page: Int?, thinking: Bool, still: Bool) -> String {
+        let pages = sections(story)
+        let count = story.steps.count
+        var body = ""
+        if page == 0 {
+            let own = story.sections.first { $0.kind == .question }
+            body = "<section class=\"page\" data-kind=\"question\" data-stage=\"-1\"><p class=\"eyebrow\">The question</p>"
+                + "<h2>\(MarkdownHTML.escape(question.title))</h2>"
+                + (own?.html ?? "<div class=\"statement\">\(MarkdownHTML.render(question.statement))</div>") + "</section>"
+        } else {
+            let numbers = pageNumbers(story)
+            let shown = page.map { at in pages.indices.contains(at - 1) ? [pages[at - 1]] : [] } ?? pages
+            body = shown.map { section(story, $0, steps: count, numbers: numbers) }.joined()
+        }
+        let classes = ["story", "wide"] + (thinking ? ["thinking"] : []) + (still ? ["still"] : [])
+        return """
+            <!doctype html>
+            <html lang="en"><head><meta charset="utf-8">
+            <meta http-equiv="Content-Security-Policy" content="\(StatementHTML.contentSecurityPolicy)">
+            <meta name="color-scheme" content="light dark">
+            <style>\(SystemDesignChapter.css)\n\(css)</style>\(PageTheme.slot)
+            </head><body class="\(classes.joined(separator: " "))"><main id="doc"><div class="story-grid"><article>\(body)</article>\(map(story))</div></main></body></html>
+            """
+    }
+
+    private static func section(_ story: SystemDesignStory, _ section: SystemDesignStory.Section, steps: Int,
+                                numbers: [String: Int]) -> String {
+        let (index, owns) = stage(of: section, in: story)
+        var html = section.html
+        if section.kind == .recap {
+            // Each question says which step answers it.
+            let number = Dictionary(story.steps.map { ($0.id, $0.number ?? 0) }, uniquingKeysWith: { first, _ in first })
+            html = html.replacing(#/<li data-step="([^"]+)">(.*?)</li>/#.dotMatchesNewlines()) { match in
+                let id = String(match.output.1)
+                let to = number[id].map { " <span class=\"to\">Step \($0)</span>" } ?? ""
+                return "<li data-step=\"\(id)\">\(match.output.2)\(to)</li>"
+            }
+        }
+        let exit = section.kind == .step ? section.exit.map { "<aside class=\"exit\"><p class=\"k\">Before you go on</p><p>\(MarkdownHTML.escape($0))</p></aside>" } ?? "" : ""
+        return "<section class=\"page\" data-kind=\"\(section.kind.rawValue)\" data-id=\"\(MarkdownHTML.escape(section.id, attribute: true))\""
+            + " data-number=\"\(section.number.map(String.init) ?? "")\" data-stage=\"\(index)\" data-owns=\"\(owns ? 1 : 0)\">"
+            + "<p class=\"eyebrow\">\(MarkdownHTML.escape(eyebrow(section, steps: steps)))</p><h2>\(MarkdownHTML.escape(shortTitle(section)))</h2>"
+            + html + exit + "</section>"
+    }
+
+    /// The map beside the page: drawn once with every stage, the dots of its stages, and the way through the steps for the pages
+    /// before them.
+    private static func map(_ story: SystemDesignStory) -> String {
+        let drawn = story.map?.html ?? ""
+        let dots = String(repeating: "<i></i>", count: story.map?.stages.count ?? 0)
+        let path = story.steps.map { "<li><span>\($0.number ?? 0)</span>\(MarkdownHTML.escape(shortTitle($0)))</li>" }.joined()
+        return "<aside class=\"rmap\(drawn.isEmpty ? " path" : "")\"><button class=\"rmap-h\"><span class=\"t\">The way through</span><small></small>"
+            + "<span class=\"chev\">›</span></button><div class=\"rmap-b\"><div class=\"rmap-fig\">\(drawn)</div>"
+            + "<div class=\"rmap-f\"><span class=\"dots\">\(dots)</span><span class=\"new\"></span><button class=\"big\">Expand</button></div>"
+            + "<ol class=\"rmap-path\">\(path)</ol></div></aside>"
+    }
+
+    /// Where each page starts on the page of them all, for the reader to follow its scroll.
+    static func followed(_ story: SystemDesignStory) -> [PageSection] {
+        sections(story).indices.map { PageSection(selector: "section.page", index: $0) }
+    }
+
+    /// The page's stylesheet and script, one copy for both apps (shared/web/story).
+    static let css = resource("story", "css")
+    static let script = resource("story", "js")
+
+    private static func resource(_ name: String, _ ext: String) -> String {
+        guard let url = Bundle.module.url(forResource: name, withExtension: ext, subdirectory: "Story"),
+              let text = try? String(contentsOf: url, encoding: .utf8) else { return "" }
+        return text
+    }
+}
+
+extension SystemDesignQuestion {
+    /// What the solution reader reads: the story, where the question is written as one, else its chapter. Nil with neither.
+    var solutionKind: PageSolution.Kind? {
+        if let story, !story.sections.isEmpty { return .story(story, question: self) }
+        if let chapter { return .systemDesign(chapter, question: self) }
+        return nil
+    }
+
+    /// The steps the Solutions card lists: a story's question and steps (its other pages are read in order between them), or the
+    /// chapter's question and phases.
+    var solutionSteps: [ChapterStep] {
+        if let story, !story.sections.isEmpty {
+            return SystemDesignStoryPage.steps(story).filter { $0.number == 0 || $0.badge?.isEmpty == false }
+        }
+        return [ChapterStep(number: 0, title: "The question", help: "The question")] + (chapter?.readerSteps ?? [])
+    }
+}

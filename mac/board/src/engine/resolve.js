@@ -673,8 +673,6 @@ function groupsOf(fig) {
     const g = { id: group.id };
     if (group.label) g.label = group.label;
     g.each = group.each === true;
-    // A group that drops parts or changes values is a stage even with no parts of its own (reveal.js); kept off the contract.
-    if (group.drop?.length || (group.given && Object.keys(group.given).length)) Object.defineProperty(g, "acts", { value: true, enumerable: false });
     out.push(g);
   }
   return out.length ? out : [{ id: FIRST, each: false }];

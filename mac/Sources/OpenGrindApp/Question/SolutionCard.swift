@@ -61,7 +61,7 @@ struct SolutionCard: View {
                 .padding(.top, 4)
             if let stopped {
                 HStack(spacing: 12) {
-                    Text("You stopped at step \(stopped.number), \(stopped.title)")
+                    Text(stopped.mark.isEmpty || stopped.mark == "Q" ? "You stopped at \(stopped.title)" : "You stopped at step \(stopped.mark), \(stopped.title)")
                         .font(.ui(13, .medium))
                         .foregroundStyle(Palette.accentText)
                         .lineLimit(1)
@@ -144,7 +144,7 @@ private struct SolutionCardRow: View {
         let shape = RoundedRectangle(cornerRadius: 7, style: .continuous)
         Button(action: action) {
             HStack(spacing: 12) {
-                Text(step.number == 0 ? "Q" : "\(step.number)")
+                Text(step.mark)
                     .font(.mono(12, .semibold))
                     .foregroundStyle(Palette.accentText)
                     .frame(width: 18, alignment: .leading)

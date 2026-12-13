@@ -315,6 +315,11 @@ public enum DossierRenderer {
             if !t.prerequisites.isEmpty {
                 out.append("Prerequisites (what a newcomer doesn't know yet: explain each in everyday words where it first comes up):\n" + t.prerequisites.map { "- \($0)" }.joined(separator: "\n"))
             }
+            if t.isStory {
+                out.append(storyLessonText(walkthroughSteps(t, menu: menu), walks: true))
+                if let words = storyTermsText(t) { out.append(words) }
+                return out.joined(separator: "\n")
+            }
             if !t.lesson.isEmpty {
                 let steps = walkthroughSteps(t, menu: menu)
                 out.append("The lesson, in order (you take its steps one at a time. Open step n with [STEP n]. Pose its question and answer "
@@ -324,6 +329,11 @@ public enum DossierRenderer {
                             + ((step.figures ?? []).isEmpty ? "" : "\n   Figures: " + (step.figures ?? []).joined(separator: ", "))
                     }.joined(separator: "\n"))
             }
+            return out.joined(separator: "\n")
+        }
+        if t.isStory {
+            out.append(storyLessonText(t.lesson, walks: false))
+            if let words = storyTermsText(t) { out.append(words) }
             return out.joined(separator: "\n")
         }
         if !t.prerequisites.isEmpty {
@@ -343,10 +353,75 @@ public enum DossierRenderer {
     /// A design walkthrough's steps: the question first, then the big picture when the lesson shows the whole-system map, the
     /// lesson as written, then a recap. `menu` is the board's figure ids, for the question's picture.
     public static func walkthroughSteps(_ t: TeachingNotes, menu: [String] = []) -> [TeachingNotes.LessonStep] {
-        [questionStep(menu: menu)] + (opensWithMap(t) ? [bigPictureStep(t)] : []) + t.lesson + [TeachingNotes.LessonStep(
+        if t.isStory { return [questionStep(menu: menu)] + t.lesson + [storyRecapStep(t)] }
+        return [questionStep(menu: menu)] + (opensWithMap(t) ? [bigPictureStep(t)] : []) + t.lesson + [TeachingNotes.LessonStep(
             ask: "Recap: what shaped the design?",
             goal: "Names the questions that decided the design, the trap to avoid and the one idea to keep.",
             figures: opensWithMap(t) ? ["\(mapFigure):all"] : nil)]
+    }
+
+    /// A written lesson's recap: its beats in order, the map whole beside it. No big picture comes before a written lesson's first
+    /// step: its map grows from that step, and the recap is where it is seen whole.
+    static func storyRecapStep(_ t: TeachingNotes) -> TeachingNotes.LessonStep {
+        let beats = t.recap ?? []
+        var figures = ["\(mapFigure):all"]
+        for name in beats.compactMap(\.board) where !figures.contains(name) && figureID(name) != mapFigure { figures.append(name) }
+        return TeachingNotes.LessonStep(
+            ask: "Recap: what shaped the design?",
+            goal: beats.isEmpty ? "Names the questions that decided the design, the trap to avoid and the one idea to keep."
+                : "The recap's beats, said in order, a stretch each, with the whole map up.",
+            figures: figures)
+    }
+
+    /// A written lesson's steps as the teacher's notes, numbered for its step tags when `walks` (the question and the recap round
+    /// them, from `walkthroughSteps`): each step's frame, question, the answers it expects and the ones it knows are wrong, its
+    /// one hint, its beats with their board moves and notes, its exit check, its word and the map's stage beside it.
+    static func storyLessonText(_ steps: [TeachingNotes.LessonStep], walks: Bool) -> String {
+        let head = walks
+            ? "The lesson, written step by step, in order (you take its steps one at a time. Open step n with [STEP n]. Each step is "
+                + "written to be taught as it stands: say its frame, ask its question, take the answer as the step expects, then say its "
+                + "beats in order in your own words, each with its board move and note, then its exit check):\n"
+            : "The lesson, written step by step, in order (follow it unless the learner leads elsewhere: frame each step, ask its "
+                + "question, take the answer as the step expects, say its beats in order in your own words, then its exit check):\n"
+        return head + steps.enumerated().map { i, step in
+            guard let s = step.story else {
+                var text = "\(i + 1). Question: \(step.ask)\n   Goal: \(step.goal)"
+                if !(step.figures ?? []).isEmpty { text += "\n   Figures: " + (step.figures ?? []).joined(separator: ", ") }
+                return text
+            }
+            var lines = ["\(i + 1). \(s.title)", "   Frame: \(s.frame)", "   Question: \(step.ask)"]
+            if !s.right.isEmpty { lines.append("   A right answer says: " + s.right.joined(separator: "; ")) }
+            for w in s.wrong {
+                lines.append("   A known wrong answer: \"\(w.says)\". It breaks because \(w.breaks)" + (w.shows.map { ". Show: \($0)" } ?? ""))
+            }
+            if !s.hint.isEmpty { lines.append("   The hint, once, when they are stuck: \(s.hint)") }
+            lines.append("   Beats, in order:")
+            lines += s.beats.map { "   - " + beatText($0) }
+            if let exit = s.exit { lines.append("   Exit check: \(exit)") }
+            if let term = s.term { lines.append("   The word it teaches: \(term.name), meaning \(term.plain)") }
+            if let map = s.map { lines.append("   The map beside it: \(map)") }
+            return lines.joined(separator: "\n")
+        }.joined(separator: "\n")
+    }
+
+    /// A beat as the notes list it: what to say, then its board move and its note.
+    static func beatText(_ b: StoryBeat) -> String {
+        b.say + (b.board.map { " [board: \($0)]" } ?? "") + (b.note.map { " [note: \($0)]" } ?? "")
+    }
+
+    /// A written lesson's words and its recap: each word with its meaning and the step that teaches it, which is the first place
+    /// it may be said; the recap's beats in order. Nil when it has neither.
+    static func storyTermsText(_ t: TeachingNotes) -> String? {
+        var out: [String] = []
+        if let terms = t.terms, !terms.isEmpty {
+            let titles = Dictionary(t.lesson.compactMap { s in s.story.map { ($0.id, $0.title) } }, uniquingKeysWith: { a, _ in a })
+            out.append("Words (each is taught in its step, meaning first, then the name; never use one before its step):\n"
+                + terms.map { "- \($0.name): \($0.plain) (taught in: \(titles[$0.step] ?? $0.step))" }.joined(separator: "\n"))
+        }
+        if let recap = t.recap, !recap.isEmpty {
+            out.append("The recap's beats, in order:\n" + recap.map { "- " + beatText($0) }.joined(separator: "\n"))
+        }
+        return out.isEmpty ? nil : out.joined(separator: "\n")
     }
 
     /// The whole-system map's figure id: a design question's figure of the whole system, shown a group at a time.
@@ -380,7 +455,7 @@ public enum DossierRenderer {
 
     /// A design lesson opens on its map when its steps show the map: every design question with a lesson and a map does.
     public static func opensWithMap(_ t: TeachingNotes) -> Bool {
-        t.lesson.contains { ($0.figures ?? []).contains { figureID($0) == mapFigure } }
+        !t.isStory && t.lesson.contains { ($0.figures ?? []).contains { figureID($0) == mapFigure } }
     }
 
     /// A design lesson's opening: the map, each part in a sentence, one request walked through it. The whole map, unless the

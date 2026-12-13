@@ -13,7 +13,7 @@ public sealed class Pronunciation
     internal sealed record Unit(List<string> Written, string One, string Many, bool Spaced, List<string>? NotBefore, int? Digits);
 
     internal sealed record Homograph(
-        string Word, string Say, bool? Always, bool? AtStart, bool? BeforeHyphen, List<string>? SkipBack,
+        string Word, string Say, bool? Always, bool? Otherwise, bool? AtStart, bool? BeforeHyphen, List<string>? SkipBack,
         List<string>? LeaveAfter, List<string>? LeaveBefore, List<string>? SayAfter, List<string>? SayBefore);
 
     internal sealed record FileData(
@@ -103,7 +103,7 @@ public sealed class Pronunciation
             u.TryGetProperty("digits", out var d) ? d.GetInt32() : null)).ToList();
         var homographList = root.GetProperty("homographs").GetProperty("list").EnumerateArray().Select(h => new Homograph(
             h.GetProperty("word").GetString()!, h.GetProperty("say").GetString()!, OptionalBool(h, "always"),
-            OptionalBool(h, "atStart"), OptionalBool(h, "beforeHyphen"), OptionalStrings(h, "skipBack"),
+            OptionalBool(h, "otherwise"), OptionalBool(h, "atStart"), OptionalBool(h, "beforeHyphen"), OptionalStrings(h, "skipBack"),
             OptionalStrings(h, "leaveAfter"), OptionalStrings(h, "leaveBefore"), OptionalStrings(h, "sayAfter"),
             OptionalStrings(h, "sayBefore"))).ToList();
         return new FileData(
@@ -174,7 +174,7 @@ public sealed class Pronunciation
             return written.Length > 0 && char.IsUpper(written[0]) ? char.ToUpperInvariant(h.Say[0]) + h.Say[1..] : h.Say;
         });
 
-    /// Whether a homograph is said the table's way here. When nothing decides, it is left as written.
+    /// Whether a homograph is said the table's way here. When nothing decides, `otherwise` does.
     internal static bool Decide(Homograph h, string before, string after)
     {
         if (h.Always == true) return true;
@@ -188,7 +188,7 @@ public sealed class Pronunciation
         if (prev is not null && (h.SayAfter ?? []).Contains(prev)) return true;
         if (next is not null && (h.SayBefore ?? []).Contains(next)) return true;
         if (prev is null && h.AtStart == true) return true;
-        return false;
+        return h.Otherwise == true;
     }
 
     /// The words before, nearest first, back to the start of the sentence. Lowercased; a contraction is

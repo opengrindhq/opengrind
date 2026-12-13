@@ -76,6 +76,14 @@ Optional diagrams with the statement (format and rules: [catalog-format.md](../.
 - **The sanitiser lives in OpenGrindCore**, beside the model, so the invariants and the app's renderer share one allowlist; the renderer draws only the sanitiser's output.
 - **The interviewer's prompt gets each figure's caption and alt text**, not its SVG: enough to answer "as the picture shows…", and a few dozen tokens instead of a few thousand.
 - **The bundled builders check figure words with `leak_words`**, the Python mirror of the filter, and the Swift tests check them with the real one (`NeverRevealTests`), as for the rest of what the candidate sees.
+## A story question's rooms
+
+A system design question written as a story carries its lesson, interview and practice files in its page's `story` (format: `formats/story.schema.json`). `SystemDesignStory+Rooms` turns them into what the rooms already read, so the engine has one path: `interviewDossier` returns `story.dossier` when the story has both a lesson and an interview, and the chapter's dossier otherwise.
+
+- **Snake case kept.** The page keeps the files' own keys (`wrong_roads`, `held_back`, `say_instead`); the decoders name them. Numbers arrive filled in.
+- **Figures by group.** A story names a picture as `fig@step`; the rooms name it as `fig:group`, the stage the map has reached at that step (`mapGroup`). The final stage is `diagram:all`'s last.
+- **Not read:** a rubric dimension the dossier has no row for is skipped rather than guessed; a checkpoint's level is its place in the list.
+
 ## Library
 
 - The library reads only built catalog folders (`--catalog-dir`, and the tests' fixtures). Ids must be slugs before any path is built, which also rules out `../`.

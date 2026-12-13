@@ -111,6 +111,9 @@ public struct SystemDesignQuestion: Decodable, Sendable, Hashable {
     /// The solution as the build publishes it: finished HTML, with its figures drawn and its
     /// numbers computed. Nil for a question that has no solution yet.
     public var chapter: SystemDesignChapterHTML?
+    /// The solution written as a story, which the reader shows in place of the chapter. Nil on a question written as a chapter
+    /// (whose page then carries no story) or that has no solution yet.
+    public var story: SystemDesignStory?
     /// What Interview and Learn read; nil for a question that has neither yet.
     public var dossier: SystemDesignDossier?
 }
@@ -149,8 +152,10 @@ extension SystemDesignQuestion {
     /// round has its own (`DesignRound.timePlan`).
     public static let timePlan = DesignRound.hld.timePlan
 
-    /// The question as the engine takes it: a dossier with nothing to run. Nil without a dossier.
+    /// The question as the engine takes it: a dossier with nothing to run. A story question's comes from its written lesson,
+    /// interview and practice (`SystemDesignStory.dossier`). Nil without either.
     public func interviewDossier(trackName: String? = nil) -> ProblemDossier? {
+        if let story, story.hasRooms { return story.dossier(question: self, trackName: trackName) }
         guard let d = dossier else { return nil }
         let steps = d.approaches.map { a in
             SolutionStep(id: a.id, name: a.name, idea: a.idea, timeComplexity: "", spaceComplexity: "", optimal: a.strong == true,

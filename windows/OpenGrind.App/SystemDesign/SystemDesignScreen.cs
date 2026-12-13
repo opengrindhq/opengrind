@@ -187,13 +187,13 @@ public sealed partial class SystemDesignScreen : UserControl
     /// the reader, its keys off.
     private void ShowSolution()
     {
-        var reads = model.SolutionOpen && model.Question?.Chapter is not null;
+        var reads = model.SolutionOpen && model.Question?.SolutionKind is not null;
         if (reads == (solutionLayer.Content is not null)) return;
         var root = (FrameworkElement)room.Children[0];
         root.Visibility = reads ? Visibility.Collapsed : Visibility.Visible;
-        if (reads && model.Question is { Chapter: { } chapter } question)
+        if (reads && model.Question is { } question && question.SolutionKind is { } kind)
         {
-            var solution = new PageSolution(question.Title, "System design", new PageSolution.Kind.SystemDesign(chapter, question), model.SolutionPlace)
+            var solution = new PageSolution(question.Title, "System design", kind, model.SolutionPlace)
             {
                 Back = "Back to your board",
             };
@@ -270,9 +270,18 @@ public sealed partial class SystemDesignScreen : UserControl
         layer.Children.Add(catcher);
         var content = Ui.Column(14, new SolveHeadline(card.Headline, null, animates),
             new SolveCardView(card, animates, false, app.DesignGoNext, model.Compare, app.DesignCardQuiet));
+        if (model.Checkpoints.Count > 0)
+        {
+            content.Children.Add(new DesignCheckpointsView(model.Checkpoints, model.Checks, model.StepTitle, model.Read,
+                app.OffersHelp(model) ? () => app.AskToCheck(model) : null, animates));
+        }
+        // The checkpoints can make the card taller than the room: then it scrolls inside its own frame.
+        UIElement inside = model.Checkpoints.Count > 0
+            ? new ScrollViewer { Content = content, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled }
+            : content;
         var box = new Border
         {
-            Child = content, Padding = new Thickness(20, 18, 20, 18), MaxWidth = 600, Margin = new Thickness(32, 110, 32, 0),
+            Child = inside, Padding = new Thickness(20, 18, 20, 18), MaxWidth = 600, Margin = new Thickness(32, 110, 32, 0),
             VerticalAlignment = VerticalAlignment.Top, HorizontalAlignment = HorizontalAlignment.Stretch,
             Background = Palette.Panel, BorderBrush = Palette.Line2, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(12),
             Shadow = new Microsoft.UI.Xaml.Media.ThemeShadow(), Translation = new System.Numerics.Vector3(0, 0, 24),

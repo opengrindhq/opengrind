@@ -336,6 +336,11 @@ struct WalkState {
     /// Their answer to the step's question was heard, and the teacher's reply to it not yet: a question that reply ends on is
     /// the one follow-up.
     var answerReplyDue = false
+    /// A written step (a story question's): the step (from 0) whose exit check was asked, a line of it heard ending on a question
+    /// after its question was answered and replied to, and the step whose exit check the learner then answered or a silence
+    /// nudge told. While it waits, the step doesn't carry on by itself.
+    var exitAskedIn: Int?
+    var exitAnsweredIn: Int?
 
     init(outline: LessonOutline, asks: Bool = false) { self.outline = outline; self.asks = asks }
 

@@ -1,0 +1,211 @@
+using System.Globalization;
+using System.Text.RegularExpressions;
+using OpenGrind.Dossier;
+
+namespace OpenGrind.App;
+
+/// A design question written as a story, as the solution reader shows it: the question, then a page for every section after it
+/// (what we build, the numbers, each step, the final design, the interview, the recap, the deep dives), each read beside the
+/// growing map at its stage. The page is the chapter's inert page; `story.js` (shared/web/story) is ours, run by the reader after
+/// the page loads: it shows the map's stage, holds a step's answer back under Think first, and steps staged pictures.
+public static partial class SystemDesignStoryPage
+{
+    private static readonly CultureInfo Invariant = CultureInfo.InvariantCulture;
+
+    /// The sections read as pages after the question, in order. The deep dives' own heading is a heading in the list, not a page.
+    public static List<SystemDesignStory.Section> Sections(SystemDesignStory story) =>
+        [.. story.Sections.Where(s => s.Kind != SystemDesignStory.Section.KindType.Question && s.Kind != SystemDesignStory.Section.KindType.GoDeeper)];
+
+    [GeneratedRegex(@"^Step\s+\d+\s*:\s*")]
+    private static partial Regex StepPrefix();
+
+    [GeneratedRegex("<li data-step=\"([^\"]+)\">(.*?)</li>", RegexOptions.Singleline)]
+    private static partial Regex CheckItem();
+
+    /// A step's title without its "Step N:", which the reader shows apart.
+    public static string ShortTitle(SystemDesignStory.Section section)
+    {
+        if (section.Kind != SystemDesignStory.Section.KindType.Step) return section.Title;
+        var match = StepPrefix().Match(section.Title);
+        return match.Success ? section.Title[match.Length..] : section.Title;
+    }
+
+    /// What a page says it is, over its title: "Step 3 of 10", "Before the design".
+    public static string Eyebrow(SystemDesignStory.Section section, int steps) => section.Kind switch
+    {
+        SystemDesignStory.Section.KindType.Question => "The question",
+        SystemDesignStory.Section.KindType.Step => $"Step {section.Number ?? 0} of {steps}",
+        SystemDesignStory.Section.KindType.Scope or SystemDesignStory.Section.KindType.Numbers => "Before the design",
+        SystemDesignStory.Section.KindType.Final => "The design, whole",
+        SystemDesignStory.Section.KindType.Interview or SystemDesignStory.Section.KindType.Recap => "After the design",
+        _ => "Go deeper · optional",
+    };
+
+    /// The reader's steps: the question (0), then a page per section, numbered on. A step's badge is its own number; any other
+    /// section's is a dot. The first deep dive starts "Go deeper".
+    public static List<ChapterStep> Steps(SystemDesignStory story)
+    {
+        var pages = Sections(story);
+        var count = story.Steps.Count;
+        var firstDeeper = pages.FindIndex(s => s.Kind == SystemDesignStory.Section.KindType.Deeper);
+        List<ChapterStep> steps = [new ChapterStep(0, "The question", "The question")];
+        steps.AddRange(pages.Select((section, index) =>
+        {
+            var title = ShortTitle(section);
+            return new ChapterStep(index + 1, title, $"{Eyebrow(section, count)} · {title}",
+                Badge: section.Kind == SystemDesignStory.Section.KindType.Step ? (section.Number ?? 0).ToString(Invariant) : "",
+                Heading: index == firstDeeper ? "Go deeper" : null);
+        }));
+        return steps;
+    }
+
+    /// The page of each section, by its id: where the reader opens to show one (a practice checkpoint's step).
+    public static Dictionary<string, int> PageNumbers(SystemDesignStory story)
+    {
+        var pages = new Dictionary<string, int>();
+        foreach (var (section, index) in Sections(story).Select((s, i) => (s, i))) pages.TryAdd(section.Id, index + 1);
+        return pages;
+    }
+
+    /// The map's stage read beside a section, as an index into its stages (-1: none, the way through the steps shows instead), and
+    /// whether the section adds that stage. A step shows its own stage or the latest before it; the final design and everything after
+    /// it, the whole map.
+    public static (int Index, bool Owns) Stage(SystemDesignStory.Section section, SystemDesignStory story)
+    {
+        var stages = story.Map?.Stages ?? [];
+        switch (section.Kind)
+        {
+            case SystemDesignStory.Section.KindType.Step:
+            {
+                var index = section.Map is { } map ? stages.IndexOf(map) : -1;
+                return (index, index >= 0 && section.Map == section.Id);
+            }
+            case SystemDesignStory.Section.KindType.Final:
+            {
+                var index = section.Map is { } map ? stages.IndexOf(map) : -1;
+                return (index >= 0 ? index : stages.Count - 1, false);
+            }
+            case SystemDesignStory.Section.KindType.Interview or SystemDesignStory.Section.KindType.Recap or SystemDesignStory.Section.KindType.Deeper:
+                return (stages.Count - 1, false);
+            default:
+                return (-1, false);
+        }
+    }
+
+    /// The section kind as the page names it.
+    public static string KindName(SystemDesignStory.Section.KindType kind) => kind switch
+    {
+        SystemDesignStory.Section.KindType.GoDeeper => "go-deeper",
+        _ => kind.ToString().ToLowerInvariant(),
+    };
+
+#if !OG_PURE
+    /// One page (null: every page after the question, one under another), beside the map. `thinking` holds each step's answer
+    /// back until it is asked for; `still` moves nothing.
+    public static string Page(SystemDesignStory story, SystemDesignQuestion question, int? page, bool thinking, bool still)
+    {
+        var pages = Sections(story);
+        var count = story.Steps.Count;
+        string body;
+        if (page == 0)
+        {
+            var own = story.Sections.FirstOrDefault(s => s.Kind == SystemDesignStory.Section.KindType.Question);
+            body = "<section class=\"page\" data-kind=\"question\" data-stage=\"-1\"><p class=\"eyebrow\">The question</p>"
+                + $"<h2>{MarkdownHTML.Escape(question.Title)}</h2>"
+                + (own?.Html ?? $"<div class=\"statement\">{MarkdownHTML.Render(question.Statement)}</div>") + "</section>";
+        }
+        else
+        {
+            var shown = page is { } at ? (at - 1 >= 0 && at - 1 < pages.Count ? [pages[at - 1]] : []) : pages;
+            body = string.Concat(shown.Select(s => Section(story, s, count)));
+        }
+        List<string> classes = ["story", "wide"];
+        if (thinking) classes.Add("thinking");
+        if (still) classes.Add("still");
+        return $"""
+            <!doctype html>
+            <html lang="en"><head><meta charset="utf-8">
+            <meta http-equiv="Content-Security-Policy" content="{StatementHTML.ContentSecurityPolicy}">
+            <meta name="color-scheme" content="light dark">
+            <style>{SystemDesignChapter.Css}
+            {Css}</style>{PageTheme.Slot}
+            </head><body class="{string.Join(" ", classes)}"><main id="doc"><div class="story-grid"><article>{body}</article>{Map(story)}</div></main></body></html>
+            """;
+    }
+
+    private static string Section(SystemDesignStory story, SystemDesignStory.Section section, int steps)
+    {
+        var (index, owns) = Stage(section, story);
+        var html = section.Html;
+        if (section.Kind == SystemDesignStory.Section.KindType.Recap)
+        {
+            // Each question says which step answers it.
+            var number = new Dictionary<string, int>();
+            foreach (var step in story.Steps) number.TryAdd(step.Id, step.Number ?? 0);
+            html = CheckItem().Replace(html, match =>
+            {
+                var id = match.Groups[1].Value;
+                var to = number.TryGetValue(id, out var n) ? $" <span class=\"to\">Step {n.ToString(Invariant)}</span>" : "";
+                return $"<li data-step=\"{id}\">{match.Groups[2].Value}{to}</li>";
+            });
+        }
+        var exit = section.Kind == SystemDesignStory.Section.KindType.Step && section.Exit is { } said
+            ? $"<aside class=\"exit\"><p class=\"k\">Before you go on</p><p>{MarkdownHTML.Escape(said)}</p></aside>" : "";
+        return $"<section class=\"page\" data-kind=\"{KindName(section.Kind)}\" data-id=\"{MarkdownHTML.Escape(section.Id, attribute: true)}\""
+            + $" data-number=\"{(section.Number is { } k ? k.ToString(Invariant) : "")}\" data-stage=\"{index.ToString(Invariant)}\" data-owns=\"{(owns ? 1 : 0)}\">"
+            + $"<p class=\"eyebrow\">{MarkdownHTML.Escape(Eyebrow(section, steps))}</p><h2>{MarkdownHTML.Escape(ShortTitle(section))}</h2>"
+            + html + exit + "</section>";
+    }
+
+    /// The map beside the page: drawn once with every stage, the dots of its stages, and the way through the steps for the pages
+    /// before them.
+    private static string Map(SystemDesignStory story)
+    {
+        var drawn = story.Map?.Html ?? "";
+        var dots = string.Concat(Enumerable.Repeat("<i></i>", story.Map?.Stages.Count ?? 0));
+        var path = string.Concat(story.Steps.Select(s => $"<li><span>{(s.Number ?? 0).ToString(Invariant)}</span>{MarkdownHTML.Escape(ShortTitle(s))}</li>"));
+        return $"<aside class=\"rmap{(drawn.Length == 0 ? " path" : "")}\"><button class=\"rmap-h\"><span class=\"t\">The way through</span><small></small>"
+            + $"<span class=\"chev\">›</span></button><div class=\"rmap-b\"><div class=\"rmap-fig\">{drawn}</div>"
+            + $"<div class=\"rmap-f\"><span class=\"dots\">{dots}</span><span class=\"new\"></span><button class=\"big\">Expand</button></div>"
+            + $"<ol class=\"rmap-path\">{path}</ol></div></aside>";
+    }
+
+    /// Where each page starts on the page of them all, for the reader to follow its scroll.
+    public static List<PageSection> Followed(SystemDesignStory story) =>
+        [.. Sections(story).Select((_, i) => new PageSection("section.page", i))];
+
+    /// The page's stylesheet and script, one copy for both apps (shared/web/story).
+    public static string Css => css ??= Resource("story.css");
+    public static string Script => script ??= Resource("story.js");
+    private static string? css;
+    private static string? script;
+
+    private static string Resource(string name)
+    {
+        try { return File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Resources", "Story", name)); }
+        catch (IOException) { return ""; }
+        catch (UnauthorizedAccessException) { return ""; }
+    }
+#endif
+}
+
+#if !OG_PURE
+public static class SystemDesignStoryPageExtensions
+{
+    extension(SystemDesignQuestion question)
+    {
+        /// What the solution reader reads: the story, where the question is written as one, else its chapter. Null with neither.
+        public PageSolution.Kind? SolutionKind =>
+            question.Story is { Sections.Count: > 0 } story ? new PageSolution.Kind.Story(story, question)
+            : question.Chapter is { } chapter ? new PageSolution.Kind.SystemDesign(chapter, question)
+            : null;
+
+        /// The steps the Solutions card lists: a story's question and steps (its other pages are read in order between them), or the
+        /// chapter's question and phases.
+        public List<ChapterStep> SolutionSteps =>
+            question.Story is { Sections.Count: > 0 } story
+                ? [.. SystemDesignStoryPage.Steps(story).Where(s => s.Number == 0 || !string.IsNullOrEmpty(s.Badge))]
+                : [new ChapterStep(0, "The question", "The question"), .. question.Chapter?.ReaderSteps ?? []];
+    }
+}
+#endif

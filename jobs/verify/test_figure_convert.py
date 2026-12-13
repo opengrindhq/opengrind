@@ -54,6 +54,9 @@ def written_kind(fig):
         return "bars"
     if fig["form"] in ("grid", "tree"):
         return fig["form"]
+    # A hand-made picture had no old kind: it is counted as itself.
+    if fig["form"] == "picture":
+        return "picture"
     style = qf.body(fig).get("style") if fig["form"] == "network" else None
     # A ring of places took the place of the cells that drew a ring.
     return {"system": "main", "flow": "graph", "states": "states", "classes": "classes", "tables": "schema", "ring": "cells"}[style]

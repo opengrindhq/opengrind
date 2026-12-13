@@ -19,6 +19,8 @@ public sealed record PageSolution(string Title, string Category, PageSolution.Ki
         /// A DSA or SQL solution, with the question as its page shows it (its first step) and its hints.
         public sealed record Approaches(ApproachSolution Solution, StatementContent? Question, List<string> Hints) : Kind;
         public sealed record SystemDesign(SystemDesignChapterHTML Chapter, SystemDesignQuestion Question) : Kind;
+        /// A design question written as a story: its sections, each read beside the growing map.
+        public sealed record Story(SystemDesignStory StoryValue, SystemDesignQuestion Question) : Kind;
         public sealed record Build(CatalogEntry Entry, CatalogQuestion Question, BuildChapter Chapter) : Kind;
         /// A Codebase question's chapter and reference, from what it holds back.
         public sealed record Codebase(CatalogEntry Entry, CodebaseHeldBack HeldBack) : Kind;
@@ -33,10 +35,20 @@ public sealed record PageSolution(string Title, string Category, PageSolution.Ki
 
     /// The steps and pages, in the reader's code language. `pageLanguage` is a DSA or SQL page's, from its first look: switched in the
     /// page, the page isn't written again. Null where there is no solution to read.
-    public SolutionBook? Book(AppModel app, string language, string pageLanguage, SolutionPageCache pages)
+    public SolutionBook? Book(AppModel app, string language, string pageLanguage, SolutionPageCache pages, bool thinking = false)
     {
         switch (KindValue)
         {
+            case Kind.Story story:
+            {
+                var still = app.ReducesAnimations;
+                return new SolutionBook(SystemDesignStoryPage.Steps(story.StoryValue), step => pages.Page(
+                    $"story/{thinking}/{still}/{(step is { } n ? n.ToString(System.Globalization.CultureInfo.InvariantCulture) : "all")}",
+                    () => SystemDesignStoryPage.Page(story.StoryValue, story.Question, step, thinking, still)))
+                {
+                    Question = 0, Sections = SystemDesignStoryPage.Followed(story.StoryValue), PageOfSection = SystemDesignStoryPage.PageNumbers(story.StoryValue), ThinksFirst = true,
+                };
+            }
             case Kind.Approaches a:
             {
                 var steps = ApproachSteps.Steps(a.Solution, a.Hints.Count, a.Question is not null);
@@ -140,6 +152,9 @@ public sealed class SolutionPlace
     /// The step read last; null for the first.
     public int? Step { get; set; }
     public bool ShowsAll { get; set; }
+    /// A section to open at, by its id (a story's step or deep dive), set before the reader opens; the reader turns it into its step
+    /// and clears it. Null: the step kept.
+    public string? Section { get; set; }
     /// Kept in the page's memo.
     private readonly bool kept;
 
@@ -183,6 +198,10 @@ public sealed record SolutionBook(List<ChapterStep> Steps, Func<int?, string> Pa
     public string? Lacks { get; init; }
     /// Where each step but the question's starts on the page of them all, in order, so the reader can follow its scroll.
     public List<PageSection> Sections { get; init; } = [];
+    /// A step's page by the id of its section, where a place can name one (a story's).
+    public Dictionary<string, int> PageOfSection { get; init; } = [];
+    /// The page asks a question before each step's answer, which Think first holds back (a story's).
+    public bool ThinksFirst { get; init; }
 }
 
 public static class ApproachStepChapter
@@ -212,6 +231,7 @@ public sealed partial class FullSolutionWindow : UserControl
     private readonly TextBlock lacks = Ui.Text("", 12, Palette.Label3);
     private readonly ContentPresenter languageTrack = new();
     private readonly ChoiceTrack allTrack;
+    private readonly ThinkFirstToggle thinkToggle;
     private SystemDesignPageView? view;
     private Grid? reader;
     private SolutionBook? book;
@@ -251,9 +271,15 @@ public sealed partial class FullSolutionWindow : UserControl
             solution.Place.Keep(app);
             Show();
         }, all => all ? "Show all" : "One at a time", compact: true);
+        thinkToggle = new ThinkFirstToggle(app.Defaults.ThinkFirst, on =>
+        {
+            app.Defaults.ThinkFirst = on;
+            if (!app.Options.IsTour) app.Defaults.Save();
+            Show();
+        });
         lacks.MaxLines = 1;
         lacks.TextTrimming = TextTrimming.CharacterEllipsis;
-        var trailing = Ui.Row(10, format, languageTrack, lacks, allTrack);
+        var trailing = Ui.Row(10, format, languageTrack, lacks, allTrack, thinkToggle);
         if (solution.Practice is { } practice)
         {
             var keys = KeyHint.Windows("⌘↩");
@@ -293,6 +319,16 @@ public sealed partial class FullSolutionWindow : UserControl
         HorizontalContentAlignment = HorizontalAlignment.Stretch;
         VerticalContentAlignment = VerticalAlignment.Stretch;
         IsTabStop = false;
+        // A section asked for by its id opens at its page.
+        if (solution.Place.Section is { } section)
+        {
+            solution.Place.Section = null;
+            if (solution.Book(app, Language, pageLanguage, pages)?.PageOfSection.TryGetValue(section, out var at) == true)
+            {
+                solution.Place.ShowsAll = false;
+                solution.Place.Step = at;
+            }
+        }
         Show();
     }
 
@@ -309,7 +345,8 @@ public sealed partial class FullSolutionWindow : UserControl
     private void Show()
     {
         var previous = book;
-        book = solution.Book(app, Language, pageLanguage, pages);
+        book = solution.Book(app, Language, pageLanguage, pages, app.Defaults.ThinkFirst);
+        thinkToggle.Visibility = book?.ThinksFirst == true ? Visibility.Visible : Visibility.Collapsed;
         format.Text = book?.Format ?? "";
         format.Visibility = book?.Format is null ? Visibility.Collapsed : Visibility.Visible;
         lacks.Text = book?.Lacks ?? "";
@@ -428,6 +465,27 @@ public sealed partial class FullSolutionWindow : UserControl
     }
 }
 
+/// Think first, in the reader's top row: on, each step of a story shows its question and keeps its answer, and what it adds to the map,
+/// until Show the answer.
+public sealed partial class ThinkFirstToggle : UserControl
+{
+    public ThinkFirstToggle(bool isOn, Action<bool> changed)
+    {
+        var on = isOn;
+        var bulb = Ui.Image(on ? "lightbulb.fill" : "lightbulb", 11.5, on ? Palette.AccentText : Palette.Label2);
+        var kind = on ? OpenGrindButton.Kind.Secondary : OpenGrindButton.Kind.Ghost;
+        var words = OpenGrindButton.Words("Think first", kind, OpenGrindButton.Size.Small);
+        words.Foreground = on ? Palette.AccentText : Palette.Label2;
+        var button = new OpenGrindButton(Ui.Row(6, bulb, words), kind, OpenGrindButton.Size.Small) { VerticalAlignment = VerticalAlignment.Center };
+        button.Click += (_, _) => changed(!on);
+        button.Help("Each step asks its question first; its answer opens on a tap");
+        AutomationProperties.SetName(button, "Think first");
+        if (on) AutomationProperties.SetItemStatus(button, "Selected");
+        Content = button;
+        IsTabStop = false;
+    }
+}
+
 /// The steps down the left of the whole window: what it is the solution of, the question's title, and a row per step, the one read now lit
 /// and those before it ticked. A click goes to that step.
 public sealed partial class SolutionRail : UserControl
@@ -448,8 +506,8 @@ public sealed partial class SolutionRail : UserControl
             var step = steps[i];
             var mark = step.Number == current ? SolutionRailRow.Mark.Current : currentIndex >= 0 && i < currentIndex ? SolutionRailRow.Mark.Done : SolutionRailRow.Mark.Ahead;
             var number = step.Number;
-            rows.Children.Add(new SolutionRailRow(step, step.Number == question ? "Q" : step.Number.ToString(System.Globalization.CultureInfo.InvariantCulture), mark,
-                () => go(number)));
+            if (step.Heading is { } part) rows.Children.Add(new SectionLabel(part) { Margin = new Thickness(8, 14, 0, 4) });
+            rows.Children.Add(new SolutionRailRow(step, step.Number == question ? "Q" : step.Mark, mark, () => go(number)));
         }
         column.Children.Add(rows);
         Content = new ScrollViewer
@@ -474,7 +532,7 @@ public sealed partial class SolutionRailRow : UserControl
         switch (mark)
         {
             case Mark.Current:
-                var digit = Ui.Text(badge, 11, Palette.OnAccent, FontWeights.SemiBold, mono: true);
+                var digit = Ui.Text(badge.Length == 0 ? "•" : badge, 11, Palette.OnAccent, FontWeights.SemiBold, mono: true);
                 digit.HorizontalAlignment = HorizontalAlignment.Center;
                 digit.VerticalAlignment = VerticalAlignment.Center;
                 face = new Border { Width = 20, Height = 20, CornerRadius = shape, Background = Palette.AccentColor, Child = digit };
@@ -485,6 +543,10 @@ public sealed partial class SolutionRailRow : UserControl
                 tick.HorizontalAlignment = HorizontalAlignment.Center;
                 tick.VerticalAlignment = VerticalAlignment.Center;
                 face = new Border { Width = 20, Height = 20, CornerRadius = shape, Background = Palette.PositiveFill, Child = tick };
+                break;
+            case Mark.Ahead when badge.Length == 0:
+                // A section that isn't a step: a dot where a step has its number.
+                face = new Border { Width = 20, Height = 20, Child = new Microsoft.UI.Xaml.Shapes.Ellipse { Width = 6, Height = 6, Fill = Palette.Line2 } };
                 break;
             default:
                 var ahead = Ui.Text(badge, 11, Palette.Label2, FontWeights.Medium, mono: true);

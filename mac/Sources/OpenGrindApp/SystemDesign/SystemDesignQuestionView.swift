@@ -130,11 +130,12 @@ struct SystemDesignQuestionView: View {
             attemptsTab(listing)
         case .solutions:
             loaded { question in
-                if let chapter = question.chapter {
-                    let solution = PageSolution(title: question.title, category: "System design", kind: .systemDesign(chapter, question: question),
+                if let kind = question.solutionKind {
+                    let solution = PageSolution(title: question.title, category: "System design", kind: kind,
                                                 place: solutionPlace, practice: { guard app.canStartSomethingNew else { return }; app.fullSolution = nil; app.openSystemDesign(id) })
-                    let figures = SystemDesignChapter.figureCount(chapter)
-                    SolutionCard(category: "System design", steps: [ChapterStep(number: 0, title: "The question", help: "The question")] + chapter.readerSteps,
+                    let figures = question.story.flatMap { $0.sections.isEmpty ? nil : $0.sections.reduce(0) { $0 + $1.figures.count } }
+                        ?? question.chapter.map(SystemDesignChapter.figureCount) ?? 0
+                    SolutionCard(category: "System design", steps: question.solutionSteps,
                                  place: solutionPlace, fine: figures > 0 ? "\(figures) figure\(figures == 1 ? "" : "s"), each opens large." : nil) {
                         revealed = true
                         app.fullSolution = solution
