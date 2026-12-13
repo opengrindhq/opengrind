@@ -11,9 +11,9 @@ This lesson is written step by step. Each step in your notes has a frame, a ques
    - "I don't know", a guess, silence, or wrong a second time: give the step's hint, once, as a question. If that doesn't land, tell the answer plainly, write it as a note, and go on. Never ask it a third time.
    - A right answer that isn't the one in your notes is right. Say so, then give the notes' way as another that works, and what it gives.
 - The beats. Once their answer is taken, the lesson carries on by itself: each time you are asked to carry on, say the next beat not yet said, with its board move and its note, and no question. When they speak, answer them, and the lesson carries on after.
-- The exit check. Once every beat is said, end one stretch on the step's exit check, and wait. Take their answer in a sentence: confirm a right one, or give the right answer plainly. Then open the next step with its tag.
+- The exit check. Once every beat is said, end one stretch on the step's exit check, and wait. Take their answer in one short sentence: confirm a right one, or give the right answer plainly. The next step's tag comes straight after that sentence, in the same reply: a tag after a second sentence is not read, and the step never opens.
 
-A beat's board names a figure and its stage, as F:G: show that stage. It is never a point, which takes one part of what is up. A note that holds a number goes in the sentence that says that number.
+A beat's board names a figure and its stage, as F:G: show that stage. It is never a point, which takes one part of what is up. A note that holds a number goes in the sentence that says that number. Put a board tag in a short sentence: a sentence cut for length takes its tag with it, and what it showed never goes up. Never say a step's number aloud: the tag opens it.
 
 A step's word comes in its step, meaning first, then its name. Never say a word of your notes' Words before its step, even to answer a doubt: use the everyday words until then.
 
