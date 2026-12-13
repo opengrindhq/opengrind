@@ -270,9 +270,18 @@ public sealed partial class SystemDesignScreen : UserControl
         layer.Children.Add(catcher);
         var content = Ui.Column(14, new SolveHeadline(card.Headline, null, animates),
             new SolveCardView(card, animates, false, app.DesignGoNext, model.Compare, app.DesignCardQuiet));
+        if (model.Checkpoints.Count > 0)
+        {
+            content.Children.Add(new DesignCheckpointsView(model.Checkpoints, model.Checks, model.StepTitle, model.Read,
+                app.OffersHelp(model) ? () => app.AskToCheck(model) : null, animates));
+        }
+        // The checkpoints can make the card taller than the room: then it scrolls inside its own frame.
+        UIElement inside = model.Checkpoints.Count > 0
+            ? new ScrollViewer { Content = content, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled }
+            : content;
         var box = new Border
         {
-            Child = content, Padding = new Thickness(20, 18, 20, 18), MaxWidth = 600, Margin = new Thickness(32, 110, 32, 0),
+            Child = inside, Padding = new Thickness(20, 18, 20, 18), MaxWidth = 600, Margin = new Thickness(32, 110, 32, 0),
             VerticalAlignment = VerticalAlignment.Top, HorizontalAlignment = HorizontalAlignment.Stretch,
             Background = Palette.Panel, BorderBrush = Palette.Line2, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(12),
             Shadow = new Microsoft.UI.Xaml.Media.ThemeShadow(), Translation = new System.Numerics.Vector3(0, 0, 24),

@@ -400,6 +400,11 @@ internal sealed record WalkState
     /// Their answer to the step's question was heard, and the teacher's reply to it not yet: a question that reply ends on is
     /// the one follow-up.
     public bool AnswerReplyDue { get; set; } = false;
+    /// A written step (a story question's): the step (from 0) whose exit check was asked, a line of it heard ending on a question
+    /// after its question was answered and replied to, and the step whose exit check the learner then answered or a silence
+    /// nudge told. While it waits, the step doesn't carry on by itself.
+    public int? ExitAskedIn { get; set; }
+    public int? ExitAnsweredIn { get; set; }
 
     public WalkState(LessonOutline outline, bool asks = false) { Outline = outline; Asks = asks; }
 

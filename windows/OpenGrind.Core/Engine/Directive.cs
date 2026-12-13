@@ -86,6 +86,9 @@ internal abstract record Directive
     /// A stepped lesson: the step has run past twice its share of the time (`InterviewEngine.StepOverrun`). Close it and open
     /// the next.
     public sealed record StepOverrun : Directive;
+    /// A lesson from a written story: the step has run past twice its time with its exit check still to ask. Ask it, then
+    /// open the next.
+    public sealed record StepOverrunExit : Directive;
 
     /// One-shot directives stay pending until a reply carrying them is heard.
     public bool IsOneShot => this is TimeWarning or MovedToFollowUps or MovedToWrapUp or TimeUp or StageOpened or WalkThroughPaste or CodebaseAllPassed;
@@ -535,9 +538,14 @@ internal abstract record Directive
                     return "Your last replies each ended on a question. In this one, explain the next point yourself, with its point "
                         + "written as a note, and end without a question.";
                 case StepOverrun:
+                    return "This step has run past twice its time (the lesson line's pace). Close it in this reply. Before the next step's "
+                        + "tag say one sentence at most: an answer to what they just asked, if anything, with the step's point, and that "
+                        + "you can come back to it at the end. Then the tag, and open that step, framed and ending on its question. A tag "
+                        + "after a second sentence is not read.";
+                case StepOverrunExit:
                     return "This step has run past twice its time (the lesson line's pace). In this reply, answer what they just asked, "
-                        + "if anything, in a sentence or two; don't follow a side question further, and say you can come back to it at "
-                        + "the end. Then say the step's point in a sentence and open the next step with its tag.";
+                        + "if anything, in a sentence; don't follow a side question further, and say you can come back to it at the end. "
+                        + "Then end the reply on the step's exit check, in your own words, and wait: the next step opens after their answer.";
                 case WordlessMove { Value: var tag, Phase: var phase, Moved: var moved }:
                 {
                     var name = phase.DisplayName.ToLowerInvariant();

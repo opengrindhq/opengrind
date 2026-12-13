@@ -83,7 +83,9 @@ public struct TalkerPrompt: Sendable {
             values["KIND"] = try PromptLibrary.part(config.dossier.sql != nil ? "learn-walk-kind-sql" : "learn-walk-kind-dsa")
         }
         if PromptName.steps(config) {
-            values["EACH_STEP"] = try PromptLibrary.part("learn-steps-each")
+            // A written lesson (a story question's) has its own: its steps are taught as written, with an exit check each.
+            let written = design && config.dossier.teaching?.isStory == true
+            values["EACH_STEP"] = try PromptLibrary.part(written ? "learn-steps-each-story" : "learn-steps-each")
             values["QUESTIONS"] = try questionTest(thinker: false)
         }
         return try PromptLibrary.render(template, name: PromptName.speaker(config).rawValue, values: values
@@ -151,6 +153,11 @@ public struct TalkerPrompt: Sendable {
         if !others.isEmpty { code.append("They also have a draft in \(others.joined(separator: ", ")).") }
         code += buildAttemptLines(seed.build, blueprint: config.dossier.build)
         code += designAttemptLines(seed.drawn)
+        if let checkpoints = seed.checkpoints, !checkpoints.isEmpty {
+            code.append(try PromptLibrary.part("design-help-checkpoints", values: [
+                "CHECKPOINTS": checkpoints.enumerated().map { "\($0.offset + 1). \($0.element)" }.joined(separator: "\n"),
+            ]))
+        }
         let runs = seed.runs.map { record -> String in
             let prints = record.result.debugPrintLines(maxCases: 1, maxCharactersPerCase: 300).map { "  " + $0 }
             return (["- at \(clock(record.at)), \(record.result.language.displayName): \(record.result.summary)"] + prints).joined(separator: "\n")

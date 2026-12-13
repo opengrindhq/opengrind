@@ -17,11 +17,14 @@ public struct LessonOutline: Sendable, Hashable {
         /// The recorded run the material names, step by step (`LessonOutline.runSteps`): what one step covers and what each
         /// writes, so the teacher reads the board's numbers rather than guesses them. Nil when it names none.
         public var run: String?
+        /// The step as a story question's lesson writes it: its frame, expected answers, hint, beats and exit check. Nil in
+        /// every other lesson.
+        public var story: StoryStep?
 
         public init(title: String, ask: String, goal: String, figures: [String] = [], isRecap: Bool = false, isCode: Bool = false,
-                    material: String? = nil, run: String? = nil) {
+                    material: String? = nil, run: String? = nil, story: StoryStep? = nil) {
             self.title = title; self.ask = ask; self.goal = goal; self.figures = figures; self.isRecap = isRecap
-            self.isCode = isCode; self.material = material; self.run = run
+            self.isCode = isCode; self.material = material; self.run = run; self.story = story
         }
     }
 
@@ -47,9 +50,9 @@ public struct LessonOutline: Sendable, Hashable {
             steps = numbered.enumerated().map { i, step in
                 let last = i == numbered.count - 1
                 let title = last ? Self.recapTitle : i == 0 ? Self.questionTitle : i == 1 && opens ? Self.bigPictureTitle
-                    : Self.oneLine(step.ask)
+                    : step.story.map { Self.oneLine($0.title) } ?? Self.oneLine(step.ask)
                 return Step(title: title, ask: Self.oneLine(step.ask),
-                            goal: Self.oneLine(step.goal), figures: step.figures ?? [], isRecap: last)
+                            goal: Self.oneLine(step.goal), figures: step.figures ?? [], isRecap: last, story: step.story)
             }
         case .coding:
             guard let steps = Self.codingSteps(dossier, board: board) else { return nil }
@@ -799,6 +802,7 @@ extension InterviewEngine {
         let reopened = w.asks && u.trigger == .pickedStep && u.step != nil && u.step == w.current
         if w.asks, let opened = u.step, opened != w.current || reopened {
             w.askedIn = nil; w.answeredIn = nil; w.followUpWaits = false; w.answerReplyDue = false
+            w.exitAskedIn = nil; w.exitAnsweredIn = nil
         }
         if let step = u.step ?? w.current, Self.endsOnAQuestion(heard) {
             if w.outline.steps[step].isRecap {
@@ -807,7 +811,12 @@ extension InterviewEngine {
                 // The reply to their answer that ends on a question is the one follow-up to a partly right answer: it waits
                 // for its own answer. A later question in the explanation doesn't stop it.
                 if w.askedIn == step, w.answeredIn == step {
-                    if w.answerReplyDue, !w.followUpWaits { w.answeredIn = nil; w.followUpWaits = true }
+                    if w.answerReplyDue, !w.followUpWaits {
+                        w.answeredIn = nil; w.followUpWaits = true
+                    } else if !w.answerReplyDue, w.outline.steps[step].story?.exit != nil, w.exitAskedIn != step {
+                        // A written step's line that ends on a question once its own is answered and replied to: its exit check.
+                        w.exitAskedIn = step
+                    }
                 } else {
                     w.askedIn = step
                 }
@@ -818,6 +827,11 @@ extension InterviewEngine {
         // A silence nudge told the deciding question's answer: the step counts as told, and its explanation carries on.
         if w.asks, u.directives.contains(.answerYourQuestion), let i = w.current, w.askedIn == i, w.answeredIn != i, !w.followUpWaits {
             w.answeredIn = i
+        }
+        // A silence nudge while a written step's exit check waits tells it: the step is done, and the lesson moves on.
+        if w.asks, u.trigger == .nudge, let i = w.current, w.exitAskedIn == i, w.exitAnsweredIn != i, u.step == nil || u.step == i,
+           !Self.endsOnAQuestion(heard) {
+            w.exitAnsweredIn = i
         }
         if w.asks { w.answerReplyDue = false }
         if u.directives.contains(.closeLesson) { w.closed = true }
@@ -921,7 +935,8 @@ extension InterviewEngine {
     func closingQuestionAllowed(step: Int?) -> Bool {
         guard let w = walk, let i = step ?? w.current, w.outline.steps.indices.contains(i) else { return true }
         let s = w.outline.steps[i]
-        if w.asks { return s.isRecap || w.askedIn != i }
+        // A written step's stretch may end on its exit check once its own question is answered.
+        if w.asks { return s.isRecap || w.askedIn != i || (s.story?.exit != nil && w.answeredIn == i && w.exitAskedIn != i) }
         return s.isRecap || s.isCode || mayCheckIn(at: i, w)
     }
 

@@ -92,10 +92,18 @@ public struct SystemDesignStory: Decodable, Sendable, Hashable {
     public var map: Map?
     public var levels: Levels?
     public var checkYourself: [Check]
+    /// What Learn, Interview and Practice read (`SystemDesignStory+Rooms.swift`). Nil until the question has them.
+    public var numbers: [Number]?
+    public var terms: [Term]?
+    public var lesson: Lesson?
+    public var interview: Interview?
+    public var practice: Practice?
 
-    public init(format: Int = 1, wayIn: String, sections: [Section], map: Map? = nil, levels: Levels? = nil, checkYourself: [Check] = []) {
+    public init(format: Int = 1, wayIn: String, sections: [Section], map: Map? = nil, levels: Levels? = nil, checkYourself: [Check] = [],
+                numbers: [Number]? = nil, terms: [Term]? = nil, lesson: Lesson? = nil, interview: Interview? = nil, practice: Practice? = nil) {
         self.format = format; self.wayIn = wayIn; self.sections = sections; self.map = map; self.levels = levels
         self.checkYourself = checkYourself
+        self.numbers = numbers; self.terms = terms; self.lesson = lesson; self.interview = interview; self.practice = practice
     }
 
     /// The steps, in order.
