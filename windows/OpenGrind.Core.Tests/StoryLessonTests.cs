@@ -137,6 +137,24 @@ public class StoryLessonTests
     }
 
     [Fact]
+    public async Task AnAnswerEndingOnACheckIsAnAnswerAndAQuestionAloneIsNot()
+    {
+        var h = MakeHarness();
+        h.Talker.Enqueue(Intro);
+        h.Talker.Enqueue("[STEP 2] Views come in fast. What's the simplest way to count them?");
+        h.Talker.Enqueue("A row is a line in a table.");
+        h.Talker.Enqueue("Yes, one row per page.");
+        await h.Engine.Start();
+        await Fakes.Eventually("opening heard", async () => await h.Phase() == Phase.Clarify);
+        await Answer(h, "Ready.", line: 2);
+        await Fakes.Eventually("on the first written step", async () => (await h.Snapshot()).Lesson?.Current == 1);
+        await Answer(h, "What do you mean by a row?", line: 3);
+        Assert.Null((await h.Read(e => e.Walk))?.AnsweredIn);   // only a question to the teacher
+        await Answer(h, "We keep one row per page and add one each view, is that right?", line: 4);
+        Assert.Equal(1, (await h.Read(e => e.Walk))?.AnsweredIn);   // an answer that ends on a check
+    }
+
+    [Fact]
     public async Task ATagThatSkipsAheadIsIgnoredAndTheTeacherIsTold()
     {
         var h = MakeHarness();

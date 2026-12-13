@@ -368,19 +368,26 @@ struct PhaseGuards {
     /// coda: there wrap-up comes only with its own budget left (`closeOpensAt`).
     func closingAllowed(_ f: PhaseFacts) -> Bool {
         if f.untimed { return f.askedToStop || f.phase >= .followUps || f.lastRun?.passedEveryTest == true }
-        if f.timeUp || f.askedToStop || f.left <= (f.designing ? f.budget(.wrapUp) : f.closingWindow) { return true }
+        if f.timeUp || f.askedToStop || f.left <= (f.designing ? designCloseWindow(f) : f.closingWindow) { return true }
         return f.phase >= .followUps && f.elapsed >= closeOpensAt(f)
     }
+
+    /// A design interview may close in its last five minutes, or its wrap-up's budget when that is more. At wrap-up's budget
+    /// alone, interviewers closing with two to six minutes left were refused up to eight times and said a stock line instead of
+    /// their goodbye (13 Dec).
+    static let designClosesWithin: TimeInterval = 300
+
+    func designCloseWindow(_ f: PhaseFacts) -> TimeInterval { max(f.budget(.wrapUp), Self.designClosesWithin) }
 
     /// In follow-ups: the time from which closing is allowed. Follow-ups get at least their
     /// budget, and an early finisher keeps getting them until `earliestCloseShare` of the
     /// interview has passed (never later than the planned follow-up window).
     ///
-    /// A design interview keeps its trade-offs until only wrap-up's budget is left: a candidate who reached them early was
+    /// A design interview keeps its trade-offs until its close window (`designCloseWindow`): a candidate who reached them early was
     /// told "we're about out of time" with 11 minutes left, and another's interview ended at 31 of 45 (13 Dec). The interview's
     /// probes and wrong roads fill the time.
     func closeOpensAt(_ f: PhaseFacts) -> TimeInterval {
-        if f.designing { return f.total - f.budget(.wrapUp) }
+        if f.designing { return f.total - designCloseWindow(f) }
         let start = f.phase == .followUps ? f.phaseStartedAt : f.elapsed
         return min(f.total - f.closingWindow, max(start + f.budget(.followUps), settings.earliestCloseShare * f.total))
     }
@@ -510,7 +517,8 @@ struct PhaseGuards {
 
     /// A goodbye that ends a longer clause: "Let's leave the viral video as the one to pick up next time." (13 Dec, a learner's
     /// last words, refused as no goodbye). Only endings that close a session; "for next time" alone also defers one topic.
-    static let goodbyeEndings: [[String]] = ["pick up next time", "pick it up next time", "pick that up next time", "ran out of time"]
+    static let goodbyeEndings: [[String]] = ["pick up next time", "pick it up next time", "pick that up next time", "out of time",
+        "i'll stop there", "i'll stop here", "let's stop there", "let's stop here", "we can stop there", "we can stop here", "before we finish"]
         .map { $0.split(separator: " ").map(String.init) }
 
     /// Words of the candidate's own account of how they'd solve it. Counted: statements, the

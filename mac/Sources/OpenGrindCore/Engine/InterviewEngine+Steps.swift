@@ -62,13 +62,20 @@ extension InterviewEngine {
     }
 
     /// Their words after the step's deciding question was heard: the question is answered, whatever they said, unless the
-    /// words are a question to the teacher, a request for time to think, or a listening "okay". The teacher judges the answer;
-    /// the lesson line now says to handle it and explain the rest.
+    /// words are only a question to the teacher, a request for time to think, or a listening "okay". The teacher judges the
+    /// answer; the lesson line now says to handle it and explain the rest. An answer that ends on a check ("…, is that right?")
+    /// is an answer: read by its last sentence, 64 of 67 such turns in a judged lesson held every answer back, and no exit
+    /// check was ever asked for (13 Dec).
+    /// Words of their own account that make a turn ending on a question an answer.
+    static let answerWords = 3
+
     func stepAnswerHeard(_ text: String) {
         guard var w = walk, w.asks, !w.yourTurn, let i = w.current else { return }
         let exitWaits = w.exitAskedIn == i && w.exitAnsweredIn != i
         guard exitWaits || (w.askedIn == i && w.answeredIn != i) else { return }
-        if settings.directQuestions.asksTheInterviewer(text, phase: phase) || settings.turnPolicy.asksForThinkingTime(text)
+        let onlyAsks = settings.directQuestions.asksTheInterviewer(text, phase: phase)
+            && PhaseGuards.statementWords(text) < Self.answerWords
+        if onlyAsks || settings.turnPolicy.asksForThinkingTime(text)
             || settings.bargeIn.isBackchannel(text) {
             return
         }

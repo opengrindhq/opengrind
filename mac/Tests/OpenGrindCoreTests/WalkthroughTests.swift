@@ -659,7 +659,8 @@ extension Fixtures {
     @Test func aLearnersGoodbyeEndsTheLessonButNotAnInterview() {
         let guards = PhaseGuards(settings: PhaseGuardSettings())
         for said in ["Thanks, Sam. Bye for now.", "I think I need to stop here.", "Okay, see you next time!", "Goodbye.",
-                      "We ran out of time, so thanks.", "Let's leave the viral video as the one to pick up next time."] {
+                      "We ran out of time, so thanks.", "Let's leave the viral video as the one to pick up next time.",
+                      "We're almost out of time, so I'll stop there.", "Is there anything I should write down before we finish?"] {
             #expect(guards.saysGoodbye(said), "\(said)")
         }
         for said in ["I need to stop and think about the copies.", "What does bye mean in the protocol?", "Where should the loop stop here?"] {

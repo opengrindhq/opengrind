@@ -771,7 +771,8 @@ public class WalkthroughTests
     {
         var guards = new PhaseGuards(new PhaseGuardSettings());
         foreach (var said in new[] { "Thanks, Sam. Bye for now.", "I think I need to stop here.", "Okay, see you next time!", "Goodbye.",
-                      "We ran out of time, so thanks.", "Let's leave the viral video as the one to pick up next time." })
+                      "We ran out of time, so thanks.", "Let's leave the viral video as the one to pick up next time.",
+                      "We're almost out of time, so I'll stop there.", "Is there anything I should write down before we finish?" })
         {
             Assert.True(guards.SaysGoodbye(said), said);
         }

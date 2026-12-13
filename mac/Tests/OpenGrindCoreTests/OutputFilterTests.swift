@@ -126,6 +126,14 @@ import Testing
         }
     }
 
+    @Test func aReplyToTheirTurnDropsTheyOpeningAboutThem() {
+        var replying = approach
+        replying.lastCandidateTurn = "We're almost out of time, so I'll stop there."
+        #expect(filter.clean("They're stopping, and they want the viral part to write down.", context: replying) == .drop(.narration))
+        #expect(clean("They want yesterday's top 100, midnight to midnight.") != nil, "a lesson's own stretch tells a story's people")
+        #expect(clean("They want you to keep a running count.", replying) != nil, "said to them")
+    }
+
     @Test func narrationAloneFallsBack() {
         var s = filter.session(context: approach)
         _ = s.process("The candidate is still thinking.")

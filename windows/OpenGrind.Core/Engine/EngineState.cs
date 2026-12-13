@@ -472,7 +472,7 @@ internal sealed record CandidateProgress
     public void Note(string text, Phase phase, bool problemRevealed, string code, PhaseGuards guards)
     {
         AskedToStop = guards.AsksToStop(text);
-        SaidGoodbye = guards.SaysGoodbye(text);
+        SaidGoodbye = SaidGoodbye || guards.SaysGoodbye(text);
         if (problemRevealed && phase < Phase.Coding) ApproachWords += guards.StatementWordsWithNames(text);
         if (phase == Phase.Testing) TestingTurns += 1;
         if (phase >= Phase.Coding && guards.SaysDone(text)) DoneWithCode = code;

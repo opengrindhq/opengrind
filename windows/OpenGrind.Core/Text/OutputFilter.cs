@@ -161,6 +161,7 @@ public sealed record OutputFilter
         if (!FilterSettings.HonestAboutAI && Rx.Matches(AiIdentity, s)) return new Verdict.Drop(DropReason.AiIdentity);
         if (Rx.Matches(InternalTerms, s)) return new Verdict.Drop(DropReason.InternalTerm);
         if (Narrates(s)) return new Verdict.Drop(DropReason.Narration);
+        if (context.LastCandidateTurn.Length > 0 && ReportsTheirTurn.IsMatch(s) && !SecondPerson.IsMatch(s)) return new Verdict.Drop(DropReason.Narration);
         if ((FilterSettings.HoldsHands || FilterSettings.DropsEchoes) && context.Phase != Phase.Intro && context.Phase != Phase.WrapUp
             && context.Phase != Phase.Ended)
         {
@@ -403,6 +404,12 @@ public sealed record OutputFilter
     /// step's frame was lost to it (13 Dec).
     internal static readonly Regex ReportsTheCandidate = I(
         @"^(?:they|they'?ve|they have)\s+(?:just\s+)?(?:asked|said|meant|seem|seemed|are asking|'re asking|already|misread|missed|mixed up|confused|forgot|skipped|guessed)\b");
+
+    /// In a reply to their own turn, "they" opening a sentence is them: "They're stopping, and they want the viral part to write
+    /// down." was said to a learner who had just said they'd stop (13 Dec). A story's people ("They want yesterday's top 100")
+    /// are told in the lesson's own stretches, which answer no turn.
+    internal static readonly Regex ReportsTheirTurn = I(
+        @"^(?:they|they['’]?re|they are|they['’]?ve|they have)\s+(?:just\s+)?(?:want|wanted|stopping|done|finishing|wrapping|leaving|asking|ready|stuck|lost|trying)\b");
 
     internal static readonly Regex SecondPerson = I(@"\b(?:you|your|yours|yourself)\b");
 

@@ -482,9 +482,10 @@ extension InterviewEngine {
             }
             if r.retryOf != nil {
                 // Refused twice in a row: say the phase's neutral line rather than the reply,
-                // which would announce the move.
+                // which would announce the move. A stepped lesson's carries on: its refusal says not to ask
+                // where to go next, and "Where would you like to go from here?" was said after it (13 Dec).
                 run?.closedEarly = true
-                appendChunk(fallbackLine())
+                appendChunk(stepping ? OutputFilter.fallbackLine(for: phase, avoiding: recentLines(), walking: true) : fallbackLine())
                 run?.delivered += 1
                 finishRun()
                 return

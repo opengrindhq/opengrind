@@ -414,6 +414,9 @@ public sealed partial class InterviewEngine
             s.TurnPolicy = s.TurnPolicy with { ThinkingAloudPhases = [Phase.Coding] };
             s.DirectQuestions = s.DirectQuestions with { ThinkingAloudPhases = [Phase.Coding] };
             s.Lines = s.Lines with { CodingNudge = "Talk me through what you're drawing.", TestingNudge = "What are you weighing up?" };
+            // An interview's reply ends on its question: cut at the cap, a design interview on the voice's model lost the question
+            // in 20 of 53 replies and the candidate had nothing to answer (13 Dec).
+            if (config.Purpose == SessionPurpose.Interview) s.OutputFilter = s.OutputFilter with { KeepsClosingQuestion = true };
         }
         if (config.Dossier.Format == SessionFormat.Story)
         {

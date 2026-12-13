@@ -577,9 +577,10 @@ public sealed partial class InterviewEngine
                 if (r.RetryOf is not null)
                 {
                     // Refused twice in a row: say the phase's neutral line rather than the reply,
-                    // which would announce the move.
+                    // which would announce the move. A stepped lesson's carries on: its refusal says not to ask
+                    // where to go next, and "Where would you like to go from here?" was said after it (13 Dec).
                     Run?.ClosedEarly = true;
-                    AppendChunk(FallbackLine());
+                    AppendChunk(Stepping ? OutputFilter.FallbackLine(Phase, RecentLines(), walking: true) : FallbackLine());
                     Run?.Delivered += 1;
                     FinishRun();
                     return;
