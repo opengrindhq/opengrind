@@ -268,6 +268,8 @@ public sealed record SilenceSettings
     public double WalkOpeningShare { get; set; } = 2;
     /// A design lesson's question step is about a minute, two to four stretches: half a step's share.
     public double WalkQuestionShare { get; set; } = 0.5;
+    /// A written step's time for each of its stretches (`InterviewEngine.StepShares`): about a stretch said and taken in.
+    public double WalkStoryStretch { get; set; } = 45;
     /// A walkthrough is well behind once the steps already done took more than this many times their share: from then on
     /// a step leaves out its side points. Steps vary by about this much on their own, so it takes the learner's questions as
     /// well to get here. Never an explanation cut short: the learner can still ask anything.

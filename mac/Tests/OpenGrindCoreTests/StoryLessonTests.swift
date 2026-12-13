@@ -114,6 +114,14 @@ extension Fixtures {
         #expect(w?.exitAskedIn == nil && w?.exitAnsweredIn == nil, "a new step starts afresh")
     }
 
+    @Test func aWrittenStepsTimeGrowsWithItsBeats() async throws {
+        let h = try harness()
+        var outline = try #require(LessonOutline(dossier: Fixtures.storyDossier))
+        #expect(await h.engine.stepShares(outline) == [90, 180, 180, 180], "a one-beat step keeps the plain share")
+        outline.steps[1].story?.beats = Array(repeating: StoryBeat(say: "One more beat."), count: 6)
+        #expect(await h.engine.stepShares(outline)[1] == 45 * 9, "six beats, the frame, the answer and the exit: a stretch each")
+    }
+
     @Test func anOverrunTagStaysWithinTheFirstSentenceAndAWrittenStepAsksItsExitFirst() {
         let close = Directive.stepOverrun.text(for: .systemDesign)
         #expect(close.contains("one sentence at most") && close.contains("A tag after a second sentence is not read."))

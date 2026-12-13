@@ -1060,11 +1060,16 @@ extension InterviewEngine {
     }
 
     /// Each step's share of the lesson's time: `walkStepTarget`, the opening on the whole `walkOpeningShare` times it and the
-    /// question `walkQuestionShare` times it.
+    /// question `walkQuestionShare` times it. A written step gets `walkStoryStretch` for each of its stretches (frame and question,
+    /// the answer, each beat, the exit check) when that is more: judged story steps of six beats were pushed shut at twice
+    /// the plain share, their exit checks and a promised idea left out.
     func stepShares(_ outline: LessonOutline) -> [TimeInterval] {
         let s = settings.silence
         return outline.steps.indices.map { i in
-            i == outline.openingStep ? s.walkStepTarget * s.walkOpeningShare
+            if let story = outline.steps[i].story {
+                return max(s.walkStepTarget, s.walkStoryStretch * Double(story.beats.count + 3))
+            }
+            return i == outline.openingStep ? s.walkStepTarget * s.walkOpeningShare
                 : i == outline.questionStep ? s.walkStepTarget * s.walkQuestionShare : s.walkStepTarget
         }
     }

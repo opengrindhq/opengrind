@@ -1154,8 +1154,9 @@ public sealed partial class InterviewEngine
     internal List<double> StepShares(LessonOutline outline)
     {
         var s = Settings.Silence;
-        return outline.Steps.Select((_, i) =>
-            i == outline.OpeningStep ? s.WalkStepTarget * s.WalkOpeningShare
+        return outline.Steps.Select((step, i) =>
+            step.Story is { } story ? Math.Max(s.WalkStepTarget, s.WalkStoryStretch * (story.Beats.Count + 3))
+                : i == outline.OpeningStep ? s.WalkStepTarget * s.WalkOpeningShare
                 : i == outline.QuestionStep ? s.WalkStepTarget * s.WalkQuestionShare : s.WalkStepTarget).ToList();
     }
 
