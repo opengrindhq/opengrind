@@ -532,6 +532,9 @@ public sealed record OutputFilter
     /// "[laughs]" but not "nums[left]": a stage direction never follows a word character. "[Sam, still on the interview]" was
     /// said aloud (13 Dec).
     private static readonly Regex StageDirection = Rx.Make(@"(?<![\w\]])\[(?=[^\]]*[A-Za-z]{3})[A-Za-z ,'’_-]{3,48}\]");
+    /// A whole sentence in brackets, from a capital to its stop: a note or the model's own aside, never speech. "[Here, the
+    /// read-only checks on the questions are done for now; no further tool work.]" and a bracketed note were said (13 Dec).
+    private static readonly Regex BracketedSentence = Rx.Make(@"(?<![\w\]])\[[A-Z][^\[\]\n]{10,300}[.?!]\]");
     /// "</br>", "<br>", "<b>": markup a model slips into speech (round one of the walkthrough simulations), never "a < b".
     private static readonly Regex Markup = I(@"</?(?:br|p|b|i|u|em|strong|span|div|li|ul|ol|sub|sup|hr|small|code)\s*/?>");
     private static readonly Regex Spaces = Rx.Make(@"\s+");
@@ -548,6 +551,7 @@ public sealed record OutputFilter
         s = Rx.Replace(ItalicUnderscore, s, "$1");
         s = s.Replace("`", "");
         s = Rx.Replace(StageDirection, s, "");
+        s = Rx.Replace(BracketedSentence, s, "");
         var kept = new StringBuilder(s.Length);
         foreach (var rune in s.EnumerateRunes())
         {

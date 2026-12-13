@@ -846,6 +846,16 @@ public sealed partial class InterviewEngine
             LogGuard($"ignored {LessonOutline.Tag(number)}: out of order on step {current + 1}");
             return;
         }
+        // The next step, with words said and this step's exit check still to ask: the reply ends before it, and the carry-on
+        // asks the exit check (`ContinueLessonToExit`). Taken, a judged lesson skipped the exit check in 5 of 11 steps (13 Dec).
+        if (w.Asks && w.Outline.Steps.Any(st => st.Story is not null) && Run?.Trigger != RunTrigger.PickedStep && w.Current is { } cur
+            && number - 1 == cur + 1 && OverrunExitDue && (Run?.Delivered ?? 0) > 0)
+        {
+            LogGuard($"held {LessonOutline.Tag(number)}: step {cur + 1}'s exit check is still to ask, so the reply ends here");
+            Run?.ClosedEarly = true;
+            FinishRun();
+            return;
+        }
         Run?.Step = number - 1;
         if (w.Current != number - 1) LightMapPart(number - 1);
         // A reply that opens a step is the lesson, not a short answer: from the tag on it is a stretch of its own under the

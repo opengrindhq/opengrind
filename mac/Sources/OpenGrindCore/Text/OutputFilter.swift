@@ -502,6 +502,9 @@ public struct OutputFilter: Sendable {
     /// "[laughs]" but not "nums[left]": a stage direction never follows a word character. "[Sam, still on the interview]" was
     /// said aloud (13 Dec).
     private static let stageDirection = Rx.make(#"(?<![\w\]])\[(?=[^\]]*[A-Za-z]{3})[A-Za-z ,'’_-]{3,48}\]"#)
+    /// A whole sentence in brackets, from a capital to its stop: a note or the model's own aside, never speech. "[Here, the
+    /// read-only checks on the questions are done for now; no further tool work.]" and a bracketed note were said (13 Dec).
+    private static let bracketedSentence = Rx.make(#"(?<![\w\]])\[[A-Z][^\[\]\n]{10,300}[.?!]\]"#)
     /// "</br>", "<br>", "<b>": markup a model slips into speech (round one of the walkthrough simulations), never "a < b".
     private static let markup = Rx.make(#"</?(?:br|p|b|i|u|em|strong|span|div|li|ul|ol|sub|sup|hr|small|code)\s*/?>"#,
                                         .caseInsensitive)
@@ -518,6 +521,7 @@ public struct OutputFilter: Sendable {
         s = Rx.replace(italicUnderscore, in: s, with: "$1")
         s = s.replacingOccurrences(of: "`", with: "")
         s = Rx.replace(stageDirection, in: s, with: "")
+        s = Rx.replace(bracketedSentence, in: s, with: "")
         s = String(String.UnicodeScalarView(s.unicodeScalars.filter { scalar in
             !(scalar.properties.isEmojiPresentation || scalar.value == 0xFE0F || scalar.value == 0x200D
                 || (scalar.properties.isEmoji && scalar.value >= 0x2600))

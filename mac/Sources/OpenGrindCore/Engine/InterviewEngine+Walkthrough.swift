@@ -786,6 +786,15 @@ extension InterviewEngine {
             logGuard("ignored \(LessonOutline.tag(number)): out of order on step \(current + 1)")
             return
         }
+        // The next step, with words said and this step's exit check still to ask: the reply ends before it, and the carry-on
+        // asks the exit check (`continueLessonToExit`). Taken, a judged lesson skipped the exit check in 5 of 11 steps (13 Dec).
+        if w.asks, w.outline.steps.contains(where: { $0.story != nil }), run?.trigger != .pickedStep, let current = w.current,
+           number - 1 == current + 1, overrunExitDue, (run?.delivered ?? 0) > 0 {
+            logGuard("held \(LessonOutline.tag(number)): step \(current + 1)'s exit check is still to ask, so the reply ends here")
+            run?.closedEarly = true
+            finishRun()
+            return
+        }
         run?.step = number - 1
         if w.current != number - 1 { lightMapPart(step: number - 1) }
         // A reply that opens a step is the lesson, not a short answer: from the tag on it is a stretch of its own under the

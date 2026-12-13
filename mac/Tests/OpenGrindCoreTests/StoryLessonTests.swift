@@ -117,6 +117,26 @@ extension Fixtures {
         #expect(w?.exitAskedIn == nil && w?.exitAnsweredIn == nil, "a new step starts afresh")
     }
 
+    @Test func theNextStepWaitsWhileTheExitCheckIsStillToAsk() async throws {
+        let h = try harness()
+        h.talker.enqueue(Self.intro)
+        for reply in ["[STEP 2] Views come in fast. What's the simplest way to count them?",
+                      "Yes. One row per page. [STEP 3] At peak there are too many writes. How do we write less often?",
+                      "Each view adds one. Why does one row per page work for a small site?"] {
+            h.talker.enqueue(reply)
+        }
+        await h.engine.start()
+        try await eventually("opening heard") { await h.engine.phase == .clarify }
+        try await answer(h, "Ready.", line: 2)
+        try await answer(h, "One row per page.", line: 3)
+        #expect(h.output!.lines[2].text == "Yes. One row per page.", "the reply ends before the next step")
+        #expect(await h.snapshot().lesson?.current == 1, "the step stays open")
+        #expect(guardNotes(h).contains { $0.contains("held [STEP 3]") })
+        try await h.advance(by: 20)
+        try await h.spokenLine(4)
+        #expect(stateText(h.talkerRequests[3]).contains("end this stretch on its exit check"), "the carry-on asks it")
+    }
+
     @Test func aQuestionInTheReplyToTheFollowUpsAnswerIsTheExitCheckAndWaits() async throws {
         let h = try harness()
         h.talker.enqueue(Self.intro)
