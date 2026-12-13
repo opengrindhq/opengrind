@@ -60,15 +60,21 @@ public sealed partial class InterviewEngine
         Lost.ExemptQuestions = QuestionsExemptAStep;
     }
 
+    /// Words of their own account that make a turn ending on a question an answer.
+    internal const int AnswerWords = 3;
+
     /// Their words after the step's deciding question was heard: the question is answered, whatever they said, unless the
-    /// words are a question to the teacher, a request for time to think, or a listening "okay". The teacher judges the answer;
-    /// the lesson line now says to handle it and explain the rest.
+    /// words are only a question to the teacher, a request for time to think, or a listening "okay". The teacher judges the
+    /// answer; the lesson line now says to handle it and explain the rest. An answer that ends on a check ("…, is that right?")
+    /// is an answer: read by its last sentence, 64 of 67 such turns in a judged lesson held every answer back, and no exit
+    /// check was ever asked for (13 Dec).
     internal void StepAnswerHeard(string text)
     {
         if (Walk is not { Asks: true, YourTurn: false, Current: { } i } w) return;
         var exitWaits = w.ExitAskedIn == i && w.ExitAnsweredIn != i;
         if (!exitWaits && (w.AskedIn != i || w.AnsweredIn == i)) return;
-        if (Settings.DirectQuestions.AsksTheInterviewer(text, Phase) || Settings.TurnPolicy.AsksForThinkingTime(text)
+        var onlyAsks = Settings.DirectQuestions.AsksTheInterviewer(text, Phase) && PhaseGuards.StatementWords(text) < AnswerWords;
+        if (onlyAsks || Settings.TurnPolicy.AsksForThinkingTime(text)
             || Settings.BargeIn.IsBackchannel(text))
         {
             return;

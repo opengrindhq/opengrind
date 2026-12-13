@@ -114,6 +114,22 @@ extension Fixtures {
         #expect(w?.exitAskedIn == nil && w?.exitAnsweredIn == nil, "a new step starts afresh")
     }
 
+    @Test func anAnswerEndingOnACheckIsAnAnswerAndAQuestionAloneIsNot() async throws {
+        let h = try harness()
+        h.talker.enqueue(Self.intro)
+        h.talker.enqueue("[STEP 2] Views come in fast. What's the simplest way to count them?")
+        h.talker.enqueue("A row is a line in a table.")
+        h.talker.enqueue("Yes, one row per page.")
+        await h.engine.start()
+        try await eventually("opening heard") { await h.engine.phase == .clarify }
+        try await answer(h, "Ready.", line: 2)
+        try await eventually("on the first written step") { await h.snapshot().lesson?.current == 1 }
+        try await answer(h, "What do you mean by a row?", line: 3)
+        #expect(await h.engine.walk?.answeredIn == nil, "only a question to the teacher")
+        try await answer(h, "We keep one row per page and add one each view, is that right?", line: 4)
+        #expect(await h.engine.walk?.answeredIn == 1, "an answer that ends on a check")
+    }
+
     @Test func aTagThatSkipsAheadIsIgnoredAndTheTeacherIsTold() async throws {
         let h = try harness()
         h.talker.enqueue(Self.intro)
