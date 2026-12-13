@@ -32,9 +32,9 @@ struct SystemDesignScreen: View {
         // Out of sight too: the board's web view would otherwise show through the reader.
         .opacity(model.solutionOpen ? 0 : 1)
         .overlay {
-            if model.solutionOpen, let question = model.question, let chapter = question.chapter {
+            if model.solutionOpen, let question = model.question, let kind = question.solutionKind {
                 FullSolutionWindow(app: app, solution: PageSolution(
-                    title: question.title, category: "System design", kind: .systemDesign(chapter, question: question),
+                    title: question.title, category: "System design", kind: kind,
                     place: model.solutionPlace, back: "Back to your board")) { model.solutionOpen = false }
                     .transition(.opacity)
             }

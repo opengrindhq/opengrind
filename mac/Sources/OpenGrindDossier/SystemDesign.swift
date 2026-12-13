@@ -111,6 +111,9 @@ public struct SystemDesignQuestion: Decodable, Sendable, Hashable {
     /// The solution as the build publishes it: finished HTML, with its figures drawn and its
     /// numbers computed. Nil for a question that has no solution yet.
     public var chapter: SystemDesignChapterHTML?
+    /// The solution written as a story, which the reader shows in place of the chapter. Nil on a question written as a chapter
+    /// (whose page then carries no story) or that has no solution yet.
+    public var story: SystemDesignStory?
     /// What Interview and Learn read; nil for a question that has neither yet.
     public var dossier: SystemDesignDossier?
 }

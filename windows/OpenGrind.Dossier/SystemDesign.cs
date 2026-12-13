@@ -188,6 +188,9 @@ public sealed record SystemDesignQuestion
     /// The solution as the build publishes it: finished HTML, with its figures drawn and its numbers computed. Null
     /// for a question that has no solution yet.
     public SystemDesignChapterHTML? Chapter { get; set; }
+    /// The solution written as a story, which the reader shows in place of the chapter. Null on a question written as a chapter
+    /// (whose page then carries no story) or that has no solution yet.
+    public SystemDesignStory? Story { get; set; }
     /// What Interview and Learn read; null for a question that has neither yet.
     public SystemDesignDossier? Dossier { get; set; }
 

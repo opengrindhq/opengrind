@@ -187,13 +187,13 @@ public sealed partial class SystemDesignScreen : UserControl
     /// the reader, its keys off.
     private void ShowSolution()
     {
-        var reads = model.SolutionOpen && model.Question?.Chapter is not null;
+        var reads = model.SolutionOpen && model.Question?.SolutionKind is not null;
         if (reads == (solutionLayer.Content is not null)) return;
         var root = (FrameworkElement)room.Children[0];
         root.Visibility = reads ? Visibility.Collapsed : Visibility.Visible;
-        if (reads && model.Question is { Chapter: { } chapter } question)
+        if (reads && model.Question is { } question && question.SolutionKind is { } kind)
         {
-            var solution = new PageSolution(question.Title, "System design", new PageSolution.Kind.SystemDesign(chapter, question), model.SolutionPlace)
+            var solution = new PageSolution(question.Title, "System design", kind, model.SolutionPlace)
             {
                 Back = "Back to your board",
             };

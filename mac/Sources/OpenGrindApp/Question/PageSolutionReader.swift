@@ -9,6 +9,8 @@ struct PageSolution {
         /// A DSA or SQL solution, with the question as its page shows it (its first step) and its hints.
         case approaches(ApproachSolution, question: StatementContent?, hints: [String])
         case systemDesign(SystemDesignChapterHTML, question: SystemDesignQuestion)
+        /// A design question written as a story: its sections, each read beside the growing map.
+        case story(SystemDesignStory, question: SystemDesignQuestion)
         case build(entry: CatalogEntry, question: CatalogQuestion, chapter: BuildChapter)
         /// A Codebase question's chapter and reference, from what it holds back.
         case codebase(entry: CatalogEntry, heldBack: CodebaseHeldBack)
@@ -39,6 +41,9 @@ final class SolutionPlace {
     /// The step read last; nil for the first.
     var step: Int?
     var showsAll: Bool
+    /// A section to open at, by its id (a story's step or deep dive), set before the reader opens; the reader turns it into its step
+    /// and clears it. Nil: the step kept.
+    var section: String?
     /// Kept in the page's memo.
     @ObservationIgnored private let kept: Bool
 
@@ -85,6 +90,10 @@ struct SolutionBook {
     var lacks: String?
     /// Where each step but the question's starts on the page of them all, in order, so the reader can follow its scroll.
     var sections: [PageSection] = []
+    /// A step's page by the id of its section, where a place can name one (a story's).
+    var pageOfSection: [String: Int] = [:]
+    /// The page asks a question before each step's answer, which Think first holds back (a story's).
+    var thinksFirst = false
 }
 
 extension ApproachSteps.Step {
@@ -94,8 +103,15 @@ extension ApproachSteps.Step {
 extension PageSolution {
     /// The steps and pages, in the reader's code language. `pageLanguage` is a DSA or SQL page's, from its first look: switched in
     /// the page, the page isn't written again. Nil where there is no solution to read.
-    @MainActor func book(app: AppModel, language: String, pageLanguage: String, pages: SolutionPageCache) -> SolutionBook? {
+    @MainActor func book(app: AppModel, language: String, pageLanguage: String, pages: SolutionPageCache, thinking: Bool = false) -> SolutionBook? {
         switch kind {
+        case .story(let story, let question):
+            let still = app.reducesAnimations
+            return SolutionBook(steps: SystemDesignStoryPage.steps(story), page: { step in
+                pages.page("story/\(thinking)/\(still)/\(step.map(String.init) ?? "all")") {
+                    SystemDesignStoryPage.page(story, question: question, at: step, thinking: thinking, still: still)
+                }
+            }, question: 0, sections: SystemDesignStoryPage.followed(story), pageOfSection: SystemDesignStoryPage.pageNumbers(story), thinksFirst: true)
         case .approaches(let solution, let question, let hints):
             let steps = ApproachSteps.steps(solution, hints: hints.count, hasQuestion: question != nil)
             return SolutionBook(steps: steps.map(\.chapterStep), page: { step in
@@ -176,10 +192,12 @@ struct FullSolutionWindow: View {
     /// With every step shown, where the page has been scrolled to, and the step last pressed in the list to go to.
     @State private var scroll = PageScroll(fraction: 0, section: 0)
     @State private var jump: SectionJump?
+    /// Each step's question first, its answer on a tap (a story's pages).
+    @AppStorage("question.thinkFirst") private var thinkFirst = false
     @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
-        let book = solution.book(app: app, language: language, pageLanguage: pageLanguage ?? language, pages: pages)
+        let book = solution.book(app: app, language: language, pageLanguage: pageLanguage ?? language, pages: pages, thinking: thinkFirst)
         VStack(spacing: 0) {
             RoomTopRow {
                 HStack(spacing: 8) {
@@ -214,7 +232,17 @@ struct FullSolutionWindow: View {
             }
         }
         .ignoresSafeArea()
-        .onAppear { if pageLanguage == nil { pageLanguage = language } }
+        .onAppear {
+            if pageLanguage == nil { pageLanguage = language }
+            // A section asked for by its id opens at its page.
+            if let section = solution.place.section {
+                solution.place.section = nil
+                if let page = book?.pageOfSection[section] {
+                    solution.place.showsAll = false
+                    solution.place.step = page
+                }
+            }
+        }
         .onChange(of: solution.place.step) { solution.place.keep(in: app) }
         .onChange(of: solution.place.showsAll) {
             solution.place.keep(in: app)
@@ -256,6 +284,9 @@ struct FullSolutionWindow: View {
         ChoiceTrack(options: [false, true], selection: Binding(get: { solution.place.showsAll }, set: { solution.place.showsAll = $0 }),
                     title: { $0 ? "Show all" : "One at a time" }, compact: true)
             .fixedSize()
+        if book.thinksFirst {
+            ThinkFirstToggle(isOn: $thinkFirst)
+        }
         if let practice = solution.practice {
             Button(action: practice) {
                 HStack(spacing: 7) {
@@ -314,6 +345,26 @@ struct FullSolutionWindow: View {
     }
 }
 
+/// Think first, in the reader's top row: on, each step of a story shows its question and keeps its answer, and what it adds to the
+/// map, until Show the answer.
+struct ThinkFirstToggle: View {
+    @Binding var isOn: Bool
+
+    var body: some View {
+        Button { isOn.toggle() } label: {
+            HStack(spacing: 6) {
+                Image(systemName: isOn ? "lightbulb.fill" : "lightbulb").font(.ui(11.5, .medium))
+                Text("Think first")
+            }
+            .foregroundStyle(isOn ? Palette.accentText : Palette.label2)
+        }
+        .buttonStyle(.opengrind(isOn ? .secondary : .ghost, .small))
+        .fixedSize()
+        .help("Each step asks its question first; its answer opens on a tap")
+        .accessibilityAddTraits(isOn ? .isSelected : [])
+    }
+}
+
 /// The steps down the left of the whole window: what it is the solution of, the question's title, and a row per step, the one read
 /// now lit and those before it ticked. A click goes to that step.
 struct SolutionRail: View {
@@ -345,7 +396,10 @@ struct SolutionRail: View {
                     ForEach(Array(steps.enumerated()), id: \.element.id) { index, step in
                         let state: SolutionRailRow.Mark = step.number == current ? .current
                             : (currentIndex.map { index < $0 } ?? false) ? .done : .ahead
-                        SolutionRailRow(step: step, badge: step.number == question ? "Q" : "\(step.number)", mark: state) { go(step.number) }
+                        if let heading = step.heading {
+                            SectionLabel(heading).frame(maxWidth: .infinity, alignment: .leading).padding(.top, 14).padding(.bottom, 4).padding(.leading, 8)
+                        }
+                        SolutionRailRow(step: step, badge: step.number == question ? "Q" : step.mark, mark: state) { go(step.number) }
                     }
                 }
                 .padding(.top, heading == nil ? 16 : 8)
@@ -399,11 +453,14 @@ struct SolutionRailRow: View {
         let shape = RoundedRectangle(cornerRadius: 6, style: .continuous)
         switch mark {
         case .current:
-            Text(badge).font(.mono(11, .semibold)).foregroundStyle(Palette.onAccent)
+            Text(badge.isEmpty ? "•" : badge).font(.mono(11, .semibold)).foregroundStyle(Palette.onAccent)
                 .frame(width: 20, height: 20).background(Palette.accent, in: shape)
         case .done:
             Image(systemName: "checkmark").font(.ui(9.5, .bold)).foregroundStyle(Palette.positive)
                 .frame(width: 20, height: 20).background(Palette.positiveFill, in: shape)
+        case .ahead where badge.isEmpty:
+            // A section that isn't a step: a dot where a step has its number.
+            Circle().fill(Palette.line2).frame(width: 6, height: 6).frame(width: 20, height: 20)
         case .ahead:
             Text(badge).font(.mono(11, .medium)).foregroundStyle(Palette.label2)
                 .frame(width: 20, height: 20).background(Palette.panel, in: shape)
