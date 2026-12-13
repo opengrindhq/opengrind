@@ -45,7 +45,8 @@ Start with the simplest design that works: one server and one table.
 The table has a row per link: a number, the long address and the owner. Making a link inserts a row, and the database gives it the next number. That number is the code. Maya's row is 1041, so her link is short.example/1041.
 
 ```sql
--- Maya makes a link; the database numbers the row 1041
+-- Maya makes a link; the database numbers the row 1041,
+-- and RETURNING hands that number back to the server
 INSERT INTO links (address, owner)
 VALUES ('bakery.example/menus/winter?lang=en&from=flyer', 'maya')
 RETURNING id;
@@ -98,7 +99,9 @@ Counting from zero, a is 10, so 16 is g.
 
 A is 36, so 49 is N. Her code is gN.
 
-The cost: codes care about capitals, so one read aloud can go wrong. And the codes still count up, as {{fig:walk-codes}} shows. Leo changes Maya's gN to gO, and lands on Priya's photo album.
+The cost: codes care about capitals, so one read aloud can go wrong.
+
+And the codes still count up, so the codes next to Maya's belong to other people. In {{fig:walk-codes}}, Leo changes Maya's gN to gO, and lands on Priya's photo album.
 
 {{figure: walk-codes@counted}}
 
@@ -112,7 +115,9 @@ Each row takes a few hundred bytes. Every link we keep, with three copies agains
 
 Split the table over many machines. This is **sharding**: each part of the table is a shard, and each shard is kept as three copies on different machines.
 
-The question is what decides a row's shard. An open knows only the code. So a hash of the code picks the shard, and a lookup by code goes to exactly one.
+The question is what decides a row's shard. An open knows only the code, so the code must decide.
+
+We use a hash: a function that turns text into a number, the same text always giving the same number. Divide that number by the shard count, and the remainder picks the shard. So a lookup by code goes to exactly one shard.
 
 {{figure: shards}}
 
@@ -129,7 +134,7 @@ So two things are open. Where does a new code come from now? And counting up sti
 
 ## Step 4: Pick random codes, insert if free {#pick-codes}
 
-We now run many servers behind a load balancer, which spreads requests over them. Create servers make links. Redirect servers only open them, so if a release breaks making links, opens still work.
+We now run many servers behind a load balancer, which spreads requests over them. Create servers handle what owners do: make links, and later read their counts and delete them. Redirect servers only open links, so if a release breaks making links, opens still work.
 
 Here's the case to solve. Maya and Tom shorten the same menu address in the same second, on two create servers. Ana shortens a different address. There's no one counter, and Leo mustn't be able to walk from code to code.
 
@@ -141,15 +146,15 @@ Here's the case to solve. Maya and Tom shorten the same menu address in the same
 
 The first way hashes the address and keeps the first {{code_length}}. Maya and Tom get the same code, and share one row. Then Tom's delete kills Maya's link. Different addresses can share a code too, so every create must check anyway.
 
-The second packs a time and a server id into one number, as Snowflake does. It needs no counter. But the number is wide, so it's {{time_id_length}} long, far past {{code_length}}. And Maya's and Ana's codes differ by one, so they can be walked.
+The second packs a time and a server id into one number, a scheme known as Snowflake. It needs no counter. But the number is wide, so it's {{time_id_length}} long, far past {{code_length}}. And Maya's and Ana's codes differ by one, so they can be walked.
 
-The third counts in blocks. A small allocator hands each create server a block of a thousand numbers. The server scrambles each number with a secret key, then writes it in base 62.
+The third counts in blocks. A small allocator, a service that only hands out numbers, gives each create server a block of a thousand. The server scrambles each number with a secret key, a shuffle that can be undone, so neighbouring numbers come out unrelated. Then it writes the result in base 62.
 
 That works, with no retries. But the allocator must save its high mark before handing out a block. And the key can never change, or new codes land on old ones.
 
-The fourth picks {{code_length}} at random, and inserts the row only if that code is free. That's our pick.
+The fourth picks {{code_length}} at random, from a secure random source, and inserts the row only if that code is free. That's our pick. The source must be secure, since codes from a predictable one could be guessed in order.
 
-The code is the shard's key, and the shard holds each key once. So when two servers draw the same code, one insert succeeds and the other is refused. Two links that draw one code is a **collision**, and the loser simply draws again.
+The shard finds rows by code, and holds each code once. So when two servers draw the same code, one insert succeeds and the other is refused. Two links that draw one code is a **collision**, and the loser simply draws again.
 
 {{figure: insert-retry}}
 
@@ -186,21 +191,23 @@ With a 301, Leo's Tuesday tap goes straight to the menu, from his browser's memo
 
 {{figure: leo-week@permanent}}
 
-With a 302, every tap reaches us. We count it, and we decide each time where it goes. On Tuesday, Maya's row is gone, so we tell Leo the link doesn't exist.
+With a 302, every tap reaches us. We count it, and we decide each time where it goes. On Tuesday, Maya's row is marked deleted, so we tell Leo the link is gone. Step 8 says exactly how.
 
 {{figure: leo-week@temporary}}
 
-So we send a **temporary redirect**, a 302. {{fig:redirect-choices}} puts the choices side by side.
+So we send a **temporary redirect**, a 302. We also mark it no-store, a header that says "don't keep this". Without it, a proxy on the way could still keep a 302 and answer for us.
+
+{{fig:redirect-choices}} puts the choices side by side.
 
 {{figure: redirect-choices}}
 
-A content delivery network, which keeps copies of answers on servers near each reader, sits in between. If it keeps each answer for a minute, it takes load off us. But the opens it answers never reach us, so the counts miss them, and a delete waits out the minute.
+A content delivery network, which keeps copies of answers on servers near each reader, sits in between. It keeps nothing marked no-store. If we let it keep each answer for a minute, it takes load off us. But the opens it answers never reach us, so the counts miss them, and a delete waits out the minute.
 
 The cost: no browser takes any load off us. Every open of every link reaches a redirect server, and every one reads a shard.
 
 ## Step 6: Answer most opens from memory {#cache}
 
-Opens reach {{peak_read_qps}} at peak, {{read_write_ratio}} for every new link. Spread over the shards and their copies, that load fits. But every open waits on a disk read, and most are for the same few popular links.
+Each link is opened {{read_write_ratio}} times over its life. So in the busiest hour, the peak, opens reach {{peak_read_qps}}. Spread over the shards and their copies, that load fits. But every open waits on a disk read, and most are for the same popular links.
 
 > Think first: Most opens are for a few popular links. Must every one of them wait on a disk?
 
@@ -210,7 +217,11 @@ A redirect server asks the cache first. On a hit, it answers from memory. On a m
 
 {{figure: cache-hit}}
 
-Each entry has a lifetime, a day say. A full cache drops the entries used least recently. We assume a few links take most opens, so {{cache_size}} answers most of them.
+Each entry has a lifetime, a day say. A full cache drops the entries used least recently.
+
+Which links are worth keeping? We assume the {{hot_links}} opened most take most of the opens.
+
+At {{cache_entry_bytes}} an entry, they need {{cache_size}}.
 
 That fits in one machine's memory, but the load doesn't. One cache node answers {{cache_node_ops}} at most, far short of the peak. So the cache is spread over nodes by code, like the shards, and each code lives on one node.
 
@@ -233,7 +244,7 @@ Maya wants to see how many times her link was opened, day by day. An open must n
 
 Answer first, count later. After a redirect server answers, it puts an event on a **message queue**, such as Kafka. A message queue is a list of messages that one part writes and another reads later, at its own pace. Each event holds the code, the time and an event id.
 
-A counter worker reads the queue. It adds up opens per code per day in memory, and writes the totals to a stats table every few seconds. Maya's stats page reads that table, through a create server.
+A counter worker reads the queue. It adds up opens per code per day in memory, and writes the totals to a stats table every few seconds. Maya's stats page reads that table. Like her other owner requests, it goes through a create server.
 
 {{figure: count-path}}
 
@@ -263,11 +274,15 @@ The obvious next move is to clear the cache entry too. {{fig:delete-race}} shows
 
 At 21:00:00.000, a slow open misses on Maya's code and reads her row. At .010, the delete marks the row and clears the cache. At .020, the slow open writes what it read into the cache. Maya's link works again, until the entry runs out.
 
-So the delete writes a gone marker into the cache, where the entry was. This marker is a **tombstone**. A refill after a miss only writes where nothing is, so it can never cover the marker.
+So the delete writes a gone marker into the cache, where the entry was. This marker is a **tombstone**.
+
+And we add one rule for refills. A refill after a miss writes only where nothing is, with the cache's set-if-empty write. So it can never cover the marker.
 
 {{figure: delete-race@marker}}
 
-A redirect that finds the marker answers 410 Gone. The marker lives as long as an entry. After that, a miss reads the deleted row and writes the marker again. So on Tuesday, Leo gets 410 Gone, and nothing is counted.
+A redirect that finds the marker answers 410 Gone. The marker lives as long as an entry. After that, a miss reads the deleted row and writes the marker again.
+
+So on Tuesday, Leo gets 410 Gone. A 410 isn't a redirect, so no open event is sent, and Maya's count stays where it was.
 
 {{figure: leo-week@gone}}
 
@@ -295,11 +310,13 @@ Adding nodes doesn't help. Maya's code still lives on one of them.
 
 We could copy a busy code onto several nodes. But we'd have to spot which codes are hot and move copies as that changes. And a delete would have to reach every copy.
 
-Instead, give each redirect server a small local cache of its own, for its busiest codes. Each entry lives for {{near_ttl}}. Most of the chef's crowd is answered from the server's own memory.
+Instead, give each redirect server a small local cache of its own. It keeps each answer for {{near_ttl}}, and drops the least used when it's full. Only a busy code is asked for again that soon, so busy codes are what it ends up holding. Most of the chef's crowd is answered from the server's own memory.
 
 {{figure: near-cache}}
 
-The cache node now sees about one read of Maya's code per redirect server, every {{near_ttl}}. That's a few reads a second, as {{fig:viral}} shows. Redirect servers share nothing, so we add more of them as the crowd grows. And every open still puts its event on the queue, so Maya's count stays right.
+The cache node now sees about one read of Maya's code per redirect server, every {{near_ttl}}. That holds because, on each server, the misses for one code wait for a single read instead of sending one each. Go deeper names this.
+
+With the servers for the peak and for the crowd, that's about {{near_reads}}, as {{fig:viral}} shows. Redirect servers share nothing, so we add more of them as the crowd grows. And every open still puts its event on the queue, so Maya's count stays right.
 
 {{figure: viral}}
 
@@ -347,6 +364,7 @@ Expect a push on one of these. Each is answered under Go deeper.
 
 - How many servers and cache nodes, and what gives way first?
 - You need more shards. What moves?
+- A shard's leader dies right after a create. Can a code point to two addresses?
 - A create's answer is lost, and the browser sends it again. Does Maya get two links?
 - The cache restarts at the busiest hour. What happens in the first second?
 - How do you count each open exactly once?
@@ -380,13 +398,15 @@ These go past what most interviews reach. Read them once the core makes sense.
 
 ### Sizing it, and what breaks first {#sizing}
 
-Size each part for the peak, and run it at half its most, so a dead machine or a burst has room. One redirect server answers {{server_reads}} at most, so the peak needs {{redirect_servers}}.
+Size each part for the peak, and run it at half of what it can take, so a dead machine or a burst has room. One redirect server answers {{server_reads}} at most, so the peak needs {{redirect_servers}}.
 
 The cache needs {{cache_nodes}} for the same peak.
 
-The viral link adds its own load. Alone, it needs about {{viral_servers}} more redirect servers. They start in seconds and share nothing, so they scale with the crowd.
+The viral link adds its own load. Alone, it needs about {{viral_servers}} more redirect servers. New ones start in about a minute, each with an empty local cache. Until then, the servers already running carry the crowd in the room that half load leaves.
 
 Writes are small. New links come at about {{write_qps}}, which a handful of shards take easily. The shards are sized by their disks, for {{stored_bytes}} over the years.
+
+The stats table grows too. It keeps a row per code per day with opens: a code, a day and a count, tens of bytes. At worst every open falls on its own day, which is {{stats_rows}}. So it shards by code like the links, and old days roll up into one row a month.
 
 {{fig:breaks-first}} lists what gives way first as opens grow, how you'd see it coming, and what you'd do.
 
@@ -394,25 +414,47 @@ Writes are small. New links come at about {{write_qps}}, which a handful of shar
 
 ### The store, and adding shards {#store-choice}
 
-Every open is a lookup by one key, the code. A key-value store fits that well. A SQL database works too: the code is its primary key, and "insert if free" is an insert that a taken key refuses. Pick the one your team runs well.
+Every open is a lookup by one key, the code. A key-value store, which only saves and fetches values by a key, fits that well.
 
-Shards fill up, so one day you add more. Picture four of them, and a fifth that joins. If the shard is the code's hash mod the shard count, most codes move. {{fig:store-growth}} shows six codes: five of them change shards.
+A SQL database works too. The code is its primary key, a column that holds each value once. Then "insert if free" is an insert that a taken code refuses. Pick the one your team runs well.
+
+Shards fill up, so one day you add more. Picture four of them, and a fifth that joins.
+
+Say the shard is the remainder of the code's hash divided by the shard count, "the hash mod the shard count". Then most codes move. {{fig:store-growth}} shows six codes: five of them change shards.
 
 {{figure: store-growth}}
 
-**Consistent hashing** fixes that. Each shard takes many places on a ring of hash values, and a code belongs to the next place clockwise. A new shard takes over only the codes just before its places, about a fifth of them here. In the figure, one code of six moves.
+**Consistent hashing** fixes that. Lay the hash values round a ring. Each shard takes many places on it, and a code belongs to the next place clockwise from its hash.
 
-Each shard keeps three copies, and the copies may lag the leader by a moment. A link opened the moment it's made may miss on a copy. So a redirect that finds no row asks the shard's leader before it answers 404.
+A new shard takes over only the codes just before its places, about a fifth of them here. In the figure, one code of six moves.
+
+Another common way: the hash picks one of thousands of small, fixed shards, and each machine holds many of them. To grow, you move whole small shards to new machines, so no code ever changes its small shard.
+
+Either way, rows move while creates go on. So a range of codes is copied first, then handed to the new machine at once. Until that moment, creates for the range go to the old one. So a code can never be inserted on two machines.
+
+Each shard keeps three copies. One, the leader, takes every write, and the others copy it. A create is confirmed only once two of the three copies hold it. So a dead leader never loses a link, and its code can't be drawn again.
+
+Reads from the other copies may lag a moment behind. A link opened the moment it's made may miss on one. So a redirect that finds no row asks the shard's leader before it answers 404, not found.
+
+If a whole shard is down, creates go on. A code drawn for that shard fails to insert, so the server draws another, which almost surely lands elsewhere. Opens of that shard's codes fail, unless the cache holds them.
 
 ### A create sent twice {#create-twice}
 
 Maya's browser sends a create. The link is made, but the answer is lost on the way back, so the browser sends it again. Without care, Maya gets two links.
 
-So each create carries an **idempotency key**: an id the browser makes once, and sends with every retry of that create. The create server saves the key with its code before it writes the link row. A retry finds the key and answers with the same link.
+So each create carries an **idempotency key**: an id the browser makes once, and sends with every retry of that create. It names one create, not one link.
+
+The create server makes two writes, and each only adds what isn't there. First it saves the key with a freshly drawn code, only if the key is new. A retry finds the key already saved, and gets the same code back.
+
+Then it inserts the link row on the code's shard, with the key inside the row, only if the code is free. If that insert is refused, the server reads the row that holds the code.
+
+If the row carries our key, the link was already made, so the server answers with it. If it carries another key, someone else took the code first. So the server draws again, and saves the new code with the key.
 
 {{figure: create-twice}}
 
-Keys are kept for a day, which covers any retry. If the first try died between saving the key and writing the row, the retry finds the key and writes the row itself.
+This holds if the first try died between the two writes. The retry gets the saved code, and writes the row itself. It holds if two copies of one create arrive at once, too. Both get one code, one insert wins, and the other finds its own key in the row.
+
+Keys are kept for a day, which covers any retry.
 
 ### The cache restarts at peak {#cold-cache}
 
@@ -428,11 +470,17 @@ Second, warm the cache before it takes traffic: load the codes opened most yeste
 
 A queue may hand the counter the same event twice, after a restart or a timeout. Each event carries its id, so the counter remembers the ids it has seen for a few minutes, and drops repeats.
 
+That only works if both copies of an event reach the same counter. So the queue is split into parts by code, and each counter reads its own parts.
+
 {{figure: count-once}}
 
-The counter writes each batch of totals together with its place in the queue, in one transaction. After a crash, it starts from the saved place, so nothing is added twice. If the queue is down, redirect servers keep answering. They hold events briefly, then drop them: losing a count beats slowing an open.
+The counter saves each batch of totals with how far it has read in the queue. It does both in one transaction: a group of writes that all happen, or none do. After a crash, it starts again from the saved point, so nothing is added twice.
 
-For exact counts, the queue's events also land in cheap files. A nightly job counts each day again from them, by event id, and corrects the stats table.
+If the queue is down, redirect servers keep answering. They hold events briefly, then drop them: losing a count beats slowing an open.
+
+The queue's events also land in cheap files. A nightly job counts each day again from them, by event id, and corrects the stats table. That makes the counts exact for every event that reached the queue. Events dropped while the queue was down never reached it, so they stay lost.
+
+Not every open is a person. Link previews in chat apps and known bots fetch links too. And a HEAD request asks only for the reply's headers. The redirect server answers them all, but sends no event for HEAD requests or known bots.
 
 ### Custom codes and expiry dates {#aliases-expiry}
 
@@ -442,16 +490,24 @@ An expiry date is one more column on the row. A redirect past it answers 410, li
 
 ### Several regions {#regions}
 
-Opens should be answered near the reader. So each region gets its own redirect servers, cache and copies of the shards. A region answers its own opens without asking another.
+A region is a group of data centres in one part of the world. Opens should be answered near the reader. So each region gets its own redirect servers, cache and copies of the shards. A region answers its own opens without asking another.
 
 Creates may start in any region. Each insert still goes to the leader of the code's shard, wherever it lives, so insert-if-free still holds. That makes a create a little slower, which is fine for something done once.
 
-A delete must reach every region's cache. So it goes on the queue as an event, and each region writes its own tombstone.
+A delete must reach every region's cache, and unlike a count, it can't be dropped. So the delete writes a note to an outbox table on the shard, in the same transaction that marks the row. A relay reads the outbox, and sends the delete to each region until that region has written its tombstone.
+
+Until then, a far region may still send Leo to the menu, for the seconds the relay takes. That gap is like the local caches' {{near_ttl}}.
 
 ### Abuse and scanning {#abuse}
 
 A scanner guessing random codes hits a real link {{fill_share}} of the time, by the last year. So a private page should never rely on its code staying secret.
 
-Slow the scanners down with **rate limiting**: cap how many links one source may make, and how many codes it may open, a minute. Remember unknown codes in the cache for a short time, so a scan never reaches the shards. And watch for a rise in opens of unknown codes, which is what a scan looks like.
+Slow the scanners down with **rate limiting**: cap how many links one source may make, and how many codes it may open, a minute. The cap sits in front of everything else. Each unknown code costs a read at the shard's leader before the 404, and a scan multiplies exactly that read.
+
+Remember unknown codes in the cache too, so a repeated guess stops there. Keep that not-found marker a few seconds only, because the code may be made a moment later.
+
+And a create writes its new entry into the cache over whatever is there, unlike a refill. So a not-found marker never hides a new link.
+
+Watch for a rise in opens of unknown codes, which is what a scan looks like.
 
 Check destinations when a link is made, against lists of known bad sites. A link that turns bad later can be deleted like any other.

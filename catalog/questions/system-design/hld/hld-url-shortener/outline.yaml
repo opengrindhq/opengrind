@@ -192,8 +192,8 @@ steps:
         address in the same second, on two create servers. Ana shortens another.
         No one counter is left, and Leo mustn't walk from code to code.
     idea: >-
-      Pick {{code_length}} at random, and insert the row only if that
-      code is free. The code's shard holds each code once, so when two servers
+      Pick {{code_length}} at random, from a secure random source, and insert
+      the row only if that code is free. The code's shard holds each code once, so when two servers
       draw the same code, one insert succeeds and the other is refused and draws
       again. Random codes need no shared counter, and they are hard to walk:
       Maya's new code tells Leo nothing about anyone else's.
@@ -242,8 +242,9 @@ steps:
       There are two kinds of redirect. A 301 says "moved for good": the browser
       remembers it and never asks us again. A 302 says "moved for now": the
       browser asks us every time. We send a 302. Every open reaches us, so we
-      can count it, and we decide each time where it goes. On Tuesday Leo's tap
-      finds no row, and we tell him the link is gone.
+      can count it, and we decide each time where it goes. We mark it no-store,
+      so no proxy keeps it either. On Tuesday Leo's tap finds the row marked
+      deleted, and we tell him the link is gone.
     moves: [tiny-example, options-with-verdicts]
     options:
       - try: 'A 301, so browsers remember'
@@ -388,9 +389,10 @@ steps:
     idea: >-
       Give each redirect server a tiny cache of its own, for its busiest codes,
       with a lifetime of {{near_ttl}}. Most of the chef's crowd is answered from
-      the server's own memory. The cache node sees about one read of Maya's code
-      per redirect server per {{near_ttl}}. Every open still puts its event on
-      the queue, so her count stays right.
+      the server's own memory. On each server, misses for one code share one
+      read, so the cache node sees about one read of Maya's code per redirect
+      server per {{near_ttl}}, about {{near_reads}}. Every open still puts its
+      event on the queue, so her count stays right.
     moves: [breaking-number, options-with-verdicts]
     options:
       - try: 'Add cache nodes'
@@ -405,7 +407,7 @@ steps:
       We give up some delete freshness. The tiny caches never see the tombstone,
       so a deleted link can still redirect from one of them for up to {{near_ttl}}.
     leaves_open: Nothing. This is the final design.
-    numbers: [viral_qps, node_budget, near_ttl]
+    numbers: [viral_qps, node_budget, near_ttl, near_reads]
     term: hot-key
     pictures: [map:hot-link, viral, near-cache]
     ask: Maya's code gets {{viral_qps}}, all on one cache node. What do we do?
@@ -452,15 +454,15 @@ recap:
 go_deeper:
   - id: sizing
     title: 'Sizing it, and what breaks first'
-    covers: 'redirect servers and cache nodes for the peak with headroom, and what gives way first as load grows, with how you''d see it coming'
+    covers: 'redirect servers and cache nodes for the peak with headroom; servers for a viral crowd, which start in about a minute; the stats table''s rows; and what gives way first as load grows, with how you''d see it coming'
     pictures: [breaks-first]
   - id: store-choice
     title: 'The store, and adding shards'
-    covers: 'SQL or a key-value store for a lookup by code; adding shards with consistent hashing so few rows move; a copy that lags, so a link opened the moment it is made is read from the shard''s leader or retried'
+    covers: 'SQL or a key-value store for a lookup by code; adding shards with consistent hashing or many small fixed shards, so few rows move; copying a range, then handing it over at once, so a code is never insertable on two machines; a create confirmed by two of three copies; a copy that lags, so a link opened the moment it is made is read from the shard''s leader; a shard that is down'
     pictures: [store-growth]
   - id: create-twice
     title: 'A create sent twice'
-    covers: 'a lost reply and a retry: the idempotency key, kept with the code before the link row is written, so a retry returns the same link'
+    covers: 'a lost reply and a retry: the idempotency key, saved with a code only if new, then carried inside the link row, so a refused insert that holds our key means the link is already made'
     pictures: [create-twice]
   - id: cold-cache
     title: 'The cache restarts at peak'
@@ -468,17 +470,17 @@ go_deeper:
     pictures: [cold-cache]
   - id: count-once
     title: 'Counting each open once'
-    covers: 'a queue that delivers twice, event ids, saving totals and the queue position together, a queue that is down, and exact counts from a nightly recount of the raw events'
+    covers: 'a queue that delivers twice, event ids, a queue split by code so repeats reach one counter, saving totals and the queue position together, a queue that is down, a nightly recount that is exact for events that reached the queue, and bots and HEAD requests'
     pictures: [count-once]
   - id: aliases-expiry
     title: 'Custom codes and expiry dates'
     covers: 'an owner''s chosen code, which insert-if-free checks like any other; reserved words; expired links answering 410, and a job that cleans them up'
   - id: regions
     title: 'Several regions'
-    covers: 'opens answered in each region; creates in any region, each insert checked by the code''s shard; and deletes reaching every region''s cache'
+    covers: 'opens answered in each region; creates in any region, each insert checked by the code''s shard; and deletes reaching every region''s cache through an outbox, with the seconds that takes'
   - id: abuse
     title: 'Abuse and scanning'
-    covers: 'how often a random guess hits a real link; limiting how fast one source can make or open links; caching unknown codes for a short time so a scan never reaches the shards; spotting scans by a rise in opens of unknown codes; checking destinations when a link is made'
+    covers: 'how often a random guess hits a real link; limiting how fast one source can make or open links; caching unknown codes for a few seconds, with a create writing over that marker; the leader read on a miss, which a scan multiplies; spotting scans by a rise in opens of unknown codes; checking destinations when a link is made'
 
 pictures:
   - id: question

@@ -34,7 +34,7 @@ So we're building these:
 
 A feed opens in a few hundred milliseconds. A post reaches its followers within seconds, and its author sees it at once.
 
-We're not building the ranking model or ads. Likes, comments, notifications, storing images and search are out too. Privacy settings and blocked accounts filter a page after it's built, so they can come later.
+We're not building the ranking model, which would order a feed by what each person likes best, or ads. Likes, comments, notifications, storing images and search are out too. Privacy settings and blocked accounts filter a page after it's built, so they can come later.
 
 ## Step 1: Build the feed when it's opened {#pull-on-open}
 
@@ -46,7 +46,9 @@ Two tables are enough. The posts table holds each post: an id, the author, the t
 
 {{figure: tables}}
 
-The follows rows are indexed both ways. So we can list whom Leo follows, and who follows Maya. Posts live in a post store, and follows in a graph store. A post service saves each new post.
+The follows rows are indexed both ways. So we can list whom Leo follows, and who follows Maya.
+
+Each table gets its own store, since they grow and are read in different ways. Posts live in a post store. Follows live in a graph store, a store built for who follows whom. A post service saves each new post.
 
 When Leo opens the app, a feed service asks the graph store whom he follows: Maya, Jon and Nova. It reads their newest posts, and his own, from the author index. It merges them by time, and returns the newest page.
 
@@ -70,11 +72,15 @@ Now count the work in one minute. Maya posts once, and Leo opens his feed four t
 
 {{figure: work-count@pull}}
 
-So the cost is in the reads. Every open reads every account the person follows, {{avg_follows}} on average. Once posts are spread over many machines, those reads hit many of them. The slowest one sets how long Leo waits.
+So the cost is in the reads. Leo follows three accounts, but an average person follows {{avg_follows}}. Every open reads every one of them.
+
+Once posts are spread over many machines, those reads hit many of them. The slowest one sets how long Leo waits.
 
 There's a smaller problem first. The query returns one page. Leo scrolls down, and nothing says where the next page starts.
 
 ## Step 2: Scroll back without repeats {#cursor}
+
+Posts here are numbered in the order they're made, so P10 is newer than P9.
 
 Leo reads page one: P9, P8, P7. Then Maya posts P10. Page two asks to skip three posts, and that now starts at P7. So Leo sees P7 twice.
 
@@ -106,13 +112,15 @@ That id is a **cursor**: a marker the app sends back that says where the next pa
 
 The cost is small. You can't jump to page forty, and a feed never needs to.
 
-Paging is right now. But every page still reads every account Leo follows, and people open the app much more often than they post. Is that where the work should happen?
+Paging works now. But every page still reads every account Leo follows, and people open the app much more often than they post. Is that where the work should happen?
 
 ## Step 3: Make opening a feed one read {#feed-lists}
 
-Count both ways at peak. Building every feed at open is {{pull_lookups}}, mostly from cached author posts.
+Count the work both ways at our size. Take the peak, the busiest time of day, when traffic runs at {{peak_factor}} the day's average. Then feeds open {{peak_feed_qps}}.
 
-Copying each new post into each follower's feed is {{peak_fanout_qps}}. Caches can carry the reads, so this is a trade. Opens get fewer and simpler, and each post costs more work.
+Built at open, each of those reads {{avg_follows}}. That's {{pull_lookups}}. Most can come from a cache: a fast copy, kept in memory, of each author's newest posts.
+
+Copying each new post into each follower's feed instead is {{peak_fanout_qps}}. Caches can carry the reads, so this is a trade. Each open becomes one read, and each post costs more work.
 
 > Think first: Opens far outnumber posts. When should the work of building a feed happen?
 
@@ -126,7 +134,9 @@ Copying each new post into each follower's feed is {{peak_fanout_qps}}. Caches c
 | Copy whole posts into each follower's list | Works at a cost: the cache grows about sixty times larger, and an edit or delete must find every copy |
 | A list of post ids per person, filled when a post is written | Our pick |
 
-Keep each person's feed ready, as a list of post ids with the newest first. The lists live in a feed cache, such as Redis.
+Keep each person's feed ready, as a list of post ids with the newest first. The lists live in a feed cache, such as Redis. It's spread over many machines, called nodes.
+
+Why ids and not whole posts? A post's text and details take about {{post_bytes}}, and one entry of a list only {{entry_bytes}}. And an edit then changes a post in one place, not in every list.
 
 When Maya posts, the post service adds her post's id to her own list. It asks the graph store for her followers, and adds the id to Leo's, Ana's and Ben's lists too. This is **fan-out on write**: a new post's id goes into each follower's list when the post is written.
 
@@ -150,11 +160,15 @@ Maya posts while the cache node holding Ben's list restarts. Her post is saved, 
 
 Writing the lists in parallel inside the request doesn't help. Maya still waits for the slowest one. Retrying a failed list inside the request is worse, since she waits through every retry.
 
-So the post service saves the post, puts a "new post" event on a queue, such as Kafka, and answers Maya. Fan-out workers read the queue. Each one asks the graph store for Maya's followers, and adds the id to each list.
+So the post service saves the post, puts a "new post" event on a queue, such as Kafka, and answers Maya. The event is a short message: the post's id and its author. The queue holds events in order until workers take them.
+
+Fan-out workers read the queue. Each one asks the graph store for Maya's followers. It adds the id to each follower's list, and to Maya's own.
+
+A long follower list is split. A worker cuts it into chunks, and puts each chunk back on the queue as its own event. Then many workers share one post, and no one worker spends minutes on it.
 
 {{figure: fan-out-flow}}
 
-A worker that dies halfway gets the event again, since the queue keeps an event until a worker says it's done. Adding an id that a list already holds changes nothing, so the repeat is harmless. {{fig:redelivery}} shows a worker dying after two lists.
+A worker that dies halfway gets the event again, since the queue keeps an event until a worker says it's done. Adding an id that a list already holds changes nothing, so the repeat is harmless. And an id older than everything in a list is ignored, so a retry can't put back one the list already trimmed. {{fig:redelivery}} shows a worker dying after two lists.
 
 {{figure: redelivery}}
 
@@ -186,6 +200,8 @@ The workers reach her own list at 9:00:03, so for two seconds her post seems los
 
 The post service adds the new id to Maya's own list before it answers. It's one write, in the request. Everyone else's lists still fill in the background.
 
+The workers still reach Maya's list later. Her list already holds the id, so that repeat changes nothing.
+
 {{figure: own-timeline@fixed}}
 
 Now Maya always sees what she just wrote. That promise is called **read-your-writes**. It costs one more write while Maya waits. Followers still see the post a few seconds after she does.
@@ -196,7 +212,7 @@ Every post still goes to all its author's followers. Nova posts, and her post go
 
 Nova has {{celeb_followers}}, so her one post is that many list writes.
 
-At {{fanout_capacity}}, the whole fleet spends {{celeb_fanout_seconds}} on it. Her last followers see it far later than a few seconds. And Maya's post waits in the queue behind it.
+All the fan-out workers together, the fleet, do {{fanout_capacity}}. So the whole fleet spends {{celeb_fanout_seconds}} on her post. Her last followers see it far later than a few seconds. And Maya's post waits in the queue behind it.
 
 > Think first: Nova has {{celeb_followers}}. Should her post reach them the way Maya's does?
 
@@ -212,15 +228,21 @@ At {{fanout_capacity}}, the whole fleet spends {{celeb_fanout_seconds}} on it. H
 
 More fan-out workers won't do either. A fleet sized for Nova's bursts sits idle the rest of the time. And pulling for everyone again puts every open back to reading every account the person follows.
 
-So stop pushing big accounts. An account over {{big_account}} is marked big in the graph store, and workers skip its posts.
+So stop pushing big accounts. An account over {{big_account}} is marked big in the graph store, and workers skip its posts. That's what the fleet writes in {{push_budget_s}}, the most one post should take. Go deeper says why.
 
-When Leo opens the app, the feed service reads his list as before. It also reads the newest posts of the few big accounts he follows, from the author index of step 1. Then it merges both by id, and the cursor applies to both: only ids older than it.
+Workers skip Nova's posts, so her own list gets each one only from the write in her request.
+
+Beside each list, the feed cache keeps the few big accounts its owner follows. A follow, an unfollow, or an account turning big updates it. So an open needn't ask the graph store.
+
+When Leo opens the app, the feed service reads his list and those names. It also reads the newest posts of each big account, from the author index of step 1. Then it merges both by id, and the cursor applies to both: only ids older than it.
 
 Here's the merge for Leo. His list holds Maya's P10 and Jon's P8. Nova's newest is P9, read from her author index. Merged by id, Leo's page is P10, P9, P8.
 
 {{figure: two-authors@answer}}
 
-That's the puzzle's answer. It's called **hybrid fan-out**: most authors are pushed when they post, and a few big ones are pulled at open. Pulling is cheap for Nova's posts. Millions read the same few posts, so they stay in the post store's cache.
+That's the puzzle's answer. It's called **hybrid fan-out**: most authors are pushed when they post, and a few big ones are pulled at open.
+
+Pulling was costly in step 1, and it's cheap here. An open pulls only the few big accounts a person follows, not every account. And millions read the same few posts, so they stay in the post store's cache.
 
 The cost: two paths to build and test. And an open makes a few extra reads, one for each big account the person follows.
 
@@ -237,9 +259,13 @@ Maya deletes P10. Its id sits in Leo's, Ana's and Ben's lists.
 | Remove the id from every follower's list first | Works at a cost: a second fan-out per delete, and P10 shows until the workers reach each list |
 | Mark it deleted where it's stored, and skip it on load | Our pick |
 
-The delete goes to the post store only. It marks P10 deleted, and drops its body from the cache. That mark is a **tombstone**: it stays where the post was, and says the post is gone.
+The delete goes to the post store only. It marks P10 deleted, there and in the post store's cache. That mark is a **tombstone**: it stays where the post was, and says the post is gone.
 
-When Leo opens the app, the batch load of bodies gets nothing back for P10. So the page leaves it out.
+The cache holds the tombstone for a while, not an empty slot. A reader may have loaded P10's body just before the delete. When it tries to put that body back in the cache, the tombstone stays, since a fill never overwrites one.
+
+The author index skips deleted posts too. So when the feed service pulls Nova's newest posts, a deleted one never comes back.
+
+When Leo opens the app, the batch load gets the tombstone for P10, not a body. So the page leaves it out.
 
 {{figure: delete-load}}
 
@@ -249,7 +275,7 @@ An edit works the same way. The body changes in one place, and every list still 
 
 The cost: a page can come back one post short. So the feed service reads a few extra ids each time.
 
-Every list is right now, but only people active lately have one. Leo has been away for a month, and his list was dropped.
+Every list is correct now, but only people active lately have one. Leo has been away for a month, and his list was dropped.
 
 ## Step 8: Rebuild a feed for someone who comes back {#rebuild}
 
@@ -257,9 +283,11 @@ Leo opens the app after a month away. His list was dropped to save memory.
 
 > Think first: Leo has no list. What happens when he opens the app, and what must the workers not do while he's away?
 
+The cache has no list for Leo. That's a miss.
+
 On a miss, the feed service builds Leo's list the way step 1 did. It reads the newest posts of each account he follows, and his own, and merges them. It keeps the newest {{feed_length}}, and saves the list.
 
-It leaves out the posts of big accounts, since every open reads those separately. Then it serves the page from the new list.
+It leaves out the posts of the big accounts he follows, since every open reads those separately. His own posts stay in, even if he's big himself. Beside the list, it saves which big accounts he follows. Then it serves the page from the new list.
 
 This is **cache-aside**: on a miss, build the answer from the store, save it in the cache, and serve it.
 
@@ -269,6 +297,8 @@ The workers have a rule to keep too. While Leo is away, Maya posts P31. A worker
 
 So fan-out workers, and the author's own write from step 5, add only to lists that exist. Leo's next open misses, and rebuilds the whole list.
 
+The check and the add are one step, a small script the cache runs. If they were two steps, a list could expire between them, and the add would start a list of one.
+
 {{figure: stub-list@rebuilt}}
 
 | Option | Verdict |
@@ -277,7 +307,7 @@ So fan-out workers, and the author's own write from step 5, add only to lists th
 | Keep everyone's list forever | Works at a cost: memory for people who may never return |
 | Rebuild on a miss, and add only to lists that exist | Our pick |
 
-Rebuilds are rate-limited, so a wave of returning people can't swamp the post store.
+Rebuilds are rate-limited, so a wave of returning people can't swamp the post store. Past the limit, an open builds just its first page the step 1 way, and saves no list. A later open does the rebuild.
 
 The cost: Leo's first open after a long time away is slow, as slow as building at open. Later opens are one read again.
 
@@ -291,7 +321,7 @@ Two flows run through it. The first is Maya posting.
 
 {{figure: flow-post}}
 
-The second is Leo opening his feed. A ranker would score the ids at step 5. Then an id alone no longer marks Leo's place, so the cursor must remember the ranked list.
+The second is Leo opening his feed. A ranker orders posts by what Leo likely wants to see, not by time. It would score the ids where they're merged. Then an id alone no longer marks Leo's place, so the cursor must remember the ranked list.
 
 {{figure: flow-open}}
 
@@ -349,7 +379,13 @@ These go past what most interviews reach. Read them once the core makes sense.
 
 ### Big accounts: the line, and one post read by millions {#big-line}
 
-Why draw the line at {{big_account}}? Say one post may take at most one second of the whole fleet's time. The fleet does {{fanout_capacity}}, so one second covers that many followers. Past it, one post holds up every post behind it for more than a second.
+Why draw the line at {{big_account}}? Say one post may take at most {{push_budget_s}} of the whole fleet's time.
+
+The fleet does {{fanout_capacity}}, so that second covers that many followers. Past it, one post holds up every post behind it for longer.
+
+That's a second of the whole fleet, so it holds only when many workers share the post. That's why step 4 splits a long follower list into chunks.
+
+The fleet isn't idle, either. At peak, it already spends {{peak_fanout_share}} of its time on ordinary posts. So a post at the line takes about {{line_spare_seconds}} of what's spare. That's still within a few seconds.
 
 One line isn't enough. An account near it gains and loses followers all day, and would flip between pushed and pulled.
 
@@ -361,9 +397,13 @@ An account crossing the line needs care either way. When Nova becomes big, her o
 
 When an account stops being big, its recent posts are in nobody's list. A worker adds them, follower by follower, in the background. Until it's done, the feed service keeps pulling that account.
 
-Now the reads. At peak, opens ask for Nova's newest posts {{hot_post_reads}}.
+Now the reads. Nova's followers are {{celeb_followers}} of the {{dau}} people who open the app.
 
-That's a **hot key**: one key read far more than the rest. One cache node takes that load. The risk is many big accounts landing on one node, so the cache keeps copies of each hot body on a few nodes.
+Feeds open {{peak_feed_qps}} at peak, and her followers' share of those ask for her newest posts. That's {{hot_post_reads}}.
+
+One key read far more than the rest is a **hot key**. Nova's newest posts are one, though one cache node can serve this many reads with ease. The real risk is many big accounts landing on one node. So the cache keeps copies of each hot body on a few nodes, as cheap insurance.
+
+Someone who follows dozens of big accounts makes dozens of pulls at each open. They run at once, and each is a cache read. If that grows, keep the newest ids of every big account in one small cache, and read them all in one call.
 
 ### A post saved, then its event lost {#lost-event}
 
@@ -376,6 +416,8 @@ The fix is a **transactional outbox**. The post service writes the event into an
 If the relay dies after queueing and before marking, it sends the event again. That's harmless, since adding an id twice changes nothing.
 
 Maya's app may also retry a post whose answer it never got. So the app sends an **idempotency key**: an id for the request. The post service saves the key with the post. A retry with the same key gets the first answer back, so Maya posts once.
+
+Each key belongs to Maya's account alone, and is kept for a day, far longer than any app retries.
 
 ### Time-sorted ids from many machines {#time-ids}
 
@@ -401,9 +443,17 @@ Leo unfollows Jon. The graph store drops the row, so workers stop adding Jon's p
 
 Watch the queue. How far the workers are behind its newest event is called **consumer lag**. If it grows past a few seconds, followers get posts late.
 
-Add workers first. If that's not enough, shed work in order. Delay the lists of people who haven't opened the app today. Then keep fewer ids in each list.
+Add workers first. If that's not enough, shed work in order.
 
-A feed cache node can fail. Each list has a copy on another node, so one failure costs nothing at once. If both copies go, those people's lists rebuild on their next open, and a page may come back short until then. Rate limits on rebuilds keep a wave of them from swamping the post store.
+First, delay the lists of people who haven't opened the app today. Each delayed list gets a mark that says it's behind. An open that finds the mark treats the list as a miss, and rebuilds it as in step 8.
+
+Next, keep fewer ids in each list. Scrolling past them then pulls from the author index, at step 1's cost.
+
+A feed cache node can fail. Each list has a copy on another node, which takes over. But a copy is written a moment after its list, so it may lack the last few ids. Workers add only to lists that exist, so nothing would ever fill that gap.
+
+So a copy that takes over is marked behind too. When someone on it next opens the app, their list is rebuilt. If both copies go, the lists rebuild on a miss.
+
+Either way, those opens are slower for a while, but not wrong. Past the rebuild limit, an open serves a page built at open, as step 8 does.
 
 One race needs care. A rebuild reads the author index while a worker fans out a new post.
 
@@ -421,7 +471,9 @@ The lists' memory builds up in three parts. Each list holds the newest {{feed_le
 
 A sorted list in memory takes about three times its raw size. Two copies of each list double that, to {{feed_cache_memory}}.
 
-On nodes of {{cache_node_bytes}}, each kept partly free, that's {{cache_nodes}}.
+A cache node holds {{cache_node_bytes}}, and we fill each only to {{cache_fill_pct}}, to leave room.
+
+So the lists need {{cache_nodes}}.
 
 {{figure: cache-size}}
 

@@ -213,9 +213,12 @@ steps:
     idea: >-
       The post service saves the post, puts a "new post" event on a queue, such
       as Kafka, and answers Maya. Fan-out workers read the queue. Each asks the
-      graph store for Maya's followers and adds the id to each list. A worker
-      that dies halfway gets the event again. Adding an id that a list already
-      holds changes nothing, so the repeat is harmless. One gap remains: the
+      graph store for Maya's followers and adds the id to each follower's list,
+      and to Maya's own. A long follower list is cut into chunks, each put back
+      on the queue, so many workers share one post. A worker that dies halfway
+      gets the event again. Adding an id that a list already holds changes
+      nothing, and an id older than a whole list is ignored, so the repeat is
+      harmless. One gap remains: the
       server can die after saving and before queueing, and the event is lost.
       Go deeper shows the fix.
     moves: [options-with-verdicts, numbered-flow]
@@ -248,7 +251,8 @@ steps:
     idea: >-
       The post service adds the new id to Maya's own list before it answers.
       It's one write, in the request. Everyone else's lists still fill in the
-      background.
+      background. The workers reach her list later too; it already holds the
+      id, so that repeat changes nothing.
     moves: [options-with-verdicts]
     options:
       - try: 'Wait for the whole fan-out before answering'
@@ -286,8 +290,11 @@ steps:
         in the queue behind it.
     idea: >-
       Don't push big accounts. An account over {{big_account}} followers is
-      marked big in the graph store, and workers skip its posts. When Leo opens
-      the app, the feed service reads his list as before. It also reads the
+      marked big in the graph store, and workers skip its posts, so a big
+      author's own list gets her post only from the write in her request.
+      Beside each list the feed cache keeps the big accounts its owner follows,
+      updated on follow, unfollow and when an account turns big. When Leo opens
+      the app, the feed service reads his list and those names. It also reads the
       newest posts of the few big accounts he follows, from the author index of
       step 1, and merges them by id. The cursor applies to both: only ids older
       than it. Millions read Nova's newest posts, so they stay in the post
@@ -328,9 +335,11 @@ steps:
       kind: example
       says: 'Maya deletes P10. Its id sits in Leo''s, Ana''s and Ben''s lists.'
     idea: >-
-      The delete goes to the post store only. It marks P10 deleted and drops its
-      body from the cache. When Leo opens the app, the batch load of bodies gets
-      nothing back for P10, so the page leaves it out. A cleanup trims the id
+      The delete goes to the post store only. It marks P10 deleted, there and
+      in the post store's cache, where the tombstone stays a while so a late
+      fill can't put the body back. The author index skips deleted posts too.
+      When Leo opens the app, the batch load gets the tombstone for P10, not a
+      body, so the page leaves it out. A cleanup trims the id
       from lists later. An edit works the same way: the body changes in one
       place. This is why the lists hold ids.
     moves: [options-with-verdicts]
@@ -361,12 +370,15 @@ steps:
     idea: >-
       On a miss, the feed service builds Leo's list the way step 1 did: it reads
       the newest posts of each account he follows, and his own, merges them,
-      keeps the newest {{feed_length}}, and saves the list. It leaves out big
-      accounts' posts, since every open reads those separately. Fan-out
-      workers, and the author's own write from step 5, add only to lists that
-      exist. Otherwise they'd make a list of one post, and Leo's next open would
-      take it for his whole feed. Rebuilds are rate-limited, so a wave of
-      returning people can't swamp the post store.
+      keeps the newest {{feed_length}}, and saves the list, with the big
+      accounts he follows beside it. It leaves out the posts of the big
+      accounts he follows, since every open reads those separately, but keeps
+      his own even if he's big. Fan-out workers, and the author's own write
+      from step 5, add only to lists that exist, checking and adding in one
+      step in the cache. Otherwise they'd make a list of one post, and Leo's
+      next open would take it for his whole feed. Rebuilds are rate-limited,
+      so a wave of returning people can't swamp the post store; past the
+      limit, an open builds just its first page at open and saves no list.
     moves: [wrong-answer-failing]
     cost: Leo's first open after a long time away is slow, as slow as building at open. Later opens are one read again.
     leaves_open: Nothing. This is the final design.
@@ -392,13 +404,13 @@ final:
         - It adds the id to Maya's own list, if she has one.
         - It puts a "new post" event on the queue, and answers Maya.
         - A fan-out worker reads the event, and asks the graph store for Maya's followers.
-        - It adds the id to each follower's list that exists, and trims each to {{feed_length}}. Workers skip a big account's post.
+        - It adds the id to Maya's list and each follower's list that exists, and trims each to {{feed_length}}. Workers skip a big account's post.
     - id: flow-open
       title: Leo opens his feed
       lines:
         - Leo's app asks the feed service for a page, with his cursor.
         - The feed service reads ids older than the cursor from Leo's list. If he has none, it rebuilds it first.
-        - The graph store says which big accounts Leo follows.
+        - Beside the list, it reads which big accounts Leo follows.
         - It reads their newest ids from the author index.
         - It merges the ids and scores them, newest first for now. A ranker plugs in here, and then the cursor must remember the ranked list.
         - It loads the page's posts in one batch from the post store's cache, and drops any deleted ones.
@@ -412,11 +424,11 @@ recap:
 go_deeper:
   - id: big-line
     title: 'Big accounts: the line, and one post read by millions'
-    covers: 'why one second of fleet time, two thresholds so an account doesn''t flip back and forth, an account crossing the line, the merge dropping an id it sees twice, how often Nova''s newest post is read, and copies of hot bodies'
+    covers: 'why one second of fleet time, follower chunks so many workers share one post, and the spare fleet at peak; two thresholds so an account doesn''t flip back and forth, an account crossing the line, the merge dropping an id it sees twice, how often Nova''s newest post is read, copies of hot bodies, and someone who follows many big accounts'
     pictures: [threshold]
   - id: lost-event
     title: 'A post saved, then its event lost'
-    covers: 'the server dies between saving and queueing; an outbox table and a relay; a retried post request carrying a key so it posts once'
+    covers: 'the server dies between saving and queueing; an outbox table and a relay; a retried post request carrying a key so it posts once, and how long the key is kept'
     pictures: [outbox]
   - id: time-ids
     title: 'Time-sorted ids from many machines'
@@ -428,7 +440,7 @@ go_deeper:
     pictures: [unfollow]
   - id: failures
     title: 'Fan-out falling behind, and a cache node failing'
-    covers: 'queue lag as the alarm and what to shed first; copies of each list, a short page while lists rebuild, rate limits that keep rebuilds from swamping the post store, and a post that fans out while a rebuild reads and is missed'
+    covers: 'queue lag as the alarm and what to shed first, with a mark on each delayed list; copies of each list, a copy that takes over rebuilt since it may lack the last ids, a slower first open while lists rebuild, rate limits that keep rebuilds from swamping the post store, and a post that fans out while a rebuild reads and is missed'
   - id: ranked-paging
     title: 'Paging a ranked feed'
     covers: 'keeping a ranked snapshot per session for the cursor, and a "new posts" button instead of reshuffling under Leo''s thumb'
@@ -452,7 +464,7 @@ pictures:
     look: sketch
     where: 'every step'
     stages: [pull-on-open, feed-lists, fan-out-queue, own-post, celebrities, delete, rebuild]
-    note: 'cursor shows the stage before; the read path through the graph store leaves at feed-lists and comes back at celebrities, for big accounts only, and at rebuild, for a miss'
+    note: 'cursor shows the stage before; from feed-lists the feed service reads the graph store only past the end of a list, and from rebuild on a miss too; the big accounts each person follows are kept beside the list from celebrities'
   - id: two-authors
     shows: 'Maya''s post to three followers, Nova''s to millions: the puzzle, then the answer'
     kind: 'side-by-side fan-out sketch, two stages'
