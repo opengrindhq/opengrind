@@ -880,6 +880,7 @@ public sealed partial class InterviewEngine
             w.ExitAskedIn = null; w.ExitAnsweredIn = null; w.QuestionWaitsIn = null;
             w.OutOfOrder = null;
         }
+        var replyToAnswer = w.Asks && w.AnswerReplyDue;
         if ((u.Step ?? w.Current) is { } asked && EndsOnAQuestion(heard))
         {
             if (w.Outline.Steps[asked].IsRecap)
@@ -896,9 +897,10 @@ public sealed partial class InterviewEngine
                     {
                         w.AnsweredIn = null; w.FollowUpWaits = true;
                     }
-                    else if (!w.AnswerReplyDue && w.Outline.Steps[asked].Story?.Exit is not null && w.ExitAskedIn != asked)
+                    else if ((!w.AnswerReplyDue || w.FollowUpWaits) && w.Outline.Steps[asked].Story?.Exit is not null && w.ExitAskedIn != asked)
                     {
-                        // A written step's line that ends on a question once its own is answered and replied to: its exit check.
+                        // A written step's line that ends on a question once its own is answered and replied to: its exit check;
+                        // so is a question in the reply to the follow-up's answer, as the follow-up is used.
                         w.ExitAskedIn = asked;
                     }
                 }
@@ -912,11 +914,13 @@ public sealed partial class InterviewEngine
                 w.CheckedInAt = asked;
             }
         }
-        // A question in the reply to an answered exit check waits for their words (a question earlier in the explanation
-        // doesn't); a nudge, or a line ending on no question, ends the wait.
+        // A question in the reply to an answer, the exit check's included, waits for their words (a question earlier in the
+        // explanation doesn't); a nudge, or a line ending on no question, ends the wait. Not waited for, a carry-on 15 s later
+        // answered the reply's own question ("The ones left are the capitals.", 13 Dec).
         if (w.Asks && (u.Step ?? w.Current) is { } waitIn && !w.Outline.Steps[waitIn].IsRecap)
         {
-            w.QuestionWaitsIn = EndsOnAQuestion(heard) && w.ExitAnsweredIn == waitIn && u.Trigger != RunTrigger.Nudge ? waitIn : null;
+            w.QuestionWaitsIn = EndsOnAQuestion(heard) && (w.ExitAnsweredIn == waitIn || replyToAnswer) && u.Trigger != RunTrigger.Nudge
+                ? waitIn : null;
         }
         // A silence nudge told the deciding question's answer: the step counts as told, and its explanation carries on.
         if (w.Asks && u.Directives.Any(d => d is Directive.AnswerYourQuestion) && w.Current is { } toldIn && w.AskedIn == toldIn

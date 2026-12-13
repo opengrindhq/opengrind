@@ -140,6 +140,34 @@ public class StoryLessonTests
     }
 
     [Fact]
+    public async Task AQuestionInTheReplyToTheFollowUpsAnswerIsTheExitCheckAndWaits()
+    {
+        var h = MakeHarness();
+        h.Talker.Enqueue(Intro);
+        foreach (var reply in new[]
+                 {
+                     "[STEP 2] Views come in fast. What's the simplest way to count them?", "Close. What would each page need?",
+                     "Yes, a row each. So why does that work for a small site?", "Right, it stays small. On we go.",
+                 })
+        {
+            h.Talker.Enqueue(reply);
+        }
+        await h.Engine.Start();
+        await Fakes.Eventually("opening heard", async () => await h.Phase() == Phase.Clarify);
+        await Answer(h, "Ready.", line: 2);
+        await Answer(h, "Count them all.", line: 3);
+        Assert.True((await h.Read(e => e.Walk))?.FollowUpWaits);   // the reply's question is the one follow-up
+        await Answer(h, "A row.", line: 4);
+        var w = await h.Read(e => e.Walk);
+        Assert.Equal(1, w?.ExitAskedIn);   // the follow-up used, the next question in a reply to an answer is the exit check
+        Assert.Equal(1, w?.QuestionWaitsIn);
+        Assert.False(await h.Read(e => e.StepCarriesOn));   // it waits for their words
+        var asked = h.Talker.RequestCount;
+        await h.Advance(20);
+        Assert.Equal(asked, h.Talker.RequestCount);   // no carry-on answers it for them
+    }
+
+    [Fact]
     public async Task AQuestionAfterTheExitCheckWaitsForTheirWords()
     {
         var h = MakeHarness();
