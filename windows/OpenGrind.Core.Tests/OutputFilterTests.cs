@@ -49,6 +49,8 @@ public class OutputFilterTests
     {
         Assert.Equal("Fair enough.", Clean("[laughs] Fair enough."));
         Assert.Equal("Thanks.", Clean("[Sam, still on the interview] Thanks."));
+        Assert.Equal("Okay.", Clean("[Here, the read-only checks are done for now; no further tool work.] Okay."));   // a bracketed aside
+        Assert.Equal("Say it goes big.", Clean("[Hysteresis fits, but where does it leave the posts?] Say it goes big."));
         Assert.Equal("Nice try", Clean("Nice try 😀"));
     }
 

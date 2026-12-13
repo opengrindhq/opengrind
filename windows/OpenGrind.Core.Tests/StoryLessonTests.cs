@@ -1,3 +1,4 @@
+using static OpenGrind.Core.Tests.EngineGuardTests;
 using static OpenGrind.Core.Tests.EngineTestHelpers;
 
 namespace OpenGrind.Core.Tests;
@@ -137,6 +138,32 @@ public class StoryLessonTests
         await Fakes.Eventually("on the next step", async () => (await h.Snapshot()).Lesson?.Current == 2);
         w = await h.Read(e => e.Walk);
         Assert.True(w?.ExitAskedIn is null && w?.ExitAnsweredIn is null, "a new step starts afresh");
+    }
+
+    [Fact]
+    public async Task TheNextStepWaitsWhileTheExitCheckIsStillToAsk()
+    {
+        var h = MakeHarness();
+        h.Talker.Enqueue(Intro);
+        foreach (var reply in new[]
+                 {
+                     "[STEP 2] Views come in fast. What's the simplest way to count them?",
+                     "Yes. One row per page. [STEP 3] At peak there are too many writes. How do we write less often?",
+                     "Each view adds one. Why does one row per page work for a small site?",
+                 })
+        {
+            h.Talker.Enqueue(reply);
+        }
+        await h.Engine.Start();
+        await Fakes.Eventually("opening heard", async () => await h.Phase() == Phase.Clarify);
+        await Answer(h, "Ready.", line: 2);
+        await Answer(h, "One row per page.", line: 3);
+        Assert.Equal("Yes. One row per page.", h.Output!.Lines[2].Text);   // the reply ends before the next step
+        Assert.Equal(1, (await h.Snapshot()).Lesson?.Current);   // the step stays open
+        Assert.Contains(GuardNotes(h), n => n.Contains("held [STEP 3]", StringComparison.Ordinal));
+        await h.Advance(20);
+        await h.SpokenLine(4);
+        Assert.Contains("end this stretch on its exit check", StateText(h.TalkerRequests[3]), StringComparison.Ordinal);   // the carry-on asks it
     }
 
     [Fact]
