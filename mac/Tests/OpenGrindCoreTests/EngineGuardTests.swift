@@ -81,6 +81,17 @@ extension Harness {
         #expect(h.talker.requestCount == 3, "asked again once, not twice")
     }
 
+    @Test func aDesignWrapUpRefusedTwiceKeepsTheRetrysWords() async throws {
+        let h = try Harness(mode: .text, dossier: Fixtures.designDossier)
+        try await h.startThroughIntro()
+        try await h.typed("Should it count by user?", replies: "[TO_WRAPUP] Yes. We're nearly done.",
+                          "[TO_WRAPUP] Yes, by user. Say a node dies: what happens to its counts?")
+        #expect(await h.phase() == .clarify, "still refused: no move")
+        #expect(await interviewerLines(h).last == "Yes, by user. Say a node dies: what happens to its counts?",
+                "the question stands, not the neutral line")
+        #expect(h.talker.requestCount == 3, "asked again once, not twice")
+    }
+
     @Test func codingFollowsACandidateWhoIsAlreadyWriting() async throws {
         let h = try Harness(mode: .text)
         try await h.startThroughIntro()

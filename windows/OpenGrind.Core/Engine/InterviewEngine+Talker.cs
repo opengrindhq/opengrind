@@ -574,6 +574,12 @@ public sealed partial class InterviewEngine
                     // A cut-in's opener is already playing: let its question through, without the move.
                     return;
                 }
+                if (r.RetryOf is not null && Config.Dossier.IsDesign && !Stepping && tag == ControlTag.ToWrapUp)
+                {
+                    // A design interview's wrap-up refused twice, near its close: the retry's words stand, without the move. Said
+                    // as "What do you think?", the retry lost its closing question with five minutes left (13 Dec).
+                    return;
+                }
                 if (r.RetryOf is not null)
                 {
                     // Refused twice in a row: say the phase's neutral line rather than the reply,
