@@ -104,7 +104,15 @@ public class SystemDesignPhaseTests
         Assert.Equal(Accept, guards.Verdict(ControlTag.ToFollowUps, Facts(Phase.Testing, at: 30, phaseStartedAt: 15, drawn: true, turns: 1)));
     }
 
-    // Trade-offs keep the time until only wrap-up's is left
+    // A design interview's reply keeps its closing question past the cap
+    [Fact]
+    public async Task ADesignInterviewKeepsItsClosingQuestion()
+    {
+        Assert.True(await new Harness(dossier: Fixtures.DesignDossier).Read(e => e.Settings.OutputFilter.KeepsClosingQuestion));
+        Assert.False(await new Harness().Read(e => e.Settings.OutputFilter.KeepsClosingQuestion));   // a coding interview's cap stays as it was
+    }
+
+    // Trade-offs keep the time until the last five minutes
     [Fact]
     public void TradeoffsKeepTheTime()
     {

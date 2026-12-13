@@ -88,6 +88,12 @@ struct SystemDesignPhaseTests {
         #expect(guards.verdict(for: .toFollowUps, facts(.testing, at: 30, phaseStartedAt: 15, drawn: true, turns: 1)) == .accept)
     }
 
+    @Test("A design interview's reply keeps its closing question past the cap")
+    func aDesignInterviewKeepsItsClosingQuestion() async throws {
+        #expect(await (try Harness(dossier: Fixtures.designDossier)).engine.settings.outputFilter.keepsClosingQuestion)
+        #expect(await !(try Harness()).engine.settings.outputFilter.keepsClosingQuestion, "a coding interview's cap stays as it was")
+    }
+
     @Test("Trade-offs keep the time until the last five minutes")
     func tradeoffsKeepTheTime() {
         let opens = 45 * 60 - max(Fixtures.designDossier.timePlan.minutes(for: .wrapUp) * 60, PhaseGuards.designClosesWithin)
