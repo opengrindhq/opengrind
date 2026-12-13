@@ -501,7 +501,10 @@ extension InterviewEngine {
         // The reply as said, without its tags: a cue's own words give nothing.
         let reply = (run?.raw ?? "").replacingOccurrences(of: #"\[[^\[\]]*\]"#, with: " ", options: .regularExpression)
         // The lesson's step titles too: a step's title can hold a number its stretch rounds (42.9 MB/s, said as about 43).
-        return lines + [reply] + lessonNoteLines.map(\.1) + [boardReportLatest?.text ?? ""] + (walk?.outline.steps.map(\.title) ?? [])
+        // A written lesson's own words: its numbers are worked out in the lesson ("164 GB on disk"), and a note of one said as
+        // "a hundred and sixty-four" was refused, so the sizing stretch put nothing on the board (13 Dec).
+        let written = (walk?.outline.steps ?? []).compactMap(\.story).flatMap { [$0.frame] + $0.beats.flatMap { [$0.say, $0.note ?? ""] } }
+        return lines + [reply] + lessonNoteLines.map(\.1) + [boardReportLatest?.text ?? ""] + (walk?.outline.steps.map(\.title) ?? []) + written
     }
 
     /// What the candidate said, each turn a text: a value in any form there is given (`formats/cues.json` tag.checks typed-number).

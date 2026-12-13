@@ -469,7 +469,7 @@ public sealed record OutputFilter
         + @"|\bthinking about it the right way\b");
 
     internal static readonly Regex InternalTerms = I(
-        @"\b(notebooks?|dossiers?|playbooks?|hint ladder|rubric|system prompt|my instructions|control tags?|interviewer_state|live state)\b");
+        @"\b(notebooks?|dossiers?|playbooks?|hint ladder|rubric|system prompt|my instructions|control tags?|interviewer_state|live state|my notes|background notes|the notes (?:don't|do not|say|says|leave|give|list|set|mention))\b");
 
     private const string PraiseNouns = "question|point|idea|observation|catch|thinking|job|work|start|answer|insight|approach";
 

@@ -619,7 +619,11 @@ public sealed partial class InterviewEngine
         // The reply as said, without its tags: a cue's own words give nothing.
         var reply = System.Text.RegularExpressions.Regex.Replace(Run?.Raw ?? "", @"\[[^\[\]]*\]", " ");
         // The lesson's step titles too: a step's title can hold a number its stretch rounds (42.9 MB/s, said as about 43).
-        return [.. lines, reply, .. LessonNoteLines.Select(l => l.Text), BoardReportLatest?.Text ?? "", .. Walk?.Outline.Steps.Select(s => s.Title) ?? []];
+        // A written lesson's own words: its numbers are worked out in the lesson ("164 GB on disk"), and a note of one said as
+        // "a hundred and sixty-four" was refused, so the sizing stretch put nothing on the board (13 Dec).
+        var written = (Walk?.Outline.Steps ?? []).Select(s => s.Story).OfType<StoryStep>()
+            .SelectMany(s => new[] { s.Frame }.Concat(s.Beats.SelectMany(b => new[] { b.Say, b.Note ?? "" })));
+        return [.. lines, reply, .. LessonNoteLines.Select(l => l.Text), BoardReportLatest?.Text ?? "", .. Walk?.Outline.Steps.Select(s => s.Title) ?? [], .. written];
     }
 
     internal List<string> LearnerTexts() =>

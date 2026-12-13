@@ -807,7 +807,7 @@ extension InterviewEngine {
         if let step = u.step ?? w.current, w.outline.steps[step].isRecap, u.feedDone, heard == u.displayText {
             w.recapLines += 1
             let walksTheMap = w.outline.steps[step].figures.contains("\(DossierRenderer.mapFigure):all")
-            if !walksTheMap || w.recapLines >= Self.mapRecapStretches { w.recapHeard = true }
+            if !walksTheMap || w.recapLines >= Self.recapStretches(w.outline) { w.recapHeard = true }
         }
         // A stepped lesson's line that opens another step starts that step's question afresh, a step gone back to included,
         // and so does the current step picked again in the list.
@@ -1176,4 +1176,10 @@ extension InterviewEngine {
         + "ask whether that settles it; close only once they have nothing more."
     /// The map recap's stretches heard before it counts as heard (`WalkState.recapLines`).
     static let mapRecapStretches = 3
+
+    /// A written lesson's recap walks its steps about two a stretch: an eleven-step one counted as heard after three said
+    /// only page loads and the flood of views (13 Dec).
+    static func recapStretches(_ outline: LessonOutline) -> Int {
+        max(mapRecapStretches, (outline.steps.filter { $0.story != nil }.count + 1) / 2)
+    }
 }

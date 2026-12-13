@@ -869,7 +869,7 @@ public sealed partial class InterviewEngine
         {
             w.RecapLines += 1;
             var walksTheMap = w.Outline.Steps[at].Figures.Contains($"{DossierRenderer.MapFigure}:all");
-            if (!walksTheMap || w.RecapLines >= MapRecapStretches) w.RecapHeard = true;
+            if (!walksTheMap || w.RecapLines >= RecapStretches(w.Outline)) w.RecapHeard = true;
         }
         // A stepped lesson's line that opens another step starts that step's question afresh, a step gone back to included,
         // and so does the current step picked again in the list.
@@ -1266,4 +1266,9 @@ public sealed partial class InterviewEngine
         + "ask whether that settles it; close only once they have nothing more.";
     /// The map recap's stretches heard before it counts as heard (`WalkState.RecapLines`).
     internal const int MapRecapStretches = 3;
+
+    /// A written lesson's recap walks its steps about two a stretch: an eleven-step one counted as heard after three said
+    /// only page loads and the flood of views (13 Dec).
+    internal static int RecapStretches(LessonOutline outline) =>
+        Math.Max(MapRecapStretches, (outline.Steps.Count(s => s.Story is not null) + 1) / 2);
 }

@@ -198,6 +198,15 @@ public class StoryLessonTests
     }
 
     [Fact]
+    public void ALongWrittenLessonsRecapTakesMoreStretches()
+    {
+        var outline = LessonOutline.Of(Fixtures.StoryDossier)!;
+        Assert.Equal(3, InterviewEngine.RecapStretches(outline));   // two written steps: the map recap's three
+        outline.Steps.InsertRange(2, Enumerable.Repeat(outline.Steps[1], 9));
+        Assert.Equal(6, InterviewEngine.RecapStretches(outline));   // eleven: about two a stretch
+    }
+
+    [Fact]
     public void AnOverrunTagStaysWithinTheFirstSentenceAndAWrittenStepAsksItsExitFirst()
     {
         var close = new Directive.StepOverrun().TextFor(SessionFormat.SystemDesign);

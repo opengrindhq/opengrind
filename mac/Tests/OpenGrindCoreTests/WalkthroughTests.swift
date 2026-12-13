@@ -777,7 +777,7 @@ extension Fixtures {
         h.talker.enqueue("Yes. The cache answers it first. Then the store. And the store is slow.")
         await h.engine.candidateTyped("So a read hits the cache, right?")
         try await h.advance(by: 1)
-        #expect(try await h.spokenLine(3) == "Yes. The cache answers it first.", "two sentences to a short turn")
+        #expect(try await h.spokenLine(3) == "Yes. The cache answers it first. Then the store.", "three sentences to a short turn")
         try await eventually("the next stretch asked") { h.talker.requestCount == 5 }
         h.talker.enqueue("Not quite. The cache answers it first. Then the store. And the store is slow.")
         await h.engine.candidateTyped("I thought every single read went straight to the store and never anywhere else first?")

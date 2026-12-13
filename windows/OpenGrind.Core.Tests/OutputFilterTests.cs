@@ -180,6 +180,13 @@ public class OutputFilterTests
     }
 
     [Fact]
+    public void ASentenceAboutTheHiddenNotesIsDropped()
+    {
+        Assert.Equal(Drop(DropReason.InternalTerm), filter.Clean("The notes don't set a minimum watch time.", approach));
+        Assert.NotNull(Clean("I'll put that in the notes column."));
+    }
+
+    [Fact]
     public void AReplyToTheirTurnDropsTheyOpeningAboutThem()
     {
         var replying = new Context(Phase.Approach) { LastCandidateTurn = "We're almost out of time, so I'll stop there." };

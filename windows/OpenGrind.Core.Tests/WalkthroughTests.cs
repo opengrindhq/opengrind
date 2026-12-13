@@ -1204,7 +1204,7 @@ public class WalkthroughTests
         h.Talker.Enqueue("Yes. The cache answers it first. Then the store. And the store is slow.");
         await h.Engine.CandidateTyped("So a read hits the cache, right?");
         await h.Advance(1);
-        Assert.Equal("Yes. The cache answers it first.", await h.SpokenLine(3)); // two sentences to a short turn
+        Assert.Equal("Yes. The cache answers it first. Then the store.", await h.SpokenLine(3)); // three sentences to a short turn
         await Fakes.Eventually("the next stretch asked", () => h.Talker.RequestCount == 5);
         h.Talker.Enqueue("Not quite. The cache answers it first. Then the store. And the store is slow.");
         await h.Engine.CandidateTyped("I thought every single read went straight to the store and never anywhere else first?");
