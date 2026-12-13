@@ -95,7 +95,7 @@ enum SystemDesignChapter {
                   border: 1px solid var(--rule2); border-radius: 6px; padding: 3px 9px; cursor: default; opacity: 0.8; }
         figure:hover .expand { opacity: 1; color: var(--ink); }
         body.bare #doc { scrollbar-gutter: auto; }
-        body.bare article { margin: 0; max-width: \(Int(Metrics.readingWidth) + 2 * Int(Metrics.pageMargin))px; padding: 14px \(Int(Metrics.pageMargin))px 72px; font-size: 13.5px; line-height: 1.62; }
+        body.bare article { margin: 0; max-width: \(Int(Metrics.readingWidth) + 2 * Int(Metrics.pageMargin))px; padding: 14px \(Int(Metrics.pageMargin))px 72px; font-size: 15.5px; line-height: 1.68; }
         section + section { margin-top: 72px; padding-top: 48px; border-top: 1px solid var(--rule); }
         h2, h3, h4 { font-weight: 700; color: var(--ink); text-wrap: balance; }
         h2 { font-size: 28px; line-height: 1.16; letter-spacing: -0.035em; margin: 6px 0 16px; }
@@ -106,6 +106,9 @@ enum SystemDesignChapter {
         .statement h2 { font-size: 16px; line-height: 1.3; letter-spacing: 0; }
         .statement h3 { font-size: 14.5px; }
         .statement h4 { font-size: 13.5px; }
+        body.bare .statement h2 { font-size: 18.5px; }
+        body.bare .statement h3 { font-size: 16.5px; }
+        body.bare .statement h4 { font-size: 15.5px; }
         .lead { font-size: 15px; line-height: 1.58; color: var(--ink2); margin: 0 0 30px; padding-bottom: 24px; border-bottom: 1px solid var(--rule); }
         .lead strong { color: var(--ink); font-weight: 600; }
         ul, ol { margin: 0 0 18px; padding-left: 22px; }

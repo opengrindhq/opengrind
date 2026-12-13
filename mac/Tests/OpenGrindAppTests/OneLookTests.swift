@@ -295,13 +295,15 @@ struct OneLookTests {
         #expect(CatalogRepository.shownTrackName(id: "hld", catalogName: "High-Level Design") == "High-Level Design")
     }
 
-    @Test("A design statement has a DSA statement's width and size")
+    @Test("A design statement has a DSA statement's width and reading size")
     func designStatementsReadLikeDSAStatements() {
         let width = Int(Metrics.readingWidth) + 2 * Int(Metrics.pageMargin)
         #expect(SystemDesignChapter.css.contains("body.bare article { margin: 0; max-width: \(width)px;"))
-        #expect(SystemDesignChapter.css.contains("font-size: 13.5px; line-height: 1.62; }"))
-        #expect(StatementHTML.css.contains("font: 13.5px/1.62"), "the size it matches")
-        #expect(!SystemDesignChapter.css.contains("16.5px"))
+        // The question page shows a DSA statement at its reading size, so a design statement there matches that.
+        #expect(SystemDesignChapter.css.contains("font-size: 15.5px; line-height: 1.68; }"))
+        #expect(StatementHTML.css.contains("body.reading { font-size: 15.5px; line-height: 1.68; }"), "the size it matches")
+        #expect(SystemDesignChapter.css.contains("body.bare .statement h2 { font-size: 18.5px; }"))
+        #expect(StatementHTML.css.contains("body.reading .statement h2 { font-size: 18.5px; }"))
     }
 
     @Test("Sentence case, in the words that were left")
