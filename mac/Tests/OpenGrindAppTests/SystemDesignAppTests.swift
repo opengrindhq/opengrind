@@ -37,14 +37,14 @@ struct SystemDesignAppTests {
 
     @Test("A page shows one step or all of them, and the question's page has no solution in it", .enabled(if: SystemDesignAppTests.built, "run mac/scripts/bundle-catalog.sh first"))
     func pages() throws {
-        let q = try BuiltCatalog.library().systemDesignQuestion(id: "hld-url-shortener")
+        let q = try BuiltCatalog.library().systemDesignQuestion(id: "hld-web-crawler")
         let chapter = try #require(q.chapter)
         let third = SystemDesignChapter.solutionPage(chapter, step: 3)
         #expect(third.contains("High-Level Design") && !third.contains("Deep Dive and Bottlenecks"))
         let all = SystemDesignChapter.solutionPage(chapter, step: nil)
         for step in chapter.steps { #expect(all.contains(step.title)) }
         let question = SystemDesignChapter.questionPage(q)
-        #expect(question.contains("shortens web addresses"))
+        #expect(question.contains("visits billions of pages"))
         #expect(!question.contains("High-Level Design") && !question.contains("<svg"))
         for page in [third, all, question] {
             #expect(page.contains(StatementHTML.contentSecurityPolicy), "the page stays inert")
@@ -89,15 +89,15 @@ struct SystemDesignAppTests {
         #expect(SystemDesignPageView.expandScript.contains("svg.sd"), "only diagrams get the button")
     }
 
-    @Test("URL Shortener carries the figures a chapter is for", .enabled(if: SystemDesignAppTests.built, "run mac/scripts/bundle-catalog.sh first"))
+    @Test("Web Crawler carries the figures a chapter is for", .enabled(if: SystemDesignAppTests.built, "run mac/scripts/bundle-catalog.sh first"))
     func richChapter() throws {
-        let q = try BuiltCatalog.library().systemDesignQuestion(id: "hld-url-shortener")
+        let q = try BuiltCatalog.library().systemDesignQuestion(id: "hld-web-crawler")
         let html = try #require(q.chapter).steps.map(\.html).joined()
         for piece in ["class=\"actor\"", "class=\"bar-on\"", "class=\"frame\"", "schema-table", "class=\"strips\"", "class=\"bars\"", "class=\"box decision", "numbers worked"] {
             #expect(html.contains(piece), "missing \(piece)")
         }
         #expect(!html.contains("{{"))
-        #expect(html.contains("1.16K writes/s"), "a computed number")
+        #expect(html.contains("6.94K fetches/s"), "a computed number")
     }
 
     @Test("Nothing starts over a System Design practice", .enabled(if: SystemDesignAppTests.built, "run mac/scripts/bundle-catalog.sh first"), .enabled(if: BundledPaths.available, "run mac/scripts/bundle-shards.sh first"))
