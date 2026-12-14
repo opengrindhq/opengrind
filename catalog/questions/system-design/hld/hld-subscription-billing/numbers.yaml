@@ -1,0 +1,159 @@
+# Subscription Billing's numbers. Each one shows only where it decides something; the
+# outline names which step shows which. Units are written as words, so prose reads them aloud well.
+given:
+  - id: subs
+    label: Paying subscriptions
+    value: 20000000
+    unit: subscriptions
+  - id: yearly_pct
+    label: Share of subscriptions billed yearly
+    value: 20
+    unit: '%'
+  - id: peak_day_pct
+    label: Share of monthly subscriptions that renew on the first of the month
+    value: 6
+    unit: '%'
+  - id: charge_latency_s
+    label: How long one charge call takes
+    value: 2
+    unit: seconds
+  - id: pay_rate
+    label: Charges a second the payment system takes at most
+    value: 400
+    unit: charges a second
+  - id: target_util
+    label: Share of that we plan to send
+    value: 50
+    unit: '%'
+  - id: worker_conc
+    label: Charges one worker has in flight at once
+    value: 20
+    unit: charges in flight
+  - id: charge_timeout_s
+    label: How long a worker waits for an answer
+    value: 30
+    unit: seconds
+  - id: claim_s
+    label: How long a worker's claim on a charge row lasts
+    value: 90
+    unit: seconds
+  - id: key_keep_hours
+    label: How long the payment system keeps a key and its answer
+    value: 24
+    unit: hours
+  - id: decline_pct
+    label: Share of first tries that are declined
+    value: 8
+    unit: '%'
+  - id: retry_recover_pct
+    label: Share of what is still unpaid that each retry gets paid
+    value: 30
+    unit: '%'
+  - id: retry_attempts
+    label: Tries after the first decline
+    value: 4
+    unit: tries
+  - id: invoice_bytes
+    label: Bytes of one invoice row with its lines
+    value: 3000
+    unit: bytes
+  - id: pdf_bytes
+    label: Bytes of one invoice file
+    value: 60000
+    unit: bytes
+  - id: writes_per_charge
+    label: Store writes for one charge, from the claim to the invoice row
+    value: 5
+    unit: writes
+  - id: retention_years
+    label: Years invoices are kept
+    value: 7
+    unit: years
+
+sums:
+  - id: avg_renewals_day
+    label: Renewals on an average day
+    formula: subs * (100 - yearly_pct) / 100 / 30 + subs * yearly_pct / 100 / 365
+    unit: renewals
+  - id: loop_days
+    label: Days one scheduler takes to charge an average day, one charge at a time
+    formula: avg_renewals_day * charge_latency_s / DAY
+    unit: days
+  - id: peak_day_renewals
+    label: Renewals on the busiest day, the first of the month
+    formula: subs * (100 - yearly_pct) / 100 * peak_day_pct / 100 + subs * yearly_pct / 100 / 365
+    unit: renewals
+  - id: charge_budget
+    label: Charges a second we plan to send
+    formula: pay_rate * target_util / 100
+    unit: charges a second
+  - id: workers
+    label: Charge workers, with one spare
+    formula: ceil(charge_budget / (worker_conc / charge_latency_s)) + 1
+    unit: workers
+  - id: drain_minutes
+    label: Minutes to charge the whole busiest day at our plan
+    formula: peak_day_renewals / charge_budget / 60
+    unit: minutes
+  - id: in_doubt
+    label: Charges in flight at once, all in doubt if the payment system goes quiet
+    formula: workers * worker_conc
+    unit: charges
+  - id: invoice_db_bytes
+    label: Invoice rows kept over the years invoices are kept
+    formula: avg_renewals_day * 365 * retention_years * invoice_bytes
+    unit: bytes
+  - id: pdf_total_bytes
+    label: Invoice files kept over the years invoices are kept
+    formula: avg_renewals_day * 365 * retention_years * pdf_bytes
+    unit: bytes
+  - id: store_writes
+    label: Store writes a second at our plan
+    formula: charge_budget * writes_per_charge
+    unit: writes a second
+    aside: true
+  - id: loop_day_capacity
+    label: Charges one scheduler makes in a day, one at a time
+    formula: DAY / charge_latency_s
+    unit: charges
+    aside: true
+  - id: worker_rate
+    label: Charges a second one worker makes
+    formula: worker_conc / charge_latency_s
+    unit: charges a second
+    aside: true
+  - id: busiest_day_rate
+    label: The busiest day's renewals, spread over the day
+    formula: peak_day_renewals / DAY
+    unit: charges a second
+    aside: true
+  - id: first_fail_per_day
+    label: First tries declined on an average day
+    formula: avg_renewals_day * decline_pct / 100
+    unit: declines
+    aside: true
+  - id: unpaid_after_one
+    label: Still unpaid after the first retry
+    formula: first_fail_per_day * (1 - retry_recover_pct / 100)
+    unit: renewals
+    aside: true
+  - id: unpaid_after_two
+    label: Still unpaid after the second retry
+    formula: first_fail_per_day * (1 - retry_recover_pct / 100) ** 2
+    unit: renewals
+    aside: true
+  - id: unpaid_after_three
+    label: Still unpaid after the third retry
+    formula: first_fail_per_day * (1 - retry_recover_pct / 100) ** 3
+    unit: renewals
+    aside: true
+  - id: involuntary_cancel_day
+    label: Subscriptions cancelled for not paying, on an average day
+    formula: first_fail_per_day * (1 - retry_recover_pct / 100) ** retry_attempts
+    unit: cancels
+    aside: true
+  - id: dunning_emails_day
+    label: Payment notices on an average day, first failure and cancel
+    formula: first_fail_per_day + involuntary_cancel_day
+    unit: emails
+    aside: true

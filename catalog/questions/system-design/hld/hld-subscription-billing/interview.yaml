@@ -1,0 +1,230 @@
+# The interviewer's notes for Subscription Billing, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: 'Let''s design subscription billing for Fernpad, a notes app for teams. Take Mira, who runs a
+  bakery: she starts the Basic plan with a free trial and a discount code, upgrades later, and one month
+  her card is declined. How would you bill her, and everyone like her?'
+clarifications:
+- ask: How many subscriptions, and how are they billed?
+  answer: About {{subs}}. Most are monthly; {{yearly_pct}} are yearly.
+  shows: question
+- ask: When is a renewal due?
+  answer: When the period ends, a month or a year after it started. Many customers started on the first
+    of a month, so renewals bunch on that day.
+- ask: Who takes the money?
+  answer: A payment system we call. It charges a card, is sometimes slow, and sometimes answers "pending"
+    while the bank decides. Card details never reach us; it gives us a token.
+- ask: How fast can we call the payment system?
+  answer: At most {{pay_rate}}. Each call takes about {{charge_latency_s}}.
+- ask: What happens on a plan change?
+  answer: It takes effect at once. The customer pays, or is credited, for the rest of the period.
+- ask: How do trials and codes work?
+  answer: A trial is free until it ends. A code lowers the price for a set number of periods.
+- ask: And if a payment fails?
+  answer: Try again on a schedule, tell the customer, and cancel at the end. The spacing is up to you.
+- ask: What does accounting need?
+  answer: An invoice for every charge, kept for {{retention_years}}, and a feed of every money event.
+- ask: What if a customer cancels?
+  answer: It ends at the end of the period they paid for. Nothing is refunded.
+- ask: Do we handle tax, currencies or usage pricing?
+  answer: Not now. One currency, flat prices, no tax.
+path:
+- phase: Scope, and the size
+  minutes: 5
+  steps: []
+- phase: 'A first design: the rows, and charging when due'
+  minutes: 6
+  steps:
+  - sign-up
+  - due-today
+- phase: The busiest day against the payment system's limit
+  minutes: 6
+  steps:
+  - busiest-day
+- phase: 'Exactly once: two workers, a lost answer, a dead worker'
+  minutes: 15
+  steps:
+  - two-workers
+  - no-answer
+  - worker-dies
+- phase: Invoices, events and a plan change
+  minutes: 9
+  steps:
+  - after-payment
+  - plan-change
+- phase: Declined cards
+  minutes: 4
+  steps:
+  - declined
+probes:
+- step: sign-up
+  first: Mira signs up with a trial and a code. What rows do you write?
+  push:
+  - When do you work out what her first month costs?
+  - Her periods start on the 15th. How do you find each one's end?
+  good: A subscription with plan, card token, code and periods left, plus periods with dates only, in
+    one transaction. The trial is a free period; the first paid one starts when it ends. Prices are written
+    as lines when a period falls due. Ends come from a stored anchor day, not from the last end.
+- step: due-today
+  first: Her trial ends at 9:00 on 15 March. What makes the charge happen?
+  push:
+  - Could the customer's app trigger it instead?
+  good: A job on a timer finds periods whose start has come, writes their lines, charges and makes the
+    next period. Only that job charges; no customer call can.
+- step: busiest-day
+  first: Each charge takes about {{charge_latency_s}}. How long does one loop take for a day of renewals?
+  push:
+  - How many charges a second will you send, and why?
+  - What if your process dies between saving a row and handing it to a worker?
+  good: Works out days for an average day of about {{avg_renewals_day}}, against {{peak_day_renewals}}
+    on the first. Makes one charge row per subscription, period and reason, unique in the database, and
+    hands ids to many workers through a queue. Plans for half the payment system's {{pay_rate}}, so {{workers}}
+    with {{worker_conc}} each, and one shared rate limit. Re-queues rows still due, so a lost message
+    only delays.
+- step: two-workers
+  first: The queue hands Mira's renewal to two workers at once. What happens?
+  push:
+  - Walk me through both workers, step by step.
+  - What if a worker dies after it takes the row?
+  - Whose clock decides when its hold ends?
+  good: Sees that check-then-charge lets both charge. Claims the row with one conditional update, only
+    where it's still due, so the loser changes nothing. The claim ends at the store's clock plus {{claim_s}},
+    longer than the {{charge_timeout_s}} wait. Writes the result only if the try number still matches.
+- step: no-answer
+  first: The payment system takes Mira's money, but its answer is lost. What does the worker do?
+  push:
+  - Why not just charge again?
+  - What exactly does the payment system need to recognise a repeat?
+  good: Neither guesses failed nor paid. Sends again with a key naming the charge row and try number;
+    the payment system returns the first answer for a key it has seen. Uses the same idea for sign-up
+    and plan changes. Knows keys are kept only {{key_keep_hours}}.
+- step: worker-dies
+  first: A worker dies right after the card is charged, before it writes anything. How does the system
+    recover?
+  push:
+  - What if the payment system says pending?
+  - What if the payment system has no record of that charge?
+  - What if the payment system is down for a while?
+  good: 'A sweeper finds rows whose claim ran out and asks the payment system by key before acting: paid
+    or declined is recorded, pending waits for the callback with hourly checks, no record means resend
+    with the same key, but only while keys are kept; after that, look up by our charge id or hold for
+    a person. A breaker stops workers taking ids when calls time out, so at most {{in_doubt}} are in doubt.'
+- step: after-payment
+  first: The payment is recorded. How do the invoice, the email and accounting find out?
+  push:
+  - The worker dies between recording and calling the email service. What's lost?
+  - Can a customer get two receipts?
+  good: Writes an event row in the same transaction as the result; a relay copies events to a log; the
+    invoice builder, notifier and export read it and skip event ids they've handled. One invoice per charge
+    row, from its lines. Invoices are never edited; corrections are credit notes. Rows of {{invoice_db_bytes}}
+    stay in the database and files of {{pdf_total_bytes}} go to object storage. Admits a rare repeated
+    email.
+- step: plan-change
+  first: Mira upgrades from Basic, 12.00, to Pro, 30.00, on 27 April, 12 days into a 30-day period. What
+    does she owe?
+  push:
+  - A year from now, her April invoice is reprinted. What does it show?
+  - Her card is declined on the upgrade. Is she on Pro?
+  - Basic's price rises next year. What changes?
+  good: '10.80: 7.20 of Basic credited and 18.00 of Pro owed, for the 18 days left, each line rounded
+    to the cent. Keeps the plan held as dated spans and prices as rows never edited. The change gets its
+    own charge row and key; Pro starts when it''s paid, and a decline changes nothing. A downgrade leaves
+    a credit for the next charge.'
+- step: declined
+  first: Mira's renewal is declined on 15 May. What now?
+  push:
+  - Do retries reuse the first key?
+  - When do you stop trying?
+  - How often does she hear from you?
+  good: A timed schedule of up to {{retry_attempts}} over about three weeks, each with a new key from
+    the next try number, queued like any due row. A hard decline stops the tries until a new card. She's
+    past due but keeps access, hears at the first failure and at the cancel, and is cancelled after the
+    last try.
+- step: change-mid-renewal
+  first: Mira upgrades while her renewal is being charged. What happens?
+  good: The change waits while the period's renewal row is due or charging, and is applied by the transaction
+    that records the renewal's answer, dated to when she asked. While past due, a change waits for the
+    card to be fixed.
+- step: bank-outage
+  first: One bank declines every card for an hour. Who gets cancelled?
+  good: Nobody for that. Tries are spaced out, so most land after the outage, and a watch on the decline
+    rate per bank pauses cancels while it's high.
+- step: daily-match
+  first: How do you know the money you recorded is the money you took?
+  good: A daily job compares the sum of paid rows with the payment system's own report, charge by charge.
+    Differences are looked into by a person and fixed with new lines or credit notes, never edits.
+- step: month-ends
+  first: A period starts on 31 January. When does the next one start, and the one after?
+  good: '28 February, then 31 March: each end is worked out from a stored anchor day, clamped to the month''s
+    last day, so it never drifts.'
+wrong_roads:
+- says: Run one nightly job that charges everyone in a loop
+  exposes: At {{charge_latency_s}} a charge, one loop takes {{loop_days}} for an average day.
+  shows: day-load
+- says: Check whether the period is charged, then charge
+  exposes: Two workers both read due before either writes, and both charge.
+  shows: same-row@check
+- says: If the answer is lost, charge again
+  exposes: The first call may have gone through, so the customer pays twice.
+  shows: lost-answer@lost
+- says: Retry each failed charge with a fresh key
+  exposes: A lost answer for a charge that went through becomes a second charge. And a retry after a real
+    decline with the same key just returns the decline.
+- says: Call the email and invoice services right after recording the payment
+  exposes: A crash between the two loses the news for good.
+  shows: paid-news@crash
+- says: Edit the plan field on the subscription
+  exposes: Nothing then says what she held before the change, so neither the credit nor the old invoice
+    can be worked out.
+  shows: mira-plan@field
+- says: Lock the period in a cache, such as Redis
+  exposes: 'Works at a cost: the lock lives outside the store of record, and a failover can lose it. A
+    conditional update in the store is simpler and safe.'
+- says: Retry every day until it works
+  exposes: A closed card never works, the bank sees endless refusals, and nobody tells the customer.
+levels:
+  mid: Stores subscriptions and periods, charges due periods from a job, and sizes workers against the
+    payment system once pushed. Prorates a plan change correctly, and retries a declined card on a schedule.
+  senior: Makes one charge row per period unique in the database, claims it with one conditional update,
+    and sends every charge with a key that names the attempt. Writes events with the result and sends
+    them on. Keeps the plan as dated spans so old invoices stay true.
+  staff: 'Designs the charge in doubt end to end: a sweeper that asks before it acts, the key''s lifetime,
+    pending answers, and a breaker that bounds what''s in doubt. Covers a change during a renewal, a bank
+    outage, and a daily match against the payment system''s own totals.'
+rubric:
+- dimension: requirements
+  strong: Asks about trials, codes, plan changes, failed payments, cancels and what accounting needs,
+    and pins down what exactly once means.
+  weak: Designs a charge loop and never asks about changes, failures or invoices.
+- dimension: estimation
+  strong: 'Does the one sum that decides something: one charge at a time against the busiest day, then
+    workers against the payment system''s limit, with room to spare.'
+  weak: Opens with storage arithmetic that decides nothing, or never compares the load with the payment
+    system's limit.
+- dimension: architecture
+  strong: A store of record, a scheduler that makes unique charge rows, a queue and workers, a sweeper,
+    and events sent on through a relay and a log to the invoice builder, notifier and export.
+  weak: One service that charges and emails in one go, with no record of what is in flight.
+- dimension: deepDive
+  strong: Walks two workers, a lost answer and a dead worker through the design and shows each charges
+    once. Says what the key names and why a new try needs a new key.
+  weak: Says the payment system makes it exactly once, without saying how a repeat is recognised or what
+    happens on a crash.
+- dimension: tradeoffs
+  strong: 'Names each cost: a delayed invoice for the outbox, a pending change for the upgrade, customers
+    lost at the end of the retries, a person for the oldest charges in doubt.'
+  weak: Presents every choice as free.
+- dimension: communication
+  strong: Follows one customer, names the moment that breaks each design before fixing it, and keeps money
+    in whole cents.
+  weak: Draws the final system first, and can't say which failure each part is there for.
+notes: 'Never hand over a fix. When a candidate is stuck, ask what happens to Mira at one exact moment:
+  two workers at 9:00, an answer that never comes, a worker that dies after the charge. Let their own
+  walk-through show the double charge; don''t say there is one. Facts you may give: a charge takes about
+  {{charge_latency_s}}; the payment system takes at most {{pay_rate}} and keeps a key for {{key_keep_hours}};
+  Basic is 12.00, Pro 30.00, and her period of 15 April to 15 May is 30 days. A distributed lock in a
+  cache and a conditional update in the store both stop the double charge; the update is better because
+  the truth lives in the store. Retrying with the same key after a lost answer is right; retrying with
+  the same key after a real decline is wrong, because it just returns the decline. Asking the payment
+  system before resending is the sweeper''s job, not a wrong road. Judge by what the candidate reached
+  alone: a step reached only after a nudge counts a level lower. Keep to the phase minutes, and move on
+  when a phase runs out, so every phase gets asked.'
