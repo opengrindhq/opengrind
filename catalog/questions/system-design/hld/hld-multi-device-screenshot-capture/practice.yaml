@@ -1,0 +1,196 @@
+# Practice on your own: the plan, and the checkpoints a design must pass, three hints each.
+brief: Design a service that takes pictures of one web page on dozens of browsers and screen sizes. A
+  team sends a page and a list of devices, and gets the run back within {{target_minutes}}, grouped by
+  run. There are {{runs_day}}, with {{devices_per_run}} in a usual one, and each capture takes about {{capture_s}}.
+plan:
+- part: 'Scope: devices, whole page, speed, how results come back'
+  minutes: 5
+- part: A first design that works for one run
+  minutes: 7
+- part: Spreading the work, and where the images go
+  minutes: 12
+- part: Finishing a run, retries and failures
+  minutes: 16
+- part: A big customer's batch
+  minutes: 5
+checkpoints:
+- id: one-picture
+  case: Why can't you take one picture of the page and resize it for the phone?
+  passes: Each device gets its own browser at its size, since the page lays itself out again and each
+    browser draws it differently.
+  steps:
+  - capture-loop
+  hints:
+  - What does a menu do on a narrow screen?
+  - Does Safari draw fonts the same way as Chrome?
+  - Load the page in a real browser at each size.
+- id: dropped
+  case: Priya's connection drops two minutes into her run. What does she lose?
+  passes: Nothing. She got a run id at once, the run lives in the database, and she asks for it again
+    by id.
+  steps:
+  - run-id
+  hints:
+  - What did the server give her in the first second?
+  - Where does the run live, other than in her connection?
+  - Answer at once with a run id, and keep the run in rows.
+- id: too-slow
+  case: Priya's run has {{devices_per_run}} at {{capture_s}} each. How long does your design take?
+  passes: About one capture, plus any wait, since the jobs run side by side.
+  steps:
+  - fan-out
+  hints:
+  - What does one after another cost?
+  - Could the captures wait for their pages at the same time?
+  - A job per capture on a queue, taken by many browsers at once.
+- id: peak-browsers
+  case: How many browsers are busy at once in the busiest hour, and how many machines is that?
+  passes: '{{browsers_busy}}, from {{peak_captures}} times {{capture_s}}, split into {{linux_machines}}
+    and {{mac_machines}}.'
+  steps:
+  - fan-out
+  - pools
+  hints:
+  - How many captures a second arrive at peak?
+  - Each one holds a browser for how long?
+  - Rate times time is busy at once; then divide by browsers per machine, half full.
+- id: safari-on-linux
+  case: A Linux worker is free, and Priya's Safari job is next. What happens?
+  passes: It never sees it. Safari jobs go on the Mac queue, which only Macs take from.
+  steps:
+  - pools
+  hints:
+  - Which machines can run Safari?
+  - When does the server know a job's browser?
+  - One queue per kind of machine.
+- id: run-page
+  case: Priya opens her run page. Where does each picture come from?
+  passes: From object storage, by the name in each capture's row, through a link that works for a short
+    time.
+  steps:
+  - shared-store
+  hints:
+  - Can the page ask the worker that took it?
+  - Where do files live that outlast any machine?
+  - Upload to object storage; the row keeps the name.
+- id: old-images
+  case: What happens to Priya's images after {{retention_days}}?
+  passes: An expiry rule on the storage deletes them, so it holds about {{stored_bytes}} at any time. A
+    nightly job deletes the old run and capture rows too.
+  steps:
+  - shared-store
+  hints:
+  - How much is stored each day?
+  - Who deletes old images?
+  - An expiry rule on the storage, by the keep period.
+- id: last-two
+  case: Priya's last two captures finish at the same moment. Is her run marked finished exactly once?
+  passes: Yes. Each adds one to a count on the run row in the same transaction; the updates take turns,
+    so only one reads the total, and that same update marks the run finished.
+  steps:
+  - finish-run
+  hints:
+  - What does each worker see if it counts rows?
+  - Can one row hand out its changes one at a time?
+  - Keep a count on the run row, and change it with the capture in one transaction.
+- id: lost-call
+  case: The worker that finishes Priya's run dies before calling her webhook. Does she find out?
+  passes: Yes. The run row says the call never went out, and a sweeper makes it. Her script can also ask
+    by id.
+  steps:
+  - finish-run
+  - stuck-run
+  hints:
+  - What does the run row say about the call?
+  - Who could look for calls that never went out?
+  - Note on the run row when the call goes out; a sweeper sends the rest.
+- id: mac-restart
+  case: The Mac holding Priya's large iPhone job restarts. When does another Mac take it?
+  passes: When the lease of {{lease_s}} runs out, the queue shows the job again.
+  steps:
+  - retry
+  hints:
+  - Did the job leave the queue when the Mac took it?
+  - How long does the queue hide a taken job?
+  - The job comes back when its lease runs out.
+- id: site-blip
+  case: Fernleaf's site is down for ten seconds while Priya's jobs run. Do they all fail?
+  passes: No. Each failed job goes back after a short, growing delay, so a later attempt finds the site
+    up.
+  steps:
+  - retry
+  hints:
+  - How fast would {{max_attempts}} attempts burn with no wait?
+  - What if each retry waited a little longer?
+  - Put the job back after a delay, longer each time.
+- id: twice
+  case: A frozen worker wakes and finishes a capture another worker already finished. What's Priya's count?
+  passes: Unchanged. The finish is done only if the row is still waiting, so the second one changes nothing.
+  steps:
+  - count-once
+  hints:
+  - What does the row say when the second worker arrives?
+  - Could the update check the row's state first?
+  - Mark done only if still waiting, and add one only if that changed the row.
+- id: always-fails
+  case: The small iPhone capture crashes Safari every time. When does Priya's run end, and what does she
+    see?
+  passes: After {{max_attempts}}, the job is set aside and its row marked failed with the reason; that
+    counts, so the run ends as 39 captured and 1 failed.
+  steps:
+  - give-up
+  hints:
+  - Can the run wait for ever?
+  - Where does a job go after its last attempt, and who updates the row?
+  - A dead-letter queue, and a reader that marks the row failed and counts it.
+- id: try-again
+  case: Priya fixes her page and presses try again on the failed tile. What changes?
+  passes: In one transaction the row goes back to waiting only if it is still failed; only then does the
+    count drop by one, the run reopen and the job get queued. A double click changes nothing the second
+    time, and the webhook is called again when the run ends.
+  steps:
+  - give-up
+  hints:
+  - Is the run still finished, and what if she clicks twice?
+  - What must change so the count can reach the total again?
+  - Reset the row only if it's still failed, and change the count only if that changed a row.
+- id: big-batch
+  case: Orchard sends a run for each of its {{big_pages}} just before Priya. When do her Safari jobs start?
+  passes: Within seconds. Each team has its own queue, and free browsers take from the waiting teams in
+    turn.
+  steps:
+  - fair-share
+  hints:
+  - How long does the Mac pool take to clear Orchard's batch?
+  - What if the next free browser asked whose turn it is?
+  - A queue per team, taken in turn.
+self_check:
+  mid:
+  - I asked which devices, how fast, and how results come back.
+  - I answered with a run id and kept runs and captures in a database.
+  - I split a run into jobs on a queue.
+  - I kept images in object storage, not on workers or in the database.
+  senior:
+  - I worked out the browsers busy at peak and sized two pools.
+  - I finished a run with a count changed in the same transaction as the capture.
+  - I let the queue bring back a dead worker's job.
+  - I made a second finish change nothing.
+  - I ended a run with a failed capture and its reason.
+  staff:
+  - I bounded a capture's attempts against the time asked.
+  - I covered lost webhook calls and rows whose jobs never reached the queue.
+  - I gave teams fair turns in each pool.
+  - I said how strangers' pages run safely, and how the pools grow and shrink.
+variants:
+- id: compare-runs
+  title: Flag what changed since the last run
+  change: Compare each new image with the same device's image from the team's last run, and flag pages
+    that changed. What new jobs and storage does that need?
+- id: real-phones
+  title: Real phones on racks
+  change: Some captures must run on real phones, a few hundred of them. What changes in the pools, the
+    leases and the retries?
+- id: signed-in-pages
+  title: Pages behind a sign-in
+  change: Teams want pictures of pages behind their own sign-in. How do you get workers signed in without
+    keeping their passwords?

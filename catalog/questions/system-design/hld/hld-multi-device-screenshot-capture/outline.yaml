@@ -1,0 +1,669 @@
+# Multi-Device Screenshot Capture: the story's spine, written before any other file,
+# from the question alone. Every other file of the question names these step ids. A
+# number is an id in numbers.yaml; a picture is an id in figures.yaml (map:<step> is
+# the growing map's stage for that step; <figure>:<group> is a staged figure shown up
+# to that group).
+outline: 1
+question: hld-multi-device-screenshot-capture
+
+hard: >-
+  One request becomes dozens of small jobs that run on different machines, and
+  some of them can only run on a Mac. Each job takes seconds, any of them can
+  fail or vanish with its machine, and one of them may fail every time. The run
+  must still finish within minutes, count each picture once, and tell the tester
+  plainly which ones are missing and why.
+
+way_in:
+  main: follow-one-thing
+  also: [grow-by-pressure, break-every-step]
+  why: >-
+    The question asks for the main flow, so we follow one test run, Priya's, from
+    her request to the page of images, and grow the design wherever her run gets
+    stuck. It starts from one machine taking the pictures in turn, which a newcomer
+    follows in the first minute. Then one number breaks it (ten minutes of
+    captures in a row, against a few minutes asked), and the run is split into
+    jobs. From there every step is one thing going wrong for Priya's run: images on
+    forty disks, a Safari job on a machine without Safari, the last two pictures
+    finishing together, a Mac restarting mid-capture, a page that crashes Safari
+    every time, a big customer's batch in front of her. The problem set in the
+    question (the fortieth picture never comes back) is paid off in step 9.
+
+example:
+  story: >-
+    Priya tests the checkout page of Fernleaf, a small online shop. After a style
+    change she submits the page from her build script: four desktop browsers and
+    two phone browsers at several screen sizes, 40 captures in all, 10 of them on
+    Safari. We follow her run from the request to the page of images. Along the way
+    a Mac restarts in the middle of her Safari capture on the large iPhone, the new
+    page crashes Safari on the small iPhone every time, and Orchard, a big shop,
+    submits a run for every one of its pages at once.
+  small: >-
+    The problem to keep in mind, set in the question: 39 of Priya's 40 pictures
+    arrive within a minute. The fortieth, Safari on the small iPhone, never comes
+    back. When is her run finished, and what does she see? Steps 7 to 9 pay it
+    off: the job is tried a set number of times, then a small reader of the
+    dead-letter queue marks it failed, and her run ends as 39 captured and 1
+    failed, with the reason on the failed tile.
+  values:
+    tester: Priya
+    team: Fernleaf
+    page: 'the checkout page'
+    captures: 40
+    safari_captures: 10
+    failing_device: 'Safari on the small iPhone'
+    big_customer: Orchard
+
+scope:
+  asks:
+    - you: Which browsers and screen sizes?
+      them: Chrome, Firefox, Edge and Safari on desktop, and Chrome on Android and Safari on iPhone. The team picks the sizes for each run.
+    - you: Real phones, or phones simulated on a computer?
+      them: Simulated is fine for now.
+    - you: The whole page, or only what fits on the screen?
+      them: The whole page, top to bottom.
+    - you: How fast is "a few minutes"?
+      them: A usual run of {{devices_per_run}} done within {{target_minutes}}.
+    - you: How do testers get the results?
+      them: On a page for the run, and through the API, so a build script can fetch a run's images. A script may also give us an address to call when its run ends.
+    - you: How long do we keep the images?
+      them: '{{retention_days}}. Older runs can go.'
+  must:
+    - Take one page and a list of browsers and screen sizes, and capture the page on each.
+    - Keep each run's images together, and show them as one set.
+    - Retry a capture that fails, and in the end say clearly which ones failed and why.
+  well:
+    - '{{runs_day}}, {{devices_per_run}} each on average.'
+    - A usual run done within {{target_minutes}}.
+    - Images kept for {{retention_days}}.
+  not_now:
+    - Comparing each image with the last run's to flag changes. It comes back as a variant for practice.
+    - Real phones, pages behind a login, and clicking through a page before the capture.
+
+numbers_that_matter:
+  - n: serial_minutes
+    decides: One machine taking the pictures in turn is too slow, so a run answers at once and is split into jobs.
+  - n: browsers_busy
+    decides: How many browsers run at once at peak, and so how many machines each pool needs.
+  - n: image_bytes_day
+    decides: Images go in object storage, not in the database, and expire after the keep period.
+  - n: worst_capture_s
+    decides: How many attempts a capture gets before we give up on it.
+  - n: big_drain_min
+    decides: One queue in order of arrival is unfair, so workers take each team's jobs in turn.
+
+steps:
+  - id: capture-loop
+    title: Capture one page on every device
+    reason:
+      kind: requirement
+      says: 'Priya sends the checkout page and a list of browsers and sizes. She wants a picture of the page on each.'
+    idea: >-
+      One server, a Mac, since a Mac runs all four desktop browsers, the iPhone
+      simulator and the Android emulator. For most devices it starts a headless browser at that
+      screen size, loads the page, waits for it to settle, takes a picture of the
+      whole page, and saves it to its disk. Safari has no headless mode, so it runs
+      on the signed-in desktop, and its picture is scrolled and stitched. When the
+      last one is done, it sends all the pictures back.
+    moves: [simplest-design, tiny-example]
+    cost: >-
+      Each capture takes about {{capture_s}}, one after another. Priya's run of
+      {{devices_per_run}} takes {{serial_minutes}}.
+    leaves_open: Priya's build script holds its request open the whole time, and gets nothing if the connection drops.
+    numbers: [capture_s, serial_minutes]
+    term: headless-browser
+    pictures: [map:capture-loop, 'one-by-one:capture-loop']
+    ask: What's the simplest way to get a picture of the checkout page on each of Priya's devices?
+    wrong:
+      - says: 'Take one picture and resize it for each screen'
+        breaks: 'a page lays itself out again at each width, and each browser draws it a little differently; that difference is part of what Priya is testing'
+    exit: Why does each device need its own browser and its own load of the page?
+
+  - id: run-id
+    title: Answer at once and keep the run
+    reason:
+      kind: requirement
+      says: >-
+        Results are grouped by test run, and Priya looks at them later. Yet her
+        script waits {{serial_minutes}} on one connection, and a dropped
+        connection loses the whole run.
+    idea: >-
+      The server answers at once with a run id. It writes a row for the run, and
+      one row per capture marked waiting, in a database. Then it takes the
+      pictures in the background, marking each row done. Priya's script asks for
+      the run by its id every few seconds, and the run page shows each capture's
+      state. The request may also carry a webhook address, kept on the run's row
+      for later.
+    moves: [real-api-call, options-with-verdicts]
+    options:
+      - try: 'Keep the connection open and send each picture as it comes'
+        verdict: 'works at a cost'
+        why: 'a dropped connection still loses the run, and there is nothing to look at later'
+      - try: 'Answer with a run id, and keep the run in a database'
+        verdict: 'our pick'
+    cost: The script must ask again, or be told. The run itself still takes {{serial_minutes}}.
+    leaves_open: '{{serial_minutes}} for a run, against {{target_minutes}} asked.'
+    numbers: [serial_minutes]
+    term: async-job
+    pictures: [map:run-id, api-call, 'run-rows:run-id']
+    ask: Priya's script waits on one connection for the whole run. What should the server answer, and when?
+    wrong:
+      - says: 'Keep the connection open longer'
+        works_at_a_cost: 'one dropped connection loses the run, and the images aren''t kept anywhere Priya can find them later'
+    exit: What does the run id let Priya's script do that one long request couldn't?
+
+  - id: fan-out
+    title: Take the pictures side by side
+    reason:
+      kind: number
+      n: serial_minutes
+      against: target_minutes
+      says: 'One capture after another takes {{serial_minutes}}. The team asked for {{target_minutes}}.'
+    idea: >-
+      Split the run into one job per capture, and put the jobs on a queue, a list
+      of waiting jobs that many machines take from, each job to one taker. Many
+      worker machines each run a few browsers; each browser takes a job, captures,
+      and takes the next. The server writes the capture rows first, then queues
+      the jobs. Priya's {{devices_per_run}} jobs run side by side, so her
+      run takes about one capture, plus any wait. At peak, {{peak_captures}}
+      arrive, each holding a browser for {{capture_s}}, so {{browsers_busy}} run at
+      once. For now, picture every worker able to run every browser.
+    moves: [breaking-number, options-with-verdicts]
+    options:
+      - try: 'One big machine running many browsers'
+        verdict: breaks
+        why: 'each browser needs its own memory; a Linux worker runs {{browsers_per_linux}} at once, and even a machine ten times its size falls far short of {{browsers_busy}}'
+      - try: 'The server sends each job to a worker it picks'
+        verdict: 'works at a cost'
+        why: 'it must know at every moment which worker is free'
+      - try: 'A queue that workers take from when they''re free'
+        verdict: 'our pick'
+    cost: The queue is one more part to run. And each picture now lands on the disk of whichever worker took it.
+    leaves_open: Every worker must run every browser, and Safari runs only on a Mac.
+    numbers: [target_minutes, peak_captures, browsers_busy, browsers_per_linux]
+    term: fan-out
+    pictures: [map:fan-out, 'one-by-one:fan-out', queue-take, busy-browsers]
+    ask: Priya's {{devices_per_run}} captures take {{serial_minutes}} one after another. How do we get them done within {{target_minutes}}?
+    wrong:
+      - says: 'A faster machine'
+        breaks: 'a capture waits on the page loading, not on the processor, so a faster machine saves little'
+      - says: 'Run more browsers on the one server'
+        breaks: 'a Linux worker runs {{browsers_per_linux}} at once and a Mac {{browsers_per_mac}}; even a machine ten times bigger is far short of the {{browsers_busy}} the peak needs'
+    exit: How many browsers run at once at peak, and where does that number come from?
+
+  - id: pools
+    title: Send each job to a machine that can run it
+    reason:
+      kind: example
+      says: 'A cheap Linux worker takes one of Priya''s Safari jobs. It has no Safari, and Safari runs only on a Mac.'
+    idea: >-
+      Two pools of workers, each with its own queue. The Linux pool runs Chrome,
+      Firefox, Edge and the Android emulator. The Mac pool runs Safari and the
+      iPhone simulator. The server puts each job on the queue for its browser. Each
+      pool is sized on its own: {{linux_machines}} and {{mac_machines}}. Safari allows
+      one automated session per machine, so a Mac holds {{browsers_per_mac}} as
+      virtual machines. The Android emulator needs far more memory than a browser,
+      so it gets a few bigger Linux machines. Making
+      every worker a Mac would pay Mac prices for the three quarters of jobs that
+      don't need one.
+    moves: [tiny-example, options-with-verdicts]
+    options:
+      - try: 'Make every worker a Mac'
+        verdict: 'works at a cost'
+        why: 'Macs cost several times a Linux machine, and most jobs don''t need one'
+      - try: 'One queue, and a worker puts back jobs it can''t run'
+        verdict: breaks
+        why: 'Linux workers keep taking and returning Safari jobs, and Priya''s Safari pictures wait'
+      - try: 'One queue per kind of machine'
+        verdict: 'our pick'
+    cost: Two pools to size and watch. The Mac pool is small and expensive, so it runs short first.
+    leaves_open: Priya's pictures now sit on the disks of machines in both pools. Her run page can't show them.
+    numbers: [linux_machines, mac_machines]
+    term: worker-pool
+    pictures: [map:pools, 'wrong-machine:one-queue', 'wrong-machine:two-queues']
+    ask: A Linux worker takes Priya's Safari job. What should decide which machine takes which job?
+    wrong:
+      - says: 'Let a worker skip jobs it can''t run'
+        breaks: 'every Linux worker keeps reading past the same Safari jobs, and they wait'
+    exit: Why two queues, rather than one queue and workers that choose?
+
+  - id: shared-store
+    title: Keep each run's images together
+    reason:
+      kind: example
+      says: 'Priya''s 40 pictures are on the disks of up to 40 different workers. Her run page has to show them as one set.'
+    idea: >-
+      Each worker uploads its picture to object storage, a store for files by
+      name that grows without limit and costs little per byte. The name holds the
+      run and the device, so a run's images sit under one folder. The worker writes
+      that name into the capture's row. The run page reads the rows, and loads each
+      image straight from storage through a link that works for a short time.
+    moves: [breaking-number, options-with-verdicts]
+    options:
+      - try: 'Store the images in the database'
+        verdict: 'works at a cost'
+        why: '{{image_bytes_day}} of images a day swell the database, its backups and its copies'
+      - try: 'One shared disk that every worker writes to'
+        verdict: 'works at a cost'
+        why: 'one server every worker depends on, which we must size and keep up'
+      - try: 'Object storage, with the run in each image''s name'
+        verdict: 'our pick'
+    cost: >-
+      {{image_bytes_day}} a day, {{stored_bytes}} over {{retention_days}}. An
+      expiry rule on the storage deletes a run's images when the keep period ends.
+    leaves_open: Every image is in place, but nobody knows when the last one lands. Priya's script keeps asking.
+    numbers: [image_bytes_day, stored_bytes, retention_days]
+    term: object-storage
+    pictures: [map:shared-store, 'scattered:disks', 'scattered:one-folder', storage-growth]
+    ask: Priya's pictures are on many workers' disks. Where should they go so her run page can show them together?
+    wrong:
+      - says: 'The run page asks each worker for its picture'
+        breaks: 'workers come and go; when one is replaced, its pictures go with it'
+    exit: What does the database keep about an image, and what does object storage keep?
+
+  - id: finish-run
+    title: Know when a run is finished
+    reason:
+      kind: example
+      says: >-
+        Priya's run has 38 captures done, and the last two finish at the same
+        moment on two workers. Each, in one transaction, marks its row done and
+        counts the done rows. Neither has committed, so each sees the 38 plus its
+        own row, and reads 39. Nobody marks the run finished.
+    idea: >-
+      The run row keeps a count of finished captures. In one transaction, a worker
+      marks its capture done, adds one to that count, and reads back the new count.
+      The database applies a transaction whole or not at all, and two that change
+      the same run row take turns. The update that brings the count to
+      {{devices_per_run}} also marks the run finished, in the same statement, so a
+      crash can't leave a full count on an open run. That worker calls Priya's
+      webhook, and notes on the run row that the call went out.
+    moves: [wrong-answer-failing, real-sql]
+    worked: >-
+      Workers A and B finish the last two captures together. Counting rows inside
+      their own transactions, both read 39 and stop. With the count on the run
+      row, B's update waits for A's to commit: A reads back 39, B reads back 40,
+      and B's update has marked the run finished.
+    cost: >-
+      Every capture writes the run's row once. At peak that's {{peak_captures}}
+      spread over many runs, so no one row is busy. If the worker dies between
+      its commit and the call, the call is lost; the note on the run row lets a
+      sweeper send it later.
+    leaves_open: If a worker dies holding Priya's Safari job for the large iPhone, the count stops at 39 and the run never finishes.
+    numbers: [peak_captures]
+    term: fan-in
+    pictures: [map:finish-run, 'last-two:counting-rows', 'last-two:one-update', 'run-rows:finish-run']
+    ask: The last two of Priya's captures finish together on two workers. Who decides the run is finished?
+    wrong:
+      - says: 'Each worker counts the done rows in the transaction that marks its own'
+        breaks: 'neither sees the other''s uncommitted row, so both read 39 and the run is never marked finished'
+      - says: 'Commit first, then count the done rows'
+        works_at_a_cost: 'the total is never missed, but both may see it, so marking the run finished must itself be conditional'
+      - says: 'The server checks every open run every few seconds'
+        works_at_a_cost: 'a scan of every open run, again and again, and the run ends up to one scan late'
+    exit: Why must the capture's update and the run's count change in one step?
+
+  - id: retry
+    title: Retry a capture that fails
+    reason:
+      kind: example
+      says: 'The Mac running Priya''s Safari capture on the large iPhone restarts halfway. No one reports anything, and the job is gone.'
+    idea: >-
+      A job leaves the queue only when it's done. When a worker takes a job, the
+      queue hides it for {{lease_s}}, the visibility timeout. The worker deletes the
+      job once the image is stored and the row updated. If the time runs out first,
+      the job shows up again for another worker, with its attempt count up by one.
+      A worker that sees a page fail to load within {{attempt_timeout_s}}
+      saves the error on the capture's row and puts the job back without waiting
+      for the lease. It hides the job for a short delay first, longer each time
+      up to {{max_delay_s}}, so a site that is down for a moment doesn't burn every
+      attempt.
+    moves: [options-with-verdicts, numbered-flow]
+    options:
+      - try: 'The worker retries inside itself'
+        verdict: breaks
+        why: 'a worker that dies takes its retries with it'
+      - try: 'The server watches each worker''s heartbeat and reissues its jobs'
+        verdict: 'works at a cost'
+        why: 'one more part tracking every worker and every job it holds'
+      - try: 'The queue hides a taken job, and shows it again if not deleted in time'
+        verdict: 'our pick'
+    why_enough: >-
+      A capture is given up after {{max_attempts}}. Each attempt, with its delay,
+      takes about one lease (starting the browser and saving the error add a few
+      seconds), so the attempts take about {{worst_capture_s}},
+      plus any wait in the queue. That leaves a small margin under the
+      {{target_s}} asked. A crash that is reported ends sooner than a silent
+      death. The page timeout of {{attempt_timeout_s}} sits inside the lease, so a
+      healthy slow page finishes before its job reappears.
+    cost: >-
+      A worker that is slow but alive can run past its lease. Then a second worker
+      takes the same job, and both finish it.
+    leaves_open: Priya's Safari capture on the large iPhone may now be finished twice.
+    numbers: [lease_s, attempt_timeout_s, max_attempts, max_delay_s, worst_capture_s, target_s]
+    term: visibility-timeout
+    pictures: [map:retry, lease, retry-budget]
+    ask: The Mac holding Priya's Safari job for the large iPhone restarts and says nothing. How does the job get done?
+    wrong:
+      - says: 'Retry inside the worker'
+        breaks: 'the worker that died can''t retry anything'
+      - says: 'Delete the job from the queue as soon as a worker takes it'
+        breaks: 'a worker that dies then loses the job for good'
+      - says: 'Put a failed job back at once'
+        works_at_a_cost: 'a site down for a few seconds burns all {{max_attempts}} attempts; a short, growing delay rides it out'
+    exit: When does a job leave the queue, and what brings it back?
+
+  - id: count-once
+    title: Count a capture once when it runs twice
+    reason:
+      kind: example
+      says: >-
+        Worker A loads the large iPhone page, then its Mac freezes and its upload
+        stalls past the lease. Worker B takes the job and finishes it. A wakes and
+        finishes too, and both add one for the large iPhone: the count reaches 40 while Priya's Firefox
+        capture is still running. Her script fetches a set with a hole in it.
+    idea: >-
+      Finishing becomes conditional. In one transaction, mark the capture done only
+      if it is still waiting, and add one to the run only if that row changed.
+      The second finish changes nothing. Both workers write the same image name, so
+      the second upload just replaces an equal picture.
+    moves: [tiny-example, real-sql]
+    cost: The slower worker's capture is thrown away.
+    leaves_open: A capture that fails every time is retried, and fails, until its attempts run out. Then what?
+    numbers: []
+    term: idempotency
+    pictures: ['twice:both-count', 'twice:once']
+    ask: Two workers finish the same capture. How do we count it once?
+    wrong:
+      - says: 'Make the lease much longer'
+        works_at_a_cost: 'a dead worker''s job then waits that much longer, and a very slow page can still run past it'
+      - says: 'Only the worker holding the newest lease may finish'
+        works_at_a_cost: 'A''s finished picture is thrown away and B starts from nothing'
+      - says: 'Keep extending the lease while the worker works'
+        works_at_a_cost: 'a good habit, but a frozen worker stops extending, loses the lease, and can still wake and finish late'
+    exit: What makes the second finish of the same capture change nothing?
+
+  - id: give-up
+    title: Finish a run when one capture keeps failing
+    reason:
+      kind: example
+      says: >-
+        The problem from the question. Priya's new page has a script that crashes
+        Safari on the small iPhone every time. Each attempt fails, and her run sits
+        at 39.
+    idea: >-
+      After {{max_attempts}}, the queue moves the job to a dead-letter queue, a list
+      of jobs given up on, kept for people to look into. A queue can't change rows,
+      so a small program, the dead-letter reader, runs the same conditional finish
+      with failed in place of done: if the row is still waiting, it becomes failed
+      and the run's count goes up by one. Each failing worker saved its error on
+      the row first; a row with none says the machine was lost. The run ends as 39
+      captured and 1 failed. Priya's page shows the failed tile, its reason, and a
+      button to try it again. That button, in one transaction, sets the row back to
+      waiting only if it is still failed, and only then takes one off the count,
+      reopens the run and queues the job; the webhook is called again when the
+      run ends.
+    moves: [wrong-answer-failing]
+    cost: >-
+      A capture that fails for good holds a Mac for {{max_attempts}} attempts first.
+      Priya learns of it after about {{worst_capture_s}} of attempts, plus any
+      wait in the queue.
+    leaves_open: Every capture now ends. But they all wait in one line per pool, in the order they came.
+    numbers: [max_attempts, worst_capture_s]
+    term: dead-letter-queue
+    pictures: [map:give-up, attempts, run-page]
+    ask: Priya's Safari capture on the small iPhone fails on every attempt. When is her run finished, and what does she see?
+    wrong:
+      - says: 'Keep retrying until it works'
+        breaks: 'it never works, so the run never ends, and a Mac stays busy on it'
+      - says: 'Drop the capture and finish the run'
+        breaks: 'Priya sees 39 pictures and can''t tell the fortieth was asked for, or why it''s missing'
+    exit: What does Priya see for a capture that failed for good, and how soon?
+
+  - id: fair-share
+    title: Keep a big batch from blocking everyone
+    reason:
+      kind: number
+      n: big_drain_min
+      against: target_minutes
+      says: >-
+        Orchard submits a run for every one of its pages at once:
+        {{big_safari}} Safari jobs land on the Mac queue. The whole Mac pool needs
+        {{big_drain_min}} to clear them, and Priya's Safari jobs wait behind.
+    idea: >-
+      A queue per team in each pool, each with the lease and the dead-letter queue
+      from before. A list of the teams with jobs waiting in each pool sits in a
+      small shared store, not in one server's memory. A free browser takes the
+      next team and one job from its queue, and drops the team if its queue is
+      now empty, in one script on the store, so no job is stranded. So Priya's jobs start when one of the next browsers comes
+      free, not after Orchard's batch.
+    moves: [breaking-number, options-with-verdicts]
+    options:
+      - try: 'Add Macs'
+        verdict: 'works at a cost'
+        why: 'a pool sized for rare bursts sits idle most of the day, at Mac prices'
+      - try: 'Small runs first'
+        verdict: 'works at a cost'
+        why: 'a big run can wait for ever while small ones keep coming'
+      - try: 'A line per team, taken in turn'
+        verdict: 'our pick'
+    cost: Orchard's batch takes longer while other teams are busy. When the pool is quiet, it gets every free browser. There are many queues to make and remove.
+    leaves_open: Nothing. This is the final design.
+    numbers: [big_safari, big_drain_min]
+    term: fair-queuing
+    pictures: [map:fair-share, 'big-batch:one-line', 'big-batch:by-team']
+    ask: Orchard drops {{big_safari}} Safari jobs on the queue just before Priya's ten. How long does Priya wait, and how do we fix it?
+    wrong:
+      - says: 'Add Macs for the peak'
+        works_at_a_cost: 'Macs sized for one customer''s rare batch sit idle the rest of the day'
+      - says: 'Let small runs go first'
+        works_at_a_cost: 'a big run can wait for ever behind a stream of small ones'
+    exit: Why does Priya's run no longer wait for Orchard's batch?
+
+final:
+  picture: map:final
+  flows:
+    - id: flow-run
+      title: One run, end to end
+      lines:
+        - Priya's script sends the checkout page and her 40 devices, and gets a run id back at once.
+        - The server writes the run's row and a waiting row per capture, and puts each job on Fernleaf's queue in the right pool.
+        - A free Linux browser takes her Chrome job; the queue hides it for {{lease_s}}.
+        - The worker captures the page at that size, and uploads the image under the run's folder.
+        - One statement marks the capture done if still waiting, and adds one to the run's count; the worker deletes the job.
+        - The update that reaches the total also marks the run finished, and that worker calls Priya's webhook.
+        - Priya's run page loads each image from storage.
+    - id: flow-retry
+      title: A capture that fails, and is tried again
+      lines:
+        - A Mac takes the Safari job for the large iPhone, and the page doesn't load within {{attempt_timeout_s}}.
+        - The worker saves the error on the row and puts the job back after a short delay; if the worker died instead, the lease runs out and the queue shows the job again.
+        - Another Mac takes it. If it succeeds, the run counts it once.
+        - If it fails {{max_attempts}} times, the job goes to the dead-letter queue, and its reader marks the row failed, with the reason, if it is still waiting.
+        - The failed capture counts toward the run's finish, and Priya sees its tile, its reason, and a button to try again.
+  stored: stores
+
+recap:
+  picture: map:final
+  check_yourself: from-exits      # one question per step, from each step's exit
+
+go_deeper:
+  - id: page-ready
+    title: 'When is a page ready for its picture?'
+    covers: 'waiting for fonts, images and the network to go quiet; pages that never go quiet are captured anyway, with a note, and only a page that never loads fails; animations, cookie banners and lazy images further down'
+    pictures: [page-ready]
+  - id: sandbox
+    title: 'Running strangers'' pages safely'
+    covers: 'a fresh browser for every job, a browser sandbox that reaches only the open web while the worker program outside it alone reaches the queue, database and storage; refusing page and webhook addresses that point at private addresses, redirects included; size and time caps, and cleaning up after each capture'
+    pictures: [sandbox]
+  - id: scale-pools
+    title: 'Growing and shrinking the pools'
+    covers: 'adding workers by queue length and the oldest job''s wait, how fast new machines start, why Macs are rented for long stretches, and keeping a spare few'
+    pictures: [scale-pools]
+  - id: stuck-run
+    title: 'A run that never finishes'
+    covers: 'rows stamped once their job is queued, and a sweeper that re-queues old unstamped rows, sends webhooks noted as unsent, and closes runs still open long after any batch could drain, with the conditional update; a database that copies each commit to its standby before answering'
+  - id: webhooks
+    title: 'Telling the build script'
+    covers: 'calling the webhook again when it fails, signing the call so the build can trust it, asking by run id as the fallback, and a request the script sends twice making one run, by a key the script sends with it, kept unique per team in the run row''s own transaction'
+  - id: other-ways
+    title: 'Other ways'
+    covers: 'Safari''s engine on Linux and why it misses what testers look for, real phones on racks, and comparing each image with the last run''s'
+
+pictures:
+  - id: question
+    shows: 'One page in, a grid of 40 pictures out, the fortieth tile empty'
+    kind: 'question picture'
+    look: sketch
+    where: question
+  - id: map
+    shows: 'The system, a stage per step'
+    kind: 'growing system map'
+    look: sketch
+    where: 'every step'
+    stages: [capture-loop, run-id, fan-out, pools, shared-store, finish-run, retry, give-up, fair-share]
+    note: 'the server stops capturing at fan-out; the queue splits in two at pools; the workers'' disks leave at shared-store; count-once shows the retry stage'
+  - id: one-by-one
+    shows: 'Priya''s 40 captures one after another, then side by side, against the time asked'
+    kind: 'timeline, two stages'
+    look: clean
+    where: [capture-loop, fan-out]
+    stages: [capture-loop, fan-out]
+  - id: api-call
+    shows: 'The request with the page and devices, and the reply with the run id'
+    kind: 'API call'
+    look: clean
+    where: run-id
+  - id: run-rows
+    shows: 'The run''s row and its capture rows, filling in'
+    kind: tables
+    look: clean
+    where: [run-id, finish-run]
+    stages: [run-id, finish-run]
+  - id: queue-take
+    shows: 'Workers taking Priya''s jobs from the queue as their browsers come free'
+    kind: 'hand-made drawing, animated'
+    look: sketch
+    where: fan-out
+  - id: busy-browsers
+    shows: 'Captures arriving each second, times seconds each, gives browsers busy at once'
+    kind: 'hand-made drawing'
+    look: sketch
+    where: fan-out
+  - id: wrong-machine
+    shows: 'A Linux worker taking a Safari job, then one queue per kind of machine'
+    kind: 'hand-made drawing, two stages'
+    look: sketch
+    where: pools
+    stages: [one-queue, two-queues]
+  - id: scattered
+    shows: 'Priya''s pictures on many workers'' disks, then in one folder in storage'
+    kind: 'hand-made drawing, two stages'
+    look: sketch
+    where: shared-store
+    stages: [disks, one-folder]
+  - id: storage-growth
+    shows: 'Stored images day by day, levelling off once the expiry rule starts'
+    kind: 'chart to scale'
+    look: clean
+    where: shared-store
+  - id: last-two
+    shows: 'Two workers finishing the last two captures: counting rows, then one update'
+    kind: 'two-lane timeline, two stages'
+    look: clean
+    where: finish-run
+    stages: [counting-rows, one-update]
+  - id: lease
+    shows: 'A Mac takes the large iPhone job, restarts, the lease runs out, another Mac takes it'
+    kind: 'timeline, animated'
+    look: clean
+    where: retry
+  - id: retry-budget
+    shows: 'Attempts and their leases against the time asked'
+    kind: 'bar to scale'
+    look: clean
+    where: retry
+  - id: twice
+    shows: 'Two workers finishing the same capture: counted twice, then once'
+    kind: 'two-lane timeline, two stages'
+    look: clean
+    where: count-once
+    stages: [both-count, once]
+  - id: attempts
+    shows: 'The small iPhone job failing on each attempt, then moving to the dead-letter queue'
+    kind: 'hand-made drawing, step-through'
+    look: sketch
+    where: give-up
+  - id: run-page
+    shows: 'Priya''s run page: 39 pictures and one failed tile with its reason and a retry button'
+    kind: 'mock screen'
+    look: clean
+    where: give-up
+  - id: big-batch
+    shows: 'Orchard''s Safari jobs in front of Priya''s, then each team taken in turn'
+    kind: 'queue lanes to scale, two stages'
+    look: clean
+    where: fair-share
+    stages: [one-line, by-team]
+  - id: flow-run
+    shows: 'One run, end to end'
+    kind: 'numbered flow, animated'
+    look: sketch
+    where: final
+  - id: flow-retry
+    shows: 'A capture that fails, and is tried again'
+    kind: 'numbered flow'
+    look: sketch
+    where: final
+  - id: stores
+    shows: 'What''s stored where'
+    kind: tables
+    look: clean
+    where: final
+  - id: page-ready
+    shows: 'A page loading over time, and the moment it is taken'
+    kind: timeline
+    look: clean
+    where: 'go deeper'
+  - id: sandbox
+    shows: 'A worker''s browser, what it can reach and what it can''t'
+    kind: 'hand-made drawing'
+    look: sketch
+    where: 'go deeper'
+  - id: scale-pools
+    shows: 'Queue length over a day, and the pool growing and shrinking with it'
+    kind: chart
+    look: clean
+    where: 'go deeper'
+
+# numbers_draft: every number a step shows, with its formula sketch. Givens first.
+# Results are left for numbers.yaml to compute; none is typed here.
+#   given runs_day           10,000 test runs a day
+#   given devices_per_run    40 captures in a usual run (Priya's run)
+#   given capture_s          15 seconds a capture: start, load, settle, whole page, encode
+#   given target_minutes     5 minutes, the team's "a few minutes"
+#   given peak_factor        3, peak over average (working hours, builds after merges)
+#   given browsers_per_linux 4 browsers at once on one Linux worker
+#   given browsers_per_mac   2 browsers at once on one Mac
+#   given safari_share       25%, captures that need a Mac
+#   given util               50%, share of a pool each is sized to use at peak
+#   given image_bytes        1 MB, an average whole-page image
+#   given retention_days     90 days images are kept
+#   given attempt_timeout_s  60 seconds a page has to load before the attempt fails
+#   given deadline_min       120 minutes after a run was asked, the sweeper closes it (far past big_drain_min)
+#   given max_delay_s        30 seconds, the longest delay before a failed job is tried again
+#   given lease_s            90 seconds a taken job stays hidden (= timeout + longest delay)
+#   given max_attempts       3 attempts before a capture is given up
+#   given big_pages          500, Orchard's pages, one run each
+#   serial_minutes   = devices_per_run * capture_s / 60
+#   captures_day     = runs_day * devices_per_run
+#   peak_captures    = captures_day / DAY * peak_factor                     (captures a second)
+#   browsers_busy    = peak_captures * capture_s
+#   linux_machines   = ceil(browsers_busy * (1 - safari_share) / util / browsers_per_linux)
+#   mac_machines     = ceil(browsers_busy * safari_share / util / browsers_per_mac)
+#   mac_browsers     = mac_machines * browsers_per_mac                       (aside)
+#   image_bytes_day  = captures_day * image_bytes
+#   stored_bytes     = image_bytes_day * retention_days
+#   worst_capture_s  = max_attempts * lease_s                                (against target_s)
+#   target_s         = target_minutes * 60                                   (aside)
+#   big_safari       = big_pages * devices_per_run * safari_share
+#   big_drain_min    = big_safari / mac_browsers * capture_s / 60            (must exceed target_minutes)
