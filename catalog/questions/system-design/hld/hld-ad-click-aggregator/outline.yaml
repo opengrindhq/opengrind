@@ -1,0 +1,646 @@
+# Ad Click Aggregator: the story's spine, written before any other file, from the
+# question alone. Every other file of the question names these step ids. A number is
+# an id in numbers.yaml; a picture is an id in figures.yaml (map:<step> is the growing
+# map's stage for that step; <figure>:<group> is a staged figure shown up to that group).
+# v2: the outline review folded in (a copied outbox, batches added then totals, the
+# count table's writes worked out, the read store's reason, the archive moved to the
+# recount, the seal's owner, the busiest worker's whole load).
+outline: 1
+question: hld-ad-click-aggregator
+
+hard: >-
+  Every click is money, so each must count exactly once, but the network can lose
+  the reply to a click that did arrive, and a worker can stop halfway through
+  counting one. Clicks also arrive hours late, while a bill, once sent, must never
+  change. And one campaign's sale can bring more clicks than any one machine takes.
+
+way_in:
+  main: follow-one-thing
+  also: [break-every-step, grow-by-pressure]
+  why: >-
+    Billing exactness is about one click, so we follow one: Mira's click on
+    Fernway's Spring Sale ad, from the ad server to Fernway's bill. It starts from
+    a counter row per campaign and hour, which a newcomer follows in the first
+    minute. Then each hop breaks once, on Mira's click: the reply is lost, a worker
+    stops mid-count, the click arrives after its hour, the hour must be billed,
+    the campaign gets too hot. Each break gets one fix, and each fix keeps what the
+    last one promised. Numbers come in where they force a choice: the sale's burst
+    puts a log in front of counting, the seen ids go to disk, one hot campaign
+    needs stripes, and the dashboards need a store of their own. The problem from
+    the question, a reply that never came, is paid off in step 3.
+
+example:
+  story: >-
+    Mira clicks Fernway's Spring Sale ad at 10:59:30. Her ad server then loses its
+    link to the collectors, so her click waits until 11:20. It reaches the log
+    then, but the reply is lost, so the ad server sends it again. Later, Spring
+    Sale becomes the biggest campaign of a sale day. We follow her click to
+    Fernway's bill for the hour from 10:00 to 11:00.
+  small: >-
+    Spring Sale gets four clicks in the hour from 10:00 (in) to 11:00 (out): K1
+    at 10:05, K2 at 10:31, K3 at 10:48, and Mira's at 10:59:30. The bill for that
+    hour should say 4. The question shows the problem to keep in mind: the reply
+    to Mira's click never came, so did it count? Counted by arrival, with no ids,
+    the hours read 3 for 10:00 and 2 for 11:00, since Mira's click arrives at
+    11:20, twice. Step 3 and step 5 bring them back to 4 and 0.
+  values:
+    clicker: Mira
+    advertiser: Fernway
+    campaign: Spring Sale
+    click_time: '10:59:30'
+    arrival: '11:20'
+    hour: '10:00 to 11:00'
+
+scope:
+  asks:
+    - you: What counts as one click?
+      them: A click the ad server accepted. A browser request that never reached the ad server isn't counted. Spotting fake clicks is another team's job.
+    - you: Which time decides the hour?
+      them: When the ad server accepted the click, in UTC.
+    - you: How late can a click arrive?
+      them: An hour's clicks can come in for two days after the hour ends. Later than that, a click needs a reviewed adjustment.
+    - you: When is an hour's count final?
+      them: Once those two days have passed. A bill that's been sent never changes.
+    - you: How fresh must the dashboard be?
+      them: Within a minute is fine. The dashboard may lag; the bill may not be wrong.
+    - you: Where does it run?
+      them: Counting runs in one region. Ad servers sit in many places, near people. Losing one machine must never lose an accepted click.
+  must:
+    - Count each campaign's clicks per hour, in the hour each click happened.
+    - Bill each hour exactly. Once the ad server accepts a click, it counts once, never twice and never zero times.
+    - Let advertisers see their campaigns' hourly counts without slowing the counting.
+  well:
+    - '{{clicks_day}}, and {{peak_clicks}} at the peak of a sale.'
+    - '{{hot_campaign_clicks}} for the busiest campaign.'
+    - Dashboards within a minute; bills final {{late_hours}} after the hour ends.
+  not_now:
+    - Spotting fake clicks. A click found fake later comes back in Go deeper, as an adjustment.
+    - Counting in several regions. Go deeper says what changes.
+    - Counting views of ads, or the sales a click led to.
+
+numbers_that_matter:
+  - n: peak_clicks
+    decides: 'Many times what one database writes, so a log takes the burst and counting runs behind it.'
+  - n: seen_per_worker
+    decides: 'The ids each worker keeps to spot repeats are far more than its memory, so they live on its disk.'
+  - n: late_hours
+    decides: 'How long an hour stays open, so when a bill can go out.'
+  - n: hot_campaign_clicks
+    decides: 'More than one worker takes, so a campaign is split into stripes.'
+  - n: dashboard_scan
+    decides: 'Work the count databases would do beside their writes, so a store built for sums earns its cost: a trade, not a must.'
+
+steps:
+  - id: count-row
+    title: Count each campaign's clicks by the hour
+    reason:
+      kind: requirement
+      says: 'Advertisers see clicks per campaign per hour, and are billed from the same counts.'
+    idea: >-
+      A table with one row per campaign per hour. When the ad server accepts a
+      click, it adds one to that row, in one UPDATE that adds in place, never a
+      read then a write. The dashboard reads rows. The bill adds up a month of an
+      advertiser's rows.
+    moves: [simplest-design, real-sql]
+    cost: 'Every click is a database write, and the ad server waits for it.'
+    leaves_open: Fine for a small network. At a sale's peak, one database can't keep up, and the ad server waits on every write.
+    numbers: []
+    term: rollup
+    pictures: [map:count-row, count-table]
+    ask: What's the simplest way to show Fernway its clicks per campaign per hour?
+    wrong:
+      - says: 'Save every click, and count with a query when the dashboard opens'
+        works_at_a_cost: 'every load counts a day of clicks again; a count kept per hour reads one row'
+    exit: Why keep a count per campaign per hour, rather than count clicks when asked?
+
+  - id: log
+    title: Take a sale's burst of clicks
+    reason:
+      kind: number
+      n: peak_clicks
+      against: db_writes
+      says: 'At a sale''s peak, that''s many times what one database writes, and the ad server waits on each write.'
+    idea: >-
+      Put a log between the clicks and the counting. The ad server sends each
+      click to a collector, which appends it to a log, such as Kafka, split into
+      partitions by campaign, so one worker holds each campaign's count. An append
+      is fast and takes a burst. Workers read the partitions and add up counts per
+      campaign and hour in memory. Every {{flush_s}}, a worker adds each batch to
+      its row ("add 7"), then saves its place in the log. The count table now takes
+      {{row_writes}}, one write per campaign with a click in that time, so it is
+      split over {{count_dbs}} by campaign, each run at half. We make many more
+      partitions than workers, so each worker reads several. No click waits on them. One worker takes
+      {{worker_rate}}; we run each at half that, so the peak needs {{workers}}.
+    moves: [breaking-number, options-with-verdicts]
+    options:
+      - try: 'Split the count table over many databases'
+        verdict: 'works at a cost'
+        why: 'it takes {{db_split}}, and a database write still sits in every click''s path, so a slow database in a sale slows the ads'
+      - try: 'Add up in the ad server''s memory, and write every second'
+        verdict: breaks
+        why: 'an ad server that stops loses the clicks it had accepted but not yet written'
+      - try: 'Append to a log, and count behind it'
+        verdict: 'our pick'
+    cost: >-
+      Counts are seconds behind the clicks. And a worker that stops between adding
+      a batch and saving its place leaves the next worker to read that batch again
+      and add it twice. Saving the place first loses the batch instead. Step 4
+      fixes this.
+    leaves_open: The ad server's send to the collector can end with no reply. Remember Mira's click.
+    numbers: [peak_clicks, db_writes, db_split, flush_s, row_writes, count_dbs, worker_rate, workers]
+    term: log
+    pictures: [map:log, burst]
+    ask: At peak we get {{peak_clicks}}, and one database writes about {{db_writes}}. What now?
+    wrong:
+      - says: 'A bigger database'
+        breaks: 'none comes near {{peak_clicks}}'
+      - says: 'Split the table over many databases'
+        works_at_a_cost: 'it takes {{db_split}}, every click still waits on a database write, and a slow one slows the ads'
+      - says: 'Add up in the ad server''s memory, and write every second'
+        breaks: 'an ad server that stops loses clicks it had already accepted'
+    exit: What does the log buy us that more databases don't?
+
+  - id: click-id
+    title: Send a click again without counting it twice
+    reason:
+      kind: example
+      says: >-
+        The problem: Mira's click reached the log, but the collector's reply was
+        lost. The ad server can't tell "never arrived" from "arrived, reply lost".
+    idea: >-
+      When the ad server accepts a click, it gives it an id and saves it in its
+      outbox, a list of clicks not yet confirmed. The outbox keeps a copy on a
+      second machine nearby before the click counts as accepted, so losing one
+      machine loses no click. The ad server sends the click, and sends it again
+      with the same id until the collector says yes. The collector says yes only
+      once the log holds the click on three machines. So no accepted click is
+      lost, but the log can hold one twice. Both copies have the same campaign, so
+      they reach the same worker. The worker keeps the ids it has seen; a second
+      copy changes nothing. Copies come for up to {{late_hours}}, so ids are kept
+      {{seen_days}}: {{seen_per_worker}} on each worker, far more than its
+      {{worker_memory}} of memory. So they live on the worker's disk, in a
+      key-value store such as RocksDB.
+    moves: [tiny-example, options-with-verdicts]
+    options:
+      - try: 'Don''t send again'
+        verdict: breaks
+        why: 'if the click never arrived, Fernway is never billed for it'
+      - try: 'The collector gives each click an id'
+        verdict: breaks
+        why: 'the two copies of Mira''s click get two ids, and both count'
+      - try: 'The ad server gives the id, sends until confirmed, and the worker drops repeats'
+        verdict: 'our pick'
+    cost: >-
+      Mira's redirect waits about a millisecond for the outbox's second copy, and
+      no longer for the append. If the second machine is down, the ad server pairs
+      with another before accepting; if the ad server dies, the second machine sends.
+      {{seen_per_worker}} of ids on each worker, and a disk lookup for every click.
+    leaves_open: The worker writes the id, the count and its place in the log at different times. What if it stops between them?
+    numbers: [late_hours, seen_days, id_bytes, seen_bytes, seen_per_worker, worker_memory]
+    term: idempotency-key
+    pictures: ['resend:same-id', outbox, 'worker-store:click-id', map:click-id]
+    ask: The reply to Mira's click never came. Should the ad server send it again?
+    wrong:
+      - says: 'No, it probably arrived'
+        breaks: 'if it didn''t, the click is lost and never billed'
+      - says: 'Keep the seen ids in the worker''s memory'
+        breaks: '{{seen_per_worker}} is far more than memory, and a restart forgets them'
+      - says: 'One shared store of ids that every worker checks'
+        breaks: 'a network call for every click, and the check is not part of the same write as the count'
+      - says: 'A Bloom filter of seen ids'
+        breaks: 'it sometimes says "seen" for a new id, and that drops a click Fernway should pay for'
+    exit: Why must the ad server, not the collector, give the click its id?
+
+  - id: one-write
+    title: Survive a worker that stops mid-count
+    reason:
+      kind: example
+      says: >-
+        A worker adds Mira's click to Spring Sale's count and writes the count, then
+        stops before it saves the id and its place. Its replacement reads Mira's
+        click again, finds no id, and counts it twice.
+    idea: >-
+      Keep all three in one store on the worker, and save them in one
+      transaction: the ids seen, the open counts, and the place in the log. Either
+      all three change or none do. A stopped worker's disk, ids and all, may be
+      gone with it. The store, {{seen_per_worker}}, is too big to copy whole, but
+      its files never change once written, so every {{checkpoint_s}} the worker
+      copies only its new files to object storage. A standby keeps loading them;
+      it replaces a stopped worker and reads the log from the copy's place; a
+      click it reads again finds its id there. The worker sends each
+      count as a total with its place in the log as a version: "Spring Sale,
+      10:00, 1,204, as of place 88,412", never "add 3". The count table keeps a
+      total only if its version is newer, so sending one twice is harmless, and an
+      older total never replaces a newer one.
+    moves: [wrong-answer-failing, options-with-verdicts]
+    options:
+      - try: 'A log that hands each message to a worker only once'
+        verdict: breaks
+        why: 'a worker that stops after counting but before saving its place still reads the click again'
+      - try: 'Save the id first, then the count'
+        verdict: breaks
+        why: 'stopping between them loses Mira''s click'
+      - try: 'One transaction for ids, counts and place'
+        verdict: 'our pick'
+    cost: >-
+      A replacement starts after up to {{pause_s}}, replays up to {{checkpoint_s}}
+      of clicks, and catches up while new ones keep coming. A worker at half load
+      is back up to date within {{lag_min}}; the dashboard shows how far behind it
+      is. An old worker that wakes up late must be kept from writing; Go deeper
+      shows how.
+    leaves_open: Mira's click reached the log at 11:20. Which hour gets it?
+    numbers: [seen_per_worker, checkpoint_s, pause_s, lag_min]
+    term: checkpoint
+    pictures: [stops-midway, 'worker-store:one-write', map:one-write]
+    ask: A worker writes Mira's count, then stops before saving anything else. What does its replacement do?
+    wrong:
+      - says: 'Save the place in the log after every click'
+        breaks: 'the count and the place are still two writes, so stopping between them repeats or loses the click'
+      - says: 'Send counts as "add one" to the count table'
+        breaks: 'a replay adds again; a total sent twice says the same thing'
+    exit: Which three things change together, and why all three?
+
+  - id: event-time
+    title: Count each click in the hour it happened
+    reason:
+      kind: example
+      says: >-
+        Mira clicked at 10:59:30. Her ad server lost its link to the collectors,
+        and her click reached the log at 11:20, in the next hour.
+    idea: >-
+      The ad server stamps the time it accepted the click, and every resend
+      carries the same stamp. The worker counts the click in the stamp's hour.
+      The collector adds its own arrival time and checks the stamp: a click
+      stamped more than {{clock_skew_min}} after its arrival is appended to a
+      separate review log, and the collector says yes; it never reaches a count. A worker keeps an open count for every hour of the last
+      {{late_hours}}, since a click for any of them may still come.
+    moves: [wrong-answer-failing, tiny-example]
+    cost: >-
+      More open counts on every worker, and an hour's number can change for two
+      days. The dashboard shows it as still counting.
+    leaves_open: When can Fernway be billed for 10:00, if 10:00 can still change?
+    numbers: [clock_skew_min, late_hours]
+    term: event-time
+    pictures: [late-click, 'hour-bands:event-time', map:event-time]
+    ask: Mira clicked at 10:59:30, and her click reached us at 11:20. Which hour should it count in?
+    wrong:
+      - says: 'The hour it arrived'
+        breaks: 'Fernway''s 10:00 reads short and 11:00 high; a click at 23:59 on the last day lands on next month''s bill'
+      - says: 'The hour on the worker''s clock when it counts'
+        breaks: 'a replacement replaying clicks would put them in the replay''s hour'
+    exit: Whose clock decides the hour, and what stops a click stamped in the future?
+
+  - id: seal-hour
+    title: Close an hour before billing it
+    reason:
+      kind: requirement
+      says: 'A bill, once sent, never changes. But a click for 10:00 may arrive until two days after the hour ends.'
+    idea: >-
+      An hour closes {{late_hours}} after it ends. One close job, on its own
+      clock, appends a close marker for the hour to every partition. The marker's
+      place decides: a click before it in its partition counts, and one after it
+      doesn't. Each worker, when it reads the marker, freezes its count for that
+      hour and reports it to the close job. When every partition has reported, the
+      close job writes each campaign's hour total once, as sealed, and the bill
+      reads only sealed totals. If one partition stalls, the whole hour waits; we
+      never close around it. The close job saves its progress; a restarted job may
+      append a second marker, and only the first per partition and hour counts.
+    moves: [options-with-verdicts, numbered-flow]
+    options:
+      - try: 'Close when the clock reaches 11:00'
+        verdict: breaks
+        why: 'Mira''s click arrives at 11:20 and is lost'
+      - try: 'Each worker closes when its own clock passes the deadline'
+        verdict: breaks
+        why: 'a click appended just before the deadline but read just after is left out, and a replay might include it; the total depends on how fast the worker ran'
+      - try: 'A marker in every partition, and seal when all have reported'
+        verdict: 'our pick'
+    cost: >-
+      Fernway's bill for 10:00 waits two days. A click that arrives after the
+      marker goes to review, and a fix is a separate adjustment on a later bill,
+      never an edit to a sent one. A resend of a counted click finds its id and
+      changes nothing, since ids outlive the hour.
+    leaves_open: Spring Sale's clicks all go to one partition and one worker.
+    numbers: [late_hours]
+    term: watermark
+    pictures: [close-marker, 'hour-bands:seal-hour', map:seal-hour]
+    ask: A click for 10:00 can come for two days, and a sent bill can't change. When does 10:00 stop changing?
+    wrong:
+      - says: 'At 11:00'
+        breaks: 'Mira''s click arrives at 11:20 and is never billed'
+      - says: 'Bill now, and change the bill when late clicks come'
+        breaks: 'a sent bill must never change'
+      - says: 'Seal once most partitions have reported'
+        breaks: 'the stalled partition''s clicks are missing from a total that can''t change'
+    exit: What decides whether a click that arrives right at the deadline is on the bill?
+
+  - id: hot-campaign
+    title: Survive one campaign's big sale
+    reason:
+      kind: number
+      n: hot_campaign_clicks
+      against: worker_rate
+      says: 'Spring Sale gets {{hot_campaign_clicks}}, and every one goes to one partition and one worker.'
+    idea: >-
+      Split only campaigns too big for one worker, listed before the sale, into
+      {{stripes}}. The ad server picks the stripe from the click id when it makes
+      the id, and saves it in the outbox, so every resend keeps its stripe. Each
+      stripe gets its own partition, and one campaign's stripes are placed on
+      different workers. Both copies of Mira's click
+      still meet at one worker, so its ids still catch the repeat. Markers still
+      go into every partition. Counts are now per campaign, stripe and hour; an
+      hour's total is the sum of its stripes' sealed counts.
+    moves: [breaking-number, options-with-verdicts]
+    options:
+      - try: 'Add workers'
+        verdict: breaks
+        why: 'one partition is read by one worker, so Spring Sale still lands on one'
+      - try: 'Spread each click to a random partition'
+        verdict: breaks
+        why: 'the two copies of Mira''s click reach two workers, and both count it'
+      - try: 'Stripes picked from the click id'
+        verdict: 'our pick'
+    why_enough: >-
+      Spring Sale is {{hot_over}} what one worker takes. Each stripe gets
+      {{stripe_clicks}} at the peak, retries included. A worker that holds one
+      Spring Sale stripe, plus its share of every other campaign, takes
+      {{busiest_worker}}, under its {{worker_rate}}. Beside that share,
+      {{min_stripes}} would only just fit; {{stripes}} keep each stripe small, so a
+      bigger sale still fits.
+    cost: A striped campaign has up to {{stripes}} rows an hour instead of one. Readers add them up. Only a few are listed, so the table's writes barely move.
+    leaves_open: A dashboard now adds up a row an hour per campaign, and one per stripe for Spring Sale.
+    numbers: [hot_campaign_clicks, worker_rate, hot_over, stripes, min_stripes, stripe_clicks, busiest_worker]
+    term: hot-key
+    pictures: [hot-load, stripes, map:hot-campaign]
+    ask: Spring Sale gets {{hot_campaign_clicks}}, and one worker handles about {{worker_rate}}. What do we do?
+    wrong:
+      - says: 'Add more workers'
+        breaks: 'Spring Sale''s partition is still read by one'
+      - says: 'Send each click to a random worker'
+        breaks: 'Mira''s two copies reach two workers, so neither sees the repeat'
+    exit: Why is the stripe picked from the click id, and not at random?
+
+  - id: dashboards
+    title: Show advertisers their counts
+    reason:
+      kind: number
+      n: dashboard_scan
+      against: db_scan
+      says: 'Fernway opens a dashboard of its campaigns'' last day, {{dashboard_rows}}. At {{dashboard_qps}}, the count databases would add up {{dashboard_scan}} beside every worker''s writes, the work of {{dashboard_dbs}}. They could share it, so a store of its own is a trade.'
+    idea: >-
+      Workers send their totals to a separate read store, a column store such as
+      ClickHouse, built to add up many rows fast. It replaces the count databases.
+      It can't cheaply refuse an older total, so it keeps each total as a row with
+      its version, and a reader takes the newest version of each row.
+      Dashboards read only there, never the workers' stores. It holds two tables:
+      open counts by stripe, and the close job's sealed totals. One "sealed up to"
+      hour decides which table a reader uses for each hour, so it never adds an
+      hour's sealed total and its stripes together. A view of the last day lies
+      inside the open two days, so it reads stripes; older hours read one sealed
+      row each. Each row says whether it's still counting, and the dashboard shows
+      how far behind it is.
+    moves: [breaking-number, options-with-verdicts]
+    options:
+      - try: 'Read the workers'' own stores'
+        verdict: breaks
+        why: 'a busy dashboard competes with counting on the same machines'
+      - try: 'More copies of the count databases'
+        verdict: 'works at a cost'
+        why: 'every copy still takes every write, and adds up row by row'
+      - try: 'A separate read store'
+        verdict: 'our pick'
+    cost: The dashboard is a few seconds behind the workers, and says so. A new kind of store to run, in return for reads kept off the writes and fast month views.
+    leaves_open: A sealed total is only as right as the workers. One bug, and Fernway's bill is wrong.
+    numbers: [dashboard_rows, dashboard_qps, dashboard_scan, dashboard_dbs, count_dbs]
+    term: olap-store
+    pictures: [dashboard-rows, map:dashboards]
+    ask: Fernway opens a dashboard of all its campaigns for the last day. Where does that read come from?
+    wrong:
+      - says: 'From the workers that hold the counts'
+        breaks: 'a busy dashboard slows the counting'
+      - says: 'From the count databases, with more copies'
+        works_at_a_cost: 'each copy still takes every write, and adds up row by row; a month view reads a month of hours'
+    exit: Why don't dashboards read the workers' stores?
+
+  - id: recount
+    title: Check each bill against the kept clicks
+    reason:
+      kind: requirement
+      says: 'A bill is money. A bug in a worker or a lost copy of its store, and Fernway pays for the wrong count.'
+    idea: >-
+      A copier reads the log beside the workers and writes every click to files
+      in object storage, such as S3. It files each click under the hour of its
+      stamp, with its partition and its place there. Before a sealed hour goes on
+      a bill, a batch job waits until the copier has passed every marker for that
+      hour. Then it recounts the hour from its files: it keeps the clicks before
+      the marker in their partition, keeps the first copy of each id, and counts
+      per campaign, using the first marker in each partition. It also compares
+      each ad server's accepted count per hour with the ids in the files. The
+      same total, and the bill goes out. A different total, and
+      the bill waits while a person looks; a fix is a new revision of the hour,
+      never an edit to a sent bill. The files are kept {{raw_days}}, so a disputed
+      bill can be recounted.
+    moves: [real-sql]
+    cost: A second count of every click, a few hours after each hour seals. The files cost {{raw_bytes}}.
+    leaves_open: Nothing. This is the final design.
+    numbers: [raw_days, raw_bytes]
+    term: reconciliation
+    pictures: [recount-check, map:recount]
+    ask: The close job sealed Spring Sale's 10:00 total. How do we know it's right before Fernway pays it?
+    wrong:
+      - says: 'Trust the sealed total'
+        works_at_a_cost: 'nothing would catch a bug before the money moves'
+      - says: 'Bill from the batch count alone'
+        works_at_a_cost: 'just as exact, but the dashboard still needs the stream, so we''d keep both anyway'
+    exit: Why recount from the files, not from the workers' stores?
+
+final:
+  picture: map:final
+  flows:
+    - id: flow-click
+      title: One click, end to end
+      lines:
+        - Mira clicks Fernway's Spring Sale ad at 10:59:30. The ad server gives the click an id and a stripe, stamps the time, and saves it in its outbox, on two machines.
+        - It sends the click to a collector.
+        - The collector checks the stamp, adds its arrival time, and appends the click to Spring Sale's partition for that stripe.
+        - Once three machines hold it, the collector says yes, and the ad server drops the click from its outbox.
+        - The stripe's worker finds the id is new. In one transaction it saves the id, adds one to the stripe's 10:00 count, and saves its place.
+        - Every few seconds the worker sends its open counts, as totals, to the read store. Fernway's dashboard shows 10:00 as still counting.
+        - The copier writes the click to the files for 10:00.
+    - id: flow-bill
+      title: An hour closing, then a bill
+      lines:
+        - '{{late_hours}} after 11:00, the close job appends a close marker for 10:00 to every partition.'
+        - Each worker reads the marker, freezes its 10:00 counts and reports them.
+        - When every partition has reported, the close job writes each campaign's 10:00 total once, sealed.
+        - The recount reads 10:00's files, keeps the first copy of each id, and compares.
+        - The totals match, so Fernway's bill takes Spring Sale's sealed total.
+  stored: stores
+
+recap:
+  picture: map:final
+  check_yourself: from-exits      # one question per step, from each step's exit
+
+go_deeper:
+  - id: old-worker
+    title: 'A worker that wakes up after it was replaced'
+    covers: 'owner numbers on every write; the close job refuses an old worker''s report, readers of the read store take the highest owner then place, and store copies carry the number too'
+    pictures: [old-worker]
+  - id: falling-behind
+    title: 'When counting falls behind'
+    covers: 'how long the busiest worker takes to catch up after a stop; a sale bigger than the plan, where the collector says "try later" and the outbox holds the clicks; the dashboard lags while bills stay right; adding workers by moving whole partitions, and changing partition or stripe counts only from a later stamp hour'
+    pictures: [try-later]
+  - id: after-seal
+    title: 'A click after its hour is sealed'
+    covers: 'review that first looks the id up in the click files, adjustments on a later bill, and clicks found fake after a bill went out'
+  - id: keep-and-expire
+    title: 'How long to keep ids and clicks'
+    covers: 'ids against files, why a Bloom filter alone or an id window under the late window gets bills wrong, a filter in front of the disk store, holds while a bill is disputed, and a recount that finds a file gone'
+  - id: trust
+    title: 'Where exact starts'
+    covers: 'why a browser request that never reached the ad server can''t be counted, double clicks and a replayed click link, and checking the ad server''s clock'
+  - id: regions
+    title: 'Counting in several regions'
+    covers: 'each region counts and seals its own clicks; a click sent to two regions counts in both, so the bill comes from a recount over every region''s files that keeps one copy of each id'
+  - id: breakdowns
+    title: 'Minutes, ads and time zones'
+    covers: 'counts per ad or per minute from the same workers, and an advertiser''s own midnight built from UTC hours'
+  - id: other-ways
+    title: 'Other ways'
+    covers: 'a stream processor''s own once-only mode, a first stage that drops repeats by id before a second stage counts, and billing from a batch job alone'
+
+pictures:
+  - id: question
+    shows: 'Clicks in from ad servers; hourly counts, dashboards and bills out'
+    kind: 'question picture'
+    look: sketch
+    where: question
+  - id: map
+    shows: 'The system, a stage per step'
+    kind: 'growing system map'
+    look: sketch
+    where: 'every step'
+    stages: [count-row, log, click-id, one-write, event-time, seal-hour, hot-campaign, dashboards, recount]
+    note: 'the ad server writes the count table directly at count-row only; the outbox comes at click-id; the store copies at one-write; the close job at seal-hour; the read store replaces the count databases at dashboards; the copier, the files and the recount job at recount'
+  - id: resend
+    shows: 'Mira''s click: the reply lost, the click sent again, both copies with one id'
+    kind: 'sequence between ad server, collector and log, three stages'
+    look: sketch
+    where: [question, click-id]
+    stages: [reply-lost, sent-again, same-id]
+  - id: count-table
+    shows: 'The count table and the hourly query'
+    kind: 'table and SQL'
+    look: clean
+    where: count-row
+  - id: burst
+    shows: 'A sale''s clicks a second against one database''s writes, to scale'
+    kind: 'bar chart to scale'
+    look: clean
+    where: log
+  - id: outbox
+    shows: 'The ad server''s outbox: save on two machines, send, wait for yes, send again'
+    kind: 'hand-made drawing, animated'
+    look: sketch
+    where: click-id
+  - id: worker-store
+    shows: 'One worker''s store: ids seen, open counts, its place in the log'
+    kind: tables
+    look: clean
+    where: [click-id, one-write]
+    stages: [click-id, one-write]
+  - id: stops-midway
+    shows: 'A worker stopping between its writes, then in one write'
+    kind: step-through
+    look: sketch
+    where: one-write
+    stages: [three-writes, one-write]
+  - id: late-click
+    shows: 'Mira''s click: when it happened, and when it arrived'
+    kind: 'timeline with two clocks'
+    look: clean
+    where: event-time
+  - id: hour-bands
+    shows: 'Where a click for 10:00 counts, by how late it arrives'
+    kind: 'bands on a time axis'
+    look: clean
+    where: [event-time, seal-hour]
+    stages: [event-time, seal-hour]
+  - id: close-marker
+    shows: 'Markers for 10:00 in every partition, one partition stalled'
+    kind: 'partitions as lanes, step-through'
+    look: sketch
+    where: seal-hour
+    stages: [lanes, markers, stalled]
+  - id: hot-load
+    shows: 'Spring Sale''s clicks a second against one worker, to scale'
+    kind: 'bar chart to scale'
+    look: clean
+    where: hot-campaign
+  - id: stripes
+    shows: 'Spring Sale''s clicks spread over stripes by click id'
+    kind: 'hand-made drawing, animated'
+    look: sketch
+    where: hot-campaign
+  - id: dashboard-rows
+    shows: 'Which rows a dashboard adds for each hour: sealed totals, then open stripes'
+    kind: grid
+    look: clean
+    where: dashboards
+  - id: recount-check
+    shows: 'The recount from the files beside the sealed total'
+    kind: 'hand-made drawing'
+    look: sketch
+    where: recount
+  - id: flow-click
+    shows: 'One click, end to end'
+    kind: 'numbered flow, animated'
+    look: sketch
+    where: final
+  - id: flow-bill
+    shows: 'An hour closing, then a bill'
+    kind: 'numbered flow'
+    look: sketch
+    where: final
+  - id: stores
+    shows: 'What''s stored where'
+    kind: tables
+    look: clean
+    where: final
+  - id: old-worker
+    shows: 'An old worker waking after its replacement started'
+    kind: step-through
+    look: sketch
+    where: 'go deeper'
+  - id: try-later
+    shows: 'A collector saying try later while the outbox holds clicks'
+    kind: sequence
+    look: clean
+    where: 'go deeper'
+
+# numbers_draft: each number the steps and scope show, with its formula sketch.
+# Values are worked out in numbers.yaml, never typed here.
+# Givens: clicks_day, peak_factor, db_writes, db_scan, flush_s, busy_campaigns,
+#   worker_rate, retry_share, seen_days, id_bytes, worker_memory, checkpoint_s, pause_s,
+#   late_hours, clock_skew_min, hot_share, stripes, query_hours, dashboard_campaigns,
+#   dashboard_qps, click_bytes, raw_days.
+# Formulas:
+#   peak_clicks          = clicks_day / DAY * peak_factor
+#   db_split             = ceil(peak_clicks / db_writes)
+#   row_writes           = busy_campaigns / flush_s
+#   count_dbs            = ceil(row_writes / (db_writes / 2))
+#   workers              = ceil(peak_clicks * (1 + retry) / (worker_rate / 2))
+#   seen_bytes           = clicks_day * seen_days * id_bytes
+#   seen_per_worker      = seen_bytes / workers
+#   lag_min              = pause + (pause + checkpoint) at half load, in minutes
+#   hot_campaign_clicks  = peak_clicks * hot_share
+#   hot_over             = hot_campaign_clicks / worker_rate
+#   min_stripes          = ceil(hot_campaign_clicks * (1 + retry) / (worker_rate - other campaigns' share per worker))
+#   stripe_clicks        = hot_campaign_clicks * (1 + retry) / stripes
+#   busiest_worker       = stripe_clicks + the rest of the peak, with retries, / workers
+#   query_rows           = query_hours * stripes
+#   dashboard_rows       = (dashboard_campaigns - 1) * query_hours + query_rows
+#   dashboard_scan       = dashboard_rows * dashboard_qps
+#   dashboard_dbs        = ceil(dashboard_scan / db_scan)
+#   raw_bytes            = clicks_day * (1 + retry) * click_bytes * raw_days
+# Aside: hot_lag_min (go deeper), avg_clicks, hour_clicks.

@@ -1,0 +1,265 @@
+# The interviewer's notes for Ad Click Aggregator, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: Let's design the click counting behind an ad network. Advertisers such as Fernway, a shoe shop,
+  see clicks per campaign per hour, and are billed from those counts. How would you build it?
+clarifications:
+- ask: What counts as one click?
+  answer: A click the ad server accepted. A browser request that never reached the ad server isn't counted.
+    Fake clicks are another team's job.
+- ask: Which time decides the hour?
+  answer: When the ad server accepted the click, in UTC.
+- ask: How late can a click arrive?
+  answer: An hour's clicks can come in for {{late_hours}} after the hour ends. Later than that, a click
+    needs a reviewed adjustment.
+- ask: When is an hour's count final?
+  answer: Once that time has passed. A bill that's been sent never changes.
+- ask: How fresh must the dashboards be?
+  answer: Within a minute is fine. The dashboard may lag; the bill may not be wrong.
+- ask: How many clicks?
+  answer: About {{clicks_day}}, and {{peak_clicks}} at the peak of a sale.
+  shows: question
+- ask: How big can one campaign get?
+  answer: In a big sale, one campaign can take {{hot_campaign_clicks}}.
+- ask: One region or many?
+  answer: Counting runs in one region. Ad servers sit in many places, near people. Losing one machine
+    must never lose an accepted click.
+- ask: How much do advertisers read?
+  answer: About {{dashboard_qps}}. A big advertiser's dashboard shows {{dashboard_campaigns}} over the
+    last day.
+path:
+- phase: Scope, and the peak
+  minutes: 5
+  steps: []
+- phase: 'A first design: the count table, then the burst'
+  minutes: 7
+  steps:
+  - count-row
+  - log
+- phase: Resends, and a counting server that stops
+  minutes: 13
+  steps:
+  - click-id
+  - one-write
+- phase: Late clicks, and when an hour is final
+  minutes: 10
+  steps:
+  - event-time
+  - seal-hour
+- phase: The busy campaign, dashboards and checking the bill
+  minutes: 10
+  steps:
+  - hot-campaign
+  - dashboards
+  - recount
+probes:
+- step: count-row
+  first: What's the simplest thing that gives Fernway its clicks per campaign per hour?
+  push:
+  - Two clicks for the same row arrive at the same moment. What happens?
+  good: A row per campaign and hour, changed by one statement that adds in place, never a read then a
+    write. The dashboard reads rows, and a bill adds up a month of them.
+- step: log
+  first: At a sale's peak you get {{peak_clicks}}. What does one database do with that?
+  push:
+  - What would you put between the clicks and the database?
+  - How many writes does your count table take now?
+  - What happens to clicks an ad server holds in memory if it stops?
+  good: 'Sees that one database takes about {{db_writes}}, and puts a log in front, with workers that
+    add up per campaign and hour in memory and write every {{flush_s}}. Works out the table''s writes:
+    about {{busy_campaigns}} campaigns change in that time, so {{row_writes}}, split over {{count_dbs}}
+    run at half.
+    Never keeps accepted clicks only in an ad server''s memory.'
+- step: click-id
+  first: Say a person, Mira, clicks a Fernway ad. The ad server sends the click on, and the answer never
+    comes back. What now?
+  push:
+  - If it sends again, what stops the click counting twice?
+  - Who gives the click its id, and why there?
+  - Where do the ids you've seen live, and for how long?
+  good: 'Sends again until confirmed, since an accepted click must count. The ad server gives the id when
+    it accepts, keeps the click in an outbox copied to a second machine, and resends with the same id.
+    Copies of one campaign reach one worker, which drops ids it has seen. Keeps ids {{seen_days}}: {{seen_per_worker}}
+    per worker, on its disk, since a worker has {{worker_memory}} of memory.'
+- step: one-write
+  first: A counting server writes Mira's count, then dies before it records anything else. What does its
+    replacement do?
+  push:
+  - Walk me through what each write had done when it died.
+  - Its disk is gone too. What does the replacement start from?
+  - The replacement sends an older count than the one already stored. What happens?
+  good: 'Keeps seen ids, open counts and the log place in one store, changed in one transaction. Every
+    {{checkpoint_s}}, copies only the store''s new files to object storage, since {{seen_per_worker}} is
+    too big to copy whole. A standby keeps loading them, takes over, and reads on from the copy''s place. Sends totals with the log place as a version, so a resend is harmless and an older total
+    never replaces a newer one. Says the lag: a replacement starts within {{pause_s}}, and a worker at
+    half load is current within {{lag_min}}.'
+- step: event-time
+  first: Mira clicked at 10:59:30, but her ad server was cut off, and the click reached you at 11:20.
+    Which hour is it in?
+  push:
+  - Whose clock decides?
+  - What if an ad server's clock is wrong?
+  good: Counts by the ad server's stamp, which every resend keeps. The collector adds its arrival time;
+    a click stamped more than {{clock_skew_min}} after it goes to a separate review log, never a count. Keeps an open count for every
+    hour of the last {{late_hours}}.
+- step: seal-hour
+  first: Clicks for 10:00 can arrive for {{late_hours}}, and a sent bill can't change. When do you bill
+    10:00?
+  push:
+  - Your counting servers disagree on the time. Who decides the hour is over?
+  - A click arrives right at the deadline. Is it on the bill?
+  - One slice of the stream stops moving at the deadline. What do you do?
+  good: Closes the hour {{late_hours}} after it ends, with a marker that one close job appends to every
+    partition, so a place in the stream decides, not a clock. Workers freeze and report at the marker;
+    the hour seals only when every partition has reported, and waits on a stalled one. A restarted close
+    job may append a second marker; the first per partition counts. A later click becomes an adjustment
+    on a later bill.
+- step: hot-campaign
+  first: Fernway's Spring Sale campaign gets {{hot_campaign_clicks}} on sale day. What breaks?
+  push:
+  - Does adding servers help?
+  - If you spread its clicks out, how do two copies of one click still meet?
+  good: 'Sees that one partition and one worker take it all, against about {{worker_rate}} a worker can
+    take. Splits only the few campaigns too big for a worker, listed before the sale, into {{stripes}}
+    picked from the click id. The stripe is saved in the outbox, so resends still meet. Places a campaign''s
+    stripes on different workers, and adds stripes up per hour. Checks the busiest worker: {{busiest_worker}}.
+    Knows {{min_stripes}} would only just fit, beside each worker''s other clicks.'
+- step: dashboards
+  first: Fernway opens a dashboard of its {{dashboard_campaigns}} for the last day. Where does that read
+    come from?
+  push:
+  - How much reading is that, across all advertisers?
+  - An hour was just sealed. How does a reader avoid counting it twice?
+  good: 'Works out {{dashboard_rows}} a load and {{dashboard_scan}} in all: the work of {{dashboard_dbs}}.
+    Sees the {{count_dbs}} could share that, so a store of its own is a trade: a column store keeps reads
+    off the writes and keeps month views fast. Keeps each total as a versioned row, and readers take the
+    newest. Uses one sealed-up-to hour, so a reader takes either the sealed row or the stripes for an
+    hour, never both.'
+- step: recount
+  first: The 10:00 total is sealed. How sure are you before Fernway pays it?
+  push:
+  - Recount from what?
+  - The two counts differ. What happens to the bill?
+  good: Keeps every click in files by hour, with partition and place, kept {{raw_days}}. Recounts each
+    sealed hour up to the markers, keeping the first copy of each id, and compares. A match bills; a mismatch
+    holds the bill for a person, and a fix is a new revision, never an edit. Checks each ad server's
+    accepted count per hour against the ids in the files, so a click that never reached the log shows.
+- step: old-worker
+  first: A counting server you replaced wakes up and sends its counts. What stops it?
+  good: Owner numbers that grow with each takeover, sent with every write. The close job refuses a lower
+    number than one it has seen. The read store can't refuse, so readers take the highest owner number,
+    then place, per row. Store copies carry the number, and a takeover loads only the newest owner's.
+- step: falling-behind
+  first: A sale is twice the size you planned for. What gives?
+  good: Collectors say try later instead of taking more than the log can; outboxes hold the clicks and
+    resend. The dashboard lags and says so, while bills stay right. For the next sale, moves whole partitions,
+    made many more than workers up front, to new workers with their stores. Changes partition or stripe
+    counts only from a later stamp hour.
+- step: after-seal
+  first: A click for a sealed hour turns up. What happens to Fernway's bill?
+  good: The click goes to review, which first looks its id up in the click files, since it may be a resend
+    of a billed click whose id expired. A real new click becomes an adjustment on a later bill. The sealed
+    hour and the sent bill never change.
+- step: keep-and-expire
+  first: Disk for seen ids is expensive. Could you keep them for less time, or in a Bloom filter?
+  good: No. Under the late window, a resend could reach an open hour after its id expired, and count twice.
+    A Bloom filter alone drops billable clicks on a false 'seen'. Keeps ids a day past the late window,
+    so a later resend finds its hour sealed and goes to review. A filter in front of the disk store is
+    fine, since a 'seen' is checked on disk.
+- step: regions
+  first: How would this run in several regions?
+  good: Each region counts and seals its own clicks. Ids come from the ad server, so they're unique everywhere.
+    A click an outbox sent to two regions, after one was lost, counts in both. So the bill comes from a
+    recount over every region's files that keeps one copy of each id; live totals can double until then.
+wrong_roads:
+- says: Each click adds one to a row in one database
+  exposes: No database takes {{peak_clicks}}, and every ad waits on a write.
+  shows: burst
+- says: Send once, and assume it arrived
+  exposes: A click whose answer was lost may never have arrived, and is never billed.
+  shows: resend@reply-lost
+- says: The collector gives each click its id
+  exposes: Two copies of one resent click get two ids, and both count.
+  shows: resend@same-id
+- says: Keep the seen ids in memory, or in a Bloom filter
+  exposes: '{{seen_per_worker}} per worker is far more than memory, and a Bloom filter''s false ''seen''
+    drops clicks that should be billed.'
+- says: Rely on the log to deliver each click once
+  exposes: A worker can still stop between counting a click and saving its place, and count it again.
+- says: Count each click in the hour it arrives
+  exposes: A late click lands in the wrong hour, or on the wrong month's bill.
+  shows: late-click
+- says: Bill each hour when it ends, and patch the bill later
+  exposes: A sent bill must never change.
+- says: Spread a busy campaign's clicks at random
+  exposes: Two copies of one click land on two workers, and both count it.
+levels:
+  mid: Puts a log in front of the counting, with workers that add up per campaign and hour. Resends a
+    click whose answer was lost, and drops repeats by id once pushed on who makes the id. Counts each
+    click by its own time.
+  senior: Has the ad server make the id and keep the click in a copied outbox, without a push. Saves ids,
+    counts and the log place in one transaction, with checkpoints and versioned totals. Closes hours with
+    markers, and bills only sealed totals. Sizes the seen ids against memory.
+  staff: 'Says who owns every clock and every write: one close job, a marker''s place over any clock,
+    owner numbers against an old worker. Stripes a busy campaign so resends still meet, and checks the
+    busiest worker. Gives dashboards their own store with a clean cutoff, and recounts each hour before
+    it''s billed.'
+rubric:
+- dimension: requirements
+  strong: Asks what counts as a click, whose time decides the hour, how late clicks come, and when an
+    hour is final. Separates the dashboard, which may lag, from the bill, which may not be wrong.
+  weak: Designs a counter, and never asks about late or repeated clicks, or when a bill is final.
+  level:
+    mid: Asks how fresh and how exact once the opening is given.
+    senior: Asks how late clicks come and when an hour is final, and sees the bill needs a final number.
+    staff: Also asks whose clock decides and what losing a machine may lose, before designing.
+- dimension: estimation
+  strong: 'Gives the peak, then does each sum where it decides something: the peak against one database,
+    the seen ids against memory, a busy campaign against one worker.'
+  weak: Opens with long arithmetic that decides nothing, or never sizes the seen ids.
+  level:
+    mid: Compares the peak with what one database writes.
+    senior: Sizes the seen ids per worker without being asked, and puts them on disk.
+    staff: Works out the count table's writes and the busiest worker's load, and says what they leave
+      spare.
+- dimension: architecture
+  strong: Ad servers with outboxes, collectors, a log split by campaign and stripe, workers with one store
+    each, a close job, a read store, and click files with a recount.
+  weak: A database written once per click and read by every dashboard and bill.
+  level:
+    mid: Reaches a log, workers and a count table, with help on resends.
+    senior: Adds the outbox, one transaction per worker, and sealed hours unprompted.
+    staff: Adds stripes, a separate read store and the recount, each tied to a need.
+- dimension: deepDive
+  strong: Walks one click through a lost answer and a stopped worker, and shows it counts once both times.
+    Explains why a marker's place, not a clock, closes the hour.
+  weak: Says 'exactly once' without saying which id, which write or which clock makes it true.
+  level:
+    mid: Sees that a resent click needs an id once shown two copies.
+    senior: Finds the gap between three writes alone, and closes it with one transaction.
+    staff: Covers an old worker that wakes up, a stalled partition and a click after its hour is sealed.
+- dimension: tradeoffs
+  strong: 'Says what each choice costs: a millisecond for the outbox copy, disk for ids, minutes of lag
+    after a stop, two days before a bill, rows for stripes.'
+  weak: Presents every choice as free.
+  level:
+    mid: Names the delay the log adds once asked.
+    senior: Weighs keeping ids on disk against shortcuts, with sizes, and says why exactness wins.
+    staff: Names a cost for every choice unasked, and says when they'd choose differently.
+- dimension: communication
+  strong: Starts simple, follows one click, and names what breaks before each change.
+  weak: Draws the final system first, and can't say why each part is there.
+  level:
+    mid: Explains each part when asked why it's there.
+    senior: Leads the design, naming what breaks before each change.
+    staff: Keeps time across phases, and steers toward the hardest open problem.
+notes: 'Never hand over a fix. When a candidate is stuck, ask a smaller question about Mira''s click,
+  such as what the ad server knows when the answer is lost. Don''t describe a mechanism or give its sizes;
+  the good answers above are for judging, not for saying. Listen for the lost answer. Most candidates
+  either never resend, or let the collector make the id; let their own run of Mira''s two copies show
+  it. Don''t say ''exactly once'', ''watermark'' or ''hot key'' first. The outbox is not the wrong road
+  of adding up in the ad server''s memory: the outbox only holds clicks until the log has them, on two
+  machines, and never adds them up. A candidate who uses a stream processor''s once-only mode is fine
+  if they still say who makes the id and what the bill reads. The read store is a trade at these numbers:
+  a candidate who serves dashboards from copies of the count databases, and says what it costs, is fine. Push on sealing hours only once the counting
+  is whole. Judge by what the candidate reached alone: a step reached only after a nudge counts a level
+  lower. Keep to the phase minutes, and move on when a phase runs out, so every phase gets asked.'
