@@ -1,0 +1,200 @@
+# Practice on your own: the plan, and the checkpoints a design must pass, three hints each.
+brief: 'Design a short-message app: people post, follow each other, and read a timeline of everyone they
+  follow, newest first. {{dau}} read each day and {{posts_per_day}} are written. The biggest account has
+  {{celeb_followers}}, and a major news event brings {{event_factor}} the usual posts.'
+plan:
+- part: 'Scope: readers, posts, the biggest account, freshness'
+  minutes: 5
+- part: A first design that works for a small app
+  minutes: 5
+- part: Ready timelines and refresh
+  minutes: 10
+- part: Big accounts and memory
+  minutes: 12
+- part: 'A news event: hot post, likes, a burst of posts'
+  minutes: 13
+checkpoints:
+- id: first-page
+  case: Rosa opens the app for the first time. What does your design read to build her page?
+  passes: It reads whom she follows and their newest posts, and merges them newest first.
+  steps:
+  - build-on-read
+  hints:
+  - What two facts decide what's on her page?
+  - Who she follows, and what they posted.
+  - Read Follows, then each account's newest posts by author, and merge.
+- id: whole-thread
+  case: Rosa taps the line-ups and wants the whole thread. How many reads is that?
+  passes: 'One: every post holds its thread''s first post id, and an index on it returns the thread in
+    order.'
+  steps:
+  - links
+  hints:
+  - What would every post in the thread need to share?
+  - A reply can copy something from its parent.
+  - Copy the thread id into every reply, and index it.
+- id: seen-once
+  case: Rosa follows both Tomas and Meridian, and Tomas reshares Meridian's post. How many times does
+    she see it?
+  passes: Once. The reshare stores the original's id, and the merge drops a second entry with the same
+    original.
+  steps:
+  - links
+  - merge-on-node
+  hints:
+  - What does a reshare store?
+  - Two entries can point at the same original.
+  - Keep the original's id in each entry, and drop repeats in the merge.
+- id: page-cost
+  case: At {{peak_read_qps}}, how many lookups does building every page on open take?
+  passes: About {{pull_all_lookups}}, against {{peak_inserts}} if each post is pushed, so the work moves
+    to write time.
+  steps:
+  - ready-timelines
+  hints:
+  - How many accounts does one page read?
+  - Compare with how many lists one post goes into.
+  - Push each post's id into its followers' ready lists when it's written.
+- id: author-waits
+  case: Dev posts. What does he wait for before his app says done?
+  passes: The post and its event saved in one transaction, and his own entry. Not his followers' lists.
+  steps:
+  - ready-timelines
+  hints:
+  - Does Dev need his followers' lists filled?
+  - He does need to see his own post.
+  - Save the post with its event, write his own entry, answer, and let workers do the rest.
+- id: late-post
+  case: Tomas's post lands in Rosa's list before Dev's, which is older. She refreshed between them. Does
+    her next refresh show Dev's post?
+  passes: Yes. It asks from the earlier of the newest id shown and the mark of the oldest post not yet
+    in every list.
+  steps:
+  - refresh
+  hints:
+  - Where does Dev's entry sort in her list?
+  - The server knows which posts are still on their way.
+  - Carry a mark of the oldest unfinished post in each server response, and refresh from the earlier
+    point.
+- id: big-post
+  case: Meridian, with {{celeb_followers}}, posts. How long until Dev's next post reaches his followers?
+  passes: Within {{deliver_s}} as usual, because Meridian's post isn't pushed; it goes to its own list
+    and is merged on read.
+  steps:
+  - big-accounts
+  hints:
+  - How long does the fleet take on one of Meridian's posts?
+  - Only a few accounts are this big.
+  - Don't push big accounts; merge their newest ids into each page.
+- id: merge-where
+  case: A page merges Rosa's list with about {{big_followed}} big lists. How many machines does it talk
+    to?
+  passes: One. Every big list is copied on every timeline cache node, and a script there merges them.
+  steps:
+  - merge-on-node
+  hints:
+  - How big are all the big lists together?
+  - Small enough to copy everywhere.
+  - Keep every big list on every node, and merge with a script on the reader's node.
+- id: list-memory
+  case: How much memory do your ready lists take, and does it grow forever?
+  passes: 'Capped at {{timeline_len}} for people active in the last month: {{fleet_bytes}} for two copies,
+    a fixed size.'
+  steps:
+  - memory
+  hints:
+  - What does an uncapped list grow by each day?
+  - A page only needs the newest few hundred entries.
+  - Cap each list, keep lists only for recent readers, and rebuild on a miss.
+- id: back-after-month
+  case: Rosa comes back after six weeks away. What does her first page do?
+  passes: She has no list, so it makes an empty building list, merges in what it reads from Follows and
+    Posts, and saves it. Workers add to the building list meanwhile, and never start a list.
+  steps:
+  - memory
+  hints:
+  - Does she still have a list?
+  - Step 1's way still works.
+  - Build it on the first page and save it; workers add only to lists that exist.
+- id: hot-post
+  case: '{{hot_share}} of all body lookups are for one post. Does one cache node take them all?'
+  passes: No. Each timeline server keeps the post for {{hot_ttl_s}}, so the node sees {{hot_after}}.
+  steps:
+  - hot-post
+  hints:
+  - Where does one post's body live?
+  - Every page shows the same body for a second or two.
+  - Keep a short-lived copy of hot posts on each timeline server.
+- id: double-tap
+  case: Rosa's phone sends her like twice. Does the count go up by two?
+  passes: No. A like is a state; only a change from not liked to liked puts a plus one on the log.
+  steps:
+  - likes
+  hints:
+  - What does the second tap change?
+  - Store whether she likes it, not each tap.
+  - Set a state per person and post, and count only changes.
+- id: counter-restart
+  case: The like counter restarts halfway through a second. Is any like counted twice or lost?
+  passes: Neither. Each count row keeps the log place of its last change, and the replay skips changes
+    at or before it. A change sent twice by a restarted relay has the same id, so it's skipped too.
+  steps:
+  - likes
+  hints:
+  - Where does the counter start reading again?
+  - Some rows were written, some not.
+  - Keep each row's last log place with its total, and skip older changes on replay.
+- id: burst
+  case: Posts come in at {{event_factor}} the usual rate for {{event_minutes}}. Does Rosa, who's reading,
+    get posts on time?
+  passes: Yes. Inserts for active readers go first, {{event_online_inserts}}, which fits the fleet; the
+    rest wait in a slow queue.
+  steps:
+  - news-event
+  hints:
+  - How many inserts a second does the burst need?
+  - Not every follower is looking right now.
+  - Push to active readers first, and put the other inserts on a slow queue.
+- id: came-back
+  case: Tomas opens the app while the slow queue is still behind. Does he see the burst, and could a post
+    be missed?
+  passes: 'He sees it: the gap after the slow mark is pulled once and saved. His refreshes use the slow
+    mark until it passes his return plus the seconds the workers take to learn he''s active, so nothing
+    is missed.'
+  steps:
+  - catch-up
+  hints:
+  - Where does his list stop?
+  - Posts after that are still in the slow queue.
+  - Pull the gap once, save it, and refresh from the slow mark until it passes.
+self_check:
+  mid:
+  - I asked about readers, posts, the biggest account and freshness.
+  - I started with a page built on open, and said what it costs.
+  - I moved the work to write time with ready lists filled from a log.
+  - I linked replies, threads, reshares and mentions.
+  senior:
+  - I counted lookups against inserts.
+  - I worked out what one big post costs the fleet, and pulled big accounts.
+  - I made a refresh that can't miss a late post.
+  - I capped the lists and sized their memory.
+  - I counted likes once, through retries and restarts.
+  staff:
+  - I put every big list on every node and merged there.
+  - I checked the read path in a news event before fixing the hot post.
+  - I served active readers first in a burst, without touching other readers' nodes.
+  - I caught returning readers up with one pull and the slow mark.
+  - I covered deletes, a dead cache node and where the line goes.
+variants:
+- id: ranked
+  title: A ranked timeline
+  change: Order the timeline by what Rosa will most want to read, not newest first. What changes in the
+    merge, and in the cursors?
+- id: trends
+  title: Trending topics
+  change: Show what people are suddenly talking about, for the country and for each city. What do you
+    count, and how do you score it?
+- id: regions
+  title: Many regions
+  change: Readers live on several continents, and each must read from a nearby region. What runs in each
+    region, and how do posts move between them?

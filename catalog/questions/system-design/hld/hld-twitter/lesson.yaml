@@ -1,0 +1,465 @@
+# Sam's lesson for this question: one entry per outline step, in its order, written ahead for speech.
+# Numbers are {{id}} from numbers.yaml; a board is a figure, figure@group, or map@step.
+steps:
+- step: build-on-read
+  frame: We're building a short-message app. People post, follow each other, and read a timeline of everyone
+    they follow. Meet Rosa. She follows about {{avg_follows}}, among them her friends Dev and Tomas, and
+    a news account, Meridian.
+  ask: Rosa opens the app. What's the least we store, and how do we show her the newest posts of everyone
+    she follows?
+  answers:
+    right:
+    - A posts table and a follows table. Look up whom she follows, read their newest posts, merge them
+      newest first.
+    - Store posts by author and who follows whom, then build her page by merging her accounts' newest
+      posts.
+    wrong:
+    - says: Show the newest posts on the whole network
+      breaks: No. Rosa would see strangers, not the accounts she follows.
+    - says: Keep each person's posts as a list inside their user row
+      breaks: No. That row grows without end, and a page needs posts from many authors in time order.
+    - says: Keep a ready list of posts for each reader
+      breaks: Good instinct, and we'll get there in step 3. First the simplest design that's right, so
+        we can count what it costs.
+  hint: 'What two facts do you need to know: what was posted, and what else?'
+  beats:
+  - say: 'Two tables are enough. Posts holds each post: its id, author, time and text. Follows holds one
+      row per follow, like Rosa follows Dev.'
+    board: tables
+    note: Posts, Follows
+  - say: A post's id starts with the time, then the machine that made it, then a counter. So ids sort
+      by time, and the newest post has the biggest id.
+  - say: 'Each table gets an index, a sorted copy of some columns so a lookup is quick. Posts by author.
+      Follows twice: by follower, and by the account followed.'
+  - say: When Rosa opens the app, the timeline service, the server that builds pages, asks Follows whom
+      she follows. It reads each account's newest posts and merges them.
+    board: rosa-page@lists
+  - say: 'Out comes a page of {{page_posts}}, newest first. That page is her home timeline: the posts
+      of everyone she follows, newest first.'
+    board: rosa-page@merged
+    note: home timeline
+  - say: Nothing is prepared ahead, so it's always right. That's fine for a small app. But each page reads
+      about {{avg_follows}} accounts, and waits for the slowest.
+    board: map@build-on-read
+  term: home-timeline
+- step: links
+  frame: So far a post is plain text. Before the cup final, Meridian posts the line-ups. Dev replies and
+    mentions Rosa, and Tomas reshares Meridian's post.
+  ask: Dev replies to Meridian's post and Tomas reshares it. What does each new post store so it points
+    back?
+  answers:
+    right:
+    - A reply stores the post it answers and the thread's first post. A reshare stores the original's
+      id. A mention adds a row for the person mentioned.
+    - 'Three ids on a post: reply-to, thread and reshare-of, plus a mentions table keyed by person.'
+    wrong:
+    - says: Copy the original's text into the reshare
+      breaks: No. Deleting the original would leave every copy behind.
+    - says: Load a thread by following reply-to links one at a time
+      breaks: It works, at a cost. A long thread is one read per post, each waiting on the last.
+    - says: Keep a list of replies inside the original post's row
+      breaks: Not here. A busy post's row would grow with every reply, and every reply would rewrite it.
+  hint: To open the whole thread in one read, what would every post in it need to share?
+  beats:
+  - say: Give a post three more ids. Reply-to is the post it answers. Thread is the first post of its
+      thread. Reshare-of is the original.
+    board: reply-thread@rows
+    note: reply_to, thread, reshare_of
+  - say: A reply copies the thread id from its parent. So one read of an index on thread returns the whole
+      thread, in id order.
+    board: reply-thread@thread
+  - say: Copying a value into a row so a read needs no walk or join is called denormalization.
+    note: denormalization
+  - say: A reshare stores no text. The page shows the original's body, so a delete of the original removes
+      it everywhere.
+  - say: A mention adds a row to a Mentions table, keyed by the person mentioned, in the same transaction
+      as the post. A transaction is writes that all happen or none do.
+  - say: Rosa follows both Tomas and Meridian, so the line-ups reach her twice. The merge drops a second
+      entry with the same original, so she sees it once.
+    board: map@links
+  term: denormalize
+- step: ready-timelines
+  frame: The links work. Now count the pages. {{dau}} read each day, about {{reads_per_user}} pages each,
+    and the evening peak, the busiest hour, runs at {{peak_factor}} the average.
+  ask: Pages far outnumber posts. When should the work of building a timeline happen?
+  answers:
+    right:
+    - When a post is written. Copy each new post into every follower's ready list, so a page is one read.
+    - 'Precompute each reader''s timeline: workers add each new post''s id to its followers'' lists in
+      a cache.'
+    wrong:
+    - says: Keep building on open, and add machines
+      breaks: It works, at a cost. Every page still waits on hundreds of lookups, and on the slowest of
+        them.
+    - says: Write every follower's list inside Dev's request
+      breaks: It works, at a cost. Dev waits for every list, and one slow cache node holds up his post.
+    - says: Copy whole posts into each follower's list
+      breaks: 'It works, at a cost: a copy of the text per follower, and a delete must find every copy.
+        Small entries do better.'
+    - says: Push most accounts, and pull the very big ones
+      breaks: That's where we end up, in step 5. For now every account is like Dev, with a few hundred
+        followers.
+  hint: A post is written once and read many times. Where is the cheap place to do the work?
+  beats:
+  - say: That's {{peak_read_qps}} at the evening peak. Built on open, each page reads about {{avg_follows}},
+      one lookup each, so {{pull_all_lookups}}.
+    board: work-chart@pull
+  - say: 'Turn it around. Copy each new post into its followers'' lists when it''s written: one insert
+      per regular reader, {{peak_inserts}} at peak.'
+    board: work-chart@push
+    note: do the work once per post
+  - say: So keep a ready list for each reader, sorted by post id, in a cache such as Redis. A cache is
+      a fast store in memory. The lists are split by reader over machines called nodes.
+  - say: 'An entry is three ids: the post, its author, and the original for a reshare. The post orders
+      the list; the others let entries be dropped later.'
+    board: one-entry
+  - say: When Dev posts, the post service saves it with an event row in one transaction, adds Dev's own
+      entry, and answers him. A relay puts the event on a log, such as Kafka.
+    board: dev-posts
+  - say: A log is a list of messages that only grows, which each reader works through at its own pace.
+      Fan-out workers, the servers that do the copying, read it. They ask Follows who follows Dev, and
+      add his entry to each list.
+  - say: 'That''s fan-out on write: each post copied into every follower''s timeline when it''s written.
+      Building on open is fan-out on read. People say push and pull.'
+    board: map@ready-timelines
+    note: fan-out on write
+  - say: A page reads {{page_posts}} entries from Rosa's list, then loads bodies in one batch from a post
+      cache in front of Posts. On a miss, it reads Posts and fills the cache.
+  - say: 'The cost: an insert per follower, and followers see a post within {{deliver_s}}, not at once.
+      Dev sees his own at once, since his entry is written before he gets his answer.'
+  term: fan-out
+- step: refresh
+  frame: Entries land in the order the workers reach them. Dev posts at 20:00:00 and Tomas a second later.
+    Tomas's entry lands first, and Rosa refreshes and sees it on top. Dev's lands at 20:00:03, just below.
+  ask: Rosa's app has Tomas's post on top. What should her next refresh ask for, so Dev's late post isn't
+    missed?
+  answers:
+    right:
+    - 'Ask from a point the system knows is complete: the oldest post whose fan-out hasn''t finished,
+      if that''s earlier than the newest shown.'
+    - Have each server response carry a mark of what's fully delivered, and refresh from the earlier
+      of the mark and the newest id shown.
+    wrong:
+    - says: Ask for ids above the newest one shown
+      breaks: No. Dev's post lands after Tomas's with a smaller id, so it sorts below and is skipped.
+      shows: two-posts@first
+    - says: Ask for page one again, then skip a page and take the next
+      breaks: No. New posts on top shift every page, so posts repeat or are skipped.
+    - says: Look back a fixed few seconds
+      breaks: Close, but no. A post stuck behind a stalled worker can be later than any fixed look-back,
+        and it's skipped.
+  hint: What would the server need to tell the app about posts that are still on their way?
+  beats:
+  - say: 'Here are the two posts on two clocks: when made, and when they land in Rosa''s list. Dev''s
+      lands after Rosa''s refresh, below Tomas''s.'
+    board: two-posts@first
+  - say: 'Paging uses cursors. A cursor marks where a page ended, so the next starts there. The app keeps
+      two: the newest id shown and the oldest.'
+    note: 'cursor: where a page ended'
+  - say: 'Scrolling down asks below the oldest. For the refresh, the workers publish a mark each second:
+      the time of the oldest post not yet in every list.'
+  - say: It counts posts still waiting in the outbox, and takes off a second or two for slow saves and
+      clocks that disagree. Ids start with the time, so the mark works as an id.
+  - say: Every response from the server carries the mark. The server reads it before it reads the list,
+      so a post landing in between is covered.
+  - say: The next refresh asks from the earlier of the mark and the newest id shown, that point included.
+      At 20:00:02, the mark is 20:00:00, Dev's post.
+    board: two-posts@second
+    note: from the earlier of mark and newest
+  - say: So the refresh finds Dev's post. It gets Tomas's again, and the app drops the repeat. If more
+      than a page sits above that point, the app pages down until it reaches it.
+  - say: The mark sits in one small cache entry that every timeline server reads once a second. A stale
+      mark is only earlier, which is safe. If a worker stalls, the mark waits.
+  - say: The app takes a new mark only from a refresh. A scroll's later mark could pass a post still landing.
+  term: cursor
+- step: big-accounts
+  frame: Every post is still pushed the same way. Dev's goes to a few hundred lists. Then Meridian posts
+    at 20:00:02. Remember the problem from the start.
+  ask: Meridian has {{celeb_followers}}. Should its post reach them the way Dev's does?
+  answers:
+    right:
+    - No. Mark accounts over a line as big and don't push their posts. Merge their newest posts into each
+      page when it's read.
+    - Push for ordinary accounts, pull for the few very big ones at read time, and merge.
+    wrong:
+    - says: Add fan-out workers
+      breaks: It works, at a cost. To meet the promise they'd need {{celeb_need}}, idle between big posts,
+        and each of Meridian's posts is still {{celeb_followers}} inserts.
+      shows: fleet-time
+    - says: Split Meridian's followers into chunks for many workers
+      breaks: No. That spreads the work but not the total. It's still {{celeb_push_s}} of the whole fleet.
+    - says: Build every timeline on open again
+      breaks: No. Every page would read every followed account, the cost step 3 removed.
+  hint: Pulling was costly when every page pulled hundreds of accounts. What if a page pulled only a few?
+  beats:
+  - say: The fleet, all the fan-out workers together, makes {{fanout_capacity}}. Meridian's post is {{celeb_followers}}
+      inserts, so it takes the whole fleet {{celeb_push_s}}. The promise is {{deliver_s}}.
+    board: fleet-time
+    note: one post blocks the fleet
+  - say: And every other post, Dev's included, waits behind it. So draw a line. An account with more than
+      {{push_limit}} is marked big in Follows.
+    board: two-authors@problem
+  - say: A worker doesn't push a big account's post. It appends the post's id to that account's own
+      short list of newest ids, kept in the post cache.
+    board: two-authors@answer
+  - say: Beside Rosa's list sits a list of the big accounts she follows, about {{big_followed}}. A page
+      reads her list and those big lists, and merges by id.
+    board: big-lists@network
+  - say: Rosa's list has Tomas at 20:00:01 and Dev at 20:00:00. Meridian's list has its post at 20:00:02.
+      Merged by id, her page is Meridian, Tomas, Dev.
+  - say: Pushing ordinary accounts and pulling big ones is hybrid fan-out. Big accounts are few and each
+      is read by millions, so pulling just them is cheap.
+    board: map@big-accounts
+    note: hybrid fan-out
+  - say: 'The cost: two paths to build and test, and each page reads about {{big_followed}} more lists,
+      on other machines.'
+  term: hybrid-fan-out
+- step: merge-on-node
+  frame: Each page now reads about {{big_followed}} big lists on other machines. At {{peak_read_qps}},
+    that's {{merge_lookups}}.
+  ask: Every page merges about {{big_followed}} big lists. Where should those lists live?
+  answers:
+    right:
+    - Copy every big list onto every timeline cache node, and merge on the node that holds the reader's
+      list.
+    - The big lists are small, so replicate them onto each cache node and let a script there do the merge.
+    wrong:
+    - says: Read them in parallel from the post cache
+      breaks: It works, at a cost. The lookups run side by side, but the page still waits for the slowest
+        machine.
+    - says: Give each big list its own cache node
+      breaks: 'It works, at a cost: still a lookup per big account per page, and the page waits for the
+        slowest.'
+  hint: How big are all the big lists together, compared with one node's memory?
+  beats:
+  - say: 'Nothing breaks: the lookups can run at the same time. But each page waits for the slowest, so
+      this is a trade for fewer lookups.'
+  - say: The big lists are few and small. Each keeps its newest {{big_recent}}, so all of them together
+      take {{big_lists_bytes}}.
+  - say: So copy every big list onto every timeline cache node. Keeping copies of the same data on several
+      machines is replication.
+    board: every-node
+    note: replication
+  - say: 'When Meridian posts, workers append its id on every node: one write per node, a few hundred,
+      against {{celeb_followers}} if pushed.'
+  - say: A page asks one node, the one with Rosa's list. A script, a small program the cache runs on its
+      own data in one step, merges her list with her big lists.
+    board: big-lists@on-node
+  - say: It drops a second entry with the same original, and returns a page of ids with a few spare, for
+      posts dropped later.
+    board: map@merge-on-node
+  - say: A node that restarts loads the big lists from Posts before it serves a page.
+  term: replication
+- step: memory
+  frame: The big lists are tiny. Now the readers' own lists. Every post adds an entry to about {{avg_pushed}},
+    at {{entry_bytes}} an entry.
+  ask: The lists grow with every post. Who gets a list, and how long is it?
+  answers:
+    right:
+    - Only people active lately get a list, each capped at its newest few hundred entries. Rebuild a list
+      when someone comes back.
+    - Cap each list's length, and keep lists only for recent readers; a returning reader's list is rebuilt
+      on a miss.
+    wrong:
+    - says: Keep every entry for everyone
+      breaks: No. That's {{list_growth_day}} more a day, one copy, for ever.
+      shows: memory-bars@growth
+    - says: Keep a list for every account ever made
+      breaks: 'It works, at a cost: memory for people who may never come back.'
+    - says: Let a worker start a list when it finds none
+      breaks: No. The list would hold one post, and the next page would show a timeline of one.
+  hint: How many entries does a page actually need, and who reads at all?
+  beats:
+  - say: Uncapped, the lists grow by {{list_growth_day}} a day, one copy, and never stop. So bound them.
+    board: memory-bars@growth
+  - say: Only people active in the last month get a list, and each keeps its newest {{timeline_len}}.
+      For an average reader that's about {{days_held}} of posts.
+    note: active readers, capped lists
+  - say: '{{timeline_users}} were active in the last month. At {{timeline_len}} of {{entry_bytes}}, one
+      copy is {{timeline_bytes}}. Two copies, so a lost node loses nothing, are {{fleet_bytes}}.'
+    board: memory-bars@capped
+  - say: A node gives {{node_usable}} to readers' lists, leaving room for big lists and the cache's own
+      records. So we need {{cache_nodes}}, one of them spare.
+    board: map@memory
+  - say: Rosa comes back after six weeks. She has no list, so her first page builds one as step 1 did,
+      and saves it.
+    board: rosa-away
+  - say: Reading the cache, and on a miss loading from the database and filling the cache, is called cache-aside.
+    note: cache-aside
+  - say: Her page first makes an empty list on her node, marked as building. Then it merges in what it
+      reads from Follows and Posts, skipping ids already there.
+  - say: 'Workers add only to lists that exist, checking and adding in one script, so a post that arrives
+      during the build isn''t lost. The cost: a returning reader''s first page is slow.'
+  term: cache-aside
+- step: hot-post
+  frame: 'Pages are one read from memory now. Then the final whistle goes. Meridian posts the result,
+    and pages run at {{event_read_factor}} the evening peak: {{event_pages}}.'
+  ask: '{{hot_share}} of all body lookups are for one post, and its body lives on one cache node. What
+    do we do?'
+  answers:
+    right:
+    - Keep a short-lived copy of the hottest posts on each timeline server, so the cache node sees one
+      read per server a second.
+    - Cache hot posts locally in the timeline servers for about a second.
+    wrong:
+    - says: Push Meridian's post into every list after all
+      breaks: No. The lists hold ids. The body is still read from one node.
+    - says: Add post cache nodes
+      breaks: No. Meridian's post still lives on one of them.
+    - says: Add copies of the post cache node, and spread reads over them
+      breaks: 'It works, at a cost: every key gets copies, though only a handful are ever this hot.'
+  hint: The post is the same for everyone for a second or two. Where could it be kept closer to the pages?
+  beats:
+  - say: First check what holds. A page is one script on one timeline cache node, so each node gets about
+      {{node_list_reads}}. A node serves {{cache_node_reads}}. Fine.
+  - say: Body lookups are {{page_posts}} a page, so {{event_body_reads}}, spread over many posts and many
+      nodes. That's fine too.
+  - say: 'But {{hot_share}} of them are for the result post: {{hot_post_reads}}, all on one post cache
+      node. That one node can''t keep up.'
+    board: result-post@hot
+  - say: 'Meridian''s post is a hot key: one key so popular that its machine gets more than it can take.'
+    note: hot key
+  - say: So each timeline server keeps the hottest posts in its own memory for {{hot_ttl_s}}. The first
+      page loads the post; the rest that second use the copy.
+    board: many-servers
+  - say: At {{server_pages}} each, the event's pages need {{timeline_servers}}. So the node sees {{hot_after}}
+      for the post, one from each server.
+    board: result-post@after
+  - say: 'The cost: the body and count can be a second or two old, and a delete takes that long to reach
+      every page. Meanwhile, millions of those readers tap like.'
+    board: map@hot-post
+  term: hot-key
+- step: likes
+  frame: 'The result post gets {{viral_likes}}. Say each adds one to a count row. One database row takes
+    about {{row_updates}}, since each update waits for the row''s lock, which lets one write through at
+    a time.'
+  ask: One post gets {{viral_likes}}. How do we keep its count, and make sure no like counts twice?
+  answers:
+    right:
+    - Store each like as a state per person and post. Put only changes on a log split by post, add them
+      up in memory, and write the total once a second.
+    - Keep who liked in a table, and count changes in memory per post, writing the total each second with
+      the log position.
+    wrong:
+    - says: Add one to the post's count row on every like
+      breaks: No. That's {{viral_likes}} against about {{row_updates}} for one row.
+      shows: like-burst@burst
+    - says: Split the count into {{hot_shards}}
+      breaks: It works, at a cost. Every read adds them up, and the number must be chosen before the post
+        goes viral.
+    - says: Keep the count in the cache and add one there
+      breaks: It works, at a cost. A lost node loses the count, and a retried tap adds twice.
+  hint: Does the count need every like the moment it happens, or just the total every second or so?
+  beats:
+  - say: 'Split it in two: who liked, and how many. A Likes table keyed by person holds a row per person
+      and post, with a state: liked or not.'
+    board: like-burst@burst
+  - say: A tap sets the state. Only a change puts a plus one or minus one on the log, through an event
+      row, as a post does. So a second tap, or a retry, counts nothing.
+    board: like-taps
+    note: a like is a state
+  - say: The log is split by post id into partitions, slices each read by one reader. So all of a post's
+      changes reach one counter.
+  - say: 'The counter adds them up in memory and writes each post''s total once every {{flush_s}}. That''s
+      write batching: many changes, one write.'
+    board: like-burst@added-up
+    note: write batching
+  - say: A restarted counter reads again from a place it saved once every row up to there was written.
+      Each count row keeps the log place of its last change, and older changes are skipped.
+  - say: A relay that restarts may put a change on the log twice. So each change carries an id, the person,
+      the post and a version, and the counter skips an id it took in the last few minutes.
+    board: map@likes
+  - say: Then it updates the count in the post cache. Rosa's own heart comes from her own Likes row. Counts
+      are a second or two behind, as agreed.
+  term: write-batching
+- step: news-event
+  frame: Reading holds up. But everyone is posting too. After the whistle, posts come in at {{event_factor}}
+    the usual rate for {{event_minutes}}.
+  ask: Posts come in at {{event_factor}} the usual rate. What happens to timelines, and what do we do?
+  answers:
+    right:
+    - The fan-out falls behind. Push first to people reading right now, and put the other inserts on a
+      slow queue for spare time.
+    - 'Prioritise active readers: their inserts go now, everyone else''s go to a lower-priority queue.'
+    wrong:
+    - says: Let the log fall behind and catch up afterwards
+      breaks: No. Posts end up {{event_lag_min}} late, for the very people refreshing to follow the news.
+      shows: final-whistle@one-queue
+    - says: Add workers when the burst starts
+      breaks: It works, at a cost. New machines take minutes to start, and the burst lasts about {{event_minutes}}.
+    - says: Drop the inserts that can't keep up
+      breaks: No. Those posts never reach those lists, and nothing tells the reader.
+    - says: Mark each put-off list as incomplete
+      breaks: No. Marking is a write to each follower's node, as costly as the insert it saves.
+  hint: Of everyone a post goes to, who will notice if it's late?
+  beats:
+  - say: There are {{post_qps}} posts on an average second, each into about {{avg_pushed}}. At {{event_factor}}
+      that rate, pushing everything needs {{event_inserts}}. The fleet makes {{fanout_capacity}}.
+    board: final-whistle@one-queue
+  - say: Left alone, the log falls behind. Work that has arrived but isn't done is a backlog. When the
+      burst ends, a new post waits {{event_lag_min}}.
+    note: backlog
+  - say: So serve the people reading first. Timeline servers note who reads, in an active set of one bit,
+      a yes or no, per account. That's {{active_set_bytes}}, copied to every worker.
+  - say: The split turns on only when the log falls behind. On a normal evening every insert goes straight
+      out.
+  - say: About {{online_share}} of followers are reading. Their inserts go now, {{event_online_inserts}},
+      which fits.
+    board: final-whistle@two-queues
+    note: readers first
+  - say: For everyone else, the post goes on a slow queue that gets the fleet's spare time, one item per
+      post, never one per follower. The worker never touches their nodes.
+    board: map@news-event
+  - say: 'The slow queue publishes its own mark, the slow mark: its oldest unfinished post. Everyone else''s
+      list is complete up to it. Step four''s mark is now the fast mark, for active readers.'
+  - say: After the burst, posts still come at the evening peak, so the slow queue gets only what's left.
+      It catches up about {{drain_min}} after the burst ends.
+  term: backlog
+- step: catch-up
+  frame: Tomas watched the final at the stadium, phone in pocket. He opens the app at 22:00. He's not
+    in the active set, and the slow queue is still behind, so his list stops at the slow mark.
+  ask: Tomas opens the app while the slow queue is still behind. What does his first page show, and how?
+  answers:
+    right:
+    - Pull the gap once from the accounts he follows, save it in his list, mark him active, and use the
+      slow mark for his refreshes until it passes.
+    - Fill his list from Posts for the missing window, then let the slow queue's copies be dropped as
+      repeats.
+    wrong:
+    - says: Show his list as it is until the slow queue catches up
+      breaks: 'It works, at a cost: his timeline skips the burst for many minutes.'
+    - says: Pull the gap on every page until then
+      breaks: No. Every page would be step 1's slow path again.
+    - says: Push his put-off inserts first when he opens
+      breaks: It works, at a cost. Finding them means searching the slow queue for posts meant for him.
+  hint: Which mark tells you where his list stops, and what reads can fill the rest once?
+  beats:
+  - say: When someone outside the active set opens the app, and the slow mark is more than {{deliver_s}}
+      behind, the timeline service fills the gap once.
+    board: tomas-back@back
+  - say: It reads posts newer than the mark from the accounts Tomas follows, as in step 1, merges them
+      into his list, and saves them.
+    board: tomas-back@pulled
+    note: pull the gap once
+  - say: It marks him active, so new posts come straight. The slow queue's copies land later, and the
+      node drops an entry it already has.
+  - say: Workers learn he's active a few seconds late. So his responses carry the slow mark until it passes
+      22:00 plus that delay, and a put-off post still shows when it lands.
+  - say: A mark that says everything before it is done is a watermark.
+    board: map@catch-up
+    note: watermark
+  - say: Each pull is about {{avg_follows}} lookups, so pulls are capped at {{pull_cap}}, which is {{pull_lookups}}.
+      Over the cap, his page shows his list with a line saying more is coming.
+  term: watermark
+recap:
+- say: Here's the whole system. We started with two tables and a query, and let each number break it.
+  board: map
+- say: Pages far outnumber posts, so workers fill a ready list per reader. A mark keeps a refresh from
+    missing a late post.
+  board: flow-post
+- say: Meridian is pulled, not pushed, and every big list sits on every node. Lists are capped, for people
+    active lately.
+  board: flow-page
+- say: The cup final brought a hot post, kept briefly on each server; likes as a state, added up in memory;
+    and a burst served readers first.
+- say: If you remember one thing, make it this. Each part is there because a number broke something simpler.
