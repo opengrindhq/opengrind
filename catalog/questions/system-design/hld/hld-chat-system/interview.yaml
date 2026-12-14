@@ -1,0 +1,282 @@
+# The interviewer's notes for Chat System, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: Let's design a chat app for phones, one to one and in small groups. Take Maya, who's in a group
+  chat called Friday dinner with Theo and Priya. When she sends a message, it should reach them at once
+  if they're online, wait for them if not, and show in the same order for everyone. How would you build
+  it?
+clarifications:
+- ask: How many people, and how much do they write?
+  answer: '{{dau}} a day, about {{msgs_per_user}} each.'
+  shows: question
+- ask: How big are groups?
+  answer: Up to {{max_group}}. The average message goes to {{avg_recipients}}.
+- ask: What does sent promise the sender?
+  answer: Once Maya sees a message as sent, it must never disappear. Everyone in the chat gets it, and
+    sees it once.
+- ask: Do we keep history on the server?
+  answer: Yes, so a new phone can load it.
+- ask: How fast must a message arrive?
+  answer: Well under a second when the recipient is online.
+- ask: How many are online at once?
+  answer: About {{online_share}} of each day's people at the busiest moment.
+- ask: Can one person use several devices?
+  answer: Assume one at first, and say what changes with more.
+- ask: How exact must online and last seen be?
+  answer: Roughly right is fine. It's a nice extra, not the product.
+- ask: Can we use the phone makers' push notifications?
+  answer: Yes. Treat them as an outside service you call, which may be slow or drop a notification.
+- ask: Photos, calls, encryption, regions?
+  answer: Text only, one region. Leave the design of end-to-end encryption out, and say what it would
+    change if there's time.
+path:
+- phase: Scope, and the sizes
+  minutes: 5
+  steps: []
+- phase: 'A first design: one table, an open connection, gateways'
+  minutes: 10
+  steps:
+  - one-table
+  - arrive-now
+  - gateways
+- phase: 'Reaching people: another gateway, and offline'
+  minutes: 8
+  steps:
+  - find-recipient
+  - offline
+- phase: 'The promises: never lost, one order, no repeats'
+  minutes: 14
+  steps:
+  - never-lost
+  - one-order
+  - retries
+- phase: Coming back, a storm, and presence
+  minutes: 8
+  steps:
+  - catch-up
+  - reconnect-storm
+  - presence
+probes:
+- step: one-table
+  first: Start simple. What's the least that gets Maya's message to Theo and keeps it?
+  push:
+  - Whose clock stamps the message?
+  good: A chat service, a messages table and a members table; the server checks membership and stamps
+    the time with its own clock, not the phone's. Theo's phone polls.
+- step: arrive-now
+  first: Theo should see it well under a second after Maya sends it. How?
+  push:
+  - What does asking every second cost across everyone online?
+  - What about holding each request open until something arrives?
+  good: 'Works out {{online_connections}} each asking every second, {{poll_qps}} against {{peak_send_qps}},
+    and keeps one connection open per phone that the server writes to. Knows long polling works at a cost:
+    a new request after every message and timeout.'
+- step: gateways
+  first: Every online phone now holds a connection. Who holds them all?
+  push:
+  - How many servers is that?
+  - Why not let the chat servers hold them?
+  - What happens when you deploy?
+  good: Separates connection-holding servers behind a load balancer from the chat logic. One holds about
+    {{conns_per_gateway}}; filled to {{gateway_util}}, that's {{gateways}}. The spare room covers losing
+    a rack or a deploy batch, and deploys drain slowly. Also sees {{peak_send_qps}} is too much for one
+    database ({{db_writes}}), so the store is split by chat, and too much for one chat server, so the
+    chat service runs on many.
+- step: find-recipient
+  first: Maya and Priya are on different connection servers. How does the message cross?
+  push:
+  - How does it stay right when a server dies without telling anyone?
+  - What load does that put on it?
+  - Priya moves servers and the old one closes her connection late. What happens?
+  good: A fast store from person to server, written on connect and renewed by heartbeats every {{heartbeat_seconds}},
+    with entries that run out {{key_life_seconds}} after the last. Counts renewals at {{heartbeat_qps}}
+    plus lookups at {{peak_delivery_qps}}, {{registry_ops}}; with each machine run at {{kv_util}} of {{kv_ops}},
+    that's about {{registry_nodes}}. Deletes an entry only if it still names that server, in one atomic
+    step. Each heartbeat writes the whole entry, so one lost with a dead machine comes back within {{heartbeat_seconds}}.
+- step: offline
+  first: Theo's phone is off. Where does Maya's message go?
+  push:
+  - How does Theo learn it's there?
+  - Priya's train goes into a tunnel and her connection still looks open. Was she delivered to?
+  good: The message waits in the store; a push nudge reaches the phone, and while it's off the push service
+    holds the nudge until it's back on. When the app opens it loads the chat. The push carries no message. Phones ack each delivery; no ack within {{delivery_timeout_seconds}} counts as
+    offline and triggers a push.
+- step: never-lost
+  first: When can Maya's phone show the message as sent?
+  push:
+  - The server crashes right after telling her. Where's the message?
+  - The store's main machine dies. What's lost?
+  good: Saves first, on a majority of {{copies}}, then acks, then delivers. Knows copying after the ack
+    loses the last writes on failover, and that the new main must hold every counted write. Says a crash
+    after the ack leaves the message safe but maybe undelivered, and says who sends it later.
+- step: one-order
+  first: Maya's and Priya's answers reach two different servers at nearly the same moment. Who decides
+    which comes first?
+  push:
+  - What's wrong with the server's clock?
+  - Why not let the database number each message as it saves it?
+  - Who keeps the list of servers, and how is a dead one noticed?
+  good: One owner per chat, picked by hashing the chat's id, hands out the next number; phones sort by
+    it. Explains a message stamped first but saved second slipping in. The owner keeps the counter in
+    memory, saves and delivers in order, and retries a failed save with the same number; the store refuses
+    a taken number. Numbering in the database costs a locked counter per send, with nothing delivering
+    in order. A coordination service that servers check in with every few seconds keeps the live list;
+    a silent server drops off and its chats move.
+- step: retries
+  first: Maya's message was saved, but the reply never reached her, so her phone sends it again. What
+    does the chat show?
+  push:
+  - How would you tell it's the same message?
+  - What if the server that saved it died before delivering it?
+  good: The phone makes an id per message before the first try and resends it; the owner looks it up before
+    numbering and returns the original number, writing nothing, and delivers it again. A unique constraint
+    on chat and id backs the lookup. Phones ignore numbers they hold. The phone sends a chat's messages
+    one at a time, each after the last one's ack, so one sender's order holds.
+- step: catch-up
+  first: Theo's phone comes back after two hours. What does it send, and what does it get?
+  push:
+  - He's in dozens of chats. Do you read them all?
+  - A message is saved while he's reconnecting. Does he get it?
+  - What does delivered mean in a group?
+  good: A per-person list of chats with latest numbers shows which moved; for each, the phone sends its
+    last number and gets what follows. The owner saves, bumps, acks, then looks up; a retry redoes the
+    bump. Positions move only over an unbroken run. Registry write before the read. Delivered means every
+    recipient has passed it, and the owner tells the sender. Bumps cost {{peak_delivery_qps}}, keeping
+    {{chat_list_machines}} busy; an inbox costs as many writes and more storage.
+- step: reconnect-storm
+  first: A network blip drops every phone at the evening peak. What hits the servers?
+  push:
+  - How many can the servers take?
+  - What if every phone retries every second?
+  - Why not just add servers?
+  good: Works out all {{online_connections}} within {{reconnect_burst_seconds}}, {{reconnect_burst_qps}},
+    against about {{fleet_accept}} the gateways accept. Phones wait a random, growing time, spreading
+    the return over about {{reconnect_spread_seconds}}, and gateways cap new connections, no higher than
+    the store and registry take for the catch-up reads; the last phones are back no sooner than {{storm_seconds}}.
+- step: presence
+  first: How does Maya's app show whether Theo is online, and when he was last seen?
+  push:
+  - Theo's connection drops every few minutes on a train. Who hears of it?
+  - Why not read the store that says which server holds him?
+  good: Notices heartbeats at {{heartbeat_qps}} are the biggest rate. A key per person with a short life,
+    renewed by heartbeats, that runs out on its own; a last-seen value that doesn't run out, stamped by
+    the store. Apps ask only about people on screen; that is polling, and it fits here because every ask
+    has an answer and a few seconds late is fine. A store of its own, so presence never slows delivery;
+    losing it makes people look offline until their next heartbeat, and people already offline lose
+    their last seen. Stale by up to {{presence_stale}}.
+- step: owner-change
+  first: The server that owns Friday dinner dies. What number comes next, and what if the old one was
+    only slow?
+  good: A coordination service leases each chat and issues a token that grows with each owner. The new
+    owner records its token in the store first, so the store refuses any write with an older token, then
+    reads the highest saved number and carries on. A refused old owner checks its lease and stops. The
+    new owner finds chats written in the last few minutes by a time index, and sends whatever is past
+    each member's position. A free number alone isn't enough, since a slow old owner could save first.
+- step: devices
+  first: Theo also uses a laptop. What changes?
+  good: A position per device and an entry per device. A message sent from one device is delivered to
+    the sender's others. Each device catches up from its own position.
+- step: receipts
+  first: How would you add read receipts and typing?
+  good: As events that may be lost. Typing is never stored. Read is a second per-chat position that only
+    moves forward, written in batches.
+- step: busy-group
+  first: One group is far busier than the rest. What happens?
+  good: Every message goes through its owner, so that owner's other chats slow. Moves the chat to an owner
+    of its own and caps its rate. Groups of thousands would be a different product.
+- step: encryption
+  first: What does end-to-end encryption change?
+  good: The server relays text it can't read. Numbers, ids, delivery and catch-up work as before; server
+    search and loading history on a new phone don't, unless keys move with it.
+wrong_roads:
+- says: Order messages by the time on the sender's phone
+  exposes: Phone clocks differ; Maya's runs a minute slow, so her answer sits above the question.
+  shows: dinner-chat@phones
+- says: Order by the server's time
+  exposes: Two servers' clocks differ, and a message stamped first but saved second slips in above what
+    phones already show.
+  shows: dinner-chat@servers
+- says: Phones poll every second
+  exposes: '{{poll_qps}}, nearly all empty, and messages still wait up to a second.'
+  shows: poll-load
+- says: Send each message to every gateway
+  exposes: All {{gateways}} handle every message, so the cost grows with the fleet, not the recipients.
+- says: Ack the sender, then deliver, then save
+  exposes: A crash before the save loses a message Maya saw as sent; offline Theo never gets it.
+  shows: maya-sends@crash
+- says: Resend with nothing to mark a repeat
+  exposes: A saved message whose reply was lost shows twice.
+  shows: maya-tunnel@twice
+- says: Tell every contact of every online change
+  exposes: One flaky connection floods hundreds of contacts, on top of the biggest rate in the system.
+  shows: train-ride@flood
+- says: Written down the connection, so delivered
+  exposes: A phone in a tunnel leaves a connection that looks open; nothing arrives and nobody pushes.
+  shows: priya-tunnel@written
+levels:
+  mid: Keeps an open connection per phone instead of polling, holds connections on their own servers,
+    saves before acking, and holds messages for offline people with a push. Finds the recipient's server
+    with a lookup once asked, and orders by a number per chat once pushed past clocks.
+  senior: Orders by one owner's number per chat without a push, and makes retries safe with the phone's
+    own id. Catches up from the last number per chat, with a per-person list of chats. Sizes connections
+    and the registry's load, and treats delivery as needing an ack.
+  staff: Saves on a majority and says what happens to a message acked but not delivered. Handles the reconnect
+    race, the storm with random waits and caps, and presence as short-lived keys read on demand. Covers
+    a new owner and a stale one, several devices, and what end-to-end encryption changes.
+rubric:
+- dimension: requirements
+  strong: Asks about scale, groups, history and devices, and pins down what sent and one order promise
+    before drawing.
+  weak: Starts drawing at once, and never says what the sender is promised.
+  level:
+    mid: Asks about scale and groups once the opening is given.
+    senior: Pins down what sent promises, and that order is per chat.
+    staff: Also asks about devices, presence accuracy and push before designing.
+- dimension: estimation
+  strong: 'Gives the sizes, then does each sum where it decides something: asks against messages, connections
+    against one server, the registry''s load, the storm.'
+  weak: Long arithmetic up front that decides nothing, or none at all.
+  level:
+    mid: Works out open connections and servers.
+    senior: Counts heartbeats and lookups on the registry.
+    staff: Sizes the reconnect storm against what the servers accept.
+- dimension: architecture
+  strong: Gateways behind a load balancer, a registry, chat servers with one owner per chat, a replicated
+    store split by chat with chat lists, a push service and a presence store.
+  weak: Phones polling one database.
+  level:
+    mid: Reaches gateways, a store and a push, with help on routing.
+    senior: Adds the registry, owners and catch-up unprompted.
+    staff: Ties each part to a failure it survives.
+- dimension: deepDive
+  strong: Explains save then ack then deliver, why clocks can't order, how the phone's id makes retries
+    safe, and the reconnect race.
+  weak: Names sequence numbers without saying who assigns them or what a retry does.
+  level:
+    mid: Sees ack-before-save loses messages once shown a crash.
+    senior: Finds the stamped-first, saved-second case alone.
+    staff: Covers majority writes, owner change and the registry race.
+- dimension: tradeoffs
+  strong: 'Says what each choice costs: a connection per phone, a lookup per delivery, a few milliseconds
+    per send, a pause when an owner dies, stale presence.'
+  weak: Presents every choice as free.
+  level:
+    mid: Names a cost when asked.
+    senior: Weighs an inbox per person against a log per chat.
+    staff: Names a cost for every choice unasked, and when they'd choose differently.
+- dimension: communication
+  strong: Follows one message, and names what breaks before each change.
+  weak: Draws the final system first, and can't say why each part is there.
+  level:
+    mid: Explains each part when asked.
+    senior: Leads, naming what breaks before each change.
+    staff: Keeps time across phases and steers to the hardest open promise.
+notes: 'Never hand over a fix. When a candidate is stuck, ask a smaller question about Maya''s message,
+  such as what happens if the server crashes right now. Don''t describe a mechanism or give its sizes;
+  the good answers above are for judging, not for saying. Listen for the order of save, ack and deliver:
+  most candidates ack first. Don''t say a clock is the problem: let the candidate''s own run with two
+  servers show it. Phone-side ids, a per-chat number and a last-number catch-up are the core; push on
+  them before presence. A candidate who stores an inbox per person is fine if they say what it costs.
+  Falling back to a push when no ack comes is the right design, not a wrong road; telling every contact
+  of presence changes is the wrong road. Judge by what the candidate reached alone: a step reached only
+  after a nudge counts a level lower. Keep to the phase minutes, and move on when a phase runs out, so
+  every phase gets asked.'

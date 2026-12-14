@@ -1,0 +1,757 @@
+# Chat System: the story's spine, written before any other file, from the question alone.
+# Every other file of the question names these step ids. A number is an id in
+# numbers.yaml; a picture is an id in figures.yaml (map:<step> is the growing map's
+# stage for that step; <figure>:<group> is a staged figure shown up to that group).
+outline: 1
+question: hld-chat-system
+
+hard: >-
+  Phones drop off the network all the time, and retry whatever they couldn't
+  confirm. So a message must survive any crash once its sender sees it as sent,
+  a retry must not show it twice, and everyone in a group must see one order,
+  though no two clocks agree. And it must all feel instant, across far more
+  open connections than one server holds, which keep dropping and coming back.
+
+way_in:
+  main: follow-one-thing
+  also: [grow-by-requirement, grow-by-pressure]
+  why: >-
+    A chat message has one clear journey: from Maya's phone, through our
+    servers, to Theo's and Priya's. A newcomer can follow one message from the
+    first minute, so we follow Maya's message the whole way, and each step adds
+    the next thing it meets: a phone that should hear at once, more connections
+    than one server holds, a recipient on another server, a recipient who is
+    offline, a store that dies. Then the promises the statement makes take
+    over, one at a time: one order, no repeats, a cheap way back after a
+    tunnel, a storm of returning phones, and presence. A few numbers decide
+    parts of the design (asks a second, open connections, heartbeats,
+    reconnects in a storm), and each breaks something at the step it arrives.
+    The problem in the question, a phone clock that runs slow, is half
+    answered in step 1 and paid off in step 7.
+
+example:
+  story: >-
+    Maya, Theo and Priya plan Friday dinner in a group chat called Friday
+    dinner. Earlier they settled pizza or sushi, messages 41 to 43. Then Theo's
+    phone went off in a cinema. Maya is on a train with patchy signal. At 18:30
+    she sends "Running late, start without me", which becomes message 57. We
+    follow it from her phone to the others. Priya is online and should see it
+    at once. Theo's phone is off, so it must wait for him. And Maya's train
+    enters a tunnel just as her message is stored, so her phone never hears
+    back, and sends it again.
+  small: >-
+    The question sets a problem to keep in mind. Theo asks "Pizza or sushi?".
+    Twenty seconds later Maya answers "Sushi!", and a second after that Priya
+    answers "Pizza!". Maya's phone clock runs a minute slow, so her answer is
+    stamped before Theo's question. Ordered by the phones' own times, Maya
+    answers a question nobody has asked yet. Which order should all three
+    phones show, and what decides it? Step 7 pays it off: the chat's owner
+    gives the three messages numbers 41, 42 and 43 in the order they reach it,
+    and every phone shows that order.
+  values:
+    sender: Maya
+    online: Priya
+    offline: Theo
+    chat: Friday dinner
+    message: 'Running late, start without me'
+    message_number: 57
+    theo_last: 43
+    gateways: ['Gateway A', 'Gateway B']
+    chat_servers: ['Chat Server A', 'Chat Server B']
+
+scope:
+  asks:
+    - you: How many people, and how much do they write?
+      them: '{{dau}} a day, about {{msgs_per_user}} each.'
+    - you: How big are groups?
+      them: 'Up to {{max_group}}. The average message goes to {{avg_recipients}}.'
+    - you: What does "sent" promise the sender?
+      them: Once Maya sees a message as sent, it must never disappear. Everyone in the chat gets it, and sees it once.
+    - you: Do we keep history on the server?
+      them: Yes, so a new phone can load it.
+    - you: How fast must a message arrive?
+      them: Well under a second when the recipient is online.
+    - you: How exact must "online" be?
+      them: Roughly right is fine. It's a nice extra, not the product.
+    - you: One device per person?
+      them: Assume one at first, and say what changes with more.
+  must:
+    - Send text messages one to one and in groups of up to {{max_group}}.
+    - Deliver at once to anyone online, and hold messages for anyone offline.
+    - Show every message once, in the same order for everyone in the chat.
+    - Never lose a message its sender has seen as sent.
+    - Show whether a contact is online, and when they were last seen, roughly.
+  well:
+    - '{{peak_send_qps}} at peak, to {{avg_recipients}} each on average.'
+    - '{{online_connections}} open at the busiest moment.'
+    - Well under a second to an online recipient.
+    - Coming back after a dropped connection costs little.
+  not_now:
+    - Photos, files, and voice or video calls.
+    - The design of end-to-end encryption. It comes back in Go deeper.
+    - Big channels with thousands of members.
+    - Read receipts and typing indicators. Both come back in Go deeper.
+    - Several regions.
+
+steps:
+  - id: one-table
+    title: Send a message and keep it
+    reason:
+      kind: requirement
+      says: 'Maya sends the chat a message, and history stays on the server so a new phone can load it.'
+    idea: >-
+      One chat service and two tables. Maya's phone sends the message in a
+      plain request. The service checks that she is a member of the chat,
+      saves the message with the chat, the sender, the text and the time it
+      arrived, by the service's own clock, and replies. Theo's phone asks every
+      few seconds whether anything new has come: that's polling. With one
+      server, one clock stamps every message, so the chat has one order.
+    moves: [simplest-design, real-sql]
+    cost: Theo sees the message only at his phone's next ask, and nearly every ask comes back empty.
+    leaves_open: Fine for a small app. But a message should arrive well under a second, and we have millions of phones asking.
+    numbers: []
+    term: polling
+    pictures: [map:one-table, messages-table]
+    ask: What's the least we can build so Maya's message reaches Theo and stays in his history?
+    wrong:
+      - says: 'Order messages by the time on the sender''s phone'
+        breaks: 'phone clocks differ; Maya''s runs a minute slow, so her answer sits above the question it answers'
+    exit: Why does the service stamp the time, and not Maya's phone?
+
+  - id: arrive-now
+    title: Reach a phone the moment a message arrives
+    reason:
+      kind: number
+      n: poll_qps
+      against: peak_send_qps
+      says: 'To arrive within a second, every connected phone asks every second: {{poll_qps}}, against {{peak_send_qps}}. Nearly every ask is empty, and a message still waits up to a whole second.'
+    idea: >-
+      Turn it around, so the server speaks first. Each phone keeps one
+      connection open that the server can send down: a WebSocket, a connection
+      that stays open both ways. When Maya's message is saved, the service
+      writes it straight down Theo's connection. Nothing polls. Plain requests
+      stay only for loading old history.
+    moves: [breaking-number, options-with-verdicts]
+    options:
+      - try: 'Poll every second'
+        verdict: breaks
+        why: 'a message waits up to a whole second, and nearly every one of {{poll_qps}} comes back empty'
+      - try: 'Long polling: the phone asks, and the server holds the request open until something arrives'
+        verdict: 'works at a cost'
+        why: 'a new request after every message and every timeout, each with its headers and its trip through the load balancer'
+      - try: 'One open connection the server can send down'
+        verdict: 'our pick'
+    cost: Every online phone holds a connection open on our servers, all the time.
+    leaves_open: That's {{online_connections}} open at once. One server can't hold them.
+    numbers: [poll_qps, peak_send_qps, online_connections]
+    term: websocket
+    pictures: [map:arrive-now, poll-load, poll-wait]
+    ask: Theo should see Maya's message well under a second after she sends it. How does it get to his phone?
+    wrong:
+      - says: 'Poll faster, every tenth of a second'
+        breaks: 'ten times the empty asks, and a phone''s battery pays for every one'
+      - says: 'Long polling'
+        works_at_a_cost: 'a new request after every message and every timeout'
+    exit: Why does an open connection beat asking every second?
+
+  - id: gateways
+    title: Hold every open connection
+    reason:
+      kind: number
+      n: online_connections
+      against: conns_per_gateway
+      says: 'One server holds about {{conns_per_gateway}}. We have {{online_connections}}. And {{peak_send_qps}} is far more than one database writes.'
+    idea: >-
+      Split the work in two. Gateways are servers that only hold connections:
+      they pass what a phone sends to the chat service, and write what the chat
+      service hands them down the right connection. A load balancer, which
+      spreads new connections over the gateways, sends each phone to one. We
+      fill each gateway to {{gateway_util}} of its room: {{gateways}} in all.
+      One database machine can't take {{peak_send_qps}}, so the store is split
+      over many, by chat, and loading a chat reads one machine. One chat server
+      can't take that rate either, so the chat service runs on many, and for
+      now any chat server may take any message.
+    moves: [breaking-number, deciding-number]
+    why_enough: >-
+      One dead gateway spreads its phones thinly over the rest. The free room
+      is for losing many at once: a rack that loses power, or a batch of
+      gateways restarted by a deploy. A deploy drains a gateway slowly: it takes
+      no new connections and closes its old ones a few at a time.
+    cost: >-
+      A deploy of the chat logic no longer drops anyone's connection, and each
+      side grows on its own. But Maya and Theo are now nearly always on
+      different gateways.
+    leaves_open: Maya's message reaches Gateway A. Priya is on Gateway B, one of {{gateways}}. How does it find her?
+    numbers: [online_connections, conns_per_gateway, gateway_util, gateways, peak_send_qps, db_writes]
+    term: gateway
+    pictures: [map:gateways, open-connections]
+    ask: '{{online_connections}} are open at once. Who holds them, and how many servers is that?'
+    wrong:
+      - says: 'Let the chat servers hold the connections too'
+        works_at_a_cost: 'every deploy of the chat logic drops millions of phones, and connections and messages can''t grow apart'
+      - says: 'Fill each server to its limit'
+        breaks: 'when a rack or a deploy batch goes, its phones have nowhere to go'
+    exit: Why do gateways do nothing but hold connections?
+
+  - id: find-recipient
+    title: Find the gateway that holds the recipient
+    reason:
+      kind: example
+      says: 'Maya is on Gateway A and Priya on Gateway B. The chat server has Maya''s message and doesn''t know where Priya is.'
+    idea: >-
+      Keep a small note of where each person is connected: a session registry,
+      a key-value store from person to gateway. When Priya connects, her
+      gateway writes "Priya is on Gateway B". The entry has a short life: the
+      gateway writes it afresh on each of Priya's heartbeats, a tiny "still here"
+      every {{heartbeat_seconds}}, and it deletes itself {{key_life_seconds}}
+      after the last one. The chat server looks up each member of the chat and
+      hands the message to their gateways. A group of {{max_group}} is just
+      more lookups. When a connection closes, its gateway deletes the entry
+      only if it still names that gateway, in one step on the store, so a late
+      goodbye from an old gateway can't wipe a new entry.
+    moves: [options-with-verdicts]
+    options:
+      - try: 'Send every message to every gateway'
+        verdict: breaks
+        why: 'all {{gateways}} handle every message, so adding gateways for more phones makes each message dearer'
+      - try: 'A channel per person on a message broker'
+        verdict: 'works at a cost'
+        why: 'one more system to run, and millions of channels come and go as phones reconnect'
+      - try: 'A registry: look the person up'
+        verdict: 'our pick'
+    cost: >-
+      Renewals at {{heartbeat_qps}} and lookups at {{peak_delivery_qps}}:
+      {{registry_ops}}. Each in-memory machine runs at {{kv_util}} of its
+      {{kv_ops}}, so the registry is split over {{registry_nodes}}. If one
+      dies, its people's messages go the offline way until their next
+      heartbeat writes the entry back. And an entry can point at a gateway
+      that died, until it runs out.
+    leaves_open: Theo's phone is off in the cinema. The registry has no entry for him. Where does Maya's message go?
+    numbers: [heartbeat_seconds, key_life_seconds, max_group, heartbeat_qps, peak_delivery_qps, registry_ops, kv_util, registry_nodes]
+    term: session-registry
+    pictures: [map:find-recipient, 'two-gateways:apart', 'two-gateways:found']
+    ask: Priya is on one of {{gateways}}. How does Maya's message find her connection?
+    wrong:
+      - says: 'Send it to every gateway, and let the right one deliver'
+        breaks: 'every gateway handles every message, and the cost grows with the fleet'
+      - says: 'A channel per person on a broker'
+        works_at_a_cost: 'millions of channels come and go as phones reconnect'
+    exit: How does the registry stay right when a gateway dies without telling anyone?
+
+  - id: offline
+    title: Hold a message for someone offline
+    reason:
+      kind: example
+      says: 'Theo''s phone is off. The registry has no entry for him, so no gateway can hand him the message.'
+    idea: >-
+      The message is already in the store, so it waits there. The chat server
+      also sends a push notification, a nudge through the phone maker's own
+      service that reaches Theo's phone even with our app closed; while the
+      phone is off, the push service holds the nudge. When Theo opens
+      the app, his phone connects and loads the chat from the store. A
+      connection can also look open when it isn't: a phone in a tunnel, or a
+      gateway that just died. So a phone acks each message it gets, and if no
+      ack comes within {{delivery_timeout_seconds}}, the chat server treats the
+      person as offline and pushes.
+    moves: [wrong-answer-failing]
+    cost: >-
+      The push service is not ours. It may be slow or drop a nudge; then Theo
+      sees the message when he next opens the app. And Maya's message now lives
+      only in our store, for as long as Theo is away.
+    leaves_open: If the store's machine dies, Theo never gets it. What does "sent" have to promise Maya?
+    numbers: [delivery_timeout_seconds]
+    term: push-notification
+    pictures: [map:offline, 'theo-offline:no-entry', 'theo-offline:held', 'priya-tunnel:written', 'priya-tunnel:pushed']
+    ask: Theo's phone is off. Where is Maya's message until he comes back, and how does he learn it's there?
+    wrong:
+      - says: 'Keep the message in the gateway''s memory until Theo connects'
+        breaks: 'Theo may come back on another gateway, and a restart loses it'
+      - says: 'Send the whole message only through the push service'
+        breaks: 'the push service may drop it, and we''d have nothing to send again'
+      - says: 'It was written down the connection, so it was delivered'
+        breaks: 'a phone in a tunnel leaves a connection that looks open; the write succeeds and nothing arrives'
+    exit: What does Theo see if the push is lost?
+
+  - id: never-lost
+    title: Never lose a message once it shows as sent
+    reason:
+      kind: requirement
+      says: >-
+        Once Maya sees her message as sent, it must never disappear. But if the
+        store copies each write to its spares a moment later, and its machine
+        dies first, a spare takes over without the newest messages.
+    idea: >-
+      Three things, in this order. The chat server writes the message to the
+      store, and the store keeps {{copies}} on different machines; the write
+      counts only once a majority of them have it. If the main copy dies, the
+      new main is picked from the copies that hold every write it counted.
+      Then the chat server tells Maya it's sent: that's the ack. Only then
+      does it look Theo and Priya up and deliver. A crash before the ack loses
+      nothing Maya was promised: her phone sends again. A crash after it
+      leaves the message safe, though perhaps not yet delivered.
+    moves: [wrong-answer-failing, numbered-flow]
+    options:
+      - try: 'Ack Maya and deliver first, write to the store after'
+        verdict: breaks
+        why: 'a crash between the ack and the write loses a sent message, and offline Theo never gets it'
+      - try: 'Ack once the main copy has it, and copy to the spares in the background'
+        verdict: breaks
+        why: 'a failover loses the last messages, all of them already shown as sent'
+      - try: 'Ack once a majority of copies have it, then deliver'
+        verdict: 'our pick'
+    cost: >-
+      A write to several machines sits on every send's path, a few
+      milliseconds before Maya's tick. A year of messages fills
+      {{yearly_stored}} across every copy. And a crash just after the ack
+      leaves online Priya without the message until something sends it to
+      her; step 9 says what.
+    leaves_open: >-
+      Many chat servers now take messages for one chat, each stamping its own
+      clock. Remember the problem from the question.
+    numbers: [copies, yearly_stored]
+    term: synchronous-replication
+    pictures: [map:never-lost, 'maya-sends:crash', 'maya-sends:reordered']
+    ask: When may Maya's phone show the message as sent, and what must already have happened?
+    wrong:
+      - says: 'As soon as the chat server has it in memory'
+        breaks: 'a crash then loses a message Maya was told was sent'
+      - says: 'After Theo has it'
+        works_at_a_cost: 'offline Theo would leave Maya waiting for hours'
+    exit: Why is the ack sent after the write and before delivery?
+
+  - id: one-order
+    title: Give every chat one order
+    reason:
+      kind: example
+      says: >-
+        Maya's "Sushi!" reaches Chat Server A, and Priya's "Pizza!" reaches Chat
+        Server B a second later. A stamps "Sushi!" and stalls before saving; B
+        stamps and saves "Pizza!" at once. So "Sushi!" is saved second, with
+        the earlier stamp, and slips in above a message phones already show.
+    idea: >-
+      One place decides. Each chat has one owner, a chat server picked by
+      hashing the chat's id, and every message for that chat goes to its owner.
+      A coordination service, a small replicated store each chat server checks
+      in with every few seconds, keeps the list of live chat servers; one that
+      stops checking in drops off, and its chats move. The owner gives each message the next sequence number, its place in the
+      chat, and every phone shows the chat in number order. Time is only shown,
+      never used to sort. The owner keeps the counter in memory, saves a chat's
+      messages one after another, retries a failed save with the same number,
+      and delivers in number order. The store saves a message only if its
+      number is still free, in one step, so two writers can't take the same
+      place. Nothing is ordered across chats, because nobody can see that
+      order.
+    worked: >-
+      Theo's "Pizza or sushi?" reaches the owner first and gets 41. Maya's
+      "Sushi!" comes next and gets 42, whatever her phone's clock says. Priya's
+      "Pizza!" gets 43. All three phones show 41, 42, 43.
+    moves: [tiny-example, options-with-verdicts]
+    options:
+      - try: 'The time on the sender''s phone'
+        verdict: breaks
+        why: 'Maya''s clock runs a minute slow, so her answer comes before the question'
+      - try: 'The time on the chat server'
+        verdict: breaks
+        why: 'a message stamped first can be saved second, and slip in above what phones show'
+      - try: 'The chat''s database machine numbers each message as it saves it'
+        verdict: 'works at a cost'
+        why: 'every send waits on a locked counter, and nothing delivers in that order'
+      - try: 'One counter for every chat'
+        verdict: 'works at a cost'
+        why: 'one order for everything, which nobody needs, through one machine'
+      - try: 'A number per chat, from its owner'
+        verdict: 'our pick'
+    cost: >-
+      Every message of a chat passes through one server. If the owner dies, its
+      chats pause for a few seconds until a new owner takes over; Maya's phone
+      shows the message as sending, and sends again.
+    leaves_open: Maya's phone sends again whenever it hears nothing back. What if the first try was saved?
+    numbers: []
+    term: sequence-number
+    pictures: ['dinner-chat:servers', 'dinner-chat:agreed', map:one-order]
+    ask: Maya's and Priya's answers arrive at nearly the same moment, on two chat servers. Who decides which comes first?
+    wrong:
+      - says: 'Sort by the time on the phone'
+        breaks: 'Maya''s clock runs a minute slow, so her answer sits above the question'
+      - says: 'Sort by the server''s time'
+        breaks: 'two servers'' clocks differ, and a message stamped first but saved second lands above what phones already show'
+    exit: Why does a number from one owner give one order, when clocks can't?
+
+  - id: retries
+    title: Show a resent message once
+    reason:
+      kind: example
+      says: >-
+        Maya's message is saved as 57. Her train enters a tunnel as the ack comes
+        back, so her phone never hears it. Out of the tunnel, it sends the message
+        again. Saved again as 58, it shows twice.
+    idea: >-
+      Maya's phone gives each message an id of its own, made before the first
+      try and kept on every retry. It keeps unacked messages and their ids on
+      its own storage, so a restart still retries them. The owner looks that id
+      up in the chat before handing out a number. If it's there, the owner
+      answers with the original number, writes nothing, and delivers it again,
+      in case the first owner died before delivering. The store's unique
+      constraint on the chat and that id catches two tries that arrive
+      together. Theo's phone ignores any number it already holds. Maya's phone
+      sends a chat's messages one at a time, each after the last one's ack, so
+      her own keep the order she typed.
+    moves: [tiny-example, wrong-answer-failing]
+    cost: An extra lookup per send, and an index on the chat and the phone's id.
+    leaves_open: Theo comes back after two hours. Which messages does his phone ask for?
+    numbers: []
+    term: idempotency-key
+    pictures: ['maya-tunnel:lost', 'maya-tunnel:again']
+    ask: The message was saved, but the ack never reached Maya, so her phone sends again. How does the owner know it's the same message?
+    wrong:
+      - says: 'Never retry'
+        breaks: 'a message lost on the way up is lost for good, though Maya''s phone still shows it'
+      - says: 'Spot repeats by the same text from the same person'
+        breaks: 'Maya may really send "ok" twice'
+      - says: 'Give the repeat a number, then delete it'
+        breaks: 'it leaves a hole in the chat that every phone waits on'
+    exit: Why does the owner look the id up before handing out a number?
+
+  - id: catch-up
+    title: Catch up after time away
+    reason:
+      kind: example
+      says: >-
+        Theo's phone comes back after two hours. Friday dinner moved from 43 to
+        57 while he was gone, two other chats moved too, and most of his chats
+        didn't move at all.
+    idea: >-
+      Each message is stored once, in its chat's log. Beside it, each person
+      has a chat list: a row per chat with the chat's latest number and a
+      cursor, the last number that person's phone has acked. The owner saves
+      a message, bumps each member's latest number (a bump only raises it),
+      acks the sender, and only then looks members up; a retry redoes the
+      bump. Theo's phone reads his one chat list, and for each chat whose
+      latest number is past what it holds, sends its own last number and gets
+      what follows, in order. A phone moves its cursor only over an unbroken
+      run of numbers, and asks for any gap. Delivered means every recipient's
+      cursor has passed the message; the owner hears as cursors are written
+      and sends the sender a tick. On reconnect the gateway writes Theo into
+      the registry before asking what he missed: a message saved before the
+      read is in the batch, and one saved after is looked up after the
+      registry write, so it reaches his new gateway live. A new owner of a
+      chat sends each member what's past their cursor.
+    moves: [tiny-example, real-sql, options-with-verdicts]
+    options:
+      - try: 'Copy each message into every member''s inbox'
+        verdict: 'works at a cost'
+        why: 'as many writes, and a group message''s text stored once per member'
+      - try: 'Ask every chat the phone holds what''s new'
+        verdict: 'works at a cost'
+        why: 'a read for every chat on every reconnect, though most chats didn''t move'
+      - try: 'One log per chat, and a chat list per person'
+        verdict: 'our pick'
+    cost: >-
+      A write per recipient per message, {{peak_delivery_qps}}, to bump the
+      chat lists: at {{db_writes}} a machine, {{chat_list_machines}} for that
+      alone. Cursor writes come as phones ack. Gateways gather acks and write
+      cursors once a second, which saves round trips, not rows; a lost batch
+      only means a message comes again, and the phone ignores it.
+    leaves_open: One phone coming back is cheap. What about every phone at once?
+    numbers: [peak_delivery_qps, db_writes, chat_list_machines]
+    term: cursor
+    pictures: [map:catch-up, three-chats, mid-reconnect]
+    ask: Theo was away for two hours. What's the least his phone can say so the server knows what he missed?
+    wrong:
+      - says: 'Send the recent history of every chat'
+        breaks: 'phones reconnect all day, so most of it is already on the phone'
+      - says: 'Send everything since the time he went offline'
+        breaks: 'it trusts a clock again, and a message numbered before he left can be saved after'
+      - says: 'Move the cursor to the highest number received'
+        breaks: 'if 43 arrives before 42, the cursor skips 42 for good'
+    exit: Why does the gateway write the registry before reading what Theo missed?
+
+  - id: reconnect-storm
+    title: Survive everyone reconnecting at once
+    reason:
+      kind: number
+      n: reconnect_burst_qps
+      against: fleet_accept
+      says: >-
+        A network blip at the evening peak drops every phone, and each one
+        tries again within {{reconnect_burst_seconds}}: {{reconnect_burst_qps}},
+        against {{fleet_accept}} that all the gateways can take. Each is a
+        registry write and a catch-up read too.
+    idea: >-
+      Two brakes. Phones wait before reconnecting after a drop, with jittered
+      backoff: each waits a random time, longer after each failure, so they
+      come back spread over about {{reconnect_spread_seconds}}. That's
+      {{reconnect_qps}}. And each gateway takes only {{new_conns_per_gateway}};
+      a phone turned away waits longer and tries again. Each phone let in also
+      reads the store, so the cap is set no higher than the store and the
+      registry can take. A person who opens the app connects at once; only
+      phones that were dropped wait.
+    moves: [breaking-number, options-with-verdicts]
+    options:
+      - try: 'Reconnect at once'
+        verdict: breaks
+        why: 'all {{online_connections}} in a few seconds, many times what the gateways can take, and failed tries come back in step'
+      - try: 'Add servers for the storm'
+        verdict: 'works at a cost'
+        why: 'a fleet sized for a minute a month, idle the rest of the time'
+      - try: 'Jittered backoff, and a cap on new connections per gateway'
+        verdict: 'our pick'
+    cost: >-
+      The last phones are back no sooner than {{storm_seconds}} after the
+      blip, a little past the spread, and later if waits grow; they show
+      "connecting" until then. Their messages wait safely in the store,
+      and arrive with the catch-up.
+    leaves_open: Connected or not, Maya wants to know if Theo is online.
+    numbers: [reconnect_burst_seconds, reconnect_burst_qps, fleet_accept, reconnect_spread_seconds, reconnect_qps, new_conns_per_gateway, storm_seconds]
+    term: jittered-backoff
+    pictures: [map:reconnect-storm, 'rates:storm', 'rates:calmer', everyone-returns]
+    ask: The network blinks and every phone loses its connection at once. What reaches the gateways in the next minute?
+    wrong:
+      - says: 'Retry every second until it works'
+        breaks: 'every phone retries in step, and each wave is as big as the first'
+      - says: 'Add servers for the storm'
+        works_at_a_cost: 'a fleet sized for a minute a month'
+    exit: Why does each phone wait a random time, and not a fixed one?
+
+  - id: presence
+    title: Show who is online
+    reason:
+      kind: example
+      says: >-
+        Theo rides home on a train, and his connection drops and returns every
+        few minutes. If every contact hears of every change, hundreds of
+        phones get an update each time, on top of {{heartbeat_qps}} already,
+        the biggest rate in the system.
+    idea: >-
+      Presence is a key with a time to live: a life after which the store
+      deletes it. Each heartbeat renews Theo's key; {{key_life_seconds}} after
+      the last one, it runs out, and that's him going offline. Nothing has to
+      spot it. Each heartbeat also writes a last-seen value that never runs
+      out, stamped by the presence store's own clock. Nobody is told of
+      changes: Maya's app asks about the people on her screen, when she opens
+      a chat and again every heartbeat while it's open. In a group, it looks
+      up only the members on screen. The keys live in a
+      presence store of their own, apart from the registry.
+    moves: [options-with-verdicts]
+    options:
+      - try: 'Tell every contact of every change'
+        verdict: breaks
+        why: 'one flaky train ride sends hundreds of updates, again and again'
+      - try: 'Read the registry entry as "online"'
+        verdict: 'works at a cost'
+        why: 'every open chat''s reads land on the store that delivery depends on, and it keeps no last seen'
+      - try: 'A short-lived key, read only for the people on screen'
+        verdict: 'our pick'
+    cost: >-
+      A second write per heartbeat, another {{heartbeat_qps}}. Presence can be
+      up to {{presence_stale}} out of date. If the presence store is lost,
+      everyone looks offline until their next heartbeat, and people already
+      offline lose their last seen; messages carry on.
+    leaves_open: Nothing. This is the final design.
+    numbers: [heartbeat_qps, key_life_seconds, presence_stale]
+    term: ttl
+    pictures: ['rates:heartbeats', 'train-ride:flood', 'train-ride:quiet', map:presence]
+    ask: Maya opens Friday dinner. How does her app know who's online, without it costing more than the messages?
+    wrong:
+      - says: 'Tell every contact each time someone comes or goes'
+        breaks: 'phones drop and return all day, so one flaky connection floods hundreds of contacts'
+      - says: 'Detect the disconnect on the gateway and broadcast it'
+        breaks: 'a phone that just goes quiet never says goodbye, and the broadcast has the same cost'
+    exit: Why does presence cost so little, though heartbeats are the biggest rate?
+
+final:
+  picture: map:final
+  flows:
+    - id: flow-send
+      title: One message, end to end
+      lines:
+        - Maya's phone gives "Running late, start without me" its own id, keeps it on disk, and sends it to Gateway A.
+        - Gateway A passes it to the owner of Friday dinner.
+        - The owner checks the id is new, gives the message 57, saves it on a majority of copies, and bumps each member's chat list.
+        - The owner acks Maya with 57 through Gateway A, and her phone shows it as sent.
+        - The owner looks up Theo and Priya in the registry.
+        - Priya is on Gateway B, which writes the message down her connection.
+        - Theo has no entry, so the owner sends a push to his phone.
+        - Priya's phone acks, and her cursor moves past 57. Maya sees it as delivered once Theo's phone acks too.
+    - id: flow-return
+      title: Theo comes back and catches up
+      lines:
+        - Theo opens the app, and his phone connects through the load balancer to a gateway.
+        - The gateway writes Theo into the registry.
+        - Then it asks the chat service what Theo missed.
+        - The chat service reads Theo's chat list, and sends each chat's latest number.
+        - His phone finds three chats past what it holds, and gets everything after its own last number in each.
+        - His phone ignores any number it holds, and acks its new cursors.
+        - From now on, new messages reach him straight down his connection.
+  stored: stores
+
+recap:
+  picture: map:final
+  check_yourself: from-exits      # one question per step, from each step's exit
+
+go_deeper:
+  - id: owner-change
+    title: 'A chat changes owner'
+    covers: 'the coordination service leases each chat and issues a fencing token; the new owner records its token in the store, then reads the highest saved number; a refused old owner checks its lease and stops; recently written chats, found by a time index, get what each cursor lacks; a phone that sees a number skip asks for the gap, and moves past a number that does not exist'
+    pictures: [owner-change]
+  - id: devices
+    title: 'A phone and a laptop'
+    covers: 'a cursor per device, a registry entry per device, and a message sent from one device delivered to the sender''s others'
+    pictures: [two-devices]
+  - id: receipts
+    title: 'Read receipts and typing'
+    covers: 'events that may be lost: typing is never stored, read is a second cursor that only moves forward'
+  - id: busy-group
+    title: 'One very busy group'
+    covers: 'all its messages go through one owner; comparing its rate with what one chat server takes; moving it to an owner of its own and capping its rate; what changes if groups had thousands of members'
+  - id: encryption
+    title: 'End-to-end encryption'
+    covers: 'the server stores and relays text it can''t read: what it can no longer do (search, history for a new phone without the keys), and what works as before (numbers, cursors, delivery)'
+  - id: regions
+    title: 'Several regions'
+    covers: 'each chat''s owner lives in one region, gateways near the phones, and what a message across regions waits for'
+
+pictures:
+  - id: question
+    shows: 'Friday dinner: three phones, one message on its way'
+    kind: 'question picture'
+    look: sketch
+    where: question
+  - id: map
+    shows: 'The system, a stage per step'
+    kind: 'growing system map'
+    look: sketch
+    where: 'every step'
+    stages: [one-table, arrive-now, gateways, find-recipient, offline, never-lost, one-order, catch-up, reconnect-storm, presence]
+    note: 'polling leaves at arrive-now; the chat service splits from the gateways at gateways; the store gains its copies at never-lost; owners by chat id come at one-order; retries shows the stage before; chat lists join at catch-up; presence keys join at presence'
+  - id: dinner-chat
+    shows: 'Pizza or sushi: ordered by phones, by two servers, then numbered'
+    kind: 'strips of messages, three stages'
+    look: sketch
+    where: [question, one-order]
+    stages: [phones, servers, agreed]
+  - id: messages-table
+    shows: 'The messages and members tables'
+    kind: 'tables'
+    look: clean
+    where: one-table
+  - id: poll-load
+    shows: 'Asks a second against messages a second, to scale'
+    kind: 'bar chart to scale'
+    look: clean
+    where: arrive-now
+  - id: poll-wait
+    shows: 'Maya''s message waiting for Theo''s next ask, then sent at once'
+    kind: 'timeline, two stages'
+    look: clean
+    where: arrive-now
+  - id: open-connections
+    shows: 'Open connections against one server''s room'
+    kind: 'bar chart to scale'
+    look: clean
+    where: gateways
+  - id: two-gateways
+    shows: 'Maya on Gateway A, Priya on Gateway B, and the lookup between'
+    kind: 'hand-made drawing, two stages'
+    look: sketch
+    where: find-recipient
+    stages: [apart, found]
+  - id: theo-offline
+    shows: 'No entry for Theo: the store keeps the message and a push nudges his phone'
+    kind: 'flow, two stages'
+    look: sketch
+    where: offline
+    stages: [no-entry, held]
+  - id: priya-tunnel
+    shows: 'Priya in a tunnel: a write that succeeds, no ack, then a push'
+    kind: 'flow, two stages'
+    look: sketch
+    where: offline
+    stages: [written, pushed]
+  - id: maya-sends
+    shows: 'Saving, the ack and delivery, in two orders'
+    kind: 'strips of steps, two stages'
+    look: sketch
+    where: never-lost
+    stages: [crash, reordered]
+  - id: maya-tunnel
+    shows: 'The ack lost in a tunnel, and the same message sent again'
+    kind: 'sequence, two stages'
+    look: sketch
+    where: retries
+    stages: [lost, twice, again]
+  - id: three-chats
+    shows: 'Theo''s chat list against his cursors, and what comes back'
+    kind: 'table'
+    look: clean
+    where: catch-up
+  - id: mid-reconnect
+    shows: 'A message saved while Theo reconnects'
+    kind: 'sequence'
+    look: clean
+    where: catch-up
+  - id: rates
+    shows: 'Messages, deliveries, reconnects and heartbeats a second, to scale'
+    kind: 'bar chart to scale, three stages'
+    look: clean
+    where: [reconnect-storm, presence]
+    stages: [storm, calmer, heartbeats]
+  - id: everyone-returns
+    shows: 'Phones coming back after a blip, with and without waiting'
+    kind: 'timeline'
+    look: clean
+    where: reconnect-storm
+  - id: train-ride
+    shows: 'Theo''s connection dropping, and who hears of it'
+    kind: 'hand-made drawing, two stages'
+    look: sketch
+    where: presence
+    stages: [flood, quiet]
+  - id: flow-send
+    shows: 'One message, end to end'
+    kind: 'numbered flow'
+    look: sketch
+    where: final
+  - id: flow-return
+    shows: 'Theo comes back and catches up'
+    kind: 'numbered flow'
+    look: sketch
+    where: final
+  - id: stores
+    shows: 'What''s stored where'
+    kind: tables
+    look: clean
+    where: final
+  - id: owner-change
+    shows: 'A chat moving to a new owner while an old one is slow'
+    kind: sequence
+    look: sketch
+    where: 'go deeper'
+  - id: two-devices
+    shows: 'One person on a phone and a laptop, a cursor each'
+    kind: 'table'
+    look: sketch
+    where: 'go deeper'
+
+# numbers_draft: every number the story shows, as an id with a formula sketch.
+#   givens: dau, msgs_per_user, avg_recipients, peak_factor, online_share,
+#           conns_per_gateway, gateway_util, db_writes, heartbeat_seconds,
+#           key_life_seconds, kv_ops, kv_util, delivery_timeout_seconds, msg_bytes,
+#           copies, reconnect_burst_seconds, reconnect_spread_seconds,
+#           new_conns_per_gateway, max_group, poll_seconds
+#   messages_per_day    = dau * msgs_per_user                        (aside)
+#   peak_send_qps       = dau * msgs_per_user / DAY * peak_factor     messages a second at peak
+#   peak_delivery_qps   = peak_send_qps * avg_recipients              deliveries a second at peak
+#   online_connections  = dau * online_share / 100                    connections open at peak
+#   poll_qps            = online_connections / poll_seconds           asks a second if every phone polls
+#   gateways            = ceil(online_connections / (conns_per_gateway * gateway_util / 100))
+#   heartbeat_qps       = online_connections / heartbeat_seconds      heartbeats a second
+#   registry_ops        = heartbeat_qps + peak_delivery_qps           renewals and lookups a second
+#   registry_nodes      = ceil(registry_ops / (kv_ops * kv_util / 100))
+#   chat_list_machines  = ceil(peak_delivery_qps / db_writes)        store machines for chat-list bumps
+#   yearly_stored       = messages_per_day * 365 * msg_bytes * copies disk a year, every copy
+#   reconnect_burst_qps = online_connections / reconnect_burst_seconds
+#   fleet_accept        = gateways * new_conns_per_gateway
+#   reconnect_qps       = online_connections / reconnect_spread_seconds
+#   storm_seconds       = online_connections / fleet_accept
+#   presence_stale      = key_life_seconds + heartbeat_seconds

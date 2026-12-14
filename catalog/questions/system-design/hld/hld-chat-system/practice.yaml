@@ -1,0 +1,192 @@
+# Practice on your own: the plan, and the checkpoints a design must pass, three hints each.
+brief: Design a chat app for phones, one to one and in groups of up to {{max_group}}. Messages arrive
+  at once when the recipient is online, wait when they're offline, are never lost once shown as sent,
+  never show twice, and appear in one order for everyone. {{dau}} use it daily; at the busiest moment
+  {{online_connections}} are open.
+plan:
+- part: 'Scope: scale, groups, what sent promises'
+  minutes: 5
+- part: A first design, then open connections and gateways
+  minutes: 10
+- part: Finding the recipient, and offline people
+  minutes: 8
+- part: Never lost, one order, no repeats
+  minutes: 14
+- part: Catching up, a reconnect storm, presence
+  minutes: 8
+checkpoints:
+- id: slow-clock
+  case: Maya's phone clock runs a minute slow. She answers Theo's question. Where does her answer appear?
+  passes: Below the question. The phone's clock never decides the order.
+  steps:
+  - one-table
+  - one-order
+  hints:
+  - Whose clock does your design trust?
+  - Phone clocks are set by their owners, and drift.
+  - Let the server, and later one owner per chat, decide the order.
+- id: within-a-second
+  case: Theo is online. How long after Maya sends does her message reach his phone, and what does that
+    cost across everyone online?
+  passes: At once, down a connection the server holds open, with no asking at all.
+  steps:
+  - arrive-now
+  hints:
+  - How often would every phone have to ask?
+  - That's {{poll_qps}}, nearly all empty.
+  - Keep a connection open, and let the server send down it.
+- id: connections
+  case: '{{online_connections}} are open at once. Where do they live, and what happens when a rack of
+    those servers loses power?'
+  passes: On gateways that only hold connections, filled to {{gateway_util}}, so the spare room takes
+    the dropped phones.
+  steps:
+  - gateways
+  hints:
+  - How many does one server hold?
+  - Should those servers also run the chat logic?
+  - Gateways only, about {{gateways}}, with spare room for losing many at once.
+- id: other-gateway
+  case: Maya is on one gateway and Priya on another. How does your chat server know where to send?
+  passes: It looks Priya up in a store from person to gateway, kept alive by heartbeats.
+  steps:
+  - find-recipient
+  hints:
+  - What's the one fact the chat server lacks?
+  - Sending to every gateway costs more as you add gateways.
+  - Keep person to gateway in a fast store, renewed by heartbeats, and look it up.
+- id: late-goodbye
+  case: Priya moves from Gateway B to Gateway C. B closes her old connection a moment later. Is her entry
+    still right?
+  passes: Yes. B deletes the entry only if it still names B, in one step on the store.
+  steps:
+  - find-recipient
+  hints:
+  - What does B do when a connection closes?
+  - Her entry already says C.
+  - Delete only if it still names you, checked and deleted in one atomic step.
+- id: phone-off
+  case: Theo's phone is off. Where is Maya's message, and how does he find out?
+  passes: In the store. A push nudge waits for his phone to come back on, and the app then loads the chat.
+  steps:
+  - offline
+  hints:
+  - Where is the message already?
+  - Theo's app is closed.
+  - Keep it in the store, and send a push nudge, not the message.
+- id: tunnel-write
+  case: Priya's train enters a tunnel. Her gateway writes Maya's message to her connection, and the write
+    succeeds. Was it delivered?
+  passes: Not until her phone acks. With no ack in {{delivery_timeout_seconds}}, the chat server pushes.
+  steps:
+  - offline
+  hints:
+  - Does a successful write mean the phone has it?
+  - The connection only looks open.
+  - Wait for the phone's ack, and push when it doesn't come.
+- id: crash-after-ack
+  case: Your server tells Maya her message is sent, then crashes. Where is the message?
+  passes: Safe on a majority of the store's copies, since the ack comes only after that write.
+  steps:
+  - never-lost
+  hints:
+  - What happened before the ack?
+  - One copy isn't enough if its machine dies.
+  - Save on a majority of copies, then ack, then deliver.
+- id: two-servers
+  case: Maya's and Priya's answers reach two chat servers a second apart, and one pauses before saving.
+    Do all three phones show the same order?
+  passes: Yes. One owner per chat numbers both, and phones sort by number.
+  steps:
+  - one-order
+  hints:
+  - Which server's clock wins?
+  - A message stamped first can be saved second.
+  - Send every message of a chat to one owner, which hands out the next number.
+- id: lost-ack
+  case: Maya's message is saved as 57, but the reply is lost in a tunnel and her phone sends it again.
+    What does the chat show?
+  passes: 57 once. The phone's own id is found, and the owner answers 57 without saving again.
+  steps:
+  - retries
+  hints:
+  - What's the same about both tries?
+  - 'Text alone isn''t enough: people send "ok" twice.'
+  - Give each message an id on the phone, and look it up before numbering.
+- id: two-hours
+  case: Theo comes back after two hours, in dozens of chats. What does his phone ask for, and how many
+    chats are read?
+  passes: Only the chats past his last number, found from his one chat list, each from that number on.
+  steps:
+  - catch-up
+  hints:
+  - What does his phone already know about each chat?
+  - Most of his chats didn't move.
+  - Keep a chat list per person with each chat's latest number; for each chat that moved, send the last number held.
+- id: early-message
+  case: Theo's phone holds up to 43, then gets 45 before 44. What does it do?
+  passes: Holds 45, asks for 44, and moves its position past 45 only once 44 is in.
+  steps:
+  - catch-up
+  hints:
+  - What would skipping to 45 lose?
+  - A position should only move over an unbroken run.
+  - Ask for the gap before moving on.
+- id: saved-mid-reconnect
+  case: A message is saved while Theo is reconnecting. Does he get it?
+  passes: Yes. The gateway writes the registry before asking what he missed, so it's in the batch or
+    comes live; at worst twice, and the second is ignored.
+  steps:
+  - catch-up
+  hints:
+  - Which happens first, the registry write or the catch-up read?
+  - Try a message saved between them, each way.
+  - Write the registry first, then read; ignore numbers already held.
+- id: blip
+  case: Every phone drops at the evening peak. What reaches the gateways in the next five seconds?
+  passes: Far more than they accept, unless phones wait random, growing times and gateways cap new connections.
+    Even then, the last phones are back no sooner than {{storm_seconds}}.
+  steps:
+  - reconnect-storm
+  hints:
+  - How many phones, in how many seconds?
+  - That's {{reconnect_burst_qps}} against {{fleet_accept}}.
+  - Jittered backoff, and a cap per gateway.
+- id: flaky-train
+  case: Theo's connection drops every few minutes on a train. How many updates does that send, and to
+    whom?
+  passes: None. Presence is a short-lived key that only open chats ask about.
+  steps:
+  - presence
+  hints:
+  - Who needs to know right now?
+  - Most of his contacts aren't looking.
+  - Renew a short-lived key with heartbeats, and let apps ask only about who's on screen.
+self_check:
+  mid:
+  - I asked about scale, groups and what sent promises.
+  - I kept a connection open per phone instead of polling.
+  - I put connections on their own servers.
+  - I saved before acking, and held messages for offline people with a push.
+  senior:
+  - I found the recipient's gateway with a lookup kept alive by heartbeats.
+  - I ordered each chat by one owner's numbers, not clocks.
+  - I made retries safe with the phone's own id.
+  - I caught up from the last number per chat, reading only chats that moved.
+  staff:
+  - I saved on a majority of copies and said what happens to a message acked but not delivered.
+  - I handled the reconnect race and the storm.
+  - I made presence a short-lived key read on demand, with last seen.
+  - I covered a new owner, several devices and encryption.
+variants:
+- id: channels
+  title: Channels with thousands of members
+  change: Groups can now have tens of thousands of members. What changes for delivery, chat lists and
+    presence?
+- id: media
+  title: Photos and files
+  change: Messages can carry photos and files. Where do they go, and what does the message hold?
+- id: two-regions
+  title: Two regions
+  change: People in two regions chat with each other. Where does each chat's owner live, and what does
+    a message wait for?
