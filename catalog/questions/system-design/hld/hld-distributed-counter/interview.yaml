@@ -1,0 +1,268 @@
+# The interviewer's notes for Distributed Counter, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: 'Let''s design a counter service: the likes under a post and the views under a video, for millions
+  of people. Take Noor, who likes Kiko''s photo of a fox. How would you keep that count?'
+clarifications:
+- ask: How many changes and reads do we get?
+  answer: About {{avg_updates}} over a day and {{peak_updates}} at the evening peak. Reads reach {{peak_reads}},
+    since every post shown shows its counts.
+  shows: question
+- ask: How hot can one counter get?
+  answer: A viral post can take {{viral_updates}} on its own, and be read {{viral_reads}}.
+- ask: How exact does the count need to be?
+  answer: Every accepted like counts exactly once in the end. A count that drops or doubles is a visible
+    bug.
+- ask: How fresh?
+  answer: A few seconds behind is fine for others. The person who liked must see their own like at once.
+- ask: Who decides whether someone already likes a post?
+  answer: A likes service keeps who likes what, in its own database. Views have no such list.
+- ask: Can a caller send the same change twice?
+  answer: Yes. A caller that gets no answer sends again, for up to {{retry_s}}.
+  shows: lost-answer@twice
+- ask: Do counts go down?
+  answer: Likes do, when someone unlikes. Views only go up. Nothing here must stop at zero.
+- ask: How many counters are there?
+  answer: About {{counters}}, most of them quiet.
+- ask: One region or several?
+  answer: Start with one. Say what you'd change for several.
+path:
+- phase: Scope, and the hot counter
+  minutes: 5
+  steps: []
+- phase: 'A first design: one row, added in place'
+  minutes: 4
+  steps:
+  - one-row
+- phase: 'Taking the flood: add up first, a log, shard rows'
+  minutes: 14
+  steps:
+  - add-up-first
+  - log-first
+  - shard-rows
+- phase: 'Counting once: restarts, two services, repeats'
+  minutes: 14
+  steps:
+  - restart
+  - outbox
+  - drop-repeats
+- phase: Reads, her own like, and drift
+  minutes: 10
+  steps:
+  - hot-reads
+  - own-like
+  - checker
+probes:
+- step: one-row
+  first: Noor and someone else like the fox photo at the same moment. Walk me through what your database
+    does.
+  push:
+  - What if the server reads the count, adds one, and writes it back?
+  good: Adds the change inside the database in one statement, which takes the row's lock, so two likes
+    at once both count. Knows a read then a write loses one. Knows one row takes about {{row_writes}}
+    that way.
+- step: add-up-first
+  first: 'The fox photo goes viral: {{viral_updates}}, on a row that takes {{row_writes}}. What happens?'
+  push:
+  - Would a bigger database fix it?
+  - Does the row need every like one by one?
+  - What does your design promise the caller, and when?
+  good: 'Sees the lock as the limit, and adds up in the writers'' memory, one write a second per writer:
+    {{batched_row_writes}} for the fox photo with {{writers}}. Then sees that a machine that dies loses
+    up to {{lost_buffered}} it said yes to. A planned restart writes its sums first and loses nothing.'
+- step: log-first
+  first: A writer's machine dies just before its write. What happens to the likes it said yes to?
+  push:
+  - Where must a like be before the writer says yes?
+  - What happens when the server that adds up crashes?
+  good: 'Appends each change to a log copied to three machines, and says yes once two of them have it,
+    so one dead machine doesn''t stop it. Moves the adding up to servers that read the log, one per partition. Sizes it: {{partitions}} at twice the peak, about
+    {{partition_peak}} each. Knows a crashed aggregator re-reads, so nothing is lost but some may be added
+    twice, if it wrote its sums before noting how far it read. Knows a store''s own add-one command can''t
+    be safely resent after a timeout.'
+- step: shard-rows
+  first: Every change to the fox photo goes to one partition. How much does that partition take?
+  push:
+  - Would more partitions help?
+  - How do you spread one counter, and what does a read cost then?
+  good: Works out {{hot_partition}} against {{partition_rate}} at most. Splits the counter into {{shards}}
+    whose sum is the total, each on a different partition, so each gets {{viral_per_shard}} more. Reads
+    all of a counter's rows in one call. Names the ceiling, {{counter_max}} for one counter.
+- step: restart
+  first: A server that adds up writes its rows, then crashes before saving how far it read. What do the
+    rows say after it restarts?
+  push:
+  - Walk me through one row with numbers.
+  - What if the old server was only paused, and wakes up?
+  good: Shows the double count with a small example, then keeps the position of the last event added in
+    each row, in the same write. Skips events at or below it after a restart, and refuses a write unless
+    the stored position is lower. Saves the read point only after the rows, and writes and reads a row
+    on most of the store's copies.
+- step: outbox
+  first: The likes service saves Noor's like, then calls the counter, and crashes in between. What now?
+  push:
+  - Would calling the counter first be better?
+  - Where would the retries live?
+  good: Writes the change into a table in the same transaction as the like, and sends it from there until
+    a writer says yes, deleting it only then. Sends only the oldest waiting entry for a person and post,
+    so an unlike can't overtake a stuck like. Knows this can send a change twice.
+- step: drop-repeats
+  first: The writer stored Noor's like, but its answer was lost, so the like was sent again. What does
+    the count say?
+  push:
+  - How do you tell a resend from a second real like?
+  - Where do the two copies meet?
+  - What if a resend comes an hour later?
+  good: 'Gives each change an id made by the caller from the change: person, post and version of the like
+    record, which an unlike raises rather than deleting the record. Picks the shard from the person and the post, so both copies reach one partition and one aggregator,
+    which keeps ids for {{keep_s}} by the log''s time stamps, the resend window plus a minute. Stamps an
+    entry before its first send, stops resending past the window, and sets it aside for the nightly check.
+    Knows a log that handles each message once misses the caller''s resend. Sizes the ids: {{dedupe_bytes}}.'
+- step: hot-reads
+  first: The fox photo is read {{viral_reads}}. Its rows sit on one store node that serves {{node_ops}}.
+    What answers those reads?
+  push:
+  - Would a shared cache in front of the store be enough?
+  - How stale can a count get now?
+  - Can the count ever step back on a refresh?
+  good: 'Holds each total on the read server for {{near_ttl_s}}, and sends one store read for many misses
+    on the same counter: {{viral_store_reads}} for the fox photo with {{read_servers}}. Knows one cache
+    node takes only {{cache_ops}}. Says a count is up to {{lag_s}} behind, and keeps it from stepping
+    back with a version that only grows, reading rows from most of the store''s copies. Knows copying
+    the key to several cache nodes also works.'
+- step: own-like
+  first: Noor taps like on 41 and still sees 41. What do you do?
+  push:
+  - How does the app know her like is in the total?
+  - What if her like was sent twice?
+  good: Returns where the like landed, shard and position, with the yes, and the row's position with each
+    read. Until the row reaches it, shows the larger of the total and her count plus one, never the total
+    plus one, since a resend may already be in. Mirrors it for an unlike. Saves the shard and position on
+    the like record whenever a yes arrives, so a reload or another phone knows them, and keeps showing
+    her like until any yes has come.
+- step: checker
+  first: One evening a partition's three log machines fail together, and the fox photo shows two fewer
+    likes than people who like it. How would you know?
+  push:
+  - How do you fix the row?
+  - How do you compare a count that is still moving?
+  good: Treats the likes as the truth, and compares each changed counter nightly with a copy, once every
+    aggregator is past the copy's point and nothing older waits to be sent, and only for a post with no
+    like or unlike from a minute before the copy until its rows are read. By night the fox photo is quiet
+    again. Sends the gap through the log as an ordinary change with an id from the counter and the copy,
+    sharded by that id. Says views can't be checked this way, and a busy counter's small gap waits until
+    it quietens.
+- step: more-partitions
+  first: Traffic doubles. How do you add partitions while counting?
+  good: Puts a layout number in front of every position, sends new changes to the new layout, drains the
+    old partitions once every writer has switched and before the new aggregators write those rows, and
+    hands over recent ids. Compares versions by summed layout numbers first, then summed positions.
+- step: backwards
+  first: Can a count ever go down when nobody unliked?
+  good: Two read servers of different ages could step it back, so the app keeps the newest version. A
+    like and its unlike stay in order, since both go to one shard and partition, and the outbox sends
+    only the oldest waiting entry for a person and post.
+- step: partition-down
+  first: One partition refuses writes for ten minutes. What does Noor see?
+  good: The writer says a clear no, so nothing is doubled. Likes wait in the outbox and Noor still sees
+    hers. Views wait in the app and are sent again. The count grows a little slower, then catches up.
+    A like whose send went unanswered is set aside after {{retry_s}} and waits for the nightly check.
+- step: past-ceiling
+  first: A live stream gets more views a second than all its shards take. What then?
+  good: For views only, writers add up a tenth of a second of that counter before appending, and answer
+    only after the append. Knows the sum loses each view's id, so a resend can count twice, and that likes
+    never do this.
+wrong_roads:
+- says: Read the count, add one, and write it back
+  exposes: Two likes at once both read 41 and both write 42.
+  shows: row-race
+- says: Keep the sums in the writers' memory and say yes at once
+  exposes: A machine that dies loses every like it said yes to since its last write.
+- says: Use a queue that delivers each message once
+  exposes: A resend is a second message, delivered once too. Only an id from the caller tells the copies
+    apart.
+- says: Make the id the person and the post
+  exposes: A like, an unlike and a like again within the resend window drops the second like.
+- says: Dedupe in each aggregator while the shard is still picked at random
+  exposes: The two copies can land on different partitions, so neither aggregator sees the other.
+- says: Add one to the total in the app until the like shows
+  exposes: After a resend the total may already hold the like, so it shows twice.
+- says: Fix a drifted count by setting the row
+  exposes: The row's aggregator overwrites it, and a like in flight is counted twice.
+- says: Put one shared cache in front of the store for the viral post
+  exposes: The post is one key on one cache node, and its reads are more than that node takes.
+levels:
+  mid: Adds a change in one statement, not a read then a write. Adds up in memory for a viral post, then
+    puts a copied log before the yes once a crash is shown. Spreads one counter over several rows when
+    pushed, and holds hot totals briefly on read servers.
+  senior: Reaches the log and shard rows on different partitions without a push, sized against what one
+    row and one partition take. Keeps each row's position in the row so a restart can't double, saves
+    the like and its change in one transaction, and drops resends by a caller's id routed to one aggregator.
+  staff: 'Designs counting once end to end: ids made from the change, the resend window matched at sender
+    and aggregator, positions that refuse late writes, and a nightly check that corrects through the log.
+    Shows Noor her own like without doubling after a resend, keeps counts from stepping back, and covers
+    adding partitions, a partition that refuses writes and a counter past its ceiling.'
+rubric:
+- dimension: requirements
+  strong: Asks the rates, the hottest counter, how exact, how fresh, who owns the likes, and whether a
+    caller resends. Separates the likes, which are the truth, from the count.
+  weak: Designs a counter without asking how hot one can get or whether a change can arrive twice.
+  level:
+    mid: Asks the rates and how exact once the opening is given.
+    senior: Asks about the hottest counter and resends before designing.
+    staff: Also asks who owns the likes and how fresh the liker's own count must be.
+- dimension: estimation
+  strong: 'Does each sum where it decides something: the viral counter against one row, its partition
+    against one partition, its reads against one node.'
+  weak: Opens with storage sums that decide nothing, or never compares the hot counter with one row.
+  level:
+    mid: Compares the viral counter with what one row takes.
+    senior: Sizes the partitions and the hot partition without being asked.
+    staff: Also sizes the ids kept for resends and the restart it costs.
+- dimension: architecture
+  strong: Writers that append to a copied log, aggregators that add up shard rows on different partitions,
+    read servers holding totals, the outbox, and a nightly check.
+  weak: One row per counter with a write per like, or sums in memory with nothing durable behind them.
+  level:
+    mid: Reaches a log, aggregators that add up and a store of totals, with help on sharding.
+    senior: Places a counter's shards on different partitions, and holds hot totals on read servers.
+    staff: Ties each part to the failure it closes, and adds the outbox and the nightly check unprompted.
+- dimension: deepDive
+  strong: Works a restart through one row with numbers, and shows why the position in the row stops both
+    a replay and a late write. Shows where a resend's two copies meet.
+  weak: Says the log gives exactly once, without saying where a repeat is caught.
+  level:
+    mid: Sees a restart can double once shown a case.
+    senior: Finds the double count alone, and keeps the position in the row.
+    staff: Also handles a paused aggregator, the resend window, and the liker's own count after a resend.
+- dimension: tradeoffs
+  strong: 'Says what each choice costs: a log to run, a second''s lag in the aggregator, a read that adds
+    many rows, memory for ids, a count two seconds behind.'
+  weak: Presents every choice as free.
+  level:
+    mid: Names the lag that adding up brings once asked.
+    senior: Weighs adding up in the writer against appending first, and picks with the loss stated.
+    staff: Names a cost for every choice unasked, and says when they'd choose otherwise.
+- dimension: communication
+  strong: Starts simple, follows one like through, and names the number or the failure that breaks each
+    step before fixing it.
+  weak: Draws the final system first, and can't say which failure each part is there for.
+  level:
+    mid: Explains each part when asked why it's there.
+    senior: Leads the design, naming what breaks before each change.
+    staff: Keeps time across phases, and steers toward the hardest open problem.
+notes: 'Never hand over a fix. When a candidate is stuck, ask a smaller question about Noor''s one like,
+  such as where it lives just after the yes. Don''t describe a mechanism or give its sizes; the good answers
+  above are for judging, not for saying. Let the candidate''s own design show each failure: if they add
+  up in memory, ask what a machine that dies takes with it; if they shard at random, ask where a resend''s
+  two copies go. Keep these apart. A planned restart that writes its sums first loses nothing; only a
+  machine that dies does. A writer adding up a live stream''s views before appending is a Go deeper move
+  for views only, not the step 2 bug, because it answers only after the append. A queue that delivers
+  once and an id of person and post both fail the resend case; neither works. A shared cache and reading
+  the store''s copies both fail the viral reads; neither works. A candidate who keeps exact counts with
+  a database insert per change is fine at a cost; ask how they add those up and remember how far they
+  got. Settled answers to common pushes: copying the hot key to several cache nodes works, and the read
+  servers already do the same; a store''s own add-one command fails, since a timed-out add can''t safely
+  be sent again; every counter is sharded because nobody knows ahead which goes viral, and a quiet one
+  has few rows; a stream processor that handles each message once covers the log to the totals, not the
+  caller''s resend. Judge by what the candidate reached alone: a step reached only after a nudge counts a level lower.
+  Keep to the phase minutes, and move on when a phase runs out, so every phase gets asked.'

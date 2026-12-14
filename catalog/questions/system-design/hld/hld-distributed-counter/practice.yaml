@@ -1,0 +1,193 @@
+# Practice on your own: the plan, and the checkpoints a design must pass, three hints each.
+brief: Design a counter service for likes and views. At peak, {{peak_updates}} arrive and counts are read
+  {{peak_reads}}. One viral post can take {{viral_updates}} on its own. Every accepted like counts exactly
+  once, callers resend when an answer is lost, and the person who liked sees their own like at once.
+plan:
+- part: 'Scope: rates, the hottest counter, how exact, how fresh'
+  minutes: 5
+- part: A first design that works for a quiet post
+  minutes: 5
+- part: The viral flood, and keeping every yes
+  minutes: 15
+- part: Restarts, two services and resends
+  minutes: 15
+- part: Hot reads, your own like, and drift
+  minutes: 10
+checkpoints:
+- id: two-at-once
+  case: Noor and someone else like the fox photo at the same moment, on a count of 41. What does the count
+    say after?
+  passes: 43. The add happens inside the database in one statement, under the row's lock.
+  steps:
+  - one-row
+  hints:
+  - What does each request read, and what does it write?
+  - A read, then a write, lets both read 41.
+  - Add the change inside the database in one statement.
+- id: viral-row
+  case: The fox photo gets {{viral_updates}}. How many writes a second does its row get in your design?
+  passes: 'A handful a second, not one per like: changes are added up in memory and written once a second.'
+  steps:
+  - add-up-first
+  - shard-rows
+  hints:
+  - How many changes a second does one row take?
+  - The row only needs how many there were.
+  - Add up per counter in memory, and write the sum once a second.
+- id: writer-dies
+  case: A writer's machine dies just before its write at peak. Which likes that got a yes are lost?
+  passes: None. A change is on at least two of the log's three machines before the yes.
+  steps:
+  - log-first
+  hints:
+  - Where does a like live between the yes and the row?
+  - Memory dies with the machine.
+  - Append to a copied log first; say yes after.
+- id: hot-partition
+  case: Every change to the fox photo hashes to one partition. What does that partition take, and is it
+    enough?
+  passes: Its share plus the fox photo, far more than one partition takes. The counter is spread over
+    shard rows on different partitions.
+  steps:
+  - shard-rows
+  hints:
+  - Add the fox photo to the partition's share of everything.
+  - More partitions don't help one counter.
+  - Split the counter into rows whose sum is the total, each on a different partition.
+- id: page-of-counts
+  case: A feed shows twenty posts. How many calls does it take to get their counts, and what does each
+    counter cost the store?
+  passes: One call for the page. Each counter's rows sit together, so one store read adds them up, unless
+    a read server already holds the total.
+  steps:
+  - shard-rows
+  - hot-reads
+  hints:
+  - Where do one counter's rows sit?
+  - Keep them together under the counter's id.
+  - One call per page, and one store read per counter not already held.
+- id: replay
+  case: Shard 3 holds 40 up to event 200. Its aggregator, the server that adds up its partition, adds
+    201 to 203, writes 43, and crashes before saving its read point. The next aggregator reads 201 to
+    205. What's the row now?
+  passes: 45. The row keeps the position of its last event, 203, so the new aggregator skips 201 to 203.
+  steps:
+  - restart
+  hints:
+  - What does adding all five again give?
+  - Which of the two writes, the row or the read point, happened?
+  - Keep the last position in the row, in the same write, and skip up to it.
+- id: paused-aggregator
+  case: An old aggregator was only paused. It wakes and writes 43 at 203, after the new one wrote 45 at
+    205. What happens?
+  passes: The write is refused, because the stored position is not lower than 203.
+  steps:
+  - restart
+  hints:
+  - Two aggregators now think they own the row.
+  - The row knows how far it has got.
+  - Refuse a write unless the stored position is lower.
+- id: service-crash
+  case: The likes service saves Noor's like, then crashes before calling the counter. Does her like get
+    counted?
+  passes: Yes. The change was saved in the same transaction as the like, and is sent from there until
+    a writer says yes.
+  steps:
+  - outbox
+  hints:
+  - Two writes, and a crash between them.
+  - Could both be saved in one commit?
+  - Save the change in a table with the like, and send it from there.
+- id: lost-answer
+  case: The writer stores Noor's like, but its answer is lost, and the like is sent again. What does the
+    count say?
+  passes: One like. Both copies carry the same id, land on the same aggregator, and the second is skipped.
+  steps:
+  - drop-repeats
+  hints:
+  - What do the two copies share that two real likes don't?
+  - They must also meet in one place.
+  - An id from the caller, the shard from the person and post, and an aggregator that skips ids it has
+    seen.
+- id: like-unlike-like
+  case: Noor likes, unlikes and likes again within a minute. How many of those count?
+  passes: All three. Each carries the version of the like record, which an unlike raises, so they have
+    different ids.
+  steps:
+  - drop-repeats
+  hints:
+  - What would an id of person and post do here?
+  - Something changes each time the like record changes.
+  - Put the like record's version in the id.
+- id: late-resend
+  case: A resend gets no answer for ten minutes, past the resend window. What does the sender do?
+  passes: It stops resending at the window, counted from the time it stamped before the first send, since
+    the aggregator may have forgotten the id. The entry is set aside for good, and the nightly check repairs
+    the count, then deletes it.
+  steps:
+  - drop-repeats
+  - checker
+  hints:
+  - How long does the aggregator remember an id?
+  - After that, a resend could count twice.
+  - Stamp the entry before its first send, stop at the window, and let the nightly check fix the count.
+- id: viral-reads
+  case: The fox photo is read {{viral_reads}}. How many store reads does that cost?
+  passes: About one a second per read server, since each holds the total a second and sends one store
+    read for many misses.
+  steps:
+  - hot-reads
+  hints:
+  - What does one store node serve?
+  - Many people want the same number in the same second.
+  - Hold each total a second on the read server, one store read for many misses.
+- id: own-like
+  case: Noor taps like on 41. Her first copy is added, a resend is on its way. What does her app show?
+  passes: '42 the whole time: the larger of the total and the count she saw plus one, until her row reaches
+    the resend''s offset.'
+  steps:
+  - own-like
+  hints:
+  - What does the total plus one show once her first copy is in?
+  - The app needs to know when the total holds her like.
+  - Show the larger of the total and her count plus one until her row's position reaches her like.
+- id: drift
+  case: One evening a partition's three log machines fail together. The fox photo shows two likes too
+    few. How is it fixed?
+  passes: That night, once the flood is over, a check counts a copy of the likes. It compares only a post
+    with no like or unlike around the copy, once nothing older is waiting, and sends plus two through the
+    log as an ordinary change.
+  steps:
+  - checker
+  hints:
+  - What still knows exactly who likes the fox photo?
+  - Writing the row directly fights its aggregator.
+  - Compare with a copy of the likes, and send the gap as a change with its own id.
+self_check:
+  mid:
+  - I asked the rates, the hottest counter and how exact.
+  - I added each change inside the database, not with a read then a write.
+  - I added up in memory for a viral post.
+  - I held hot totals briefly for reads.
+  senior:
+  - I put a copied log before the yes.
+  - I spread one counter over rows on different partitions.
+  - I kept each row's last position in the row.
+  - I saved the like and its change in one transaction.
+  - I dropped resends by an id, at one aggregator.
+  staff:
+  - I matched the resend window at the sender and the aggregator.
+  - I showed the liker their own like without doubling after a resend.
+  - I kept counts from stepping back.
+  - I checked the counts against the likes, correcting through the log.
+variants:
+- id: unique-viewers
+  title: Unique viewers
+  change: Count how many different people viewed each video, not how many views. What changes?
+- id: time-range
+  title: Counts over a time range
+  change: Show how many likes a post got in the last hour and the last day, as well as in total.
+- id: never-below-zero
+  title: Seats that must never go below zero
+  change: Count seats left at a concert, where two people must never take the last seat. Which parts of
+    this design still fit?
