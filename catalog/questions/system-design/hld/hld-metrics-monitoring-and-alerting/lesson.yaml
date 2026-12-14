@@ -1,0 +1,494 @@
+# Sam's lesson for metrics monitoring: one entry per outline step, in its order, written ahead for speech.
+# Numbers are {{id}} from numbers.yaml; a board is a figure, figure@group, or map@step.
+steps:
+- step: start-simple
+  frame: We're building a monitoring system. Every service reports numbers, such as requests and errors.
+    And a rule like "checkout's errors above 2% on any host" must page someone. Let's start with the simplest
+    thing that works.
+  ask: What's the least we could build that keeps the numbers and pages someone?
+  answers:
+    right:
+    - Hosts send their numbers to a collector that writes rows into a database. A job checks each rule
+      every minute, and calls the paging service when one is true.
+    - Store every number with its time, and run each rule on a schedule against what's stored.
+    wrong:
+    - says: Keep one value per metric, and overwrite it
+      breaks: There's no history. A rule can't ask how much a counter grew in the last minute, and a
+        dashboard can't draw a week.
+      shows: sample-rows@rows
+    - says: Have the monitor ask each host for its numbers
+      breaks: That's where we go next, for a reason we haven't hit yet. For now, hosts send, and we'll
+        see what that misses.
+  hint: A rule asks how much a counter grew in the last minute. What has to be kept for that?
+  beats:
+  - say: Take Kestrel, an online shop. Its checkout service runs on 40 hosts, the machines that each run
+      a copy of it. One host is called Wren.
+    board: question
+  - say: Each host sends its numbers every {{beat_s}} to a collector, a small service that takes them
+      in. The collector writes one row per number into a database.
+    board: map@start-simple
+    note: a row per number
+  - say: A row holds the metric, the number's name, such as requests. Then its labels, tags such as its
+      service, its host and its status. Then the time and the value.
+    board: sample-rows@rows
+  - say: 'Rows that share every label are one time series: one metric with one set of label values, over
+      time. Each row is a sample, one value at one moment.'
+    board: sample-rows@one-series
+    note: 'time series: one metric, one set of labels'
+  - say: Most of these numbers are counters, numbers that only go up, like requests served so far. A rule
+      looks at how much a counter grew.
+  - say: A job runs every minute. For each rule, it queries the last minute for each host. When
+      the rule is true, it calls the paging service, an outside company that rings the on-call engineer's
+      phone.
+  - say: Dashboards run the same kind of query over longer ranges, and draw the answers.
+  - say: This works for a few services. Each sample costs a row plus its index entries, the lookup lists
+      a database keeps to find rows fast. And it trusts every host to speak up when something's wrong.
+  term: time-series
+- step: silent-host
+  frame: One morning at 11:00, Wren loses its network. Its numbers simply stop arriving.
+  ask: Wren stops sending at 11:00. Which rule notices, and how?
+  answers:
+    right:
+    - None, as it stands. So the monitor should ask each host on a beat, and record a failed ask as a
+      number a rule can page on.
+    - 'Turn silence into a sample: ask every host, and when one doesn''t answer, record up as 0.'
+    wrong:
+    - says: No errors arriving means no errors
+      breaks: 'A dead host and a quiet host send exactly the same thing: nothing. The error rule stays
+        quiet while Wren is gone.'
+      shows: wren-quiet@pushes
+    - says: Keep pushing, and alert when a host's numbers stop
+      breaks: It works, at a cost. To know a host stopped, the monitor must know which hosts should exist.
+        That's a list of every host, the same list we'd need to ask them.
+    - says: Put an agent on each host to watch it
+      breaks: It dies with its host, and says nothing either.
+  hint: Who should start the conversation, the host or the monitor?
+  beats:
+  - say: Here's Wren around eleven. It pushes every {{beat_s}}, then its network goes, and nothing comes.
+      No rule fires, because no rule has a number to look at.
+    board: wren-quiet@pushes
+  - say: So the monitor asks, instead of waiting to be told. A pool of scrapers, small servers that fetch
+      numbers, reads the list of hosts from the service registry, a directory of what runs where.
+    board: map@silent-host
+  - say: Each scraper asks its share of hosts for their numbers, every {{beat_s}}. Asking a host for its
+      numbers on a beat is called a scrape.
+    note: 'scrape: the monitor asks, on a beat'
+  - say: 'When a host doesn''t answer, the scraper still writes a sample: a series called up, set to 0.
+      When it answers, up is 1.'
+    board: wren-quiet@asked
+  - say: 'So silence becomes a number. A rule can say: up has been 0 for two minutes, so page.'
+  - say: Across the fleet, that's {{targets}} asked every {{beat_s}}, which is {{scrapes_s}}. A handful
+      of scrapers do it, and they write to the same database as before.
+  - say: A batch job, a program that runs for a minute and exits, is gone before anyone asks. So it pushes
+      to a push gateway, a small service that keeps what each job left, for the scrapers to ask.
+  - say: Each job also pushes the time it last succeeded, so a rule can page when that gets old.
+  - say: 'The cost: the monitor now owns the beat and the list. If a scraper dies, its hosts go unasked
+      for about a beat, until the others take them over.'
+  term: scrape
+- step: millions-a-second
+  frame: Now the size. {{targets}} each show {{series_per_target}}, so there are {{series}}. Each one
+    gets a sample every {{beat_s}}, so that's {{samples_s}}.
+  ask: A general database writes about {{db_writes}}, with its indexes. Where do the samples go?
+  answers:
+    right:
+    - Keep recent samples in memory on many machines, split by series, and write them out to cheap storage
+      in big blocks.
+    - Spread series across in-memory servers by a hash of each series, with copies, and write blocks to
+      object storage.
+    wrong:
+    - says: A bigger database
+      breaks: None comes near {{samples_s}} with an index entry for every sample.
+      shows: write-load@gap
+    - says: Split the table over many databases
+      breaks: 'It works, at a cost: every sample still pays for a row and its index entries, across a great
+        many databases.'
+    - says: Put every sample on a queue, and write it later
+      breaks: It smooths bursts, but the same rows still have to be written, just later.
+  hint: Most reads are about the last few hours. Does a sample need its own row at all?
+  beats:
+  - say: Here they are to scale. No single database comes near.
+    board: write-load@gap
+  - say: So keep recent samples in memory, spread by series. Scrapers hand samples to a distributor, a
+      service that decides where each series lives. It hashes each series' name and labels, a fixed formula
+      that turns them into a number, and the number picks the machines.
+    board: map@millions-a-second
+  - say: Splitting data across machines by a key like this is sharding. The key here is the series itself.
+    note: 'sharding: split by a hash of the series'
+  - say: Those machines are ingesters, servers that take samples in and keep recent ones in memory. Each
+      series goes to three of them, one in each zone. A zone is a separate building with its own power
+      and network.
+  - say: A write counts once two of the three have it. So one slow ingester never holds a write up, and
+      any one can die without losing a sample.
+  - say: An ingester keeps its series' last two hours in memory, with a log on disk for restarts. Every
+      two hours it writes a block, one file of those series, to object storage, which keeps big files
+      cheaply. A compactor, a background job, merges the three copies.
+    board: recent-hours
+  - say: Queriers, the servers that answer queries, read recent hours from the ingesters, and older ones
+      from the blocks. The rule job and the dashboards now ask the queriers.
+  - say: One ingester takes {{ingester_samples}}. So one copy of every sample needs {{copy_ingesters}}.
+    board: write-load@ingest
+  - say: Each zone holds one copy, plus a spare ingester ready for a dead one's series. That's {{zone_ingesters}}
+      a zone, and {{ingesters}} in all.
+  - say: Then check memory. Each series costs about {{series_mem}} apart from its samples. So each ingester
+      spends {{mem_per_ingester}} on series before it holds one sample.
+    note: size by samples, then check memory
+  term: sharding
+- step: each-sample
+  frame: Each sample is still a plain time and value, sixteen bytes. Two hours of them on one ingester
+    is {{head_plain}}. With its series, that's {{plain_total}} of its {{ingester_mem}}.
+  ask: Two samples of one series, fifteen seconds apart, are nearly the same. What could we keep instead
+    of each in full?
+  answers:
+    right:
+    - Only what changed. The gap between times barely changes, and the value changes little, so keep the
+      differences.
+    - Pack each series' samples into chunks, keeping each time and value as its difference from the one
+      before.
+    wrong:
+    - says: Compress whole files with a general compressor
+      breaks: It helps, but it doesn't know a series' shape. And to read one series, it unpacks a file
+        of many.
+    - says: Keep fewer samples, say one a minute
+      breaks: That loses the detail people debug with. We'll keep fewer points for old data soon, but
+        recent data needs every sample.
+  hint: Samples come every fifteen seconds, on a beat. How much does the next gap tell you?
+  beats:
+  - say: Here's one ingester's memory. Plain samples nearly fill it, with no room for a busy day.
+    board: ingester-memory@plain
+  - say: So pack each series' samples into chunks, about two hours of one series stored together. Look
+      at four samples of Wren's request counter. The times are fifteen seconds apart, and the values creep
+      up.
+    board: four-samples@samples
+  - say: For the times, keep the first whole, and the first gap, the seconds between two samples, once.
+      The next gap is the same, so it costs one bit. The last came a second late, so a few bits. That's
+      called delta-of-delta.
+    board: four-samples@times
+  - say: For the values, XOR each with the one before. That compares them bit by bit, and keeps only the
+      bits that changed. The last value is the same as before, so one bit.
+    board: four-samples@values
+  - say: Keeping how each value differs from the one before is delta encoding.
+    note: 'delta encoding: keep what changed'
+  - say: Those three take a little over two bytes each, since a short run still pays for its first gap.
+      Over a whole two-hour chunk, most gaps repeat, so a sample averages about {{sample_bytes}}.
+  - say: The ingester now holds {{packed_total}}, with room to spare.
+    board: ingester-memory@packed
+  - say: Storage gains too. A day as plain pairs is {{raw_day}}. Packed, it's {{day_bytes}}, and {{raw_days}}
+      of full detail is {{raw_store}}.
+    board: day-bytes@each-sample
+  - say: 'The cost: to read one sample, the querier unpacks its chunk from the start. A chunk is only
+      two hours, so that''s cheap.'
+    board: map@each-sample
+  term: delta-encoding
+- step: week-panel
+  frame: An engineer opens a week-long panel of latency for checkout and the services it calls. It reads
+    {{dash_series}} of latency buckets, which we'll meet shortly.
+  ask: A panel draws {{panel_points}} across a week. Why read every sample?
+  answers:
+    right:
+    - It shouldn't. Keep coarser points for old data, such as one per five minutes, and read the coarsest
+      points that still fit the panel.
+    - Roll old samples up into five-minute points that add up, and read those for long ranges.
+    wrong:
+    - says: Keep each five minutes' average latency and its slowest 1%
+      breaks: Averages over different counts don't combine, and percentiles don't combine at all. Last
+        month's slowest 1% would be wrong.
+      shows: five-minutes@averaged
+    - says: Drop full detail after a day
+      breaks: It works, at a cost. People debug at full detail over the last couple of weeks.
+    - says: Split the week by day across queriers
+      breaks: It works, at a cost. Each querier still reads a whole day, {{day_split_time}}. And it takes
+        seven queriers per panel while hundreds open panels.
+  hint: How many points can a panel actually draw across its width?
+  beats:
+  - say: At full detail, the week is {{week_raw_scan}}. One querier reads {{scan_rate}}, so that's {{raw_scan_time}}.
+    board: week-reads@full
+  - say: Yet the panel draws only {{panel_points}} across, one every {{week_step}}. And in an incident,
+      hundreds of engineers open panels like it.
+  - say: So keep fewer points for old data. The compactor rolls each series up, so every five minutes
+      of samples become one point. Keeping fewer, coarser points for old data is downsampling.
+    board: map@week-panel
+    note: 'downsampling: fewer points for old data'
+  - say: What goes in a point matters. Two averages over different counts don't combine.
+    board: five-minutes@averaged
+  - say: Sums and counts do. So the true average is the sums over the counts.
+    board: five-minutes@summed
+  - say: So each point keeps the count, sum, min and max, and a counter's increase. Latency stays as a
+      histogram, counts of requests by how long they took. Each count covers one bucket, a range of times.
+      A percentile comes from summed buckets.
+    board: five-minutes@kept
+  - say: A querier reads the coarsest points that are still no wider than the panel's step. For a week,
+      that's {{week_rollup_scan}}, in {{rollup_scan_time}}.
+    board: week-reads@rolled
+  - say: Full detail is kept {{raw_days}}, and five-minute points for over a year. On disk they save only
+      {{rollup_saving}} for the same days.
+    board: day-bytes@week-panel
+  - say: Kept a year, the rollups take {{rollup_store}}, far more than the {{raw_store}} of full detail.
+      So rollups are for reading, and packing is for keeping.
+  term: downsampling
+- step: new-label
+  frame: Theo, a developer on checkout, is chasing one customer's slow requests. He adds the customer's
+    id as a label to checkout's latency metric. Today it splits by six routes, five statuses and 40 hosts,
+    with {{hist_buckets}} for each. That's {{base_series}}.
+  ask: With every customer seen, that becomes {{exploded}}. What do the ingesters feel, and who should
+    pay?
+  answers:
+    right:
+    - They run out of memory, for everyone. So cap the series each service may hold, refuse only new series
+      over the cap, and tell the team.
+    - A ceiling on active series per service, enforced where the series are counted, so checkout pays
+      and nobody else does.
+    wrong:
+    - says: Teams know their own data, so accept any label
+      breaks: The ingesters would need {{mem_after}}, more than the {{fleet_mem}} they have. They fall
+        over, for every team.
+      shows: memory-fill@label
+    - says: Refuse checkout's whole scrape when it's too big
+      breaks: Checkout's requests and errors vanish too, and its alerts go dark while it's being debugged.
+    - says: Drop the customer label at the distributor
+      breaks: It works, at a cost, for a label you know is bad. A ceiling also catches the ones nobody
+        thought of.
+  hint: Who caused the growth, and who should feel it?
+  beats:
+  - say: A metric's series are every mix of its labels' values. Add a customer, and each mix of customer,
+      route, status and host seen is a new series, times each bucket.
+    board: customer-label
+  - say: How many series a metric's labels make is its cardinality. Here it jumps from {{base_series}}
+      to {{exploded}}.
+    note: 'cardinality: how many series the labels make'
+  - say: Each series costs memory on three ingesters. So they'd need {{mem_after}}, and all of them together
+      have {{fleet_mem}}.
+    board: memory-fill@label
+  - say: So each service gets a ceiling, a cap on its active series, {{service_series_limit}}. Each ingester
+      allows a service its share, which keeps the service close to its ceiling. Each ingester also caps
+      its own total.
+    board: map@new-label
+  - say: Over the ceiling, only new series are refused. Theo's label made every latency series new, so
+      the old ones stop, and new ones are taken up to checkout's ceiling.
+  - say: Checkout's other metrics, requests and errors among them, keep flowing, so its error alerts keep
+      working. Latency stays partial until Theo removes the label. The team is told at once.
+    board: memory-fill@ceiling
+  - say: Up series sit outside the ceiling, so a refusal never hides a dead host.
+  - say: 'The cost: one service can take at most {{capped_mem}}. And a service at its ceiling loses new
+      series, such as a new version''s during a deploy, until the team raises it.'
+  term: cardinality
+- step: short-blip
+  frame: Storage is safe, so now the rules. Noor is on call for checkout. A blip, a spike that passes on
+    its own, should page nobody. But the minute job pages the moment the ratio crosses 2%.
+  ask: Checkout's errors on Wren cross 2% for forty seconds, then drop. Should Noor's phone ring?
+  answers:
+    right:
+    - No. A rule should hold, staying true for a while, say five minutes, before it pages.
+    - Only if it stays above 2% for a set time. A short spike shouldn't page.
+    wrong:
+    - says: Average the ratio over five minutes
+      breaks: It works, at a cost. A short, huge spike still pushes the average over, and a steady breach
+        waits for the average to catch up.
+    - says: Raise the limit to 10%
+      breaks: Then a real problem at 5% never pages.
+    - says: Page once, and let Noor decide
+      breaks: Noor still wakes for every blip. People woken for nothing learn to ignore the pager.
+  hint: What tells a blip from a real problem, if not how high it goes?
+  beats:
+  - say: Here's checkout's error ratio on Wren one afternoon. A blip at 13:20 for forty seconds, then
+      the deploy at 14:00.
+    board: blip@ratio
+  - say: Evaluators, the servers that run alert rules, run each rule every {{eval_s}}. Each run reads
+      each host's error ratio over the last minute.
+  - say: When the ratio first reads above 2%, the alert goes pending. It fires only if every evaluation
+      for {{for_min}} agrees.
+    board: map@short-blip
+    note: 'pending: true, but not for long enough'
+  - say: An alert that reads true, but hasn't held long enough to fire, is in its pending state.
+  - say: The last minute holds the blip for a few evaluations, so the alert is pending for those, then
+      quiet. Nobody's paged. The deploy is above 2% from 14:00:30, so the alert fires at 14:05:30.
+    board: blip@alert
+  - say: A query that fails changes nothing. The alert neither resolves nor starts its hold again. Each
+      evaluator counts its failed queries, and a run of them pages the monitoring team.
+  - say: There are {{rules}}, too many for one machine. So rules are split into rule groups, such as checkout's,
+      whose rules run together. The groups are shared out across many evaluators.
+  - say: Evaluators read through queriers of their own, so busy dashboards can't slow them. Under strain,
+      dashboards are shed first, which means their queries are refused or slowed.
+  - say: 'The cost: every page comes at least {{for_min}} after the problem starts. At worst, three waits
+      come before the hold: a beat of {{beat_s}}, {{ingest_lag_s}} until a sample can be read, and an
+      evaluation beat.'
+    board: page-wait@short-blip
+  term: pending-state
+- step: forty-hosts
+  frame: The rule is written for each host. At 14:05:30, all 40 of checkout's hosts are failing, so it
+    fires 40 times.
+  ask: One bad deploy fires the same rule on 40 hosts. How many pages should Noor get?
+  answers:
+    right:
+    - One, listing the 40 hosts. Group the alerts by rule and service before paging.
+    - 'One page per problem: collect firing alerts that share a rule and service, and send them together.'
+    wrong:
+    - says: Let the paging service drop repeats
+      breaks: The 40 alerts have different host labels, so they aren't repeats. It can't group what it
+        doesn't understand.
+      shows: forty-pages@alerts
+    - says: Write every rule per service, never per host
+      breaks: It works, at a cost. Noor loses which hosts are bad.
+    - says: Give all forty alerts one key of rule and service, so the paging service drops the rest
+      breaks: Then the page names one host. And when that host recovers, its resolve closes the page while
+        the others still fail.
+    - says: Run two evaluators so one can't miss
+      breaks: A good instinct, and it's coming next. Right now the problem is too many pages, not too
+        few.
+  hint: What do the 40 alerts have in common?
+  beats:
+  - say: Here are the 40 alerts, each going straight to Noor's phone.
+    board: forty-pages@alerts
+  - say: So put a notifier, a service that turns firing alerts into pages, between the evaluators and
+      the paging service. It groups firing alerts by rule and service.
+    board: forty-pages@grouped
+  - say: It waits {{group_wait_s}} for the rest of a group, then sends one page that lists the 40 hosts.
+      Sending one page for many alerts that share a cause is alert grouping.
+    note: 'alert grouping: one page per cause'
+  - say: It routes by each alert's team label, so checkout's page goes to Noor. It reminds her while the
+      alert fires, and says when it resolves.
+    board: map@forty-hosts
+  - say: Noor's page goes out at 14:06:00.
+  - say: The cost is one more wait. Add the beat, the read delay, the evaluation beat, the hold and the
+      group wait. A page comes at most {{page_delay}} after a problem starts.
+    board: page-wait@forty-hosts
+  term: alert-grouping
+- step: evaluator-dies
+  frame: Checkout's rule group runs on one evaluator. At 14:04, four minutes into the outage, it dies.
+    Its hold is {{hold_done_s}} in.
+  ask: The machine running checkout's rules dies at 14:04. When does Noor's page come?
+  answers:
+    right:
+    - Late, unless another machine was already running the same rules. Run each rule group on two evaluators,
+      and let the notifier treat the two copies as one.
+    - Run every rule twice, at the same moments, so the surviving copy's hold is already most of the way
+      through.
+    wrong:
+    - says: A standby takes over when the first one's lease runs out
+      breaks: It works, at a cost. With no record of the hold, it starts the five minutes again. The page
+        comes {{failover_delay}} late.
+      shows: hold-restarts@standby
+    - says: Restart it quickly somewhere else
+      breaks: The hold restarts from zero, so the page is late by the restart plus all the hold had done.
+    - says: Two evaluators, each adding its own name to its alerts
+      breaks: Close. But then the notifier sees two different alerts. The copies must carry the same labels,
+        so they share a key.
+  hint: What does a new machine not know about checkout's alert at 14:04?
+  beats:
+  - say: 'Say a standby, a spare machine kept idle, waits. The running evaluator holds a lease: a lock
+      with an end time, which it keeps renewing. When renewals stop, the lease runs out at 14:04:30.'
+    board: hold-restarts@dies
+  - say: 'But the standby has no record of the hold. It starts again, and fires at 14:09:30, not 14:05:30.
+      That''s the lease plus the {{hold_done_s}} it lost: {{failover_delay}} late.'
+    board: hold-restarts@standby
+  - say: If evaluators saved their holds, the standby could read them back. That's still up to {{standby_delay}}
+      late at worst.
+  - say: So run every rule group on two evaluators, at the same moments. Both send to the notifier.
+    board: map@evaluator-dies
+  - say: Each alert has a key, an id made from its rule and its labels. Both copies carry the same labels, so
+      they share a key, and the notifier treats them as one.
+    board: two-copies
+    note: 'one key: the rule and its labels'
+  - say: Treating copies of one thing as one, by a key they share, is deduplication.
+  - say: If one dies at 14:04, the other's hold is {{hold_done_s}} in. It fires at 14:05:30, on time.
+    board: page-wait@evaluator-dies
+  - say: 'The cost: {{rules}} run twice every {{eval_s}}, so {{rule_qps}}. And one firing copy keeps the
+      alert firing; it resolves only when neither copy refreshes it. The two can briefly disagree, when
+      one runs while the newest sample is still on its way.'
+  term: deduplication
+- step: notifier-dies
+  frame: Every page now passes through one notifier. At 14:05:50, ten seconds before it would send, the
+    notifier holding checkout's alert dies.
+  ask: Three notifiers get checkout's alert. How does exactly one page reach Noor, even if one notifier
+    dies?
+  answers:
+    right:
+    - They take turns. Each checks a shared record of pages sent before its turn, and sends only if the
+      page isn't there.
+    - A shared log of sent pages, with each notifier waiting a little longer than the one before and checking
+      the log first.
+    wrong:
+    - says: All three page, and the paging service drops repeats
+      breaks: It works, at a cost. Every page leans on that, and reminders and resolves come three times.
+    - says: One leading notifier and a standby
+      breaks: 'It works, at a cost: a page waits for the lease to run out, as with the evaluators.'
+    - says: Write the log first, then send
+      breaks: If the notifier dies between the two, the log says sent, and nobody sent it. The page is
+        lost.
+  hint: If you were second in line, what would you want to know before sending?
+  beats:
+  - say: Run three notifiers, one in each zone. Both evaluators send every alert to all three.
+    board: map@notifier-dies
+  - say: They keep a shared log of pages sent. Each keeps its own copy on disk, and they tell each other
+      every new entry. A shared record of which pages have gone out is a notification log.
+    note: 'notification log: pages sent, by key'
+  - say: They take turns in a fixed order. The first sends when its group wait ends. Each next one waits
+      {{peer_wait_s}} more, and checks the log first.
+    board: notifier-turns@first-dies
+  - say: A notifier sends, waits for the paging service to answer, and only then writes the log. Writing
+      first would lose the page if it died in between.
+  - say: So the first dies at 14:05:50. At 14:06:15 the second finds no entry, and sends. At 14:06:30
+      the third finds it, and stays quiet.
+    board: notifier-turns@turns
+  - say: 'Each page carries a key from its group: the rule and the service. The paging service drops a
+      repeat of a key it already has open. So a notifier that dies after sending, before logging, causes
+      no second page.'
+  - say: A reminder, a changed host list or a resolve goes as an update on that key, so none of them is
+      dropped.
+  - say: 'The cost: when the first notifier dies, a page comes {{peer_wait_s}} late, but it''s never lost.'
+  - say: And if the paging service fails, a notifier retries each page until it's acknowledged. If sends
+      keep failing, it alerts the monitoring team over a second channel, such as email.
+  term: notification-log
+- step: monitor-down
+  frame: Every part now has a spare. But say a network fault breaks checkout, and also cuts the evaluators
+    off from the ingesters. No rule runs, so none fires.
+  ask: The monitor can't run its rules. Who finds out, and how?
+  answers:
+    right:
+    - Something outside the monitor that expects a regular signal from it, and pages when the signal stops.
+    - An alert that always fires, sent through the whole path to a checker outside, which pages when the
+      beats stop.
+    wrong:
+    - says: The monitor alerts on its own health
+      breaks: The parts that would notice and page are the parts that broke.
+    - says: A second monitor watches the first
+      breaks: It works, at a cost. It says what broke, but it needs watching too. Something outside has
+        to close the loop.
+  hint: If the thing that pages is broken, what's the one signal that still means something?
+  beats:
+  - say: 'So page on silence, from outside. Add one rule that should always be true: up samples arrived
+      in the last minute. Its alert fires through the whole path every {{heartbeat_s}}, and each firing
+      is a beat.'
+    board: quiet-pager@path
+  - say: It needs the scrapers, ingesters, evaluators and notifiers all working.
+    board: quiet-pager@beat
+  - say: This beat is the exception to failed queries changing nothing. An evaluator sends one only after
+      a query succeeds and returns data. A notifier forwards only fresh ones, never from memory or a repeat
+      timer.
+  - say: The notifiers send each beat to a small checker outside our machines and our network. When the
+      beats stop for {{watchdog_detect}}, it pages the monitoring team, through the paging service and a
+      text message of its own.
+    board: map@monitor-down
+  - say: An alert that always fires, so its silence pages someone, is a dead man's switch.
+    note: 'dead man''s switch: silence pages'
+  - say: A break that stops the whole chain, from scrapers to notifiers, stops the beat, and that pages.
+    board: quiet-pager@broken
+  - say: The monitoring team gets this page, not Noor. It tells them every alert is suspect, and they
+      tell teams like checkout to watch their services by hand.
+  - say: 'The cost: the beat proves one rule''s path works. A stuck rule group, or a partial break, needs
+      more, such as a second, small monitor watching how far behind each evaluator runs.'
+  term: dead-mans-switch
+recap:
+- say: Here's the whole system. We started with a database and a minute job, and let each number and each
+    failure break it.
+  board: map
+- say: Asking each host turned silence into a number. Millions of samples a second gave us ingesters,
+    sharded by series, holding packed chunks.
+  board: flow-scrape
+- say: Long panels gave us five-minute points that add up. One bad label gave us a ceiling on each service's
+    series.
+- say: 'On the alert side: a hold for blips, a notifier for forty pages, two evaluators, and three notifiers
+    taking turns.'
+  board: flow-page
+- say: And a beat to a checker outside, so even a dead monitor pages someone.
+- say: If you remember one thing, make it this. The half that stores is about numbers, and the half that
+    pages is about what fails.

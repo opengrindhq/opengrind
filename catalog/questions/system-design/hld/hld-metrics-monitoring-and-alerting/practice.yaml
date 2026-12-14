@@ -1,0 +1,193 @@
+# Practice on your own: the plan, and the checkpoints a design must pass, three hints each.
+brief: Design a metrics monitoring and alerting system for Kestrel, an online shop. About {{targets}}
+  each show {{series_per_target}}, with a new value every {{beat_s}}. Keep full detail for two weeks and
+  coarser points for a year. Run about {{rules}} alert rules and page the right on-call engineer, even
+  when parts of the monitor fail.
+plan:
+- part: 'Scope: how much, how fresh, what a page promises'
+  minutes: 5
+- part: A first design that works for a few services
+  minutes: 5
+- part: 'Storing at scale: memory, packing, old data'
+  minutes: 15
+- part: Labels, holds and fewer pages
+  minutes: 10
+- part: When parts of the alert path fail
+  minutes: 10
+checkpoints:
+- id: quiet-host
+  case: Wren, one of checkout's 40 hosts, loses its network at 11:00. What in your design pages?
+  passes: A failed ask records up as 0 for Wren, and a rule on up pages.
+  steps:
+  - silent-host
+  hints:
+  - What does a dead host send?
+  - Who starts the conversation, the host or the monitor?
+  - Ask every host on a beat, and record a failed ask as a number a rule can page on.
+- id: batch-job
+  case: A nightly job runs for thirty seconds and exits. How do you know it ran, and when it stops running?
+  passes: It pushes its numbers and the time it last succeeded to a push gateway, and a rule pages when
+    that time gets old.
+  steps:
+  - silent-host
+  - scraper-lost
+  hints:
+  - Can anyone ask it for its numbers?
+  - It can send before it exits.
+  - Push to a gateway that's asked in turn, with the time it last succeeded.
+- id: write-rate
+  case: '{{samples_s}} arrive. What writes them, and how many machines does it take?'
+  passes: 'Ingesters hold recent hours in memory, split by a hash of each series, three copies: {{ingesters}}.'
+  steps:
+  - millions-a-second
+  hints:
+  - How many rows a second does one database write?
+  - Most reads are about the last few hours.
+  - Keep recent samples in memory on machines split by series, and write blocks out every two hours.
+- id: ingester-memory
+  case: How much memory does one ingester need for its series and two hours of samples?
+  passes: '{{mem_per_ingester}} for series. Plain samples bring it to {{plain_total}} of {{ingester_mem}};
+    packed, only {{packed_total}}.'
+  steps:
+  - millions-a-second
+  - each-sample
+  hints:
+  - Count the series on one ingester, with copies.
+  - Then add two hours of samples at sixteen bytes each.
+  - Pack the samples so each costs about a byte or two.
+- id: four-samples
+  case: Four samples of one series come fifteen seconds apart, and the value barely moves. What do you
+    keep for each?
+  passes: How each gap differs from the last, and the bits of each value that changed, often one bit each.
+  steps:
+  - each-sample
+  hints:
+  - What's the same from one sample to the next?
+  - The gap is nearly always the same.
+  - Keep the change in the gap and the changed bits of the value.
+- id: week-panel
+  case: Someone opens a week of {{dash_series}}. How many values do you read, and how long does it take?
+  passes: 'Five-minute points: {{week_rollup_scan}} in {{rollup_scan_time}}, not {{week_raw_scan}}.'
+  steps:
+  - week-panel
+  hints:
+  - How many points can the panel draw?
+  - Old data doesn't need every sample.
+  - Roll old samples up into five-minute points, and read by the panel's step.
+- id: last-march
+  case: What was checkout's slowest 1% of requests last March?
+  passes: It's found from histogram buckets summed over the five-minute points, never from averaged percentiles.
+  steps:
+  - week-panel
+  - rollup-math
+  hints:
+  - Can two percentiles be combined?
+  - Counts by bucket add up.
+  - Keep latency as histogram buckets in each point, and sum them over the range.
+- id: customer-label
+  case: Theo adds a customer id label to checkout's latency. What happens to memory and to checkout's
+    alerts?
+  passes: Checkout hits its series ceiling, and only new series are refused. Requests and errors keep
+    flowing, so the error alerts work; latency is partial until the label goes, and the team is told.
+  steps:
+  - new-label
+  hints:
+  - How many series does one label make?
+  - Who should pay for the growth?
+  - Cap active series per service, and refuse only new ones over the cap.
+- id: blip
+  case: Checkout's errors spike for forty seconds. Does Noor get paged?
+  passes: No. The alert goes pending and back to quiet; only {{for_min}} of true evaluations fire it.
+  steps:
+  - short-blip
+  hints:
+  - What tells a blip from a real problem?
+  - A real problem lasts.
+  - Hold a rule for a set time of true evaluations before it fires.
+- id: forty-pages
+  case: The rule fires on all 40 hosts. How many pages does Noor get?
+  passes: One, grouped by rule and service, listing the hosts.
+  steps:
+  - forty-hosts
+  hints:
+  - What do the 40 alerts share?
+  - Something must sit between the rules and the phone.
+  - Group firing alerts by rule and service in a notifier, and send one page.
+- id: evaluator-dies
+  case: The evaluator running checkout's rules dies at 14:04. When does Noor's page come?
+  passes: On time, at 14:05:30. A second evaluator was running the same group, and the notifier merges
+    copies by key.
+  steps:
+  - evaluator-dies
+  hints:
+  - What does a new machine not know?
+  - The hold is three and a half minutes in.
+  - Run every rule group on two evaluators at once, merged by a key of rule and labels.
+- id: notifier-dies
+  case: The notifier due to send at 14:06:00 dies at 14:05:50. What happens?
+  passes: The second sends at 14:06:15 after checking the shared log. The third finds the entry, and stays
+    quiet.
+  steps:
+  - notifier-dies
+  hints:
+  - Who else has the alert?
+  - The others need to know whether it was sent.
+  - Three notifiers take turns, each checking a shared log of pages sent before its turn.
+- id: crash-between
+  case: A notifier sends a page and dies before recording it. What does Noor see?
+  passes: One page. The next notifier sends again, and the paging service drops the repeat of a key it
+    has open.
+  steps:
+  - notifier-dies
+  hints:
+  - Which comes first, sending or recording?
+  - Recording first can lose a page.
+  - Send, then record; give each page a key the paging service drops if it's already open.
+- id: monitor-down
+  case: A network fault cuts the evaluators off from the ingesters. Who gets paged?
+  passes: The monitoring team, by the outside checker, after {{watchdog_detect}} without a beat.
+  steps:
+  - monitor-down
+  hints:
+  - Can a broken monitor page about itself?
+  - Silence can be the signal.
+  - Send an always-firing alert through the whole path to a checker outside, which pages when it stops.
+- id: scraper-dies
+  case: A scraper dies. Do its hosts look healthy?
+  passes: Their up series go stale; a rule on stale up pages, and the others take its hosts within a beat.
+  steps:
+  - scraper-lost
+  hints:
+  - What does up read when nobody asks?
+  - A missing sample isn't a 0.
+  - Page on up series that have had no sample for a few beats.
+self_check:
+  mid:
+  - I asked how much is measured, how fresh, and what a page promises.
+  - I kept recent samples in memory, split by series, not a row per sample.
+  - I held a rule before it pages.
+  - I grouped pages for one problem.
+  senior:
+  - I asked each host on a beat, so a dead host pages.
+  - I sized memory per ingester, and packed samples.
+  - I kept five-minute points that add up, never averages.
+  - I capped series per service and refused only new ones.
+  - I ran each rule on two evaluators, merged by key.
+  staff:
+  - I had three notifiers take turns over a shared log, sending before recording.
+  - I sent a beat through the whole path to a checker outside.
+  - I worked out the worst wait from a problem to a page.
+  - I covered stale and absent series, the ceiling during a deploy, and alerts under strain.
+variants:
+- id: several-regions
+  title: Several regions
+  change: Kestrel runs in three regions. Where does each part live, and what pages when one region's monitor
+    is cut off?
+- id: devices
+  title: Numbers from devices nobody can reach
+  change: Shop tills and phones send numbers too, from networks you can't reach. What changes in collection
+    and in noticing a device that's gone?
+- id: error-budget
+  title: Paging on the error budget
+  change: Checkout may fail one request in a thousand each month. Page on how fast that budget is used,
+    not on a fixed limit. What do you keep, and when do you page?

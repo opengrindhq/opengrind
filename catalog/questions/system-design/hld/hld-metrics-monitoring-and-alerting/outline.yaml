@@ -1,0 +1,672 @@
+# Metrics monitoring and alerting: the story's spine, written before any other file,
+# from the question alone. Every other file of the question names these step ids. A
+# number is an id in numbers.yaml; a picture is an id in figures.yaml (map:<step> is
+# the growing map's stage for that step; <figure>:<group> is a staged figure shown up
+# to that group). Step ids name the problem a step meets, never its answer, since the
+# map's groups carry them onto the board.
+outline: 1
+question: hld-metrics-monitoring-and-alerting
+
+hard: >-
+  Two halves pull against each other. Storing millions of samples a second for a
+  year is a numbers problem: bytes per sample, memory per series, samples read per
+  panel. Paging is a failure problem: a page must come within minutes on the worst
+  day, once, not for a blip, even when a machine running a rule dies or the monitor
+  itself is the thing that broke.
+
+way_in:
+  main: grow-by-pressure
+  also: [follow-one-thing, break-every-step]
+  why: >-
+    Metrics is a pressure question. It starts from the design anyone would draw
+    first: services send numbers to a collector, a database keeps them, a job checks
+    the rules each minute and pages. A newcomer follows that in a minute. Then each
+    step meets one thing that breaks it, in the order a sample travels: a host that
+    goes quiet, the write rate, the bytes of a year, the samples a long panel reads,
+    one bad label, a blip, forty pages for one problem, a dead evaluator, a dead
+    notifier. We follow one number, checkout's error count on one host, the whole
+    way from the host to the on-call engineer's phone. The alerting half switches to
+    breaking each part in turn, because there the question is what fails, not what
+    is big. A problem set in the question (the monitor itself goes down) is paid off
+    in the last step.
+
+example:
+  story: >-
+    Kestrel is an online shop. Its checkout service runs on 40 hosts; one of them
+    is Wren. Noor is on call for checkout. At 14:00 on a Tuesday a bad deploy makes
+    checkout fail about one request in ten. We follow checkout's error count from
+    Wren to Noor's phone. On the way, Wren loses its network one morning at 11:00,
+    Theo, a developer on checkout, adds a customer id to a latency metric, and the
+    machine running checkout's rules dies four minutes into the outage.
+  small: >-
+    The problem to keep in mind, set in the question: the monitor watches every
+    service, its own parts included. Say the network fault that breaks checkout
+    also cuts the monitor off from its own recent data. The rule over checkout's
+    errors can't run, and neither can a rule over the monitor's own health. So who
+    finds out? The last step pays it off.
+  values:
+    company: Kestrel
+    service: checkout
+    host: Wren
+    on_call: Noor
+    developer: Theo
+    outage_start: '14:00'
+    evaluator_dies: '14:04'
+    threshold: 'more than 2% of checkout''s requests failing, on any one host'
+
+scope:
+  asks:
+    - you: How much is measured?
+      them: About {{targets}} of services at once, each showing about {{series_per_target}}. Each number with its set of labels, such as route and status, is one series.
+    - you: How fresh, and how far back?
+      them: A new sample every {{beat_s}}. Full detail for the last couple of weeks, coarser for a year or more.
+    - you: What does a page promise?
+      them: A real problem pages its team within a few minutes. One problem pages once, not once per host. A short blip pages nobody.
+    - you: Do teams write their own metrics, labels and rules?
+      them: Yes, about {{rules}} rules today. Some will add labels they shouldn't.
+    - you: What should happen when a host stops sending?
+      them: People need to know. A host that has lost its network must not look healthy.
+    - you: And if the monitoring system itself fails?
+      them: Someone must still find out within a few minutes. That's for you to design.
+    - you: Logs and traces too?
+      them: No, they're other systems. This one keeps numbers over time, and the alerts on them.
+  must:
+    - Collect numbers from every service, including short batch jobs.
+    - Keep them over time, full detail for about two weeks and coarser for over a year, and draw them on dashboards.
+    - Evaluate teams' alert rules and route each page to the right on-call person.
+    - Keep paging when parts of the monitor fail, and when the monitor itself is down.
+  well:
+    - '{{samples_s}} from {{series}}.'
+    - A week-long panel over many series draws in about a second, even during an incident.
+    - A real problem pages within a few minutes; a blip pages nobody; one problem pages once.
+  not_now:
+    - Logs and traces, and one customer's latency, which belongs in them.
+    - Several regions. It comes back in Go deeper.
+    - Who answers a page and when it escalates. The paging service owns schedules.
+
+steps:
+  - id: start-simple
+    title: Collect the numbers and check the rules
+    reason:
+      kind: requirement
+      says: 'Every service''s numbers must be kept over time, and a rule such as "checkout''s errors above 2% on any host" must page someone.'
+    idea: >-
+      Each host sends its numbers every {{beat_s}} to a collector. The collector
+      writes one row per sample into a database: metric, labels, time, value. A job
+      runs every minute, queries each rule over the last minute for each host, and calls the paging
+      service when one is true. A metric with one set of label values is one time series, and its
+      samples are the points over time.
+    moves: [simplest-design, real-sql]
+    cost: A row and its index entries for every sample.
+    leaves_open: It works for a few services. But it trusts every host to speak up when something is wrong.
+    numbers: []
+    term: time-series
+    pictures: [map:start-simple, sample-rows]
+    ask: What's the least we could build that keeps the numbers and pages someone?
+    wrong:
+      - says: 'Store one value per metric and overwrite it'
+        breaks: 'there''s no history to draw, and a rule can''t ask how much a counter grew in the last minute'
+    exit: What is one time series, and what is one sample?
+
+  - id: silent-host
+    title: Notice a host that goes quiet
+    reason:
+      kind: example
+      says: 'Wren loses its network at 11:00. Its error count simply stops arriving. The rule over checkout''s errors sees no errors from Wren, and stays quiet.'
+    idea: >-
+      The monitor asks instead of waiting to be told. A pool of scrapers takes the
+      list of hosts from the service registry, the directory of what runs where,
+      and asks each one for its numbers every {{beat_s}}. A host that doesn't
+      answer gets a sample of its own: up is 0. A rule can page on that. Scrapers
+      write what they get to the same database as before. Short batch jobs, gone
+      before anyone could ask, push their numbers to a push gateway, which the
+      scrapers ask in turn, and push the time they last succeeded.
+    moves: [tiny-example, options-with-verdicts]
+    options:
+      - try: 'Keep pushing, and alert when a host''s numbers stop'
+        verdict: 'works at a cost'
+        why: 'the monitor must still know which hosts should exist, which is the scraper''s list anyway'
+      - try: 'An agent on each host'
+        verdict: breaks
+        why: 'it dies with its host and says nothing'
+      - try: 'Scrapers ask every host on a beat'
+        verdict: 'our pick'
+    cost: >-
+      The monitor now owns the beat and a list of every host. A dead scraper leaves
+      its hosts unasked for about one beat, until another scraper takes them over.
+    leaves_open: The collector and its database now take every sample. At Kestrel's size, they can't.
+    numbers: [scrapes_s]
+    term: scrape
+    pictures: [map:silent-host, wren-quiet]
+    ask: Wren stops sending at 11:00. Which rule notices, and how?
+    wrong:
+      - says: 'No errors arriving means no errors'
+        breaks: 'a dead host and a quiet host send exactly the same thing: nothing'
+    exit: Why does asking each host turn silence into something a rule can see?
+
+  - id: millions-a-second
+    title: Take millions of samples a second
+    reason:
+      kind: number
+      n: samples_s
+      against: db_writes
+      says: '{{series}} sampled every {{beat_s}} is {{samples_s}}. A general database with indexes writes about {{db_writes}}.'
+    idea: >-
+      Keep recent samples in memory, spread by series. Scrapers hand samples to a
+      distributor, which hashes each series' name and labels to pick three
+      ingesters, one in each zone. An ingester holds its series' last two hours in
+      memory, with a log on disk so a restart loses nothing. Every two hours it
+      writes a block of those series to object storage, cheap files kept for years,
+      and a compactor merges the three copies into one. Queriers read recent hours
+      from the ingesters and older ones from the blocks; the rule job and the
+      dashboards now ask the queriers. Ingesters are sized by samples a second,
+      then checked for memory: each active series costs about {{series_mem}} apart
+      from its samples, and the samples come next. One copy of every sample needs
+      {{copy_ingesters}}; with a spare, that's {{zone_ingesters}} a zone. A write counts once two of the
+      three ingesters have it, in a Know first box.
+    moves: [breaking-number, options-with-verdicts]
+    options:
+      - try: 'Split the table over many databases'
+        verdict: 'works at a cost'
+        why: 'every sample still pays for a row and its index entries, across a great many databases'
+      - try: 'Ingesters that keep recent samples in memory, blocks in object storage'
+        verdict: 'our pick'
+    cost: >-
+      {{ingesters}}, about {{mem_per_ingester}} of series on each. Memory now limits
+      how many series we hold, separately from how many samples a second we take.
+    leaves_open: Samples are still sixteen bytes each, a time and a value, and two hours of them sit in each ingester's memory.
+    numbers: [series, samples_s, db_writes, copy_ingesters, zone_ingesters, ingesters, series_mem, mem_per_ingester]
+    term: sharding
+    pictures: [map:millions-a-second, write-load, recent-hours]
+    ask: We get {{samples_s}}, and a database writes about {{db_writes}}. Where do the samples go?
+    wrong:
+      - says: 'A bigger database'
+        breaks: 'none comes near {{samples_s}} with an index entry per sample'
+      - says: 'Put every sample on a log and write it later'
+        works_at_a_cost: 'it smooths bursts, but the same rows still have to be written'
+    exit: Why are ingesters sized by samples a second and then checked for memory?
+
+  - id: each-sample
+    title: Keep each sample small
+    reason:
+      kind: number
+      n: plain_total
+      against: ingester_mem
+      says: >-
+        Two hours of plain samples on one ingester is {{head_plain}}. With its
+        series' {{mem_per_ingester}}, that's {{plain_total}} of its
+        {{ingester_mem}}: nearly full, with no room for a busy day. And one copy of
+        a day as plain pairs is {{raw_day}} to keep.
+    idea: >-
+      Pack each series' samples into chunks. Neighbouring samples of one series are
+      alike: they come every {{beat_s}}, and their values change little. So a chunk
+      keeps the first time in full, then only how each gap differs from the last,
+      usually nothing, one bit. Each value is compared bit by bit with the one before,
+      and only the bits that changed are kept: delta-of-delta for times, XOR for values.
+      Over a whole chunk, a sample averages about {{sample_bytes}}.
+    moves: [tiny-example]
+    worked: >-
+      Four samples of checkout's request counter on Wren, at 13:50:00, 13:50:15,
+      13:50:30 and 13:50:46, reading 1200, 1207, 1215, 1215. The first time and value
+      are kept whole. The second gap is 15 seconds, kept once. The third gap is the
+      same, so one bit. The fourth is a second late, so a few bits. The last value
+      equals the one before, so one bit. A script counted the bits: 88 for the
+      times, 95 for the values, and 55 for the three after the first, against 384
+      kept plain.
+    cost: Reading one sample means unpacking its chunk from the start. A chunk holds about two hours, so that's cheap.
+    leaves_open: Full detail for {{raw_days}} is {{raw_store}}. But a panel over a week still reads every sample.
+    numbers: [head_plain, plain_total, ingester_mem, packed_total, raw_day, sample_bytes, day_bytes, raw_store]
+    term: delta-encoding
+    pictures: [map:each-sample, four-samples, ingester-memory, 'day-bytes:each-sample']
+    ask: Two samples of one series, fifteen seconds apart, are nearly the same. What could we keep instead of each in full?
+    wrong:
+      - says: 'Compress whole files with a general compressor'
+        works_at_a_cost: 'it helps, but it doesn''t know a series'' shape, and every read unpacks far more than one series'
+    exit: Why does a sample on a steady beat cost about one bit for its time?
+
+  - id: week-panel
+    title: Draw a week-long panel in a second
+    reason:
+      kind: number
+      n: raw_scan_time
+      says: >-
+        A week of latency for checkout and the services it calls, {{dash_series}}, reads {{week_raw_scan}},
+        {{raw_scan_time}} on one querier. The panel draws only {{panel_points}}
+        across its width, one every {{week_step}}. And during an incident hundreds
+        of engineers open it.
+    idea: >-
+      Keep fewer points for old data. The compactor rolls each series up into one
+      point per five minutes, holding its count, sum, min and max, and a counter's
+      increase. Latency stays as histogram buckets, counts of requests by how long
+      they took. These add up correctly over any range. A querier reads the
+      coarsest stored points no wider than the panel's step, so the week reads
+      {{week_rollup_scan}}, {{rollup_scan_time}}. Full detail is kept {{raw_days}};
+      five-minute points for over a year.
+    moves: [breaking-number, options-with-verdicts]
+    options:
+      - try: 'Split the week by day across queriers'
+        verdict: 'works at a cost'
+        why: 'each querier still reads a day, {{day_split_time}}, so the panel misses its second; and it takes seven queriers per panel while hundreds of engineers open panels'
+      - try: 'Cache finished panels'
+        verdict: 'works at a cost'
+        why: 'it helps the second open, not the first, and an incident opens many different panels'
+      - try: 'Roll old points up, and read points by the panel''s step'
+        verdict: 'our pick'
+    cost: >-
+      After {{raw_days}}, a question can only be answered at five-minute grain. On
+      disk, the rolled-up points save only {{rollup_saving}} against full detail for
+      the same days, and kept a year they take {{rollup_store}}, far more than the
+      {{raw_store}} of full detail: rollups are for reading, packing is for keeping.
+    leaves_open: Every series costs memory on the ingesters, and teams add labels freely.
+    numbers: [dash_series, week_raw_scan, raw_scan_time, panel_points, week_step, week_rollup_scan, rollup_scan_time, rollup_store]
+    term: downsampling
+    pictures: [map:week-panel, week-reads, five-minutes, 'day-bytes:week-panel']
+    ask: A panel draws {{panel_points}} across a week. Why read every sample?
+    wrong:
+      - says: 'Keep each five minutes'' average latency and its p99'
+        breaks: 'averages with different counts don''t combine, and percentiles don''t combine at all, so last March''s p99 is wrong'
+      - says: 'Drop full detail after a day'
+        works_at_a_cost: 'people debug at full detail over the last couple of weeks'
+    exit: What does a five-minute point keep, and why can it be added up?
+
+  - id: new-label
+    title: Stop one label from filling memory
+    reason:
+      kind: example
+      says: >-
+        Theo adds the customer id as a label to checkout's latency histogram, to
+        debug one customer. Each mix of customer, route, status and host seen is now
+        its own series, times each bucket.
+    idea: >-
+      A metric's series are the product of its labels' values. So each service gets
+      a ceiling on active series. Each ingester enforces its share, which keeps the
+      service close to the ceiling, and each also caps its own total. Over the
+      ceiling, only new series are refused. The label made every latency series new,
+      so latency is partial until it goes; checkout's requests and errors keep
+      flowing, and the team is told at once. Up series sit outside the ceiling, so
+      a refusal never hides a dead host.
+    moves: [tiny-example, breaking-number]
+    cost: >-
+      A service at its ceiling loses its new series, such as a new version's during
+      a deploy, until the team raises it. One service can take at most {{capped_mem}}.
+    leaves_open: 'Storage is safe. Now the rules: the minute job from the first step pages on any blip.'
+    numbers: [base_series, exploded, mem_after, fleet_mem, capped_mem]
+    term: cardinality
+    pictures: [map:new-label, customer-label, memory-fill]
+    ask: One label turns {{base_series}} into {{exploded}}. What do the ingesters feel, and who should pay?
+    wrong:
+      - says: 'Teams know their own data; accept any label'
+        breaks: 'the ingesters need {{mem_after}}, more than all {{fleet_mem}}, and fall over for everyone'
+      - says: 'Refuse the whole scrape when it''s too big'
+        breaks: 'checkout''s requests and errors vanish too, and its alerts go dark'
+    exit: Why refuse only new series, and not the whole service?
+
+  - id: short-blip
+    title: Page on a problem, not a blip
+    reason:
+      kind: requirement
+      says: 'A blip pages nobody; a real problem pages within a few minutes. The minute job pages the moment the ratio crosses 2%, for ten seconds or for an hour alike.'
+    idea: >-
+      A rule must hold before it pages. Evaluators run each rule every {{eval_s}},
+      reading the last minute. When checkout's error ratio first reads above 2%, the alert is pending. It
+      fires only if every evaluation for {{for_min}} agrees; one that doesn't sends
+      it back to quiet. A query that fails changes nothing: the alert neither
+      resolves nor starts its hold again, and a run of failures pages the monitoring
+      team. The {{rules}} are split into rule groups,
+      and the groups are shared out across many evaluators. Evaluators read
+      recent data through queriers of their own, so an incident's dashboards can't
+      slow the rules; under strain, dashboards are shed first.
+    moves: [tiny-example, numbered-flow]
+    worked: >-
+      Checkout's errors spike on Wren at 13:20 for forty seconds: pending for the few
+      evaluations whose last minute holds the spike, then quiet, no page. At 14:00 the deploy breaks checkout.
+      The ratio is above 2% at every evaluation from 14:00:30 on, so the alert goes
+      pending at 14:00:30 and fires at 14:05:30. The worst wait from the problem
+      starting to firing adds the scrape beat, the time until a sample can be read,
+      the evaluation beat and the hold.
+    cost: Every page comes at least {{for_min}} after the problem starts, and a little more at worst.
+    leaves_open: Checkout's rule is written per host. All 40 hosts are failing, so 40 alerts fire.
+    numbers: [eval_s, for_min, rules, beat_s, ingest_lag_s]
+    term: pending-state
+    pictures: [map:short-blip, blip, 'page-wait:short-blip']
+    ask: Checkout's errors cross 2% for forty seconds, then drop. Should Noor's phone ring?
+    wrong:
+      - says: 'Average the ratio over five minutes'
+        works_at_a_cost: 'a short huge spike still pages, and a steady breach waits for the average to catch up'
+    exit: What does an alert do between first reading true and firing?
+
+  - id: forty-hosts
+    title: Page once for one problem
+    reason:
+      kind: example
+      says: 'At 14:05:30, checkout''s rule fires on each of its 40 hosts. Noor gets 40 pages for one bad deploy.'
+    idea: >-
+      Put a notifier between the evaluators and the paging service. It groups
+      firing alerts by rule and service, waits {{group_wait_s}} to gather the rest,
+      and sends one page that lists the 40 hosts. It routes by the team label to
+      checkout's on-call, reminds while the alert fires, and says when it resolves.
+    moves: [tiny-example, options-with-verdicts]
+    options:
+      - try: 'Write every rule per service, never per host'
+        verdict: 'works at a cost'
+        why: 'Noor loses which hosts are bad'
+      - try: 'Group alerts in a notifier'
+        verdict: 'our pick'
+    cost: The first page waits {{group_wait_s}} more, so a page comes {{page_delay}} after the problem starts at worst. Every page now passes through the notifier.
+    leaves_open: The evaluator running checkout's rules is one machine. What if it dies mid-hold?
+    numbers: [group_wait_s, page_delay]
+    term: alert-grouping
+    pictures: [map:forty-hosts, forty-pages, 'page-wait:forty-hosts']
+    ask: One bad deploy fires the same rule on 40 hosts. How many pages should Noor get?
+    wrong:
+      - says: 'Let the paging service drop repeats'
+        breaks: 'the 40 alerts have different labels, so they aren''t repeats, and the paging service can''t group what it doesn''t understand'
+    exit: What does the notifier group by, and what does that cost?
+
+  - id: evaluator-dies
+    title: Keep paging when an evaluator dies
+    reason:
+      kind: example
+      says: >-
+        At 14:04, four minutes into the outage, the evaluator holding checkout's
+        rule group dies, {{hold_done_s}} into the hold. A standby takes over once
+        its lease runs out, at 14:04:30, with no record of the hold, so it starts
+        the five minutes again and fires at 14:09:30, not 14:05:30. Noor's page
+        comes {{failover_delay}} late, during the very outage.
+    idea: >-
+      Run every rule group on two evaluators at once, at the same moments, both
+      sending to the notifier. Each alert has a key made from its rule and labels,
+      so the two copies of checkout's alert are one alert to the notifier. If one
+      evaluator dies, the other's hold is already {{hold_done_s}} in, and the page
+      comes on time.
+    moves: [tiny-example, options-with-verdicts]
+    options:
+      - try: 'A standby that takes over on a lease'
+        verdict: 'works at a cost'
+        why: '{{failover_delay}} late with no record of holds, up to {{standby_delay}} late at worst if it reads them back'
+      - try: 'Two evaluators always running, merged by key'
+        verdict: 'our pick'
+    cost: >-
+      Twice the rule queries, {{rule_qps}}. The two can briefly disagree when one
+      runs while the newest sample is still on its way; one firing copy is enough, and the alert resolves
+      only when neither has refreshed it for several evaluations.
+    leaves_open: Every page now passes through one notifier. It can die too.
+    numbers: [hold_done_s, failover_delay, standby_delay, rule_qps]
+    term: deduplication
+    pictures: [map:evaluator-dies, hold-restarts, 'page-wait:evaluator-dies', two-copies]
+    ask: The machine running checkout's rules dies at 14:04. When does Noor's page come?
+    wrong:
+      - says: 'Restart it quickly elsewhere'
+        breaks: 'the hold restarts from zero, so the page is late by the restart plus the whole hold'
+      - says: 'Two evaluators, each paging on its own'
+        breaks: 'Noor gets every page twice'
+    exit: Why are two copies of one alert one alert to the notifier?
+
+  - id: notifier-dies
+    title: Keep paging when a notifier dies
+    reason:
+      kind: example
+      says: 'The notifier holding checkout''s grouped alert dies at 14:05:50, ten seconds before it would send. Nobody pages Noor.'
+    idea: >-
+      Run three notifiers in three zones. Both evaluators send every alert to all
+      three. The notifiers share a log of the pages they've sent, and take turns:
+      the first sends when its group wait ends, each next one waits {{peer_wait_s}}
+      more and checks the log first. A notifier sends, waits for the paging
+      service's answer, then writes the log. Each page carries a key made from its
+      group, the rule and service, not the host list, and the paging service drops
+      a repeated key while its page is open. A reminder, a changed host list or a
+      resolve goes as an update on that key.
+    moves: [options-with-verdicts]
+    options:
+      - try: 'Three notifiers that all page'
+        verdict: 'works at a cost'
+        why: 'every page leans on the paging service dropping repeats, and reminders and resolves come three times'
+      - try: 'One leader notifier and a standby'
+        verdict: 'works at a cost'
+        why: 'a page waits for the lease to run out, as with the evaluator'
+      - try: 'Three notifiers taking turns over a shared log'
+        verdict: 'our pick'
+    cost: >-
+      A dead first notifier delays a page by {{peer_wait_s}}, never loses it. If a
+      notifier dies after sending but before writing the log, or the log is slow
+      to spread, a page goes twice, and the paging service's key drops the second.
+      A notifier retries until the paging service acknowledges, and alerts the
+      monitoring team over a second channel when sends keep failing.
+    leaves_open: Every part now has a spare. But what if they all fail together? Remember the problem from the start.
+    numbers: [peer_wait_s]
+    term: notification-log
+    pictures: [map:notifier-dies, notifier-turns]
+    ask: Three notifiers get checkout's alert. How does exactly one page reach Noor, even if one notifier dies?
+    wrong:
+      - says: 'Rely on the paging service to drop repeats'
+        works_at_a_cost: 'it drops repeats, but it can''t tell that a page was never sent'
+    exit: What does each notifier check before it sends, and why does it wait?
+
+  - id: monitor-down
+    title: Find out when the monitor itself is down
+    reason:
+      kind: example
+      says: 'The problem from the start: a network fault breaks checkout and cuts the evaluators off from the ingesters. No rule runs, so none fires, not even one about the monitor.'
+    idea: >-
+      Page on silence, from outside. A rule that is always true, while fresh data
+      arrives, fires every {{heartbeat_s}} through the whole path: scrape, ingesters,
+      evaluators, notifiers. It goes to a small checker outside our machines and
+      network, which pages the monitoring team after {{watchdog_detect}} of silence,
+      through the paging service and its own text message. The beat is the exception
+      to a failed query changing nothing: an evaluator sends one only after a query
+      succeeds with data, and a notifier forwards only fresh ones. A break that stops
+      the whole chain from scrapers to notifiers stops the beat, and that pages.
+    moves: [wrong-answer-failing]
+    cost: >-
+      The beat proves only that one rule's path works. A stuck rule group or a
+      partial break while the beat keeps coming needs more: Go deeper.
+    leaves_open: Nothing. This is the final design.
+    numbers: [heartbeat_s, watchdog_detect]
+    term: dead-mans-switch
+    pictures: [map:monitor-down, quiet-pager]
+    ask: The monitor can't run its rules. Who finds out, and how?
+    wrong:
+      - says: 'The monitor alerts on its own health'
+        breaks: 'the parts that would notice and page are the parts that broke'
+      - says: 'A second monitor watches the first'
+        works_at_a_cost: 'it says what broke, but it needs watching too; the outside checker is what closes the loop'
+    exit: Why must the thing that pages on the monitor's silence live outside it?
+
+final:
+  picture: map:final
+  flows:
+    - id: flow-scrape
+      title: One sample, from Wren to a block
+      lines:
+        - A scraper asks Wren for its numbers, on its beat, and stamps the samples with the scrape's time.
+        - It hands them to a distributor, which hashes each series to three ingesters, one in each zone.
+        - Each ingester checks checkout's ceiling, writes the sample to its log and memory, and answers; once two have it, the write is done.
+        - After two hours, each ingester packs the series' chunks into a block in object storage.
+        - The compactor merges the three copies, and later rolls the block up into five-minute points.
+    - id: flow-page
+      title: A bad deploy, then Noor's phone
+      lines:
+        - At 14:00 a deploy breaks checkout.
+        - Both evaluators read checkout's error ratio above 2%, through their own queriers, and the alert goes pending.
+        - After {{for_min}} of true evaluations, both send it, with the same key, to all three notifiers.
+        - The first notifier groups the hosts, waits {{group_wait_s}}, sends one page to checkout's on-call, and once the paging service answers, writes it to the shared log.
+        - The other notifiers find it in the log when their turns come, and stay quiet. Noor's phone rings once.
+  stored: stores
+
+recap:
+  picture: map:final
+  check_yourself: from-exits
+
+go_deeper:
+  - id: scraper-lost
+    title: 'A scraper dies at peak'
+    covers: 'hashing hosts across scrapers, what up series show for one beat, a rule on stale up series, a whole service gone from the registry and a rule on an absent series, and short jobs that push'
+    pictures: [scraper-lost]
+  - id: ingester-lost
+    title: 'An ingester dies'
+    covers: 'two of three copies still hold every sample, a restart replays its log, reads that ask two ingesters, and samples that arrive late or out of order'
+  - id: rollup-math
+    title: 'Rolling up correctly'
+    covers: 'counter resets and the mended increase, histogram buckets for percentiles, recording a number needed for years as its own series, kept at full detail'
+  - id: at-the-ceiling
+    title: 'A deploy at the series ceiling'
+    covers: 'new instances refused, what checkout''s rules see as old ones drain, a smaller ceiling per metric, churn and room for two versions'
+  - id: zoom
+    title: 'Zooming into an old hour'
+    covers: 'splitting by day across queriers, caching finished days, an hourly level for year-long panels, query limits, and an hour older than full detail shown as a dozen points'
+    pictures: [zoom]
+  - id: flicker
+    title: 'When the two evaluators disagree'
+    covers: 'a sample still on its way, refreshes, resolving only when neither copy fires, alert state written back as a series'
+    pictures: [flicker]
+  - id: under-strain
+    title: 'Keeping alerts working under strain'
+    covers: 'rules on their own queriers and ingester windows, ingesters serving rule queries first, shedding dashboards first, keeping the alert path off shared sign-in and storage, a second monitor watching evaluation lag'
+  - id: other-ways
+    title: 'Other ways'
+    covers: 'silences and maintenance windows, holding back a zone''s alerts behind one, pushing from devices nobody can reach, paging on how fast the error budget burns, several regions'
+
+pictures:
+  - id: question
+    shows: 'Services, the monitor and a pager, with the monitor itself marked as able to fail'
+    kind: 'question picture'
+    look: sketch
+    where: question
+  - id: map
+    shows: 'The system, a stage per step'
+    kind: 'growing system map'
+    look: sketch
+    where: 'every step'
+    stages: [start-simple, silent-host, millions-a-second, each-sample, week-panel, new-label, short-blip, forty-hosts, evaluator-dies, notifier-dies, monitor-down]
+    note: 'the collector and database are crossed out at millions-a-second and leave at each-sample; the rule job is crossed out at short-blip, where evaluators come; the notifier comes at forty-hosts; each-sample and week-panel only relabel ingesters and the compactor'
+  - id: sample-rows
+    shows: 'Samples as rows: metric, labels, time, value'
+    kind: 'table and SQL'
+    look: clean
+    where: start-simple
+  - id: wren-quiet
+    shows: 'Wren after 11:00: nothing pushed, and a scrape that gets no answer'
+    kind: 'timeline with two lanes'
+    look: sketch
+    where: silent-host
+  - id: write-load
+    shows: 'Samples a second against what one database writes, to scale'
+    kind: 'bar chart to scale'
+    look: clean
+    where: millions-a-second
+  - id: recent-hours
+    shows: 'An ingester: two hours in memory, a log on disk, blocks to object storage'
+    kind: 'bands on a time axis'
+    look: sketch
+    where: millions-a-second
+  - id: four-samples
+    shows: 'Four samples of Wren''s request counter, packed bit by bit'
+    kind: 'step-through'
+    look: sketch
+    where: each-sample
+  - id: ingester-memory
+    shows: 'One ingester''s memory: series, with two hours of plain or packed samples'
+    kind: 'bar chart to scale'
+    look: clean
+    where: each-sample
+  - id: day-bytes
+    shows: 'Bytes kept: plain pairs, packed chunks, then five-minute points'
+    kind: 'bar chart to scale'
+    look: clean
+    where: [each-sample, week-panel]
+    stages: [each-sample, week-panel]
+  - id: week-reads
+    shows: 'A week-long panel: samples read against points drawn'
+    kind: 'bar chart to scale'
+    look: clean
+    where: week-panel
+  - id: five-minutes
+    shows: 'What one five-minute point keeps, and two averages that don''t add'
+    kind: tables
+    look: clean
+    where: week-panel
+  - id: customer-label
+    shows: 'One latency metric, its labels multiplying into series'
+    kind: 'cells multiplying'
+    look: sketch
+    where: new-label
+  - id: memory-fill
+    shows: 'Ingester memory before and after the customer label, to scale'
+    kind: 'bar chart to scale'
+    look: clean
+    where: new-label
+  - id: blip
+    shows: 'Checkout''s error ratio on Wren: a short spike, then the deploy, with pending and firing'
+    kind: 'timeline with bands'
+    look: clean
+    where: short-blip
+  - id: page-wait
+    shows: 'Each wait between a problem and a page'
+    kind: 'bar chart to scale'
+    look: clean
+    where: [short-blip, forty-hosts, evaluator-dies]
+    stages: [short-blip, forty-hosts, evaluator-dies]
+  - id: forty-pages
+    shows: 'Forty alerts in, one page out'
+    kind: 'hand-made drawing'
+    look: sketch
+    where: forty-hosts
+  - id: hold-restarts
+    shows: 'The evaluator dying at 14:04 and the hold starting again'
+    kind: 'timeline'
+    look: clean
+    where: evaluator-dies
+  - id: two-copies
+    shows: 'Two evaluators send one alert; the notifier sees one key'
+    kind: 'hand-made drawing, animated'
+    look: sketch
+    where: evaluator-dies
+  - id: notifier-turns
+    shows: 'Three notifiers, a shared log, and their turns'
+    kind: 'timeline with three lanes'
+    look: sketch
+    where: notifier-dies
+  - id: quiet-pager
+    shows: 'A beat through every part to a checker outside, and a break anywhere'
+    kind: 'hand-made drawing, animated'
+    look: sketch
+    where: monitor-down
+  - id: flow-scrape
+    shows: 'One sample, from Wren to a block'
+    kind: 'numbered flow, animated'
+    look: sketch
+    where: final
+  - id: flow-page
+    shows: 'A bad deploy, then Noor''s phone'
+    kind: 'numbered flow'
+    look: sketch
+    where: final
+  - id: stores
+    shows: 'What''s stored where, and for how long'
+    kind: tables
+    look: clean
+    where: final
+  - id: scraper-lost
+    shows: 'A scraper dying, and its hosts handed on'
+    kind: 'timeline'
+    look: clean
+    where: 'go deeper'
+  - id: zoom
+    shows: 'Points kept for one old hour, before and after rollup'
+    kind: 'bar chart to scale'
+    look: clean
+    where: 'go deeper'
+  - id: flicker
+    shows: 'Two evaluators disagreeing for a moment'
+    kind: 'timeline with two lanes'
+    look: clean
+    where: 'go deeper'
+
+# numbers_draft: numbers.yaml holds them all now, with their formulas. Folded in from the
+# review: hist_mixes is 1,200 (6 routes, 5 statuses, 40 hosts), so checkout's histogram is
+# a fair share of its hosts' series; series_mem is a series' cost apart from its samples,
+# and each-sample sizes two hours of samples in an ingester's memory, plain and packed;
+# the hold starts at 14:00:30 and fires at 14:05:30; failover_delay is the lease plus the
+# hold already done (hold_done_s); scrapes_s replaces scrapers, and eval copies are the
+# formula's two. The four-sample bit count and the two-averages example in five-minutes
+# are run by a script, never typed.

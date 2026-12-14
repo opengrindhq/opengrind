@@ -1,0 +1,268 @@
+# The interviewer's notes for metrics monitoring, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: Let's design a metrics monitoring and alerting system. Take Kestrel, an online shop. Its services
+  report numbers like requests and errors, and on-call engineers, such as Noor for the checkout service,
+  get paged when something's wrong. How would you collect and keep the numbers, and run the alerts?
+clarifications:
+- ask: How much is measured?
+  answer: About {{targets}}, each showing about {{series_per_target}}. Each number with its own set of
+    labels is one series.
+  shows: question
+- ask: How often does each number change?
+  answer: We'd like a new value every {{beat_s}}.
+- ask: How far back do people look?
+  answer: Full detail for a couple of weeks, coarser for over a year.
+- ask: What does a page promise?
+  answer: A real problem pages its team within a few minutes. One problem pages once, not once per host.
+    A short blip pages nobody.
+- ask: Do teams write their own rules and labels?
+  answer: Yes, about {{rules}} rules today. Some add labels they shouldn't.
+- ask: How many hosts does checkout run on?
+  answer: 40. Noor is on call for it.
+- ask: What if a host stops sending?
+  answer: People need to know. A host that has lost its network must not look healthy.
+- ask: And if the monitoring system itself fails?
+  answer: Someone must still find out within a few minutes.
+- ask: Are there batch jobs?
+  answer: Yes. Some run for under a minute and exit. They need watching too.
+- ask: Logs and traces too?
+  answer: No, they're other systems. This one keeps numbers over time, and the alerts on them.
+- ask: One region or several?
+  answer: One region, three zones, for now.
+path:
+- phase: Scope, and the sizes
+  minutes: 5
+  steps: []
+- phase: 'A first design: rows, a rule job, asking each host'
+  minutes: 6
+  steps:
+  - start-simple
+  - silent-host
+- phase: 'Storing at scale: memory, packing, old data'
+  minutes: 14
+  steps:
+  - millions-a-second
+  - each-sample
+  - week-panel
+- phase: 'Labels and rules: the ceiling, the hold, fewer pages'
+  minutes: 10
+  steps:
+  - new-label
+  - short-blip
+  - forty-hosts
+- phase: When the alert path fails
+  minutes: 10
+  steps:
+  - evaluator-dies
+  - notifier-dies
+  - monitor-down
+probes:
+- step: silent-host
+  first: Wren, one of checkout's hosts, loses its network. What does your design see?
+  push:
+  - How would a rule tell a dead host from a quiet one?
+  - What about a job that runs for thirty seconds and exits?
+  good: Sees that with hosts sending, a dead host looks like a healthy, quiet one. Has the monitor ask
+    every host on a beat, from the service registry, and record up as 0 when a host doesn't answer, so
+    a rule can page. Short jobs push to a push gateway, with the time they last succeeded.
+- step: millions-a-second
+  first: How many values a second is that, and what takes them?
+  push:
+  - What does one database do with that?
+  - What limits how many machines you need?
+  good: 'Works out {{series}} and {{samples_s}}, against about {{db_writes}} for a database. Keeps recent
+    hours in memory on ingesters split by a hash of each series, three copies, one per zone, with a log
+    for restarts and blocks in object storage. Sizes by samples a second, {{ingesters}}, then checks memory:
+    about {{series_mem}} a series apart from samples, {{mem_per_ingester}} on each.'
+- step: each-sample
+  first: How many bytes does one value take in your design?
+  push:
+  - Two hours of values sit in memory. Does that fit?
+  - What do two values in a row of one series have in common?
+  good: Plain, a sample is sixteen bytes, and two hours is {{head_plain}} on each ingester, {{plain_total}}
+    with its series, of {{ingester_mem}}. Packs each series into chunks that keep time gaps and changed
+    value bits (delta-of-delta for times, XOR for values), so a sample averages about {{sample_bytes}} over
+    a chunk, and a day {{day_bytes}}.
+- step: week-panel
+  first: Someone opens a week of latency for checkout and the services it calls, {{dash_series}}. How
+    long does it take?
+  push:
+  - How many points can the panel draw?
+  - What do you keep for last month, and can you add it up?
+  good: Works out {{week_raw_scan}}, {{raw_scan_time}} on one querier, against {{panel_points}} drawn.
+    Keeps five-minute points with count, sum, min, max and a counter's increase, and latency as histogram
+    buckets, never averages or percentiles. Reads {{week_rollup_scan}} in {{rollup_scan_time}}. Knows
+    it saves only {{rollup_saving}} on disk for the same days, and a year of it is {{rollup_store}}, more
+    than the {{raw_store}} of full detail.
+- step: new-label
+  first: Theo, a developer on checkout, adds a customer id label to its latency metric. What happens?
+  push:
+  - Who should pay for it?
+  - Do checkout's alerts keep working?
+  good: 'Multiplies the labels: {{base_series}} becomes {{exploded}}, needing {{mem_after}} against {{fleet_mem}}.
+    Caps active series per service, each ingester enforcing its share, so a service stays close to the
+    cap; each ingester also caps its total. Refuses only new series and tells the team, with up series
+    outside the cap. Sees that the label makes every latency series new: requests and errors keep flowing,
+    and latency is partial until the label goes. Says a service can take at most {{capped_mem}}.'
+- step: short-blip
+  first: Checkout's errors cross 2% for forty seconds, then drop. Does anyone get paged?
+  push:
+  - How fast does a real problem page?
+  - What does a rule do when its query fails?
+  good: Reads the last minute's ratio, and holds a rule for {{for_min}} of true evaluations, every {{eval_s}},
+    before it fires, going back to quiet on a false one. A failed query changes nothing, and a run of
+    failures pages the monitoring team. Splits {{rules}} into groups across evaluators with their own
+    queriers. Adds up the worst wait.
+- step: forty-hosts
+  first: The rule fires on all 40 of checkout's hosts. What does Noor's phone do?
+  push:
+  - Can the paging service sort it out?
+  - How does the page find Noor and not someone else?
+  good: Puts a notifier before the paging service that groups by rule and service, waits {{group_wait_s}},
+    and sends one page listing the hosts, routed by team label, with reminders and a resolve. Sees that
+    one key of rule and service for all forty would name one host, and close on that host's resolve.
+    Says a page now comes at most {{page_delay}} after the problem starts.
+- step: evaluator-dies
+  first: The machine running checkout's rules dies four minutes into the outage. When is Noor paged?
+  push:
+  - What if a standby takes over?
+  - If two machines run the same rule, how many pages does Noor get?
+  good: Sees a standby restarts the hold, {{failover_delay}} late, or up to {{standby_delay}} if holds
+    are saved. Runs each rule group on two evaluators at the same moments; the notifier merges the copies
+    by a key of rule and labels. Pays {{rule_qps}}.
+- step: notifier-dies
+  first: The machine that would send checkout's page dies just before sending. What happens?
+  push:
+  - If you run three, which one sends?
+  - What does each one record, and when?
+  good: Runs three notifiers in three zones taking turns, each {{peer_wait_s}} later than the last and
+    checking a shared log of pages sent first, each keeping its own copy on disk. Sends, waits for the
+    answer, then records. A page key of rule and service lets the paging service drop a repeat; reminders,
+    host changes and resolves go as updates on that key. Retries until the paging service acknowledges,
+    and alerts the monitoring team over a second channel when sends keep failing.
+- step: monitor-down
+  first: A network fault cuts your rules off from their data. Who finds out?
+  push:
+  - Can the monitor page about itself?
+  - What would still mean something when everything inside is broken?
+  good: Sees a self-check fails with what it checks. Sends an always-firing alert through the whole path
+    every {{heartbeat_s}} to a checker outside the company's machines and network, which pages the monitoring
+    team after {{watchdog_detect}} of silence, by its own text message as well as the paging service.
+    Sends a beat only after a query succeeds with data, and forwards only fresh ones, so a cut-off evaluator
+    stops it.
+- step: scraper-lost
+  first: One of the machines asking hosts dies at peak. What do its hosts look like for a while?
+  good: For about a beat they're unasked. Their up series go stale, not 0, so a rule also pages on stale
+    up. A service missing from the registry needs a rule on a series that's absent.
+- step: ingester-lost
+  first: An ingester dies. Is anything lost?
+  good: No. Two other copies hold every sample, a write counts at two of three, a restart replays its
+    log, and late samples are taken within a short window.
+- step: rollup-math
+  first: A host restarts and its request counter goes back to zero. What does last month's view show?
+  good: Mends the drop as a restart, keeps histogram buckets for percentiles, and records long-lived numbers
+    as their own series, kept at full detail. Keeps an hourly level for year-long panels.
+- step: at-the-ceiling
+  first: Checkout is near its series cap and deploys new hosts. What do its rules see?
+  good: New hosts' series are refused while up stays watched. Adds a smaller cap per metric, room for
+    two versions, and a page when a service nears its cap.
+- step: flicker
+  first: The two evaluators disagree for one evaluation. Does Noor get a resolve?
+  good: No. The alert stays firing while either copy refreshes it, and resolves only when neither has
+    for several evaluations.
+- step: under-strain
+  first: Everything's on fire and dashboards are hammering the queriers. Do alerts still work?
+  good: Rules have their own queriers and read only recent hours; ingesters serve rule queries first
+    and limit dashboard reads; dashboards are shed first; the alert path avoids shared sign-in and storage;
+    a second small monitor watches how far behind evaluation runs.
+wrong_roads:
+- says: Write every sample as a row in a database
+  exposes: No database takes {{samples_s}} with an index entry for each.
+  shows: write-load@gap
+- says: Hosts push, and no data means all is well
+  exposes: A dead host looks exactly like a healthy, quiet one.
+  shows: wren-quiet@pushes
+- says: Roll old data up into averages and percentiles
+  exposes: Averages over different counts don't combine, and percentiles don't combine at all.
+  shows: five-minutes@stretches
+- says: Accept any label from any team
+  exposes: One customer label needs more memory than every ingester has, and they fall over for everyone.
+- says: Page the moment a rule reads true
+  exposes: Every blip pages, and people learn to ignore the pager.
+- says: Notifiers that record a page before sending it
+  exposes: One that dies between the two leaves a page recorded and never sent.
+- says: Let the monitor alert on its own health
+  exposes: The parts that would notice and page are the parts that broke.
+levels:
+  mid: Gets from rows and a rule job to in-memory ingesters split by series, with blocks in object storage.
+    Asks each host on a beat once shown a quiet host. Holds a rule before paging, and groups pages in
+    a notifier.
+  senior: Sizes samples a second and memory per ingester, packs samples, and keeps five-minute points
+    that add up, never averages. Caps series per service and refuses only new ones. Runs each rule on
+    two evaluators merged by key, and says what a standby would cost.
+  staff: 'Designs the alert path to survive any one failure: three notifiers taking turns over a shared
+    log, sending before recording, and a page key the paging service checks. Adds an always-firing beat
+    to a checker outside, and covers stale and absent series, the ceiling during a deploy, and alerts
+    under strain.'
+rubric:
+- dimension: requirements
+  strong: Asks how much is measured, how fresh and how far back, what a page promises, and what happens
+    when a host or the monitor itself fails. Separates storing numbers from paging on them.
+  weak: Designs storage only, and never asks what a page must promise.
+  level:
+    mid: Asks about the volume and the retention once the opening is given.
+    senior: 'Asks what a page promises: how fast, how often, and not for blips.'
+    staff: Asks what happens when a host goes quiet and when the monitor fails, before designing.
+- dimension: estimation
+  strong: Works out samples a second against one database, memory per ingester, and samples one panel
+    reads, each where it decides something.
+  weak: Opens with long arithmetic that decides nothing, or never sizes memory.
+  level:
+    mid: Compares samples a second with what one database writes.
+    senior: Sizes memory per ingester, and two hours of samples plain and packed.
+    staff: Works out a week-long panel's read, and the worst wait from a problem to a page.
+- dimension: architecture
+  strong: Scrapers and a registry, a distributor, ingesters with three copies, object storage and a compactor,
+    queriers, evaluators on their own queriers, notifiers and an outside checker.
+  weak: One database written once per sample, and one job that checks every rule.
+  level:
+    mid: Reaches in-memory ingesters, object storage, evaluators and a notifier, with help.
+    senior: Splits by series unprompted, keeps rollups, and gives rules their own queriers.
+    staff: Adds two evaluators, three notifiers and an outside checker, each tied to a failure.
+- dimension: deepDive
+  strong: Explains why a packed sample is a byte or two, why rollups keep sums and counts, and how two
+    evaluators and three notifiers give exactly one page.
+  weak: Names compression or replication without saying what it keeps or how copies merge.
+  level:
+    mid: Explains the hold before firing once asked about blips.
+    senior: Explains packing and why averages don't roll up.
+    staff: Walks one alert through a dead evaluator and a dead notifier to exactly one page.
+- dimension: tradeoffs
+  strong: 'Says what each choice costs: owning a host list, memory per series, coarse old data, refused
+    new series, a late page for the hold and the group wait, twice the rule queries.'
+  weak: Presents every choice as free.
+  level:
+    mid: Names the delay the hold adds once asked.
+    senior: Weighs a standby against two evaluators, with the delay each gives.
+    staff: Names a cost for every choice unasked, and says when they'd choose differently.
+- dimension: communication
+  strong: Starts simple, and names the number or the failure that breaks each step before fixing it.
+  weak: Draws the final system first, and can't say why each part is there.
+  level:
+    mid: Explains each part when asked why it's there.
+    senior: Leads the design, naming what breaks before each change.
+    staff: Keeps time across phases, and steers toward the failures of the alert path.
+notes: 'Never hand over a fix. When a candidate is stuck, ask a smaller question, such as what a dead
+  host sends. Don''t describe a mechanism or give its sizes; the good answers are for judging, not for
+  saying. Let the candidate''s own design show each flaw: have Wren lose its network and ask what fires;
+  have the evaluator die at 14:04 and ask when Noor is paged. The facts: checkout has 40 hosts, Wren is
+  one, Noor is on call. Rules read the last minute. The deploy breaks checkout at 14:00; the alert goes pending at 14:00:30, fires
+  at 14:05:30, and the page goes at 14:06:00. Some answers look alike and aren''t. Pushing with an alert
+  on hosts that stop is fine at a cost, if the candidate keeps a list of expected hosts; pushing alone
+  is wrong. A standby on a lease works at a cost, late by the hold it lost; two evaluators always running
+  is the stronger answer. Three notifiers that all page works at a cost; a notifier that records before
+  sending loses pages and is wrong. A monitor alerting on its own health is wrong; a second monitor is
+  fine beside an outside checker, not instead of it. Counting series and refusing new ones is not the
+  same as refusing the whole scrape, which is wrong. Judge by what the candidate reached alone: a step
+  reached only after a nudge counts a level lower. Keep to the phase minutes, and move on when a phase
+  runs out, so every phase gets asked.'
