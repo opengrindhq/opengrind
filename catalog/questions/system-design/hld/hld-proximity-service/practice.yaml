@@ -1,0 +1,183 @@
+# Practice on your own: the plan, and the checkpoints a design must pass, three hints each.
+brief: Design the search behind a local discovery app. A search sends a location, a radius of {{radius_km}},
+  maybe a kind and open now, and gets twenty places ranked by distance and rating. There are {{places}},
+  searched {{peak_qps}} at the peak. Density runs from {{dense_density}} downtown to {{rural_density}}
+  on farmland. Changes show within {{fresh_s}}, and a search answers within {{latency_ms}}.
+plan:
+- part: 'Scope: radius, ranking, freshness, density'
+  minutes: 5
+- part: A first index, and the cells a circle touches
+  minutes: 8
+- part: In memory, and cells that fit density
+  minutes: 12
+- part: Ranking, the crowded square, filters
+  minutes: 12
+- part: Pages, changes and restarts
+  minutes: 8
+checkpoints:
+- id: band
+  case: Your database has an index on latitude. How many rows does Maya's one-kilometre search read?
+  passes: 'About {{band_rows}}: a band around the planet at her latitude. So one index per column won''t
+    do at this size.'
+  steps:
+  - one-table
+  hints:
+  - What does a latitude index find for her box?
+  - The band runs through every city at her latitude.
+  - Two kilometres of latitude across {{settled_km}} of land.
+- id: shared-prefix
+  case: How does your index keep places that are close on the map close in its order?
+  passes: Cells named by their halvings, so neighbours share a prefix, in one indexed column.
+  steps:
+  - cell-string
+  hints:
+  - Try halving a small town map, then halving again.
+  - Name each piece by its path of halvings.
+  - Index the name; a cell is a prefix read.
+- id: across-edge
+  case: Ember is across the street from Maya, in a cell whose name shares one character with hers. Does
+    your search find it?
+  passes: Yes. It reads every cell the circle touches, about {{cover_cells}}, and measures true distance.
+  steps:
+  - neighbour-cells
+  hints:
+  - Is Maya's circle bigger than her cell?
+  - Which cells does the circle reach into?
+  - Read every cell the circle's box touches.
+- id: rows-a-second
+  case: At the peak, how many rows a second do your searches read, and what reads them?
+  passes: About {{search_rows}}, too much for a database copy. The index and cards sit in every search
+    machine's memory.
+  steps:
+  - in-memory
+  hints:
+  - How many rows does a suburb search read?
+  - One database copy reads about {{db_rows_s}}.
+  - 'Size the index: does it fit on one machine?'
+- id: farm-road
+  case: Theo searches from a farm road at {{rural_density}}. How many places does your first read find?
+  passes: The walk carries on outward until it has twenty places of any kind, about {{rural_radius}} out,
+    and says how far. Cafes alone need a much longer walk.
+  steps:
+  - split-cells
+  hints:
+  - How many places are in his kilometre circle?
+  - A fixed cell there is nearly empty.
+  - Let cells split by count, and walk leaves nearest first.
+- id: crowded-cell
+  case: A food stall opens and closes all day in a leaf at its limit. What does your tree do?
+  passes: Nothing. It splits above the limit and joins only when the four hold well under it.
+  steps:
+  - split-cells
+  - leaf-limit
+  hints:
+  - What happens if split and join use one count?
+  - The leaf would flip all day.
+  - Join only well under the limit.
+- id: three-reviews
+  case: Wren has three five-star reviews. Harbor has two thousand at 4.7, a bit farther. Which ranks first?
+  passes: Harbor. The rating is pulled toward the average until it has enough reviews, then weighed by
+    distance.
+  steps:
+  - rank
+  hints:
+  - What do three reviews really tell you?
+  - Imagine extra reviews at the average for everyone.
+  - Fair rating times a distance factor.
+- id: scan-all
+  case: Maya's circle holds {{dense_in_radius}}. How many does your search score?
+  passes: About {{read_places}}. Cells open by their best possible score, and the walk stops when none
+    left can win.
+  steps:
+  - cell-bounds
+  hints:
+  - How long does scoring all of them take?
+  - What's the most any place in a cell could score?
+  - Keep each cell's best rating; open cells best bound first.
+- id: nothing-good
+  case: Nothing near the searcher is any good. Does your search stop?
+  passes: Yes. It opens at most {{leaf_budget}} and returns the best of what it read, in order.
+  steps:
+  - cell-bounds
+  hints:
+  - Can the bound stop the walk here?
+  - The walk might read the whole city.
+  - Cap the leaves a search opens.
+- id: night
+  case: At three at night the best twenty cafes near Maya are closed. What does she see?
+  passes: Open cafes, up to twenty, because the filter runs while collecting, with a best rating per kind
+    for the bounds. If the cap comes first, a line says it's showing the open cafes closest by.
+  steps:
+  - filters
+  hints:
+  - When do you drop the closed ones?
+  - Filtering the finished page leaves nothing.
+  - Test open now on each place as it's read.
+- id: page-open
+  case: Maya taps Harbor. Where does its page come from?
+  passes: A page cache by place id, filled from the database on a miss.
+  steps:
+  - place-pages
+  hints:
+  - How often does a page change, against how often it's read?
+  - Search results don't repeat; pages do.
+  - Cache whole pages by place id.
+- id: closed-door
+  case: Ember closes for good at 9:00. By when does every search stop showing it, and how?
+  passes: Within {{fresh_s}}. The commit flows through a log of changes to every machine, which swaps
+    in the changed cell.
+  steps:
+  - changes
+  hints:
+  - Where is every change recorded first?
+  - The database keeps its commits in order.
+  - Stream committed changes, with versions, to every machine.
+- id: slow-fill
+  case: A slow page read got Ember's old row just before the close. Can it put the old page back in the
+    cache?
+  passes: No. The delete leaves Ember's new version, and a fill writes only if newer, in one script on
+    the cache.
+  steps:
+  - changes
+  hints:
+  - What happens after the delete?
+  - The old read fills the cache with the old page.
+  - Keep a version, and check it in one atomic step.
+- id: restart
+  case: A search machine restarts at 9:30. What does it load, and when does it serve?
+  passes: A snapshot in about {{copy_load_s}}, then the log since the snapshot. It serves once within
+    seconds of the log's end.
+  steps:
+  - restart
+  hints:
+  - How long does a load from the database take?
+  - A saved copy needs to know where in the log it stopped.
+  - Snapshot plus log position, then replay.
+self_check:
+  mid:
+  - I asked about radius, ranking, freshness and density.
+  - I showed why a box query on latitude reads too much.
+  - I read every cell the circle touches.
+  - I cached place pages by id.
+  senior:
+  - I put the index in memory on every machine, and sized it.
+  - I let cells split by density and walked them nearest first.
+  - I ranked by a rating that allows for few reviews, times distance.
+  - I filtered open now while collecting.
+  - I fed changes to every machine from the database's commits, with versions.
+  staff:
+  - I bounded each cell by its best rating, per kind, so the walk stops early.
+  - I capped the walk and said what a capped page misses.
+  - I closed the stale-fill race with a version.
+  - I restarted machines from snapshots with a log position, and took a lagging machine out.
+variants:
+- id: drivers
+  title: Moving drivers, not fixed places
+  change: The places are drivers who move every few seconds. What changes about the index and how it's
+    kept up?
+- id: by-distance
+  title: Nearest only
+  change: Results are by distance alone. Which parts of the design can go?
+- id: dish-search
+  title: Search by dish
+  change: People search for a dish near them, such as dumplings. What do you add?

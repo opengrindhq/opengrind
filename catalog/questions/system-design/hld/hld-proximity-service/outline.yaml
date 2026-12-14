@@ -1,0 +1,768 @@
+# Proximity Service: the story's spine, written before any other file, from the question alone.
+# Every other file of the question names these step ids. A number is an id in
+# numbers.yaml; a picture is an id in figures.yaml (map:<step> is the growing map's
+# stage for that step; <figure>:<group> is a staged figure shown up to that group).
+# v2, 14 Dec 2026: the outline review folded in (the covering is a dozen-odd cells, not
+# nine; machines counted once a search is cheap; a log reader drops cached pages;
+# restart timed; the band shown with a number; the next page in Go deeper).
+outline: 1
+question: hld-proximity-service
+
+hard: >-
+  Two places a street apart can sit in cells whose names share almost nothing, and
+  one cell size holds thousands of places downtown and none on a farm road. Results
+  mix distance with a rating, so a crowded circle can't be cut short by distance
+  alone. And every copy of the index must drop a closed place within a minute.
+
+way_in:
+  main: one-hard-idea
+  also: [grow-by-pressure, follow-one-thing]
+  why: >-
+    The question turns on one hard idea, an index of places by position, and the
+    story builds it slowly from a table a newcomer already knows. Each piece
+    answers a failure seen on Maya's own search: the band a latitude index
+    reads, the cafe across a cell's edge, the crowded square against the farm
+    road, the farther cafe that deserves to come first. Then the system around the
+    index grows by pressure. The reads per second put the index in memory, page
+    opens bring a page cache, a closure brings the change log, and a restart
+    brings saved copies. The crowded square is set in the question as a problem
+    to keep in mind, and step 7 pays it off.
+
+example:
+  story: >-
+    Maya stands in Linden Square, downtown, at 8:00 and searches for cafes within
+    a kilometre. Ember, the nearest, is across the street, in the next cell. Wren
+    is new, with three five-star reviews. Harbor is a little farther and well
+    loved. At 3:00 one night she searches again, for cafes open now. At 9:00 one
+    morning Ember's owner closes it for good, and at 9:30 one search machine
+    restarts. Theo runs the same search on a farm road, where the nearest cafes
+    are kilometres away.
+  small: >-
+    Three cafes around Maya. Ember, 70 m away, 3.6 stars from 400 reviews. Wren,
+    180 m, 5.0 stars from 3 reviews. Harbor, 250 m, 4.7 stars from 2,000 reviews.
+    Distance alone gives Ember, Wren, Harbor. Stars alone give Wren, Harbor,
+    Ember. The fair rating times the distance factor gives Ember, Harbor, Wren
+    (scores worked out by script). The question also sets a problem to keep in
+    mind: Maya's circle holds {{dense_in_radius}}, and she wants a page of
+    twenty. Must a search look at all of them? Step 7 pays it off.
+  values:
+    person: Maya
+    square: Linden Square
+    farm_person: Theo
+    cafes: [Ember, Wren, Harbor]
+    night_cafes: [Lantern, Moth]
+    search_time: '8:00'
+    night_time: '3:00'
+    close_time: '9:00'
+    copy_time: '8:30'
+    restart_time: '9:30'
+
+scope:
+  asks:
+    - you: How many places, and how many searches?
+      them: About {{places}} worldwide, and {{daily_searches}} a day. The busiest hour is about {{peak_factor}}.
+    - you: What does a search ask for?
+      them: A location, a radius of {{radius_km}} unless the person widens it, and optionally a kind of place and open now.
+    - you: How should results be ordered?
+      them: By a mix of distance and rating, or by distance only if the person asks. A place with a handful of reviews shouldn't win on stars alone.
+    - you: What if fewer than a page of places are inside the radius?
+      them: Show the nearest ones beyond it, and say how far they are.
+    - you: What happens after a search?
+      them: Each search leads to about {{views_per_search}}, with details, hours, photos and reviews.
+    - you: How often do places change, and how fast must a change show?
+      them: About {{daily_changes}} a day, counting openings, closures, new hours, moves and each day's new ratings. An owner's change shows in search within {{fresh_s}}.
+    - you: How uneven is the density of places?
+      them: Very. The densest city centres have about {{dense_density}}, a suburb {{suburb_density}}, and farmland {{rural_density}}.
+    - you: How fast must a search be?
+      them: Within {{latency_ms}} at the server, downtown or on a farm road. Reviews, maps and directions are out of scope.
+  must:
+    - Return a page of nearby places for a location and a radius, ranked by distance and rating, or by distance alone.
+    - Filter by kind of place and by open now.
+    - If the radius holds less than a page, widen it and say so.
+    - Show a new, changed or closed place in search within a minute.
+    - Open a place's page with its details, hours, photos and reviews.
+  well:
+    - '{{peak_qps}} at peak, each answered within {{latency_ms}} at the server.'
+    - '{{places}} in the catalog, about {{change_rate}} changing.'
+    - 'A change shows in search within {{fresh_s}}.'
+  not_now:
+    - Writing and checking reviews; search uses only their count and stars.
+    - Maps, directions, and search by a dish or a name.
+    - Several regions. It comes back in Go deeper.
+    - Ranking that is personal to each person.
+
+steps:
+  - id: one-table
+    title: Find the places around a person
+    reason:
+      kind: requirement
+      says: 'Maya wants the cafes within {{radius_km}} of where she stands, nearest first.'
+    idea: >-
+      A table of places with latitude and longitude, and an index on each. The
+      query asks for latitude between two bounds and longitude between two
+      others, a box around Maya's circle. It works out each row's true distance,
+      drops what's outside the circle, and sorts. A town of a few thousand places
+      is served well by this.
+    moves: [simplest-design, real-sql]
+    cost: >-
+      An index orders one column. The latitude index finds a band around the
+      whole planet at Maya's latitude, through every city on it: about
+      {{band_rows}} rows, checked one by one for longitude. At the peak that's
+      {{band_rows_s}} read for places thousands of kilometres away. The work grows
+      with the catalog, not with the answer.
+    leaves_open: We need one key that keeps places close on the map close in the index.
+    numbers: [radius_km, band_rows, band_rows_s]
+    term: bounding-box
+    pictures: [map:one-table, places-table, latitude-band]
+    ask: What's the simplest way to find the cafes within a kilometre of Maya?
+    wrong:
+      - says: 'One index on latitude and longitude together'
+        breaks: 'it orders by latitude first, so it still reads the whole band before longitude helps'
+      - says: 'Use both indexes and intersect what they find'
+        breaks: 'each index still reads its own band around the planet before the two are matched'
+    exit: Why does an index on latitude read places on the other side of the world?
+
+  - id: cell-string
+    title: Give neighbours a shared prefix
+    reason:
+      kind: example
+      says: 'The band at Maya''s latitude runs through every city on it. We want one order in which close on the map means close in the index.'
+    idea: >-
+      Halve the world by longitude, west 0 and east 1. Halve that half by
+      latitude, south 0 and north 1, and keep alternating. Every five halvings
+      make one character, so a place gets a string, and a longer string names a
+      smaller cell; six characters is about {{fixed_cell_km2}}. The string goes in
+      a column with one ordinary index. A cell is then a prefix read: every place
+      whose string starts with the cell's. Then true distance trims the corners.
+    moves: [tiny-example, real-sql]
+    worked: >-
+      Two halvings split a town map into four quarters, named 00, 01, 10 and 11.
+      Two more split each quarter into four, sixteen cells in all. Every cell in
+      quarter 10 starts with 10, so one prefix read finds the whole quarter, and
+      places in the same small cell share all four characters.
+    cost: >-
+      A cell is a box, not a circle, so a read brings some places outside the
+      circle and true distance drops them.
+    leaves_open: Maya stands a few metres from the edge of her cell.
+    numbers: [fixed_cell_km2]
+    term: geohash
+    pictures: [town-halves, map:cell-string]
+    ask: How can one ordinary index keep places that are close on the map close in the index?
+    wrong:
+      - says: 'Sort by latitude, then by longitude'
+        breaks: 'that is the band again, row by row'
+    exit: Why do places in the same small cell share the start of their string?
+
+  - id: neighbour-cells
+    title: Find the cafe across the street
+    reason:
+      kind: example
+      says: >-
+        Maya stands a few metres from her cell's east edge. Ember is across the
+        street, in the next cell. That edge is one of the first halvings, so the
+        two strings share only their first character, and a read of Maya's cell
+        misses Ember.
+    idea: >-
+      Read every cell the circle's box touches, not only Maya's. List those
+      cells, read each by its prefix, measure true distance and drop the rest. A
+      kilometre is longer than a six-character cell is tall, so her circle's box
+      touches about {{cover_cells}}. The cell and its eight neighbours are enough
+      only when the radius is no longer than the cell's shorter side. A
+      neighbour is found by moving the point one cell's width and taking that
+      point's string, never by changing letters.
+    moves: [wrong-answer-failing, tiny-example]
+    cost: A dozen-odd prefix reads per search instead of one, and the places in the box's corners are read and thrown away.
+    leaves_open: Every cell is the same size everywhere. How big should it be?
+    numbers: [cover_cells]
+    term: covering
+    pictures: ['across-street:cover', map:neighbour-cells]
+    ask: Ember is across the street but in another cell, with a string that shares almost nothing with Maya's. How does her search find it?
+    wrong:
+      - says: 'Use a shorter string, a bigger cell'
+        breaks: 'a bigger cell still has an edge, and the cafe just across it is still missed'
+      - says: 'Read the cells whose strings are next to Maya''s in the index'
+        breaks: 'next in the index isn''t next on the map; the cell across an early halving is far away in the order'
+      - says: 'Read Maya''s cell and its eight neighbours'
+        breaks: 'enough only when the radius is no longer than the cell''s shorter side, and her kilometre is longer than her cell is tall'
+    exit: Why can two places a street apart have strings that differ from the second character?
+
+  - id: in-memory
+    title: Answer every search from memory
+    reason:
+      kind: number
+      n: search_rows
+      against: db_rows_s
+      says: >-
+        Even a suburb search reads about {{suburb_reads}} from its cells. If
+        every search were a suburb one, the peak would read {{search_rows}}, and
+        one database copy reads about {{db_rows_s}}.
+    idea: >-
+      Everything a search reads about a place, its position, string, kind,
+      rating and hours, takes {{index_bytes}} for the whole catalog. Each place's
+      card, name, rating, price and a thumbnail link, takes {{card_total}}, so a
+      page of results needs no second call. Together that's {{node_total}},
+      {{node_share}} of one machine's memory. So every search machine holds a
+      full copy, a replica, and answers alone; a load balancer spreads searches.
+      The database stays the source of truth. For now, a machine loads from it
+      when it starts. How many machines comes in step 7, once a search is cheap.
+    moves: [breaking-number, options-with-verdicts]
+    options:
+      - try: 'Add copies of the database'
+        verdict: 'works at a cost'
+        why: '{{db_copies}}, and thousands of rows shipped on every search'
+      - try: 'Cache cells in front of the database'
+        verdict: 'works at a cost'
+        why: 'keyed by cell it hits, but it is the index in memory a network hop away, still shipping thousands of rows a search'
+      - try: 'Split the index across machines by area'
+        verdict: 'works at a cost'
+        why: 'it fits on one machine, so the split buys nothing, and the downtown machine gets the busiest searches'
+      - try: 'A full copy in every search machine'
+        verdict: 'our pick'
+    cost: >-
+      Every machine holds every place, so every change must reach every machine.
+      For now nothing changes after a machine loads.
+    leaves_open: One cell size for everywhere is still the open question.
+    numbers: [suburb_reads, search_rows, db_rows_s, db_copies, index_bytes, card_total, node_total, node_share]
+    term: replica
+    pictures: ['machine-memory:index', map:in-memory]
+    ask: Searches read {{search_rows}} at peak, and one database copy reads {{db_rows_s}}. Where should the index live?
+    wrong:
+      - says: 'Shard the index by region'
+        works_at_a_cost: 'it fits on one machine, so the split buys nothing, and downtown becomes a hot spot'
+      - says: 'Put a cache in front of the database'
+        works_at_a_cost: 'keyed by cell it hits, but it is the index a network hop away, still shipping thousands of rows a search; since the index fits, hold it in the search process'
+    exit: Why does every search machine hold the whole index rather than one area of it?
+
+  - id: split-cells
+    title: Serve a crowded square and a farm road
+    reason:
+      kind: number
+      n: cover_dense
+      against: rural_in_radius
+      says: >-
+        A six-character cell holds {{fixed_dense}} in Linden Square and
+        {{fixed_rural}} on Theo's farm road. Maya's covering reads
+        {{cover_dense}} to return twenty. Theo's circle holds {{rural_in_radius}},
+        so his search finds one or two places, maybe no cafe, and must start
+        again wider.
+    idea: >-
+      Cells that split by count. The world starts as one cell, and a cell that
+      holds more than {{leaf_cap}} splits into four, two halvings deeper. A
+      cell's name is its string of halvings, as on the town map. Leaves end up
+      about {{dense_leaf_m}} across in Linden Square and {{rural_leaf_km}} on the
+      farm road. The tree lives in each search machine's memory, so step 2's
+      column is only how a place finds its leaf: follow its halvings down. A
+      search walks leaves nearest first, by the distance to each leaf's nearest
+      point, and stops when its twenty places are all nearer than any leaf left.
+      It skips anything outside the radius; if it ends short of a page, it
+      carries on outward and marks those places with their distance. The walk
+      finds Ember across the edge by distance, so step 3's list of neighbours
+      goes. Maya's search reads a few leaves. Theo's carries on until it has
+      twenty places of any kind, about {{rural_radius}} out; cafes alone need a
+      much longer walk.
+    moves: [breaking-number, options-with-verdicts]
+    options:
+      - try: 'A smaller cell everywhere'
+        verdict: breaks
+        why: 'the farm road gets emptier; it only moves the problem'
+      - try: 'Pick each search''s cell size from a map of density'
+        verdict: 'works at a cost'
+        why: 'a density map to keep up, and a busy street beside a park still mixes both'
+      - try: 'Cells that split when they fill'
+        verdict: 'our pick'
+    cost: >-
+      A tree to keep up as places open and close. A leaf splits above
+      {{leaf_cap}} and joins its siblings only when the four hold well under it,
+      or a leaf at the limit splits and joins every time a food stall opens and
+      closes.
+    leaves_open: Nearest first is right for distance. But results mix distance with rating, and the best cafe may be farther.
+    numbers: [cover_dense, rural_in_radius, fixed_dense, fixed_rural, leaf_cap, dense_leaf_m, rural_leaf_km, rural_radius]
+    term: quadtree
+    pictures: [cell-counts, filling-cell, square-and-farm, map:split-cells]
+    ask: The same search runs in Linden Square and on Theo's farm road. With one cell size, what does each read?
+    wrong:
+      - says: 'A smaller cell everywhere'
+        breaks: 'Theo''s cells get emptier, and his search starts over more times'
+      - says: 'Search a fixed number of cells'
+        breaks: 'Maya''s {{cover_cells}} hold {{cover_dense}}, Theo''s one or two places'
+    exit: Why does a leaf split at one count and join only well under it?
+
+  - id: rank
+    title: Rank by distance and rating
+    reason:
+      kind: example
+      says: >-
+        Around Maya: Ember 70 m away with 3.6 stars from 400 reviews, Wren 180 m
+        with 5.0 from 3, Harbor 250 m with 4.7 from 2,000. Distance alone puts
+        Harbor last. Stars alone put Wren first, on three reviews.
+    idea: >-
+      Two parts, multiplied. A fair rating pulls a place's stars toward the
+      average of all places, as if it had {{prior_reviews}} extra reviews at
+      {{mean_stars}}. Three reviews barely move it, two thousand outweigh it. A
+      distance factor halves the score at {{half_m}} for a one-kilometre search.
+      The score is the fair rating times the distance factor: Ember, then Harbor,
+      then Wren. Once a day a job works out each place's new count and stars and
+      trickles the writes over the day, so a burst never queues ahead of an
+      owner's change in step 10's log. The fair rating goes into the index.
+    moves: [tiny-example, options-with-verdicts]
+    options:
+      - try: 'Sort by stars, then by distance'
+        verdict: breaks
+        why: 'Wren leads on three reviews, and distance hardly counts'
+      - try: 'Sort by distance, then by stars'
+        verdict: breaks
+        why: 'stars only break ties, so a poor cafe next door beats a loved one a block away'
+      - try: 'Fair rating times a distance factor'
+        verdict: 'our pick'
+    worked: >-
+      Ember's fair rating stays near its stars, Wren's falls toward the average,
+      Harbor's barely moves. Each is multiplied by its distance factor. The three
+      scores, worked out by script, put Ember first, Harbor second, Wren third:
+      Harbor beats Wren though it is farther.
+    cost: >-
+      The order is no longer by distance. The nearest-first walk can't stop at
+      the twentieth nearest place: a better cafe may be farther.
+    leaves_open: Linden Square's circle holds {{dense_in_radius}}. Do we score them all? The problem from the start.
+    numbers: [half_m, prior_reviews, mean_stars]
+    term: bayesian-average
+    pictures: ['three-cafes:score', fair-by-reviews]
+    ask: Wren has three five-star reviews. Harbor has two thousand averaging a little less, and is a bit farther. Which comes first, and why?
+    wrong:
+      - says: 'Wren, it has the best stars'
+        breaks: 'three reviews say little; a new cafe could rate itself to the top'
+      - says: 'Drop places with few reviews'
+        breaks: 'a new cafe could never be found, so it would never get reviews'
+    exit: Why can't three five-star reviews put Wren above Harbor?
+
+  - id: cell-bounds
+    title: Rank a crowded square without scoring it all
+    reason:
+      kind: number
+      n: dense_scan_ms
+      against: latency_ms
+      says: >-
+        Maya's circle holds {{dense_in_radius}}. Scoring them all takes
+        {{dense_scan_ms}} of one core, over the {{latency_ms}} a search may take,
+        before any other work. Splitting it across cores cuts the wait, not the
+        work: {{scan_cores}} busy at peak if every search were downtown.
+    idea: >-
+      Each cell keeps the best fair rating of any place inside it. Its best
+      possible score is that rating times the distance factor at its nearest
+      point to Maya. Open cells by that bound, best first, and keep the best
+      twenty so far. Stop when the twentieth beats every bound left: no unopened
+      cell can hold a better place, so the page is exact. A cell wholly outside
+      the radius is never opened. If the twentieth place, of any kind, rates
+      {{page_quality}} at {{page_dist_m}}, and the best nearby is
+      {{top_quality}}, the walk in Linden Square reads about {{read_places}},
+      within {{prune_m}}; a kind filter reads further. A cap of {{leaf_budget}}
+      bounds the rare search that can't stop. Now a search is cheap, so machines
+      can be counted: at {{node_searches}} each, the peak needs {{nodes}} with a
+      spare. If one dies, the load balancer's health check drops it and the
+      spare takes its share.
+    moves: [breaking-number, tiny-example]
+    worked: >-
+      Four leaves around Maya, each with its best fair rating and its nearest
+      distance, and a page of two. The leaf holding Ember opens first, then the
+      one holding Harbor. The third leaf's bound is below the page's last score,
+      so it and every leaf after it stay shut. Values set and checked by script.
+    cost: >-
+      Each cell's best rating must follow rating changes up the tree. A capped
+      search returns the best of what it read, in order, and may miss a better
+      place farther out.
+    leaves_open: Maya only wants cafes, and only ones that are open now.
+    numbers: [dense_in_radius, dense_scan_ms, scan_cores, latency_ms, read_places, prune_m, leaf_budget, nodes]
+    term: branch-and-bound
+    pictures: ['crowded-square:read', square-cells, map:cell-bounds]
+    ask: Maya's circle holds {{dense_in_radius}} and she wants twenty. Which ones must a search look at?
+    wrong:
+      - says: 'Score every place in the circle'
+        breaks: '{{dense_scan_ms}} of scoring per search, over the {{latency_ms}} a search may take'
+      - says: 'Score only the nearest few hundred'
+        breaks: 'Harbor and other loved places a little farther out never get a chance'
+    exit: When can the walk stop, and why is the page then exact?
+
+  - id: filters
+    title: Show only what's open now
+    reason:
+      kind: example
+      says: >-
+        At 3:00 at night Maya searches for cafes open now. The best twenty by
+        score are all closed, so filtering the finished page leaves it empty.
+    idea: >-
+      Test the kind and open now while collecting, not after: a closed place
+      never enters the twenty. Each cell keeps nine best ratings, one for all
+      places and one for each of eight broad kinds, so a cafe search's bound uses
+      the best cafe, not the best restaurant. Open now is worked out at search
+      time from the place's hours, in its own time zone, by the search machine's
+      clock. Downtown the cap reaches only a few hundred metres, so a night
+      search may stop inside the radius; Maya then gets the open cafes found, in
+      order, under "showing the open cafes closest by".
+    moves: [wrong-answer-failing, options-with-verdicts]
+    options:
+      - try: 'Filter the finished page'
+        verdict: breaks
+        why: 'at night the page is empty though open cafes exist'
+      - try: 'Store an open-now flag on every place'
+        verdict: 'works at a cost'
+        why: '{{open_writes}}, each a change every machine must apply'
+      - try: 'Test while collecting, with hours worked out at search time'
+        verdict: 'our pick'
+    cost: >-
+      The bests per kind add {{bound_bytes}} of memory. Open now can't tighten a
+      bound, so a night search opens more cells, up to the cap.
+    leaves_open: The page of cards is done. Maya taps Harbor to see its page.
+    numbers: [open_writes, bound_bytes, leaf_budget]
+    term: null
+    pictures: [night-search, cell-groups, 'machine-memory:bests']
+    ask: At night the best twenty cafes near Maya are closed. When does the search drop them?
+    wrong:
+      - says: 'Filter the page after ranking'
+        breaks: 'it comes back empty at night'
+      - says: 'Keep an open-now flag on each place'
+        works_at_a_cost: 'every place flips twice a day, {{open_writes}} that every machine applies'
+    exit: Why does a search at night filter while it collects, not after?
+
+  - id: place-pages
+    title: Open a place's page
+    reason:
+      kind: number
+      n: page_qps
+      says: >-
+        Each search leads to {{views_per_search}}, {{page_qps}} at peak. A page is
+        a full record with hours, photos and recent reviews, and search machines
+        hold only cards.
+    idea: >-
+      A place service reads pages from the database, which holds the full
+      records. A cache in front keeps whole pages by place id: a read tries the
+      cache first, and on a miss reads the database and fills the cache. With
+      {{page_hit}} of reads hitting, the database sees {{page_db_reads}}. Photos
+      come from an edge cache near the person, such as a CDN.
+    moves: [breaking-number, options-with-verdicts]
+    options:
+      - try: 'Cache search results by location'
+        verdict: breaks
+        why: 'a search from memory costs only {{read_ms}}, exact points never repeat, and a rounded page was picked for another spot'
+      - try: 'Read the database for every page'
+        verdict: 'works at a cost'
+        why: 'every page open is a database read, for records that rarely change'
+      - try: 'Cache whole pages by place id'
+        verdict: 'our pick'
+    cost: A cached page can be old after its place changes. The next step drops it on change.
+    leaves_open: Ember closes for good one morning. When does it stop showing?
+    numbers: [page_qps, page_hit, page_db_reads, read_ms]
+    term: cache-aside
+    pictures: [block-apart, harbor-page, map:place-pages]
+    ask: Maya taps Harbor. Where does its page come from, and what do we cache?
+    wrong:
+      - says: 'Cache search results by Maya''s location'
+        breaks: 'her friend a block away gets twenty places picked for Maya''s spot'
+    exit: Why cache pages by place id but not search results by location?
+
+  - id: changes
+    title: Show a closed place within a minute
+    reason:
+      kind: example
+      says: >-
+        At 9:00 Ember's owner closes it for good. Every search machine loaded it
+        at start, so at 9:10 Maya's friend is sent to a locked door. It must
+        drop out within {{fresh_s}}.
+    idea: >-
+      The change commits to the database first, which copies it to a standby
+      before it answers. A change log, read from the database's own log of
+      commits, carries the whole new row with a version to every search machine.
+      Each applies changes in order with one writer: it copies the cell, changes
+      the copy and swaps it in, so a search sees the old cell or the new, never
+      half. It also fixes the cell's best ratings up the tree. A repeat or an
+      older version does nothing. Ember is marked closed, not deleted, so its
+      page and reviews stay. The place service reads the log too: it deletes
+      Ember's cached page and leaves its version behind, so a slow read that
+      began before the change can't put the old page back. Each machine keeps a
+      table from place id to leaf, {{id_map_bytes}}, so a move finds the old
+      leaf. Lag is the age of the last heartbeat row a machine applied; a machine
+      more than half a minute behind leaves the load balancer until it catches
+      up, at most one at a time, and if more lag an alert goes out.
+    moves: [options-with-verdicts, numbered-flow]
+    options:
+      - try: 'Rebuild the index every night'
+        verdict: breaks
+        why: 'Ember shows until tomorrow'
+      - try: 'The place service sends each change to every machine'
+        verdict: breaks
+        why: 'a machine that is down misses it for good, and two changes can arrive out of order'
+      - try: 'Ask the database at search time'
+        verdict: 'works at a cost'
+        why: 'a database read inside every search, the cost step 4 removed'
+      - try: 'A log of the database''s commits, read by every machine'
+        verdict: 'our pick'
+    cost: >-
+      Every machine applies every change, about {{change_rate}}, a light load.
+      The log is one more system to run, and it is ordered, so a burst waits in
+      line; that is why step 6's rating job trickles its writes.
+    leaves_open: A machine that restarts loads everything from the database, and misses changes made while it loads.
+    numbers: [fresh_s, change_rate, id_map_bytes]
+    term: change-data-capture
+    pictures: [ember-closes, cell-swap, late-refill, map:changes]
+    ask: Ember closes for good at 9:00. How does every search machine stop showing it within a minute?
+    wrong:
+      - says: 'Rebuild the index every night'
+        breaks: 'people walk to a locked door all day'
+      - says: 'Delete Ember''s row'
+        breaks: 'its page and its reviews vanish, and the change has no version to order it'
+    exit: Why does each change carry the whole row and a version?
+
+  - id: restart
+    title: Start a machine without the database
+    reason:
+      kind: number
+      n: db_load_min
+      says: >-
+        At 9:30 a search machine restarts with empty memory. Reading every place
+        from the database takes {{db_load_min}}, a heavy read on the store that
+        owners write to, and a deploy restarts every machine. Changes keep coming
+        while it loads.
+    idea: >-
+      An index builder follows the log like a search machine, and saves a copy
+      of its index every {{snapshot_min}}, with the log position it holds up
+      to. A restarted machine loads the latest copy in about {{copy_load_s}},
+      replays the log from that position, and joins the load balancer once it is
+      within a few seconds of the log's end. The latest copy is from 8:30, before
+      Ember closed, so the replay applies the close before the machine serves
+      anyone.
+    moves: [breaking-number, numbered-flow]
+    cost: >-
+      The log keeps changes for days, far longer than the gap between copies,
+      and the copies take storage. With one spare, a deploy restarts machines one
+      at a time.
+    leaves_open: Nothing. This is the final design.
+    numbers: [db_load_min, snapshot_min, copy_load_s]
+    term: snapshot
+    pictures: [load-times, machine-restarts, map:restart]
+    ask: A search machine restarts at 9:30 with nothing in memory. What does it do before it serves?
+    wrong:
+      - says: 'Load from the database and serve at once'
+        breaks: 'changes made while it loads are missing, and Ember comes back'
+      - says: 'Serve while it replays'
+        breaks: 'for a while its searches show places that have closed'
+    exit: Why does a restarted machine wait to catch up with the log before it serves?
+
+final:
+  picture: map:final
+  flows:
+    - id: flow-search
+      title: One search, end to end
+      lines:
+        - Maya's phone sends her location, the radius, the kind cafe and open now.
+        - A load balancer passes the search to any search machine.
+        - The machine opens the cells nearest Maya by their best possible score, using the best cafe rating each holds.
+        - It scores each cafe it reads, skips the ones closed by their hours, and keeps the best twenty.
+        - It stops when the twentieth beats every cell left, and returns twenty cards in one reply.
+        - Maya taps Harbor; the place service answers from the page cache, and the photos come from the edge cache.
+    - id: flow-change
+      title: An owner changes a place's hours
+      lines:
+        - Harbor's owner sets new hours, and the place service commits the row with a new version.
+        - The change log carries the new row to every search machine and to the place service.
+        - The place service deletes Harbor's cached page and keeps the version.
+        - Each machine copies Harbor's cell, applies the row, and swaps the copy in.
+        - Within a minute, every search works out Harbor's open now from the new hours.
+  stored: stores
+
+recap:
+  picture: map:final
+  check_yourself: from-exits
+
+go_deeper:
+  - id: wide-radius
+    title: 'A five-kilometre search downtown'
+    covers: 'why the half distance grows with the radius, so the bound falls far more slowly and the walk reads close to the cap; and a sort by rating only'
+    pictures: [wide-walk]
+  - id: leaf-limit
+    title: 'A leaf at its limit'
+    covers: 'the gap between split and join, many places at one point such as a mall, a depth cap, and a food truck that moves'
+    pictures: [split-join]
+  - id: next-page
+    title: 'The next page'
+    covers: 'a cursor of the last score and place id, carrying the location, radius and filters; what happens if places change between pages; and why deep pages hit the cap'
+  - id: bigger-catalog
+    title: 'Ten times the places'
+    covers: 'what leaves memory first, cards into a cache beside search, and when splitting by area starts to pay'
+    pictures: ['machine-memory:tenfold']
+  - id: log-stops
+    title: 'When the change log stops'
+    covers: 'what search and place pages show meanwhile, why lag is measured by heartbeat, how the backlog is applied, and starting from an old saved copy'
+    pictures: [log-pause]
+  - id: regions
+    title: 'Several regions'
+    covers: 'a search fleet per region fed from a copy of the log, and writes to the region holding the database'
+  - id: other-ways
+    title: 'Other ways'
+    covers: 'a database''s own spatial index, curves that order cells, hexagon cells, search by a dish near you, and personal ranking as a second pass'
+
+pictures:
+  - id: question
+    shows: 'Maya''s search: a location and a radius in, a ranked page of cafes out'
+    kind: 'question picture'
+    look: sketch
+    where: question
+  - id: crowded-square
+    shows: 'Linden Square: the circle full of places, then the few a search reads'
+    kind: 'dots on a map, two stages'
+    look: sketch
+    where: [question, cell-bounds]
+    stages: [full, read]
+  - id: map
+    shows: 'The system, a stage per step'
+    kind: 'growing system map'
+    look: sketch
+    where: 'every step'
+    stages: [one-table, cell-string, in-memory, split-cells, cell-bounds, place-pages, changes, restart]
+    note: 'search servers and the database at one-table; the string column at cell-string; the load balancer and the index in memory at in-memory; the tree at split-cells; bests per cell at cell-bounds; the place service, page cache and edge cache at place-pages; the owner app and the change log at changes; the builder and saved copies at restart. neighbour-cells, rank and filters show the stage before'
+  - id: places-table
+    shows: 'The places table and the box query'
+    kind: 'table and SQL'
+    look: clean
+    where: one-table
+  - id: latitude-band
+    shows: 'The band a latitude index reads, against Maya''s circle'
+    kind: 'world map with a band and a dot'
+    look: sketch
+    where: one-table
+  - id: town-halves
+    shows: 'A town halved four times, each cell named by its halvings'
+    kind: 'map, step-through'
+    look: sketch
+    where: cell-string
+  - id: across-street
+    shows: 'Maya and Ember across a cell edge, then the cells that cover her circle'
+    kind: 'grid of cells, two stages'
+    look: sketch
+    where: neighbour-cells
+    stages: [miss, cover]
+  - id: machine-memory
+    shows: 'What one search machine holds, against its memory, to scale'
+    kind: 'bar chart to scale'
+    look: clean
+    where: [in-memory, filters, 'go deeper']
+    stages: [index, bests, tenfold]
+  - id: cell-counts
+    shows: 'Places in one cell: Linden Square, a suburb, Theo''s farm road'
+    kind: 'bar chart, log scale'
+    look: clean
+    where: split-cells
+  - id: filling-cell
+    shows: 'A cell splitting into four as places open in it'
+    kind: 'tree, step-through'
+    look: sketch
+    where: split-cells
+  - id: square-and-farm
+    shows: 'The nearest-first walk in Linden Square and on Theo''s farm road'
+    kind: 'two map panels with rings'
+    look: sketch
+    where: split-cells
+  - id: three-cafes
+    shows: 'Ember, Wren and Harbor ordered by distance, by stars, by fair rating, then by score'
+    kind: 'strips, four stages'
+    look: clean
+    where: rank
+    stages: [near, stars, fair, score]
+  - id: fair-by-reviews
+    shows: 'A five-star place''s fair rating, by its number of reviews'
+    kind: table
+    look: clean
+    where: rank
+  - id: square-cells
+    shows: 'Leaves around Maya opened by their best possible score, until the walk stops'
+    kind: 'table, step-through'
+    look: clean
+    where: cell-bounds
+  - id: night-search
+    shows: 'A search at night: the page filtered after, against while collecting'
+    kind: 'strips side by side'
+    look: sketch
+    where: filters
+  - id: cell-groups
+    shows: 'One cell''s best rating for all places and for each kind'
+    kind: table
+    look: clean
+    where: filters
+  - id: block-apart
+    shows: 'Two friends a block apart sharing one cached page of results'
+    kind: 'hand-made drawing'
+    look: sketch
+    where: place-pages
+  - id: harbor-page
+    shows: 'Harbor''s page: a hit, then a miss that fills the cache'
+    kind: sequence
+    look: sketch
+    where: place-pages
+  - id: ember-closes
+    shows: 'Ember closing at nine: nightly rebuild against the change log'
+    kind: timeline
+    look: clean
+    where: changes
+  - id: cell-swap
+    shows: 'A machine copies Ember''s cell, changes the copy, and swaps it in'
+    kind: 'hand-made drawing, step-through'
+    look: sketch
+    where: changes
+  - id: late-refill
+    shows: 'A slow page read that began before the close, arriving after the delete'
+    kind: sequence
+    look: sketch
+    where: changes
+  - id: load-times
+    shows: 'Loading a machine from the database against from a saved copy'
+    kind: 'bar chart to scale'
+    look: clean
+    where: restart
+  - id: machine-restarts
+    shows: 'A machine restarting: saved copy, replay, then joining'
+    kind: sequence
+    look: clean
+    where: restart
+  - id: flow-search
+    shows: 'One search, end to end'
+    kind: 'numbered flow'
+    look: sketch
+    where: final
+  - id: flow-change
+    shows: 'An owner changes a place''s hours'
+    kind: 'numbered flow'
+    look: sketch
+    where: final
+  - id: stores
+    shows: 'What''s stored where'
+    kind: tables
+    look: clean
+    where: final
+  - id: wide-walk
+    shows: 'A wide search downtown stopping close to the person'
+    kind: 'map with rings'
+    look: sketch
+    where: 'go deeper'
+  - id: split-join
+    shows: 'A leaf at its limit as a stall opens and closes'
+    kind: strips
+    look: clean
+    where: 'go deeper'
+  - id: log-pause
+    shows: 'The change log paused, then catching up'
+    kind: sequence
+    look: clean
+    where: 'go deeper'
+
+# numbers_draft: every number is in numbers.yaml now, computed there. The shapes:
+#   peak_qps = daily_searches / DAY * peak_factor; band_rows = places * 2r / settled_km
+#   cover_cells = (2r / sqrt(cell area) + 1)^2; suburb_reads = cover_cells * cell * suburb density
+#   search_rows = peak_qps * suburb_reads against db_rows_s; node_total = index + cards
+#   cover_dense, rural_in_radius, rural_radius = sqrt(20 / (pi * rural density))
+#   dense_scan_ms = pi r^2 * dense density * score time; prune_m from the page's last score
+#   nodes = ceil(peak_qps / node_searches) + 1; bound_bytes = leaves * 4/3 * 9 * 2
+#   db_load_min = places / db_load_rows; copy_load_s = node_total / copy_rate
+#   scan_cores = peak_qps * dense_scan_ms; id_map_bytes = places * twelve bytes
+#   wide_read_places: prune_m again with half_m five times longer (go deeper)
+# Tiny examples (checked by script): the three cafes' fair ratings,
+#   (mean_stars * prior_reviews + stars * reviews) / (prior_reviews + reviews),
+#   times half_m / (half_m + distance), give Ember 3.07, Harbor 2.89, Wren 2.73; the
+#   four leaves of step 7 (Ember's at 40 m, Harbor's at 200 m, Wren's at 160 m, a far
+#   one at 600 m with 4.8) give bounds 3.28, 3.13, 2.83, 1.92 against the page's 2.89.
