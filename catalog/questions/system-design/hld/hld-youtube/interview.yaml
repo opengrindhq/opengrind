@@ -1,0 +1,278 @@
+# The interviewer's notes for the video sharing question, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: Let's design a video sharing service. Take Ada, a creator who films a video called Night Market
+  on her phone, and Kofi, who watches it on whatever device he has. Creators upload videos of any length,
+  and viewers watch them, with comments and likes. Walk me through how you'd build it.
+clarifications:
+- ask: How much video arrives, and from what devices?
+  answer: About {{upload_hours_day}} a day, in videos of about {{avg_length}}, mostly from phones at about
+    {{source_mbit}}. Some creators upload films hours long.
+  shows: question
+- ask: How much is watched?
+  answer: About {{watch_hours_day}} a day. Evenings run at {{peak_factor}} the daily average.
+- ask: How slow are the networks?
+  answer: Many creators upload at about {{uplink}}. Many viewers watch on {{slow_link}} or less, and their
+    speed changes while they watch.
+- ask: How soon after an upload must a video play?
+  answer: Within a few minutes, for an ordinary video, whatever its length.
+- ask: How exact must views and likes be?
+  answer: A total may be a few seconds behind. But a recorded view or like must never be lost or counted
+    twice. Creators are paid by them.
+- ask: Which devices must play the video?
+  answer: Phones, computers and televisions, old devices as well as new.
+- ask: How busy can one video get?
+  answer: On the day it goes viral, one video can get {{viral_views}} at its height.
+- ask: Is the delivery network part of this?
+  answer: Assume one exists, with servers near viewers. Say what video asks of it.
+- ask: What happens to a video nobody watches?
+  answer: It stays for as long as its creator keeps it. The platform never deletes a video on its own.
+- ask: Do I cover search, recommendations or live streams?
+  answer: No. Leave out search, recommendations, live streams, ads and payments to creators.
+- ask: Do I design the rights and safety checks?
+  answer: No. Say where they run and what they hold back, not how they decide.
+path:
+- phase: Scope, and the sizes in bytes
+  minutes: 5
+  steps: []
+- phase: A first design, and an upload that survives a drop
+  minutes: 9
+  steps:
+  - one-server
+  - chunks
+- phase: Versions for every screen, ready in minutes
+  minutes: 10
+  steps:
+  - ladder
+  - parallel
+- phase: Serving near the viewer, and a network that slows
+  minutes: 8
+  steps:
+  - edge
+  - player-picks
+- phase: Counting views and likes under a viral spike
+  minutes: 10
+  steps:
+  - view-log
+  - count-once
+  - likes
+- phase: What a year of storage costs
+  minutes: 3
+  steps:
+  - tiers
+probes:
+- step: one-server
+  first: Where do the video's bytes go, and what do you keep about the video?
+  push:
+  - Why not keep the file in the database?
+  good: 'Puts the bytes in storage built for big files, which keeps several copies on different machines,
+    and a small record in a database: id, title, owner, a state, and where the file is.'
+- step: chunks
+  first: Ada's phone sends at {{uplink}}, and her video is {{video_bytes}}. How long does the upload take,
+    and what if the signal drops near the end?
+  push:
+  - What has the server kept after the drop?
+  - The answer to one piece is lost and the app sends it again. What does the server do?
+  - Why not send the pieces straight to storage?
+  good: Works out {{upload_s}}. Opens a session with the size and a whole-file checksum, sends chunks
+    of {{chunk_bytes}}, and acknowledges each only once stored, so a drop costs at most {{drop_loss_s}}.
+    Accepts a chunk only if its start equals the count, as one conditional write, so a repeat gets the
+    count back. Stores each copy of a chunk under its own name and joins the winners in order at the end.
+    Weighs sending straight to storage, which spares our servers {{ingest}}, against a quota
+    check on every chunk and a running checksum saved with the count.
+- step: ladder
+  first: Kofi watches on {{slow_link}}, and the original is {{source_mbit}}. What do you make from Ada's
+    file?
+  push:
+  - Why not one smaller version for everyone?
+  good: Encodes six versions, from {{r144}} to {{r1080}}, none larger than the original, in a format old
+    devices play. Says one version is too big for slow networks and too soft for a television.
+- step: parallel
+  first: Encoding every version of one second takes {{encode_cost}}. Ravi, another creator, uploads a
+    three-hour film the same evening. How long until it plays?
+  push:
+  - Does a faster machine fix it?
+  - Where can you cut a video?
+  - Every core is busy at the evening peak. Who waits?
+  good: Works out {{film_serial_s}} on one core. Cuts slices of {{piece_s}} on marks of {{segment_s}},
+    each a low and a high task, so any video is done in about {{parallel_s}}. Sizes the encoders at {{encoder_cores}} for the evening
+    peak, plus spare, so in a burst only high tasks wait. Queues low tasks first, takes tasks from uploads
+    in turn, marks each task done by its id, and marks the video ready when its low rungs are done. Finds
+    work from records marked processing, so a restart queues nothing twice. Redoes a dead encoder's task under the same names.
+- step: edge
+  first: '{{viewers}} watch at peak. How many bytes leave, and where should they come from?'
+  push:
+  - Kofi is an ocean away from your storage. What does he wait for?
+  - A new segment of a viral video is asked for by every edge at once. What reaches storage?
+  good: Works out {{egress}}, {{egress_over}} the uploads. Serves segments from a delivery network with
+    edges and a regional shield, keeps segments for a year since they never change, and keeps the manifest
+    briefly. Has the shield fetch a new segment once while the other requests wait. Says storage still
+    serves {{storage_reads}} at {{cache_hit}}.
+- step: player-picks
+  first: A minute in, Kofi's buffer is full and his speed falls to {{slow_link}}. Walk me through the
+    next minute of his video.
+  push:
+  - Who should decide the quality, and when?
+  - What must be true of two versions for a switch to be smooth?
+  - How does the first picture show fast?
+  good: Shows a full buffer of {{buffer_s}} at {{r720}} runs dry in {{stall_s}}. Lets the player pick
+    the rung for every segment, under {{safety}} of its measured speed, so {{slow_pick}} on the train.
+    Starts on the second rung, {{start_low}} against {{start_high}}. Forces a whole picture at every mark
+    of {{segment_s}} in every version, so a switch is seamless.
+- step: view-log
+  first: Night Market goes viral at {{viral_views}}. Where do those views go?
+  push:
+  - What does one database row take?
+  - Does one part of your log keep up?
+  - When does a play count as a view?
+  good: 'Compares {{viral_views}} with the {{row_writes}} one row takes. Appends each view, with the player''s
+    id, to a log split by video, answers once several copies hold it, and has a counter add up {{flush_s}} per video before
+    one write: {{folded_views}} in one. Checks the part against the {{part_rate}} one part takes. Keeps
+    totals apart from the record, split over {{count_shards}} for {{count_writes}}.'
+- step: count-once
+  first: The counter writes a batch of totals and crashes before saving where it got to. What happens
+    when it starts again?
+  push:
+  - A player sends the same view twice. What stops it?
+  - The counter restarts. What does it remember about recent views?
+  good: Keeps the log place of the last event added in each video's row, written in one conditional write
+    with the total, only if the place hasn't moved, so a replay skips what's in. Drops view ids seen in
+    the last {{dedupe_s}}, and on restart rebuilds them from the log before its saved place, noting ids
+    of skipped events too. Says the page is exact for resends within {{dedupe_s}}, and the creator's own
+    numbers drop repeated ids across the whole log.
+- step: likes
+  first: Kofi likes the video, and the service crashes halfway through recording it. How do you make sure
+    the like counts, once?
+  push:
+  - Which order would you write the like row and the event in?
+  - Why not write the row and a pending event together?
+  good: Sees that two writes to two systems can be split by a crash, either way round. Sends likes and
+    unlikes only to the log, and lets the counter write the like rows, both totals and the place in one
+    transaction in the video's shard. Weighs an outbox, which needs a relay that can resend.
+- step: tiers
+  first: How many bytes does a year of uploads add, and what does keeping them cost each month?
+  push:
+  - Which bytes are read least?
+  - A trimmed video comes back. What does it cost?
+  good: Prices full copies at {{cost_hot}} for one year of uploads, growing each year. Moves originals
+    to split-and-parity storage, {{cost_cold_orig}}, and trims videos unwatched after a month to their
+    low rungs, {{low_share}} of the bytes, for {{cost_trimmed}}, deleting high files a day after the manifest
+    drops them. Never trims the original. Re-encodes a video once its views climb past a set level again, in about
+    {{parallel_s}}, under new names.
+- step: upload-trouble
+  first: Ada resumes one upload on her phone and her tablet at once. What does the server do?
+  good: Each copy of the chunk is stored under its own name, and the conditional write on the count lets
+    one win. The other is refused, gets the count, and carries on. A file changed between tries fails the whole-file checksum.
+- step: seek-and-noise
+  first: Kofi jumps to the middle of a long video. What does the player fetch?
+  good: The manifest names the segment for that moment, since segments are the same length in every version.
+    The player drops its buffer, fetches it on a low rung, and climbs.
+- step: counter-handover
+  first: For a few seconds, two counters read the viral video's part from different places. What reaches
+    its row?
+  good: Only one batch lands, since each write needs the place it read. The other is refused, rereads
+    the row, and skips what's in. The new counter first rereads the last {{dedupe_s}} of the part for
+    view ids.
+- step: delete-private
+  first: Ada deletes a video. What has to happen, in what order?
+  good: The record is marked deleted and dropped from the cache, with a short marker left so a slow reader
+    can't put it back. A job working from marked records deletes the rungs, the manifest and the original,
+    and the delivery network drops every copy. A private video gets one signed address for its files,
+    which the player sends with each request and renews; the edge checks it outside the cache key.
+wrong_roads:
+- says: Upload the whole file in one request
+  exposes: A drop near the end throws away up to {{upload_s}} of sending, and the retry is as likely to
+    drop.
+  shows: tunnel@one-request
+- says: Encode each video on one machine
+  exposes: 'The wait grows with the length: {{serial_s}} for an average video, {{film_serial_s}} for a
+    three-hour film.'
+  shows: encode-wait@one-core
+- says: Send every viewer one quality, chosen at the start
+  exposes: When the speed falls below it, even a full buffer runs dry in {{stall_s}}.
+  shows: stall@fixed
+- says: Encode each version on its own, with whole pictures where scenes change
+  exposes: Segments no longer cover the same seconds in every version, so switching jumps or waits.
+  shows: aligned@scenes
+- says: Add one to the video's row for every view
+  exposes: A viral video sends that row {{viral_over_row}} what it can take.
+  shows: hot-row@rates
+- says: Count views in each server's memory, and write every few seconds
+  exposes: A crash loses views that were already acknowledged. And a retried add, whose answer was lost,
+    counts twice, in memory or across rows.
+- says: Keep the counter's progress apart from the totals
+  exposes: A crash between writing totals and saving progress replays views already added.
+  shows: replay@crash
+- says: Keep every version of every video in full copies, forever
+  exposes: One year of uploads costs {{cost_hot}}, and each year adds as much.
+  shows: cost@all-copies
+levels:
+  mid: Stores bytes apart from records, uploads in acknowledged chunks once a drop is raised, encodes
+    several qualities, serves through a delivery network, and moves views off the video's row once the
+    viral number is shown.
+  senior: Sizes uploads, watching and one upload on a weak network unprompted. Encodes in short slices
+    so the wait doesn't grow with length, low rungs first. Lets the player pick a rung per segment and
+    sees the cuts must line up. Counts from a log split by video, adding up before writing, with a log
+    place in each row so a crash doesn't count twice.
+  staff: Weighs sending straight to storage against our own upload service and says what each buys. Handles
+    resent views across a restart, and likes with one writer in one transaction, comparing an outbox.
+    Prices a year of storage and cuts it with parity disks and trimming, never the original. Covers two
+    counters on one part, a burst of uploads and deletes.
+rubric:
+- dimension: requirements
+  strong: Asks how much arrives and is watched, how slow the networks are, how soon a video must play,
+    and how exact the counts must be. Separates uploading from watching.
+  weak: Draws boxes before asking how big, how slow or how exact.
+  level:
+    mid: Asks about volume and devices once the opening is given.
+    senior: Asks how slow the networks are and how exact the counts must be.
+    staff: Also asks what happens to unwatched videos and how busy one video can get, before designing.
+- dimension: estimation
+  strong: 'Works in bytes: one upload on a weak network, watching against uploading, the viral row, and
+    a year of storage. Uses each number to decide something.'
+  weak: Counts requests and never bytes, or works out numbers that decide nothing.
+  level:
+    mid: Works out how long one upload takes on a weak network.
+    senior: Sees watching is hundreds of times uploading, and compares the viral video with one row.
+    staff: Prices a year of storage and the effect of each tier, unasked.
+- dimension: architecture
+  strong: An upload service with sessions, object storage, a coordinator, a task queue and encoders, a
+    video service with a database, a delivery network, and a log, counter and counts store.
+  weak: One server that stores and streams, or a box marked encoding with no say in how work is shared.
+  level:
+    mid: Reaches storage, encoders, a delivery network and a count store, with help on the counting.
+    senior: Adds the task queue with short slices and the log with a counter, each tied to a number.
+    staff: Adds the shield, the coordinator's manifest, tiers and the trim job, each tied to a need.
+- dimension: deepDive
+  strong: Explains resuming from a count, slices cut on segment marks, the player's choice, a log place
+    in the row, and one writer for likes, without being pushed.
+  weak: Names a delivery network or a set of qualities with no mechanism, and stops at the surface on
+    drops, stalls or counts.
+  level:
+    mid: Explains chunks and a resume once a drop is raised.
+    senior: Explains why cuts must line up and how a replay is skipped.
+    staff: Handles resends across a restart and likes through a crash, and two counters on one part.
+- dimension: tradeoffs
+  strong: 'Says what each choice costs: servers for every chunk, cuts that must line up, a softer picture,
+    totals seconds behind, a trimmed video that comes back soft.'
+  weak: Presents choices as simply right.
+  level:
+    mid: Names the cost of a choice once asked.
+    senior: Weighs sending straight to storage, and many rows against a log, and picks one.
+    staff: Names a cost for every choice unasked, and says when they'd choose differently.
+- dimension: communication
+  strong: Follows one video through the system, naming what breaks before each change.
+  weak: Draws the final system first, and can't say why each part is there.
+  level:
+    mid: Explains each part when asked why it's there.
+    senior: Leads the design, naming what breaks before each change.
+    staff: Keeps time across phases, and steers toward the hardest open problem.
+notes: 'Never hand over a fix. When a candidate is stuck, ask a smaller question about the case, such
+  as what the server has kept after the drop. The good answers above are for judging, not for saying.
+  Let the candidate''s own numbers show each problem: one upload on a weak network, the film on one core,
+  the buffer running dry, the viral row. Don''t say the network drops, the cuts misalign or the row overloads
+  before they find it. Delivery has its own question, so ask what video needs from it and move on. Sending
+  chunks straight to storage is a fair answer: ask what it gives up. Spreading a count over many rows
+  is also fair for the load. But a retried add, whose answer was lost, counts twice there, as it does
+  in memory, and counting in memory also loses views in a crash; say so if asked to compare. Ravi is a second creator; Kofi is the viewer. Judge by what the candidate
+  reached alone: a step reached only after a nudge counts a level lower. Keep to the phase minutes so
+  every phase gets asked.'
