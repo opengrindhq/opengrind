@@ -1,0 +1,438 @@
+# Sam's lesson for People You May Know: one entry per outline step, in its order, written ahead for speech.
+# Numbers are {{id}} from numbers.yaml; a board is a figure, figure@group, or map@step.
+steps:
+- step: walk-live
+  frame: 'We''re building the list of people you may know on a professional network. Meet Ana. She has
+    three contacts: Cara, Dan and Gus. Let''s start with the simplest thing that works.'
+  ask: Ana opens the page. What's the simplest way to find people she may know?
+  answers:
+    right:
+    - Read Ana's contacts, then each of their contacts. Count how often each person turns up, drop the
+      people she already knows, and sort.
+    - 'Friends of friends: walk two steps from Ana and rank people by how many contacts she shares with
+      them.'
+    - A self-join of the connections table, grouped by the person two steps away.
+    wrong:
+    - says: Suggest everyone at her workplace
+      breaks: Mutual contacts come first. And a large employer has far more people than a page can hold,
+        so it needs a way to choose anyway.
+    - says: Count ahead for everyone each night
+      breaks: We'll get there, and it's a good instinct. But first the simplest version, so we can see
+        what it costs a page.
+  hint: Who are the people one step past Ana's contacts? How would you tell which of them she's most likely
+    to know?
+  beats:
+  - say: 'Store the graph as an adjacency list: one list of contacts per member, kept under that member''s
+      id. Each connection goes in both people''s lists.'
+    board: ana-graph@contacts
+    note: 'adjacency list: contacts per member'
+  - say: There are too many lists for one machine. So they're split across machines by member id. Each
+      slice is called a shard.
+  - say: When Ana opens the page, read her list. Then read each contact's list, and count how often each
+      person turns up.
+    board: ana-graph@two-steps
+  - say: Cara's list adds Ben and Eli. Dan's adds Ben, Cy and Eli. Gus's adds Cy, Eli and Fay. So Eli
+      turns up three times, Ben and Cy twice, Fay once.
+    board: ana-graph@counts
+    note: Eli 3, Ben 2, Cy 2, Fay 1
+  - say: Each time a person turns up is one path of two steps, with one of Ana's contacts in the middle.
+      The count is how many contacts Ana shares with them. Drop Ana and her own contacts, and sort.
+  - say: SQL is the language most databases speak. In SQL, the walk is the connections table joined to
+      itself. Each of Ana's rows joins to every row of that contact.
+    board: contacts-table@join
+  - say: 'An average member has about {{avg_conn}}. So one page reads that many lists, and counts {{avg_conn}}
+      times {{avg_conn}}: at least {{paths_per_member}}.'
+    board: map@walk-live
+  - say: It's a floor, because your contacts tend to have more contacts than you do.
+  - say: The whole graph is {{graph_bytes}}. That's fine for one page. But every open does the same counting
+      again.
+  term: adjacency-list
+- step: pool
+  frame: 'At peak, {{peak_view_qps}} come in, each reading {{avg_conn}} lists: {{online_list_reads}}.
+    Enough machines can take that, so this step is a trade.'
+  ask: Must every page do the counting itself?
+  answers:
+    right:
+    - No. Count ahead, once a night, and store a short list per member. A page reads one row.
+    - Precompute each member's best candidates in a batch job, and serve them from a store keyed by member.
+    wrong:
+    - says: Cache each member's walk
+      breaks: It works, at a cost. The first open of the day still walks and waits for the slowest read.
+        And the cache ends up holding what a stored list would.
+    - says: Build a list for every member each night
+      breaks: 'It works, at a cost: {{paths_all}}, more than walking every page, and mostly for members
+        who won''t come.'
+      shows: day-work@nightly
+    - says: Keep walking and add more machines
+      breaks: That fits, but each page still waits for the slowest of hundreds of reads, and redoes the
+        same count each open.
+      shows: one-page@reads
+  hint: A member opens the page a few times a day. How much changes between those opens?
+  beats:
+  - say: Look at one page. Its reads go to many machines, and it waits for the slowest one.
+    board: one-page@reads
+  - say: And a member opens the page about {{views_per_active}}. Each open counts the same paths again.
+  - say: 'So count ahead. A batch job runs each night. For every member who came that day, it writes a
+      candidate pool: the best {{candidates_kept}} people two steps away, each with their signals.'
+  - say: Signals are the facts that hint two people know each other, like the mutual count or a shared
+      workplace.
+    board: ana-row
+    note: 'candidate pool: best few, stored'
+  - say: The pools sit in a candidate store, a database keyed by member id. A page reads one row and never
+      touches the graph.
+    board: one-page@one-row
+  - say: Why only the members who came? Walking every page is {{paths_walk_day}}. Building everyone nightly
+      is {{paths_all}}. Building for those who came is {{paths_active_day}}.
+    board: day-work@nightly
+  - say: One core counts about {{paths_per_core_s}}. The build may run for a window of {{batch_window_h}}.
+      We keep cores {{batch_util}} busy, so a slow machine or a retry still fits. That's {{batch_cores}}.
+    board: map@pool
+    note: nightly build, members who came
+  - say: The build doesn't ask the graph store for each list. That would be nearly as heavy as walking every
+      page. It reads a copy of the graph written out to files, and joins it in bulk.
+  - say: Pools take {{pool_bytes}} at most. A pool unused for {{pool_ttl_days}} is deleted.
+  - say: The cost is freshness. A pool is rebuilt only after a day its member came. Someone back after
+      a gap reads an old pool for now.
+  term: candidate-pool
+- step: big-accounts
+  frame: The build has a problem of its own. Rosa is a recruiter with {{rosa_contacts}}.
+  ask: What does Rosa cost tonight's build?
+  answers:
+    right:
+    - As a middle, she pairs every two of her contacts, so her cost grows with her list squared. Leave
+      accounts that large out as middles.
+    - Thousands of times an average member. Don't count paths through accounts over a limit.
+    wrong:
+    - says: She's one member, so she costs what one member costs
+      breaks: As a middle, she makes a path between every two of her contacts. That's {{rosa_ratio}} an
+        average member.
+      shows: rosa-pairs@rosa
+    - says: Leave Rosa out of the graph
+      breaks: Her contacts are real, and she can still be a good suggestion. Only her role as a middle
+        is the problem.
+    - says: Sample her list
+      breaks: 'It works, at a cost: counts become guesses for exactly the members near big accounts.'
+  hint: Any two of Rosa's contacts are linked through her. How many pairs is that?
+  beats:
+  - say: Any two of Rosa's contacts are linked through her. So as a middle, she makes paths in proportion
+      to her list squared.
+    board: rosa-pairs@cara
+  - say: An average middle makes {{paths_per_member}}. Rosa makes {{rosa_ratio}} as many.
+    board: rosa-pairs@rosa
+    note: list squared
+  - say: 'An account like that is a hub: so many contacts that counting through it costs thousands of
+      average members.'
+    note: 'hub: thousands of members'' work'
+  - say: We were told there are about {{big_accounts}} like her. Through them, the contacts who came today add {{big_paths_day}}
+      to a night of {{paths_active_day}}. The build no longer fits.
+  - say: So an account with more than {{middle_cap}} is never used as a middle. Ana still counts through
+      Cara, Dan and Gus, but not through Rosa.
+    board: rosa-pairs@limit
+  - say: The largest middle we keep costs {{max_middle_ratio}} an average one. The window can take that
+      if few accounts sit near the limit. If many do, we lower it.
+    board: map@big-accounts
+  - say: Sharing Rosa says little anyway. Tens of thousands share her. And Rosa can still be suggested,
+      and gets her own pool.
+  - say: 'The cost: two people who share only Rosa won''t be suggested to each other.'
+  term: hub
+- step: new-member
+  frame: Meet Dev. He joined an hour ago, and has no contacts.
+  ask: What does Dev's page show?
+  answers:
+    right:
+    - 'A list from what his profile says: people at his workplace, from his school and years, and contacts
+      he imported.'
+    - Use signals that need no contacts, like workplace and school, and keep the best few as a short list.
+    wrong:
+    - says: Wait for tonight's build
+      breaks: The build walks from contacts, and Dev has none. It finds nobody.
+    - says: Show the most connected people on the network
+      breaks: Dev knows none of them, and it would suggest Rosa to everyone.
+    - says: Everyone at his employer
+      breaks: A large employer has far more people than a page holds. The strongest signals pick a few.
+  hint: Without contacts, what else do we know about Dev the moment he signs up?
+  beats:
+  - say: 'This is the cold start: a member with no history yet, so the usual signals find nothing. A walk
+      from Dev finds nobody.'
+    board: dev-list@dev
+    note: 'cold start: no contacts yet'
+  - say: So add a second source that needs no walk. The profile store holds what his profile says, his
+      workplace, school and years. It also holds contacts he chose to import from his address book.
+    board: dev-list@sources
+  - say: From those, we keep the best few people as a short signals list.
+    board: dev-list@list
+  - say: The profile service writes it when someone joins, and again when they change workplace or school.
+      That's a few lookups by workplace and school.
+    board: map@new-member
+    note: 'signals list: from the profile'
+  - say: The nightly job refreshes it only for members who came. A page with no pool reads it. For everyone
+      else, it's merged into the pool.
+  - say: That merge brings back some people lost through big accounts, like colleagues who share only
+      Rosa.
+  - say: 'The cost: it''s weaker than mutual contacts. Dev''s first contacts come a little later, when
+      we deal with new connections.'
+  term: cold-start
+- step: rank
+  frame: Ana's pool holds Eli, with three mutual contacts. It also holds Fay, with one, who joined Ana's
+    team this week.
+  ask: Sorting by count puts Fay last. How do we order the page?
+  answers:
+    right:
+    - Score the pool when the page is read, with a learned model that uses the stored signals and fresh
+      facts.
+    - 'Rank at request time: a model scores each person in the short pool, using signals like this week''s
+      team change.'
+    wrong:
+    - says: Sort by mutual count
+      breaks: It ignores workplace, school and this week's activity. Fay stays last.
+      shows: ana-order@by-count
+    - says: Score in the nightly build
+      breaks: It works, at a cost. The order can't use today's facts, and a new model waits a night.
+    - says: Score everyone two steps away, live
+      breaks: That's the walk from the start again, on every page.
+  hint: The pool is short. What facts would change the order, and how fresh are they?
+  beats:
+  - say: Rank when the page is read. The suggestion service sends the pool to a ranker, a service that
+      scores each person. It uses a learned model, trained on which past suggestions members accepted.
+    board: ana-order@by-count
+  - say: 'The model uses the stored signals, and fresh facts from a feature store: a store of fresh facts
+      about each member, read when scoring.'
+    note: 'feature store: fresh facts'
+  - say: Fay joined Ana's team this week. That's one such fact, and it lifts her.
+    board: ana-order@scored
+  - say: Activity counts too, like going to the same event or replying to each other's posts. And someone
+      Ana passed over on many visits sinks, so she doesn't see the same ten every time.
+  - say: It returns the best ten, each with its strongest reason, such as three mutual contacts.
+    board: map@rank
+  - say: The pool is short, so scoring it costs far less than a walk. {{peak_view_qps}} at peak, {{candidates_kept}} each,
+      is {{rank_scores_s}}.
+  - say: One core scores about {{scores_per_core_s}}. Kept {{serve_util}} busy, that's {{rank_cores}}.
+      The suggestion service needs {{serve_servers}}.
+  - say: If the ranker doesn't answer within {{rank_timeout_ms}}, the page shows the pool by mutual count.
+      A plainer order, never an empty page.
+  term: feature-store
+- step: one-edge
+  frame: At 10:00, Ana accepts Ben's invitation. The lists around them should change within minutes, and
+    tonight's build is hours away.
+  ask: Ana and Ben connect at 10:00. Whose pools must change?
+  answers:
+    right:
+    - 'Ana''s and Ben''s, and their contacts'' too: Gus gains Ben through Ana, and Hal gains Ana through
+      Ben.'
+    - 'Every pool on a path through the new edge: each contact of one end gains the other end, and the
+      two ends gain each other''s contacts.'
+    wrong:
+    - says: Only Ana's and Ben's
+      breaks: Gus is now two steps from Ben, through Ana. And Hal is two steps from Ana, through Ben.
+      shows: ana-ben@gains
+    - says: Rebuild Ana's and Ben's pools
+      breaks: Gus and Hal are still missed, and each rebuild walks {{paths_per_member}}.
+    - says: Recompute everyone near them
+      breaks: 'It works, at a cost: a full walk per neighbour, for one edge.'
+  hint: A new edge makes new paths of two steps. Which paths go through it, and whose pools sit at their
+    ends?
+  beats:
+  - say: A transaction groups writes so that all happen, or none do. The connection service writes the
+      new connection, called an edge, into both lists, and an event about it, in one transaction. The two
+      lists usually sit on different shards, so it spans both, at one extra round trip.
+  - say: 'An event is a small message saying what happened: Ana and Ben connected. A relay, a small process,
+      copies each one to an event log, a list of messages that only grows.'
+    board: map@one-edge
+  - say: Refresh workers, servers that keep pools current, read the log. Each changes only the pools on
+      paths through the new edge. That's an incremental update.
+    board: ana-ben@edge
+    note: 'incremental update: only what it touches'
+  - say: Gus gains Ben, through Ana, and Ben gains Gus. Hal gains Ana, through Ben, and Ana gains Hal.
+      Ana and Ben leave each other's pools. Cara and Dan already know Ben, so they gain no one.
+    board: ana-ben@gains
+    note: four pools change
+  - say: If the person gained is already in a pool, add one. If not, the worker reads that member's list
+      and counts who both lists share, leaving out big accounts. Gus and Ben share only Ana, so Ben enters
+      Gus's pool with one, if he beats the lowest.
+  - say: Those lists are live, so they may hold connections whose events are still queued. A count can
+      drift a little until a later build. Counts only set the order, so we accept that.
+  - say: Workers change every stored pool, so someone back after a week reads a fresh one. A page that
+      finds no pool queues one walk. And if either end of the edge has none, like Dev, the worker walks
+      once.
+  - say: There are {{new_conn_per_day}}. Each touches up to four groups of about {{avg_conn}}, so up to
+      {{incr_peak}} at peak. One event's changes to one pool go in one write, so about {{incr_writes}}.
+  - say: The candidate store is split by member, so we add machines and workers as it grows. The workers
+      also read up to {{incr_list_reads}}, off the page's path. If they fall behind, pages read older pools.
+  - say: A disconnect lowers counts the same way, and writes a dismissal both ways. Ana and Ben still share
+      Cara and Dan, so otherwise they'd be suggested to each other again.
+  term: incremental-update
+- step: repeats
+  frame: A worker applies Ana and Ben's event to half its pools, then crashes. The log hands the event
+    to another worker, which applies it again.
+  ask: The same event reaches a worker twice. What does Gus's count for Ben read?
+  answers:
+    right:
+    - Two, which is wrong. So each change carries the event's id, and a pool that already has the id skips
+      it.
+    - It double counts unless the change is made safe to repeat, for example by recording each event's
+      id in the pool.
+    wrong:
+    - says: One, because the log delivers each event once
+      breaks: A log hands an event out again after a crash. Gus's count reads two, though they share only
+        Ana.
+      shows: gus-count@again
+    - says: Use the time each event was sent to order them
+      breaks: Two servers' clocks can disagree. The graph store's version for the pair is the one order.
+  hint: What would the pool need to remember to know it already took this event?
+  beats:
+  - say: The first time, Gus's count for Ben is one. The retry adds one more, and it reads two.
+    board: gus-count@again
+  - say: 'So each event has an id, and each pool change carries it. That''s an idempotency key: an id
+      that lets a change be applied twice with the effect of once.'
+    board: gus-count@checked
+    note: 'idempotency key: an id per event'
+  - say: 'Each change is one atomic script on the candidate store, a small program the store runs as one
+      step: check the id, change the count, record the id. Nothing gets in between.'
+  - say: That matters because other pairs' workers write Gus's pool too. A read, then a separate write,
+      could lose their change.
+  - say: Second problem. At 10:02 Ana removes Ben. Then the 10:00 connect arrives again, late, and would
+      put Ben back in Gus's pool.
+    board: late-connect@arrived
+  - say: So the graph store gives each pair a version that goes up with every change. Connect is one,
+      disconnect is two.
+    board: late-connect@versions
+  - say: A small row per pair keeps the last version applied. An event no newer is ignored, so the late
+      connect changes nothing. The version outlives a disconnect, so a later reconnect keeps counting up.
+    note: 'pair row: last version'
+  - say: The log is split into partitions by the pair, slices that each go to one worker. So every event
+      of Ana and Ben, repeats included, reaches one worker, one at a time.
+  - say: The worker writes the pair row after the pool changes. A later retry stops at the pair row and
+      never reaches the pools, so their ids can then be cleared.
+  term: idempotency-key
+- step: rebuild
+  frame: The nightly build reads the graph at one and writes Gus's pool at four. Ana and Ben connected
+    at two, and a worker added Ben to Gus's old pool at two past two.
+  ask: The build read the graph before Ana and Ben connected, and writes Gus's pool after. What does Gus's
+    pool hold?
+  answers:
+    right:
+    - The build's pool, without Ben, so the day's change is lost. Build into a second set from a snapshot,
+      replay the events after it, then switch those members.
+    - It overwrites the worker's change. The build has to know which events came after what it read, and
+      apply them before its pools go live.
+    wrong:
+    - says: Stop the refresh while the build runs
+      breaks: 'It works, at a cost: lists freeze for hours every night.'
+    - says: Drop the nightly build
+      breaks: 'It works, at a cost: drift is never fixed.'
+    - says: Ben, because the worker added him
+      breaks: At four the build's pool replaces the old one, and it was counted before Ben connected.
+      shows: night-build@lost
+  hint: What did the build read, and what happened after it read? Where could those changes be found again?
+  beats:
+  - say: At four, the build's pool replaces the old one. It was counted before Ana and Ben connected,
+      so Ben is gone.
+    board: night-build@lost
+  - say: We keep the build. It fixes drift, counts that slowly go wrong, like pools a disconnect left short.
+  - say: 'But the copy it reads becomes a snapshot: every list as of one moment, the same on every shard.
+      It notes the log position of the last event in it, for each partition.'
+    note: 'snapshot: lists plus log positions'
+  - say: It also carries each pair's version, removed pairs too. The replay's pair rows start from those,
+      so an event the snapshot already holds is ignored.
+  - say: The build writes a second set of pools, for the members it rebuilds. Then a second group of refresh
+      workers replays the log from the snapshot's positions, into the new set.
+  - say: Ana and Ben's event is replayed, and Ben is back in Gus's pool. Once the replay catches up, those
+      members switch to their new pools. Every other pool stays, kept fresh by the live workers.
+    board: night-build@after
+  - say: The cost is room for a second copy of tonight's pools during the switch. And events must be kept longer than a build
+      takes, so we keep them {{retention_h}}.
+    board: map@rebuild
+  term: snapshot
+- step: read-checks
+  frame: Remember the problem from the start. Ana's pool and Cy's were built at four this morning. At
+    noon, Ana blocks Cy. At five past, she opens the page.
+  ask: What stops Cy showing on Ana's page at five past noon?
+  answers:
+    right:
+    - Check every page against the live block store before ranking, both directions, and show nothing
+      if the check can't be made.
+    - 'Filter at read time: look up Ana''s blocks, both ways, and drop anyone blocked before the page
+      is shown.'
+    wrong:
+    - says: Remove Cy when the pool is rebuilt
+      breaks: Tonight is hours away. At five past noon, the pool still holds Cy.
+      shows: noon@morning
+    - says: Send the block as an event to fix the pools
+      breaks: Cy shows until the event lands. A block must not wait on events that can lag.
+    - says: If the block store is down, show the stored list
+      breaks: An unchecked list can show Cy. A wrong suggestion costs more than a missing one.
+  hint: The pool is hours old. What's the newest place a block lives, and when could the page look there?
+  beats:
+  - say: 'Check when the page is read. That''s a read-time filter: a check made when a list is read, against
+      the latest state.'
+    board: noon@at-noon
+    note: read-time filter
+  - say: A block goes straight into a block store as two rows, one under each member. So one lookup by
+      Ana's id finds whom she blocked, and who blocked her.
+  - say: The same row holds the people she dismissed. The connection service writes blocks and dismissals,
+      and a removal writes a dismissal both ways.
+  - say: Hidden and deleted members are flags. The set of flags is small, so every copy of the block store
+      holds all of it. Checking the pool's people is one local lookup.
+  - say: And the page reads Ana's own contacts, so Ben drops out the moment they connect.
+    board: page-checks@checks
+  - say: 'Every block is kept under both members: {{block_bytes}}. {{hidden_members}} hide from suggestions.
+      Small enough to check every page.'
+    board: map@read-checks
+  - say: If the block store doesn't answer within {{block_timeout_ms}}, the page shows no suggestions.
+      Ana sees an empty card, never an unchecked list.
+    board: page-checks@down
+    note: 'can''t check: show nothing'
+  term: read-time-filter
+- step: copies
+  frame: The block store keeps copies of its data, called replicas, so many pages can read at once. One
+    copy, the leader, takes each write and sends it on to the others.
+  ask: Cy's lookup goes to a copy that's behind. What does Cy see one second after Ana blocks him?
+  answers:
+    right:
+    - Ana, still. So don't tell Ana the block is done until every copy that serves reads has it.
+    - The stale copy misses the block. Confirm the block only once all serving copies have it, and take
+      a cut-off copy out of reads.
+    wrong:
+    - says: Copies catch up in seconds, so it's fine
+      breaks: A block must hold from the moment Ana sees it confirmed, not seconds later.
+      shows: two-copies@behind
+    - says: Read blocks only from the leader
+      breaks: It works, at a cost. Every lookup lands on leaders. And if the leader fails, a copy that was
+        behind takes over and loses the newest blocks.
+  hint: When is Ana told the block is done? What would have to be true of every copy by then?
+  beats:
+  - say: How far a copy is behind its leader is its replica lag. Ours can be up to {{replica_lag_s}}.
+    board: two-copies@behind
+    note: replica lag
+  - say: Cy checks a copy a second after the block, and it doesn't have it yet. So his page shows Ana.
+  - say: New blocks come at {{block_writes_s}}. Over {{replica_lag_s}}, that's up to about {{blocks_in_lag}}
+      missing from such a copy.
+  - say: So Ana is told the block is done only once every copy has it, for both rows. Blocks are few,
+      so waiting costs little.
+    board: two-copies@told
+  - say: 'A copy might be slow, or cut off. So a copy serves reads only while it holds a lease: a short
+      permit of {{lease_s}} from the leader, renewed again and again.'
+    note: 'lease: may serve while held'
+  - say: A copy that hasn't confirmed the block gets no new lease. Within {{lease_s}} it stops serving,
+      until it catches up.
+    board: map@copies
+  - say: Dismissals and the hidden and deleted flags are confirmed the same way. Now no read can miss a
+      confirmed one.
+  - say: 'If the leader fails, another copy takes over: a failover. Only a copy that still holds a lease
+      may, and each such copy has every confirmed write.'
+  - say: 'The cost: a block can take up to {{lease_s}} longer to confirm.'
+  term: replica-lag
+recap:
+- say: Here's the whole system. We started with one walk through the graph, and let each number and promise
+    change it.
+  board: map
+- say: Repeated counting gave us pools, built each night for members who came. Big accounts are never
+    middles. New members get a signals list.
+  board: flow-open
+- say: The ranker orders each pool when the page is read, with fresh facts.
+- say: New connections change only the pools they touch, with event ids and pair versions so a repeat
+    counts once.
+  board: flow-connect
+- say: And every page checks the live block store, whose copies all hold a block before Ana is told.
+  board: flow-block
+- say: 'If you remember one thing: count ahead for speed, but check privacy when the page is read.'
