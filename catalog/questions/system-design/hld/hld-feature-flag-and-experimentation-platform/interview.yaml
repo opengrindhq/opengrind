@@ -1,0 +1,264 @@
+# The interviewer's notes for the feature flag platform, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: Let's design a platform for feature flags and experiments. Product teams turn features on for
+  chosen users and compare versions. Take Larkspur, an online shop, whose checkout team has built a new
+  checkout page behind a flag called new-checkout. They want it on for some shoppers, then tested against
+  the old page. How would you build it?
+clarifications:
+- ask: How often are flags checked, and on how many machines?
+  answer: '{{peak_requests}} at peak, on about {{instances}}. A request checks about {{flags_per_request}}.'
+  shows: question
+- ask: How fast must a change arrive?
+  answer: 'A normal change within five seconds. A switch-off should feel instant: under a second for apps
+    that are connected.'
+- ask: What do teams choose users by?
+  answer: Lists of users such as staff, things the app knows such as country or plan, and a share of users.
+    No free-form queries.
+- ask: What if the platform is down?
+  answer: The product keeps working and keeps showing users what they saw. Nobody gets paged for it.
+- ask: Who may change a flag?
+  answer: The owning team. Showing a feature to more users needs a second person. The engineer on call
+    may switch a feature off alone. Every change is recorded.
+- ask: Must a user always see the same version?
+  answer: Yes, on every machine, for as long as an experiment runs.
+- ask: Who chooses what an experiment is judged on?
+  answer: The team. The platform counts it and says whether the result can be trusted.
+- ask: How many users?
+  answer: '{{daily_users}}, each in several experiments at once.'
+- ask: Servers only, or phones too?
+  answer: Servers first. Phones and browsers can come at the end.
+path:
+- phase: 'Scope: checks a second, speed of a change, who may change a flag'
+  minutes: 5
+  steps: []
+- phase: Rules, the check inside the app, picking users alike
+  minutes: 12
+  steps:
+  - staff-only
+  - every-check
+  - a-tenth
+  - two-experiments
+- phase: Changes in seconds, a switch-off now, a dead connection
+  minutes: 12
+  steps:
+  - in-seconds
+  - off-now
+  - lost-stream
+- phase: Counting who saw what, and trusting the result
+  minutes: 13
+  steps:
+  - who-saw-what
+  - uneven-groups
+  - too-early
+  - harm
+- phase: One push past the core
+  minutes: 5
+  steps: []
+probes:
+- step: staff-only
+  first: The team wants the new page for staff and for shoppers in Portugal and Ireland. What do you store,
+    and who answers a check?
+  push:
+  - Staff in Portugal match two of your rules. Which wins?
+  - Who may change a flag, and how do you know who did?
+  good: Keeps each flag with ordered rules and a safe value in a store, and a service answers each check.
+    The first matching rule decides. A flag API checks the owner, holds widening edits for a second person
+    and records every change.
+- step: every-check
+  first: How many flag checks is that a second, and where does each one happen?
+  push:
+  - What does checkout do when your flag service is down for a minute?
+  - An app restarts while the platform is away. What does it serve?
+  good: Works out {{evaluations}} from {{peak_requests}} and {{flags_per_request}} a request. Moves the
+    rules into a library in each app, {{instance_bytes}} per instance, refreshed every {{poll_s}}. Writes
+    a copy to disk for restarts; with none, serves safe values.
+- step: a-tenth
+  first: The team wants a tenth of shoppers. Noor opens checkout twice and two machines answer. How do
+    both pick the same answer?
+  push:
+  - Widen to a quarter. Who moves?
+  - How do you know a library in another language agrees?
+  good: Hashes the user id into {{buckets}} and turns new on for the first tenth. Widening takes buckets
+    from the same end, so nobody moves out. Libraries share a test list of ids and buckets. Noor (u2300)
+    is in bucket 780.
+- step: two-experiments
+  first: Checkout and search both run an experiment on those same buckets. What goes wrong?
+  push:
+  - A week in, the team wants new on more users. What happens if they widen its range?
+  - Why not give each experiment buckets of its own?
+  good: Sees that the id alone puts every shopper in new checkout also in new search. Hashes a random
+    string per experiment, and per flag, with the id. Own buckets fit only {{exp_slots}} experiments of
+    checkout's size ({{exp_buckets}} per variant). Ranges stay fixed; a new split is a new experiment.
+- step: in-seconds
+  first: Libraries ask every {{poll_s}}. A change must land in five seconds. What do you do?
+  push:
+  - Why not just ask every second?
+  - Why not send each app its whole set?
+  - A new instance starts. Where does it get its flags?
+  good: Pushes each changed flag down a long-lived connection to every library, from {{dist_nodes}} nodes
+    with one spare. Asking every second is {{poll_reads}}, mostly empty. Whole sets are {{full_push}}
+    a change, {{full_node_s}} per node. Revisions are numbered; the library swaps a whole set; a reconnect
+    sends only what was missed; a new instance gets a snapshot.
+- step: off-now
+  first: At the evening peak the new checkout fails payments. The engineer on call, Ines, must turn it
+    off now. Her teammate Theo has an edit open from revision 41. Walk me through it.
+  push:
+  - Theo saves after Ines. What happens?
+  - Does Ines need a second person?
+  - How long until a live app serves old?
+  good: 'Makes the switch-off its own call that overrides every rule and leaves them intact, saved on
+    the newest revision as 42. The store refuses edits made from older revisions, checking and saving
+    in one transaction. No second person to switch off; one to turn back on. Live apps get it in {{kill_live_s}}:
+    {{commit_s}} plus {{fanout_s}}.'
+- step: lost-stream
+  first: One app's connection died without any error. How does it hear Ines's switch-off?
+  push:
+  - Why not have every app read a list of switched-off flags each second?
+  - The stream node is alive but its own feed has stalled. Now what?
+  - The app restarts from an old disk copy. Is new back on?
+  good: A message every {{heartbeat_s}} with the newest revision; after {{stale_after_s}} of silence the
+    library reconnects and reads a switch-off list in object storage. Nodes stop sending them when the
+    store can't confirm they're current. Within {{kill_dead_s}}. Reading always is fine too ({{poll_reads}}
+    of a cached file); the pick saves reads. A starting library reads the list first. Dangerous flags
+    go safe after {{stale_off_s}}.
+- step: who-saw-what
+  first: To compare old and new, you need to know who saw which. How do you record it?
+  push:
+  - What does that cost a request?
+  - The collector is down. What does the shopper see, and what does the result say?
+  - Where do purchases come from?
+  good: Notes a record only when an experiment chose the value, buffers it, drops repeats per user and
+    experiment for the hour after the collector acknowledges, and sends batches. That's {{exposure_peak}}
+    at peak instead of {{raw_exposures}}. Drops are counted; crashes aren't, so the size check is the
+    backstop. Purchases come from order records, joined daily.
+- step: uneven-groups
+  first: 'Day two: the plan says half and half. Old has {{day_two_old}}, new has {{day_two_new}}, and
+    new shows {{new_share_seen}} buying against {{base_conv}}. Read it?'
+  push:
+  - It's a small gap. Isn't that noise?
+  - What would make one group lose shoppers?
+  good: 'Tests the sizes against the plan before any result: a chi-square score of {{srm_chi}}, which
+    chance gives in about one experiment in {{srm_odds}}. Holds results below one in {{srm_hold}}. Finds
+    that new noted shoppers only after its page built, and {{failed_builds}} failed and left. Moves ''shown''
+    to a point both variants reach alike, fixes the bug, restarts with a new salt.'
+- step: too-early
+  first: The restarted run is on day two, sizes fit, new is ahead and significant. Ship?
+  push:
+  - They'll check every morning and stop when it wins. Problem?
+  - How long should it run?
+  good: 'Explains that daily looks with stopping at the first win call winners in {{peek_false}} of no-change
+    experiments. Fixes the metric and length first: a {{min_lift}} rise on {{base_conv}} needs {{needed_per_variant}}
+    per variant; at {{per_variant_day}} a day that''s {{days_needed}}, so a full week plus a day.'
+- step: harm
+  first: At night a search rollout doubles errors for a quarter of shoppers. Nobody is looking. What happens?
+  push:
+  - Why not stop at the first bad minute?
+  - Why may harm stop a change early when a win may not?
+  good: Names measures a change must not worsen, counted per flag and value in the library and sent with
+    batches. A minute job compares on and off with a test built for frequent looks. Harm lasting {{harm_min}}
+    stops it; severe harm uses the switch-off call, the rest page the owner.
+- step: layers
+  first: Two checkout changes clash on the same page. Can both experiments run at once?
+  good: Puts them in one shared set of buckets with one salt and ranges that don't overlap, so no shopper
+    is in both. Accepts less traffic for each, or runs one experiment with all four combinations.
+- step: stream-fails
+  first: The flag store is down when Ines presses switch off. What happens?
+  good: The API writes the switch-off to the list alone, for the on-call role only, and saves it as a
+    revision when the store is back. If the API is down, a separate tested tool signs and writes the list.
+wrong_roads:
+- says: The app calls the flag service on every check, with a cache.
+  exposes: '{{evaluations}} round trips, and the service''s outage is every product''s.'
+  shows: rates@every-check
+- says: Pick users at random, one in ten.
+  exposes: Noor flips between old and new from one request to the next.
+  shows: noor-twice@draw
+- says: Hash the user id alone for every experiment.
+  exposes: Every experiment and rollout puts the same users first, so results mix.
+  shows: two-experiments@id-alone
+- says: Widen new's range mid-experiment to speed it up.
+  exposes: Shoppers switch from old to new, and both groups hold people who saw both.
+  shows: range-move@widened
+- says: A switch-off is an ordinary edit.
+  exposes: The rules are stripped, and an older edit turns new back on.
+  shows: stale-edit@refused
+- says: Log every flag check.
+  exposes: '{{raw_exposures}}, nearly all repeats.'
+  shows: rates@who-saw-what
+- says: Read the result daily and ship at the first win.
+  exposes: Winners in {{peek_false}} of experiments that change nothing.
+  shows: daily-looks
+- says: A few percent gap in group sizes is fine.
+  exposes: Chance gives it in one experiment in {{srm_odds}}; the missing shoppers are the ones whose
+    page failed.
+  shows: day-two@cause
+levels:
+  mid: Keeps ordered rules per flag in a store and evaluates them in each app from memory. Hashes the
+    user id into buckets so a share of users is stable. Pushes changes to apps and has a switch-off that
+    overrides rules. Records who saw which version once asked.
+  senior: Works out the checks a second and moves every check into the app unprompted. Salts the hash
+    per flag and experiment, keeps ranges fixed for a run, streams numbered revisions and refuses stale
+    edits. Reaches a dead connection with heartbeats and a separate list, and batches deduplicated exposures
+    without slowing requests.
+  staff: Checks group sizes against the plan before any result, and finds where counting differs between
+    variants. Fixes the metric and length in advance and explains why daily looks inflate false wins.
+    Stops harm early with guardrails and a test built for frequent looks. Covers stalled nodes, restarts
+    from old disk copies, several regions and the store down during a switch-off.
+rubric:
+- dimension: requirements
+  strong: Asks how often flags are checked, how fast a change and a switch-off must land, what happens
+    when the platform is down, who may change a flag, and who picks the metric.
+  weak: Designs storage of flags only, and never asks about speed, failure or trust in results.
+  level:
+    mid: Asks about checks and speed once the opening is given.
+    senior: Asks about the switch-off and the platform being down before designing.
+    staff: Also asks who may widen a feature and how results are judged.
+- dimension: estimation
+  strong: Gives the checks a second and lets it move the check into the app. Sizes whole sets against
+    changed flags, the stream nodes, the exposures kept and the users an experiment needs.
+  weak: Opens with arithmetic that decides nothing, or never counts checks.
+  level:
+    mid: Counts the checks a second when asked.
+    senior: Counts checks, stream nodes and exposures unprompted.
+    staff: Also works out the users needed and the days an experiment runs.
+- dimension: architecture
+  strong: A flag store and API, a library in each app with rules in memory and on disk, stream nodes,
+    a switch-off list, an event collector and log, a daily job and a minute job.
+  weak: A flag service called on every request.
+  level:
+    mid: Reaches a store, a library in memory and pushed changes.
+    senior: Adds revisions, the switch-off call, the list and the collector.
+    staff: Adds the daily size check and the minute job, each tied to a need.
+- dimension: deepDive
+  strong: Shows why a hash with a per-experiment salt keeps users apart, why stale edits must be refused,
+    and why uneven group sizes break a result.
+  weak: Says users are assigned randomly and results are read when significant.
+  level:
+    mid: Sees the shared-users problem once shown.
+    senior: Salts per experiment and refuses stale edits alone.
+    staff: Finds the counting bug behind uneven groups and fixes where 'shown' is called.
+- dimension: tradeoffs
+  strong: 'Says what each choice costs: a library per language, open connections, a fixed split, reloads
+    after refused edits, waiting a full week, and slower detection of small harms.'
+  weak: Presents every choice as free.
+  level:
+    mid: Names the cost of streaming once asked.
+    senior: Weighs polling against streaming, and heartbeats against reading the list always.
+    staff: Names a cost for every choice unasked, and why harm may stop early when a win may not.
+- dimension: communication
+  strong: Follows Larkspur's new checkout through the design and names the problem before each fix.
+  weak: Draws the final system first and can't say why each part is there.
+  level:
+    mid: Explains each part when asked.
+    senior: Leads the design, naming what breaks before each change.
+    staff: Ties every part back to the example and keeps the time.
+notes: 'Never hand over a fix. When a candidate is stuck, ask a smaller question about the example: Noor''s
+  two requests, Theo''s older edit, day two''s counts. Let the candidate''s own design show the flaw;
+  don''t state it in a push. Reading the switch-off list every second, always, is a fair answer too: it''s
+  cheap and catches a stalled node. Heartbeats then the list is our pick because heartbeats are needed
+  anyway; accept either if the candidate says the cost. Noting exposures at the check is not the fix for
+  uneven groups: it counts shoppers who never reached checkout. The fix is one ''shown'' point both variants
+  reach alike. Storing each user''s group in a table works but puts a lookup in every check; the hash
+  is the better answer. A library counting guardrails locally and sending counts is right; that''s not
+  the same as logging every check. Purchases come from the shop''s order records, not the event buffer.
+  The values to use: Noor u2300 in bucket 780 (id alone), 1967 checkout salt, 672 search salt; Omar u1160
+  in Ireland, 1527, 14, 2644; revisions 41 and 42.'

@@ -1,0 +1,470 @@
+# Sam's lesson for the feature flag platform: one entry per outline step, in its order, written for speech.
+# Numbers are {{id}} from numbers.yaml; a board is a figure, figure@group, or map@step.
+steps:
+- step: staff-only
+  frame: 'We''re building a platform for feature flags and experiments. A feature flag is a named switch
+    in the code: at each request, the app asks it which version this user gets. Our example: Larkspur,
+    an online shop, has built a new checkout page behind a flag called new-checkout. Its two versions,
+    called variants, are old and new.'
+  ask: The team wants new for staff, and for shoppers in Portugal and Ireland. Everyone else keeps old.
+    What's the simplest way to do that?
+  answers:
+    right:
+    - Keep each flag in a table with a list of rules in order, such as staff list gives new, Portugal
+      or Ireland gives new, else old. A service answers which value a user gets.
+    - A flag store with ordered rules and a default, and one service the app asks at each check.
+    wrong:
+    - says: An if around a setting in a config file
+      breaks: A change needs a deploy, and a setting is one value for everyone, not one per user.
+    - says: Put the rules inside each app's memory
+      breaks: That's where checks end up, next step. First the rules need one home that teams edit, and
+        a way to decide in order.
+  hint: The answer depends on who the user is. What would you need to write down for each flag?
+  beats:
+  - say: A config setting won't do. It's one value for everyone, and changing it takes a deploy.
+  - say: So keep each flag in a table, the flag store, with a list of rules in order. A targeting rule
+      is a condition on the user, and the value it serves when the condition matches.
+    board: flag-rules@rules
+    note: 'targeting rule: a condition and a value'
+  - say: 'Rule one: on the staff list, so new. Rule two: in Portugal or Ireland, so new. The first rule
+      that matches decides. If none does, the flag serves its safe value: old, what users got before the
+      flag existed.'
+  - say: 'A flag service answers one question: which value does this flag give this user? The app asks
+      it at each check, sending the user''s id and country.'
+  - say: Noor is a shopper in Portugal, not staff. Rule one misses, rule two matches, so she gets new.
+    board: flag-rules@noor
+  - say: Order matters once rules disagree. A rule that keeps one country on old must come before a rule
+      that turns new on for everyone.
+  - say: Teams edit rules through a flag API, a small service in front of the store. It checks the editor's
+      team owns the flag, holds any edit that shows the feature to more users until a second person approves,
+      and records every change.
+  - say: That works for one app. But every check is now a call over the network. Let's count them.
+    board: map@staff-only
+  term: targeting-rule
+- step: every-check
+  frame: Every flag check is now a call over the network to the flag service. Let's count how many that
+    is.
+  ask: The shop serves {{peak_requests}} at peak, and a request checks about {{flags_per_request}}. Where
+    should a check happen?
+  answers:
+    right:
+    - That's {{evaluations}}. So each app keeps the rules in its own memory and works the value out there,
+      with no network call.
+    - Put a library in every app that holds the flags' rules in memory and evaluates locally, refreshing
+      from the store.
+    wrong:
+    - says: Scale the flag service out, with a cache in front
+      breaks: A cache is a fast copy of answers, but it's still across the network. Every check waits
+        a round trip, and its outage is every product's.
+      shows: rates@every-check
+    - says: One call per request for all its flags
+      breaks: Still {{peak_requests}} calls, and when the service is down, so is every product.
+    - says: Keep a copy, but only for when the service is down
+      breaks: 'It works, at a cost: every normal check still waits a round trip. Keep the copy and use
+        it always.'
+  hint: Rules change a few times a day. Checks happen millions of times a second. Where could the rules
+    live so a check never leaves the app?
+  beats:
+  - say: 'A request checks about {{flags_per_request}}: which checkout, which search, which banner. At
+      {{peak_requests}}, that''s {{evaluations}}.'
+    board: rates@every-check
+  - say: It could be built. But every product would wait on a round trip, a message there and its answer
+      back, at every check. And the service's outage would be every product's.
+  - say: So give each app its own copy. A flag library, code built into every app's program, holds the
+      rules in memory and works out each value itself.
+    board: map@every-check
+    note: 'library: flag code inside each app'
+  - say: Working out a flag's value inside the app, with no network call, is local evaluation.
+    note: 'local evaluation: no call per check'
+  - say: An app instance is one running copy of an app's program. The rules one instance uses come to
+      {{instance_bytes}}, nothing next to its memory.
+  - say: The flag service is gone. Every {{poll_s}}, each library asks the store for anything new.
+  - say: The library also writes its copy to disk. An app that restarts while the platform is away starts
+      from that copy. With nothing on disk, each check serves the safe value.
+    board: restart
+  - say: We pay with a library in every language the apps use, all giving the same answers. And a change
+      takes up to {{poll_s}} to arrive.
+  term: local-evaluation
+- step: a-tenth
+  frame: 'Rules on staff and country work from memory. Now the team wants a rollout: new for a growing
+    share of shoppers in the two countries, first a tenth, then a quarter.'
+  ask: The library can't ask anyone. How do two machines pick the same tenth of shoppers?
+  answers:
+    right:
+    - Hash the user's id into one of {{buckets}}, and turn new on for the first tenth of buckets. Every
+      machine gets the same bucket for the same id.
+    - A deterministic hash of the user id, mod a fixed number of buckets, compared with the rollout's
+      range.
+    wrong:
+    - says: Pick at random, one time in ten
+      breaks: Noor opens checkout twice, two machines answer, and she can get new once and old the next
+        time.
+      shows: noor-twice@draw
+    - says: Turn it on for a tenth of the machines
+      breaks: One shopper is served by many machines, so Noor flips between versions.
+      shows: noor-twice@by-machine
+    - says: Store each user's choice in a table
+      breaks: 'It works, at a cost: a lookup inside {{evaluations}}, which puts the network back in every
+        check.'
+  hint: What do both machines already know about Noor that never changes?
+  beats:
+  - say: Noor opens checkout twice one evening, and two machines answer.
+    board: noor-twice@requests
+  - say: A random draw gives her new on one machine and old on the other. So does a tenth of the machines.
+    board: noor-twice@by-machine
+  - say: So work the answer out from Noor herself. A hash turns any text into a number that looks random,
+      and gives the same number for the same text every time.
+  - say: Hash the user's id, and keep the remainder after dividing by {{buckets}}. That's the user's bucket.
+      Noor's id, u2300, lands in bucket 780, on every machine.
+    board: noor-twice@by-id
+    note: 'bucket: hash of the id, mod the count'
+  - say: Hashing each id into one of a fixed set of buckets, so every machine places users alike, is bucketing.
+  - say: The tenth replaces rule two. Staff get new. Else, shoppers in Portugal and Ireland whose bucket
+      is below 1,000 get new. Else old.
+    board: widen@tenth
+  - say: Widening to a quarter takes buckets from the same end, up to 2,500. Everyone in stays in. Omar,
+      a shopper in Ireland at 1527, joins.
+    board: widen@quarter
+  - say: 'The cost: every library must hash exactly alike, so they all run a shared test list of ids and
+      buckets.'
+  - say: And every rollout that hashes the id alone puts the same users first in line. That matters once
+      teams compare versions.
+  term: bucketing
+- step: two-experiments
+  frame: 'Once the rollout is safe, the team wants proof that new sells more. It plans an experiment:
+    show two variants to two groups, and compare purchases. Old gets the first {{exp_buckets}}, new the
+    next {{exp_buckets}}. The search team plans one on the same buckets.'
+  ask: Checkout and search both run an experiment on the same buckets. Who ends up in both new groups?
+  answers:
+    right:
+    - Everyone in new checkout is also in new search, since the id alone gives one bucket. So hash a random
+      string per experiment with the id, and each places users on its own.
+    - Salt the hash per experiment, so assignments are independent across experiments.
+    wrong:
+    - says: Give each experiment its own buckets
+      breaks: 'It works, at a cost: only {{exp_slots}} experiments of checkout''s size fit, and dozens
+        run at once.'
+    - says: Give new more users a week in, by widening its range
+      breaks: Users in the added buckets switch from old to new mid-experiment, so both groups hold people
+        who saw both pages.
+      shows: range-move@widened
+    - says: Store each user's group so it never moves
+      breaks: 'It works, at a cost: a lookup per check, and a write for every new user.'
+  hint: With the id alone, Noor has one bucket. What could make her bucket different in each experiment?
+  beats:
+  - say: 'With the id alone, a shopper has one bucket for both. Noor is at 780: old checkout, old search.
+      Omar, at 1527, is in both new groups, like every shopper in new checkout.'
+    board: two-experiments@id-alone
+  - say: So each team's result is partly the other team's change.
+  - say: A salt is a random string each experiment gets when it starts. Hash the salt with the id, and
+      each experiment places users on its own.
+    note: 'salt: random string hashed with the id'
+  - say: With salts, Noor's checkout bucket is 1967, so new, and her search bucket is 672, so old. Omar
+      is old in checkout and in neither search range.
+    board: two-experiments@salted
+  - say: The same holds for rollouts. So every flag gets a salt of its own when it's created, and keeps
+      it while it widens.
+  - say: 'An experiment is a plan saved before it starts: its salt, each variant''s fixed range, and the
+      one metric it''s judged on. Users outside both ranges get the safe value.'
+  - say: Ranges can't move while it runs. Widen new a week in, and shoppers who saw old switch to new.
+      To change the split, start a new experiment with a new salt.
+    board: range-move@widened
+  - say: 'One gap remains from before: a change still takes up to {{poll_s}} to reach every app.'
+    board: map@two-experiments
+  term: salt
+- step: in-seconds
+  frame: A normal change must arrive within five seconds, and a switch-off in under one. Libraries ask
+    every {{poll_s}}.
+  ask: How does a change reach every app within seconds?
+  answers:
+    right:
+    - Push it. Keep a connection open to every library and send each changed flag down it as it's saved.
+    - Stream changes from a set of servers holding a long-lived connection to each app, with versioned
+      updates.
+    wrong:
+    - says: Ask every second
+      breaks: 'It works, at a cost: {{poll_reads}}, nearly all finding nothing, and a switch-off can still
+        take over a second.'
+    - says: Send every app its whole set on each change
+      breaks: That's {{full_push}} per change. One node would take {{full_node_s}} to send its share,
+        far past five seconds.
+    - says: Roll changes out in waves, a few machines at a time
+      breaks: It takes many minutes, and Noor flips between versions while machines disagree.
+  hint: Asking means most answers are 'nothing new'. What if the store spoke first?
+  beats:
+  - say: Asking every {{poll_s}} means the last app waits that long.
+    board: change-timeline@polled
+  - say: Asking every second is {{poll_reads}}, nearly all finding nothing. So push instead.
+  - say: A stream service keeps one connection open to every library, and sends each change down it as
+      it's saved. That's streaming.
+    board: map@in-seconds
+    note: 'streaming: changes pushed down open connections'
+  - say: It runs on stream nodes, servers that each hold {{streams_per_node}}. So {{instances}} need {{dist_nodes}},
+      one of them spare.
+  - say: Every edit is saved as a numbered revision, a version that's never changed afterward. The stream
+      sends only the changed flag, with its number.
+    board: publish
+  - say: Whole sets would be {{full_push}} per change, and one node would take {{full_node_s}}. One changed
+      flag is {{delta_push}} at worst, for a flag every service uses.
+  - say: The library builds a whole new set and swaps it in at once, so a check sees one revision or the
+      next, never a mix.
+  - say: A library that reconnects says which revision it holds, and gets only what it missed. A new instance
+      gets a snapshot at one revision, then the changes after it.
+    board: change-timeline@streamed
+  - say: Changes now land in a fraction of a second. But a switch-off is still an ordinary edit, made
+      in a hurry while others edit.
+  term: streaming
+- step: off-now
+  frame: Back to the rollout at a tenth, before any experiment. At the evening peak, new starts failing
+    payments. Ines, the engineer on call who answers alerts tonight, must turn it off everywhere now.
+    Theo, on her team, has an edit open from revision 41, which still has new on.
+  ask: What could stop Ines turning it off everywhere, and how do we prevent it?
+  answers:
+    right:
+    - Make the switch-off its own call that overrides every rule without touching them, and have the store
+      refuse any edit made from an older revision.
+    - A kill switch saved on the latest revision, plus optimistic concurrency so Theo's stale edit is
+      rejected.
+    wrong:
+    - says: Edit the flag like any other change
+      breaks: Ines strips the rules under pressure and loses them, and Theo's edit from revision 41 turns
+        new back on.
+      shows: stale-edit@refused
+    - says: Read the newest revision, then save on top of it
+      breaks: Another save can land between the read and the write. The store must check and save in one
+        step.
+  hint: Theo's edit was made from revision 41. What should the store do when it arrives after 42?
+  beats:
+  - say: As an ordinary edit, Ines must load the flag and strip its rules. The rules are lost, and Theo
+      may undo her.
+  - say: 'So a switch-off is a call of its own: one press. It needs no loaded revision, serves the safe
+      value ahead of every rule, and leaves the rules as they are.'
+    board: stale-edit@switched
+  - say: 'That''s a kill switch: a call that turns a feature off everywhere at once.'
+    note: 'kill switch: off now, ahead of every rule'
+  - say: It needs no second person, since it returns users to the page they had. Turning the flag back
+      on is an ordinary edit, so that waits for approval.
+  - say: 'The store saves it on the newest revision, as 42. Every edit names the revision it was made
+      from, and the store checks and saves in one transaction: a step that happens whole or not at all.'
+  - say: Theo saves his edit from 41. The store sees 41 isn't the newest and refuses it. He reloads, sees
+      new is off, and edits from 42.
+    board: stale-edit@refused
+  - say: 'Live streams carry it like any change: {{commit_s}} to save and reach the nodes, then {{fanout_s}}
+      to send it down every connection. So {{kill_live_s}} in all.'
+    board: off-timeline@off-now
+  - say: 'The cost: stale edits are refused, so people reload more often. And this assumes the connection
+      is alive.'
+    board: map@off-now
+  term: kill-switch
+- step: lost-stream
+  frame: One machine's connection to its stream node was dropped by the network without a word. No error
+    came, so the library thinks all is well. Ines's switch-off never arrives.
+  ask: How does that library learn of Ines's switch-off?
+  answers:
+    right:
+    - Send a small 'alive' message every second; when they stop, the library reconnects and reads a separate
+      list of flags that are off now.
+    - Heartbeats with the current revision, a staleness timeout, and a fallback switch-off list in object
+      storage.
+    wrong:
+    - says: The app will notice the connection dropped
+      breaks: A connection the network dropped silently can look open for minutes.
+    - says: Every app reads the list every second, always
+      breaks: It works, and {{poll_reads}} of one small cached file is cheap. But heartbeats are needed
+        anyway to notice a dead stream, so we read only when they stop.
+  hint: Silence looks the same as nothing new. What could the stream send so that silence means something?
+  beats:
+  - say: 'Every {{heartbeat_s}}, each stream node sends every library a heartbeat: a tiny message saying
+      it''s alive, with the newest revision.'
+    board: quiet-stream@alive
+    note: 'heartbeat: a steady ''still here'''
+  - say: A node sends heartbeats only while the store confirms it's current. So a node whose own feed
+      stalls goes quiet too.
+  - say: A library that hears nothing for {{stale_after_s}} treats the connection as dead, and reconnects.
+    board: quiet-stream@silent
+  - say: 'Meanwhile it reads a switch-off list every {{heartbeat_s}}: a small signed file in object storage,
+      a plain store for files, apart from the stream. A cache may serve an old copy for up to {{heartbeat_s}}.'
+    board: quiet-stream@read
+  - say: 'So a silent app hears within {{kill_dead_s}}: {{stale_after_s}} of silence, up to {{heartbeat_s}}
+      for the cache, then a read.'
+    board: off-timeline@lost-stream
+  - say: The API answers Ines once the store and the list both hold her switch-off. If the list write
+      fails, she sees 'saved, list pending' while it retries. A conditional write, which succeeds only
+      if the file hasn't changed since it was read, stops two switch-offs overwriting each other.
+  - say: The library keeps these switch-offs in a small set, checked before any rule and saved to disk.
+      It drops one when a later revision turns the flag back on.
+  - say: A starting library reads the list before serving, since its disk copy may be older than a switch-off.
+  - say: If it reaches nothing at all, its flags keep their last rules. A few dangerous flags serve their
+      safe value after {{stale_off_s}} of silence.
+    board: map@lost-stream
+  term: heartbeat
+- step: who-saw-what
+  frame: The bug is fixed, and the experiment starts. To compare old and new, the platform must know who
+    was shown which.
+  ask: How do we record who saw which version without slowing a single request?
+  answers:
+    right:
+    - Note it in a buffer in memory, drop repeats, and send batches every few seconds to a collector that
+      appends them to a log.
+    - Log assignments asynchronously, deduplicated per user and experiment, batched to an event pipeline;
+      join outcomes later.
+    wrong:
+    - says: Write each record to the database before answering
+      breaks: Checkout gets as slow as the event pipeline, and fails when it does.
+    - says: Log every check
+      breaks: 'It works, at a cost: {{raw_exposures}}, nearly all the same shopper again.'
+      shows: rates@who-saw-what
+    - says: Send purchases through the same buffer
+      breaks: A buffer drops events when it's full. A dropped purchase changes the result, so purchases
+        come from the shop's order records.
+  hint: The same shopper is checked again and again. How many records does the result really need?
+  beats:
+  - say: 'Logging every experiment check would be {{raw_exposures}}: {{peak_requests}}, times the experiment
+      flags each request checks. That''s {{raw_exposure_day}} a day, nearly all repeats.'
+    board: rates@who-saw-what
+  - say: So log an exposure, the record that one user was shown one variant, only when an experiment chose
+      the value.
+    note: 'exposure: user, experiment, variant'
+  - say: By default the library notes it at the check. Checkout checks when the cart loads, so it asks
+      to note it later, when the page calls 'shown'.
+  - say: 'The library puts it in a bounded buffer in memory and returns at once. Every few seconds, it
+      sends a batch to an event collector, which appends it to a log: a list of events that only grows.'
+    board: buffer@send
+  - say: Once the collector acknowledges a batch, the library remembers each user and experiment for the
+      hour and drops repeats. Each event has an id, so a batch sent twice counts once.
+    board: buffer@repeat
+  - say: 'That''s one per user, experiment, app instance and hour: {{exposure_peak}} at peak, instead
+      of {{raw_exposures}}.'
+    board: rates@kept
+  - say: Purchases come from the shop's order records. A daily job joins them to exposures by user.
+    board: join@joined
+  - say: When the collector is down, the buffer drops the oldest events and counts them. A crash loses
+      the buffer and its count, unreported. The next step is the backstop.
+    board: buffer@full
+  - say: Now we can count each group. Remember day two's uneven groups.
+    board: map@who-saw-what
+  term: exposure
+- step: uneven-groups
+  frame: Here's the problem from the start. The plan says half and half. By the end of day two, each variant
+    should have {{day_two_planned}}. Old has {{day_two_old}}, new has {{day_two_new}}, and each has {{day_two_buyers}}.
+  ask: New shows {{new_share_seen}} buying against old's {{base_conv}}, and its group is {{srm_gap_share}}
+    smaller. Do we read the result?
+  answers:
+    right:
+    - No. First test whether the group sizes fit the plan. A gap this rare means shoppers are being counted
+      wrongly, so find the cause first.
+    - Run a sample ratio check; it fails badly, so the result is held.
+    wrong:
+    - says: A few percent off is normal, read it
+      breaks: Chance gives this gap in about one experiment in {{srm_odds}}, and new's higher share comes
+        from the missing shoppers.
+      shows: day-two@cause
+    - says: Scale new up to old's size and compare
+      breaks: The missing shoppers aren't a random share. They're the ones whose page failed.
+    - says: Note everyone at the check instead
+      breaks: That counts shoppers who never reached checkout, which waters the result down. Note them
+        at one point both variants reach alike.
+  hint: Old and new both bought the same number. Which group is short, and who might be missing from it?
+  beats:
+  - say: Each group has {{day_two_buyers}}, so old reads {{base_conv}} buying and new reads {{new_share_seen}}.
+    board: day-two@counts
+  - say: A chi-square test compares the counts with the planned split. It scores {{srm_chi}}, which chance
+      gives in about one experiment in {{srm_odds}}.
+    board: day-two@chance
+  - say: Group sizes that don't fit the plan are a sample ratio mismatch, a sign users are counted wrongly.
+    note: 'sample ratio mismatch: wrong group sizes'
+  - say: The results page holds every result when chance would give the gap less than once in {{srm_hold}}
+      experiments, until the cause is found.
+  - say: 'The cause: old called ''shown'' when its page started; new only once its page was built. For
+      some baskets it failed. Those {{failed_builds}} shoppers left uncounted, and none bought.'
+    board: day-two@cause
+  - say: Put them back, and new reads {{base_conv}} too.
+  - say: 'The fix: call ''shown'' at one point both variants reach alike, the top of checkout. And fix
+      the build bug.'
+  - say: The experiment restarts with a new salt. Once the sizes fit, when may the team read it?
+    board: map@uneven-groups
+  term: sample-ratio-mismatch
+- step: too-early
+  frame: The restarted experiment is on day two. The sizes fit, new is ahead, and the usual test calls
+    it significant.
+  ask: The team looks every morning and wants to ship at the first win. Ship it?
+  answers:
+    right:
+    - No. Fix the length in advance from the smallest change worth finding, and read the result once,
+      at the end.
+    - 'Avoid peeking: precompute sample size and duration, and decide only at the planned end.'
+    wrong:
+    - says: Ship it, the test says significant
+      breaks: Looked at daily, the test says that in {{peek_false}} of experiments where nothing changed.
+      shows: daily-looks@daily
+    - says: Run one more week, since it nearly won
+      breaks: That's looking until it wins, by another name.
+  hint: Each look is another chance for luck. What happens if you stop at the luckiest one?
+  beats:
+  - say: We simulated many experiments with no real change. Looked at daily for a week, stopping at the
+      first win, the test calls a winner in {{peek_false}} of them.
+    board: daily-looks@daily
+  - say: With one look at the end, it's the one in twenty the test promises.
+    board: daily-looks@once
+  - say: Checking again and again and stopping at the first win is peeking.
+    note: 'peeking: stopping at the first win'
+  - say: So fix the metric and the length first. Today {{base_conv}} buy, and the team wants to find a
+      rise of {{min_lift}}.
+  - say: That needs {{needed_per_variant}} per variant. About {{per_variant_day}} join each variant a
+      day, so at least {{days_needed}}.
+    board: intake@days
+  - say: Round up to a full week, so every weekday is in, plus a day for late purchases.
+  - say: The page shows numbers daily but no verdict, and at the end gives an interval for the difference,
+      not a bare winner.
+  - say: 'The cost: a harmful change also runs the whole week. Waiting is cheap for a win, not for harm.'
+    board: map@too-early
+  term: peeking
+- step: harm
+  frame: In the middle of the night, the search team's fast-search rollout doubles search errors for the
+    quarter of shoppers who have it. A rollout has no planned end, and nobody is looking.
+  ask: How does the platform notice, and what does it do?
+  answers:
+    right:
+    - Name measures a change mustn't make worse, compare flag on against off every minute with a test
+      made for frequent looks, and switch off on lasting severe harm.
+    - Guardrail metrics with sequential testing, auto-disable via the kill switch on severe sustained
+      regressions.
+    wrong:
+    - says: Look at the experiment's result at the end
+      breaks: A rollout has no end and sends no exposures.
+    - says: Switch off on the first bad minute
+      breaks: Many guardrails checked every minute look bad by chance, and good launches stop.
+  hint: What could the library count, for flag on and flag off, that would show the errors?
+  beats:
+  - say: 'Name the measures a change must not make worse: errors, latency (how long a request takes),
+      and refunds. These are guardrail metrics.'
+    board: harm-stop@errors
+    note: 'guardrail metric: must not get worse'
+  - say: The app tells the library each guarded request's outcome and time. The library keeps counts and
+      a latency histogram, requests counted by how long they took, per flag and value. It sends them with
+      its batches.
+  - say: Refunds come days later, so they join in the daily job.
+  - say: A minute job compares on against off every minute, with a test built to be checked often. Its
+      bar is much stricter, so it stays valid however often anyone looks.
+  - say: A harm that holds for {{harm_min}} stops the change. A severe one switches the flag off through
+      Ines's call. The rest page the owner.
+    board: harm-stop@stopped
+  - say: A false stop costs a launch day. A missed harm hurts users all week. That's why harm may stop
+      a change early, and a win may not.
+  - say: 'The cost: the false-alarm budget is split across guardrails, so small harms take longer to catch.'
+    board: map@harm
+  term: guardrail-metric
+recap:
+- say: Here's the whole platform. We started from a table of rules and a service the app asked.
+  board: map
+- say: At {{evaluations}}, every check works from rules in the app's own memory. A hash of a salt and
+    the user's id picks the same variant on every machine.
+- say: Changes stream as numbered revisions. A switch-off is its own call, and heartbeats plus a list
+    reach a connection that died.
+  board: flow-off
+- say: Exposures are buffered and batched, and the daily job joins orders to them.
+  board: flow-check
+- say: Before any result, test the group sizes. Fix the length in advance, and let guardrails stop harm
+    early.
+  board: flow-result
+- say: 'If you remember one thing: a check never leaves the app, and a result is only as good as its counting.'
