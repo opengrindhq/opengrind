@@ -1,0 +1,194 @@
+# Practice on your own: the plan, and the checkpoints a design must pass, three hints each.
+brief: 'Design the message queue between a payments service and the services that read its messages: Billing,
+  Fraud and Ledger, each reading every message at its own pace. Each account''s messages must be read
+  in order, an accepted message must survive a machine or zone dying, and messages are kept a week. At
+  peak, {{peak_msgs}} arrive, and the busiest topic takes {{big_topic}}.'
+plan:
+- part: 'Scope: order, readers, how long kept, what ''accepted'' must survive'
+  minutes: 5
+- part: 'A first design: a server, then a log'
+  minutes: 5
+- part: Partitions, keys and reader crashes
+  minutes: 12
+- part: Copies, safe writes and a new leader
+  minutes: 13
+- part: Repeats, a week of disk, and catching up
+  minutes: 10
+checkpoints:
+- id: third-reader
+  case: Fraud joins as a third reading service. What does that cost the queue, and can Fraud read last
+    week?
+  passes: One more offset. Reading changes nothing, and Fraud can start anywhere in the kept week.
+  steps:
+  - one-server
+  - every-reader
+  hints:
+  - What happens to a message when it's read?
+  - What if reading only looked, and each reader kept its own place?
+  - Keep a log, and give each reader one offset.
+- id: one-reader-limit
+  case: The busiest topic takes {{big_topic}}, and one reader processes {{consumer_rate}}. How many readers
+    share it, and how?
+  passes: 'The topic is split into partitions, each read by one instance: {{big_needed}} for today.'
+  steps:
+  - split-topic
+  hints:
+  - Can two instances read one log without stepping on each other?
+  - What if the topic were many logs?
+  - Split it into partitions, one instance each.
+- id: refund-first
+  case: Marlow's charge and refund are sent a minute apart. Can Ledger apply the refund first?
+  passes: No. Both hash by account to one partition, read by one instance in order.
+  steps:
+  - by-account
+  hints:
+  - Where do the two messages land?
+  - What if the account chose the partition?
+  - Hash the account id to pick the partition.
+- id: add-partitions
+  case: Traffic doubles. Do you add partitions to the payments topic?
+  passes: No. A new count moves accounts, so new messages overtake old ones. The topic was given spare
+    partitions, and past those, a new topic.
+  steps:
+  - by-account
+  - grow-cluster
+  hints:
+  - What does the remainder do when the count changes?
+  - Where would Marlow's next refund go?
+  - Keep the count fixed; build in spare partitions.
+- id: mid-batch
+  case: A Ledger instance crashes halfway through a batch. What's lost, and what's repeated?
+  passes: Nothing is lost. Another instance starts from the last offset saved after the work, repeating
+    up to {{redelivered}}.
+  steps:
+  - reader-crash
+  hints:
+  - Who notices the crash, and when?
+  - 'When was the offset saved: before or after the work?'
+  - Save offsets after processing; a crash repeats a little.
+- id: save-early
+  case: Your reader saves its offset the moment it fetches a batch. Then it crashes. What happens?
+  passes: Those messages are skipped for good. Save after the work instead.
+  steps:
+  - reader-crash
+  hints:
+  - What does the saved offset claim?
+  - Was the work done?
+  - Save after processing, never before.
+- id: broker-dies
+  case: The broker holding Marlow's partition dies. Is the charge gone?
+  passes: No. Each partition has copies on brokers in two other zones.
+  steps:
+  - copies
+  hints:
+  - How many places hold the partition?
+  - Would another disk on the same machine help?
+  - Keep three copies, one per zone.
+- id: early-answer
+  case: The leader answers 'accepted' and dies a millisecond later. Is the charge safe?
+  passes: Yes, if the leader answered only once every in-sync copy, at least two, had the batch.
+  steps:
+  - safe-ack
+  hints:
+  - Which copies had the charge when the leader answered?
+  - Waiting for all three is too slow.
+  - Answer once every copy keeping up has it, at least two.
+- id: vanishing-read
+  case: A reader sees a message that only the leader holds. The leader dies. What did the reader see?
+  passes: It can't happen. Readers only see what every listed copy holds.
+  steps:
+  - safe-ack
+  hints:
+  - Which messages may readers see?
+  - What survives the leader's death?
+  - Limit readers to what every listed copy holds.
+- id: old-leader
+  case: The old leader comes back with a batch no one else has. What happens to it?
+  passes: It sees the newer leader number, asks where its own number ended, cuts back to there and follows.
+    The batch was never answered as safe.
+  steps:
+  - new-leader
+  hints:
+  - Who leads now, and how does the old leader know?
+  - Was that batch ever answered?
+  - A number per leader; the old one cuts back and follows.
+- id: double-refund
+  case: A resend puts Marlow's refund in the log twice. Is Marlow refunded twice?
+  passes: No. The leader drops a resent batch by its producer number, and the refund's own unique id, checked
+    by Ledger, catches any repeat that gets through.
+  steps:
+  - apply-once
+  hints:
+  - What could the leader remember about each producer?
+  - What could Ledger check before applying?
+  - Number the batches; record each charge's or refund's unique id with the balance.
+- id: resend-order
+  case: The payments service has two of Marlow's batches in flight, the charge then the refund. The charge's
+    batch is lost and resent. Can the refund land first?
+  passes: No. The leader takes only each producer's next batch number. It refuses the refund's batch until
+    the charge's resend arrives, and the producer resends from the gap.
+  steps:
+  - apply-once
+  hints:
+  - What does the leader know about the order of a producer's batches?
+  - What if the leader refused a batch that skips a number?
+  - Take only the next number; resend from the gap.
+- id: week-of-disk
+  case: How many brokers does a week of messages take, and is that set by disk or network?
+  passes: A week of every copy is {{stored}}, needing {{brokers}}; the network needs {{brokers_for_net}}.
+    Disk decides.
+  steps:
+  - keep-week
+  hints:
+  - How much arrives in a day?
+  - Count every copy, for seven days.
+  - Delete whole files by age, and size by disk.
+- id: slow-reader
+  case: One service hasn't read for two days. Does the queue keep everything until it does?
+  passes: No. Files are deleted by age after a week, read or not. Two days behind is fine; past a week,
+    messages are lost.
+  steps:
+  - keep-week
+  hints:
+  - Who decides when a file goes?
+  - Should the slowest reader decide the disk?
+  - Delete whole files by age.
+- id: after-outage
+  case: Ledger is back after {{outage_h}} with {{backlog}} waiting. How long until it's caught up?
+  passes: With an instance on every one of the {{big_partitions}}, about {{catchup_h}}, if the database
+    takes double writes.
+  steps:
+  - catch-up
+  hints:
+  - Do today's instances ever get ahead?
+  - Why did the topic get spare partitions?
+  - Run an instance per partition, and cap reads from disk.
+self_check:
+  mid:
+  - I asked what order is needed and how long messages are kept.
+  - I kept a log with an offset per reader.
+  - I split topics into partitions read by a group.
+  - I copied each partition to other brokers.
+  senior:
+  - I keyed by account, and kept the partition count fixed.
+  - I saved offsets after processing, and said what a crash repeats.
+  - I answered only once every in-sync copy had a batch, at least two.
+  - I caught repeats with producer numbers and a unique id at the reader.
+  - I sized the cluster by a week of disk.
+  staff:
+  - I said what the old leader does with its unanswered writes.
+  - I planned spare partitions for catching up, with the database and read caps.
+  - I covered a hot account, a message that always fails and the controller dying.
+variants:
+- id: delayed
+  title: Messages held until a set time
+  change: Producers want some messages delivered only at a set time, such as a reminder tomorrow at nine.
+    What changes?
+- id: two-regions
+  title: Survive a whole region
+  change: An accepted message must now survive losing a whole region. What does a send cost, and what
+    changes?
+- id: task-queue
+  title: A task queue
+  change: Each message is a job for any one worker, workers may take minutes, and order doesn't matter.
+    What would you change?

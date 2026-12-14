@@ -1,0 +1,264 @@
+# The interviewer's notes for the message queue, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: 'Let''s design a message queue. A payments company''s payments service sends a message for every
+  charge and refund, and Billing, Fraud and Ledger each read every one. Take Marlow Bakery, one of its
+  merchants: a charge, then a refund minutes later. How would you build the queue between them?'
+clarifications:
+- ask: What order do readers need?
+  answer: All messages about one account, in the order they were sent. Two accounts' messages may mix
+    in any order.
+- ask: How many services read the same message?
+  answer: A few on average, and each wants every message. A service runs many instances that share the
+    work.
+- ask: How long are messages kept?
+  answer: A week. A reader may be down for hours, or need yesterday again after shipping a bug.
+- ask: What must an accepted message survive?
+  answer: One machine or one zone dying. Only losing a whole region may lose it.
+- ask: May a reader see a message twice?
+  answer: Rarely, after a crash. Never lose one. For payments, each must take effect once.
+- ask: How fast must a send be answered?
+  answer: In a few milliseconds. A reader that keeps up sees a message well within a second.
+- ask: How many messages do we get?
+  answer: About {{peak_msgs}} at peak, about {{msg_bytes}} each, and {{avg_msgs}} over a whole day.
+  shows: question
+- ask: How busy is the busiest topic?
+  answer: Payments takes {{big_topic}} at peak.
+- ask: How fast is one reader?
+  answer: One Ledger instance processes {{consumer_rate}}.
+- ask: Several regions? Routing by content?
+  answer: Not now. One region, and the queue carries bytes without looking inside.
+path:
+- phase: Scope, and the rates
+  minutes: 5
+  steps: []
+- phase: 'A first design: a server, then a log with offsets'
+  minutes: 5
+  steps:
+  - one-server
+  - every-reader
+- phase: 'Scale and order: partitions, the key, a group'
+  minutes: 12
+  steps:
+  - split-topic
+  - by-account
+  - reader-crash
+- phase: 'Durability: copies, when a write is safe, a new leader'
+  minutes: 13
+  steps:
+  - copies
+  - safe-ack
+  - new-leader
+- phase: Repeats, a week on disk, and catching up
+  minutes: 10
+  steps:
+  - apply-once
+  - keep-week
+  - catch-up
+probes:
+- step: every-reader
+  first: Billing, Fraud and Ledger each need every message. What happens to a message once one of them
+    reads it?
+  push:
+  - A team ships a bug and wants yesterday's messages again. Can they?
+  - What does each reader have to keep?
+  good: Keeps an append-only log that reading doesn't change, each reader holding one offset, so another
+    reader costs one number and a rewind moves the offset back.
+- step: split-topic
+  first: The busiest topic takes {{big_topic}}, and one reader processes {{consumer_rate}}. What do you
+    do?
+  push:
+  - Can several instances read one log?
+  - How many instances can a service usefully run?
+  good: Splits the topic into partitions, each read by one instance of a group, and works out {{big_needed}}
+    for the busiest topic. Knows extra instances beyond the partitions sit idle.
+- step: by-account
+  first: Marlow's charge and refund go to different readers, and the refund is applied first. How do you
+    stop that?
+  push:
+  - How does a producer choose where a message goes?
+  - Traffic doubles. Can you add partitions to that topic?
+  - The producer has two batches in flight, the charge then the refund. The first is lost and resent. Can
+    the refund land first?
+  good: Hashes the account id to pick the partition, so one account's messages stay in one partition,
+    in order. Says a new count moves most accounts, so a keyed topic gets spare partitions up front, here
+    {{big_partitions}}. Sees a resend could land behind a later batch; the leader takes only each producer's
+    next batch number, refuses one that skips ahead, and the producer resends from the gap.
+- step: reader-crash
+  first: A Ledger instance crashes halfway through a batch. Who picks up its work, and from where?
+  push:
+  - When does it record how far it got?
+  - How much work is repeated?
+  - What if it was only stalled, and wakes up later?
+  good: A coordinator tracks the group by heartbeat and moves the partitions after a timeout of {{session_s}}.
+    Offsets saved after processing every {{commit_s}}, so a crash repeats up to {{redelivered}} and loses
+    nothing. A generation number, which goes up each time the members change, refuses a stale save.
+- step: copies
+  first: The broker holding Marlow's partition dies. What's lost?
+  push:
+  - Would flushing to disk be enough?
+  - Where do the copies live?
+  good: Three copies, one per zone; a leader takes writes, followers fetch in order. Each broker leads
+    some partitions and follows others. Saved offsets are copied the same way. Flushing alone doesn't
+    survive a dead machine. An answered batch may sit only in memory on two machines; a flush per batch
+    is slow, and every zone losing power at once counts as losing the region.
+- step: safe-ack
+  first: When may the producer be told a message is accepted?
+  push:
+  - The leader answers and dies a millisecond later. What happens?
+  - One follower is slow. Does every write wait for it?
+  - Can a reader see a message that later vanishes?
+  good: Answers once every in-sync copy, the leader included, has the batch and the list still holds at
+    least two; if it shrinks below two while a batch waits, the send fails. A write takes about {{ack_ms}}.
+    A slow or dead follower holds writes up to {{lag_s}}, then drops off the list. The list lives in a record
+    outside the leader; a drop is recorded before the leader stops waiting, an add after it starts waiting,
+    and the record refuses a replaced leader. Readers see only what every listed copy holds.
+- step: new-leader
+  first: Marlow's leader dies. Who leads now?
+  push:
+  - Could the copy that was behind lead?
+  - The old leader comes back with writes nobody else has. What happens to them?
+  good: A controller calls a leader dead after {{broker_timeout_s}} without a heartbeat, picks a new leader
+    from the in-sync list, and raises a number that changes with each leader. A shorter wait moves leaders
+    off a broker that only stalled. The old leader asks where its number's writes ended, cuts back to there and follows; the producer
+    was never told those were safe.
+- step: apply-once
+  first: The answer to a send is lost and the producer resends. Ledger reads the refund twice. What happens
+    to Marlow's balance?
+  push:
+  - Where can the queue catch the resend?
+  - What catches a repeat after a reader crash?
+  - The payments service restarts and resends. Still caught?
+  good: Producer id and a sequence number per partition let the leader drop resends and take batches only
+    in order. Each charge and refund has its own id; Ledger records it, unique, in the same transaction as
+    the balance, which catches reader crashes and restarted producers. Delivery stays at least once; the
+    effect is once.
+- step: keep-week
+  first: Messages are kept a week. How do you delete old ones, and how big is the cluster?
+  push:
+  - Does a message stay until everyone has read it?
+  - Which runs out first, disk or network?
+  good: Writes partitions as segment files and deletes whole files by age. Sizes a week at {{stored}}
+    with three copies, needing {{brokers}}, against {{brokers_for_net}} for the network. Disk sizes the
+    cluster.
+- step: catch-up
+  first: Ledger's database is down for {{outage_h}}. When it's back, how does Ledger catch up?
+  push:
+  - Can you just start more instances?
+  - Will the reads hurt the services that kept up?
+  good: With the topic holding at {{big_topic}}, today's instances only keep pace with {{backlog}} waiting.
+    Runs one instance on each of {{big_partitions}}, clearing it in about {{catchup_h}}, if the database
+    takes double writes. Caps catch-up reads from disk, and alerts on lag.
+- step: hot-account
+  first: One merchant sends {{hot_rate}} on its own. What happens?
+  good: Sees all its messages land on one partition and one reader at {{consumer_rate}}. Speeds up that
+    reader with batched transactions that add each id, skip those already there and change the balance
+    only for new ones, or uses a finer key if order allows.
+- step: poison-message
+  first: One message always fails. What happens to the rest of its partition?
+  good: Sees it blocks the partition. Retries a few times, then moves it to a side topic and alerts, parking
+    that account's later messages so its order holds, and records the held accounts in Ledger's database
+    so a new owner of the partition keeps holding them.
+- step: copies-behind
+  first: Every in-sync copy of a partition is down. What do you do?
+  good: The partition stops. Either wait for a listed copy, losing nothing, or let a copy that was behind
+    lead and lose what it lacks. Payments waits, saving each charge with an outgoing row in its own database
+    so a refused send isn't lost.
+- step: controller-dies
+  first: The process that picks leaders dies. Then what?
+  good: A small group of voters keeps the cluster's record by majority and elects a new one. A cut-off
+    old leader can't get batches onto the listed copies, so it never answers that one is safe.
+wrong_roads:
+- says: Delete each message once it's read
+  exposes: A second service never sees it, and nobody can read yesterday again.
+  shows: three-readers@pop
+- says: Keep order across the whole topic
+  exposes: That needs one partition and one reader, at {{consumer_rate}} against {{big_topic}}.
+  shows: reader-rate@rates
+- says: Add partitions to a busy keyed topic
+  exposes: Accounts move, so an account's new messages overtake its old ones.
+  shows: more-partitions@six
+- says: Save the offset when the batch is fetched
+  exposes: A crash before the work skips those messages for good.
+  shows: commit-order@early
+- says: Answer the producer once the leader has written it
+  exposes: The leader can die before a follower fetches, and an accepted message is lost.
+  shows: ack-rules@pick
+- says: Let any surviving copy lead
+  exposes: A copy that was behind lacks messages the producer was told were safe.
+- says: Promise exactly-once delivery
+  exposes: A reader can always crash between the work and saving its offset. Only the effect can be once.
+- says: Size the cluster by messages a second
+  exposes: A week of every copy needs {{brokers}}, far more than the {{brokers_for_net}} the network needs.
+  shows: cluster-size@disk
+levels:
+  mid: Keeps a log with an offset per reader, splits topics into partitions read by a group, and copies
+    each partition to other brokers. Reaches keying by account and saving offsets after processing once
+    pushed.
+  senior: Keys by account unprompted and says why the count stays fixed. Answers only once the in-sync
+    copies have a batch, with at least two, and limits readers to what they all hold. Catches repeats
+    with producer numbers and a unique id on the reader's side. Sizes the cluster by a week of disk.
+  staff: Says what happens to the old leader's unacknowledged writes and why they're safe to drop. Plans
+    spare partitions for catching up, with the database and read caps that makes it work. Covers a hot
+    account, a message that always fails, every listed copy down and the controller dying, and names what
+    each choice costs.
+rubric:
+- dimension: requirements
+  strong: Asks what order is needed, how many services read, how long messages are kept, what 'accepted'
+    must survive, and whether repeats are allowed.
+  weak: Designs a queue with no questions, and promises order and exactly-once by default.
+  level:
+    mid: Asks about order and how long messages are kept.
+    senior: Asks what 'accepted' must survive and whether repeats are allowed.
+    staff: Pins down order per account, not per topic, before designing.
+- dimension: estimation
+  strong: Uses the busiest topic against one reader to set partitions, and a week of copies against one
+    disk to size the cluster.
+  weak: Works out numbers that decide nothing, or sizes only by messages a second.
+  level:
+    mid: Compares the busiest topic with one reader.
+    senior: Sizes a week of copies and sees disk wins over network.
+    staff: Works out the backlog and how spare partitions clear it.
+- dimension: architecture
+  strong: Producers that pick a partition by key, brokers that lead some partitions and follow others,
+    a controller, a coordinator per group, and readers that save offsets after the work.
+  weak: One box called the queue, with no story of which machine holds a message.
+  level:
+    mid: Reaches brokers, partitions and a consumer group.
+    senior: Adds copies across zones, a controller and a coordinator, each tied to a need.
+    staff: Walks one message from send to safe and through two readers.
+- dimension: deepDive
+  strong: Explains when a write is safe, what readers may see, what a new leader means for the old one's
+    writes, and where each kind of repeat is caught.
+  weak: Says 'replicated' and stops, or names exactly-once with no mechanism.
+  level:
+    mid: Explains copies and a leader once asked.
+    senior: Explains the in-sync list and the readers' limit unprompted.
+    staff: Explains the old leader cutting back, and catches repeats at both ends.
+- dimension: tradeoffs
+  strong: 'Names each cost: order only per partition, a fixed partition count, a few seconds repeated
+    after a crash, writes refused with one copy, a cluster sized by disk.'
+  weak: Presents choices as free.
+  level:
+    mid: Names the cost of fixed partitions once asked.
+    senior: Weighs waiting for all copies against the in-sync list.
+    staff: Names a cost for every choice unasked, and when they'd choose otherwise.
+- dimension: communication
+  strong: Starts simple and names what breaks before each change, keeping the board and the talk in step.
+  weak: Draws the final system first, and can't say why each part is there.
+  level:
+    mid: Explains each part when asked.
+    senior: Leads the design, naming what breaks before each change.
+    staff: Keeps time across phases and steers to the hardest open problem.
+notes: 'Never hand over a fix. When a candidate is stuck, ask a smaller question, such as what a reader
+  has to remember. Don''t describe a mechanism or give its sizes; the good answers are for judging, not
+  for saying. Let the candidate''s own design show each flaw: keep Marlow''s charge and refund going to
+  two readers until they key by account, and kill the leader a millisecond after it answers until they
+  say when a write is safe. Most candidates say ''replicated'' and stop; ask what happened to a batch
+  the leader answered just before dying. Settled comparisons: answering once every in-sync copy has a
+  batch, with at least two, and answering once a majority has it are both sound; the first lets the list
+  shrink to healthy copies. Saving Ledger''s offsets in its own database with the balance is sound for
+  reader crashes, but alone it misses a restarted producer that resends; a unique id per charge and refund catches both.
+  Exactly-once delivery is a wrong road; an effect applied once is the goal. Adding partitions to a keyed
+  topic is a wrong road; a new topic that readers drain in order is the fix. Push on catching up only
+  once the core works. Judge by what the candidate reached alone: a step reached only after a nudge counts
+  a level lower. Keep to the phase minutes, and move on when a phase runs out, so every phase gets asked.'
