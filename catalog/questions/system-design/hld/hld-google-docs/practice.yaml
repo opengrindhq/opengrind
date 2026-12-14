@@ -1,0 +1,207 @@
+# Practice on your own: the plan, and the checkpoints a design must pass, three hints each.
+brief: Design a document editor that several people use at once. Your own typing shows at once, and others'
+  within a fraction of a second. Two people may change the same sentence together, and every screen must end
+  the same, with nothing lost. People want undo, past versions, and to keep typing offline for a day or two.
+  At peak, {{peak_sessions}} are open, up to {{hot_editors}} in one document.
+plan:
+- part: 'Scope: how many at once, how fast, offline, history, sharing'
+  minutes: 5
+- part: Sending edits, and merging two at once
+  minutes: 15
+- part: A server per document, the log, and failures
+  minutes: 15
+- part: History, undo and offline return
+  minutes: 10
+- part: Access while a page is open
+  minutes: 5
+checkpoints:
+- id: two-saves
+  case: Ana fixes the title while Ben adds a paragraph, in the same second. Does your design keep both changes?
+  passes: Yes. Editors send small edits, not the whole text, so neither change overwrites the other.
+  steps:
+  - send-edits
+  hints:
+  - What does each editor send?
+  - A whole-text save holds the other person's old text.
+  - Send only what changed, as pieces over the text.
+- id: same-line
+  case: The line reads 'Team lunch at noon.' Ben deletes 'Team ' while Ana inserts 'Friday ' at 11. What does
+    every screen end with?
+  passes: '''lunch Friday at noon.'' on every screen. One server orders the edits, and Ana''s insert is shifted
+    past Ben''s delete, to 6.'
+  steps:
+  - shift-edits
+  hints:
+  - Apply each edit as sent on the other screen. What does Ben see?
+  - Ana's position counted five characters that Ben deleted.
+  - Put the edits in one order on the server, and shift a late edit past the ones it missed.
+- id: waiting
+  case: Ana's edit is on its way when Ben's arrives at her editor, made without hers. Where does Ben's change
+    land on her screen?
+  passes: Her editor shifts Ben's edit past her waiting edit first, so it lands where Ben meant it. Her waiting
+    edit shifts past his too.
+  steps:
+  - pending-edit
+  hints:
+  - What does Ana's screen have that Ben's didn't?
+  - The server shifted Ben's edit against its own order, which lacks Ana's edit.
+  - Keep one sent edit waiting, and shift it and anything that arrives past each other.
+- id: tie
+  case: Ana and Ben insert a word at the same position at the same moment. Do both screens put the words in
+    the same order?
+  passes: Yes. The edit already in the server's order goes first, on the server and in each editor.
+  steps:
+  - shift-edits
+  - pending-edit
+  hints:
+  - Who knows which edit came first?
+  - The editor's waiting edit isn't in the order yet.
+  - At a tie, the edit already ordered goes first, everywhere.
+- id: overlap
+  case: Ben deletes 'Team lunch ' while Ana types 'big ' just before 'lunch'. What does every screen end with?
+  passes: '''big at noon.'' Her insert survives, and his delete splits around it, on every screen.'
+  steps:
+  - shift-edits
+  hints:
+  - Does a delete remove text it never saw?
+  - Ana's word was typed after Ben chose what to delete.
+  - Keep the insert, and split the delete around it.
+- id: cursor
+  case: Ben's cursor sits before 'one'. Ana types five characters earlier in the line. Where does Ben's cursor
+    appear on her screen?
+  passes: Still before 'one'. The cursor is shifted past her insert, like an edit.
+  steps:
+  - cursors
+  hints:
+  - A cursor is a position.
+  - It was taken on a text without Ana's new word.
+  - Shift a cursor past every edit applied since its revision, as an empty insert.
+- id: peak
+  case: At peak, {{peak_ops}} need ordering, and one server orders {{server_ops}}. How does your design keep
+    one order per document?
+  passes: Each open document lives on one server, found through a directory, behind gateways.
+  steps:
+  - spread-documents
+  hints:
+  - Does the order need to hold across documents?
+  - Split the work by something that keeps each document whole.
+  - Give each document one server, and spread documents across servers.
+- id: busiest
+  case: '{{hot_editors}} type in one document. Is its one server fast enough?'
+  passes: Yes. Their {{hot_ops}} are {{hot_share}} of one server. Sending each edit out costs more, so a busy
+    document's editors share a few gateways, and the server sends once to each.
+  steps:
+  - spread-documents
+  hints:
+  - Multiply people by the edits each sends.
+  - Compare that with what one server orders.
+  - Ordering is cheap here; the fan-out is the load, so keep the editors on a few gateways and send once to
+    each.
+- id: crash
+  case: The server sends Ana's edit to Ben, then crashes. After a restart, does the document have it?
+  passes: Yes. The edit was stored in the log, by a majority of replicas, before anyone saw it.
+  steps:
+  - log-first
+  hints:
+  - What did Ben see that the server never saved?
+  - Close the gap between sharing and storing.
+  - Append each edit to a replicated log before answering or sharing it.
+- id: resend
+  case: Ana's editor hears nothing back and sends the same edit again. Is it stored twice?
+  passes: No. Each edit carries its session and a count, and a resend gets the stored revision back.
+  steps:
+  - log-first
+  hints:
+  - How would the server know it's the same edit?
+  - The editor numbers its own edits.
+  - Store each session's last count, and answer a resend with the stored revision.
+- id: dead-server
+  case: The server holding Offsite plan dies. How long until someone orders its edits again, and who decides?
+  passes: The directory, when the server's lease runs out, up to {{lease_s}} plus loading. The new server reads
+    the log.
+  steps:
+  - move-on-crash
+  hints:
+  - Who can tell a dead server from a slow one?
+  - A hold that runs out unless it's renewed.
+  - A lease per server in the directory, and the directory hands its documents on.
+- id: paused
+  case: The old server paused longer than its lease, and wakes with Ana's edit in hand. Can it still store
+    it?
+  passes: No. The new server sealed the log with a higher number before reading, and the log refuses the old
+    number.
+  steps:
+  - paused-server
+  hints:
+  - Does the old server know it paused?
+  - Only the log sees every write.
+  - Give each holder a higher number, seal the log with it first, and refuse older numbers.
+- id: big-open
+  case: Someone opens a document with {{big_doc_ops}} of history. How long does it take?
+  passes: 'About {{replay_snap_ms}} of replay, plus fetching the newest full copy: about {{snapshot_every}}
+    follow it while the writer keeps up.'
+  steps:
+  - snapshots
+  hints:
+  - How long does replaying every edit take?
+  - Most of the history is old.
+  - Keep full copies along the log, and open from the newest.
+- id: undo
+  case: Ana inserts 'Friday ', then Ben deletes 'Fri'. Ana presses undo. What's left?
+  passes: '''day '' is removed, and Ben''s delete stays. Her undo is her own inverse, shifted past his edit.'
+  steps:
+  - restore-undo
+  hints:
+  - Whose edit is undo meant to remove?
+  - The inverse of an insert is a delete.
+  - Shift the inverse past what others stored since, and send it as a new edit.
+- id: plane
+  case: Ana lands after two days offline. Others stored {{missed_ops}} meanwhile. How long does joining her
+    work take?
+  passes: 'About {{joined_merge_ms}}, beside the ordering: the missed edits are composed into one, and hers
+    is shifted past it once. Her in-flight edit is resent first and stored once.'
+  steps:
+  - offline
+  hints:
+  - What does shifting her edit past each missed edit cost?
+  - Her side is already one edit.
+  - Compose the missed edits into one, in pairs, then shift once.
+- id: removed
+  case: Ana removes Cleo while Cleo's tab is open. Can Cleo keep typing?
+  passes: 'No. The removal is pushed to the document''s server, which checks the role on every message. The
+    pass is the backstop: the gateway closes a connection when its pass expires.'
+  steps:
+  - access
+  hints:
+  - When was Cleo's access last checked?
+  - Which machine sees every one of her edits?
+  - Check the role on every message, and push changes to the document's server.
+self_check:
+  mid:
+  - I asked how many edit at once, how fast, and about offline and history.
+  - I sent small edits, not the whole text.
+  - I put one server in charge of each document's order.
+  - I stored each edit before sharing it.
+  senior:
+  - I showed two edits on one line, with both screens' text.
+  - I shifted late edits, and the editor's waiting edit too.
+  - I shifted cursors like edits.
+  - I split documents across servers, with a directory and gateways.
+  - I kept full copies so opening is fast, and restored and undid with new edits.
+  staff:
+  - I fenced off a paused server with a number the log checks.
+  - I priced the offline return both ways, and composed each side once.
+  - I weighed ids on characters against shifting.
+  - I took access away from open tabs, and stored resends once.
+variants:
+- id: rich-text
+  title: Bold, lists and headings
+  change: Add formatting. A bold step covers a stretch of text. How does it shift past typing, and what happens
+    when two people format overlapping text?
+- id: comments
+  title: Comments on a stretch of text
+  change: Let people comment on a few words. The words move as others type. Where does a comment live, and
+    how does it stay on its words?
+- id: no-server
+  title: Two phones with no server
+  change: Two phones edit the same note and sync directly when they meet, with no server. What changes?
