@@ -1,0 +1,279 @@
+# The interviewer's notes for CI/CD Platform, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: Let's design a CI/CD platform for a company of {{teams}}. Every push builds, packages and tests
+  the code, then ships it through staging, canary and production. Take Priya, an engineer on the Payments
+  team, who pushes a fix to the checkout service. Walk me through what your platform does with it.
+clarifications:
+- ask: How many teams and engineers share it?
+  answer: '{{teams}} and {{engineers}}. Each engineer starts about {{pipelines_per_eng}} a day, with about
+    {{jobs_per_pipeline}} in each.'
+  shows: question
+- ask: How long does a job run?
+  answer: About {{job_min}} on average, on a machine of its own, and never past {{job_timeout_min}}.
+- ask: Is there a busy time of day?
+  answer: Working hours run at about {{peak_factor}} times the daily average.
+- ask: Can one team flood the platform?
+  answer: Yes. A shared library bump can start {{burst_jobs}} at once. Other teams must not feel it.
+- ask: Which code is not trusted?
+  answer: Pull requests from forks and unreviewed branches, about {{untrusted_share}} of jobs. They must
+    never see a secret.
+- ask: Which stages are there, and who approves?
+  answer: Staging, canary and production. About {{approval_share}} of deploys need a person to approve,
+    and that person is not the author. For checkout, production needs one.
+- ask: How long do we keep logs and packages?
+  answer: Logs for {{log_retention_days}}, packages for {{artifact_retention_days}}. A log must be readable
+    while its job runs.
+- ask: Do we run the source host, or the servers the apps run on?
+  answer: Neither. The source host tells us about pushes, and a runtime we don't build runs whatever build
+    we tell it to.
+- ask: Do we need to spot flaky tests, or bill teams?
+  answer: Not now.
+path:
+- phase: Scope, and the two sizes
+  minutes: 5
+  steps: []
+- phase: 'A first design: a pipeline as a graph of jobs'
+  minutes: 5
+  steps:
+  - one-queue
+- phase: Sharing the machines, and machines that die
+  minutes: 12
+  steps:
+  - team-slices
+  - lend-idle
+  - lost-machine
+- phase: Logs, leftovers and strangers' code
+  minutes: 10
+  steps:
+  - logs
+  - fresh-machines
+  - untrusted-pool
+- phase: 'Releases: the gate, the exact build, rollbacks and late steps'
+  minutes: 13
+  steps:
+  - policy-gate
+  - bind-to-build
+  - stages-rollback
+  - repeat-safely
+probes:
+- step: one-queue
+  first: Priya's push arrives. What gets written, and where, before any job runs?
+  push:
+  - Which jobs can run side by side?
+  - The queue loses its contents. What's lost?
+  good: 'A trigger writes the pipeline and its jobs to a database first, as a graph of jobs: build, package,
+    three tests of the package, deploy. A scheduler queues each job once the jobs it needs have passed.
+    Outputs go to object storage. Sizes the fleet from jobs a second and job length: {{peak_slots}} busy
+    at peak, {{fleet_slots}} run. The queue can be rebuilt from the database.'
+- step: team-slices
+  first: The Search team, another team here, bumps a shared library and queues {{burst_jobs}} at 10:00.
+    Priya pushes at 10:02. When does the fix start?
+  push:
+  - What does each other team see while that runs?
+  - What would you change so Priya doesn't wait?
+  good: Works out that one queue makes Priya wait about {{fifo_wait_min}}, the fleet busy with the rebuild.
+    Gives each team its own queue and a share of the machines, so a burst slows only its own team. Sees
+    that a fixed slice leaves the rebuild taking {{static_drain_days}} beside idle machines.
+- step: lend-idle
+  first: Search's slice is full and most others are idle. What would you do with the idle machines?
+  push:
+  - Payments comes back while every slot is lent to Search. Which slot does Priya get, and when?
+  - How do you count a team's use?
+  good: Lends idle slots, never stops a running job, and when a slot frees, gives it to the waiting team
+    furthest under its share. Counts slots held, not jobs started. Says the worst wait is one job, under
+    {{job_timeout_min}}, and usually a fraction of a second. The rebuild drains in about {{lent_drain_min}}
+    at peak.
+- step: lost-machine
+  first: Priya's test machine stops answering at 10:09. How do you find out, and what happens to the job?
+  push:
+  - The first machine comes back at 10:11 and reports a pass. What do you do with it?
+  - How does a job never start twice?
+  good: Heartbeats every {{heartbeat_s}}; a claim that ends after {{lease_s}} of silence; the job queued
+    again as a new attempt. Accepts results only for the current attempt, and starts a job by one conditional
+    write in the database. Fails a job for good after {{max_attempts}}, and stops one that runs past
+    {{job_timeout_min}}. Notes that a deploy can't simply be run again.
+- step: logs
+  first: Priya wants to watch the test's log live, and read it next month. Where do log lines go?
+  push:
+  - Why not rows in the job database?
+  - The log service restarts. What's lost?
+  good: Sizes logs, about {{log_lines_s}} at peak against {{state_writes_s}} state changes, and keeps
+    them out of the job database. Streams numbered lines to a log service that viewers follow, and stores
+    chunks every few seconds in object storage, named by job, attempt and sequence so the database records
+    none, and joined into one file when the job ends. The machine keeps lines until their chunk is stored.
+- step: fresh-machines
+  first: A Search test leaves a process running, and Priya's package job lands on that machine next. What
+    can go wrong, and how do you stop it?
+  push:
+  - Why not clean up after each job?
+  - Booting a machine takes {{boot_s}}. Does every job pay that?
+  good: Sees the leftover can change Priya's package. Gives every job a new virtual machine, destroyed
+    after it, rather than cleaning or sharing a kernel in containers. Keeps about {{warm_pool}} booted
+    ahead at peak, and says ready machines don't count against any team's share. Knows a sudden burst
+    empties them, and its jobs wait one boot.
+- step: untrusted-pool
+  first: Max, an outside contributor, opens a pull request from a fork. Its test prints every variable
+    on the machine. What does it see?
+  push:
+  - Would masking secrets in the log be enough?
+  - Who decides whether a job is trusted?
+  good: 'Takes secrets off the machines: a trusted job fetches the few it needs from a broker, with a
+    signed pass for that one job that expires, and is refused once its attempt stops running. Decides trust from where the code came from, never from
+    the pipeline file. Runs fork jobs in a separate pool with no route to the broker, about {{untrusted_fleet}}
+    slots, with shares per pool. Forks fetch public libraries through a read-only mirror.'
+- step: policy-gate
+  first: Priya's push also edits the pipeline file and drops the security scan. The pipeline's last job
+    deploys. What stops it?
+  push:
+  - What if Priya keeps the scan's name but makes it always pass?
+  - Where is each decision recorded?
+  good: Moves deploying out of the pipeline. Only a deploy service can change what runs in a stage, and
+    no pipeline job ever gets a deploy credential. It asks a separate service before each stage,
+    against rules the repository's owners set by review, with required checks run from the owners' definition.
+    Ignores checks from untrusted jobs, and writes every answer to an audit log that's never edited.
+- step: bind-to-build
+  first: Lena, a Payments engineer who approves releases, approves Priya's build at 15:00. At 15:05 Priya
+    pushes again to the same branch. The deploy starts at 15:10. What ships?
+  push:
+  - What exactly did Lena approve?
+  - Would approving the commit be enough?
+  good: Names each build by a hash of its bytes, worked out by the platform when the package is stored.
+    Tests, approvals and the release all name that hash, so the 15:00 build ships at 15:10 and the 15:05
+    push waits for its own approval. Approvals expire after {{approval_valid_h}}, and the approver is
+    never the author.
+- step: stages-rollback
+  first: Priya's build passes staging and breaks canary. What happens next?
+  push:
+  - What do you roll back to, and is it still there?
+  - Does a rollback need the approval service?
+  good: Moves one stage at a time, and watches each for about {{health_min}}. Compares errors with the
+    old build on canary, and with the rate just before the switch on staging and production. On failure
+    puts back the last good build, the last one that passed that stage's gate and health check. Pins each stage's current and last good build
+    so they never expire. Rolls back without asking the approval service, and logs it.
+- step: repeat-safely
+  first: A deploy worker stalls before its switch of canary lands. Another worker takes the step, canary
+    fails and goes back. Then the first worker's write lands. What now?
+  push:
+  - Would a lock on the stage stop it?
+  - What does the stage need to know about each write?
+  good: Makes each step say what a stage should run, so a repeat changes nothing. Gives each claim a rising
+    number, and makes the switch one conditional write that's refused for an older number. A new claim
+    waits for the old one to run out. Holds the claim through the health check, never lets an older release
+    replace a newer one, and marks a rolled-back release failed so no retry runs it.
+- step: failover
+  first: The scheduler dies in the middle of Search's rebuild. What does its standby do first?
+  good: 'Rebuilds before it picks: reads every running job from the database, counts slots held per team,
+    and gives each running job a fresh claim before any expires. Only then hands out slots, or it would
+    lend Search even more. Each scheduler gets a rising number, so a stalled old one''s writes are refused.'
+- step: fair-share-limits
+  first: Search splits itself into two teams to get two shares. What stops it?
+  good: Team ids come from the company's directory, not from pipeline files. Bigger teams get weights.
+    A cap on queued jobs guards against runaway scripts, and an urgent fix jumps only its own team's queue.
+- step: emergency-release
+  first: Production is broken, Lena is away, and the approval service is down. How does a fix ship?
+  good: Rollbacks don't need the approval service at all. A list of approvers covers someone away. A break-glass
+    release that two named people sign is slow on purpose, and the audit log marks it for review.
+- step: schema-rollback
+  first: Priya's build dropped a column. Canary fails. Can you still roll back?
+  good: Only if the change left the table readable by the last good build. Adds first, and removes in
+    a later release, so every rollback stays one step back.
+- step: build-cache
+  first: Many teams build the same library. Can they share the output?
+  good: A cache keyed by a hash of the exact inputs. Trusted jobs write it; untrusted jobs only read,
+    or a fork could plant a poisoned output.
+wrong_roads:
+- says: One queue for everyone, first come first served
+  exposes: A burst of {{burst_jobs}} makes every team wait about {{fifo_wait_min}}.
+  shows: small-fleet@shared
+- says: A fixed slice per team, and nothing more
+  exposes: The rebuild takes {{static_drain_days}} while most slices sit idle.
+  shows: waits@slices
+- says: Reuse machines, and clean them between jobs
+  exposes: A process can hide and change the next team's package.
+  shows: leftover@reused
+- says: Secrets as variables on every machine, masked in the logs
+  exposes: An encoded or split secret passes the mask, and a fork's test reads them all.
+  shows: fork-paths@masked
+- says: A required check job in the pipeline
+  exposes: The author edits the pipeline file in the same push.
+  shows: gate-check@inside
+- says: Approve the branch, or the pipeline run
+  exposes: A push after the approval ships code the approver never saw, and a rerun can pull newer tools
+    and make different bytes.
+  shows: stale@branch
+- says: Retry a deploy step like a test job
+  exposes: A late copy lands after a rollback and puts the bad build back.
+  shows: retry@late
+- says: Containers per job on shared hosts, for untrusted code
+  exposes: Containers share the host's kernel. If forks share hosts with trusted jobs, that's one bug away
+    from their secrets; give untrusted code virtual machines in a pool of its own.
+levels:
+  mid: Writes pipelines and jobs to a database, runs a graph of jobs through a scheduler and queue, and
+    streams logs to storage. Gives teams separate queues once shown a burst, and takes secrets off forks'
+    machines when pushed.
+  senior: Sizes the fleet from job length, shows one queue failing under a burst, and lends idle slots
+    to whoever is furthest under its share. Notices dead machines with heartbeats and attempts, gives
+    each job a fresh machine, and keeps secrets in a broker that forks can't reach. Puts release rules
+    outside the pipeline.
+  staff: Binds checks and approvals to a hash of the exact build, so a later push can't ride an earlier
+    approval. Pins last good builds, rolls back without the approval service, and fences late deploy writes
+    with numbered claims. Covers scheduler failover, splitting teams to game shares, and break-glass releases.
+rubric:
+- dimension: requirements
+  strong: Asks how many teams, how long jobs run, how big a burst gets, which code is untrusted and which
+    stages need approval.
+  weak: Designs a build queue without asking about bursts, trust or approvals.
+  level:
+    mid: Asks about teams and job length once the opening is given.
+    senior: Asks which code is untrusted and how big a burst gets.
+    staff: Also asks who may approve, and whether the author can push after an approval.
+- dimension: estimation
+  strong: 'Gives slots busy at peak from jobs a second and job length, then does each sum where it decides:
+    the wait behind one queue, a slice''s drain, the size of logs.'
+  weak: Sizes from pushes a second, or opens with long arithmetic that decides nothing.
+  level:
+    mid: Works out slots busy at peak when asked.
+    senior: Shows the wait behind a burst and the drain on a fixed slice.
+    staff: Sizes logs against state changes, and the pools after the split.
+- dimension: architecture
+  strong: Trigger, run store, scheduler with per-team queues, fresh machines in trusted and untrusted
+    pools, a secret broker, a log service, object storage, and a deploy service that asks a policy service.
+  weak: One queue and some workers, with the deploy as the pipeline's last job.
+  level:
+    mid: Reaches a database, scheduler, queue, workers and log storage.
+    senior: Adds shares per team, fresh machines, the broker and the separate pool.
+    staff: Moves releases outside the pipeline, with digests, pinned builds and numbered claims.
+- dimension: deepDive
+  strong: Shows why one queue and fixed slices both fail with numbers, why a late result must carry its
+    attempt, and why an approval must name exact bytes.
+  weak: Names a fair scheduler or a secrets store without saying how it stops the failure.
+  level:
+    mid: Explains heartbeats and retries once asked.
+    senior: Designs the pick for a freed slot, and the trust decision.
+    staff: Finds the push-after-approval and late-deploy-write cases alone.
+- dimension: tradeoffs
+  strong: 'Says what each choice costs: idle ready machines, two pools that can''t lend, one more service
+    on the release path, approvals per build.'
+  weak: Presents every choice as free.
+  level:
+    mid: Names a cost when asked.
+    senior: Weighs containers against virtual machines, and taking slots back against waiting.
+    staff: Names a cost for every choice unasked, and when they'd choose differently.
+- dimension: communication
+  strong: Follows one push through the system, and names what goes wrong before each change.
+  weak: Draws the final system first, and can't say why each part is there.
+  level:
+    mid: Explains each part when asked why it's there.
+    senior: Leads the design, naming what breaks before each change.
+    staff: Keeps time across phases, and steers to releases before time runs out.
+notes: 'Never hand over a fix. When a candidate is stuck, ask a smaller question about the case, such
+  as who wrote the pipeline file, or what the stage knows about each write. Don''t describe a mechanism
+  or give its sizes; the good answers above are for judging, not for saying. Let the candidate''s own
+  numbers show one queue failing: ask when Priya''s fix starts. A fixed slice per team is a fine first
+  answer, then ask about the idle machines. Taking slots back from running jobs works at a cost; waiting
+  for a slot to free is our pick, and both beat a fixed slice. Containers per job are fine for trusted
+  code with a cost, but never enough alone for forks. Approving a commit is close but not enough: the
+  approval must name the bytes the tests ran on. A rollback that skips the approval service is right,
+  not a wrong road. Push on the push-after-approval case only once a release gate exists. Judge by what
+  the candidate reached alone: a step reached only after a nudge counts a level lower. Keep to the phase
+  minutes, and move on when a phase runs out, so releases get asked.'
