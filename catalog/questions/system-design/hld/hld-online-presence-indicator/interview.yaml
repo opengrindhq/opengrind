@@ -1,0 +1,239 @@
+# The interviewer's notes for Online presence, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: 'Let''s design the online dot in a chat app. Take Maya and Leo, two friends: Maya''s name is
+  in Leo''s chat list, with a green dot while she has the app open and gray when she''s away. How would
+  you build that dot?'
+clarifications:
+- ask: What counts as online?
+  answer: The app open in front, on any of the person's devices. In the background or closed is away.
+- ask: How fast should a change show?
+  answer: Within a few seconds of opening or closing the app.
+- ask: What if a phone dies or loses signal?
+  answer: It never says goodbye. Turning gray within about half a minute is fine then. But it must turn
+    gray.
+- ask: Who sees a person's dot?
+  answer: 'Anyone whose screen shows the name: in a chat list, a chat, or a group''s members.'
+- ask: How many people?
+  answer: About {{daily_users}}, and {{online_peak}} at the busiest time.
+  shows: question
+- ask: How many names does a screen show?
+  answer: About {{names_on_screen}} at a time.
+- ask: How often do people open the app?
+  answer: About {{opens_per_day}} each.
+- ask: How many connections does one server hold?
+  answer: About {{conns_per_server}}.
+- ask: Do we need last seen, or a way to hide your status?
+  answer: Not now. Maybe later.
+- ask: Can someone be on several devices?
+  answer: Yes. A phone and a laptop at once is common.
+path:
+- phase: Scope, and the size
+  minutes: 5
+  steps: []
+- phase: A first design, and a phone that goes silent
+  minutes: 7
+  steps:
+  - connection-open
+  - heartbeat
+- phase: The load of hearing from everyone
+  minutes: 8
+  steps:
+  - memory-ttl
+- phase: Getting each change to the right screens
+  minutes: 15
+  steps:
+  - push
+  - pub-sub
+  - silent-leave
+- phase: Several devices, and races
+  minutes: 10
+  steps:
+  - devices
+  - versions
+probes:
+- step: connection-open
+  first: How do you know Maya has the app open right now?
+  push:
+  - What about when she puts the app in the background?
+  good: 'Uses the open connection: online when it opens or the app comes in front, away when it closes
+    or the app goes to the background. Leo reads his list''s statuses in one request.'
+- step: heartbeat
+  first: Maya's phone dies in a tunnel at 9:14. What does Leo see, and for how long?
+  push:
+  - Why doesn't the connection close?
+  - How many missed messages would you allow, and why?
+  - What if a connection server dies?
+  good: Sees that a dead phone sends no close and the server's side stays open for minutes. Has the app
+    send a small message every few seconds, here every {{beat_s}}, and calls the person away {{timeout_s}}
+    after the last one, so one late or lost message doesn't blink the dot. Has the server answer each
+    one. Notes this also covers a dead connection server.
+- step: memory-ttl
+  first: At the busiest time there are {{online_peak}}, each sending something every {{beat_s}}. Where
+    do those writes go?
+  push:
+  - Why not a database?
+  - What happens when one of those machines restarts?
+  good: Works out {{beat_writes}} against about {{db_writes}} for one database. Keeps presence in memory,
+    with keys that expire after {{timeout_s}} by the store's clock, split by person over {{store_nodes}},
+    counting the reads too. Says a restart loses presence for one interval, which is fine.
+- step: push
+  first: Leo has his chat list open. Maya goes away. How does his screen find out?
+  push:
+  - What would asking every few seconds cost?
+  - Which names does the server need to know about?
+  good: Compares asking again, {{poll_reads}}, with about {{change_rate}}. Pushes changes down the open
+    connection, only for the names on screen, after one read when the screen opens. Rereads after a reconnect.
+- step: pub-sub
+  first: There are {{conn_servers}}. How does Maya's change reach only the ones showing her?
+  push:
+  - What happens when Leo scrolls?
+  - What if a server's link to the store drops?
+  good: Each server reads {{change_rate}} if every change goes everywhere, and needs about {{per_server_pushes}}.
+    Gives each person a channel, subscribed while an app on that server shows the name, on the same node
+    as the person's data. Counts the joins and leaves, up to {{join_ops}}, which take the store to {{all_nodes}}.
+    Subscribes again and rereads after a dropped link.
+- step: silent-leave
+  first: Maya's phone dies. Her status expires on the store. Who tells Leo?
+  push:
+  - Can you trust the store to tell you when a key expires?
+  - What if a store node restarts?
+  good: Keeps deadlines in order on each node, and a small worker with a standby sweeps the passed ones
+    every second, in capped batches, publishing away in the same step. Says expiry notices can be late or lost. After a node restart, resubscribes, waits
+    one interval, and rereads.
+- step: devices
+  first: Maya closes her laptop but keeps chatting on her phone. What does Leo see?
+  push:
+  - Both devices say goodbye at the same moment. Walk me through it.
+  good: Keeps a deadline per device and a set of each person's devices online. Publishes away only for
+    the last device, with the check and the removal in one step on the store, since a read then a write
+    lets two goodbyes each see one left. The sweep works like a goodbye, and a message from a device
+    with no deadline counts as a hello.
+- step: versions
+  first: Leo opens his list just as Maya leaves. In what order does his app subscribe and read, and what
+    can go wrong?
+  push:
+  - The push and the read's answer arrive in the wrong order. Now what?
+  good: Subscribes, waits for the node to confirm, then reads, so nothing slips between. Stamps every
+    answer and push with the store node's time in milliseconds, never lower than its last stamp, and the
+    app keeps the newest, with the push winning a tie.
+- step: quiet-heartbeats
+  first: Most of those messages change nothing. Must every one reach the store?
+  good: Lets the connection server keep its own deadlines and send only changes, so store writes fall
+    to about {{change_rate}}. Guards against that server dying with a lease that the store sweeps.
+- step: node-fails
+  first: A store node fails over to its copy. What do people see?
+  good: The copy lags, so the last few writes are lost. A lost message changes nothing, a lost hello leaves
+    a device gray until its next message, a lost goodbye is swept at its old deadline, and servers resubscribe
+    and reread. The copy's clock must not
+    run behind.
+- step: server-dies
+  first: A connection server dies. What happens to its people, and then?
+  good: The server answers each message, so the apps notice the silence. They reconnect elsewhere after
+    a random wait, to spread the rush, and reread. Only those not back by their deadline, {{timeout_s}}
+    after their last message, turn gray.
+- step: blinking
+  first: Switching to the camera for a moment makes a dot blink gray. Do you care?
+  good: Holds an away for a few seconds before publishing, with a short deadline that the sweep handles,
+    and says it slows a real away by those seconds.
+- step: big-groups
+  first: A group has thousands of members. What does its screen watch?
+  good: Only the names on screen, plus one count of who's online per group, worked out at most every half
+    minute and shared by all its viewers, not every dot.
+- step: last-seen
+  first: How would you add last seen?
+  good: The away script appends the person and time to a list, and a worker writes it to a lasting store
+    in batches, once per change, not per message. Hidden people still beat; hiding publishes one last
+    away, then nothing. A block removes that viewer's watch at once.
+- step: regions
+  first: Leo and Maya are in different regions. What changes?
+  good: Each region has its own servers and store. A region subscribes to Maya's channel in her home region
+    only while someone there watches her.
+wrong_roads:
+- says: Online from log-in until log-out
+  exposes: People rarely log out, so the dot stays green for weeks.
+- says: Rely on the connection closing
+  exposes: A dead phone sends no close, and the server's side can stay open for many minutes.
+  shows: half-open@dies
+- says: Write every heartbeat to a database
+  exposes: That's {{beat_writes}}, against about {{db_writes}} for one database.
+  shows: write-load@gap
+- says: Have every screen ask again every few seconds
+  exposes: That's {{poll_reads}}, against {{change_rate}}.
+  shows: asks-and-changes@asks
+- says: Use the store's expiry notices to publish away
+  exposes: They can be late, and one sent while nobody listens is lost, so the dot stays green.
+- says: One deadline per person, with several devices
+  exposes: A laptop's goodbye turns a person gray while they type on their phone.
+- says: Read the devices, then write, from the connection server
+  exposes: Two goodbyes at once each see one left, and nobody publishes.
+  shows: both-leave@writes
+- says: Read the status, then subscribe
+  exposes: A change in between is missed until the screen opens again.
+levels:
+  mid: Uses the open connection, then adds regular messages with a deadline once a dead phone is raised.
+    Keeps presence in memory with keys that expire, and pushes changes to the screens showing a name.
+  senior: Sizes the message load against one database and the reads too, and picks in-memory keys split
+    by person. Pushes only for the names on screen, with a channel per person, and turns a silent expiry
+    into a published away with deadlines swept in order.
+  staff: Handles several devices with one step on the store for the last one out, and the race between
+    a read and a push with versions from the node's clock. Covers node restarts and failover, a dead connection
+    server and its reconnect rush, and keeping most messages off the store.
+rubric:
+- dimension: requirements
+  strong: Asks what counts as online, how fast a change must show, what happens when a phone dies, who
+    sees a dot, and whether people use several devices.
+  weak: Assumes online means logged in, and never asks about silent devices.
+  level:
+    mid: Asks what counts as online and how fast once the opening is given.
+    senior: Asks about a dead phone and the agreed time to gray, unprompted.
+    staff: Also asks about the background, several devices, and who may see a status.
+- dimension: estimation
+  strong: 'Gives the size, then works out each number where it decides something: the message load against
+    one database, asking against pushing, one server''s share of the changes.'
+  weak: Opens with long arithmetic that decides nothing, or never compares asking with pushing.
+  level:
+    mid: Works out the message load against one database.
+    senior: Counts the reads too, and compares asking again with the change rate.
+    staff: Works out one server's share of the changes, and what pushing every message would cost.
+- dimension: architecture
+  strong: Apps on open connections, connection servers, an in-memory store split by person with deadlines
+    and a channel per person, and pushes to the screens showing a name.
+  weak: A database row per person, written on every message and read by every screen on a timer.
+  level:
+    mid: Reaches connection servers, an in-memory store and push, with help.
+    senior: Puts the channels on the person's own node, so one step changes and publishes.
+    staff: Ties each part to the moment that needed it, and keeps most messages off the store if asked.
+- dimension: deepDive
+  strong: Shows why a silent expiry needs its own sweep, why the last-device check must be one step, and
+    how an old read can undo a push.
+  weak: Says the key expires and stops there, with Leo's dot still green.
+  level:
+    mid: Sees the silent expiry once shown the dead phone again.
+    senior: Finds the silent expiry alone and sweeps deadlines in order.
+    staff: Finds the two-goodbye race and the read-push race, and fixes both.
+- dimension: tradeoffs
+  strong: 'Says what each choice costs: up to the timeout of green for a dead phone, presence lost on
+    a restart, churn from scrolling, a short gray on a late message.'
+  weak: Presents every choice as free.
+  level:
+    mid: Names the timeout's cost once asked.
+    senior: Weighs the interval against the load, with numbers.
+    staff: Names a cost for every choice unasked, and says when they'd choose differently.
+- dimension: communication
+  strong: Starts simple, and follows one person's dot through each moment that breaks the design so far.
+  weak: Draws the final system first, and can't say why each part is there.
+  level:
+    mid: Explains each part when asked why it's there.
+    senior: Leads the design, naming what breaks before each change.
+    staff: Keeps time across phases, and steers toward the hardest open problem.
+notes: 'Never hand over a fix. When a candidate is stuck, ask a smaller question about Maya''s day, such
+  as what her phone sends after it dies. Don''t describe a mechanism or give its sizes; the good answers
+  above are for judging, not for saying. The two moments to listen for: a phone that dies without a goodbye,
+  and a status that expires with nobody told. Most candidates stop at keys that expire; replay the dead
+  phone and ask what Leo sees, and let their own run show the green dot that stays. Don''t name the regular
+  message, the channels, the ordered deadlines or the versions for the candidate. Keeping deadlines on
+  the connection server instead of the store is a fine answer if they guard against that server dying;
+  it''s not the same as counting on each server alone. A candidate who polls and sizes it is fine at first;
+  ask what it costs against the change rate. Judge by what the candidate reached alone: a step reached
+  only after a nudge counts a level lower. Keep to the phase minutes, and move on when a phase runs out,
+  so every phase gets asked.'
