@@ -1,0 +1,735 @@
+# Event Management System: the story's spine, written before any other file, from the
+# question alone. Every other file of the question names these step ids. A number is an
+# id in numbers.yaml; a picture is an id in figures.yaml (map:<step> is the growing
+# map's stage for that step; <figure>:<group> is a staged figure shown up to that group).
+outline: 1
+question: hld-event-management-system
+
+hard: >-
+  On most days it is a form and a table. Two moments make it hard. Thousands of
+  buyers share one ticket count, so two who both see tickets left must not both get
+  the last ones, even when a reply is lost or the database fails. And when a big sale
+  opens, a crowd many times the venue's size reloads one page and presses buy in the
+  same seconds. Reminders add a third: finding the few that are due, among billions
+  of rows, and sending each once.
+
+way_in:
+  main: follow-one-thing
+  also: [two-people-one-thing, grow-by-pressure]
+  why: >-
+    The question asks for the main flow, from creating an event to the door. So we
+    follow one ticket, Priya's, through it: Lena creates the event, Priya buys, pays,
+    hears back, gets reminded, and is scanned in. The simplest design is one service
+    and one table, which a newcomer follows in the first minute. Each stage of the
+    ticket's life meets one thing that breaks it. Two buyers at the last tickets,
+    a lost reply and a buyer who walks away break the count; a crash breaks the
+    confirmation; the opening's numbers break the page, then the count row, then the
+    database; the reminder numbers break a scan. The problem set in the question,
+    tickets coming back after a sell-out, is paid off in step 9.
+
+example:
+  story: >-
+    Lena runs Lantern Night, a concert at Riverside Arena on a Saturday at 20:00,
+    with two ticket types, Standing and Balcony. Priya buys two Standing tickets in
+    the first seconds of the sale, one for her and one for her friend Ana, pays, and
+    gets a confirmation. Each of them is reminded on Friday at 20:00 and on Saturday
+    at 19:00, and scanned in at Gate B. Tom buys too. The problem to keep in mind:
+    Lantern Night sells out in seconds, yet minutes later the page shows tickets
+    again and Tom's friend buys two. Is that a bug? Step 9 answers it.
+  small: >-
+    Three Balcony tickets are left. Priya and Tom each ask for two in the same
+    millisecond. Both read three, both see enough, both write one left, and both are
+    told yes: four tickets sold from three. Step 2 uses this; step 8 replays the same
+    three tickets, split over rows.
+  values:
+    organizer: Lena
+    event: Lantern Night
+    venue: Riverside Arena
+    starts: 'Saturday 20:00'
+    buyers: [Priya, Tom]
+    guest: Ana
+    ticket_types: [Standing, Balcony]
+    reminders: ['Friday 20:00', 'Saturday 19:00']
+    gate: Gate B
+
+scope:
+  asks:
+    - you: How many orders a day, and how big is the biggest sale?
+      them: 'About {{daily_orders}}, over many events. The biggest has {{big_capacity}} on sale. About {{fans_at_open}} are on its page at the opening, and {{buyers_at_open}} press buy in the first {{burst_s}}.'
+    - you: Are seats numbered?
+      them: No. Each ticket type has a capacity, and a buyer asks for a number of one type.
+    - you: Free or paid, and how long may a buyer take to pay?
+      them: 'Both. Paid orders go through our payment service, which makes a retried charge safe. A buyer has {{pay_min}} to pay.'
+    - you: What if a buyer's app retries after a reply is lost?
+      them: It happens. A retry must never take tickets twice or charge twice.
+    - you: Who gets reminders, and how exact must they be?
+      them: Every guest, by email, and by push too if they use our app. A day before and an hour before. The hour-before one must arrive within minutes.
+    - you: How is check-in done?
+      them: Staff scan a code at the door. The venue may have poor signal.
+  must:
+    - Let organizers create events with a date, a venue and ticket types, each with a capacity, and see and add to the guest list.
+    - Let attendees register, free or paid, and send each a confirmation with a ticket code per guest.
+    - Show an event page with the tickets left.
+    - Send two reminders to each guest, a day and an hour before the event.
+    - Check guests in at the door by scanning their code.
+  well:
+    - Never sell more tickets than a type has, whatever retries or fails.
+    - Never keep a card charged without tickets; a charge that slips through is refunded.
+    - '{{daily_orders}} over many events, and a sale of {{big_capacity}} that opens to {{fans_at_open}}.'
+    - Pages stay fast when a big sale opens; a big sale's crowd never slows the rest of the site.
+    - The hour-before reminder arrives within minutes, and once, bar a rare crash.
+    - Check-in keeps working when the venue's signal drops.
+  not_now:
+    - Seat maps with numbered seats. They come back in Go deeper.
+    - Resale, refund rules and payouts to organizers.
+    - Event search, accounts and billing.
+
+steps:
+  - id: one-table
+    title: Sell tickets from one table
+    reason:
+      kind: requirement
+      says: 'Lena creates Lantern Night with two ticket types. Priya opens the page and asks for two Standing tickets, for her and Ana.'
+    idea: >-
+      One service and one database. Creating an event writes an events row and a
+      ticket_types row per type, with its capacity and a remaining count. A buy
+      reads remaining; if there are enough, it writes the lower count and inserts an
+      order and its registrations, one per guest, each with the guest's email and a
+      random code, in one transaction. A paid order starts unpaid; the service then
+      charges the card and marks it confirmed. A free order is confirmed at once. The
+      page reads the same rows, and Lena's guest list is a query on the registrations
+      of confirmed orders; adding a guest is a buy at no charge.
+    moves: [simplest-design, real-sql]
+    cost: >-
+      An ordinary day is small: {{orders_per_s}} on average, {{peak_orders}} at
+      peak. One database takes that without noticing.
+    leaves_open: The read and the write are two statements. Two buyers can both read the same count.
+    numbers: [orders_per_s, peak_orders]
+    term: transaction
+    pictures: [map:one-table, tables]
+    ask: What's the least we need to let Lena sell tickets and Priya buy two?
+    wrong:
+      - says: 'Count the registration rows on each buy, with no remaining column'
+        works_at_a_cost: 'a count over every row of the type on every buy, and two buyers can still both count enough'
+      - says: 'Put a cache and a queue in front from the start'
+        works_at_a_cost: 'nothing on an ordinary day needs them; steps 7 to 9 bring the numbers that do'
+    exit: What does one buy read and write, and why is one database enough on an ordinary day?
+
+  - id: last-tickets
+    title: Never sell the last tickets twice
+    reason:
+      kind: example
+      says: 'Three Balcony tickets are left. Priya and Tom each ask for two in the same millisecond. Both read three, both write one, and four tickets are sold from three.'
+    idea: >-
+      Make the check and the change one statement in the database: lower remaining
+      by two only where remaining is at least two. The database runs it under the
+      row's lock, so Tom's statement waits, re-checks the committed row, and changes
+      nothing. Zero rows changed means "too few left": the service rolls back the
+      whole transaction, order row and all. The unpaid order is inserted in the same
+      transaction, so the count and the order change together. Under read committed,
+      the setting most databases start with, a read takes no lock, so the transaction
+      alone doesn't stop the race.
+    moves: [tiny-example, real-sql, options-with-verdicts]
+    options:
+      - try: 'Read, check and write inside one transaction'
+        verdict: breaks
+        why: 'under read committed, both reads see three before either writes'
+      - try: 'Read with a version number, and write only if it hasn''t changed'
+        verdict: 'works at a cost'
+        why: 'the loser must read and try again; with thousands on one count, the retries become the load'
+      - try: 'A counter, or a lock, in a cache such as Redis'
+        verdict: breaks
+        why: 'it lives apart from the orders, and a cache failover can lose the last decrements or a held lock'
+      - try: 'One statement that checks and changes'
+        verdict: 'our pick'
+    cost: Every buyer for a type waits for the same row's lock, one at a time. Fine today; step 8 meets it at the opening.
+    leaves_open: Priya's phone may never hear the yes, and ask again.
+    numbers: []
+    term: conditional-update
+    pictures: [map:last-tickets, 'two-buyers:race', 'two-buyers:one-statement']
+    ask: Three Balcony tickets are left and Priya and Tom each ask for two at once. Where must the check and the change happen?
+    wrong:
+      - says: 'Keep the remaining count in a cache and lower it there'
+        breaks: 'a cache can lose its data or fail over to an older value, and then it sells tickets twice'
+      - says: 'Put every buy for the event on a queue with one worker'
+        works_at_a_cost: 'each buyer waits behind everyone before hearing back, and the database already puts them in line on the row'
+    exit: Why does Tom's statement change nothing, and what does the service tell him?
+
+  - id: lost-reply
+    title: Make a retried buy safe
+    reason:
+      kind: example
+      says: 'Priya asks for two Standing tickets on a train. The database takes them for her, but the reply is lost in a tunnel. Her app sends the same call again, and she now has four.'
+    idea: >-
+      The app makes a random order id when the form opens, and every try sends it.
+      The order id is the order's key, so the order row goes in first and a retry
+      finds it already there. The service returns that order if it is Priya's, and
+      takes no tickets. The same id, plus a try number, is the key the payment service
+      uses to make a retried charge safe.
+    moves: [tiny-example, options-with-verdicts]
+    options:
+      - try: 'Before taking tickets, check whether Priya already has Standing tickets'
+        verdict: breaks
+        why: 'it is a read then a write again, and Priya may really want two more for friends'
+      - try: 'An order id made by the app when the form opens, sent with every try'
+        verdict: 'our pick'
+    cost: The app must keep the id until it hears back. A new form means a new order.
+    leaves_open: Priya has two tickets and hasn't paid. What if she never does?
+    numbers: []
+    term: idempotency-key
+    pictures: [map:lost-reply, lost-reply]
+    ask: The reply to Priya's buy is lost and her app sends the same call again. How many tickets does she have?
+    wrong:
+      - says: 'Don''t let the app retry'
+        breaks: 'then a lost reply leaves Priya with tickets she doesn''t know about, and no answer'
+    exit: Where is the order id made, and what does a retry with it return?
+
+  - id: holds
+    title: Give back tickets nobody pays for
+    reason:
+      kind: requirement
+      says: 'A buyer has {{pay_min}} to pay, and nobody is charged without tickets. Tom tries again, gets two Standing tickets, then closes the tab.'
+    idea: >-
+      A paid order is born held, with a held_until time set by the database's own
+      clock; a free one is confirmed in the buy's transaction. A sweeper runs every
+      few seconds. In one transaction it marks lapsed holds released and adds their
+      tickets back to remaining. Before charging, the service turns Priya's hold to
+      paying and moves its end on by more than the payment service's slowest answer,
+      in a statement that works only while the hold is live. The confirm changes the
+      order only if it is still paying. A declined card puts the order back to held;
+      each try has its own payment key, the order id plus a try number, or the old
+      decline would replay. A paying order that lapses is never released blind: the
+      sweeper first asks the payment service about that order. Charged, it confirms;
+      not charged, it cancels the charge, then releases. Each change starts from the
+      state it expects, under the order row's lock, so a payment and a lapse can't
+      both win.
+    moves: [options-with-verdicts]
+    options:
+      - try: 'A timer for each hold that puts the tickets back when it fires'
+        verdict: breaks
+        why: 'a restart loses the timers, and those tickets stay out for ever'
+      - try: 'Charge the card first, then take the tickets'
+        verdict: breaks
+        why: 'when taking them then fails, someone has paid for nothing'
+      - try: 'The end time in the row, and a sweeper that any copy can run'
+        verdict: 'our pick'
+    cost: >-
+      Tickets come back only when the sweeper runs. If it stops, they stay out of
+      the count until it starts again: the page can say gone while tickets are
+      free, but nothing is sold twice.
+    leaves_open: Priya's yes lives on one database machine. What if it fails just after saying yes?
+    numbers: [pay_min]
+    term: hold
+    pictures: [map:holds, 'walk-away:held', 'walk-away:paying']
+    ask: Tom has two Standing tickets and closes the tab. How do they come back, even if a worker is down?
+    wrong:
+      - says: 'Work out what''s left from the orders each time, with no count to give back'
+        works_at_a_cost: 'every buy adds up every live order of the type, and the check and the change are apart again'
+      - says: 'Release every lapsed order, paying or not'
+        breaks: 'a service that charged Priya and crashed before confirming would lose her paid tickets'
+    exit: Why does the end time live in the row, and whose clock sets it?
+
+  - id: failover
+    title: Keep a yes when the database fails
+    reason:
+      kind: example
+      says: 'The database tells Priya yes, then fails before its copy has her order. The copy takes over with her two tickets still on sale, and sells them again.'
+    idea: >-
+      Keep two copies, and make each commit wait until either one has it before the
+      buyer is told yes. When the main machine fails, the copy that has caught up
+      takes over, and it already has every order it ever confirmed. This is
+      synchronous replication: a copy keeps up in step with the main machine, not
+      behind it. With two copies, one can fail and sales go on. An old main that was
+      only cut off can't commit, since both copies follow the new one.
+    moves: [wrong-answer-failing, options-with-verdicts]
+    options:
+      - try: 'Copy to the replica in the background'
+        verdict: breaks
+        why: 'a failover loses the last writes, and here a lost write is a ticket sold twice'
+      - try: 'Wait for one named copy before answering'
+        verdict: 'works at a cost'
+        why: 'when that copy dies, every commit waits and sales stop'
+      - try: 'Two copies, and wait for either one'
+        verdict: 'our pick'
+    cost: >-
+      A millisecond or two on every commit. The count row's lock is held that much
+      longer, which step 8 meets.
+    leaves_open: Priya has paid. How does she hear about it, even if the service crashes right after?
+    numbers: []
+    term: synchronous-replication
+    pictures: [map:failover, 'primary-fails:behind', 'primary-fails:in-step']
+    ask: The database said yes to Priya and then failed. What must be true for the copy that takes over?
+    wrong:
+      - says: 'Back up the database every few minutes'
+        breaks: 'a restore loses every order since the backup'
+    exit: What does each commit wait for now, and what does that cost?
+
+  - id: confirmation
+    title: Tell every buyer, even after a crash
+    reason:
+      kind: example
+      says: 'Priya''s payment is confirmed and committed. The service crashes before it sends her email. Nothing else knows she bought.'
+    idea: >-
+      Write the news with the sale. The confirm's transaction also inserts a row in
+      a changes table, so the change exists exactly when the sale does. A relay reads
+      that table and appends each change to a log, a list of messages that only
+      grows, where each reader keeps its own place. A notifier reads the log and
+      emails Priya and Ana their ticket codes. Later steps read the same log, each at
+      its own pace.
+    moves: [wrong-answer-failing, options-with-verdicts]
+    options:
+      - try: 'Send the email after the commit'
+        verdict: breaks
+        why: 'a crash between the two loses it'
+      - try: 'Send the email before the commit'
+        verdict: breaks
+        why: 'a commit that then fails leaves an email for a ticket nobody has'
+      - try: 'A change row in the same transaction, read by a relay'
+        verdict: 'our pick'
+    cost: >-
+      The email comes a second or so after the commit, and the relay is one more
+      job to watch. A relay that dies after appending a change, before marking it
+      sent, appends it again: a rare second email, which step 11 stops.
+    leaves_open: Lantern Night opens to a crowd, and every reload reads the database that holds the count.
+    numbers: []
+    term: outbox
+    pictures: [map:confirmation, crash-after-pay]
+    ask: Priya's payment commits and the service crashes. How does she still get her confirmation?
+    wrong:
+      - says: 'Write to the database and to the queue in the same call'
+        breaks: 'they are two systems; one can succeed while the other fails'
+    exit: Why is the change written in the same transaction as the sale?
+
+  - id: big-page
+    title: Keep the page fast when a big sale opens
+    reason:
+      kind: number
+      n: rush_rps
+      says: '{{fans_at_open}} on the page, each reloading every {{refresh_s}}. Every read reaches the database that decides the count.'
+    idea: >-
+      The page is the same for everyone. So it is cached at the edge, servers near
+      the fans, for a short time, through a CDN. The one thing that changes, the
+      tickets left and a sold-out flag, goes in a small file apart from the page.
+      A small count job reads the count rows every second and writes that file, so
+      sales, lapsed holds and returns all show in it.
+    moves: [breaking-number, options-with-verdicts]
+    options:
+      - try: 'Read the database on every load'
+        verdict: breaks
+        why: '{{rush_rps}} on the machine whose count row buyers are waiting for'
+      - try: 'Add read copies of the database'
+        verdict: 'works at a cost'
+        why: 'many copies, each paid for, all serving a page that is the same for everyone'
+      - try: 'Cache the whole page at the edge'
+        verdict: 'works at a cost'
+        why: 'the count is as old as the page: a short life sends more reads through, a long one shows a wrong count'
+      - try: 'Cache the page at the edge, and the count in a small file apart'
+        verdict: 'our pick'
+    cost: >-
+      The edge answers {{cdn_hit}} of reads, so only {{origin_rps}} reach us. The
+      count is a second or two old: Priya can see tickets left and be told too few.
+      The database, not the page, decides.
+    leaves_open: The page is cheap now. Pressing buy still reaches the count.
+    numbers: [rush_rps, cdn_hit, origin_rps]
+    term: cdn
+    pictures: [map:big-page, 'opening-reads:before', 'opening-reads:after', page-and-count]
+    ask: '{{fans_at_open}} reload Lantern Night''s page every {{refresh_s}}. What should a reload reach?'
+    wrong:
+      - says: 'Add more page servers'
+        breaks: 'they all read the same database'
+    exit: Why does the count live in a file apart from the page?
+
+  - id: count-rows
+    title: Split the count of a big ticket type
+    reason:
+      kind: number
+      n: rush_tps
+      against: row_txn
+      says: '{{buyers_at_open}} press buy in the first {{burst_s}}. Every try is a statement on one count row, which holds its lock through a commit that waits for a copy, so it takes {{row_txn}}.'
+    idea: >-
+      Split a big type's count over {{count_rows}}, each holding a share of the
+      tickets. Step 9 lets in half of what they take, so each row runs about half
+      busy, which soaks up uneven random picks. A buy picks one at random and takes from it. If that row is short, the
+      buy locks the type's rows in row order, takes what it needs across them, or
+      changes nothing. The order records each row it took from and how many, so a
+      lapsed hold goes back where it came from. The count job adds the rows up. A
+      small event keeps one row. More rows than {{count_rows}} buy nothing, since the
+      whole database takes {{store_txn}}.
+    moves: [breaking-number, tiny-example]
+    worked: >-
+      Replay step 2's last three Balcony tickets, one in each of three rows, the
+      fourth empty. Priya asks for two. Her random row has one, so she walks the rows
+      in order, in one transaction, and gets two from two rows. One ticket is left in
+      total. Tom asks for two, checks every row, and finds just that one. He hears
+      too few, and nothing changes.
+    cost: Near the end, a buy can lock every row of the type. "Too few" now needs every row checked.
+    leaves_open: 'The rows take {{store_txn}} together. The tries still come at {{rush_tps}}.'
+    numbers: [rush_tps, row_txn, count_rows, store_txn]
+    term: sharded-counter
+    pictures: [map:count-rows, 'count-row:one', 'count-row:split', 'count-row:last']
+    ask: Every try waits on one count row that takes {{row_txn}}, and tries come at {{rush_tps}}. What do we change?
+    wrong:
+      - says: 'Drop the wait for a copy to make commits faster'
+        breaks: 'it brings back the failover that sells Priya''s tickets twice'
+      - says: 'Let only what one row takes through to the database'
+        works_at_a_cost: 'it works, but the sale then runs at a quarter of what the database takes'
+    exit: Why does a split count take more buys a second, and how does a buy find its tickets in the rows?
+
+  - id: opening
+    title: Let in only what the count can take
+    reason:
+      kind: number
+      n: rush_tps
+      against: store_txn
+      says: 'Tries come at {{rush_tps}}. Split rows bring one event up to what the whole database takes, {{store_txn}}, and every other event shares that machine.'
+    idea: >-
+      The ticket service lets tries through at a planned rate: one budget for all big
+      sales, half of what the database takes, shared by the sales open at once. The
+      other half covers small events, the sweeper, the count job, and each admitted
+      order's paying and confirm writes. Each copy of the service takes an equal
+      share, since a shared tally of tries would be one more hot row. The rest hear
+      "try again" with a random wait, and once the count file says sold out, they
+      hear it at once, without asking the database, trusting the flag only while
+      the file is a few seconds old.
+    moves: [breaking-number, options-with-verdicts]
+    options:
+      - try: 'Add servers in front'
+        verdict: breaks
+        why: 'every try still ends at one database'
+      - try: 'Queue every try and answer each in turn'
+        verdict: 'works at a cost'
+        why: 'most wait minutes to hear the tickets are gone'
+      - try: 'Let through a planned rate, refuse the rest early'
+        verdict: 'our pick'
+    worked: >-
+      At {{store_plan}}, the sale is taken in {{sell_out_s}}. Then the problem from
+      the start: a hold lasts {{hold_over_sell}} as long as the sale took. About
+      {{back_orders}} end unpaid, the sweeper gives their tickets back, the flag
+      clears, and Tom's friend buys two. Not a bug; the page says tickets may come back.
+    cost: >-
+      Most buyers hear "try again", and apps that retry hardest win more often.
+      The planned rate is a guess, so the service lowers it when the database's load
+      climbs.
+    leaves_open: Priya has tickets. Lantern Night is on Saturday at 20:00, and she and Ana must be reminded.
+    numbers: [rush_tps, store_txn, store_plan, sell_out_s, hold_over_sell, back_orders]
+    term: admission-control
+    pictures: [map:opening, opening-buys, 'sale-minutes:rush', 'sale-minutes:return']
+    ask: 'Tries come at {{rush_tps}} and the database takes {{store_txn}}, for every event. What reaches it?'
+    wrong:
+      - says: 'Scale the database up for the night'
+        works_at_a_cost: 'a bigger machine for {{sell_out_s}} of selling, and every other event still shares it'
+    exit: Lantern Night sold out, then showed tickets again. Why?
+
+  - id: reminders
+    title: Find the reminders that are due
+    reason:
+      kind: number
+      n: rows_kept
+      says: 'Each guest gets two reminders. A look every {{scan_s}} through every registration would read {{rows_kept}} to find a few due ones.'
+    idea: >-
+      A scheduler reads the change log too. For each confirmed ticket it writes two
+      reminder rows to a schedule database of its own, each with the event, the order,
+      the registration, the guest's email and push address, and a due time: Friday
+      20:00 and Saturday 19:00 for Priya, and the same for Ana. A row already past
+      its due time is not written. An index on the due time keeps them in time order.
+      Every {{scan_s}} the scheduler claims only the rows due and unsent, until a time
+      a few looks ahead, in one statement on the database's clock, repeated until a
+      batch comes back short. It puts each on a reminder log of its own, with its own
+      notifiers, then marks it handed out. A second scheduler skips claimed rows; a
+      dead one's rows are taken again when their claim lapses.
+    moves: [breaking-number, options-with-verdicts]
+    options:
+      - try: 'Scan every registration at each look'
+        verdict: breaks
+        why: 'it reads {{rows_kept}} to find a few thousand, and grows every month'
+      - try: 'A timer for each reminder'
+        verdict: breaks
+        why: 'a restart loses them, and a lost timer is a reminder that never goes'
+      - try: 'A table of reminders, read in due-time order'
+        verdict: 'our pick'
+    cost: >-
+      For Lantern Night, an email and a push a guest is up to {{big_reminder_msgs}}.
+      The provider's {{send_rate}} sends them in {{big_reminder_s}}, so one is late
+      by at most {{reminder_late_s}}, against a lead of {{lead_min}}. That holds for
+      one big event; several at the same hour share the provider, and the scheduler
+      hands out the soonest due first.
+    leaves_open: A scheduler can die after handing a reminder out and before marking it.
+    numbers: [rows_kept, scan_s, big_reminder_msgs, send_rate, big_reminder_s, reminder_late_s, lead_min]
+    term: index
+    pictures: [map:reminders, finding-due, reminder-time]
+    ask: How would you find the reminders due right now without reading the ones that aren't?
+    wrong:
+      - says: 'Schedule a job for each event, which sends all its reminders'
+        works_at_a_cost: 'it works for the event, but a job that dies halfway has no record of who was sent'
+    exit: What does one look read, and how is a dead scheduler's work picked up?
+
+  - id: send-once
+    title: Send each reminder once
+    reason:
+      kind: example
+      says: 'The scheduler puts Priya''s Saturday 19:00 reminder on the log, and the notifier sends it. The scheduler dies before marking the row. The claim lapses, and the next look hands it out again.'
+    idea: >-
+      The notifier records each send by registration, kind (confirmation, day
+      before, hour before) and channel (email or push), in a table with a unique
+      key on the three. It checks the record before sending and writes it after the
+      provider accepts. A repeat finds the record and is skipped, wherever it came
+      from: a re-handed reminder or a change the relay appended twice. Each log is
+      split into parts by order id, so copies of one message reach the same
+      notifier, one after the other. A crash after
+      sending and before recording can still send twice. We accept that, rarely,
+      over a reminder that never goes.
+    moves: [wrong-answer-failing]
+    cost: >-
+      A rare second message. Recording before sending would trade it for a rare
+      missing one, which is worse an hour before the event starts.
+    leaves_open: Saturday, 19:30. Priya reaches Gate B, and the arena's signal is weak.
+    numbers: []
+    term: at-least-once
+    pictures: [map:send-once, 'send-twice:crash', 'send-twice:record']
+    ask: The reminder went out, and the scheduler died before marking it. The next look hands it out again. What stops a second message?
+    wrong:
+      - says: 'Mark the row sent before handing it out'
+        works_at_a_cost: 'a crash in between means Priya is never reminded'
+      - says: 'Make it exactly once'
+        breaks: 'the provider and our record are two systems; a crash between them leaves one not knowing'
+    exit: Which crash can still send twice, and why do we accept it?
+
+  - id: door
+    title: Check guests in with poor signal
+    reason:
+      kind: requirement
+      says: 'Staff at Gate B scan Priya''s code. The signal comes and goes, and the line must keep moving.'
+    idea: >-
+      Before the doors open, each scanner downloads the event's whole guest list:
+      every confirmed ticket's code. It decides each scan on its own, marks the code
+      used, and refuses a second scan. It sends its marks and pulls new tickets
+      whenever it has signal. Its marks live on its own storage, so they survive a
+      restart. The codes are random, from a secure source, so nobody can guess one.
+    moves: [deciding-number, options-with-verdicts]
+    options:
+      - try: 'Ask the server for every scan'
+        verdict: breaks
+        why: 'when the signal drops, the line stops'
+      - try: 'A full copy of the list on each scanner'
+        verdict: 'our pick'
+    why_enough: >-
+      The list is {{list_bytes}}, small enough for any scanner. The door peaks at
+      {{checkin_rps}} over all gates, which the server takes easily when it can be reached.
+    cost: >-
+      Two scanners cut off from each other can each let in the same code once. It
+      shows at sync, so the gap is as long as they stay apart. A ticket bought after
+      a cut-off scanner's download is refused there, so staff send that guest to a
+      gate with signal.
+    leaves_open: Nothing. This is the final design.
+    numbers: [list_bytes, checkin_rps]
+    term: offline-first
+    pictures: [map:door, door]
+    ask: The arena's signal drops while Priya's at Gate B. How does the scanner decide?
+    wrong:
+      - says: 'Let her in and check later'
+        breaks: 'a copied code gets in as many times as it is shown'
+    exit: What does a scanner hold, and what can go wrong when two are cut off?
+
+final:
+  picture: map:final
+  flows:
+    - id: flow-buy
+      title: Priya buys two tickets
+      lines:
+        - Priya opens Lantern Night's page. The edge serves it, and the count file says tickets are left.
+        - She asks for two Standing tickets. Her app sends the order id it made when the form opened.
+        - The ticket service lets the try through within the planned rate for big sales.
+        - In one transaction, the order goes in as held until a time on the database's clock, and one count row drops by two only if it has two. A copy has it before she hears yes.
+        - She pays. The hold turns to paying, the payment service charges her card, and the order is confirmed with a change row in the same transaction.
+        - The relay appends the change to the log. The notifier emails Priya and Ana their codes, and the scheduler writes four reminder rows.
+    - id: flow-remind
+      title: A reminder, then the door
+      lines:
+        - At Saturday 19:00 a scheduler's look finds Priya's reminder due, claims it, and puts it on the reminder log.
+        - The notifier checks its record, sends the push, and records the send.
+        - At 19:30 the Gate B scanner finds Priya's code in its own copy of the list and marks it used.
+        - When it has signal, it sends the mark to the check-in service.
+  stored: stores
+
+recap:
+  picture: map:final
+  check_yourself: from-exits      # one question per step, from each step's exit
+
+go_deeper:
+  - id: fair-line
+    title: 'A fair line for the opening'
+    covers: 'retries that win by force, random waits the app honours, one try a second per account, and a waiting room that hands out turns'
+    pictures: [waiting-room]
+  - id: cold-edge
+    title: 'The edge restarts as the sale opens'
+    covers: 'every read misses at once, merging misses into one read per page, and warming the cache before traffic'
+    pictures: [cold-edge]
+  - id: slow-charge
+    title: 'A charge slower than the grace'
+    covers: 'a declined card and its new payment key, a cancel that loses the race, the confirm finding the order released, a later check that refunds by order id, and what Priya sees'
+  - id: numbered-seats
+    title: 'Numbered seats'
+    covers: 'a row per seat, one statement that takes only free seats, all or nothing, losers picking again at an opening, and the same end time and order id'
+  - id: moved-event
+    title: 'Lena moves the event'
+    covers: 'the move reaching the scheduler as a change row, moving every unsent reminder by its event id, sent ones staying sent, and a short notice in their place'
+  - id: scheduler-down
+    title: 'The scheduler is down before the doors'
+    covers: 'catching up on overdue rows, soonest first, and dropping a reminder whose moment has passed'
+  - id: copied-code
+    title: 'A copied code, and no signal at all'
+    covers: 'a screenshot shown twice, sharing marks over the venue''s own network, how long two cut-off scanners can each admit a code, and a ticket bought after a scanner''s last download'
+  - id: breaks-first
+    title: 'What breaks first'
+    covers: 'one event''s count, the edge on a cold cache, the sweeper, the count job, the scheduler and the provider: how you would see each, and what you would do'
+    pictures: [breaks-first]
+
+pictures:
+  - id: question
+    shows: 'Lena''s event, Priya''s tickets, a reminder and Gate B'
+    kind: 'question picture'
+    look: sketch
+    where: question
+  - id: map
+    shows: 'The system, a stage per step'
+    kind: 'growing system map'
+    look: sketch
+    where: 'every step'
+    stages: [one-table, last-tickets, lost-reply, holds, failover, confirmation, big-page, count-rows, opening, reminders, send-once, door]
+    note: 'last-tickets and lost-reply change labels only; the copies come at failover as a note; the relay, log and notifier at confirmation; the edge, count job and count file at big-page; the count rows as a note at count-rows; the rate gate at opening; the scheduler, reminder store and reminder log at reminders'
+  - id: tables
+    shows: 'Events, ticket types, orders and registrations'
+    kind: 'tables with example rows'
+    look: clean
+    where: one-table
+  - id: two-buyers
+    shows: 'Priya and Tom, three Balcony tickets: read then write, then one statement'
+    kind: 'strips of cells, two stages'
+    look: sketch
+    where: last-tickets
+    stages: [race, one-statement]
+  - id: lost-reply
+    shows: 'Priya''s call, the lost reply, and the retry with the same order id'
+    kind: 'sequence, two stages'
+    look: sketch
+    where: lost-reply
+  - id: walk-away
+    shows: 'An order''s life: held, paying, confirmed or released'
+    kind: 'states with arrows, two stages'
+    look: clean
+    where: holds
+    stages: [held, paying]
+  - id: primary-fails
+    shows: 'The database fails after a yes: a copy behind, then a copy in step'
+    kind: 'sequence, two stages'
+    look: sketch
+    where: failover
+    stages: [behind, in-step]
+  - id: crash-after-pay
+    shows: 'A crash after the commit, and the change row written with the sale'
+    kind: 'sequence, two stages'
+    look: sketch
+    where: confirmation
+  - id: opening-reads
+    shows: 'Page reads a second at the opening, before and after the edge, to scale'
+    kind: 'bar chart to scale'
+    look: clean
+    where: big-page
+    stages: [before, after]
+  - id: page-and-count
+    shows: 'The cached page and the small count file, built from the count rows'
+    kind: 'hand-made drawing'
+    look: sketch
+    where: big-page
+  - id: count-row
+    shows: 'One count row and its line of buyers, the count split over rows, and the last three tickets'
+    kind: 'strips of cells, three stages'
+    look: sketch
+    where: count-rows
+    stages: [one, split, last]
+  - id: opening-buys
+    shows: 'Tries a second against one row, the database and the plan, to scale'
+    kind: 'bar chart to scale'
+    look: clean
+    where: opening
+  - id: sale-minutes
+    shows: 'Lantern Night''s first minutes: sold, shown sold out, then holds return'
+    kind: 'strips of cells, two stages'
+    look: clean
+    where: opening
+    stages: [rush, return]
+  - id: finding-due
+    shows: 'One look: every registration against the due rows in time order'
+    kind: 'strips of cells'
+    look: sketch
+    where: reminders
+  - id: reminder-time
+    shows: 'The latest hour-before reminder against its lead, to scale'
+    kind: 'bar chart to scale'
+    look: clean
+    where: reminders
+  - id: send-twice
+    shows: 'The scheduler dies after the send, then the record that skips a repeat'
+    kind: 'sequence, two stages'
+    look: sketch
+    where: send-once
+    stages: [crash, record]
+  - id: door
+    shows: 'Scanners at Gate B with their own lists, syncing when they can'
+    kind: 'flow of boxes'
+    look: sketch
+    where: door
+  - id: flow-buy
+    shows: 'Priya buys two tickets'
+    kind: 'numbered flow, animated'
+    look: sketch
+    where: final
+  - id: flow-remind
+    shows: 'A reminder, then the door'
+    kind: 'numbered flow'
+    look: sketch
+    where: final
+  - id: stores
+    shows: 'What''s stored where'
+    kind: tables
+    look: clean
+    where: final
+  - id: waiting-room
+    shows: 'Buyers waiting for a turn before the count'
+    kind: 'strips of cells'
+    look: sketch
+    where: 'go deeper'
+  - id: cold-edge
+    shows: 'An empty edge at the opening, with misses merged'
+    kind: sequence
+    look: clean
+    where: 'go deeper'
+  - id: breaks-first
+    shows: 'What gives way first, how you would see it, what you would do'
+    kind: table
+    look: clean
+    where: 'go deeper'
+
+# numbers_draft: ids for numbers.yaml, givens first, then formulas (DAY, YEAR in seconds).
+#   givens: daily_orders, peak_factor, tickets_per_order, big_capacity, fans_at_open,
+#     refresh_s, cdn_hit, buyers_at_open, burst_s, store_txn, target_util, row_txn,
+#     pay_min, abandon_pct, reminders_each, channels, send_rate, scan_s, lead_min,
+#     door_window_s, checkin_peak, row_bytes, retention_years
+#   orders_per_s     = daily_orders / DAY                         (one-table)
+#   peak_orders      = orders_per_s * peak_factor                 (one-table)
+#   rush_rps         = fans_at_open / refresh_s                   (big-page)
+#   origin_rps       = rush_rps * (100 - cdn_hit) / 100           (big-page)
+#   rush_tps         = buyers_at_open / burst_s                   (count-rows, opening)
+#   count_rows       = ceil(store_txn / row_txn)                  (count-rows)
+#   store_plan       = store_txn * target_util / 100              (opening)
+#   orders_flash     = big_capacity / tickets_per_order           (aside, feeds sell_out_s)
+#   sell_out_s       = orders_flash / store_plan                  (opening)
+#   back_orders      = orders_flash * abandon_pct / 100           (opening)
+#   hold_over_sell   = pay_min / sell_out_s                        (opening)
+#   attendees_day    = daily_orders * tickets_per_order           (aside)
+#   rows_kept        = attendees_day * YEAR / DAY * retention_years  (reminders)
+#   big_reminder_msgs = big_capacity * channels                   (reminders)
+#   big_reminder_s   = big_reminder_msgs / send_rate              (reminders)
+#   reminder_late_s  = big_reminder_s + scan_s                    (reminders)
+#   list_bytes       = big_capacity * row_bytes                   (door)
+#   checkin_rps      = big_capacity / door_window_s * checkin_peak (door)

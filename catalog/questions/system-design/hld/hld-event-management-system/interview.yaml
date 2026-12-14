@@ -1,0 +1,287 @@
+# The interviewer's notes for Event Management System, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: Let's design the system behind an events company. Lena runs Lantern Night, a concert at Riverside
+  Arena, with Standing and Balcony tickets. Organizers create events and sell tickets; attendees like
+  Priya register, get a confirmation and reminders, and are scanned in at the door. Walk me through it.
+clarifications:
+- ask: How many orders a day, and how big is the biggest sale?
+  answer: About {{daily_orders}}, over many events. The biggest has {{big_capacity}} on sale. About {{fans_at_open}}
+    are on its page at the opening.
+  shows: question
+- ask: How many try to buy at once?
+  answer: About {{buyers_at_open}} press buy in the first {{burst_s}}.
+- ask: Are seats numbered?
+  answer: No. Each ticket type has a capacity, and a buyer asks for a number of one type.
+- ask: Free or paid?
+  answer: Both. Paid orders go through our payment service, which makes a retried charge safe.
+- ask: How long may a buyer take to pay?
+  answer: '{{pay_min}}.'
+- ask: What if a buyer's app retries after a reply is lost?
+  answer: It happens. A retry must never take tickets twice or charge twice.
+- ask: Who gets reminders, and when?
+  answer: Every guest, by email, and by push too if they use our app. A day before and an hour before.
+    The hour-before one must arrive within minutes.
+- ask: How is check-in done?
+  answer: Staff scan a code at the door. The venue may have poor signal.
+- ask: What does one database take?
+  answer: About {{store_txn}} of ticket buys. One busy row takes about {{row_txn}}, since each commit
+    waits for a copy.
+- ask: What's out of scope?
+  answer: Seat maps, resale, refunds, payouts, search and accounts.
+path:
+- phase: Scope and the sizes that matter
+  minutes: 5
+  steps: []
+- phase: 'A first design: one service, one database'
+  minutes: 5
+  steps:
+  - one-table
+- phase: The last tickets, retries and walk-aways
+  minutes: 12
+  steps:
+  - last-tickets
+  - lost-reply
+  - holds
+- phase: 'Failures: a database machine, a crash after the sale'
+  minutes: 6
+  steps:
+  - failover
+  - confirmation
+- phase: 'The opening: the page, the count, the rate'
+  minutes: 12
+  steps:
+  - big-page
+  - count-rows
+  - opening
+- phase: Reminders and the door
+  minutes: 10
+  steps:
+  - reminders
+  - send-once
+  - door
+probes:
+- step: one-table
+  first: What do you store, and what does one buy read and write?
+  push:
+  - Is one database enough on an ordinary day?
+  good: An events table, a ticket type row with capacity and remaining, an order and a registration per
+    guest with a random code, in one transaction. An ordinary day is {{orders_per_s}} on average and {{peak_orders}}
+    at peak, easy for one database.
+- step: last-tickets
+  first: Three Balcony tickets are left. Priya and Tom each ask for two at the same moment. Who gets them?
+  push:
+  - Walk me through the two reads and the two writes.
+  - Doesn't the transaction protect you?
+  - Where exactly does the check happen?
+  good: 'Sees both read three and both write one under the default setting. Makes the check and the change
+    one statement in the database: lower by two only where at least two are left, so the second waits
+    on the row, re-checks and changes nothing. Select for update also passes. A count in a cache, such
+    as Redis, does not.'
+- step: lost-reply
+  first: Priya's buy goes through but the reply is lost, and her app sends it again. What happens?
+  push:
+  - How does the server tell a retry from a new buy?
+  - Who makes that id, and when?
+  good: A random order id made by the app when the form opens, sent with every try, as the order's primary
+    key. A retry's insert finds it and returns the existing order, taking nothing. The same id keys the
+    charge.
+- step: holds
+  first: Tom takes two tickets and closes the tab. What happens to them?
+  push:
+  - What if the server that took them restarts?
+  - Priya's card is charged and the service crashes before confirming. What then?
+  - Whose clock decides when time is up?
+  good: A held_until time in the order row from the database's clock, and a sweeper any server can run
+    that releases lapsed holds and adds tickets back in one transaction. Paying moves the end on before
+    charging, only while live. A declined card puts the order back to held, and each try has its own
+    payment key, the order id plus a try number. A lapsed paying order is checked with the payment service
+    first; if not charged, its charge is cancelled before it's released.
+- step: failover
+  first: The database says yes to Priya, then the machine dies. What does the machine that takes over
+    know?
+  push:
+  - What if the copy you wait for dies?
+  good: A copy updated in the background loses the last orders, so a ticket sells twice. Each commit waits
+    for a copy before yes. Two copies, wait for either, promote the one holding every confirmed write.
+    An old main that was only cut off can't commit, since both copies follow the new one. Costs a millisecond
+    or two per commit.
+- step: confirmation
+  first: Priya's payment commits, then the service crashes. How does she get her email?
+  push:
+  - Why not send the email right after the commit?
+  - What if the sender sends it twice?
+  good: Writes a change row in the same transaction as the confirm. A relay appends unsent changes to
+    a log and marks them sent; a notifier reads the log and sends. Says a relay crash can append twice,
+    and something must skip the repeat.
+- step: big-page
+  first: When Lantern Night opens, {{fans_at_open}} reload its page every {{refresh_s}}. What does that
+    do?
+  push:
+  - What on that page actually changes?
+  - How stale can the count be?
+  good: Works out {{rush_rps}}. Caches the page at the edge because it's the same for everyone, and puts
+    tickets left and a sold-out flag in a small file rebuilt every second from the count rows. With {{cdn_hit}}
+    answered at the edge, {{origin_rps}} reach the servers. The database decides, not the page.
+- step: count-rows
+  first: '{{buyers_at_open}} press buy in {{burst_s}}. What does each try touch?'
+  push:
+  - How many buys a second can one row take?
+  - How would you get past that?
+  - The last tickets are spread over the rows. Priya asks for two. What happens?
+  good: Works out {{rush_tps}} against about {{row_txn}} for one row, because each commit holds the lock
+    while it waits for a copy. Splits a big type's count over {{count_rows}}, enough to reach {{store_txn}}.
+    A buy picks a row at random and, when short, walks the rows in a fixed order. The order records each
+    row it took from.
+- step: opening
+  first: Tries still come at {{rush_tps}} and the database takes {{store_txn}} for every event. What reaches
+    it?
+  push:
+  - What do the refused buyers see?
+  - The event sold out, then showed tickets again minutes later. Bug?
+  good: Lets through a planned rate, one budget for all big sales at half the database, {{store_plan}},
+    shared by the sales open at once, then split equally over the service's copies, since a shared tally
+    would be one more hot row. The other half covers small events, the sweeper, the count job and the
+    paying writes. Refuses the rest with try again and a random wait, and answers sold out from the count
+    file while it's fresh. At that rate the sale is taken in {{sell_out_s}}; the {{pay_min}} to pay is
+    {{hold_over_sell}} as long, and about {{back_orders}} lapse and come back. Not a bug.
+- step: reminders
+  first: How do you find the reminders due right now?
+  push:
+  - Two schedulers run at once. Do they both send it?
+  - One dies halfway. What happens to its reminders?
+  good: A row per reminder with a due time, the event and order, and the guest's email, written when the
+    ticket is confirmed, kept in due-time order, read every {{scan_s}} only up to now. Claims rows until
+    a time in one statement on the database's clock, repeated until a batch comes back short, so a second
+    scheduler skips them and a dead one's rows come back. Reminders go on a log of their own. For a big
+    event, an email and a push a guest is up to {{big_reminder_msgs}}, {{big_reminder_s}} of sending,
+    the last at most {{reminder_late_s}} late against {{lead_min}}.
+- step: send-once
+  first: The scheduler hands out Priya's reminder, it's sent, and the scheduler dies before marking it.
+    What happens next?
+  push:
+  - Can you make it go out only once, always?
+  - Which crash still sends twice?
+  good: A send record keyed by registration, kind and channel, checked before sending and written after,
+    so a repeat is skipped. Copies reach the same notifier, in order, because each log is split by order
+    id. A crash between sending and recording still repeats; accepts a rare second message over a missing
+    one.
+- step: door
+  first: The signal drops at Gate B. How does check-in keep going?
+  push:
+  - Two scanners are cut off. What can go wrong?
+  good: Each scanner downloads every confirmed code before the doors, {{list_bytes}} for the biggest event,
+    decides locally, marks codes used, refuses a second scan and syncs marks when it can. Two cut-off
+    scanners can each admit a code once, and a ticket bought after a cut-off scanner's download goes to
+    a gate with signal.
+- step: fair-line
+  first: Apps that retry fastest get the most tickets. How would you make it fairer?
+  good: Honoured random waits, one try a second per account, and for the biggest sales a waiting room
+    that hands out signed turns at the planned rate, in line order.
+- step: slow-charge
+  first: A charge succeeds after the sweeper released the order. What happens?
+  good: The sweeper cancelled the charge before releasing, but a cancel can lose the race. The confirm
+    finds the order released and changes nothing; a later check of orders released while paying refunds
+    by order id, safe to retry, and tells Priya.
+- step: numbered-seats
+  first: Now seats are numbered. What changes?
+  good: A row per seat, one statement that takes only free seats, rolled back unless every asked seat
+    changed. At an opening many want the best seats, so losers roll back and pick again. Same holds,
+    sweeper and order id.
+- step: moved-event
+  first: Lena moves the event a week. What happens to the reminders?
+  good: The move commits with a change row, which the scheduler reads. Each reminder row carries its event
+    id, so one statement shifts every unsent reminder's due time; sent ones stay sent, and each guest
+    gets a notice of its own kind, sent once.
+wrong_roads:
+- says: Read the count, check it in the service, then write
+  exposes: Two buyers both read three and four tickets sell from three.
+  shows: two-buyers@race
+- says: Keep the remaining count in a cache, such as Redis
+  exposes: A cache can lose its data or fail over to an older value, and sells tickets twice.
+- says: A timer per order to return unpaid tickets
+  exposes: A restart loses the timers, and those tickets never come back.
+- says: Copy to the replica in the background and fail over to it
+  exposes: The last orders are lost, and their tickets sell again.
+  shows: primary-fails@behind
+- says: Send the confirmation email right after the commit
+  exposes: A crash between the two loses it.
+  shows: crash-after-pay@crash
+- says: Serve every page load from the database
+  exposes: '{{rush_rps}} on the machine whose count row buyers are waiting for.'
+  shows: opening-reads@before
+- says: Queue every buy and answer each in turn
+  exposes: Most buyers wait minutes to hear the tickets are gone, and one row still takes only {{row_txn}}.
+- says: Scan all registrations for due reminders
+  exposes: Each look reads {{rows_kept}} to find a few thousand.
+  shows: finding-due@scan
+levels:
+  mid: Stores events, ticket types, orders and registrations, and makes the check and the change one statement
+    once pushed. Caches the page, and keeps reminders in a table read by due time. Reaches holds that
+    lapse and a confirmation sent after the sale, with help on the crash cases.
+  senior: Finds the race and the lost reply unprompted, and fixes them with one statement and an order
+    id. Ends holds by a time in the row on the database's clock, and writes the news in the same transaction
+    as the sale. Works out the opening's reads and tries, and puts the page at the edge and a planned
+    rate in front of the count.
+  staff: Sees one count row as the limit at the opening and splits it, with the rows walked in a fixed
+    order. Covers the paying order whose service crashed, synchronous copies with either of two, and send
+    records against repeats from the relay and the scheduler. Explains why tickets come back after a sell-out,
+    and how two cut-off scanners can each admit a code.
+rubric:
+- dimension: requirements
+  strong: Asks for the biggest sale's size, free and paid, how long a buyer may take to pay, what a retry
+    may do, who gets reminders and when, and how the door works.
+  weak: Designs a form and a table, and never asks about the opening or retries.
+  level:
+    mid: Asks about sizes and reminders once the opening is given.
+    senior: Asks about retries and the time to pay before designing.
+    staff: Also asks about the door's signal and what one database takes.
+- dimension: estimation
+  strong: 'Skips the small daily numbers, and works the opening: the reloads, the tries against one row
+    and the database, and how long the sale takes against the time to pay.'
+  weak: Works out only daily totals, which are small, and misses the minute that matters.
+  level:
+    mid: Works out the reloads at the opening.
+    senior: Works out the tries against what the database takes, and sizes a plan from it.
+    staff: Sees one row's limit, and works out why tickets come back after a sell-out.
+- dimension: architecture
+  strong: A ticket service and a sales database with copies, a sweeper, a change log feeding a notifier
+    and a scheduler, an edge with a count file, and scanners with their own lists.
+  weak: One box for everything, or the count kept in a cache.
+  level:
+    mid: Reaches the service, the database, an edge and a reminder table.
+    senior: Adds the sweeper, the change log and the planned rate, each tied to a need.
+    staff: Adds the split count, synchronous copies and send records, each with its reason.
+- dimension: deepDive
+  strong: Makes the check and the change one statement, makes retries safe by order id, ends holds on
+    the database's clock, and checks a lapsed paying order with the payment service.
+  weak: Names locks, caches or queues with no mechanism, and stays at the surface when pushed.
+  level:
+    mid: Fixes the race with one statement once shown it.
+    senior: Handles the lost reply and the walk-away without help.
+    staff: Handles the crash after a charge and the row-lock limit at the opening.
+- dimension: tradeoffs
+  strong: 'Says what each choice costs: a count a second or two old, a millisecond per commit, buyers
+    told try again, a rare second message, a code that can get in twice while scanners are apart.'
+  weak: Presents choices as simply right.
+  level:
+    mid: Names the stale count once asked.
+    senior: Names a cost for each choice in the core.
+    staff: Says why a rare second reminder beats a missing one, and when they'd choose differently.
+- dimension: communication
+  strong: Follows one buyer through the system, and names what breaks before each change.
+  weak: Draws the final system first, and can't say why each part is there.
+  level:
+    mid: Explains each part when asked why it's there.
+    senior: Leads, naming what breaks before each change.
+    staff: Keeps time across phases, and steers toward the opening and the crash cases.
+notes: 'Never hand over a fix. When a candidate is stuck, ask a smaller question, such as how many tickets
+  each read sees. Don''t name a mechanism or give its sizes; the good answers above are for judging, not
+  for saying. Listen for the race: most candidates read the count, check it in code and write it back.
+  Let their own walk-through of two buyers show the four tickets. A select for update passes; a count
+  kept in a cache does not. Ask for the opening''s numbers before the design, and see whether they find
+  the one row''s limit. If they jump to letting through a rate before splitting the row, it''s not wrong:
+  ask what rate one row allows. Holds and retries matter more than reminders here; push on reminders only
+  once the opening works. A candidate who accepts a rare second reminder and says why is right; one who
+  promises every reminder exactly once has missed the crash between sending and recording. Judge by what
+  the candidate reached alone: a step reached only after a nudge counts a level lower. Keep to the phase
+  minutes, and move on when a phase runs out.'

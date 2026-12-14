@@ -1,0 +1,547 @@
+# Sam's lesson for Event Management System: one entry per outline step, in its order, written ahead for speech.
+# Numbers are {{id}} from numbers.yaml; a board is a figure, figure@group, or map@step.
+steps:
+- step: one-table
+  frame: We're building the system behind an events company. Lena runs Lantern Night, a concert on Saturday
+    at 20:00, with Standing and Balcony tickets. Priya wants two Standing tickets, one for her and one
+    for her friend Ana. Let's start with the simplest thing that works.
+  ask: What's the least we need to let Lena sell tickets and Priya buy two?
+  answers:
+    right:
+    - One service and one database. A row per event, a row per ticket type with a remaining count, and
+      an order with a registration per guest.
+    - A table of ticket types with how many are left. A buy lowers it and writes an order, all in one
+      go.
+    wrong:
+    - says: Count the registration rows on every buy, with no remaining column
+      breaks: It works, at a cost. Every buy counts every row of the type, and two buyers can still both
+        count enough.
+    - says: Put a cache and a queue in front from the start
+      breaks: Not yet. A cache is a fast copy kept in memory, and a queue is a line of work done later.
+        Nothing on an ordinary day needs them. We'll meet the numbers that do.
+    - says: Lock the whole table while a buy runs
+      breaks: It works for one buyer at a time, but it stops every other event's sales too. We'll look
+        at the race this guards against in the next step.
+  hint: What does Lena create, and what does each buy change?
+  beats:
+  - say: One service, the ticket service, and one database. A service is a program on our servers that
+      the apps call. When Lena creates Lantern Night, it writes one events row and one row per ticket type.
+    board: tables@event
+    note: events, ticket_types
+  - say: Each ticket type row keeps its capacity and a remaining count. That's the number every buy changes.
+  - say: 'Priya''s buy reads remaining for Standing. If at least two are left, it writes the lower count.
+      Then it inserts an order, and one registration per guest: Priya and Ana.'
+    board: tables@buy
+    note: orders, registrations
+  - say: The form asks for each guest's email, so Ana gets her own ticket and reminders. Each registration
+      also gets a random code. Staff will scan it at the door.
+  - say: 'All those writes go in one transaction: a group of writes the database makes all together, or
+      not at all. So a crash never leaves a lower count with no order.'
+    note: 'transaction: all or nothing'
+  - say: A paid order begins unpaid. After the commit, the service charges Priya's card through our payment
+      service and marks the order confirmed. A free order is confirmed at once.
+  - say: Lena's guest list is a query on the registrations of confirmed orders. When she adds a guest
+      by hand, that's a buy at no charge, from the same count.
+  - say: Is one database enough? {{daily_orders}} spread over a day's seconds is {{orders_per_s}}. The
+      busiest hour is {{peak_factor}} that, {{peak_orders}}. One database takes that easily.
+    board: map@one-table
+  - say: But look at the buy again. The read and the write are two statements. Keep that in mind.
+  term: transaction
+- step: last-tickets
+  frame: Three Balcony tickets are left. Priya and Tom each ask for two, in the same millisecond. Both
+    reads see three, both see enough, both write one, and both are told yes.
+  ask: Three Balcony tickets are left and Priya and Tom each ask for two at once. Where must the check
+    and the change happen?
+  answers:
+    right:
+    - 'In the database, in one statement: lower remaining by two only where at least two are left.'
+    - One update with the check in its where clause, so the database decides under the row's lock.
+    - Lock the row when reading it, with select for update, then write. That works too, holding the lock
+      a little longer.
+    wrong:
+    - says: It's already in a transaction, so it's safe
+      breaks: Not under read committed, the setting most databases start with. A read there sees what
+        others have committed and takes no lock. Neither buy has committed yet, so both read three.
+      shows: two-buyers@race
+    - says: Keep the remaining count in a cache, such as Redis, and lower it there in one step
+      breaks: The step is safe, but the count can drift from the orders, and a cache that fails over can
+        lose the last decrements. Then it sells tickets twice. The count must live where the order is
+        written.
+    - says: Put every buy for the event on a queue with one worker
+      breaks: It works, at a cost. Each buyer waits behind everyone before hearing back, and the database
+        already puts them in line on the row.
+    - says: Read a version number, and write only if it hasn't changed
+      breaks: It works, at a cost. The loser reads and tries again, and with thousands on one count, the
+        retries become the load.
+  hint: Two buyers both read three before either writes. What if the read and the write were one thing?
+  beats:
+  - say: Here's what happens. Priya reads three, Tom reads three. Each writes one. Four tickets sold from
+      three.
+    board: two-buyers@race
+  - say: 'This is a race: two requests whose result depends on which runs first. The transaction doesn''t
+      stop it. Most databases start in a setting called read committed, where a read sees only what''s
+      committed, and takes no lock.'
+    note: 'race: two reads of the same count'
+  - say: So make the check and the change one statement. Lower remaining by two, only where remaining
+      is at least two.
+    board: two-buyers@one-statement
+    note: remaining - 2 where remaining >= 2
+  - say: 'That''s a conditional update: a write that happens only if a check on the same row still passes.'
+    note: conditional update
+  - say: The database runs it under the row's lock, a mark that makes other writers of the row wait.
+      Tom's statement waits for Priya's to commit, re-checks, finds one left, and changes nothing.
+  - say: The order goes in the same transaction, so the count and the order change together. When no
+      row changes, the service rolls the whole transaction back, order row and all, and tells Tom too
+      few are left.
+    board: map@last-tickets
+  - say: 'The cost: every buyer for a type now waits for one row''s lock, one at a time. Fine today. We''ll
+      meet it again when a big sale opens.'
+  term: conditional-update
+- step: lost-reply
+  frame: Priya buys on a train. The database takes two tickets for her, but the reply is lost in a tunnel.
+    Her app sends the same call again.
+  ask: The reply to Priya's buy is lost and her app sends the same call again. How many tickets does she
+    have?
+  answers:
+    right:
+    - Four, unless the call carries an id. The app makes an order id when the form opens, and a retry
+      with it finds the order already there.
+    - 'Make the retry recognisable: a unique order id from the app, as the order''s key, so the second
+      insert does nothing.'
+    wrong:
+    - says: Don't let the app retry
+      breaks: Then a lost reply leaves Priya with tickets she doesn't know about, and no answer.
+      shows: lost-reply@lost
+    - says: Check whether Priya already has Standing tickets first
+      breaks: It's a read then a write again, and she may really want two more for friends.
+    - says: The server makes the id when the page loads
+      breaks: It can work, if each buyer gets their own. But later we'll serve the same page to everyone
+        from a cache, so we let the app make it.
+  hint: How could the service tell a retry from a new buy?
+  beats:
+  - say: As far as the service knows, the second call is a new buy. So Priya now has four tickets.
+    board: lost-reply@lost
+  - say: So the app makes a random order id when the form opens, and sends it with every try. It comes
+      from a secure random source, so nobody can guess another buyer's.
+  - say: The order id is the primary key of the orders table, the column that names each row, so no two
+      rows can share it. The buy inserts the order first, and takes tickets only if the insert went in.
+    note: order id = the order's key
+  - say: On a retry, the insert finds the id taken. The service takes no tickets, and returns the order
+      if it's Priya's.
+    board: lost-reply@retry
+  - say: 'That order id is an idempotency key: an id sent with a request, so that sending it again does
+      nothing new.'
+    board: map@lost-reply
+    note: idempotency key
+  - say: The payment service already makes a retried charge safe the same way. Its key is the order id
+      plus a try number. We'll see why when Priya pays.
+  - say: 'The cost is small: the app keeps the id until it hears back. But Priya has two tickets now,
+      and hasn''t paid. What if she never does?'
+  term: idempotency-key
+- step: holds
+  frame: A buyer has {{pay_min}} to pay, and nobody may be charged without tickets. Tom tries again and
+    gets two Standing tickets, then closes the tab.
+  ask: Tom has two Standing tickets and closes the tab. How do they come back, even if a worker is down?
+  answers:
+    right:
+    - Store the end time in the order row, from the database's clock, and have a sweeper give back every
+      lapsed order.
+    - Each unpaid order has a held-until time. A job that any server can run finds lapsed ones and adds
+      their tickets back.
+    wrong:
+    - says: Set a timer for each order that puts the tickets back
+      breaks: A restart loses the timers, and those tickets stay out for ever.
+    - says: Charge the card first, then take the tickets
+      breaks: When taking them then fails, someone has paid for nothing.
+    - says: Release every lapsed order, paying or not
+      breaks: A service that charged Priya and crashed before confirming would lose her paid tickets.
+        A paying order needs a check first.
+      shows: walk-away@paying
+    - says: Work out what's left from the orders each time
+      breaks: It works, at a cost. Every buy adds up every live order of the type, and the check and the
+        change are apart again.
+  hint: 'What survives a restart: a timer in memory, or a time in a row?'
+  beats:
+  - say: 'A paid order is born held. It gets a held_until time: now plus {{pay_min}}, set by the database''s
+      own clock.'
+    board: walk-away@held
+    note: held until now + {{pay_min}}
+  - say: 'That''s a hold: tickets set aside for one buyer until a set time. A free order skips it and
+      is confirmed at once.'
+    note: hold
+  - say: Why the database's clock? One clock decides. Servers a few seconds apart would disagree about
+      which holds have lapsed.
+  - say: A sweeper, a small job that tidies up on a timer, runs every few seconds. In one transaction,
+      it marks lapsed holds released and adds their tickets back. Two can run at once, since each change
+      checks the state first.
+    board: map@holds
+  - say: Now paying. Before charging, the service turns the hold to paying and moves its end on by more
+      than the slowest answer the payment service gives. That works only while the hold is live.
+    board: walk-away@paying
+  - say: The confirm changes the order only if it's still paying. So a payment and a lapse can't both
+      win. Whichever commits first, the other changes nothing.
+  - say: If the card is declined, the order goes back to held, and Priya can try another card. Each try
+      sends its own key, the order id plus a try number. The same key would just replay the decline.
+  - say: One case needs care. The service charges Priya, then crashes, and her order lapses while paying.
+  - say: So the sweeper first asks the payment service about that order. Charged, it confirms. Not charged,
+      it cancels the charge there, so a late answer can't take money, then releases.
+  - say: 'The cost: tickets come back only when the sweeper runs. If it stops, the page can say gone while
+      tickets are free. But nothing is sold twice.'
+  term: hold
+- step: failover
+  frame: 'A database machine can fail, so we keep a copy: a second machine that replays every write and
+    takes over. By default, it''s updated in the background, a moment behind.'
+  ask: The database said yes to Priya and then failed. What must be true for the copy that takes over?
+  answers:
+    right:
+    - It must already have Priya's order. So each commit waits until a copy has it before she's told yes.
+    - 'Copy synchronously: no yes until a copy has the write. Keep two copies and wait for either one.'
+    wrong:
+    - says: Copy to the replica in the background, as usual
+      breaks: A failover loses the last writes. Here a lost write is a ticket sold twice.
+      shows: primary-fails@behind
+    - says: Back up the database every few minutes
+      breaks: A restore loses every order since the backup.
+    - says: Wait for one particular copy
+      breaks: It works, at a cost. When that copy dies, every commit waits and sales stop. Wait for either
+        of two.
+  hint: 'When is Priya told yes: before or after a second machine has her order?'
+  beats:
+  - say: Here's the failure. The main machine tells Priya yes, then fails before its copy has her order.
+      The copy takes over with her tickets still on sale.
+    board: primary-fails@behind
+  - say: So each commit waits until a copy has it, before the buyer hears yes.
+    board: primary-fails@in-step
+  - say: 'That''s synchronous replication: copying each write to another machine before saying it''s done.'
+    note: synchronous replication
+  - say: But if we wait for one named copy and it dies, sales stop. So we keep two copies, and wait for
+      whichever answers first. The one holding every confirmed write takes over.
+    board: map@failover
+    note: two copies, wait for either
+  - say: If the old main machine was only cut off, it still can't say yes. Every commit needs a copy,
+      and both copies now follow the new main.
+  - say: 'The cost: a millisecond or two on every commit. The count row''s lock is held that much longer.
+      Remember that for the opening.'
+  - say: 'Priya has paid now. Next: how she hears about it.'
+  term: synchronous-replication
+- step: confirmation
+  frame: Priya's payment is confirmed and committed. Then the service crashes, before it sends her email.
+    Nothing else knows she bought.
+  ask: Priya's payment commits and the service crashes. How does she still get her confirmation?
+  answers:
+    right:
+    - Write the news in the same transaction as the sale, as a row in a changes table, and have a separate
+      job send it on.
+    - 'An outbox: a change row committed with the order, read by a relay that puts it on a log for the
+      notifier.'
+    wrong:
+    - says: Send the email after the commit
+      breaks: A crash between the two loses it.
+      shows: crash-after-pay@crash
+    - says: Send the email before the commit
+      breaks: A commit that then fails leaves an email for a ticket nobody has.
+    - says: Write to the database and to a queue in the same call
+      breaks: They are two systems. One can succeed while the other fails.
+  hint: What's the one write you know happened if the sale happened?
+  beats:
+  - say: Here's the crash. The confirm commits, the service dies, and the email never goes.
+    board: crash-after-pay@crash
+  - say: 'So write the news with the sale. The confirm''s transaction also inserts a row in a changes
+      table: Priya''s order is confirmed.'
+    note: change row, same commit
+  - say: 'That''s an outbox: a table of changes written in the same transaction as the data, and sent
+      on later.'
+    note: outbox
+  - say: A relay, a small job that passes rows along, reads the changes not yet sent, appends each to
+      a log, and marks it sent.
+    board: crash-after-pay@relay
+  - say: A log is a list of messages that only grows, such as Kafka. Each reader keeps its own place,
+      and reads at its own pace.
+    board: map@confirmation
+    note: 'log: each reader keeps its place'
+  - say: A notifier, the job that sends our emails and pushes, reads the log. It emails Priya and Ana
+      their confirmations, each with its ticket code. Other parts will read the same log later.
+  - say: 'The cost: the email comes a second later. And a relay that dies after appending, before marking,
+      appends again. Priya gets a rare second email. We''ll stop that later.'
+  term: outbox
+- step: big-page
+  frame: 'Lantern Night is the biggest sale: {{big_capacity}}. When it opens, {{fans_at_open}} are on
+    its page, each reloading every {{refresh_s}}.'
+  ask: '{{fans_at_open}} reload Lantern Night''s page every {{refresh_s}}. What should a reload reach?'
+  answers:
+    right:
+    - Not the database. The page is the same for everyone, so serve it from a CDN at the edge, and put
+      the live count in a small file apart.
+    - Cache the page near the fans, and keep the tickets left in a small file rebuilt every second.
+    wrong:
+    - says: Read the database on every load
+      breaks: That's {{rush_rps}} on the machine whose count row buyers are waiting for.
+      shows: opening-reads@before
+    - says: Add more page servers
+      breaks: They all read the same database.
+    - says: Add read copies of the database
+      breaks: 'It works, at a cost: many machines, each paid for, all serving a page that''s the same
+        for everyone.'
+    - says: Cache the whole page, count and all, at the edge
+      breaks: It works, at a cost. The count is as old as the page. A short life sends more reads through,
+        and a long one shows a wrong count.
+  hint: Is the page different for each fan? What part of it changes?
+  beats:
+  - say: '{{fans_at_open}}, each reloading every {{refresh_s}}, is {{rush_rps}}. Here it is to scale.'
+    board: opening-reads@before
+  - say: Every one would read the database that decides the count. But the page is the same for every
+      fan.
+  - say: 'So we cache it, not in our own memory this time but on servers near the fans. Those servers
+      are a CDN, and we call them the edge. A copy lives there for a minute.'
+    board: map@big-page
+    note: 'CDN: copies near the readers'
+  - say: The count changes, so it goes in a small file of its own. The file holds the tickets left per
+      type, and a sold-out flag.
+    board: page-and-count
+    note: 'count file: every second'
+  - say: A count job reads the count rows every second and writes the file. The edge keeps the file a
+      second, and the app reads it every few seconds.
+  - say: Because the job reads the rows themselves, sales, lapsed holds and returned tickets all show.
+  - say: The edge answers {{cdn_hit}} of reads. So only {{origin_rps}} reach us, and none of them touches
+      the count.
+    board: opening-reads@after
+  - say: 'The cost: the count is a second or two old. Priya can see tickets, press buy, and hear too few.
+      The database decides, not the page.'
+  term: cdn
+- step: count-rows
+  frame: The page is cheap now. But {{buyers_at_open}} press buy in the first {{burst_s}}, and every try
+    is a statement on one count row.
+  ask: Every try waits on one count row that takes {{row_txn}}, and tries come at {{rush_tps}}. What do
+    we change?
+  answers:
+    right:
+    - Split the type's count over several rows, each with a share. A buy picks one at random, so buys
+      rarely wait on the same lock.
+    - 'Shard the counter: a few rows per big type, summed to read.'
+    wrong:
+    - says: Drop the wait for a copy to make commits faster
+      breaks: It brings back the failover that sells Priya's tickets twice.
+    - says: Let only what one row takes through to the database
+      breaks: It works, at a cost. The sale then runs far below what the database takes.
+    - says: Scale the database up for the night
+      breaks: A bigger machine doesn't help one row. Every try still waits on the same lock.
+    - says: Let through only part of the tries
+      breaks: We'll need that too, and soon. But first make the count itself take more, or we'd let through
+        only what one row takes.
+  hint: If one row is the bottleneck, what if there were several?
+  beats:
+  - say: '{{buyers_at_open}} in {{burst_s}} is {{rush_tps}}. Every one waits for the row''s lock.'
+    board: count-row@one
+  - say: And each commit holds the lock while it waits for a copy. So one row takes about {{row_txn}}.
+    board: opening-buys@tries
+  - say: So split a big type's count over several rows, each with a share. A buy picks one at random.
+      Different buys mostly lock different rows.
+    board: count-row@split
+  - say: 'That''s a sharded counter: one count split over several rows, added up to read.'
+    note: sharded counter
+  - say: How many rows? The database takes {{store_txn}}. Divided by {{row_txn}} a row, that's {{count_rows}}.
+      More would buy nothing.
+  - say: We'll let in only half that, so each row runs about half busy, which soaks up uneven random
+      picks.
+    board: map@count-rows
+    note: '{{count_rows}} for a big type'
+  - say: Near the end a row runs short. Replay the last three Balcony tickets, now one each in three
+      rows, the fourth empty. Priya's random row has one, so she locks the rows in order and takes one
+      from each of two.
+    board: count-row@last
+  - say: Now one ticket is left in total, in the row Priya didn't use. Tom asks for two, checks every
+      row, and finds just that one. He hears too few, and nothing changes.
+  - say: The order records each row it took from and how many, so a lapsed hold goes back there. The count
+      job adds the rows up.
+  - say: 'The cost: near the end, a buy can lock every row. And the rows together take {{store_txn}},
+      while tries still come at {{rush_tps}}.'
+  term: sharded-counter
+- step: opening
+  frame: Tries come at {{rush_tps}}. The split rows bring one event up to what the whole database takes,
+    {{store_txn}}. And every other event shares that machine.
+  ask: Tries come at {{rush_tps}} and the database takes {{store_txn}}, for every event. What reaches
+    it?
+  answers:
+    right:
+    - Only a planned rate for big sales, below what the database takes. Refuse the rest early with try
+      again, and say sold out without asking the database.
+    - 'Admission control: let through a fixed rate of buys and turn the rest away at the service.'
+    wrong:
+    - says: Add servers in front
+      breaks: Every try still ends at one database.
+      shows: opening-buys@tries
+    - says: Queue every try and answer each in turn
+      breaks: It works, at a cost. Most buyers wait minutes to hear the tickets are gone.
+    - says: Keep one shared tally of tries for the plan
+      breaks: Every try would wait on it. It becomes one more hot row, like the count we just split.
+    - says: Scale the database up for the night
+      breaks: 'It works, at a cost: a bigger machine for {{sell_out_s}} of selling, and every other event
+        still shares it.'
+  hint: If the database can take only so much, where should the rest be turned away?
+  beats:
+  - say: The ticket service lets through a planned rate, and refuses the rest early.
+    board: opening-buys@plan
+  - say: 'That''s admission control: letting in only the work a system can take, and turning the rest
+      away early.'
+    note: admission control
+  - say: 'The plan is one budget for all big sales: half of {{store_txn}}, {{store_plan}}. Lantern Night
+      opens alone, so it gets all of it. Two sales opening together would split it.'
+    note: 'plan: {{store_plan}}'
+  - say: The other half is for small events, the sweeper, the count job, and each admitted order's paying
+      and confirm writes, spread over the minutes buyers take to pay.
+  - say: Each copy of the ticket service takes an equal share of the plan. A shared tally of tries would
+      be one more hot row, like the count we just split.
+    board: map@opening
+  - say: A refused buyer hears try again, with a random wait. Once the count file says sold out, the service
+      says so at once. It trusts the flag only while the file is a few seconds old, in case the count
+      job has died.
+  - say: Now the problem from the start. {{big_capacity}} at two a buy is {{orders_flash}}. At {{store_plan}},
+      they're all taken in {{sell_out_s}}.
+    board: sale-minutes@rush
+  - say: 'But a buyer has {{pay_min}} to pay, {{hold_over_sell}} as long as the sale took. {{abandon_pct}}
+      walk away: {{back_orders}}.'
+  - say: 'As those holds lapse, the sweeper gives the tickets back, the count file shows them, and Tom''s
+      friend buys two. Not a bug: the holds working.'
+    board: sale-minutes@return
+    note: sold out, then back
+  - say: 'The cost: most buyers hear try again, and apps that retry hardest win more often. The plan is
+      a guess, so the service lowers it when the database''s load climbs.'
+  term: admission-control
+- step: reminders
+  frame: 'Priya has her tickets. Each guest gets two reminders: a day before and an hour before. Priya''s
+    are due Friday at 20:00 and Saturday at 19:00. So are Ana''s.'
+  ask: How would you find the reminders due right now without reading the ones that aren't?
+  answers:
+    right:
+    - Write a row per reminder with its due time, keep them sorted by due time, and read only the ones
+      due and unsent.
+    - A reminders table with an index on due time. A scheduler claims what's due every few seconds.
+    wrong:
+    - says: Scan every registration at each look
+      breaks: Registrations are kept for years. A look would read {{rows_kept}} to find a few thousand.
+      shows: finding-due@scan
+    - says: A timer for each reminder
+      breaks: A restart loses them, and a lost timer is a reminder that never goes.
+    - says: Schedule one job per event that sends all its reminders
+      breaks: It works for the event. But a job that dies halfway has no record of who was sent.
+  hint: Think of a diary sorted by date. Which page do you open?
+  beats:
+  - say: 'Registrations pile up: {{daily_orders}} a day at {{tickets_per_order}} each, kept {{retention_years}}.
+      That''s {{rows_kept}}. No look should read them all.'
+    board: finding-due@scan
+  - say: 'So the scheduler, the job that decides when each reminder goes, reads the change log too. For
+      each confirmed ticket, it writes two rows to a reminder store, a database of its own.'
+    board: map@reminders
+  - say: Each row holds the event, the order and the registration, the kind, the due time, and the guest's
+      email and push address. A ticket bought on Saturday afternoon gets no day-before row, as that time
+      has passed.
+  - say: 'An index keeps them in order: a sorted list the database keeps beside a table, to find rows
+      without reading them all. Here, by due time.'
+    board: finding-due@due
+    note: index on due time
+  - say: Every {{scan_s}}, the scheduler claims the rows due and unsent, in one statement on the database's
+      clock. To claim a row is to stamp it mine until a time, so no other scheduler takes it.
+    note: claimed until a time
+  - say: A look repeats that statement until a batch comes back short, so it takes everything due. A second
+      scheduler skips claimed rows. If one dies, its rows are taken again when the claim lapses.
+  - say: It puts each claimed reminder on a reminder log, apart from the change log, with notifiers of
+      its own. So a sale's flood of confirmations never sits in front of a reminder. Then it marks the
+      row handed out.
+  - say: How late can one be? Lantern Night's {{big_capacity}} guests each get an email and, with our app,
+      a push. That's up to {{big_reminder_msgs}}. The provider, the outside service that delivers them,
+      takes {{send_rate}}, so they take {{big_reminder_s}}.
+    board: reminder-time
+  - say: Add a look, {{scan_s}}, and the last is at most {{reminder_late_s}} late. Against a lead of {{lead_min}},
+      that's fine. Several big events at once share the provider, and the soonest due go out first.
+  - say: But a scheduler can die after handing a reminder out, before marking it.
+  term: index
+- step: send-once
+  frame: The scheduler puts Priya's Saturday 19:00 reminder on the log, and the notifier sends the push.
+    The scheduler dies before marking the row. The claim lapses, and the next look hands it out again.
+  ask: The reminder went out, and the scheduler died before marking it. The next look hands it out again.
+    What stops a second message?
+  answers:
+    right:
+    - The notifier keeps a record of each send, keyed by registration, kind and channel, and skips a message
+      it has already sent.
+    - A unique send record per registration, kind and channel, checked before sending and written after.
+    wrong:
+    - says: Mark the row sent before handing it out
+      breaks: 'It works, at a cost: a crash in between means Priya is never reminded.'
+      shows: send-twice@crash
+    - says: Make it exactly once
+      breaks: The provider and our records are two systems. A crash between them leaves one not knowing.
+    - says: Record the send before sending
+      breaks: Then a crash after recording and before sending drops the reminder. A missing reminder is
+        worse than a rare second one.
+  hint: Who could remember that this message already went out?
+  beats:
+  - say: Here's the repeat. The push went out, the scheduler died, and the same reminder comes round again.
+    board: send-twice@crash
+  - say: 'So the notifier keeps a send record: the registration, the kind and the channel, email or push,
+      with a unique key on the three.'
+    board: send-twice@record
+    note: 'send record: registration + kind + channel'
+  - say: It checks for the record before sending, and writes it once the provider accepts. A repeat finds
+      it and is skipped.
+  - say: The same record stops the relay's rare second email. The kinds are confirmation, day before and
+      hour before. With the channel in the key, a failed push can be retried without a second email.
+    board: map@send-once
+  - say: But two copies arriving together could both check and both send. So each log is split into
+      parts by order id. Every message about one order goes to the same part, and one notifier reads
+      it in order. The second copy checks only after the first is recorded.
+  - say: 'One gap is left: a crash after sending, before recording. Then the repeat goes out. We accept
+      that, rarely.'
+  - say: 'That''s at-least-once delivery: sending that may repeat a message but never drops it. An hour
+      before the start, a missing reminder is worse.'
+    note: at-least-once
+  term: at-least-once
+- step: door
+  frame: Saturday, 19:30. Priya reaches Gate B. Staff scan her code, the arena's signal comes and goes,
+    and the line must keep moving.
+  ask: The arena's signal drops while Priya's at Gate B. How does the scanner decide?
+  answers:
+    right:
+    - From its own copy of the guest list, downloaded before the doors open. It marks codes used locally,
+      and syncs when it has signal.
+    - Each scanner holds every confirmed code, decides alone, refuses a second scan, and shares its marks
+      later.
+    wrong:
+    - says: Ask the server for every scan
+      breaks: When the signal drops, the line stops.
+    - says: Let her in and check later
+      breaks: A copied code gets in as many times as it is shown.
+  hint: What could the scanner carry with it before the doors open?
+  beats:
+  - say: 'Before the doors open, each scanner, the staff''s handheld reader, downloads the whole guest list for the event: every confirmed
+      ticket''s code.'
+    board: door@scan
+  - say: It decides each scan on its own, marks the code used, and refuses a second scan of it. The marks
+      live on the scanner's own storage, so they survive a restart.
+  - say: Whenever it has signal, it sends its marks to the check-in service and pulls new tickets.
+    board: door@sync
+  - say: 'That''s offline-first: working from a local copy, and syncing when the network is back.'
+    board: map@door
+    note: offline-first
+  - say: Is the list small? {{big_capacity}} codes at {{row_bytes}} each is {{list_bytes}}. Easy for any
+      scanner.
+  - say: The door's busiest minutes bring {{checkin_rps}}, which the check-in service takes easily when
+      it can be reached.
+  - say: 'The cost: two scanners cut off from each other can each let in the same code once. It shows
+      when they sync, or swap their marks.'
+  - say: A cut-off scanner also lacks tickets bought after its last download. Staff send that guest to
+      a gate whose scanner has signal.
+  term: offline-first
+recap:
+- say: Here's the whole system. We followed one ticket, and let each stage of its life break the design.
+  board: map
+- say: The last tickets gave us one statement. A lost reply gave us an order id. A walk-away gave us holds
+    and a sweeper.
+- say: A failed machine gave us commits that wait for a copy. A crash gave us the news written with the
+    sale.
+  board: flow-buy
+- say: The opening gave us the page at the edge, the count split over rows, and a planned rate for big sales.
+- say: Reminders gave us a schedule in due-time order and a record of each send. The door gave us the
+    list on every scanner.
+  board: flow-remind
+- say: 'If you remember one thing: where two things can happen at once, let one place decide, in one step.'
