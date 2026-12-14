@@ -1,0 +1,203 @@
+# Practice on your own: the plan, and the checkpoints a design must pass, three hints each.
+brief: Design booking for a hotel group of {{hotels}}. Guests search a city for their dates, see what's
+  free and the price, and reserve a kind of room for a run of nights. Hotels set their rooms and prices.
+  Two guests must never get the last room, and search must stay fast at {{searches_peak}}.
+plan:
+- part: 'Scope: room kinds, checkout, payment, no-shows, search'
+  minutes: 5
+- part: What a row holds, and the last room
+  minutes: 10
+- part: Whole stays, checkout and retries
+  minutes: 12
+- part: Changes of plan and guests who never come
+  minutes: 8
+- part: Search at the peak, and the price
+  minutes: 10
+checkpoints:
+- id: nora
+  case: Nora asks for four nights. Each night one of two suites is free, but no one suite is free all
+    four. Does she get in?
+  passes: Yes. Rows count rooms per type and night, every night has room, and the desk gives out suites
+    on arrival.
+  steps:
+  - count-by-type
+  - room-calendar
+  hints:
+  - Does Nora need a particular suite?
+  - When does the hotel really decide which suite is whose?
+  - Count rooms per type and night, and let the desk give out rooms on arrival.
+- id: last-room
+  case: Priya and Tom ask for Saturday's last Deluxe King within a millisecond. How many of them get it?
+  passes: One. The check and the change are one statement on the row, so the second finds no room.
+  steps:
+  - last-room
+  hints:
+  - What does each request read, and when does it write?
+  - Both reads can land before either write.
+  - Add one to booked only where booked is still under total, in one statement.
+- id: part-stay
+  case: Priya's Friday goes through, and then Saturday is full. What does she have?
+  passes: Nothing. All three nights are one transaction, undone as a whole when any night is full.
+  steps:
+  - whole-stay
+  hints:
+  - Does she want Friday on its own?
+  - Giving Friday back is another write that can fail.
+  - Take every night in one transaction, and roll back if one is full.
+- id: row-pace
+  case: A festival sends {{busy_night_rate}} to one hotel's night. Do you need a queue in front of the
+    database?
+  passes: No. One row takes about {{row_rate}}, one at a time, since a booking keeps it locked {{row_lock_ms}}.
+  steps:
+  - whole-stay
+  - busy-night
+  hints:
+  - How long does a booking keep a night's row locked?
+  - How many such bookings fit in a second?
+  - Compare one row's pace with the busiest night's.
+- id: typing
+  case: Priya takes nearly {{checkout_min}} to type her card. Is Saturday still hers?
+  passes: Yes. A hold keeps it until an end time set by the database's clock.
+  steps:
+  - hold
+  hints:
+  - When does your design take the room?
+  - Taking it at pay can lose it; taking it for good keeps it from everyone.
+  - Hold it until a set time, then give it back if she hasn't paid.
+- id: walks-away
+  case: Tom starts checkout for a Superior Twin and closes the app. When does the room go back on sale?
+  passes: 'Soon after his hold''s end time: the sweeper gives its nights back within {{sweep_s}}.'
+  steps:
+  - hold
+  hints:
+  - Who notices that Tom left?
+  - Nothing tells you he left; only the time does.
+  - A sweeper gives back holds past their end time.
+- id: late-payment
+  case: Priya's payment goes through just as her hold runs out. Can she pay for a room she doesn't have?
+  passes: No. Before giving back a paying hold, the sweeper asks the payment service to cancel it, and
+    confirms the hold instead if the money went through. The payment service remembers the cancel and
+    refuses any later charge for that hold's id.
+  steps:
+  - hold
+  hints:
+  - Two things can act on the hold at once.
+  - The payment service can remember what was done under a hold's id.
+  - Cancel the payment first, or confirm the hold if it went through.
+- id: lost-reply
+  case: Priya's hold reply is lost on a train, and the app sends it again. How many Saturdays does she
+    end up with?
+  passes: One. The repeat carries the same request key, fails on the unique key, and gets the first answer.
+  steps:
+  - retry
+  hints:
+  - How can the server tell a repeat from a new request?
+  - The app could label each action.
+  - A unique request key, inserted first, before any count changes.
+- id: move
+  case: Priya moves her stay a night later on a sold-out weekend. Can Tom take her Saturday in between?
+  passes: No. The move gives back Friday and takes Monday in one transaction, and never lets go of Saturday.
+  steps:
+  - cancel-move
+  hints:
+  - What happens to Saturday if she cancels first?
+  - Letting go and taking must be one change.
+  - One transaction that gives back Friday, takes Monday, and leaves the rest alone.
+- id: crossing
+  case: Omar moves from Monday night to Friday night while Priya moves from Friday to Monday. Can they
+    wait on each other for ever?
+  passes: No. Every transaction touches its nights in date order, so both start at Friday, and one waits
+    for the other.
+  steps:
+  - cancel-move
+  - chain
+  hints:
+  - Which row does each move lock first?
+  - Two moves locking in opposite orders can each wait on the other.
+  - Touch every transaction's nights in date order.
+- id: cancel-twice
+  case: Priya presses cancel twice. How many rooms come back each night?
+  passes: One. The cancel only acts while the booking is still confirmed.
+  steps:
+  - cancel-move
+  hints:
+  - What does the second press find?
+  - The booking's state has already changed.
+  - Cancel only where the state is still confirmed, in one transaction.
+- id: move-twice
+  case: Priya's app sends the same move twice. Does she give back Friday and take Monday twice?
+  passes: No. The move first updates the booking only where its version is still the one the app saw,
+    and reads the current nights from it. The repeat finds the version changed and does nothing.
+  steps:
+  - cancel-move
+  hints:
+  - A move leaves the booking confirmed. What can the repeat check?
+  - Something on the booking must change with every move.
+  - A version number on the booking, checked and raised first in the move's transaction.
+- id: no-shows
+  case: About {{noshow}} of the Deluxe Kings' guests never come. Can the Alder sell {{sell_limit}}? Can
+    it sell one more?
+  passes: 'Yes to {{sell_limit}}, the limit the hotel set. No to one more: the check uses the limit exactly.'
+  steps:
+  - overbook
+  - sizing-limit
+  hints:
+  - Who decides how far past the rooms to sell?
+  - The check that stops the last room can use any limit.
+  - A sell limit per type and night, set by the hotel, in the same check.
+- id: search-load
+  case: '{{searches_peak}} each read {{cells_per_search}}. Where do they read from?'
+  passes: Each search server's own copy in memory, fed by the database's change log, not the booking database.
+  steps:
+  - search-copy
+  hints:
+  - How many reads a second is that, against one database?
+  - Search may be a few seconds behind.
+  - Keep counts and prices in each search server's memory, fed by the change log.
+- id: stale
+  case: Search still shows Saturday's last room a second after Priya took it. Tom picks it. What happens?
+  passes: His hold runs on the database, finds Saturday full, says so, and offers another type.
+  steps:
+  - search-copy
+  hints:
+  - Which copy does the hold read?
+  - Search's copy is behind; the database isn't.
+  - The hold on the database is the only judge.
+- id: price-change
+  case: Saturday's price rises while Priya pays. What is she charged?
+  passes: 'What she held at: the hold copied each night''s price and version.'
+  steps:
+  - price
+  hints:
+  - When does the price get looked up in your design?
+  - A promise made at the hold should last.
+  - Copy each night's price into the hold, in the same transaction.
+self_check:
+  mid:
+  - I asked whether guests pick a room or a kind, and how long checkout takes.
+  - I counted rooms per type and night.
+  - I took the last room in one statement that checks and changes.
+  - I kept a stay whole in one transaction.
+  senior:
+  - I kept the room during checkout with a hold and an end time from the database's clock.
+  - I gave back lapsed holds with a sweeper.
+  - I made retries safe with request keys.
+  - I moved dates in one transaction.
+  - I sized search against one database and gave it its own copy.
+  staff:
+  - I made sure a guest never pays without a room when the payment is late.
+  - I ordered every transaction's nights by date, and said why.
+  - I sized the sell limit from the spread of arrivals.
+  - I copied prices into the hold, and covered a failover and the stream stopping.
+variants:
+- id: concert-seats
+  title: Numbered seats for a concert
+  change: Sell numbered seats for one night instead of kinds of room for many nights. What changes, and
+    what stays the same?
+- id: rental-cars
+  title: Cars rented by the day
+  change: Rent cars of a few kinds by the day, picked up at one branch and returned at another. What does
+    a row count now?
+- id: restaurant-tables
+  title: Restaurant tables by the half hour
+  change: Book tables for a party size and a time. Tables can be pushed together. How does counting change?
