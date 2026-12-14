@@ -1,0 +1,200 @@
+# Practice on your own: the plan, and the checkpoints a design must pass, three hints each.
+brief: 'Design a map service for the whole world: the map at any zoom in any language, search for places
+  and addresses, and driving routes with live traffic and an arrival time, returned in well under a second.
+  Roads are edited every day. Phones fetch about {{daily_tiles}} a day, and {{nav_sessions}} navigate
+  at the evening peak.'
+plan:
+- part: 'Scope: scale, route speed, traffic, edits'
+  minutes: 5
+- part: 'The map: what''s stored, and how it''s served'
+  minutes: 8
+- part: Turning an address into a pin
+  minutes: 4
+- part: Routes fast enough, on many servers
+  minutes: 15
+- part: Live traffic, the crash and the arrival time
+  minutes: 10
+- part: A day's edits by morning
+  minutes: 3
+checkpoints:
+- id: every-pan
+  case: Lena pans her map a little east. What work does your design do on a server?
+  passes: Almost none. Her phone works out which tiles cover the screen and fetches the new ones, mostly
+    from an edge cache.
+  steps:
+  - tiles
+  - draw-on-request
+  hints:
+  - What would drawing every pan on request cost at peak?
+  - Two people looking at the same street can share something.
+  - Cut the world into fixed squares named by zoom, column and row, made once and cached near people.
+- id: new-language
+  case: The map adds a new language for street names. What has to be made again?
+  passes: Nothing on the server. Tiles hold map data with names, and the phone draws them in the new language.
+  steps:
+  - map-data
+  hints:
+  - What does a tile hold in your design?
+  - A picture fixes the language; data doesn't.
+  - Store roads, shapes and named labels, and let the phone draw them.
+- id: deep-zoom
+  case: Lena zooms in further than the deepest stored zoom. What does her phone show?
+  passes: The deepest stored tile, drawn larger. It already holds every road, and lines stay sharp.
+  steps:
+  - map-data
+  hints:
+  - Does a deeper zoom have any road the last stored one lacks?
+  - Data, unlike a picture, doesn't blur when enlarged.
+  - Stop storing at zoom {{max_zoom}}, and draw that tile larger.
+- id: house-twelve
+  case: Alder Road's even side runs from 2 to 42, and number 12 has no point. Where is the pin?
+  passes: A quarter of the way along the segment, on the even side, set back from the road.
+  steps:
+  - find-address
+  hints:
+  - What does the map know about this segment?
+  - Where does 12 fall between 2 and 42?
+  - 'Place it by number along the segment: ten of forty, a quarter, on its side.'
+- id: small-graph
+  case: Home to A is 60 seconds, Home to B 120, A to B 30, A to C 300, B to C 90, C to Mira's 60. What's
+    the fastest time to Mira's, and which way?
+  passes: 240 seconds, through A, B and C. The direct road from A to C is never used.
+  steps:
+  - road-graph
+  hints:
+  - Which junction can you be sure about first?
+  - B is nearer through A than straight from Home.
+  - 'Settle the nearest junction each round: A 60, B 90, C 180, Mira''s 240.'
+- id: long-drive
+  case: Someone asks for a drive across a country at the evening peak. How long does your search take?
+  passes: A few milliseconds. The search reads streets only near the ends, and crossing costs of cells
+    in between.
+  steps:
+  - cells
+  - road-graph
+  hints:
+  - How many junctions would a plain search settle?
+  - The middle of the drive only needs how long it takes to get across.
+  - Cut the graph into nested cells and keep each cell's costs from border point to border point.
+- id: graph-memory
+  case: Searches keep {{busy_cores}} busy. Where does the graph live?
+  passes: A whole copy on every route server, behind a load balancer. It fits in memory, so no search
+    crosses the network.
+  steps:
+  - every-server
+  hints:
+  - How big is the graph?
+  - Compare it with one server's memory.
+  - Copy it to every route server, and send each request to any of them.
+- id: service-road
+  case: A highway runs a few metres from a service road. Which road do your highway cars' reports land
+    on?
+  passes: The highway. The whole run of a phone's reports is matched at once, to roads that can really
+    be driven in the time between.
+  steps:
+  - phone-speeds
+  hints:
+  - One report alone could be on either road.
+  - A car can't hop between roads every few seconds.
+  - Match each phone's whole run of reports to drivable roads.
+- id: stopped-van
+  case: Four cars cross a segment in under a minute, and a stopped van takes five. What speed does the
+    segment get?
+  passes: About the four cars' speed. Each minute it takes the middle crossing, not the average.
+  steps:
+  - phone-speeds
+  hints:
+  - What would the average say?
+  - One odd crossing shouldn't decide the road.
+  - Take the middle crossing of each segment, each minute.
+- id: stuck-cars
+  case: Traffic on a segment stops completely. No car finishes crossing it. What does your traffic service
+    see?
+  passes: A slow segment. For each phone still on it, the speed is the metres moved over the seconds
+    taken, so a crawling car shows within a few reports and a stuck road doesn't look quiet.
+  steps:
+  - phone-speeds
+  hints:
+  - A crossing ends when a car leaves the segment.
+  - Cars that haven't left still say something.
+  - For a phone still on a segment, use the metres it has moved over the seconds taken.
+- id: the-crash
+  case: At 17:20 a crash makes one highway segment ten times slower. Lena reaches it at 17:35. Does her
+    route avoid it?
+  passes: Yes. Each minute the changed speeds reach every route server, which works out the crossing costs
+    they touch again in seconds. Her phone rechecks and gets a new route within minutes.
+  steps:
+  - recost
+  - phone-speeds
+  hints:
+  - What in your work done ahead depends on that segment's cost?
+  - The cells were cut by roads; the crash changed a speed.
+  - Keep the cells, work out their crossing costs again, and switch to the new set at once.
+- id: half-new
+  case: A search runs while new costs are being written. Can it see half old costs and half new?
+  passes: No. Searches read one set of costs. The server writes this minute's and last minute's changes
+    into an idle second set, re-costs it, then switches to it in one step.
+  steps:
+  - recost
+  hints:
+  - Where do the new costs go while they're worked out?
+  - Two sets of costs fit in memory.
+  - Fill a second set, then switch in one step.
+- id: ring-road
+  case: Lena reaches Kestrel's ring road at 18:15, in its rush. It's clear now. What arrival time do you
+    give her?
+  passes: 'One that times the ring road at its 18:15 speed: later than today''s speeds would say.'
+  steps:
+  - arrival-time
+  hints:
+  - When does she reach the ring road?
+  - What's it usually like then on a Friday?
+  - Time the drive in order, at the speed of each road when she reaches it.
+- id: new-road
+  case: An editor adds a road tonight. What do the edge caches do next morning?
+  passes: They keep every unchanged tile. They drop only the changed ones, which kept their addresses,
+    because the tile store told them.
+  steps:
+  - nightly-build
+  hints:
+  - How many tiles does one road change?
+  - What happens if every address changes?
+  - Rebuild touched tiles at the same address and tell the caches which ones changed.
+- id: restart
+  case: A route server restarts at 17:21 and misses two minutes of speed changes. What does it serve?
+  passes: Nothing until it has taken every live speed in force and worked out its crossing costs. Then
+    it tells the load balancer it's ready.
+  steps:
+  - failures
+  hints:
+  - Serving from old costs would route through the crash.
+  - The traffic service knows every live speed in force.
+  - Take the full current set, re-cost, then join the load balancer.
+self_check:
+  mid:
+  - I asked about scale, route speed, traffic and edits.
+  - I cut the map into squares made once and cached near people.
+  - I placed a pin by house number along its segment.
+  - I used a shortest-path search, and sized how long it takes.
+  senior:
+  - I stored map data, not pictures, and stopped at the deepest useful zoom.
+  - I worked out crossing costs of cells ahead, so a route takes milliseconds.
+  - I copied the whole graph to every route server, and sized it.
+  - I matched whole runs of reports and took the middle crossing.
+  - I timed the arrival at the speed when each road is reached.
+  staff:
+  - I kept the cells and worked out only their costs again each minute, and said how long it takes.
+  - I covered stuck cars, quiet roads and privacy.
+  - I rebuilt only touched tiles at the same addresses, and rolled out the graph safely.
+  - I said what happens when the traffic service or a route server fails.
+variants:
+- id: walking-transit
+  title: Walking and public transport
+  change: Add walking and public transport routes. What changes in the graph, the costs and the search?
+- id: offline
+  title: Offline maps
+  change: Let people download a region to use with no signal. What goes to the phone, and how does it
+    stay current?
+- id: delivery
+  title: Many stops in one trip
+  change: A delivery driver has twenty stops. Find a good order and the route. What do you reuse?
