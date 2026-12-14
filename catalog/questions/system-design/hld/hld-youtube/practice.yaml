@@ -1,0 +1,204 @@
+# Practice on your own: the plan, and the checkpoints a design must pass, three hints each.
+brief: Design a video sharing service. Ada uploads videos of any length from her phone, often on weak
+  networks. Kofi watches on any device, sometimes on a slow train. About {{upload_hours_day}} arrive and
+  {{watch_hours_day}} are watched a day. Views and likes must never be lost or counted twice, and one
+  video can reach {{viral_views}}.
+plan:
+- part: 'Scope: how much, how slow, how exact'
+  minutes: 5
+- part: A first design, and uploads that survive a drop
+  minutes: 8
+- part: Versions for every screen, ready in minutes
+  minutes: 10
+- part: Serving near the viewer, and a network that slows
+  minutes: 8
+- part: Counting views and likes
+  minutes: 10
+- part: Storage cost
+  minutes: 4
+checkpoints:
+- id: two-places
+  case: Where do Night Market's bytes live, and where do its title and owner live?
+  passes: Bytes in storage built for big files, in several copies; a small record in a database that points
+    at them.
+  steps:
+  - one-server
+  hints:
+  - Is a file of hundreds of megabytes like a row?
+  - A database is built for small rows that change.
+  - Put the bytes in object storage and a record in a database that points at them.
+- id: tunnel
+  case: Ada's upload is nearly done when the bus enters a tunnel. What has your server kept, and what
+    does she resend?
+  passes: Every acknowledged chunk is kept. The app asks for the count and resends from there, losing
+    at most one chunk.
+  steps:
+  - chunks
+  hints:
+  - Can a server keep half of one request?
+  - Send pieces the server acknowledges one by one.
+  - Open a session, send chunks that each say where they start, and resume from the session's count.
+- id: repeat-chunk
+  case: The answer to one chunk is lost, so the app sends that chunk again. Is it stored twice?
+  passes: No. A chunk is taken only if its start equals the count, in one conditional write; a repeat
+    gets the count back.
+  steps:
+  - chunks
+  - upload-trouble
+  hints:
+  - What does the server know about how far the upload got?
+  - Compare the chunk's start with the count.
+  - Accept a chunk only when its start equals the count, as one conditional write, and answer a repeat
+    with the count.
+- id: slow-train
+  case: Kofi gets {{slow_link}}, and the original is {{source_mbit}}. What does your design send him?
+  passes: A smaller rung that fits his line, from a ladder of versions made from the original.
+  steps:
+  - ladder
+  hints:
+  - Can his line carry the original?
+  - One smaller version can't suit both a phone and a television.
+  - Encode six rungs, from {{r144}} to {{r1080}}, and send one that fits.
+- id: long-film
+  case: Ravi uploads a three-hour film. How long until it plays?
+  passes: Minutes. It's cut into short slices encoded at once, so any video is done in about {{parallel_s}}
+    once cores are free.
+  steps:
+  - parallel
+  hints:
+  - How long does one core take for the whole film?
+  - Cut the work so the wait doesn't grow with the length.
+  - Cut slices of {{piece_s}} on segment marks, each a low and a high task, and encode them in parallel.
+- id: encoder-dies
+  case: An encoder dies halfway through a task. What happens to its segments?
+  passes: Its hold on the task runs out, the task goes back to the queue, and another encoder rewrites
+    every segment under the same names.
+  steps:
+  - parallel
+  - encoder-dies
+  hints:
+  - How does the queue know the encoder is gone?
+  - The encoder must keep renewing its claim.
+  - Lease each task; when the lease runs out, another encoder redoes it under the same names.
+- id: far-away
+  case: Kofi is an ocean away from your storage. Where does his first segment come from?
+  passes: From a nearby edge of a delivery network, or its regional shield, which reads storage only on
+    a miss.
+  steps:
+  - edge
+  hints:
+  - How far does each round trip go?
+  - Segments never change once written.
+  - Serve segments from a CDN's edges, with a shield in each region in front of storage.
+- id: viral-segment
+  case: A new segment of the viral video is asked for by every edge in a region at once. How many reads
+    reach storage?
+  passes: One. The shield fetches it once, and the other requests wait for that copy.
+  steps:
+  - edge
+  - viral-day
+  hints:
+  - Who sits between the edges and storage?
+  - Many requests want the same missing thing.
+  - Let the shield make one fetch, and have the other requests wait on it.
+- id: speed-drops
+  case: A minute in, with a full buffer, Kofi's speed falls to {{slow_link}}. Does his picture stop?
+  passes: No. The player picks the rung for each segment from its measured speed, so it steps down to
+    {{slow_pick}} at most.
+  steps:
+  - player-picks
+  hints:
+  - How long does a full buffer last at the fifth rung?
+  - Who knows the speed and the buffer?
+  - Let the player take the highest rung under {{safety}} of its measured speed, for every segment.
+- id: switch
+  case: The player switches from the fifth rung to the fourth between two segments. What must be true
+    for it to be seamless?
+  passes: Every rung's segments start at the same moments, each with a keyframe.
+  steps:
+  - player-picks
+  - parallel
+  hints:
+  - What does segment five of each rung cover?
+  - Where can a video start playing?
+  - Force a keyframe at every segment mark, in every rung.
+- id: viral-row
+  case: Night Market gets {{viral_views}}. What happens to the place its count is kept?
+  passes: Nothing much. Views go to a log split by video, and a counter writes its total once every {{flush_s}}.
+  steps:
+  - view-log
+  hints:
+  - How many writes a second does one row take?
+  - Does the row need every view, or how many there were?
+  - Append views to a log, and have a counter add them up per video before one write.
+- id: crash-replay
+  case: The counter writes a batch and crashes before saving where it got to. Does it count that batch
+    twice?
+  passes: No. The row keeps the log place of its last event, written with the total in one conditional
+    write, so a replay skips it.
+  steps:
+  - count-once
+  hints:
+  - Where can the crash fall?
+  - What if the row remembered which events it holds?
+  - Write the total and the log place together, only if the place hasn't moved, and skip events at or
+    before it.
+- id: resent-view
+  case: Kofi's player misses an answer and sends the same view twice, just before the counter restarts.
+    Is it counted twice?
+  passes: No. The counter drops ids seen in the last {{dedupe_s}}, and rebuilds them from the log before
+    counting again.
+  steps:
+  - count-once
+  hints:
+  - Is a resent view a replay?
+  - It carries the same view id.
+  - Drop ids seen recently, and rebuild them from the log on restart, including ids of events skipped.
+- id: half-like
+  case: The service writes Kofi's like row and crashes before telling the log. Is the like counted?
+  passes: Yes, once. Likes go only to the log, and the counter writes the row and totals in one transaction.
+  steps:
+  - likes
+  hints:
+  - What does the retry find?
+  - Two writes to two systems can be split.
+  - Append likes only to the log, and let the counter write the like row, totals and place in one transaction.
+- id: year-cost
+  case: What does keeping one year of uploads cost each month, and what does your design do about it?
+  passes: Full copies cost {{cost_hot}}. Originals on parity disks and unwatched videos trimmed to low
+    rungs bring it to {{cost_trimmed}}.
+  steps:
+  - tiers
+  hints:
+  - How many bytes a day, in how many copies?
+  - Which bytes are rarely read?
+  - Move originals to parity storage, and keep only low rungs of videos unwatched after a month.
+self_check:
+  mid:
+  - I asked how much arrives, how slow the networks are and how exact counts must be.
+  - I kept bytes in object storage and a record in a database.
+  - I uploaded in acknowledged chunks that resume after a drop.
+  - I encoded several versions and served them from near the viewer.
+  senior:
+  - I sized one upload, watching against uploading, and the viral row.
+  - I encoded in short slices, low rungs first, so the wait doesn't grow with length.
+  - I let the player pick a rung per segment, with cuts that line up.
+  - I counted views from a log split by video, adding up before writing.
+  - I kept a log place in each row so a crash can't count twice.
+  staff:
+  - I weighed sending chunks straight to storage against my own service.
+  - I handled resent views across a restart, and likes with one writer.
+  - I priced a year of storage and cut it with parity disks and trimming.
+  - I covered two counters on one part, a burst of uploads and deletes.
+variants:
+- id: live
+  title: Live streams
+  change: Add live streams, watched as they're filmed. What changes in encoding, segments and the manifest?
+- id: private
+  title: Private videos
+  change: Some videos are for invited viewers only. How do you keep their segments from strangers, through
+    the delivery network?
+- id: slow-countries
+  title: Very slow networks
+  change: Most viewers are on very slow networks in a few countries. What changes in the rungs, the segments
+    and where servers sit?

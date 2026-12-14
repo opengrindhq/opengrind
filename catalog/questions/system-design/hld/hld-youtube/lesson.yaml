@@ -1,0 +1,478 @@
+# Sam's lesson for the video sharing question: one entry per outline step, in its order, written ahead for speech.
+# Numbers are {{id}} from numbers.yaml; a board is a figure, figure@group, or map@step.
+steps:
+- step: one-server
+  frame: We're designing a video sharing service. Ada films a video called Night Market on her phone,
+    and her friend Kofi wants to watch it. Let's start with the least that lets both happen.
+  ask: What's the least we need so Ada can upload a video and Kofi can watch it?
+  answers:
+    right:
+    - A service that takes the file and stores it, a record of the video in a database, and a way for
+      the player to fetch the file.
+    - Store the file somewhere cheap for big files, keep a small record that points at it, and play the
+      file back from there.
+    wrong:
+    - says: Keep the video file inside the database
+      breaks: It works, at a cost. A database is built for small rows that change. Files of hundreds of
+        megabytes belong in storage built for big files, with the record pointing at them.
+      shows: video-record@bytes
+    - says: Send the file in chunks from the start
+      breaks: We'll need that in a moment, on the bus. On a fast, steady line, one request is enough,
+        so let's start there and let the bus show why.
+  hint: 'Think of two things: the video''s bytes, and a few facts about the video. Do they belong in the
+    same place?'
+  beats:
+  - say: Ada's app sends the whole file in one request to an upload service. A service here is just a
+      program on our servers that answers requests.
+    board: map@one-server
+  - say: The upload service writes the bytes to object storage, such as S3. That's storage for big files,
+      each kept whole under a name.
+    note: 'object storage: big files, kept whole'
+  - say: Ours keeps {{replicas}} of every file, on different machines. So one dead disk loses nothing.
+  - say: The service also writes a record to a database. The record holds the video's id, title, owner
+      and a state, uploading or ready. Its file field points at the bytes.
+    board: video-record@bytes
+    note: 'record: small facts, points at the file'
+  - say: Why two places? A database is built for small rows that change. Object storage is cheap for big
+      files that are written once and read whole.
+  - say: Kofi opens the page. A video service reads the record and sends it. His player fetches the file
+      from storage. It starts once it has the file's index, the table of where each picture sits.
+  - say: Views, likes and comments sit beside the record. A view adds one to a count, a like adds a row
+      and one to a count, and comments are rows by video.
+  - say: This works on a fast, steady line. But Ada is about to upload on a bus.
+  term: object-storage
+- step: chunks
+  frame: Night Market is {{video_bytes}}. On the bus, Ada's phone sends at {{uplink}}. So the upload takes
+    {{upload_s}}. Near the end, the bus enters a tunnel and the connection drops.
+  ask: Ada's upload is nearly done when the bus enters a tunnel. What should the drop cost her?
+  answers:
+    right:
+    - Almost nothing. Send the file in chunks, keep each one once it's stored, and resume from the last
+      one kept.
+    - Split the upload into pieces that the server acknowledges one by one, so after the drop the app
+      carries on from where the server says it got to.
+    wrong:
+    - says: Retry the whole request
+      breaks: The retry takes {{upload_s}} again, and the bus has more tunnels. Each try is as likely
+        to drop as the last.
+      shows: tunnel@one-request
+    - says: Send the chunks straight to storage on signed addresses
+      breaks: It works, at a cost. Signed addresses let the app write to storage for a while, so our servers
+        carry none of the bytes. But we can't keep a running checksum or stop an upload midway, and progress
+        follows one storage system's way of tracking parts.
+    - says: Accept chunks in any order and keep a list of what arrived
+      breaks: It works, at a cost. Progress becomes a list with gaps. In order, it's one number.
+  hint: What would let the server keep part of the upload, and let the app know which part?
+  beats:
+  - say: Our service stores a file only once the whole request arrives. Keeping part of it would mean
+      tracking how far it got. So the tunnel throws away everything Ada sent, and the retry takes just as
+      long.
+    board: tunnel@one-request
+  - say: 'So send the file in pieces, and keep each one. Ada''s app first opens an upload session: a record
+      of one upload in progress.'
+    board: map@chunks
+  - say: 'It gives the file''s size, and a checksum of the whole file: a short code worked out from every
+      byte. At the end, it proves the server holds exactly her file.'
+    note: 'checksum: proves the file arrived whole'
+  - say: Then the app sends chunks of {{chunk_bytes}}. Each says where in the file it starts. The service
+      stores the chunk, moves the session's count of bytes, and only then answers.
+    board: resume@send
+  - say: 'A chunk is taken only if its start equals the count. That check and the move are one conditional
+      write: a write that applies only if the count still holds what we expect.'
+  - say: A repeat fails that test, so it's answered with the count. Each copy of a chunk is stored under
+      its own name, so a refused copy never overwrites the winner. After the last chunk, the service joins
+      the winners in order.
+  - say: After the tunnel, the app asks for the count and carries on. A drop now wastes one chunk at most.
+      At {{uplink}}, a chunk of {{chunk_bytes}} takes {{drop_loss_s}}.
+    board: resume@again
+    note: a drop costs one chunk at most
+  - say: 'This is a resumable upload: an upload sent in pieces that are each kept.'
+    board: tunnel@chunks
+    note: resumable upload
+  - say: The service keeps a running checksum, saved with the count. So it checks the whole file at the
+      end without reading it again. Only then does its last write change the record's state.
+  - say: 'It costs servers: all {{ingest}} of uploads passes through ours at peak. That buys the running
+      checksum, and a quota check on every chunk: a check that Ada hasn''t gone past what she may upload.'
+  term: resumable-upload
+- step: ladder
+  frame: Kofi watches on a train, where his phone gets {{slow_link}}. Night Market's original is {{source_mbit}}.
+    So each second of video takes several seconds to fetch.
+  ask: Kofi gets {{slow_link}}, and the original is {{source_mbit}}. What do we have to make from Ada's
+    file?
+  answers:
+    right:
+    - Several smaller versions at different bitrates, so a slow phone gets a small one and a television
+      a sharp one.
+    - Encode the upload into a set of qualities, from tiny to large, and let each viewer get one that
+      fits.
+    wrong:
+    - says: Send the original and let the phone shrink it
+      breaks: The phone still has to download the original first, at {{source_mbit}}, faster than Kofi's
+        line.
+      shows: ladder@original
+    - says: Encode one smaller version for everyone
+      breaks: It's too big for the slowest networks, and too soft for a television.
+    - says: Serve it from servers near Kofi
+      breaks: Closer servers cut the wait, and we'll add them. But the original is still more bits a second
+        than his line carries.
+  hint: One screen is a television on a fast line, and another is Kofi's phone on a train. Can one file
+    suit both?
+  beats:
+  - say: Here's Kofi's speed beside the original. The original needs far more bits a second than his line
+      carries.
+    board: ladder@original
+  - say: 'So we encode each upload into several versions. Encoding turns a video into a new file, at a
+      chosen size and bitrate: the bits a second it takes to play.'
+    note: 'bitrate: bits a second to play'
+  - say: We make six versions, called rungs. They run from {{r144}} for the weakest networks to {{r1080}}
+      for large screens.
+    board: ladder@rungs
+  - say: Together they're a bitrate ladder. No rung is larger than the original, and the six add up to
+      {{ladder_mbit}}.
+    note: 'bitrate ladder: six rungs'
+  - say: Every rung is made first in a widely supported format, so old devices can play it.
+  - say: For now, one encoder takes the checked file and writes every rung. An encoder is just a machine
+      that runs the encoding.
+    board: map@ladder
+  - say: The record's state now goes uploading, processing, ready. The upload service's last write sets
+      processing, and the encoder finds its work among records in that state.
+  - say: Rights and safety checks run beside the encoding, and the video goes public only once they pass.
+  - say: Remember Ravi, Ada's friend, who uploads a three-hour film the same evening. With one machine
+      doing all the work, the work grows with the length.
+  term: bitrate-ladder
+- step: parallel
+  frame: Encoding every rung of one second of video takes {{encode_cost}}. A core is one of a machine's
+    processors, running one task at a time. Night Market is {{avg_length}}, so it takes {{serial_s}} on
+    one core. Ravi's three-hour film takes {{film_serial_s}}.
+  ask: Ravi's film takes {{film_serial_s}} on one core. How do we make it play within minutes?
+  answers:
+    right:
+    - Cut the video into short slices by time, and encode them on many machines at once.
+    - Split the work into small tasks of a few seconds each, run them in parallel, and do the cheap low
+      qualities first.
+    wrong:
+    - says: Use a faster machine
+      breaks: It cuts the wait by a factor, but the wait still grows with the length. A long film still
+        waits hours.
+    - says: One task for each rung
+      breaks: The top rung is most of the work, so one machine still encodes the whole video at full size.
+    - says: Start encoding while the upload is still arriving
+      breaks: Many phone files keep their index, the table of where each picture sits, at the end. So
+        the start can't be read until the last chunk lands.
+  hint: What if the wait didn't depend on how long the video is? Which way could you cut the work so that's
+    true?
+  beats:
+  - say: Cut the work by time. A small job we call the coordinator cuts the original into slices of {{piece_s}}.
+    board: pipeline@slices
+  - say: Each slice becomes two tasks on a queue, a list of work that machines take from. One task is
+      the three low rungs, the other the three high rungs.
+    board: pipeline@tasks
+  - say: A video can't be cut just anywhere. Most pictures are stored as changes from the one before.
+      A keyframe is a picture stored whole, so playing or cutting can start there.
+    note: 'keyframe: a picture stored whole'
+  - say: 'A task writes its seconds of each rung as segments: files of {{segment_s}} each, named by video,
+      rung and time.'
+    board: pipeline@segments
+  - say: Every slice starts on a mark, where one segment ends and the next begins. The encoder reads from
+      the original's last keyframe before the mark, and writes from the mark on, starting each rung with
+      a keyframe.
+  - say: Night Market becomes {{pieces}}, Ravi's film {{film_slices}}. A slice of {{piece_s}}, at {{encode_cost}}
+      for each second of video, takes {{parallel_s}}. With a free core for each task, either video is
+      done in about that.
+    board: encode-wait@tasks
+    note: wait no longer grows with length
+  - say: Free cores have to exist. {{upload_hours_day}} of video a day, at {{encode_cost}} for each second,
+      needs {{encoder_cores}} at the evening peak. We run that plus some spare. In a burst, the high tasks wait.
+  - say: Low tasks wait ahead of any high task. The coordinator marks each task done by its id, so a repeat
+      report counts once. When the low ones are all marked, it writes a manifest, the list of each rung's
+      segments, and marks the video ready.
+    board: map@parallel
+  - say: An encoder can die mid-task. So it holds each task for a short time and keeps renewing its hold.
+      If it dies, the hold runs out, and another encoder redoes the task under the same names.
+  - say: The price is many small tasks, a coordinator to keep track, and cuts that must line up in every
+      rung. Night Market is ready. Now Kofi has to get it.
+  term: keyframe
+- step: edge
+  frame: 'About {{watch_hours_day}} are watched a day. At the evening peak, {{peak_factor}} the average,
+    that''s {{viewers}} watching at once, each at about {{watched_mbit}}: {{egress}} in all. And Kofi
+    is an ocean away from our storage.'
+  ask: Kofi presses play, far from our storage. Where should the bytes come from?
+  answers:
+    right:
+    - From servers near Kofi that keep copies of the segments people ask for, a CDN.
+    - A delivery network with servers in many cities, which keeps popular segments and fetches the rest
+      from us once.
+    wrong:
+    - says: Add more storage servers
+      breaks: They're still far from Kofi, and {{egress}} would still leave one place.
+      shows: load@in-out
+    - says: Copy every video to every region
+      breaks: It works, at a cost. A region is a large area, such as a continent. Most videos are rarely watched, so nearly all the copies are wasted.
+        Servers near viewers can keep only what's asked for.
+    - says: Let the player switch quality as it goes
+      breaks: We'll need that soon, on the train. But it doesn't change where the bytes come from, and
+        Kofi is still an ocean away.
+  hint: Night Market's segments never change once they're written. Who could keep a copy of them, close
+    to Kofi?
+  beats:
+  - say: Here are the bytes in and the bytes out at peak, to scale. Uploads arrive at {{ingest}}, so watching
+      is {{egress_over}} uploading.
+    board: load@in-out
+  - say: Uploads can all come to one place. They're a small share, and a creator is waiting on the
+      encoding anyway. Watching can't, since every round trip delays Kofi's first picture.
+  - say: So we serve segments from a CDN, a content delivery network. That's servers near viewers that
+      keep copies of what they're asked for.
+    board: map@edge
+    note: 'CDN: copies near viewers'
+  - say: Its edge servers sit in many cities. A shield in each region, a large area such as a continent,
+      answers what an edge misses, a request for a segment it doesn't hold. Only the shield reads our storage.
+    board: edge-path
+  - say: A segment never changes once written, so an edge can keep it for a year. Only the small manifest
+      changes, so edges keep it for a few seconds.
+  - say: A viral video brings one more case. Many edges ask for a new segment at once. The shield fetches
+      it once, and the others wait for that copy.
+  - say: The page still comes from our video service. It keeps each record in a cache, a fast copy in
+      memory, for a minute, since a title rarely changes. For now the page reads the counts from the database
+      each time.
+  - say: The network answers {{cache_hit}} of segment bytes. What's left, {{storage_reads}}, still comes
+      from storage.
+    board: load@storage
+  - say: For now, the player picks one rung when the video starts, from the screen's size. Hold on to
+      that.
+  term: cdn
+- step: player-picks
+  frame: A minute in, Kofi's player is on the fifth rung, one below the top, at {{r720}}. Its buffer, the video fetched ahead
+    of what's playing, is full at {{buffer_s}}. Then his speed drops to {{slow_link}}.
+  ask: A minute in, with a full buffer, Kofi's speed falls to {{slow_link}}. What should happen next?
+  answers:
+    right:
+    - The player steps down to a rung that fits the new speed, before the buffer runs out.
+    - Let the player choose the rung for each next segment from the speed it measures.
+    wrong:
+    - says: Keep the rung picked at the start
+      breaks: Kofi's speed changes after that. Even a full buffer runs dry in {{stall_s}}, and the picture
+        stops.
+      shows: stall@fixed
+    - says: Let the edge pick the rung
+      breaks: It works, at a cost. The edge sees only its side of the connection, not the buffer, and
+        must keep state for every viewer.
+    - says: Let each rung place its own keyframes where scenes change
+      breaks: Then one rung's segments no longer cover the same seconds as another's. A switch jumps, or
+        waits.
+      shows: aligned@scenes
+  hint: Who knows Kofi's speed and how much video is left in the buffer, at every moment?
+  beats:
+  - say: At {{slow_link}}, a rung of {{r720}} arrives slower than it plays. Each second, the buffer gains
+      less than a second. So a full {{buffer_s}} runs dry in {{stall_s}}.
+    board: stall@fixed
+  - say: So the player picks the rung for every segment. It times each segment it fetches, judges speed
+      over its last few, and takes the highest rung at or under {{safety}} of that speed.
+    note: player picks each segment
+  - say: 'This is adaptive bitrate: the player choosing the version of each next few seconds.'
+    note: adaptive bitrate
+  - say: On the slow train, the measured speed falls within a few segments. {{safety}} of {{slow_link}} is
+      {{slow_pick}}, the fourth rung, which fits. The buffer dips while the slow segments arrive, then fills.
+    board: stall@picks
+  - say: It also makes the start fast. On a slow network, a first segment of the top rung takes {{start_high}}.
+      The second rung's takes {{start_low}}. So start on the second rung, and climb.
+  - say: A switch needs one thing. Every segment of every rung must cover the same seconds as its partner
+      in the other rungs, and start with a keyframe.
+    board: aligned@switch
+  - say: So back to step four. Each task now forces a keyframe at every mark of {{segment_s}}, in every
+      rung. A rung cut where scenes change can't be switched cleanly.
+    board: aligned@scenes
+    note: keyframes at the same marks
+  - say: It costs a few percent more bits, and every player needs the logic. On a slow line, the picture
+      goes soft rather than stopping.
+    board: map@player-picks
+  term: adaptive-bitrate
+- step: view-log
+  frame: A week later, Night Market goes viral. At its height it gets {{viral_views}}, and every view
+    still adds one to its row.
+  ask: Night Market gets {{viral_views}}, and one row takes {{row_writes}}. Where do those views go?
+  answers:
+    right:
+    - Into a log, and a counter adds them up per video for a few seconds before writing one total.
+    - Append each view to a durable log split by video, and write each video's total once per batch.
+    wrong:
+    - says: A bigger database
+      breaks: Every write still lands on the same row.
+      shows: hot-row@rates
+    - says: Spread the count over many rows
+      breaks: It works, at a cost. How many rows a video needs is decided in advance, and every page load
+        adds them up.
+    - says: Count in each server's memory, and write every few seconds
+      breaks: A crash loses views we already said were saved. Creators are paid by them.
+  hint: Does the row need every view one by one, or just how many there were in the last few seconds?
+  beats:
+  - say: '{{viral_views}} against the {{row_writes}} one row takes is {{viral_over_row}} what it can take.'
+    board: hot-row@rates
+    note: one row can't take it
+  - say: First, when is there a view? After half a minute of playing, the player reports one, with an
+      id it makes.
+  - say: The video service appends it to an event log, such as Kafka. That's a list of events, records
+      that something happened, that only grows, kept in copies, that readers work through in order.
+    board: map@view-log
+    note: 'event log: only grows, read in order'
+  - say: The service answers once several copies of the log hold the view. So an acknowledged view is never
+      lost.
+  - say: The log is split into parts by video id. A hash, a number worked out from the id, picks the part.
+      Each event there gets the next number, its log place. Night Market's part takes all {{viral_views}},
+      under the {{part_rate}} one part takes.
+    board: hot-row@part
+  - say: A counter reads each part in order. It adds up each video's views from the last {{flush_s}}, then
+      writes each total once. Night Market's {{viral_views}} for {{flush_s}} is {{folded_views}}, in one write.
+    board: fold
+  - say: Totals live in a counts store, a database kept for counts alone, apart from the record. Most videos get a view or two per batch.
+      About {{active_videos}} get one in each {{flush_s}}, so the store still takes {{count_writes}}.
+  - say: One store machine takes about {{shard_writes}}, so it's split by video over {{count_shards}}.
+      Each is a shard, holding its share of the videos, kept in copies on other machines.
+  - say: For now, a like writes a like row and appends a like event. And the counter can crash, and a
+      player can send a view twice.
+  term: event-log
+- step: count-once
+  frame: The counter writes Night Market's new total, then crashes before saving how far it got. It starts
+    again from an older place, and adds the same views again. And Kofi's player sends one view twice.
+  ask: The counter wrote a batch and crashed before saving where it got to. What stops it adding that
+    batch twice?
+  answers:
+    right:
+    - Store the log place of the last event added in the video's row, in the same write as the total,
+      and skip events at or before it.
+    - 'Make the write conditional: the row keeps its log place, and the counter writes total and place
+      together only if the place hasn''t moved.'
+    wrong:
+    - says: Save the counter's place right after every write
+      breaks: The crash can still fall between writing the total and saving the place.
+      shows: replay@crash
+    - says: Keep every view id forever
+      breaks: 'It works, at a cost: billions of ids a day. The log place already catches replays, so ids
+        only need to cover resends.'
+  hint: What if the row itself remembered which events it already holds?
+  beats:
+  - say: 'What we want is idempotency: adding an event twice has the same effect as adding it once.'
+    note: 'idempotency: twice = once'
+  - say: So make the row remember. Night Market's row keeps, beside its total, the log place of the last
+      event added.
+    board: map@count-once
+  - say: The counter changes the total and the place in one write, to that one row. The write applies
+      only if the row still holds the place the counter read.
+  - say: 'In small numbers: the row holds 1,200 at place 40. The counter adds events 41 to 45, and writes
+      1,205 at 45, if the row still says 40. Then it crashes, last saved at 38.'
+    board: replay@crash
+  - say: It starts again at 39. Events 39 to 45 are at or before the row's place, so it skips them. Event
+      46 is the first it adds. The total ends right, at 1,206.
+    board: replay@restart
+    note: skip what the row holds
+  - say: The place catches replays, but not a view sent twice. That's a new event with an old view id.
+      So the counter drops any id it has seen in the last {{dedupe_s}}.
+    board: replay@resend
+  - say: Those ids live in memory, so a restarted counter rebuilds them. It rereads the last {{dedupe_s}}
+      of log before its saved place, adding nothing, only noting ids. Skipped events add their ids too.
+  - say: A repeat sent later than that reaches the page's total. So the page is exact for resends within
+      {{dedupe_s}}, and the creator's own numbers, which pay creators, check the whole log.
+  - say: Views are settled. But a like is still two writes.
+  term: idempotency
+- step: likes
+  frame: Kofi likes Night Market. The video service writes his like row, then crashes before appending
+    the like event. His app retries, finds the row, and changes nothing. The total is one short for good.
+  ask: The service writes Kofi's like row and crashes before telling the log. How do we make sure the
+    like counts, once?
+  answers:
+    right:
+    - Give the like one writer. The service only appends the like to the log, and the counter writes the
+      row and the total together.
+    - Send likes only to the log, and let the counter apply each one to the like row and the totals in
+      one transaction.
+    wrong:
+    - says: Retry the whole like
+      breaks: The retry finds the row already there, and never sends the event.
+      shows: like@two-writes
+    - says: Write the event first, then the row
+      breaks: A crash between them counts a like that has no row, so Kofi's unlike finds nothing to remove.
+    - says: Write the row and a pending event in one transaction, and relay it later
+      breaks: It works, at a cost. That's an outbox. Nothing is lost, but it needs a relay, a small job that
+        appends the pending events later, and the relay can send one twice, so repeats still need handling.
+  hint: Two writes to two systems can be split by a crash. What if only one system were written to first?
+  beats:
+  - say: 'This is a dual write: one change written to two systems, which a crash can leave half done.'
+    board: like@two-writes
+    note: 'dual write: two systems, half done'
+  - say: Either order breaks. Row first leaves a row with no event. Event first counts a like with no
+      row.
+  - say: A transaction is a group of writes that land together or not at all. But it works inside one system
+      only, so there's none across the log and the counts store.
+  - say: So give the like one writer. The video service only appends a like or an unlike to the log, and
+      answers once the log holds it in copies.
+    board: like@log-only
+  - say: The counter is now the only writer of like rows. For each video in a batch, it writes the like
+      rows, both totals and the log place in one transaction.
+  - say: That transaction applies only if the place is still the one the counter read, as before.
+  - say: The like rows live in the same shard as the video's counts row, so the transaction never crosses
+      machines.
+    board: map@likes
+  - say: A like whose row is there changes nothing, and nor does an unlike with no row. So a repeat is
+      harmless, and the total always equals the rows.
+  - say: 'The cost: Kofi''s row appears seconds after he taps, so his app shows the heart from its own
+      state until then.'
+  term: dual-write
+- step: tiers
+  frame: A year on, almost nobody watches Night Market. Every day adds {{day_orig}} of originals and {{day_ladder}}
+    of rungs, and nothing is deleted on its own.
+  ask: Keeping one year of uploads costs {{cost_hot}}, and each year adds as much. Which bytes need to
+    be where they are?
+  answers:
+    right:
+    - Move originals, which are only read to encode again, to cheaper storage, and keep only the low rungs
+      of videos nobody watches.
+    - 'Store bytes by how often they''re read: full copies for what''s watched, parity disks for originals
+      and old videos.'
+    wrong:
+    - says: Delete videos nobody watches
+      breaks: The platform never deletes a video on its own. A video stays until its creator deletes it.
+    - says: Compress every rung harder
+      breaks: It works, at a cost. Every viewer gets a worse picture, to save on videos nobody watches.
+    - says: Trim the originals too
+      breaks: A rung made from another rung loses quality. A video that came back could never look sharp
+        again.
+  hint: An original is read only to encode again, and most videos stop being watched after a month. Does
+    every byte need fast full copies?
+  beats:
+  - say: First the bill. A year of {{day_orig}} plus {{day_ladder}} a day, in {{replicas}}, at {{raw_tb_cost}}
+      a terabyte a month, is {{cost_hot}}. And each year adds as much.
+    board: cost@all-copies
+  - say: Store bytes by how often they're read. Each kind of storage is a storage tier, priced by how
+      fast and how safely it keeps bytes.
+    note: storage tier
+  - say: One tier uses erasure coding. A file is split into pieces plus a few parity pieces, on different
+      machines. With six pieces and three parity pieces, any six of the nine rebuild it. It's as safe as
+      full copies, on about half the disk.
+  - say: An original is read only to encode again. So it moves to parity storage, at {{ec_overhead}} its
+      size instead of {{replicas}}. That brings the bill to {{cost_cold_orig}}.
+    board: cost@parity-originals
+  - say: Only {{warm_share}} of videos are still watched after their first month. The counter keeps each
+      video's last day with a view, and a nightly job finds the rest.
+  - say: For those, we keep the three low rungs, {{low_share}} of the rungs' bytes, on parity disks. The
+      manifest drops the high rungs first, and their files go a day later. The bill is {{cost_trimmed}}.
+    board: cost@trimmed
+    note: trim unwatched to low rungs
+  - say: 'We never trim the original. A trimmed video that gets watched again plays soft at first. Once
+      its views climb past a set level, we encode its high rungs again: {{serial_s}} of one core, done in about {{parallel_s}}.'
+  - say: The new segments get new names, so no edge serves an old copy. Here's where Night Market's bytes
+      live over its first year.
+    board: video-age
+  term: storage-tier
+recap:
+- say: Here's the whole system. We followed one video, and let each stop on its way break the design before.
+  board: map
+- say: A tunnel gave us chunks and a count. A slow train gave us six rungs. A three-hour film gave us
+    short slices on many cores, with the low rungs done first.
+  board: flow-upload
+- say: A viewer far away gave us a CDN. A falling speed gave us a player that picks a rung for every segment.
+  board: flow-watch
+- say: A viral video gave us a log and a counter. A crash gave us a log place in the row. A half-written
+    like gave us one writer.
+  board: flow-count
+- say: And a year of storage gave us parity disks for originals, and trimmed rungs for videos nobody watches.
+- say: If you remember one thing, make it this. Each part is there because a bad network or a bad moment
+    broke something simpler.
