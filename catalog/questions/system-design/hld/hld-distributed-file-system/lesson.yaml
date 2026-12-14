@@ -1,0 +1,493 @@
+# Sam's lesson for the distributed file system: one entry per outline step, in its order, written ahead for speech.
+# Numbers are {{id}} from numbers.yaml; a board is a figure, figure@group, or map@step.
+steps:
+- step: one-server
+  frame: We're designing a file system for batch jobs. Meet Ines, who runs a nightly sales job of {{job_tasks}}.
+    Each writes an output file under /sales/tmp, and appends rejected rows to one shared file, /sales/rejects.
+    Let's start simple.
+  ask: What's the simplest thing that lets Ines's tasks write files and a report job read them back?
+  answers:
+    right:
+    - One file server with lots of disks. Tasks read and write over the network.
+    - Put every file on one big machine, and share it over the network.
+    wrong:
+    - says: Spread the files over many machines from the start
+      breaks: That's where we're going. But one server is simpler, so we start there until a number says
+        it can't cope. That number comes in a moment.
+    - says: Buy the biggest storage box there is
+      breaks: None holds {{data_bytes}}, and none streams {{read_tb}}. We'll count it in a moment.
+      shows: one-box@need
+  hint: Forget the size for a moment. What would a small team do?
+  beats:
+  - say: One file server, a machine full of disks, holds every file. Tasks open, write, close and read
+      over the network.
+    board: map@one-server
+    note: one file server
+  - say: Directories and renames are the server's own file system. So renaming /sales/tmp is one step.
+      For a small team, this is the right answer.
+  - say: Now our size. The cluster holds {{data_bytes}}. One server has {{disks_per_machine}}, each filled
+      to {{disk_bytes}}, so it holds {{machine_bytes}}.
+  - say: At peak, {{tasks}} each read {{task_read_mb}}. That's {{read_tb}}. Each disk streams {{disk_mb}},
+      so one server's disks give {{machine_disk_gb}}.
+  - say: So the bytes need {{machines_one}}, even with one copy of each. And the reads need {{reads_machines}}.
+    board: one-box@need
+    note: hundreds of servers, not one
+  - say: One server is out. Next, we spread the files over many machines.
+- step: many-machines
+  frame: The bytes need hundreds of machines, and so do the reads. So we spread them out.
+  ask: Once East's bytes are spread over many machines, how does the report job find them?
+  answers:
+    right:
+    - Cut files into fixed-size pieces on many machines, and keep a separate server that knows where each
+      piece is.
+    - A metadata server maps each file to its pieces and their machines, and tasks read the pieces straight
+      from those machines.
+    wrong:
+    - says: Keep each file whole on one machine
+      breaks: It works, at a cost. A big input that hundreds of tasks read at once lands on one machine's
+        disks. And machines fill unevenly.
+    - says: Let the metadata server pass the bytes on
+      breaks: Every byte would cross its one network card, {{nic_bytes}}, against {{read_tb}} at peak.
+      shows: one-card
+    - says: Hash the file name to pick a machine, with no metadata server
+      breaks: It works, at a cost. A rename moves the whole file, and adding machines moves most files.
+    - says: Keep three copies of each piece
+      breaks: Good instinct, and it's the very next step. First, the pieces and how to find them.
+  hint: 'Split the problem in two: where do the bytes live, and who remembers where they are?'
+  beats:
+  - say: 'Cut every file into chunks: pieces of one fixed size, each stored on its own. The chunks spread
+      over many machines, called chunkservers.'
+    note: 'chunk: a fixed-size piece of a file'
+  - say: 'A separate metadata server keeps the names. Metadata means data about files: each file''s chunks
+      in order, and which machine holds each.'
+    board: map@many-machines
+  - say: A read takes two calls. The report task asks the metadata server where East's chunks are. Then
+      it fetches the bytes straight from a chunkserver.
+    board: read-path
+    note: ask where, then fetch
+  - say: The task caches the answer, so the first call is rare.
+  - say: The metadata server never carries a byte. Its one network card carries {{nic_bytes}}, and the
+      reads come to {{read_tb}}. Spread over many machines' disks, they fit.
+    board: one-card
+    note: no byte through the metadata server
+  - say: Now each chunk lives on one machine. Machines die every week, and East's output would die with
+      them.
+  term: chunk
+- step: machine-dies
+  frame: Each chunk lives on one machine, and machines die every week. A file we called saved must never
+    be lost.
+  ask: Machines die every week. How do we keep a file we told East's task was saved?
+  answers:
+    right:
+    - Keep three copies of every chunk on different machines, and only report saved once all three have
+      it on disk.
+    - Copy each chunk to three machines, across two racks, before the close returns.
+    wrong:
+    - says: Copy in the background after the close
+      breaks: A machine dying before the copy is made loses a file we called saved.
+    - says: Two copies
+      breaks: It works, at a cost. While a dead machine is replaced, one disk stands between each of its
+        chunks and loss.
+    - says: Split each chunk into data and check pieces instead
+      breaks: 'It works, at a cost: less disk, but every write and every repair touches many machines.
+        It suits cold files, and the reading covers it under Go deeper.'
+    - says: Put all three copies on one rack, to save traffic
+      breaks: A rack can lose its switch, and every machine in it at once. That would take all three copies.
+      shows: racks@lost
+  hint: What has to be true before you tell East's task its file is safe?
+  beats:
+  - say: Keep {{copies}} of every chunk, each on a different machine. Each copy is a replica.
+    board: map@machine-dies
+    note: 'replica: one copy, on one machine'
+  - say: Where they sit matters. A rack is a cabinet of machines sharing one network switch. If the switch
+      fails, every machine in it drops off.
+  - say: So one replica goes on the writer's rack, and two together on another. Losing a whole rack still
+      leaves a copy.
+    board: racks@lost
+    note: two racks
+  - say: 'East''s task sends each byte once. The bytes travel along a chain: Ash, then Birch, then Cedar.
+      Each passes them on as they arrive.'
+    board: write-chain@push
+  - say: Each writes them to disk, and the answers come back. Only then does the close return. That's
+      what saved means here.
+    board: write-chain@close
+    note: 'saved: on disk on all three'
+  - say: If a machine in the chain dies mid-chunk, East's task asks for three new machines. It keeps each
+      chunk's bytes until the chunk is saved, so it writes that chunk again.
+  - say: If East's task dies partway through, its file was never closed. Nobody sees it, and a cleanup
+      removes it later.
+  - say: 'The cost: three times the disks. {{data_bytes}}, three times over, at {{machine_bytes}} a machine,
+      needs {{machines}}.'
+  - say: And the metadata server now tracks every chunk and its three places, all in memory. How many
+      chunks is that?
+  term: replica
+- step: chunk-size
+  frame: The metadata server keeps every name and chunk in memory, so it answers fast. Each chunk costs
+    it about the same memory, whatever its size.
+  ask: The metadata server keeps every chunk in memory. How big should a chunk be?
+  answers:
+    right:
+    - Large, tens of megabytes, so there are few chunks to track and few calls to find them.
+    - Big chunks, so every name and chunk fits in one machine's memory.
+    wrong:
+    - says: Small chunks, so no space is wasted
+      breaks: With chunks of about a megabyte, the names would take {{meta_small}}. One machine gives
+        the metadata server {{master_ram}}.
+      shows: leader-memory@small
+    - says: Keep the names in a database on disk
+      breaks: 'It works, at a cost: a disk read inside nearly every open, create and listing.'
+    - says: Split the names over several metadata servers now
+      breaks: We will, in the last step, when a number says so. With big chunks, one machine fits them
+        today.
+  hint: What does the metadata server pay for each chunk, and how many chunks does a big file make?
+  beats:
+  - say: Each chunk costs the metadata server about {{chunk_meta_bytes}} of memory, and each file or directory
+      about {{entry_meta_bytes}}.
+  - say: With chunks of about a megabyte, {{data_bytes}} makes a lot of chunks. The names would take {{meta_small}}.
+      One machine gives the metadata server {{master_ram}}.
+    board: leader-memory@small
+    note: 'small chunks: far past memory'
+  - say: 'So make chunks large: {{chunk_bytes}}. Every name and chunk then fits in {{meta_bytes}}. That''s
+      {{meta_fill}} of one machine.'
+    board: leader-memory@large
+    note: chunks of {{chunk_bytes}}
+  - say: A file's last chunk is only as long as it needs to be, so big chunks waste no disk.
+  - say: Big chunks also mean fewer calls. A task asks for the places of {{batch_chunks}} in one call,
+      and caches them.
+  - say: At peak the reads come to {{read_tb}}. With small chunks, finding them takes {{lookups_small}},
+      about all one server answers.
+    board: leader-calls@small
+  - say: With big chunks, it's {{lookups}}. Add {{ns_calls}} about names, and a few thousand for new chunks
+      and heartbeats, the short messages each chunkserver sends to say it's alive.
+  - say: The whole load is {{master_busy}} of what one server answers.
+    board: leader-calls@large
+  - say: 'The cost: millions of tiny files would fill memory long before the disks. And one machine fits
+      today''s names with little room. We''ll come back to that.'
+    board: map@chunk-size
+- step: publish
+  frame: East's output is still under /sales/tmp. The report job starts the moment /sales/daily/dec-14
+    appears, and it must never see half the output.
+  ask: Ines's job writes a file for each of its {{job_tasks}} under /sales/tmp. How does all of it appear
+    under /sales/daily/dec-14 at once?
+  answers:
+    right:
+    - Rename the whole directory in one step. Key each entry by its parent directory's id, so the rename
+      changes one entry.
+    - Give every file and directory a fixed id, and key entries by parent id and name. Then renaming /sales/tmp
+      is one change.
+    wrong:
+    - says: Rename the files one by one
+      breaks: The report job may start when half of them have moved.
+    - says: A table of whole paths
+      breaks: It works under one lock, at a cost. The rename rewrites every path under /sales/tmp, and
+        other calls wait meanwhile.
+      shows: output-rename@paths
+    - says: Write a marker file last, and have readers wait for it
+      breaks: It works, at a cost. Every reader must know to wait, and the half-written files are still
+        there to open.
+    - says: Log the rename so it survives a crash
+      breaks: We'll need that next. First, the rename itself has to be one step.
+  hint: What if the files under /sales/tmp didn't need to change at all when it's renamed?
+  beats:
+  - say: 'Renaming files one by one breaks: the report job may start halfway. So the whole directory must
+      move in one step.'
+  - say: A table of whole paths can do it under one lock. But the rename rewrites a path for each of the
+      {{job_tasks}}, and other calls wait.
+    board: output-rename@paths
+  - say: So keep the tree the way a disk's own file system does. Every file and directory gets a record,
+      found by an id that never changes. That record is an inode.
+    note: 'inode: a record with a fixed id'
+  - say: A directory entry is keyed by the parent's id and the child's name, and points at the child's
+      id.
+    board: entries
+  - say: Renaming /sales/tmp to /sales/daily/dec-14 removes one entry and adds one. The files hang off
+      the directory's id, so none of them change.
+    board: output-rename@by-id
+    note: one entry out, one in
+  - say: A rename never replaces a name that exists; it fails. So when a slow task runs twice, the first
+      attempt to finish takes the name, and the second deletes its own file.
+  - say: When does a reader see a file? A file written start to end can't be opened until it's closed.
+      A shared file like /sales/rejects can be read up to its last confirmed record. Confirmed comes two
+      steps from now.
+  - say: Finding a path is one lookup per part, all in memory. But if the metadata server crashes right
+      after the rename, the rename is gone.
+    board: map@publish
+  term: inode
+- step: server-crash
+  frame: The whole tree lives in the metadata server's memory. Once the rename returns, it must survive
+    that server dying a second later.
+  ask: How does a confirmed rename survive the metadata server dying a second later?
+  answers:
+    right:
+    - Write each change to a log on disk before answering, and copy the log to other machines.
+    - Keep a log of changes on a majority of three machines, with a follower ready to take over.
+    wrong:
+    - says: Save a snapshot every few minutes
+      breaks: A crash loses every change since the last one, renames included.
+    - says: A log on the metadata server's own disk
+      breaks: It works, at a cost. Nothing is lost, but every job waits while that machine is down, and
+        a dead disk loses it all.
+    - says: Log where every replica lives too
+      breaks: 'It works, at a cost: the list drifts from the truth whenever a disk dies. The chunkservers
+        already know what they hold.'
+    - says: Copy the log to the followers in the background
+      breaks: The leader could answer, then die before a follower has the change. The rename would be
+        gone.
+  hint: What could the metadata server write down before it answers, and where?
+  beats:
+  - say: 'Before it answers, the metadata server appends each change to a write-ahead log: a file of changes,
+      each on disk before it takes effect.'
+    note: write-ahead log
+  - say: After a crash, a fresh start reads the log back and has every name again. Changes that arrive
+      together are written together, so the disk keeps up.
+  - say: But a log on one disk isn't enough. Jobs wait while it's down, and a dead disk loses everything.
+  - say: 'So we keep the log on three machines: the leader, which answers calls, and two followers. The
+      leader answers once one follower also has the change on disk.'
+    board: log-write
+    note: a majority of three
+  - say: The followers apply the log in memory, and save a snapshot now and then, so the log stays short.
+    board: map@server-crash
+  - say: If the leader dies, the two survivors agree on a new one, the one with more of the log. Calls
+      about names pause for about {{takeover_s}}. Reads under way go on.
+    board: takeover
+    note: names pause, reads go on
+  - say: Where each replica lives stays out of the log. Each chunkserver sends all three machines its
+      full list when it starts. Then a heartbeat every {{heartbeat_s}} says it's alive and what changed.
+  - say: So far each file has one writer. But every task of Ines's job also appends to /sales/rejects.
+  term: write-ahead-log
+- step: two-writers
+  frame: Every task appends rejected rows to /sales/rejects. Say East and West each append a record at
+    the same moment, into the same chunk on Ash, Birch and Cedar.
+  ask: What makes all three replicas hold East's and West's records in the same order?
+  answers:
+    right:
+    - 'One replica decides the order: a primary picks each record''s offset, and the others follow.'
+    - The metadata server names a primary for each chunk for a short time. Tasks push to all three, and
+      the primary orders the commits.
+    wrong:
+    - says: Each task writes each replica itself
+      breaks: The records reach the replicas in different orders, so the same offset holds different records.
+      shows: two-orders@apart
+    - says: The metadata server orders every write
+      breaks: 'It works for one job, at a cost. Ines''s appends alone add {{append_calls}} to the {{master_ops}}
+        one server answers, and every appending job adds more to the server every call needs.'
+    - says: Lock the file, one task at a time
+      breaks: One writer at a time gets at most what one chunk takes, {{chunk_append_mb}}. The file takes
+        {{append_mb}}.
+    - says: Give each task its own file, no shared file
+      breaks: 'It works, at a cost: one more file a night for each of the {{job_tasks}}, each a file and
+        a chunk in the metadata server''s memory.'
+  hint: If the three replicas can't settle the order alone, who could they all follow?
+  beats:
+  - say: If each task writes each replica itself, Ash and Birch get East then West, and Cedar gets West
+      first. The same offset holds different records.
+    board: two-orders@apart
+  - say: So one replica decides. For each open chunk, the metadata server makes one replica the primary,
+      here Ash.
+  - say: 'It grants Ash a lease: the right to order that chunk alone for {{lease_s}}. Ash renews it with
+      its heartbeats while writes keep coming.'
+    board: map@two-writers
+    note: 'lease: order alone, for a while'
+  - say: A task pushes its record to all three replicas, then asks Ash to commit. Ash picks the offset,
+      one record at a time, and every replica writes it there.
+    board: two-orders@primary
+  - say: A record counts only once all three have it on disk. Ash then moves up the readable point, and
+      sends it with its next commit. A replica serves readers only up to that point.
+    note: readable once all three have it
+  - say: That's what confirmed means. And every chunk write now goes this way, East's own output too.
+      With one writer, the order is just its own.
+  - say: One chunk is only so fast. Each replica sits on one disk, so a chunk takes about what one disk
+      writes, {{chunk_append_mb}} with room to spare.
+  - say: 'The shared file takes {{append_mb}}: {{job_tasks}}, each adding {{record_rate}} of {{record_bytes}}.
+      So it keeps {{open_chunks}} open at once, each with its own primary.'
+    board: open-chunks
+  term: lease
+- step: quiet-primary
+  frame: East asks Ash to commit, and gets no answer in {{write_timeout_s}}. East tells the metadata server.
+    Ash may have crashed. Or it may be cut off from East and the metadata server, while West still reaches
+    it.
+  ask: East can't get an answer from Ash, but West still can. What should the metadata server do?
+  answers:
+    right:
+    - Don't name a second primary. Raise the chunk's version on the replicas it can reach, seal the chunk
+      at the shortest length, and go on in a new chunk.
+    - Fence Ash off with a higher version number that the other replicas check, then seal the chunk.
+    wrong:
+    - says: Name another primary for the same chunk
+      breaks: Ash may still be ordering West's records, so two replicas would order at once.
+      shows: cut-off@both-sides
+    - says: Wait for Ash's lease to run out, then name another
+      breaks: It works, at a cost. It's safe only if the two clocks run at nearly the same speed, and
+        the chunk stalls for up to {{lease_s}}.
+    - says: Ask the lengths first, then raise the version
+      breaks: In the gap, Ash can land one more record on a replica that has already answered.
+    - says: Keep the version only in the metadata server's memory
+      breaks: A new leader after a crash could hand out an old number again. The version goes in the log
+        first.
+  hint: How could Birch and Cedar tell an order from Ash apart from a newer one?
+  beats:
+  - say: Naming Birch primary of the same chunk breaks. West still writes through Ash, so two replicas
+      would order records at once.
+    board: cut-off@both-sides
+  - say: So no second primary for that chunk. First, the metadata server writes a higher version number
+      for the chunk to its log, on a majority.
+  - say: Then it gives the new version to the replicas it can reach, Birch and Cedar. From then on they
+      refuse any write that names the old one.
+    board: cut-off@sealed
+    note: new version, then seal
+  - say: It asks their lengths, and seals the chunk for good at the shortest. Writing goes on in a new
+      chunk, with a new primary.
+  - say: 'The version is a fencing token: a number that rises each time the chunk changes hands, so a
+      stale holder is refused.'
+    note: fencing token
+  - say: 'Ash can never commit again, since a commit needs every replica. And nothing confirmed is lost:
+      a confirmed record is on every replica, so the shortest holds it.'
+  - say: The order matters. Ask the lengths first, and Ash could land one more record on a replica that
+      has already answered.
+  - say: The lease still matters. It's how Ash stops by itself, within {{lease_s}}, when it can't reach
+      the metadata server.
+    board: map@quiet-primary
+  - say: The same seal runs whenever a commit fails, a dead replica included. And a task whose answer
+      never came back sends its record again.
+  term: fencing-token
+- step: sent-twice
+  frame: Back to the problem from the start. West's record reaches Ash and Birch. Then Cedar's machine
+    dies before writing it, and West never hears back.
+  ask: What does /sales/rejects end up holding?
+  answers:
+    right:
+    - The seal keeps West's record, since both live replicas hold it. West resends it into the next chunk,
+      so it's there twice, and readers drop the repeat by its id.
+    - 'West''s record twice: once in the sealed chunk, once from the resend. Records need ids so readers
+      can drop repeats.'
+    wrong:
+    - says: The seal drops it, since not every replica has it
+      breaks: The seal counts only live replicas, and Ash and Birch both hold it.
+      shows: west-record@sealed
+    - says: The primary spots the repeat
+      breaks: The resend may land in another open chunk, whose primary never saw the first.
+    - says: Never resend
+      breaks: If the seal had cut the record, the row would simply be missing from the rejects, and nobody
+        would know.
+    - says: Give each attempt of a task its own id
+      breaks: Then a slow task run twice writes repeats with different ids, and no reader can spot them.
+  hint: Which replicas does the seal count, and what does West do when it hears nothing?
+  beats:
+  - say: The commit failed, so the chunk is sealed. The seal counts only live replicas, and Ash and Birch
+      both hold West's record. So the sealed chunk keeps it.
+    board: west-record@sealed
+  - say: West, with no answer, sends the record again. It lands in the next chunk, so the file now holds
+      it twice.
+    board: west-record@resent
+  - say: Had Cedar been alive but missed it, the seal would have cut it, and the resend would be its only
+      copy.
+  - say: Either way, every record is in the file one or more times. That promise is called at-least-once.
+    note: 'at-least-once: may repeat, never missing'
+  - say: No storage can tell a resend from a new record. So every record carries its task's id and a sequence
+      number, like West seven. Readers drop an id they've seen.
+    board: west-record@reader
+    note: task id and sequence number
+  - say: The id names the task, not the attempt. A rerun numbers its records the same way, so a slow task
+      run twice leaves repeats that readers drop too.
+    board: map@sent-twice
+  - say: Per task, a reader keeps a mark below which it has seen every number, plus the few above it.
+      If several readers split the file, they group records by id first.
+  - say: Now back to Cedar. Its machine is gone, and every chunk it held is down to two replicas.
+  term: at-least-once
+- step: dead-machine
+  frame: Cedar's machine held {{machine_bytes}}. Every chunk on it now has two replicas, not three.
+  ask: How long until every chunk Cedar held has three replicas again?
+  answers:
+    right:
+    - 'Spread the copying: every machine copies a few of Cedar''s chunks, so it''s done in minutes.'
+    - Wait a few minutes in case it's a reboot, then have many machines copy in parallel, chunks with
+      one replica left first.
+    wrong:
+    - says: Copy them all onto one new machine
+      breaks: 'It works, at a cost. That machine''s disks set the pace: {{one_target_h}}, with every one
+        of those chunks a replica short.'
+      shows: repair-time@one
+    - says: Start copying the moment Cedar goes quiet
+      breaks: It works, at a cost. A reboot would copy {{machine_bytes}} for nothing.
+    - says: Put new replicas on the emptiest machines
+      breaks: It works, at a cost. A new, empty machine would take every copy and every new chunk at once.
+        The reading covers adding machines under Go deeper.
+  hint: How fast can one machine's disks write, and how many machines could share the work?
+  beats:
+  - say: Copy everything onto one new machine, and its disks set the pace. {{machine_bytes}} at {{machine_disk_gb}}
+      takes {{one_target_h}}.
+    board: repair-time@one
+  - say: Losing a chunk in that time takes two more failures, which is rare. But failures come in bunches,
+      and that leaves a whole day exposed.
+  - say: So every machine helps. Each copies a few of Cedar's chunks, at {{repair_mb}}, from a surviving
+      replica to a machine with room.
+    board: repair-spread
+    note: every machine copies a few
+  - say: 'With {{machines}} sharing it, they finish in {{spread_min}}. That''s re-replication: making
+      new replicas of chunks that lost one.'
+    board: repair-time@spread
+    note: re-replication
+  - say: The metadata server plans it from its map of places, and sends the orders back with heartbeats.
+      Chunks down to one replica go first, and each new replica keeps the two-rack rule.
+  - say: It waits {{dead_after_min}} of silence before calling a machine dead, so a reboot costs nothing.
+      In all, Cedar's chunks are short for {{window_min}}.
+    board: map@dead-machine
+  - say: A disk can also go bad without dying. Each replica keeps a checksum, a short fingerprint of the
+      bytes, for each small piece, and checks it on every read. A bad replica is replaced like a lost
+      one.
+  - say: Replicas now come back in minutes. What still sits on one machine is the names.
+  term: re-replication
+- step: names-grow
+  frame: The names grow every day, from new files and new chunks. Today they take {{meta_bytes}} of the
+    {{master_ram}} one machine gives.
+  ask: One machine's memory is full in {{full_days}}. How do the names outgrow it?
+  answers:
+    right:
+    - Split the names into several namespaces by top directory, each with its own metadata server, all
+      sharing the chunkservers.
+    - A small map from top directory to metadata server, kept in every client, with each namespace on
+      its own machine.
+    wrong:
+    - says: A bigger machine
+      breaks: 'It works, at a cost: it buys months, not years.'
+    - says: Hash every path across many metadata servers
+      breaks: A directory rename would move its entries between machines, and a listing would ask all
+        of them.
+    - says: A database of entries spread over many machines
+      breaks: 'It works, at a cost: a network hop for each part of every path, and a transaction across
+        machines for some renames.'
+  hint: Ines's job never renames outside /sales. What split would keep every rename it makes on one machine?
+  beats:
+  - say: Each day adds {{growth_files_day}} and {{growth_bytes_day}} of new chunks. That's {{growth_meta_day}}
+      more names every day.
+    board: names-growth
+  - say: At that pace, the room left on one machine is gone in {{full_days}}.
+  - say: So split the names by top directory into namespaces. Each has its own metadata server, followers
+      and log.
+    board: namespaces@split
+  - say: A small map says which namespace owns which top directories, and every client keeps it in memory.
+      This is federation.
+    board: namespaces@map
+    note: 'federation: namespaces by top directory'
+  - say: Each call still runs from memory, and a rename inside a namespace is one log record. All namespaces
+      share the same chunkservers.
+    board: map@names-grow
+  - say: A year from now the names need {{meta_year}}. Keeping each machine at most half full, that's
+      {{volumes_year}}. We split by team, so each has years of room.
+  - say: 'The cost: a rename between namespaces is refused, like a move between two disks. Ines''s job
+      stays inside /sales, so it never needs one.'
+  term: federation
+recap:
+- say: Here's the whole system. We started with one server, and let each number or failure break it.
+  board: map
+- say: Too many bytes gave us chunks and a metadata server that never carries a byte. Dying machines gave
+    us three replicas on two racks.
+  board: flow-write
+- say: Memory gave us big chunks. Publishing gave us entries by parent id, and a log on three machines
+    keeps every rename.
+- say: Many writers gave us a primary under a lease, a version that fences it off, and ids that readers
+    check.
+  board: flow-read
+- say: A dead machine is copied back by every machine in minutes, and namespaces let the names keep growing.
+- say: If you remember one thing, make it this. The names live in one place, in memory, and the bytes
+    never pass through it.

@@ -1,0 +1,180 @@
+# Practice on your own: the plan, and the checkpoints a design must pass, three hints each.
+brief: Design a file system for batch jobs on a cluster of ordinary machines. Ines's nightly job of {{job_tasks}}
+  writes one output file each, and all of them append to one shared file. The cluster holds {{data_bytes}}
+  in {{files}}, and {{tasks}} run at peak. Saved files must never be lost, and readers never see half-written
+  files.
+plan:
+- part: 'Scope: sizes, who writes, what saved means'
+  minutes: 5
+- part: Chunks, a metadata server, and copies
+  minutes: 10
+- part: Memory, the tree and the log
+  minutes: 12
+- part: Many writers and failures mid-write
+  minutes: 15
+- part: Repair, and names past one machine
+  minutes: 8
+checkpoints:
+- id: one-box
+  case: The cluster holds {{data_bytes}}, and one server holds {{machine_bytes}}. Where do Ines's files
+    live?
+  passes: Cut into fixed-size pieces, spread over hundreds of machines. One server holds a sliver.
+  steps:
+  - one-server
+  - many-machines
+  hints:
+  - How many servers would the bytes fill?
+  - A file can be split into pieces of one size.
+  - Spread fixed-size chunks over many machines, and keep a map of where each is.
+- id: bytes-path
+  case: '{{tasks}} read at once. Does any byte pass through the server that knows the names?'
+  passes: No. Tasks ask where the chunks are, then read them straight from the machines that hold them.
+  steps:
+  - many-machines
+  hints:
+  - What does one network card carry?
+  - Compare it with the reads at peak.
+  - Ask the metadata server where, then fetch from the chunkservers directly.
+- id: saved
+  case: East's close returns, then Ash's machine dies. Is East's file safe?
+  passes: Yes. The close returned only once all three replicas had every byte on disk, on two racks.
+  steps:
+  - machine-dies
+  hints:
+  - How many copies does each chunk have?
+  - When exactly does the close return?
+  - Return only once three replicas have the bytes on disk.
+- id: rack-dark
+  case: A rack loses its switch, and every machine in it drops off. Which chunks lose every copy?
+  passes: None. Every chunk has a replica on a second rack.
+  steps:
+  - machine-dies
+  hints:
+  - Where do a chunk's three replicas sit?
+  - What if all three shared one rack?
+  - One replica on the writer's rack, two on another.
+- id: chain-break
+  case: Birch dies while East is pushing its second chunk. What happens to East's file?
+  passes: East asks for three new machines and writes that chunk again from its buffer. The close still
+    needs three replicas.
+  steps:
+  - machine-dies
+  hints:
+  - Does East still have the chunk's bytes?
+  - The close needs every replica.
+  - Write the chunk again to three new machines, from the task's own buffer.
+- id: memory
+  case: How much memory does your metadata server need, and does it fit one machine?
+  passes: With chunks of {{chunk_bytes}}, every name and chunk takes {{meta_bytes}}, {{meta_fill}} of
+    one machine. Chunks of a megabyte would need {{meta_small}}.
+  steps:
+  - chunk-size
+  hints:
+  - What does each chunk cost in memory?
+  - How many chunks do {{data_bytes}} make?
+  - Make chunks large, so few of them fit in memory.
+- id: half-output
+  case: The report job starts the moment /sales/daily/dec-14 appears. Can it ever see half the output?
+  passes: 'No. The job renames the whole directory in one step: one entry out, one in.'
+  steps:
+  - publish
+  hints:
+  - What if the files moved one by one?
+  - Could the files under the directory stay put?
+  - Key entries by parent id and name, so a rename changes one entry.
+- id: twice-run
+  case: A slow task runs twice, and both attempts finish. Which output survives?
+  passes: The first to rename to the task's name. A rename never replaces a name, so the second fails
+    and deletes its file.
+  steps:
+  - publish
+  hints:
+  - Each attempt writes its own file.
+  - What happens when a rename meets a name that exists?
+  - Let the rename fail, and the losing attempt clean up.
+- id: crash-after
+  case: The metadata server dies a second after the rename returns. Is the rename kept?
+  passes: Yes. It was on a majority of the log before it returned, and a follower takes over.
+  steps:
+  - server-crash
+  hints:
+  - What was written before the answer?
+  - One disk can die too.
+  - Keep a log on a majority of three machines, written before answering.
+- id: two-appends
+  case: East and West append at the same moment. Do all three replicas hold them in the same order?
+  passes: Yes. One primary per chunk picks the offsets, and every replica writes there.
+  steps:
+  - two-writers
+  hints:
+  - What if each task writes each replica itself?
+  - Someone has to pick the order.
+  - One replica orders each chunk, for a short time granted by the metadata server.
+- id: cut-off
+  case: Ash is cut off from East and the metadata server, but West still reaches it. Can two replicas
+    order the chunk at once?
+  passes: No. The chunk's version is raised on the replicas the metadata server reaches; they refuse Ash,
+    and the chunk is sealed.
+  steps:
+  - quiet-primary
+  hints:
+  - What if Birch is named to order the same chunk?
+  - Birch and Cedar need a way to refuse Ash.
+  - Raise the version in the log, give it to the reachable replicas, then seal.
+- id: west-record
+  case: West's record is on Ash and Birch, Cedar died, and West heard nothing. What does the fix-up job
+    read?
+  passes: The record once. The file holds it twice, and readers drop the repeat by its task id and number.
+  steps:
+  - sent-twice
+  hints:
+  - Which replicas does the seal count?
+  - What does West do with no answer?
+  - Give each record a task id and number, and drop repeats when reading.
+- id: repair
+  case: Cedar's machine dies with {{machine_bytes}}. How long are its chunks a replica short?
+  passes: '{{window_min}}: a wait of {{dead_after_min}}, then every machine copies a few, done in {{spread_min}}.'
+  steps:
+  - dead-machine
+  hints:
+  - How fast can one machine's disks write?
+  - Many machines could share the copying.
+  - Wait out a reboot, then spread the copying over every machine.
+- id: names-full
+  case: The names grow by {{growth_meta_day}} a day. What happens in {{full_days}}?
+  passes: One machine would be full. The names are split into namespaces by top directory, each with its
+    own metadata server.
+  steps:
+  - names-grow
+  hints:
+  - How much room is left on one machine?
+  - A bigger machine only buys months.
+  - Split by top directory, with a map in every client.
+self_check:
+  mid:
+  - I asked how files are written, and what saved means.
+  - I split files into chunks with a metadata server that never carries bytes.
+  - I kept three copies, and returned a close only once they were on disk.
+  - I published output with one rename.
+  senior:
+  - I sized the metadata memory and chose the chunk size from it.
+  - I stored the tree by parent id, so a directory rename is one change.
+  - I kept the metadata log on a majority of three machines.
+  - I ordered appends through one primary per chunk, with a time limit.
+  staff:
+  - I fenced a quiet primary with a version written to the log first, then sealed the chunk.
+  - I said what happens to a record only some copies took, and how readers drop repeats.
+  - I spread repair over every machine, with the numbers.
+  - I split the names into namespaces from the growth rate.
+variants:
+- id: many-small-files
+  title: Billions of small files
+  change: Most files are now a few kilobytes. What breaks first, and what changes in the metadata?
+- id: edit-in-place
+  title: Changing bytes in place
+  change: Tasks may now overwrite a range in the middle of a file. What must the primary and the readers
+    do differently?
+- id: second-building
+  title: A second building
+  change: Keep every finished file in a second cluster, in another building. What is copied, when, and
+    how far behind may it be?
