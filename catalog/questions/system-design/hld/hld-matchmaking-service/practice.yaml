@@ -1,0 +1,201 @@
+# Practice on your own: the plan, and the checkpoints a design must pass, three hints each.
+brief: Design matchmaking for an online game. Players join a queue for a game mode and are grouped into
+  matches of {{match_size}}, close in rating and from the same region. They can leave at any time, and
+  must hear how their wait ended within about a second. About {{peak_waiters}} wait at the peak, and no
+  wait may pass {{max_wait_s}}.
+plan:
+- part: 'Scope: sizes, the limit, leaving, how players hear'
+  minutes: 5
+- part: A first design, and a quiet hour
+  minutes: 8
+- part: Ending waits, and sharing the search
+  minutes: 8
+- part: Two matchers, and a leave against a match
+  minutes: 12
+- part: Telling players, and the store at scale
+  minutes: 12
+checkpoints:
+- id: find-nine
+  case: Noor, rated 1,480, joins Ranked in Europe. Which rows does your design read to find her nine players?
+  passes: Only waiting players of Ranked in Europe near her rating, through an index on mode, region and
+    rating.
+  steps:
+  - one-queue
+  hints:
+  - Who could ever be in her match?
+  - A sorted list on mode, region and rating lets the store skip the rest.
+  - Look up waiting players of her mode and region within her window, through an index.
+- id: play-twice
+  case: Noor presses Play twice. How many places in the queue does she hold?
+  passes: One. There is one row per player, so the second join finds the same entry.
+  steps:
+  - one-queue
+  - join-twice
+  hints:
+  - What is the entries table keyed by?
+  - A second join for the same player finds a row already there.
+  - Keep one row per player, and answer a second join with it.
+- id: quiet-hour
+  case: At 4:00, Theo, rated at the very top, joins. Nobody near him is waiting. Does your design ever
+    match him?
+  passes: 'Yes, if a match is possible: his window grows with waiting up to a cap, and a matcher searches
+    every tick, not only on a join.'
+  steps:
+  - widen
+  hints:
+  - What changes while Theo waits, if nobody joins?
+  - A wider window helps only if something searches again.
+  - Grow his window with waiting, and run a matcher on a tick.
+- id: four-players
+  case: Shrink a match to four. Theo (1,980) joins at 4:00:00; Ivo (1,820), Bea (1,800) and Rex (1,790)
+    at 4:00:20. The window starts at {{initial_window}} and grows by {{widen_step}} every {{widen_every_s}}.
+    When does a match form?
+  passes: 'At 4:00:40, with Theo as the anchor: his window is then 200, which reaches Rex at 190.'
+  steps:
+  - widen
+  hints:
+  - Who waited longest?
+  - Work out Theo's window at 4:00:30 and 4:00:40.
+  - It's 175 at 4:00:30, short of Bea and Rex; 200 at 4:00:40, enough for all three.
+- id: sweeper-down
+  case: The worker that ends old waits is down for {{sweeper_outage_s}}. Does anyone wait past {{max_wait_s}}?
+  passes: No. Each entry holds its deadline, every reader treats a passed deadline as over, and the app
+    hears timed out at its next check.
+  steps:
+  - deadline
+  hints:
+  - What would a timer in memory lose on restart?
+  - Where could the end of a wait be written so nothing has to run?
+  - Store the deadline in the entry, and make the matcher and the state check obey it.
+- id: one-machine
+  case: At the peak, can one machine run the matching pass every tick?
+  passes: 'No: the pass looks at {{scan_per_s}}, and one matcher looks at {{scan_rate}}. The crowd is
+    split by mode and region, one owner each.'
+  steps:
+  - buckets
+  hints:
+  - How many rows does one pass read?
+  - Who can Noor ever be matched with?
+  - Give each mode and region one matcher, handed out by a coordinator.
+- id: paused-matcher
+  case: Matcher A reads Noor as waiting, pauses, and wakes after Matcher B has matched her. Can Matcher
+    A put her in a second match?
+  passes: No. A claim takes ten players in one transaction that keeps only entries still waiting, so Matcher
+    A's finds nine and rolls back.
+  steps:
+  - claim
+  hints:
+  - Does Matcher A know it lost its players?
+  - The store sees both writes. It can refuse one.
+  - Take all ten in one transaction that only changes waiting entries, and roll back with fewer.
+- id: deadlock
+  case: Two claims share three players. Could each wait on the other for ever?
+  passes: No. Both lock rows in entry id order, so neither holds a row the other needs first; a rare cycle
+    is stopped by the store, and one retries.
+  steps:
+  - claim
+  hints:
+  - In what order does each claim lock its rows?
+  - Two claims that lock in the same order can't wait in a circle.
+  - Lock the ten rows in entry id order, and retry if the store stops one.
+- id: leave-as-match
+  case: Noor presses Leave at the instant her match forms. Can she be both cancelled and matched?
+  passes: No. A leave cancels only an entry still waiting; the row lock orders it with the claim, and
+    she's told the state the entry ends in.
+  steps:
+  - leave-race
+  hints:
+  - What does the claim check before it takes a row?
+  - What if a leave checked the same thing?
+  - Cancel only a waiting entry, and answer with the entry's state.
+- id: leave-late
+  case: Noor's state check said timed out. Her Leave arrives a second later. What is she told?
+  passes: Timed out. A leave only cancels an entry still before its deadline, so it changes nothing.
+  steps:
+  - leave-race
+  - deadline
+  hints:
+  - Is her entry still waiting?
+  - Her deadline has passed.
+  - A leave checks the deadline too, so it changes nothing and she hears timed out again.
+- id: find-node
+  case: Noor's match is written. How does the server that holds her open connection get the news?
+  passes: An outcome event goes to a log; a notifier looks up her node in a registry written on connect,
+    and pushes it there.
+  steps:
+  - push
+  hints:
+  - Who picked her connection node?
+  - A hash of her id can't know what the load balancer chose.
+  - Have each node write player to node in a registry on connect, with an expiry.
+- id: crash-after-commit
+  case: A matcher commits Noor's match and crashes before sending any news. Does she hear within about
+    a second?
+  passes: Yes. The outcome was written as an outbox row in the same transaction, and a relay sends it
+    within {{relay_every_ms}}.
+  steps:
+  - outbox
+  hints:
+  - 'What survives the crash: the store or the matcher?'
+  - The news could be part of the commit.
+  - Write outcome rows in the same transaction, and let a relay send them.
+- id: news-twice
+  case: The relay sends Noor's outcome, then dies before marking it sent. Does her app show the match
+    twice?
+  passes: No. Each event carries an id, the log is split by player so both copies reach one notifier,
+    and repeats are dropped.
+  steps:
+  - outbox
+  hints:
+  - Will the spare relay send that row again?
+  - The two copies need the same name, and the same reader.
+  - Give each event its row's id, split the log by player, and drop repeats.
+- id: store-writes
+  case: Each join writes four times. Can one store node take the peak, and how do you split it?
+  passes: 'No: {{store_write_rate}} against {{store_cap}}. Split by region, since a match never crosses
+    regions, so a claim stays one transaction.'
+  steps:
+  - split-store
+  hints:
+  - Work out joins a second, then writes.
+  - Which rows must one claim change together?
+  - Give each region its own node, with each player's region fixed by account.
+- id: node-fails
+  case: Europe's store node dies a moment after a match commits. Could Noor end up in a second match?
+  passes: No. A write is answered only once the copy has it, so the copy holds the match when it takes
+    over.
+  steps:
+  - store-fails
+  hints:
+  - What does the copy have when it takes over?
+  - A copy updated later can miss the last writes.
+  - Answer each write only once the copy has it too.
+self_check:
+  mid:
+  - I asked the sizes, the wait limit and how fair a match must be.
+  - I kept waiting players in a table with an index on mode, region and rating.
+  - I ran a matcher on a tick, and stored a deadline in each entry.
+  senior:
+  - I let the window grow with waiting, and said what it costs.
+  - I split the crowd by mode and region, one owner each, and sized it.
+  - I took ten players in one transaction that keeps only waiting entries.
+  - I resolved a leave against a match with the same rule.
+  - I pushed outcomes over open connections.
+  staff:
+  - I handled a paused matcher's late write, and lock order.
+  - I made sure the news of a match is never lost, and repeats are dropped.
+  - I found the player's connection through a registry.
+  - I split the store by region, and named what breaks first.
+variants:
+- id: parties
+  title: Parties
+  change: Friends join as a party of up to five, and must land on the same team. What changes in the entry
+    and the claim?
+- id: ready-check
+  title: A ready check
+  change: Each player must accept a match within ten seconds before it's final. What changes, and what
+    happens to the nine who accepted when one doesn't?
+- id: server-first
+  title: A game server first
+  change: A match is final only once a free game server is found, which takes a few seconds. How do you
+    hold the ten players meanwhile?

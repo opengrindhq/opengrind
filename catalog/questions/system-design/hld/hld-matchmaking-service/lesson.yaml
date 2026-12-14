@@ -1,0 +1,430 @@
+# Sam's lesson for Matchmaking: one entry per outline step, in its order, written ahead for speech.
+# Numbers are {{id}} from numbers.yaml; a board is a figure, figure@group, or map@step.
+steps:
+- step: one-queue
+  frame: We're building matchmaking for an online game. Players press Play, join a queue for a game mode,
+    and land in a match of ten. Let's start with the simplest thing that works.
+  ask: Noor plays Ranked in Europe, rated 1,480. She presses Play. What is the least we need to find her
+    nine players?
+  answers:
+    right:
+    - A table of waiting players, and a lookup for players of the same mode and region near her rating.
+    - Keep each waiting player's mode, region and rating, and search near her rating when she joins.
+    wrong:
+    - says: A message queue per mode, read in order
+      breaks: A queue hands out the oldest player, not the closest in rating. It can't find Noor's nine.
+      shows: entry-table@rows
+    - says: Scan every waiting player for each join
+      breaks: It works, at a cost. An index on mode, region and rating reads only the players near her.
+    - says: A matcher that searches on a timer
+      breaks: Good instinct, and we'll get there next step. For now players arrive often, so a search
+        on each join is enough.
+  hint: What do you need to know about each waiting player to say they're a fair match for Noor?
+  beats:
+  - say: A queue service takes joins and leaves from the app. A service here is just a program on our
+      servers that answers the app.
+    board: map@one-queue
+  - say: 'It keeps one table, entries, in the store, which is our database. There''s one row per player:
+      mode, region, rating, the state of the wait, and when they joined.'
+    board: entry-table@rows
+    note: one row per player
+  - say: Each row also holds an entry id, a fresh name for each wait. The join hands it back to the app.
+  - say: Our server looks up the rating itself. If the app sent it, anyone could claim to be weaker than
+      they are.
+  - say: 'When Noor joins, the service looks for waiting players near her rating. Near means inside her
+      rating window: the range of ratings around her that counts as a fair match.'
+    note: 'rating window: what counts as close'
+  - say: The window starts at {{initial_window}} each way. For Noor, that's 1,380 to 1,580, leaving out
+      Noor herself. An index on
+      mode, region and rating, a sorted list the store keeps beside the table, means the store reads only
+      the rows near her.
+    board: entry-table@lookup
+  - say: Lena and Omar are close enough. Kai and Pia are too far, and Sol plays another mode.
+  - say: 'If nine are there, the service marks all ten matched, and gives each the match id: the name
+      of their match. A match holds {{match_size}}, split into two teams.'
+  - say: If not, Noor waits, and her app asks for her state every second. A leave marks her row cancelled.
+      Pressing Play twice finds the same row, so nobody holds two places.
+  - say: 'For now, one queue server does all this, one join at a time. The catch: only a join searches.
+      A waiting player is matched only when a newcomer completes a set around them.'
+  term: rating-window
+- step: widen
+  frame: That works while players arrive often. Now it's 4:00 in the morning. Theo, rated at the very
+    top, joins Ranked in Europe.
+  ask: In a quiet hour, nobody sits within {{initial_window}} of Theo. What should change as he waits?
+  answers:
+    right:
+    - Let his window grow the longer he waits, up to a cap, and search again on a regular beat.
+    - Widen the rating range over time, and have something look for matches every second, not only on
+      a join.
+    wrong:
+    - says: Keep the window fixed; fair matches matter most
+      breaks: Theo and the three near him all time out, though a match was possible.
+      shows: theo-window@fixed
+    - says: Widen the window for everyone
+      breaks: It works, at a cost. Every match at the peak gets less even, to help a few players at night.
+    - says: Search again only when someone joins
+      breaks: At 4:00 nobody may join for minutes, so the wider window is never used.
+    - says: Time Theo out sooner
+      breaks: He still gets no match, though one was possible. And we still need something to end his
+        wait, which is next.
+  hint: Theo can't change his rating, and nobody new is coming. What else changes while he waits?
+  beats:
+  - say: Split one mode and region into rating bands, each {{band_points}} wide. Here's how many wait
+      in one band, busy hour against quiet hour.
+    board: band-counts@busy
+  - say: 'At night only {{offpeak_share}} of the peak''s players are waiting. The top band holds {{top_band_share}}
+      of those, spread over {{modes}} and {{regions}}.'
+    board: band-counts@quiet
+  - say: So Theo's band holds {{quiet_top_band}} on average, less than one player. Nine players near him
+      are rarely waiting at once, so with a fixed window he'll likely wait the whole limit.
+  - say: 'So let the window grow as a player waits. It starts at {{initial_window}}, grows by {{widen_step}}
+      every {{widen_every_s}}, and stops at a cap of {{max_window}}, reached after {{cap_reached_s}}. That''s
+      an expanding window: a rating window that grows the longer a player waits.'
+    note: expanding window
+  - say: A small case, with a match of four. Theo, 1,980, joins at 4:00:00. Ivo, Bea and Rex join at 4:00:20,
+      rated 1,820, 1,800 and 1,790. With a fixed window, nobody reaches Theo.
+    board: theo-window@fixed
+  - say: With a growing window, Theo's is 175 at 4:00:30. Ivo, 160 away, is in. Bea and Rex, 180 and
+      190 away, are still out. At 4:00:40 it's 200, all three fit, and the match forms.
+    board: theo-window@grows
+  - say: Time alone made that match, with nobody joining. So a matcher, a worker program that only searches,
+      takes over. It runs on a tick, a fixed beat of {{tick_s}}, and tries each waiting player as the anchor,
+      oldest first.
+    board: map@widen
+    note: 'matcher: a pass every tick'
+  - say: A join now just writes its entry. The queue service holds nothing of its own, so we run several
+      queue servers behind a load balancer, which spreads requests over them. One dying stops nothing.
+  - say: The anchor is the player a match is built around. If nine fit its window, that's a match. If
+      not, the pass moves on, so one hard player never holds up the rest. Waiting time comes from the
+      store's clock.
+  - say: 'The cost: a late match is less even. The anchor''s window reaches both ways, so two players
+      can be {{max_spread}} apart. And Ivo landed with Theo, outside his own window of 150. Even at the
+      cap, Theo may find nobody.'
+  term: expanding-window
+- step: deadline
+  frame: 'Some players still find nobody. And the rule is firm: no wait past {{max_wait_s}}. The next
+    night, Theo queues at 4:00 again, and nobody near him joins.'
+  ask: Say the worker that ends old waits is down. What still stops Theo waiting past {{max_wait_s}}?
+  answers:
+    right:
+    - Store the deadline in his entry, and have every reader treat an entry past it as over.
+    - Write when the wait ends into the row, by the store's clock. The matcher and the state check both
+      obey it.
+    wrong:
+    - says: Set a timer when he joins
+      breaks: A timer lives in one process, one running program. If that process restarts, the timer is gone, and Theo waits
+        for ever.
+    - says: A sweeper that ends old entries every few seconds
+      breaks: It works, at a cost. While it's down, players wait past the limit, and the matcher can still
+        put them in matches.
+      shows: sweeper-down@down
+    - says: Have the app give up on its own after the limit
+      breaks: The app stops waiting, but the entry is still waiting in the store, so a matcher can still
+        put Theo in a match he's left.
+  hint: Something has to know when Theo's wait ends even if no worker is running. Where could that be
+    written down?
+  beats:
+  - say: 'When the queue service writes an entry, it also writes when the wait ends: the deadline, {{max_wait_s}}
+      after the join, by the store''s clock.'
+    note: deadline in the entry
+  - say: Every reader treats an entry past its deadline as over. The matcher skips it. A state check, the
+      app asking for its state, answers timed out. The app still asks every second, so it hears at the next check.
+  - say: 'That''s lazy expiry: an entry counts as over once its deadline passes, whether or not anything
+      has marked it.'
+    note: lazy expiry
+  - say: A sweeper still runs every few seconds. It's a small worker, with a spare. It marks old entries
+      expired, but only those still waiting.
+    board: entry-life@endings
+  - say: Here's Theo's night with the sweeper down. His deadline passes at 4:02:00, and his app hears
+      timed out a second later. The sweeper marks the row when it's back.
+    board: sweeper-down@after
+  - say: At the peak, {{timeout_rate}} time out. So a sweeper down for {{sweeper_outage_s}} leaves {{stuck_entries}}
+      past their deadline. None is matched, and every player hears on time.
+    board: map@deadline
+  - say: 'The cost is only untidiness: the rows wait for the sweeper, and each pass skips them. What''s
+      left is the matcher itself. One machine reads every waiting player on every tick.'
+  term: lazy-expiry
+- step: buckets
+  frame: At the peak, a pass that looks at every waiting player each tick looks at {{scan_per_s}}. Looking
+    at a player means reading their row once a tick, sorted by rating in memory.
+  ask: One matcher looks at {{scan_rate}}. The pass needs {{scan_per_s}}. How do we split the work?
+  answers:
+    right:
+    - Split the players by mode and region, since matches never cross them, and give each part to one
+      matcher.
+    - Give each mode and region one owner among several matchers, with a coordinator handing them out.
+    wrong:
+    - says: Give each matcher a random share of the players
+      breaks: Noor's nine closest players are spread over every matcher, and none sees enough of them.
+    - says: Any matcher reads any player
+      breaks: Every matcher reads the whole crowd, and they keep picking the same players.
+    - says: Split by mode, region and rating band
+      breaks: It works, at a cost. A growing window crosses band edges, so one match would need two matchers
+        to agree.
+    - says: One bigger, faster matcher
+      breaks: It works, at a cost. It must grow with the crowd, and one machine dying stops every match.
+  hint: Who can Noor ever be matched with? Could a matcher see only those players?
+  beats:
+  - say: Here are the two, to scale. One machine can't do it.
+    board: scan-load@gap
+  - say: Noor is only ever matched with players of Ranked in Europe. So split the crowd along that line.
+  - say: 'A bucket is the players one matcher owns: one mode in one region. Each bucket has one owner,
+      and the owner reads only that bucket.'
+    board: bucket-grid@owners
+    note: 'bucket: one mode, one region'
+  - say: Not narrower, because the window grows. Theo's window crosses band edges, and a match across
+      two bands would need two matchers to agree.
+  - say: A small coordinator, such as ZooKeeper, hands out the buckets by load. Each matcher sends it
+      a heartbeat, a short still-here message, every second.
+    board: map@buckets
+  - say: There are {{modes}} and {{regions}}, so many buckets, and one matcher can own several.
+  - say: 'One matcher looks at {{scan_rate}}. We plan it at half that, {{matcher_plan}}. The peak needs
+      {{scan_per_s}}, so with one spare we run {{matchers_total}}.'
+  - say: If every mode draws alike, the busiest bucket, Ranked in Europe, takes {{hot_bucket_scan}}, well
+      inside one matcher. A bucket that draws far more can be split by rating range later.
+    board: scan-load@bucket
+  - say: If a matcher's heartbeats stop for five seconds, the coordinator gives its buckets to another.
+      Its players wait that long. A matcher holds nothing it can't read again from the store, so a restart
+      loses nothing.
+  - say: But what about a matcher that was only slow, not dead? It wakes up still sure it owns its bucket.
+  term: bucket
+- step: claim
+  frame: 'Matcher A owns Noor''s bucket. It reads the bucket at 20:14:06, then stalls while its runtime
+    cleans up memory. Five seconds later,
+    the coordinator gives the bucket to Matcher B, which picks Noor at 20:14:12. Matcher A wakes, and
+    finishes its pass with what it read: Noor is waiting.'
+  ask: Two matchers both read Noor as waiting. Where is it decided which one gets her?
+  answers:
+    right:
+    - In the store. Take all ten in one transaction that only changes entries still waiting, and roll
+      back if fewer than ten are.
+    - Lock the ten rows, check each is still waiting, and mark them matched in the same transaction. The
+      late matcher finds Noor taken.
+    wrong:
+    - says: Read the ten players, then mark them matched
+      breaks: Both matchers read Noor as waiting before either marks her. Both write matched, and she's
+        in two matches.
+      shows: two-matchers@pause
+    - says: Make sure only one matcher ever owns a bucket
+      breaks: It helps, at a cost, but it isn't enough. A paused matcher doesn't know it lost its bucket.
+        The store must still refuse its write.
+    - says: A lock for each player in a shared cache
+      breaks: A cache is a fast store in memory beside the database. When a cache machine fails and a copy
+        takes over, a lock can vanish. The store holds the truth, so it decides.
+    - says: Have the coordinator stop Matcher A
+      breaks: It can't reach inside a paused process. Matcher A's write can still arrive when it wakes.
+  hint: Both matchers read the same thing. What could refuse the second write, at the moment it's made?
+  beats:
+  - say: 'Both read Noor as waiting. If each marks its ten matched, Noor is in two matches. That''s a race:
+      two actions on one row, where the outcome depends on which lands first. The store must decide.'
+    board: two-matchers@pause
+  - say: 'First, a transaction: a group of writes the store applies all together or not at all. It locks
+      the rows it touches, so other writers to them wait. Commit makes it final; roll back undoes it.'
+    note: 'transaction: all or nothing'
+  - say: 'So a matcher takes all ten in one transaction, naming each by its entry id. It locks the ten
+      rows, keeping only those still waiting and at least a second before their deadline. Ten back: mark
+      them matched and write the match row. Fewer: roll back.'
+  - say: 'That''s a compare-and-set: change a value only if it still holds what you expect, in one step.'
+    note: compare-and-set
+  - say: Matcher B commits first. Matcher A's late claim finds Noor already matched. It holds nine rows,
+      not ten, so it rolls back, and its nine wait one more tick.
+    board: two-matchers@both-claim
+  - say: Here are the ten rows A's late claim locks. Only Noor's has changed.
+    board: ten-rows@checked
+  - say: Why entry ids, not players? While A was paused, Noor could have left Ranked and joined Casual
+      in the same row. A claim by player would drag her into Ranked. Her new wait has a new id.
+  - say: Why the extra second? The store's clock is read when the transaction begins. The margin stops
+      a claim committing just after her app heard timed out.
+  - say: 'Lock order matters: two claims lock their rows in entry id order, the same way round, so neither
+      waits on the other in a circle. If they still do, the store stops one, and it retries.'
+  - say: 'The match row keeps two teams of five with close total ratings. The sweeper follows the same
+      rule: it expires an entry only if it''s still waiting.'
+    board: map@claim
+  term: compare-and-set
+- step: leave-race
+  frame: Here's the problem from the start. At 20:14:12, the instant Matcher B's claim takes her, Noor
+    presses Leave. Players leave at {{cancel_rate}} at the peak, so some leaves will land as a match forms.
+  ask: Noor's leave and Matcher B's claim reach the store together. What is she told?
+  answers:
+    right:
+    - Whichever the store applies first wins. A leave only cancels a waiting entry; if the claim won,
+      she's told she's matched.
+    - Make the leave a conditional write too. The row lock orders them, and she's told the state the entry
+      ends in.
+    wrong:
+    - says: A leave always answers cancelled and deletes the entry
+      breaks: If the claim took her first, she's cancelled and in a match at once.
+      shows: leave-moment@match-first
+    - says: Lock the whole bucket while a matcher works
+      breaks: It works, at a cost. Every join and leave for Ranked in Europe waits for a whole pass.
+    - says: Hold her leave until the pass is over
+      breaks: It works, at a cost. Every leave waits up to a tick, and she still needs one rule for which
+        one won.
+  hint: The claim only takes entries that are still waiting. What if a leave followed the same rule?
+  beats:
+  - say: The two arrive together.
+    board: leave-moment@arrive
+  - say: Make a leave the same kind of write as a claim. It names the entry by the entry id her join returned,
+      and marks it cancelled only if it's still waiting and before its deadline.
+  - say: The store locks a row while a write changes it, so the leave and the claim go one after the other.
+  - say: If the leave goes first, Noor's row says cancelled. Matcher B's claim finds nine rows, rolls
+      back, and builds another set. Noor is told she left.
+    board: leave-moment@leave-first
+  - say: 'If the claim goes first, the leave changes nothing. The queue service reads the entry and answers
+      with it as it is: matched, with the match id.'
+    board: leave-moment@match-first
+  - say: No order makes her both. Every way out starts from waiting, and checks it's still waiting.
+    board: entry-life@checked
+    note: only from waiting
+  - say: The id matters too. A leave meant for an old wait changes nothing in a new one. And a leave after
+      the deadline can't turn timed out into cancelled.
+  - say: 'Pressing Leave twice, or a retry after a lost reply, changes nothing and gets the same answer.
+      That''s idempotency: the same request twice has the same effect as once.'
+    note: idempotency
+  - say: 'The cost: a player who presses Leave a moment too late is in a match anyway, and is told so
+      plainly.'
+    board: map@leave-race
+  term: idempotency
+- step: push
+  frame: Every outcome is now decided in the store, and each app asks every second to hear it. That meets
+    about a second. But at the peak it's {{poll_reads}} on the store, nearly all answering still waiting.
+  ask: Matcher B has written Noor's match. How does her phone hear it without asking every second?
+  answers:
+    right:
+    - Keep a connection open from the app, and push the outcome down it as an event, with a state call
+      as a backstop.
+    - Send outcome events through a log to a notifier, which pushes each to the node holding that player's
+      open connection.
+    wrong:
+    - says: Keep asking every second
+      breaks: 'It works, at a cost: reads at the peak that nearly all say still waiting, and each answer
+        up to a second late.'
+    - says: Find her node by a hash of her player id
+      breaks: Her app connects to whichever node the load balancer picked, and nodes come and go. The
+        hash can point at the wrong one.
+    - says: Have the matcher call her phone
+      breaks: A matcher doesn't hold her connection, and a phone can't take calls from our servers.
+  hint: What if the app kept a line open, and the server spoke first?
+  beats:
+  - say: 'Each app keeps a long-lived connection: a connection it keeps open, so the server can send to
+      it at any time, such as a WebSocket.'
+    note: long-lived connection
+  - say: It connects to one of a set of connection nodes, servers that hold these open connections. The
+      load balancer picks one.
+  - say: When a matcher ends an entry, it sends an outcome event, a short message saying what happened,
+      to a log, such as Kafka. A log is a list of messages that only grows; each reader reads at its own
+      pace.
+    board: map@push
+  - say: The queue service does the same for a leave, and the sweeper for a timeout.
+  - say: A notifier, a worker that delivers outcomes, reads the log. To push Noor's event, it needs her node.
+      A hash of her player id, a number worked out from it, can't say which node the load balancer picked.
+  - say: So on connect, each node writes a row in a small registry, player to node, that expires unless
+      it's refreshed.
+    board: push-path
+  - say: 'Each node holds {{conn_per_node}}. We plan them at half that, plus a spare: {{gateway_total}}
+      for the peak.'
+  - say: A push can still go missing, with a dead node or a stale registry row. So the app asks for its
+      state every {{backstop_every_s}} as a backstop. At the peak that's {{backstop_reads}}, a small part
+      of asking every second.
+    board: lost-push@asks
+  - say: If its connection drops, it reconnects and asks at once. From its deadline it asks every second
+      until the wait has ended, since its own clock may run early.
+  - say: The cost is more moving parts. And a dead node sends all its players to reconnect at once, so
+      each app waits a short random time first.
+  term: long-lived-connection
+- step: outbox
+  frame: One gap is left. Matcher B commits Noor's match, then crashes before it sends the event. Her
+    match starts, and she is never told until her app's next backstop check, up to {{backstop_every_s}}
+    later.
+  ask: Matcher B commits, then dies before it sends the event. What makes sure Noor still hears?
+  answers:
+    right:
+    - Write the outcome as a row in the same transaction as the match, and have a separate relay send
+      those rows to the log.
+    - An outbox table written with the claim, read and sent by a relay, so a commit always comes with
+      its news.
+    wrong:
+    - says: Send the event before committing
+      breaks: If the claim then rolls back, ten players hear of a match that isn't.
+    - says: Send after commit, with retries
+      breaks: A crash between the two loses the retries too.
+      shows: crash-gap@crash
+    - says: Let the app find out from its backstop check
+      breaks: It works, at a cost. Every player of that match hears seconds late, past about a second.
+    - says: Make the store and the log commit together
+      breaks: Few logs can join a store's transaction, and a commit across two systems is slow and fragile.
+        One store, one transaction, is simpler.
+  hint: The store commits reliably. What if the news were part of that same commit?
+  beats:
+  - say: Here's the gap.
+    board: crash-gap@crash
+  - say: Add an outbox table to the store. The claim writes one outcome row per player in the same transaction
+      as the match. Either both happen or neither does.
+  - say: 'That''s a transactional outbox: events written as rows in the same transaction as the change,
+      and sent later.'
+    note: transactional outbox
+  - say: A relay, a small worker, reads new outbox rows every {{relay_every_ms}}, sends each to the log,
+      and marks it sent. If it dies, a spare takes over and reads the rows not yet marked.
+    board: crash-gap@relay
+  - say: The sweeper and the queue service write their outcome rows the same way.
+    board: map@outbox
+  - say: A relay that dies after sending but before marking sends a row again, maybe more than once.
+      So each event carries its row's id. The log is split by player id, so every copy reaches the same
+      notifier, which drops the repeats.
+  - say: Sent rows are deleted after a day, and old matches are archived, so neither table grows for ever.
+  - say: 'The cost: two more writes for every outcome, the row and its mark, a relay to run, and a push
+      a moment later. So every join now causes four writes: its entry, later its ending, an outbox row,
+      and that row''s mark.'
+  term: transactional-outbox
+- step: split-store
+  frame: 'At the peak, {{peak_waiters}} are waiting, each for {{mean_wait_s}}. Divide the one by the
+    other: {{join_rate}} arrive. Each join causes {{writes_per_join}}, so that''s {{store_write_rate}}.'
+  ask: One store node takes {{store_cap}}. The store must take {{store_write_rate}}. How do we split it
+    without breaking the one-transaction claim?
+  answers:
+    right:
+    - Split the store by region. A match never crosses regions, so a claim's rows all sit on one node.
+    - One store node per region, with each player's region fixed by their account.
+    wrong:
+    - says: Split entries by a hash of the player id
+      breaks: A match's ten players land on different nodes, and one transaction can't take them.
+    - says: Add copies that take the writes
+      breaks: A copy is a second machine holding the same data. Copies share the reads, but each still
+        takes every write.
+    - says: Split by mode and region
+      breaks: Close, but a player's one row must stay on one node. A player can switch modes, so the one-entry
+        rule would span nodes.
+  hint: Which rows must one claim change together? Do they ever span two regions?
+  beats:
+  - say: Here's the load against one node.
+    board: region-load@one
+  - say: 'Split by region. Each region''s data is a partition: one slice of the data, kept on its own
+      node.'
+    note: 'partition: one region a node'
+  - say: A match never crosses regions. So a claim's ten entries, its match row and its outbox rows all
+      sit on one node, and one transaction still covers them.
+    board: map@split-store
+  - say: A player's region is fixed by their account, so Noor's one row always lives on Europe's node.
+      Each region's node keeps its own deadlines by its own clock, and has its own relay.
+  - say: The matchers' reads, {{row_reads}}, come on top. A read costs less than a write, and a matcher
+      can keep its bucket in memory to spare the store.
+  - say: Regions aren't equal. Europe, the busiest, sits at {{hot_region_util}} of one node at the peak,
+      above the half we plan for. So Europe's node is the biggest we run, and we watch it first.
+    board: region-load@split
+  - say: 'The cost: if a region''s node fails, matching there stops until a copy takes over. The copy
+      must hold every match a player was told about, so a write is answered only once a copy has it.'
+  term: partition
+recap:
+- say: Here's the whole system. We started with one table and a lookup, and let each requirement break
+    it.
+  board: map
+- say: Quiet hours gave us a window that grows with waiting, and a matcher on a tick. The limit gave us
+    a deadline in every entry.
+- say: The peak gave us buckets, one mode and region each, with one owner. Two matchers gave us a claim
+    in one transaction that takes only waiting entries.
+  board: flow-match
+- say: A leave follows the same rule, so the store puts it and the claim in order. Players hear through
+    a long-lived connection, a log and a registry, and an outbox makes sure the news is never lost.
+  board: flow-timeout
+- say: If you remember one thing, make it this. Every ending of a wait is one write that only changes
+    a waiting entry, decided in one place.
