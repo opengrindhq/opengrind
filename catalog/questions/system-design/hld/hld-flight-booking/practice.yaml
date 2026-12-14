@@ -1,0 +1,200 @@
+# Practice on your own: the plan, and the checkpoints a design must pass, three hints each.
+brief: Design an airline's booking site. Travelers search flights across routes and dates, hold seats,
+  and pay for seats and bags. At peak, {{peak_search_qps}} arrive. No seat is sold twice, the charge matches
+  the price shown to the cent, and nobody pays for seats they don't get.
+plan:
+- part: 'Scope: size, freshness, what the payment system offers'
+  minutes: 5
+- part: A first design, and where search reads from
+  minutes: 8
+- part: One seat, two travelers, and holds that end
+  minutes: 10
+- part: The price, exact to the cent
+  minutes: 6
+- part: Payments that are slow, lost, late or silent
+  minutes: 16
+checkpoints:
+- id: search-load
+  case: At peak, {{peak_search_qps}} arrive, each pricing {{lookups_per_search}}. Where does your design
+    read them from?
+  passes: 'Not the booking database: about {{live_lookups}} is far past what it serves. Search reads its
+    own copy, fed by changes.'
+  steps:
+  - busy-search
+  hints:
+  - Multiply the two numbers.
+  - Compare that with what one database serves, {{inventory_read_cap}}.
+  - Give search its own copy in memory, fed from the database's commit log.
+- id: stale-seat
+  case: Theo's search shows 14A free a second after Ines held it. He presses hold. What happens?
+  passes: His hold reaches the booking database, finds 14A held, and is refused. Search never decides.
+  steps:
+  - busy-search
+  - same-seat
+  hints:
+  - How old can a search answer be?
+  - Which system knows the seat's real state?
+  - The hold, on the database, decides; search is a guess.
+- id: same-millisecond
+  case: Ines and Theo press hold on 14A in the same millisecond. Can both be told yes?
+  passes: No. One statement sets the seat held only where it's free; the second changes no row and is
+    refused.
+  steps:
+  - same-seat
+  hints:
+  - What does each request read before it writes?
+  - Could the check and the change be one thing?
+  - Set it held only where it's free, and count the rows changed.
+- id: half-hold
+  case: Ines asks for 14A and 14B. 14A is free, 14B was just taken. What does she get?
+  passes: Neither. The hold changed one row of two, so the service rolls back the whole transaction.
+  steps:
+  - same-seat
+  hints:
+  - How many rows did the statement change?
+  - A hold is for both seats.
+  - Compare rows changed with seats asked for, and roll back if short.
+- id: tab-closed
+  case: Ines holds two seats and closes the tab. Your cleanup job is down. When can Theo have 14A?
+  passes: The moment her hold ends, by the database's clock. The end time is on the row, and the hold
+    statement treats an ended hold as free.
+  steps:
+  - walk-away
+  hints:
+  - What does the seat's row know about the hold?
+  - Could the statement that takes seats read the end time?
+  - A seat is free if nobody holds it or its hold has ended.
+- id: fare-rises
+  case: Ines's fare rises from 189.50 to 209.00 while she pays. What is she charged?
+  passes: 189.50 a seat, as held. The price was worked out and stored with the hold.
+  steps:
+  - fare-moves
+  hints:
+  - When did she agree to a price?
+  - Where could that price be kept?
+  - Store every line with the hold, and charge exactly that.
+- id: one-cent
+  case: Two tax lines of 14.21 show on the page. Can your charge come to 28.43 of tax?
+  passes: No. Each line is rounded once in whole cents, and the charge is the exact sum of the lines.
+  steps:
+  - one-cent
+  hints:
+  - 'Work it in cents: 18950 at 7.5%.'
+  - Round each line, then round the total. Compare.
+  - Round once where the line is made, and add the lines.
+- id: pay-at-the-end
+  case: Ines presses pay at 19:14:40, twenty seconds before her hold ends. Her bank takes 25 seconds.
+    Theo presses hold at 19:15:02. Who gets 14A?
+  passes: Ines. Pressing pay moved her booking to paying and set her seats' end time {{pay_grace_min}}
+    from now, so Theo's hold finds 14A held.
+  steps:
+  - slow-bank
+  hints:
+  - What does pressing pay change in your design?
+  - The bank needs up to {{auth_timeout_s}}.
+  - Move the booking to paying and set the end time {{pay_grace_min}} from now, only while the hold is
+    live.
+- id: declined
+  case: Ines's card is declined. What happens to her seats, and can she keep them by trying cards for
+    ever?
+  passes: The booking goes back to held with the hold's own end time, kept on the booking row, and she
+    may try another card. If that time has passed, or she has used {{pay_attempt_cap}}, the booking is
+    released.
+  steps:
+  - slow-bank
+  hints:
+  - What state is the booking in after a decline?
+  - Which end time should the seats have, and where is it kept?
+  - Back to held with the hold's end time from the booking, and a cap on attempts.
+- id: lost-reply
+  case: The payment system charges Ines, but the reply is lost, and your service sends the request again.
+    How many times is she charged?
+  passes: Once. The retry carries the same key, booking and attempt, and gets the first answer back.
+  steps:
+  - lost-reply
+  hints:
+  - How could the payment system tell a repeat?
+  - What should the two requests share?
+  - Send a key built from the booking and the attempt.
+- id: retried-hold
+  case: Ines's hold reaches the database, but the reply is lost, and her app sends the hold again. What
+    does she get?
+  passes: Her same hold. The app reuses the booking id it made; the hold's transaction inserts the booking
+    row first, finds the id already there, and returns the stored hold.
+  steps:
+  - lost-reply
+  hints:
+  - Would the retried hold find 14A free?
+  - What could the retry carry that the first one did too?
+  - The app's booking id; insert the booking row first, and return the stored hold if it exists.
+- id: crash-mid-call
+  case: Your service crashes mid-call to the payment system, and restarts. Can it find out what happened?
+  passes: Yes. The attempt number was saved on the booking before the call, so the key can be built again
+    and asked about.
+  steps:
+  - lost-reply
+  - no-answer
+  hints:
+  - What does the restarted service still have?
+  - Was anything saved before the call?
+  - Build the key from the booking and the saved attempt, and ask by it.
+- id: pending
+  case: The payment system says pending, and Ines's paying time runs out. What happens to the seats?
+  passes: A settling job has been asking by key every few seconds. Approved in time, it sells; still pending
+    when the paying time is up, it releases the booking, only while it's still paying.
+  steps:
+  - no-answer
+  hints:
+  - Who notices a booking stuck in paying?
+  - What can it ask the payment system?
+  - Ask by key, then sell or release, as a move from paying.
+- id: too-late
+  case: A pending payment is approved at 19:21:00, after Theo took 14A at 19:20:10. Is Ines charged?
+  passes: No. The money was only set aside. The booking was released first and marked money to release,
+    then the money released by key, which also stops the late approval.
+  steps:
+  - late-approval
+  hints:
+  - When does your design take the money?
+  - The payment system can set money aside first.
+  - Set aside, sell, then take; release the booking before the money.
+- id: crash-after-sale
+  case: The sale commits, then the server dies. Is the money ever taken, and only once?
+  passes: Yes, once. The jobs were written in the sale's transaction and leave on the change queue; taking
+    the money carries its key.
+  steps:
+  - server-dies
+  hints:
+  - What does a crash after the commit leave behind?
+  - Could the work be part of the commit?
+  - Write job rows with the sale; workers run them by key and record them done.
+self_check:
+  mid:
+  - I asked how fresh search must be, and what the payment system offers.
+  - I took seats with one statement that changes only free seats.
+  - I gave holds an end time.
+  - I fixed the price with the hold.
+  senior:
+  - I worked out the search load and fed search from the database's changes.
+  - I kept money in whole cents, with lines that add up.
+  - I kept seats in a paying state while the bank answered.
+  - I built payment keys from the booking and the attempt.
+  - I settled stuck payments by asking with the key.
+  staff:
+  - I set money aside before the sale, and took it after.
+  - I released the booking before the money.
+  - I wrote follow-up jobs in the sale's own transaction.
+  - I covered two-flight trips, failover, fare limits and a flight on sale to thousands.
+variants:
+- id: partner-seats
+  title: Seats on a partner airline
+  change: Some flights belong to a partner whose seats you can't copy or hold in your database; you can
+    only ask their system. What changes in search, the hold and the sale?
+- id: seat-map-later
+  title: Pick seats after paying
+  change: Travelers pay for a fare class first and pick seats later. What do you hold, and what counts
+    as sold?
+- id: group-booking
+  title: Group bookings
+  change: A school books forty seats together, paid in two parts weeks apart. What do you hold, and for
+    how long?

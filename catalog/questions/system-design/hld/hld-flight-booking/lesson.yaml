@@ -1,0 +1,483 @@
+# Sam's lesson for Flight Booking: one entry per outline step, in its order, written ahead for speech.
+# Numbers are {{id}} from numbers.yaml; a board is a figure, figure@group, or map@step.
+steps:
+- step: one-database
+  frame: We're building an airline's booking site. Travelers search flights, pick seats, and pay. We'll
+    follow Ines, who's booking 14A and 14B on the Friday evening flight from Lisbon to Oslo. Let's start
+    with the simplest thing that works.
+  ask: What's the simplest system that lets Ines search, hold two seats and pay?
+  answers:
+    right:
+    - One service and one database. Tables for flights and fares, seats, and bookings. Search queries
+      flights; a hold marks seats held; paying charges the card and marks them sold.
+    - A booking service on one database, where picking a seat keeps it for her booking while she pays.
+    wrong:
+    - says: Sell the seat the moment she picks it
+      breaks: She needs minutes to type her card. A seat sold to someone who never pays is lost to everyone
+        else.
+    - says: Give search its own system from the start
+      breaks: Not yet. For a small airline one database is fine. We'll split search off in the next step,
+        once a number says we must.
+    - says: Take the seat with one statement that checks it's free
+      breaks: 'Right instinct, and it''s where step three lands. For now, start with the plain version:
+        read the seat, then write it.'
+  hint: Think of the three tables you'd need, and what picking a seat should do before Ines pays.
+  beats:
+  - say: One booking service, and one booking database with three tables. A table is a list of rows,
+      one per thing. Flights holds a row per flight and date, with its fare in each fare class, a price
+      level such as saver or flexible.
+    board: seat-rows@rows
+    note: flights, seats, bookings
+  - say: Seats holds a row per seat, with its state, free, held or sold, and the booking that holds it.
+      Bookings holds a row per booking, with its traveler and its state.
+  - say: A search is a query over flights and fares. Ines asks for Lisbon to Oslo on Friday, and the database
+      prices each fare class.
+  - say: 'Ines needs a few minutes to type her card. So picking a seat makes a seat hold: the seat is
+      kept for her booking for a short while, as she pays.'
+    note: 'seat hold: kept while she pays'
+  - say: The hold reads 14A and 14B first. They're free, so the service then marks them held for her booking.
+  - say: Paying works out the price, and charges her card through the payment system, the outside service
+      that talks to banks. Then the seats are marked sold, and she gets her tickets by email.
+    board: map@one-database
+  - say: That's fine for a small airline. But every search prices thousands of fares, on the database
+      that sells seats. At our size, that's the first thing to break.
+  term: seat-hold
+- step: busy-search
+  frame: Travelers search far more than they buy. At peak, the busiest hour, {{peak_search_qps}} arrive.
+    Each one prices {{lookups_per_search}}. Multiply the two, and search would need {{live_lookups}} from
+    the database.
+  ask: At peak, searches need {{live_lookups}}. The booking database serves {{inventory_read_cap}}. Where
+    does search read from?
+  answers:
+    right:
+    - From its own copy of the flights and fares, kept in memory on each search server, and fed by the
+      database's changes.
+    - A separate search copy that follows the booking database, a few seconds behind. The hold, on the
+      database, still decides.
+    wrong:
+    - says: Add read copies of the booking database
+      breaks: 'It works, at a cost: dozens of full databases, each taking every seat write, only to answer
+        browsing.'
+    - says: Cache each search's result
+      breaks: Dates and party sizes vary widely, so many searches miss the cache, a fast store of ready
+        answers. Every miss is still a full search on the database.
+    - says: Have the booking service write each change to search too
+      breaks: A crash between the two writes leaves search wrong until someone notices. Reading the database's
+        own log can't miss a commit.
+  hint: Does search need the exact seat, or just a good guess that a few seconds don't spoil?
+  beats:
+  - say: Here's that gap, to scale. Search alone would need {{live_over_store}} what the database serves,
+      on the very rows a hold changes. Even at one read per route and date, it's {{route_reads}}.
+    board: load@gap
+  - say: So search gets its own copy. There are {{flight_dates}} on sale, counting each date. With their
+      fares and seats left, they take about {{index_bytes}}.
+  - say: That fits in memory on one machine. So every search node, one of many servers that answer searches,
+      holds the whole copy.
+    board: map@busy-search
+    note: a copy in memory on each node
+  - say: A load balancer, which spreads requests across servers, sends each search to any node. The node
+      answers from its own memory.
+  - say: How does the copy hear about changes? The database writes every commit, each change it saves
+      for good, to its own log. A reader puts each change on a queue, a list of messages read in order.
+    board: feeding-search@flow
+  - say: Every search node applies the changes from the queue. Reading a database's own log like this
+      is change data capture.
+    note: 'change data capture: read the commit log'
+  - say: Each change carries its commit time, so a node knows its lag, how far behind it is. When nothing
+      changes, the reader still sends the time every second, so a stalled reader shows as lag too.
+  - say: A node more than {{index_lag_s}} behind stops taking searches until it catches up. If every node
+      falls behind, search marks its results as possibly out of date, and holds still decide.
+  - say: So search can be wrong for a few seconds. Ines holds 14A at 19:00:00, and Theo's search a second
+      later still shows it free.
+    board: stale@behind
+  - say: That's fine, because search decides nothing. Theo's hold reaches the database, finds 14A held,
+      and is refused. The hold is the judge, and it still reads, then writes.
+    board: stale@refused
+  term: change-data-capture
+- step: same-seat
+  frame: Now Theo wants 14A too. He and Ines press hold in the same millisecond. Both requests read 14A
+    as free, both write it held, and both are told it's theirs.
+  ask: Ines and Theo press hold on 14A in the same millisecond. Who gets it, and what decides?
+  answers:
+    right:
+    - One statement that sets the seat held only where it's still free. The database runs them in turn,
+      so one changes the row and the other changes nothing.
+    - Check and change in one step on the database, under the row's lock, then count the rows changed.
+    wrong:
+    - says: Check the seat is free, then mark it held
+      breaks: Both read free before either writes, so both are told yes.
+      shows: both-free@writes
+    - says: A lock per seat in a shared cache
+      breaks: The cache isn't where the seat is sold. If it fails over, a standby taking over, Ines's
+        lock can vanish while she pays, and Theo takes 14A.
+    - says: Lock the rows, read them, then write, in one transaction
+      breaks: 'It works, at a cost: the lock is held across round trips, each a message to the database
+        and its answer back. One statement does the same in one trip.'
+    - says: Line up all holds for a flight on a queue
+      breaks: 'It works, at a cost: one more system to run. The database already puts writes to one row
+        in order.'
+  hint: What if the question "is it free?" and the change "mark it held" were one thing the database does?
+  beats:
+  - say: 'Here''s why it goes wrong. Each request reads before the other writes. That''s a race: two requests
+      whose result depends on which goes first.'
+    board: both-free@writes
+  - say: 'So make the check and the change one statement: set these seats held for this booking, only
+      where they''re free.'
+  - say: The database runs it under the row's lock, a mark that makes any other write to that row wait
+      its turn.
+    board: one-wins@send
+  - say: Theo's statement waits for Ines's to commit. Then it finds 14A held, and changes nothing. Ines
+      changed two rows; Theo changed none, so he's told the seat is gone.
+    board: one-wins@result
+    note: rows changed decide
+  - say: A write that changes a row only if a condition still holds, checked and changed in one step,
+      is a conditional update.
+    note: conditional update
+  - say: A hold is all its seats or none. It runs in a transaction, a group of writes that commit together
+      or not at all. If Ines got 14A but not 14B, the service rolls it back, undoing every write in it.
+  - say: Two holds that lock the same seats in opposite orders could wait on each other for ever, a deadlock.
+      The database spots it, aborts one, and the service retries it once.
+  - say: A sale also writes a fourth table, tickets, one row per seat sold, and the database refuses a
+      second ticket for the same seat.
+  - say: 'Every hold is now one write: {{peak_hold_qps}} at peak. The airline''s fare changes add about
+      {{fare_write_qps}} on average. One database takes both easily.'
+    board: map@same-seat
+  - say: One problem left. A traveler who holds seats and walks away keeps them for ever.
+  term: conditional-update
+- step: walk-away
+  frame: Ines holds 14A and 14B at 19:00:00. Then her phone rings, and she closes the tab.
+  ask: Ines holds 14A and closes the tab. How does the seat come back, and what if the job that frees
+    seats is down?
+  answers:
+    right:
+    - Write an end time on each held seat, and count a seat as free once its hold has ended, by the database's
+      clock. No job has to run.
+    - Give the hold an expiry in the seat's row, and let the hold statement treat an ended hold as free.
+    wrong:
+    - says: A job frees ended holds every minute
+      breaks: 'It works, at a cost: while the job is down, unpaid seats stay stuck.'
+    - says: Each booking server checks its own clock
+      breaks: Servers' clocks disagree by seconds, so two can judge one hold differently.
+    - says: An entry that expires in a cache
+      breaks: The seat's truth would live in two places, and a cache that fails over loses entries.
+    - says: Release the seats when she closes the tab
+      breaks: Her browser may never tell us. A phone loses signal, or the battery dies.
+  hint: What if the seat's own row said when its hold ends, and the statement that takes seats read it?
+  beats:
+  - say: A hold needs an end. Ours lasts {{hold_min}}, long enough to type a card and add a bag. That's
+      its TTL, its time to live.
+    note: 'TTL: how long a hold lasts'
+  - say: 'Write the end time on each held seat''s row. Then widen the rule for a free seat: nobody holds
+      it, or its hold has ended.'
+    board: seat-rows@ends
+  - say: At 19:15:00 exactly, the hold has ended and Ines's seats are free. The database's own clock judges
+      that, so one clock judges every hold.
+  - say: A seat comes back the second its hold ends, and nothing has to run. Theo holds 14A at 19:15:01.
+    board: lapse@back
+  - say: A sweep, a small job that tidies up, still runs every minute. For held bookings past their end,
+      it sets the seats free and the booking released, so search's counts catch up. It touches only held
+      bookings.
+  - say: If the sweep stops, holds still end on time. Search just shows those seats as taken a while longer.
+    board: map@walk-away
+  - say: 'The cost: a seat can sit unpaid for up to {{hold_min}}. At peak, at most {{open_holds}} are
+      open, keeping {{held_seats}}, spread over {{flight_dates}}. That''s far less than a seat a flight.'
+  - say: 'One thing is still worked out late: the price. Paying works it out again from the fare as it
+      is now.'
+  term: ttl
+- step: fare-moves
+  frame: Ines holds at 19:00:00 and sees her price. At 19:06 the fare rises from 189.50 to 209.00 euros
+    a seat. She presses pay, the price is worked out again, and she's charged more than she agreed to.
+  ask: Ines's fare rises while she's paying. What does she pay, and who decides?
+  answers:
+    right:
+    - The price she saw. Work out every line once, when the seats are held, store it with the hold, and
+      charge exactly that.
+    - Fix the price with the hold. The airline carries a rise during the hold; a new hold gets a new price.
+    wrong:
+    - says: Charge the current fare, so the airline is never short
+      breaks: She agreed to one price and is charged another.
+      shows: fare-change@moves
+    - says: Lock the fare while anyone holds it
+      breaks: One hold would stop the airline changing a fare for everyone.
+    - says: Check the price again at pay, and ask her to accept the new one
+      breaks: 'It works, at a cost: she''s surprised at the last step, and a fare that moves again asks
+        again. A stored price asks once.'
+  hint: When did Ines agree to a price? What if that moment's price were written down?
+  beats:
+  - say: Fares change all the time. The airline's fare team writes them as rows in the booking database.
+    board: fare-change@moves
+  - say: Each fare changes about {{fare_changes_each}}. A hold lasts {{hold_min}}, so about {{change_in_hold}}
+      of holds see their fare move. That's {{price_moved_day}}, each a hold where paying could charge
+      a price never shown.
+  - say: 'So fix the price when the seats are held. A new pricing service is the one place that works
+      out a price. It returns every line: each fare, each tax, the seat fees, the bag.'
+    board: map@fare-moves
+  - say: The booking stores that price in the hold's own transaction, and paying charges exactly it. That's
+      a price quote.
+    board: price-lines@held
+    note: 'price quote: fixed with the hold'
+  - say: The quote can differ from search, which may be seconds behind. If it does, the page says so before
+      she pays.
+  - say: On a rise, the airline carries the gap, never for longer than a hold. On a drop, she still pays
+      what she was shown. Come back after the hold ends, and it's a new hold and a new quote.
+  - say: The stored price must add up, though. Its lines and its total can still disagree by a cent.
+  term: price-quote
+- step: one-cent
+  frame: Ines's page shows two tax lines of 14.21 euros, so 28.42 of tax. The code that charges her works
+    out tax on the total, and gets 28.43. She's charged a cent more than her lines.
+  ask: The page shows two tax lines of 14.21. Where does the charge come from, so it can't be 28.43?
+  answers:
+    right:
+    - From the lines. Each line is rounded once, in whole cents, and the total is their exact sum. Nobody
+      taxes the total.
+    - Store whole cents as integers, round where each line is made, and add the lines up for the charge.
+    wrong:
+    - says: Work out the tax on the total, and round it there
+      breaks: The total rounds differently from the lines, so they disagree by a cent.
+      shows: cents@total
+    - says: Keep amounts as floating point numbers
+      breaks: A computer's usual decimal numbers can't hold most cents exactly. 0.1 plus 0.2 isn't quite
+        0.3.
+  hint: 'Try it in cents: 18950 at 7.5%. Round each line, then round the total. Do they match?'
+  beats:
+  - say: Work it in cents. Each fare is 18950 cents, taxed at 7.5%. That's 1421.25 a seat, rounded to
+      1421. Two lines make 2842.
+    board: cents@lines
+  - say: Now tax the total of 37900. That's 2842.5, which rounds up to 2843. A cent apart.
+    board: cents@total
+    note: round once, where the line is made
+  - say: Neither sum is wrong. They round in different places. So pick one place, and round only there.
+  - say: The pricing service rounds each line once, where it makes it. The total is the exact sum of the
+      lines, and nothing downstream rounds again.
+    board: price-lines@summed
+  - say: 'Every amount is stored in minor units: money counted in its smallest unit, here cents, as whole
+      numbers. Never floating point.'
+    note: 'minor units: whole cents'
+  - say: The cost is small. The pricing service owns every rounding rule, and a new tax is a new line
+      there. Now, paying takes time.
+  term: minor-units
+- step: slow-bank
+  frame: Here's the problem from the start. Ines presses pay at 19:14:40, twenty seconds before her hold
+    ends, and her bank takes 25 seconds. Theo holds 14A at 19:15:02, so her card is charged for a seat
+    that's his.
+  ask: Ines presses pay twenty seconds before her hold ends, and her bank takes 25. What stops Theo taking
+    14A?
+  answers:
+    right:
+    - Pressing pay moves the booking to paying and sets the seats' end time {{pay_grace_min}} from now,
+      only while the hold is still live. Then the bank has time.
+    - Give the seats a paying time, longer than the payment system's longest wait, starting when she presses
+      pay.
+    wrong:
+    - says: Make every hold longer
+      breaks: Someone always presses pay near the end, however long the hold is.
+      shows: late-pay@theo
+    - says: Extend the hold whenever the traveler is active
+      breaks: 'It works, at a cost: a traveler keeps seats for as long as the tab is open.'
+    - says: Check the hold when the bank answers, and refund if it's gone
+      breaks: Ines is still charged, then refunded, and her seat is Theo's.
+  hint: What if pressing pay itself changed something about the hold?
+  beats:
+  - say: Here are those seconds. Theo's hold lands before her bank answers.
+    board: late-pay@theo
+  - say: So pressing pay changes the hold. One transaction works only while the hold is live, before its
+      end time. It sets the seats' end time to {{pay_grace_min}} from now, and moves the booking from held
+      to paying. The sweep leaves paying bookings alone.
+    board: late-pay@kept
+    note: 'pay: held to paying'
+  - say: The payment system answers within {{auth_timeout_s}}, approved, declined or pending. So {{pay_grace_min}}
+      is far longer than its longest wait, with room to try again.
+  - say: Approved, the booking moves to sold. Declined, it moves back to held. The booking row kept the
+      hold's own end time, so the seats get it back, and the page asks for another card.
+  - say: If that end time has passed, or she's used all {{pay_attempt_cap}}, a decline releases the booking
+      instead.
+  - say: A booking's states, and the only moves allowed between them, make a state machine. Each move
+      is a conditional update on the state, so a move no longer allowed changes nothing.
+    board: booking-life@paying
+    note: state machine
+  - say: 'The cost: seats can be kept a few minutes past a hold. And pressing pay after the hold ends
+      is refused; she starts again.'
+    board: map@slow-bank
+  - say: Next, what if a reply from the payment system never comes back?
+  term: state-machine
+- step: lost-reply
+  frame: The booking service asks the payment system to charge Ines. The charge goes through, but the
+    reply is lost on the way back. The service sends the request again, and Ines is charged twice.
+  ask: The reply to Ines's payment is lost, and the service sends it again. How does that not charge her
+    twice?
+  answers:
+    right:
+    - Send a key with the request, made from the booking and the attempt. The payment system answers a
+      repeated key with its first answer.
+    - 'Make the retry the same request: same key, so the payment system knows it''s a repeat.'
+    wrong:
+    - says: Never retry a payment
+      breaks: A lost reply then leaves Ines not knowing whether she paid.
+    - says: Check our own records before retrying
+      breaks: Our records can't tell whether the first request reached the bank.
+      shows: double-charge@lost
+    - says: Give each request a fresh random key
+      breaks: If the service crashes before it saves that key, nobody can ask about the payment again.
+  hint: How could the payment system tell a repeat from a new request?
+  beats:
+  - say: Here's the lost reply, and the second charge.
+    board: double-charge@lost
+  - say: So send a key with every payment request. The payment system remembers each key with its first
+      answer, and a repeat gets that answer back.
+    board: double-charge@keyed
+  - say: A key sent so the same request sent twice is done once is an idempotency key.
+    note: idempotency key
+  - say: 'Ines''s key is her booking id and the attempt number: KQXW, attempt one. The service writes
+      the attempt number on the booking before it calls, so after a crash the key can be built again.'
+    board: map@lost-reply
+    note: 'key: booking and attempt'
+  - say: A new attempt, after a decline, gets a new number, so a new card is a new request.
+  - say: The hold works the same way. Ines's app makes a random booking id and keeps it until it hears
+      back. The hold's transaction first inserts the booking row under that id. If it's already there,
+      the service returns the stored hold.
+  - say: Some attempts never get an answer in time, though. The payment system says pending, or the service
+      dies mid-call, before any answer. Then the booking just sits in paying.
+  term: idempotency-key
+- step: no-answer
+  frame: 'Ines presses pay, and the payment system says pending: her bank hasn''t decided. Then her paying
+    time runs out. Nobody is waiting for the answer any more, and her seats are still kept for her booking.'
+  ask: The payment system says pending, and the paying time runs out. What happens to the seats and the
+    money?
+  answers:
+    right:
+    - A job asks the payment system, by key, about every booking still paying with no answer. It sells
+      on approval, and releases the booking if it's still pending when the paying time is up.
+    - 'Keep asking by key every few seconds, then move the booking from paying to sold or released, only
+      if it''s still paying.'
+    wrong:
+    - says: Treat no answer as a decline, and free the seats
+      breaks: The money may still be taken, for seats Theo now holds.
+    - says: Keep the seats until an answer comes
+      breaks: An answer may never come, and the seats are stuck.
+    - says: Wait for the payment system to call us back
+      breaks: A callback is a hint, and calls get lost, so we still ask.
+  hint: Who could ask the payment system later, and what's the one thing they'd need to ask about it?
+  beats:
+  - say: It isn't rare. Of {{pay_attempts_day}}, about {{unknown_day}} have no answer by the end of the
+      paying time.
+    board: unanswered@day
+  - say: So a settling job looks, every few seconds, at every booking still paying with no answer yet.
+      It asks the payment system about each one by its key.
+    board: settle@asks
+    note: settling job asks by key
+  - say: Checking our records against the payment system's, and settling any that disagree, is reconciliation.
+    board: map@no-answer
+    note: reconciliation
+  - say: 'Approved: run the same sale as a normal payment, right away. Declined: the same move as a declined
+      card.'
+  - say: Pending, or a key it has never seen, which may be a request still on its way, means ask again
+      in a few seconds. Once the paying time is up, release the booking, since the seats can't wait for
+      ever.
+  - say: The payment system can also call us when a bank decides. That's a hint to ask at once. Calls
+      get lost, so the job still asks.
+  - say: Every move starts from paying, as a conditional update. So if the job and the booking service
+      race, one wins and the other changes nothing.
+    board: booking-life@settled
+  - say: Ines's page says confirming your payment, and an email tells her the outcome either way.
+  - say: The cost is the late ones. About {{late_day}} are approved only after the paying time. By then
+      the seats may be Theo's, so Ines is charged and refunded days later.
+    board: too-late@late
+  term: reconciliation
+- step: late-approval
+  frame: A traveler must never be charged for seats they don't get. But Ines's bank said pending, then
+    approved at 19:21:00. Theo took 14A at 19:20:10. She's been charged, for nothing.
+  ask: The approval lands after Theo has the seat. How do we make sure Ines is never charged?
+  answers:
+    right:
+    - Set the money aside first, sell the seats, and only then take the money. If the seats are gone,
+      release the booking, marked money to release, then release the money by key.
+    - 'Two moves: hold the money on her card, and take it only after the sale commits.'
+    wrong:
+    - says: Charge in full, and refund if the seats are gone
+      breaks: She's still charged for seats she didn't get, and waits days for the refund.
+    - says: Release the money first, then release the booking
+      breaks: In between, a sale can still win the race and sell seats with no money behind them.
+    - says: Make the paying time longer
+      breaks: A pending answer can outlast any paying time.
+      shows: too-late@late
+  hint: The payment system can set money aside, take it later, or release it. In what order should we
+    use those?
+  beats:
+  - say: The trouble is the order. We take the money first, and only then try to sell.
+  - say: So take it in two moves, which the payment system already offers. Setting money aside first,
+      and taking it later, is authorize and capture.
+    board: money-order@order
+    note: authorize and capture
+  - say: Ines presses pay, and the money is set aside, by key. The sale then sells the seats and writes
+      the tickets, only while the booking is paying and the seats are its own. Only then is the money
+      taken.
+  - say: If the seats are gone, whoever finds that releases the booking first. The same transaction marks
+      it money to release. Then it releases the money set aside, by key.
+  - say: The settling job retries every marked booking until the payment system confirms, so the money
+      follows even if the job dies in between.
+    board: map@late-approval
+  - say: Releasing a key also stops a later approval of it. So her approval at 19:21:00 comes to nothing.
+    board: too-late@released
+  - say: Why booking first? Release the money first, and a sale could slip in between and sell seats with
+      no money behind them.
+    board: booking-life@aside
+  - say: 'Ines sees money set aside on her card, then freed, never a charge and a refund. The cost: two
+      calls per booking, and taking the money is now its own step after the sale.'
+  term: authorize-capture
+- step: server-dies
+  frame: 'Ines''s sale commits: her seats are sold and her tickets written. Then the booking service dies.
+    Her money is never taken, and no email comes.'
+  ask: The sale commits and the server dies before taking Ines's money. How does the money still get taken,
+    once?
+  answers:
+    right:
+    - Write the jobs in the sale's own transaction, and let them leave on the queue of changes. Workers
+      run them by key, and record each done.
+    - Make the follow-up work part of the commit, as rows, so a crash after it loses nothing.
+    wrong:
+    - says: Take the money first, then commit the sale
+      breaks: That's taking money before selling again, the order step ten left.
+    - says: Send a message on the queue after the commit
+      breaks: A crash between the commit and the send loses it.
+      shows: crash@dies
+    - says: One transaction across the database and the payment system
+      breaks: The payment system doesn't take part in our transactions. It only answers calls.
+  hint: What's the one thing a crash can't undo? Could the work ride on that?
+  beats:
+  - say: Here's the gap. The commit happens, then nothing else does.
+    board: crash@dies
+  - say: 'So write the work with the sale. In the same transaction that sells the seats, write two job
+      rows: take the money, and send the tickets.'
+  - say: Jobs written in the same transaction as the change they follow, and sent on after it commits,
+      are an outbox.
+    note: 'outbox: jobs in the same commit'
+  - say: They need no new queue. They leave on the same queue of changes that feeds search, and job workers,
+      small servers that run them, pick them up.
+    board: crash@kept
+  - say: A queue can hand out a job twice. Each job is keyed by its booking and its kind, take money or
+      send tickets, and a worker records it done, so a repeat after that is skipped.
+    board: duplicate@twice
+  - say: A worker that dies before recording runs it again. Taking the money carries its key, so it's
+      taken once. A second email is harmless.
+    board: duplicate@once
+  - say: 'The cost: money set aside waits for its job. It''s set aside for days, so the job retries for
+      days, then goes to a person. That''s the final design.'
+    board: map@server-dies
+  term: outbox
+recap:
+- say: Here's the whole system. We started with one database, and let each moment on Ines's way to her
+    tickets break it.
+  board: map
+- say: Search load gave search its own copy in memory, fed by the database's log. Two holds on one seat
+    gave one statement that changes only free seats.
+  board: flow-search
+- say: A traveler who walks away gave an end time on the seat. A fare that moves gave a price fixed with
+    the hold, in whole cents.
+  board: flow-hold
+- say: A slow bank gave the paying state. A lost reply gave a key. No answer gave a settling job that
+    asks by key.
+  board: flow-pay
+- say: A late approval gave money set aside, then taken after the sale. A crash gave jobs written with
+    the sale.
+- say: If you remember one thing, make it this. Whenever two things can happen at once, one statement
+    on one row decides, and every retry carries a key.
