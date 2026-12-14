@@ -1,0 +1,523 @@
+# Sam's lesson for Web Crawler: one entry per outline step, in its order, written ahead for speech.
+# Numbers are {{id}} from numbers.yaml; a board is a figure, figure@group, or map@step.
+steps:
+- step: one-loop
+  frame: We're building a web crawler. It fetches billions of pages, keeps them for an indexing team,
+    and follows their links to new ones. Let's start with the simplest thing that works, on one machine.
+  ask: What's the simplest program that downloads a page and finds the pages it links to?
+  answers:
+    right:
+    - 'A loop with a queue of addresses: take one, download it, keep the page, and add its new links to
+      the back of the queue.'
+    - Keep a queue of addresses and a set of the ones seen. Fetch the next, store the page, and queue
+      the links you haven't seen.
+    wrong:
+    - says: Follow each link as soon as you find it
+      breaks: It works for one small site. But the crawler stays deep inside one site while the other
+        start sites wait. A queue takes them in turn.
+      shows: loop
+    - says: Use many machines from the start
+      breaks: We'll get there in the next step, once a number shows why. First, let's see what one machine
+        has to do.
+  hint: Where do the addresses wait before they're fetched, and how do you avoid fetching one twice?
+  beats:
+  - say: Start with a queue of addresses. A queue is a list where new ones join at the back and the next
+      comes off the front. It starts with a list of known sites.
+    board: map@one-loop
+    note: a queue of addresses
+  - say: This queue of addresses waiting to be fetched is called the frontier.
+    note: 'frontier: addresses still to fetch'
+  - say: 'Each turn, the loop takes the next address and downloads the page. It keeps the page in a page
+      store: big files we only ever add to.'
+  - say: Then it pulls out the page's links, and puts each new one at the back of the queue. A set of
+      seen addresses stops it adding one twice.
+  - say: Take Marlow Bakery, a small site on one small server. Its home page brings back the menu, forty
+      loaf pages and the events page. None has been seen, so they all join the queue.
+    board: loop
+  - say: That's fine for one small site. But we were asked for billions of pages, each visited again every
+      few days.
+  term: frontier
+- step: many-fetchers
+  frame: 'Now the pace. We keep {{pages_kept}}, each visited every {{revisit_days}}: that''s {{revisits_day}}.
+    Add the {{new_pages_day}}, spread over the seconds in a day, and we need {{fetch_qps}}, all day long.'
+  ask: We need {{fetch_qps}}, and one machine fetches about {{node_fetches}}. What changes?
+  answers:
+    right:
+    - Run many fetcher machines, and let each keep hundreds of fetches open at once, since a fetch is
+      mostly waiting.
+    - Split fetching across many machines, each waiting on many fetches at once without a thread for each.
+    wrong:
+    - says: A bigger machine
+      breaks: One machine fetches about {{node_fetches}}, far short of {{fetch_qps}}. And the whole crawl
+        stops when it dies.
+    - says: One thread for every open fetch
+      breaks: 'It works, at a cost: hundreds of threads that mostly sleep, each with its own memory. One
+        thread that waits on all of them is cheaper.'
+  hint: What is a fetcher doing for most of a fetch?
+  beats:
+  - say: 'No single machine keeps up, so run many fetchers: machines that only download pages. {{fetch_qps}}
+      over {{node_fetches}} each, plus a spare, is {{fetchers}}.'
+    board: map@many-fetchers
+    note: many fetchers
+  - say: A fetch is mostly waiting. Look up the site's server, connect, ask, wait. Only the last moment
+      needs the machine.
+    board: one-fetch@works
+  - say: So each fetcher keeps many fetches open at once. At {{node_fetches}}, with each fetch open about
+      {{fetch_s}}, that's {{open_per_fetcher}}.
+  - say: 'A thread is one line of work a machine runs. One thread starts every fetch and works on whichever
+      answers next. That''s non-blocking I/O: never sitting waiting on one fetch.'
+    note: 'non-blocking I/O: one thread, many fetches'
+  - say: Parsing, reading a page to pull out its links, moves to its own machines. Each page goes to the
+      page store, and a notice goes on a fetch log. A log is a list of messages that only grows, and each
+      reader works through it at its own pace.
+  - say: Parsers read the notices, pull out the links, and put them on a link log that the frontier reads.
+      They also post a notice for the indexing team.
+  - say: Every fetch gets a time limit, {{fetch_limit_s}} from start to end, so a slow site gives up its
+      place.
+  - say: Now any free fetcher takes the next address. And the next forty may all be Marlow's.
+  term: non-blocking-io
+- step: host-queues
+  frame: Marlow's home page brought forty loaf links. They reach the head of the queue together, and every
+    free fetcher takes one.
+  ask: How do we keep the fetchers busy without hitting Marlow's server forty times at once?
+  answers:
+    right:
+    - Give each host its own queue, and let one fetcher at a time take a host, waiting a few seconds after
+      each answer.
+    - Queue addresses per site, and hand a whole site to one fetcher at a time, with a gap after each
+      request.
+    wrong:
+    - says: Let each fetcher sleep between requests to the same site
+      breaks: The other fetchers don't know, and still take Marlow's links. And a sleeping fetcher idles
+        while thousands of other sites are ready.
+      shows: forty-links@burst
+    - says: Add a pause after every fetch
+      breaks: That slows every site to protect one. The fetchers sit idle while other hosts are ready.
+    - says: A lock per site that every fetcher checks first
+      breaks: 'It works, at a cost: a network call before every fetch, and a lock lost with its holder
+        blocks the site.'
+    - says: Split the frontier over machines by site
+      breaks: We'll split it once one frontier can't keep up. For now there's one frontier, and the question
+        is who keeps Marlow's pace.
+  hint: What if Marlow's addresses waited together, and only one fetcher could hold Marlow at a time?
+  beats:
+  - say: Here's the problem. Forty of Marlow's links at the front, and every free fetcher grabs one.
+    board: forty-links@burst
+  - say: Give each host its own queue. A host is the name at the start of an address, like marlowbakery.example.
+    board: forty-links@by-host
+    note: a queue per host
+  - say: Hosts with waiting addresses stand in a line, ordered by the earliest time each may be asked.
+    board: host-line@line
+  - say: 'A free fetcher takes the host at the head, with a lease: Marlow is that fetcher''s alone for
+      a while, {{host_lease_s}} at most. The lease comes with a small batch of Marlow''s addresses.'
+    board: host-line@lease
+  - say: The lease also carries Marlow's robots.txt rules, the site's file of rules for crawlers. The
+      frontier keeps each host's rules, and has them fetched again once a day.
+  - say: The fetcher asks for the menu, waits {{polite_gap_s}} after the answer, and asks for Rye Loaf.
+    board: marlow-requests@gaps
+  - say: Before its lease runs short, it gives Marlow back, with any addresses it had no time for. The
+      frontier puts Marlow back in line, due one gap later. The frontier's clock decides, whichever fetcher
+      comes next.
+    board: host-line@back
+  - say: Asking each site slowly enough that it never feels us is politeness.
+    note: politeness
+  - say: 'Each host gives one answer every few seconds: about {{fetch_s}} to answer, then {{polite_gap_s}}
+      of gap. So to keep {{fetch_qps}} going, about {{active_hosts}} must be taking turns at once.'
+    board: map@host-queues
+  - say: 'The cost: every host gets the same slow pace, however big it is.'
+  term: politeness
+- step: host-pace
+  frame: Atlas News has {{big_host_pages}}, and answers in {{big_host_fetch_s}}. At one request at a time,
+    each page costs its answer plus {{polite_gap_s}}. One visit of all of Atlas takes {{big_host_days_polite}}.
+  ask: Atlas would take years to visit once at the default pace. What would you change?
+  answers:
+    right:
+    - 'Give each host its own pace, learned from its answers: a fast big site gets a shorter gap and a
+      few connections, and a site that slows gets a longer one.'
+    - 'Let the gap adapt per host: shrink it while answers are fast, grow it when they slow, and never
+      go under what the robots rules ask.'
+    wrong:
+    - says: Give Atlas as many connections as it takes
+      breaks: The site must never feel us as a load. On its busy day it slows down, and we'd make that
+        worse.
+    - says: A fixed higher rate for big sites
+      breaks: It works, at a cost. On Atlas's busy day, a fixed rate becomes the load it can't take.
+  hint: What do Atlas's answers tell you about how hard you can ask?
+  beats:
+  - say: Here it is to scale. Years for one round, when each page should come round every {{revisit_days}}.
+    board: atlas-days@polite
+  - say: So each host's gap is its own, learned from its answers. It starts at {{polite_gap_s}}, or at
+      the delay the robots rules ask for, a floor we never go under.
+  - say: The gap grows when answers get slow, and doubles at once on 'too many requests' or 'unavailable'.
+      A wait that grows like this each time a site pushes back is backoff.
+    board: atlas-slows@pushback
+    note: 'backoff: wait longer when pushed back'
+  - say: When answers turn quick again, the gap shrinks back a little at a time. A large host that keeps
+      answering fast earns a shorter gap than the default, and a bigger batch.
+  - say: The fetcher holding its lease opens a few connections, up to {{big_host_rate}}. Still one lease,
+      so its pace is set in one place.
+  - say: Now Atlas's {{big_host_pages}} at {{big_host_rate}} take {{big_host_days_fast}}.
+    board: atlas-days@fast
+  - say: That's still longer than {{revisit_days}}. So Atlas's pages can't all meet the average, and later
+      we'll pick which of them get the visits. And Atlas isn't the only thing we can't finish.
+    board: map@host-pace
+  term: backoff
+- step: priority
+  frame: The crawler knows {{urls_known}}, and keeps only {{pages_kept}}. Fetching the rest at {{new_pages_day}}
+    would take {{backlog_days}}. And new links keep coming.
+  ask: Two new addresses arrive together. One is linked from a thousand other sites, one from a single
+    forum page. Which goes first, and what tells you?
+  answers:
+    right:
+    - The one a thousand sites link to. Give each address a score, mostly from links from other sites,
+      and fetch high scores first.
+    - Score addresses by links from other sites, how much their host matters and how deep they sit, take
+      high scores first, and still go one site at a time.
+    wrong:
+    - says: Fetch in the order they were found
+      breaks: A page deep in a forum would go before one a thousand sites link to. More arrive than we
+        can keep, so the order decides what we hold.
+      shows: two-links@found
+    - says: One queue sorted by score
+      breaks: 'Its head would be a run of Atlas''s pages: the burst at one site again.'
+    - says: Rank every page by a full link analysis first
+      breaks: 'Not yet: that needs pages we haven''t fetched. Counting links from other sites as they''re
+        found is enough to order the queue.'
+  hint: Who vouches for an address? And how do you keep that order without bringing back the burst at
+    one site?
+  beats:
+  - say: More arrive than we can ever keep. So the order decides what we hold.
+    board: two-links@found
+  - say: Each address gets a score when it's found, and again when it falls due, its time to be fetched.
+      Mostly, how many other domains link to it, each counted once.
+  - say: So a site linking to itself a thousand times adds nothing, and nor does a page fetched again with
+      the same links. New links are merged into the rows in batches.
+    board: two-links@first
+  - say: The score also weighs how much the host matters, how far the page sits from its home page, and
+      whether the site's sitemap, its own list of pages, names it.
+  - say: 'Addresses that are due wait in a few lanes, one queue for each band of scores. A router takes
+      from the lanes by weight: the top lane most, the lowest still sometimes.'
+    board: waiting-addresses@lanes
+  - say: The router puts each address into its host's queue, so one site still goes one at a time. Lanes
+      that feed the host queues are front queues, and the host queues are back queues.
+    board: waiting-addresses@router
+    note: front queues feed back queues
+  - say: 'Only hosts in line have a queue in memory, of a few hundred addresses. When one is full, the
+      rest wait in an address table on disk: a row for every known address, with its state and score.'
+    board: map@priority
+  - say: The kept set stays near {{pages_kept}}. Dead pages and the lowest scored drop out as new ones
+      come in.
+  - say: 'The cost: order holds only roughly. And it all sits on one frontier machine.'
+  term: front-queues
+- step: split-by-domain
+  frame: Every page brings about {{links_per_page}}. At {{fetch_qps}}, that's {{link_qps}} for the frontier
+    to look up and record.
+  ask: One frontier machine takes about {{frontier_rate}}. How do we split the frontier so no two machines
+    ever ask Marlow at once?
+  answers:
+    right:
+    - 'Split by domain: a hash of the domain picks one machine, which owns every host and address of that
+      domain and alone keeps its pace.'
+    - Give each site's domain one owner machine, and send every link to the owner of its domain.
+    wrong:
+    - says: Hash each address to a machine
+      breaks: Marlow's pages spread over every machine, and each keeps its own clock for Marlow. Then
+        several fetchers ask Marlow at once.
+      shows: marlow-spread@by-address
+    - says: Keep one big central frontier
+      breaks: 'It works, at a cost: one machine far bigger than the rest, checking every link, and the
+        whole crawl stops when it dies.'
+      shows: link-load@load
+    - says: Split by host
+      breaks: Close. But a site's hosts often share servers. Split by domain, and their pace is kept in
+        one place.
+  hint: What must one machine see, to keep Marlow's pace all by itself?
+  beats:
+  - say: 'The rows, {{frontier_bytes}}, would fit on one machine''s disks. The lookups wouldn''t: {{link_qps}}
+      against {{frontier_rate}}.'
+    board: link-load@load
+  - say: A hash turns any text into a number that looks random, and the same text always gives the same
+      number. So a hash of a name can pick a machine.
+  - say: Hash the whole address, and Marlow's pages land on every machine, each with its own next time
+      for Marlow.
+    board: marlow-spread@by-address
+  - say: 'So hash the domain: the name a site registers, like marlowbakery.example. Its hosts are the
+      names under it, like shop.marlowbakery.example.'
+    board: marlow-spread@by-domain
+  - say: '{{link_qps}} over {{frontier_rate}} each is {{frontier_nodes}}. Each owns its domains, with
+      every host and every address in them.'
+    board: link-load@split
+  - say: A site's hosts often share servers, so the domain gets a limit too, across all its hosts.
+  - say: 'The domain is the shard key: the field that decides which machine, or shard, owns a row.'
+    note: 'shard key: the domain'
+  - say: The link log gets a part per frontier machine, and a parser puts each link in the part for its
+      domain. A free fetcher asks the frontier machines in turn for a host that's due.
+    board: map@split-by-domain
+  - say: 'The cost: a huge domain makes its machine busier. And each machine still checks every link against
+      what it knows. Marlow''s menu arrives under four spellings.'
+  term: shard-key
+- step: clean-urls
+  frame: Four links reach Marlow's menu. One is plain, one has capitals and a piece after a hash mark,
+    one has a folder and two dots, and one has a session parameter.
+  ask: How many times do we fetch Marlow's menu, and how do we make it once?
+  answers:
+    right:
+    - Four times, if we compare strings. Clean every address by fixed rules first, then check an exact
+      set of what we've seen.
+    - 'Clean each address: lower-case the host, drop the piece after the hash mark, resolve the dots,
+      drop session parameters. Then all four are one.'
+    wrong:
+    - says: Check each address exactly as written
+      breaks: Four spellings, four fetches of one page.
+      shows: four-spellings@four
+    - says: Save memory with a Bloom filter
+      breaks: 'It works, at a cost. It''s sometimes wrong: at {{bloom_fp}} of {{new_pages_day}}, it calls
+        {{bloom_lost}} known. They''re never fetched, and nothing shows the loss.'
+      shows: seen-memory@whole
+    - says: Compare the pages' text to spot the same page
+      breaks: 'That''s the next step, for copies at truly different addresses. Here, cleaning the address
+        is cheaper: we never fetch the extra spellings at all.'
+  hint: What differs between the four, and does any of it change which page you get?
+  beats:
+  - say: Here are the four, as written.
+    board: four-spellings@four
+  - say: Clean each address by fixed rules. Lower-case the host. Drop the piece after a hash mark, which
+      only points to a spot inside the page. Drop a default port, the numbered door a server listens on.
+  - say: Resolve the dots in the path, the folders after the host. And drop parameters, the name=value
+      pairs after a question mark, that carry a session, a visitor's id that's new on every visit.
+  - say: A redirect, an answer saying the page lives elsewhere, makes its two addresses one. The fetcher
+      doesn't follow it to another host. It sends the new address back as a link.
+    board: four-spellings@cleaned
+  - say: Cleaning every address to one standard form is URL normalization.
+    note: URL normalization
+  - say: Then the check. A Bloom filter, a compact set that's sometimes wrong, would take {{bloom_bytes}}.
+      But a wrong answer here is a new page we never fetch, and nobody notices. And most links are known,
+      so using it only to spare the disk saves little.
+    board: seen-memory@whole
+  - say: So each frontier machine keeps an exact short hash of every address it owns, in memory. {{urls_known}}
+      at {{fp_bytes}} each is {{fp_set_bytes}}, so {{fp_per_node}} on each machine.
+    board: seen-memory@split
+  - say: 'Short hashes can clash: about {{fp_collisions}} among all known addresses. One of each pair
+      is lost, a loss small enough to accept.'
+    board: map@clean-urls
+  - say: Marlow's menu also lives at a printer version. A new address, with the same words.
+  term: url-normalization
+- step: copied-pages
+  frame: Marlow's printer menu has the menu's words, plus one line asking you to print it. Its address
+    is new, so the seen check lets it in. And about {{dup_share}} of fetched pages copy another page's
+    text exactly.
+  ask: The printer menu differs from the menu by one line. How do we find that among billions of pages?
+  answers:
+    right:
+    - 'Hash each page''s text for exact copies, and keep a short summary of its words for near copies:
+      pages whose summaries are a few bits apart are near copies.'
+    - An exact text hash catches copies, and a word summary where similar pages get similar bits catches
+      the printer version.
+    wrong:
+    - says: Compare exact hashes of the text
+      breaks: One extra line changes the whole hash. It catches exact copies only.
+      shows: printer-version@hashes
+    - says: Compare each new page with every kept page
+      breaks: That's billions of comparisons for every page.
+    - says: Keep a Bloom filter of texts
+      breaks: It answers only 'this exact text', and is sometimes wrong as well.
+    - says: Stop following a near copy's links
+      breaks: A near copy's links still go to the frontier, at a low score. Dropping them would cut real
+        sites that copy a page.
+  hint: Could each word vote, so pages with nearly the same words land on nearly the same short summary?
+  beats:
+  - say: First, the parser strips the page to its main text, dropping the menus and footers a site repeats
+      on every page.
+  - say: 'It hashes that text, and looks it up in a content index beside the page store: a table from
+      each text''s hash to the pages that hold it. Look-up and insert are one atomic step, done whole or
+      not at all.'
+  - say: 'An exact match at another address is a copy. The printer menu misses: one line changes the whole
+      hash.'
+    board: printer-version@hashes
+  - say: So it also keeps a word summary, where each word votes on each bit. This summary is SimHash.
+    note: 'SimHash: words vote on bits'
+  - say: Here are eight bits. Rye appears twice, seeded twice, bake once, and each word has its own eight-bit
+      hash.
+    board: word-summary@words
+  - say: For each bit, every time a word appears, it adds one if its bit is 1 and takes one away if it's
+      0. Bits that end above zero are 1.
+    board: word-summary@totals
+  - say: Add 'printed', and each total moves by one. Here one bit of eight flips, since with so few words
+      many totals sit near zero. On a real page of a few hundred words, most sit far from zero, and a short
+      line flips about one bit of {{simhash_bits}}.
+    board: word-summary@printed
+  - say: Pages within {{max_distance}} are near copies. The printer menu is kept, marked with its main
+      page, and its links go to the frontier at a low score.
+    board: printer-version@summaries
+  - say: The parser's notice tells the indexing team which page is a copy. Marlow's loaf pages, stripped
+      of the shared menus, each keep their own words, so they aren't near copies.
+    board: map@copied-pages
+  - say: 'The cost: a content index, and a trick to find close summaries among billions, which Go deeper
+      explains.'
+  term: simhash
+- step: revisit
+  frame: 'Revisits are fixed: {{pages_kept}} every {{revisit_days}} is {{revisits_day}}. Atlas''s front
+    page changes at random moments, about once an hour. Marlow''s menu changes twice a year.'
+  ask: You have {{revisits_day}}. Atlas's front page changes about every hour, Marlow's menu twice a year.
+    Who gets the visits?
+  answers:
+    right:
+    - 'Each page earns its visits: learn how often it changes, weigh how much it matters, and spend each
+      visit where it buys the most freshness.'
+    - Give each page a learned wait, shorter for pages that change and matter, longer for pages that don't,
+      and keep a share for new pages.
+    wrong:
+    - says: The same wait for every page
+      breaks: 'It works, at a cost: visits go to pages that never change, while busy pages stay stale
+        most of the time.'
+    - says: Visit every page as often as it changes
+      breaks: The busiest pages eat the budget, and are still stale between visits.
+      shows: front-page-day@fresh
+    - says: Call a page changed when its word summary moves
+      breaks: Rye Loaf's new price leaves its summary the same. Compare the exact text hash instead.
+      shows: rye-price@hashed
+  hint: What does one more visit buy on a page that changes every hour, against one that changes every
+    month?
+  beats:
+  - say: 'Visited once a day, Atlas''s front page is fresh only until its next change: about an hour in
+      twenty-four, {{fresh_daily}}.'
+    board: front-page-day@fresh
+  - say: Each page's row keeps a guess at how often it changes, learned from past visits. A scheduler
+      on each frontier machine gives each page the wait that buys the most freshness per visit, weighted
+      by how much it matters. Go deeper shows how the guess is learned.
+  - say: The rule for spending revisits is the revisit policy.
+    note: 'revisit policy: each page earns its visits'
+  - say: Here's Rye Loaf through a year. Each visit that finds no change stretches the wait, and a price
+      change shortens it.
+    board: rye-visits@visits
+  - say: A page that changes far faster than we can visit gets fewer visits, not more. A visit to it buys
+      little.
+  - say: Atlas's front page matters a great deal, though. A visit every hour is nothing beside {{revisits_day}},
+      so it gets them.
+  - say: 'A change must be real. Strip known noise, such as dates and adverts, and compare the exact text
+      hash with the last one, which the content index keeps by address. The summary won''t do: Rye Loaf''s
+      new price doesn''t move it.'
+    board: rye-price@hashed
+  - say: A revisit also sends our version's tag, a short label the site gave with the page that changes
+      when the page does. Many sites answer 'not modified', and send no page.
+  - say: The results come back to the row. The fetcher reports 'not modified', and the parser sends the
+      new text hash to the owning frontier machine.
+    board: map@revisit
+  - say: And a fixed share of each day, the {{new_pages_day}}, stays for new pages.
+  term: revisit-policy
+- step: traps
+  frame: Back to the problem from the start. Marlow's calendar links to next month on every page, for
+    ever. Every month is a new address, with a few lines of its own.
+  ask: Marlow's calendar links to next month on every page. When does the crawler stop?
+  answers:
+    right:
+    - 'When Marlow''s budget runs out: each host and domain may hold only so many address rows, and a
+      full host takes a new one only in place of a lower score.'
+    - Cap the rows per host and per domain, add cheap rules for odd addresses, and cut the cap when a
+      host's new pages are mostly near copies.
+    wrong:
+    - says: The seen check stops it
+      breaks: Every month is an address it has never seen.
+      shows: marlow-calendar@months
+    - says: The near-copy check stops it
+      breaks: It marks the empty months, but their links still count, at a low score. And a month with
+        one event is new text.
+    - says: A list of known trap patterns
+      breaks: 'It works, at a cost: it catches the calendars it knows, never the next kind.'
+    - says: A limit on clicks from the home page
+      breaks: 'It works, at a cost: it stops the calendar, but also deep real pages of big sites. And
+        a trap can link back near the top.'
+  hint: Nobody can list every trap. What could you cap that every trap must grow?
+  beats:
+  - say: The seen check lets every month in, and the near-copy check only marks the empty ones. A site
+      that never ends like this is a spider trap.
+    board: marlow-calendar@months
+    note: spider trap
+  - say: 'So give every host a budget: how many address rows it may hold, fetched or not. A host of low
+      importance gets {{host_budget}}, more if many other sites link to it.'
+    board: marlow-calendar@budget
+  - say: The domain gets a budget too, across all its hosts. The count is cheap, since one frontier machine
+      owns the whole domain.
+  - say: A full host takes a new address only in place of its lowest scored row, and only if the new one
+      scores higher. A row pushed out takes its seen hash with it, so if it comes back it must win again.
+  - say: So a real new loaf page still gets in. It sits near the home page and the sitemap names it, while
+      each month sits one more click away.
+  - say: 'Cheap rules come first: refuse addresses that are very long, repeat a folder, or have too many
+      folders in the path.'
+  - say: And a host whose new pages are mostly near copies, like Marlow's empty months, has its budget
+      cut, and its lowest scored rows go first. Marlow has {{marlow_pages}}, so a cut budget of {{cut_budget}}
+      still fits them.
+    board: marlow-count@cut
+  - say: 'The cost: a large real site can hit its budget. So its budget grows with how many other domains
+      link to it.'
+    board: map@traps
+  term: spider-trap
+- step: failover
+  frame: At 10:05, the frontier machine that owns Marlow's domain loses power. It held a row for every
+    address it owns, many never fetched. And a fetcher holds a lease on Marlow.
+  ask: What's lost, and who asks Marlow next?
+  answers:
+    right:
+    - No address, if a standby applies every change from a change log; a few pages may be fetched again.
+      It takes over once the old owner's lease runs out, and waits out the host leases before leasing Marlow.
+    - Keep a standby in step through a change log, hand the domains over only when the old lease ends,
+      and number every host lease so a late give-back is refused.
+    wrong:
+    - says: Rebuild the frontier from the page store
+      breaks: Addresses found but never fetched have no page there. They'd be gone.
+    - says: Let the standby take over the moment the old machine stops answering
+      breaks: A machine that only paused would wake and lease Marlow too, and two fetchers would ask Marlow
+        at once.
+      shows: power-loss@takes-over
+    - says: Stop a late fetcher by checking its lease number at Marlow
+      breaks: 'Marlow''s server never sees our numbers. Only we can stop our own fetcher: it stops itself
+        before its lease runs out.'
+    - says: Keep the frontier only in memory, and restart it
+      breaks: Every address found but not fetched would be gone, with nothing else holding them.
+  hint: Who could already hold a copy of every change? And what stops the old owner, or its fetcher, if
+    it only paused?
+  beats:
+  - say: The other parts are easier. The page store, content index, logs and coordinator keep copies
+      on several machines. A dead fetcher's lease runs out, and a dead parser's replacement reads on from
+      its last mark.
+    board: power-loss@dies
+  - say: 'The frontier is the hard one: addresses found but never fetched live nowhere else. So each frontier
+      machine has a standby, a second machine kept in step. Every change goes on a change log, and the
+      standby applies each one as it comes.'
+  - say: The frontier marks its place in the link log only once the standby has the change. A link the
+      standby never got is read again. No address is lost, though a last give-back may be, so a few pages
+      are fetched again.
+  - say: Each frontier machine owns its domains under a lease of {{owner_lease_s}} from a coordinator,
+      a small service that hands out leases. The standby takes over only when that lease runs out.
+  - say: Then it waits out one host lease, {{host_lease_s}}, and at least a gap of {{polite_gap_s}}, before
+      leasing any host. With the {{owner_lease_s}}, that's up to about {{takeover_s}} with no fetching for
+      those domains.
+    board: power-loss@takes-over
+  - say: A fetcher stops itself too. It sends a request only while its lease has longer left than one
+      fetch can take, counting from before it asked.
+  - say: Every host lease carries a number that goes up each time. A new owner's numbers start higher,
+      since they begin with its term, a count the coordinator raises at each takeover.
+  - say: A late give-back with an old number is refused, so Marlow never stands in line twice. The change
+      log turns away an old term too, so a woken old owner can't write.
+    board: power-loss@late-fetcher
+  - say: A number like this is a fencing token.
+    note: 'fencing token: turns away stale work'
+  - say: Meanwhile, links wait unread on the link log. A page in a stalled batch may be fetched twice,
+      which does no harm.
+    board: map@failover
+  term: fencing-token
+recap:
+- say: Here's the whole system. We started with one loop, and let each number or site break it.
+  board: map
+- say: The pace gave us many fetchers, each waiting on hundreds of fetches. Marlow's forty links gave
+    us a queue per host, leased to one fetcher at a time.
+  board: flow-fetch
+- say: Atlas gave us a gap per host. Too many addresses gave us scores and lanes, and too many links a
+    frontier split by domain.
+- say: Four spellings gave us clean addresses and exact hashes. Copies gave us a text hash and a word
+    summary.
+  board: flow-link
+- say: A fixed number of revisits made each page earn its visits. The calendar gave us a budget, and a
+    dead machine a standby and numbered leases.
+- say: If you remember one thing, make it this. One machine owns each domain, so one place decides each
+    site's pace.
