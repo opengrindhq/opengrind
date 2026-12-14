@@ -1,0 +1,287 @@
+# The interviewer's notes for music streaming, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: Let's design a music streaming service. Take Maya, who listens on her phone on a train in Portugal,
+  and on her laptop at home. She searches, plays songs and keeps playlists, and her plays are counted
+  to pay rights holders. Where would you start?
+clarifications:
+- ask: How many people listen?
+  answer: About {{concurrent}} at the same moment at peak. On an ordinary day {{daily_active}} listen,
+    and each starts about {{plays_per_listener}}. The catalog holds {{catalog_tracks}}.
+  shows: question
+- ask: Which devices and networks?
+  answer: Phones, laptops and speakers. A mobile link can be as slow as {{slow_net_bytes_s}}.
+  shows: slow-link@normal
+- ask: How much audio does a song need?
+  answer: About {{audio_bytes_per_s}} at the normal rate. Other rates are up to you.
+- ask: How fast should a song start?
+  answer: Sound within {{first_sound_s}} of the tap, even on that slow link.
+- ask: Can a track be blocked somewhere?
+  answer: Yes. A track may be blocked in some countries, and it must never play there.
+- ask: How exact must play counts be?
+  answer: Exact enough to pay rights holders. A play counts after {{count_s}} heard. Retries and replays
+    must not count twice. The counts in the app may lag by seconds; payment can wait a day.
+- ask: Can a listener move between devices?
+  answer: Yes. They pick up at the same song and place on another device.
+- ask: How do playlists behave?
+  answer: Some are private, and some are shared with friends, who may read them or also edit them. An
+    edit shows on every device within a few seconds, and no edit is lost without a word.
+- ask: What plays next?
+  answer: The listener's queue first, then an autoplay list worked out ahead of time. A simple rule is
+    fine.
+- ask: How should search order its matches?
+  answer: Most played first. Fixing typos can wait.
+- ask: What happens when a big album comes out?
+  answer: Millions press play in its first minute. You decide how the system copes.
+- ask: Do we need offline downloads?
+  answer: Not now.
+path:
+- phase: Scope, and the sizes
+  minutes: 5
+  steps: []
+- phase: 'A first design: search and playback'
+  minutes: 5
+  steps:
+  - search
+  - play-from-servers
+- phase: 'The audio: near the listener, slow links, the next song, a release'
+  minutes: 13
+  steps:
+  - edge
+  - three-rates
+  - next-track
+  - release
+- phase: Counting plays for payment
+  minutes: 12
+  steps:
+  - play-events
+  - count-once
+  - recount
+- phase: 'Two devices: the place and the playlists'
+  minutes: 10
+  steps:
+  - resume
+  - playlist-edits
+probes:
+- step: search
+  first: Maya has typed four letters. How do you find matching songs among {{catalog_tracks}}?
+  push:
+  - What about a word she hasn't finished typing?
+  good: Keeps an index from each word to its tracks, built from the catalog, with the words in order so
+    the start of a word finds every match. Knows that a database search for letters inside a title reads
+    every row.
+- step: play-from-servers
+  first: Where do you check that a track may play in her country?
+  push:
+  - A friend shares a link to a blocked track. What happens?
+  good: Checks the track's countries in playback on every play, where the audio is handed out. Hiding
+    a track from search isn't enough.
+- step: edge
+  first: How much audio leaves each second at peak?
+  push:
+  - Which machines should send it?
+  - Anyone with a file's address could fetch it. How do you stop that?
+  - What happens after a long pause?
+  good: Works out {{egress}} from {{concurrent}} at about {{audio_bytes_per_s}}, against {{origin_node_bytes_s}}
+    for one server. Sends it from edge sites near listeners. Playback checks the country and hands out
+    signed links that last a few minutes; an expired one sends the phone back to playback.
+- step: three-rates
+  first: Her phone gets {{slow_net_bytes_s}}, and the song needs {{audio_bytes_per_s}}. What happens?
+  push:
+  - Would a bigger buffer help?
+  - How does the player choose what to fetch?
+  - How long until she hears the first sound, and does it stall after that?
+  good: 'Shows a piece of {{chunk_s}} takes {{normal_fetch_s}} at the normal rate and {{low_fetch_s}}
+    at the low one. Keeps pieces at several rates; the player starts low, and climbs when pieces arrive
+    well inside the time they play. A short first piece arrives in {{short_start_s}}, and the opening
+    pieces grow ({{short_chunk_s}}, {{short_chunk_s}}, {{third_piece_s}}, {{fourth_piece_s}}, {{fifth_piece_s}})
+    so each lands while the last plays: sound within {{first_sound_s}}. One signature per track keeps
+    the manifest small. Knows a buffer only delays a stall.'
+- step: next-track
+  first: Lantern Street ends. How does the next song start with no gap on her link?
+  push:
+  - What does that cost?
+  - How is the next song chosen?
+  good: Keeps {{prefetch_s}} of audio ahead across the song's end, so the next song's first pieces arrive
+    while this one plays. The queue first, then an autoplay list built each night. About {{prefetch_waste_pct}}
+    of next songs are skipped, so it costs about {{waste_share}} more audio; skipping the playing song
+    wastes up to {{prefetch_s}} too.
+- step: release
+  first: '{{release_fans}} press play on a new album in its first minute. What reaches your storage?'
+  push:
+  - Each site keeps a copy after its first miss. Isn't that enough?
+  - What happens to the asks that arrive during the first fetch?
+  good: 'Sees every ask misses while the first fetch is out: {{first_chunk_rps}} for one piece, or {{release_load}},
+    past the {{node_plan_bytes_s}} we plan for one node, though under what it can send. Sends asks for
+    one path to one server in a site, which fetches once and holds the rest. If storage is slow, that
+    server retries once; after a second or two the held asks fail and players retry after random delays.
+    Storage sees about {{edge_sites}} asks per piece. Playback keeps catalog rows in memory for a minute
+    at most, with a version, and drops a copy older than a notice.'
+- step: play-events
+  first: How do you count plays, when Maya skips one song after two seconds?
+  push:
+  - Why not count when the song is asked for?
+  - What if the app dies mid-song?
+  good: Counts from an event the phone sends when a play ends, with the seconds heard, kept on the phone
+    until answered. A collector appends it to a log and answers once it's copied safely. A counter applies
+    the {{count_s}} rule, and an archiver writes daily files.
+- step: count-once
+  first: The phone sends the same event twice because an answer was lost. What happens to the count?
+  push:
+  - What do the two copies share?
+  - A counter crashes halfway through a batch. What then?
+  - A counter stalls, is replaced, then wakes up. What stops it saving its old batch?
+  good: Gives each play an id on the phone, and splits the log by play id so every copy meets one counter.
+    Writes the ids, each partition's totals and its position in the log in one transaction, on one store
+    node, and only if the saved position is still where the batch began, so a stalled old counter can't
+    write over its replacement.
+- step: recount
+  first: Maya's old tablet sends an event again three days later. Is the play paid twice?
+  push:
+  - Which count are rights holders paid on?
+  good: A nightly recount of the daily files keeps one event per id against {{recount_days}} of ids kept
+    in its own files, files plays by the collector's time, and is what's paid. It runs a day only once
+    the archiver has written that day's last event; the log keeps events a few days so the archiver can
+    catch up. It also checks the live totals. A resend later than {{recount_days}} still counts twice.
+- step: resume
+  first: Maya pauses on her phone and opens her laptop at home. Where does it start, and how often do
+    you save?
+  push:
+  - How many writes is saving every second?
+  - The phone's pause reaches you after the laptop started playing. What happens?
+  - A save from the playing device is retried, and lands after a newer one. What happens?
+  good: 'A small row per listener, saved on changes and once a minute: {{position_qps}} on {{position_nodes}}.
+    Every second would take {{each_second_nodes}}. A session number, taken when a device presses play,
+    and a save number within the session; the store takes only a higher pair, in one write, so neither
+    the old device''s late save nor a retried older save wins.'
+- step: playlist-edits
+  first: Maya removes a song on her phone while she moves another on her laptop. What does the playlist
+    look like after?
+  push:
+  - What if both devices start from the same version?
+  - A device misses a notice. How does it catch up?
+  - Who may change a shared playlist?
+  good: Sends single edits with the version seen and an edit id; entries have their own ids and sort keys,
+    so an add or move names its neighbour. Checks the edit id first, so a resend is applied once. Writes
+    in a conditional write; on a mismatch, applies the edit to the newer list if its entry still exists.
+    The store answers once a second copy holds the write. Sends notices to every open device of everyone
+    on the playlist, over connections they hold open; a device behind fetches the edits it missed from
+    the last day of edits kept, or the whole list. Checks the playlist's list of editors.
+- step: piece-length
+  first: Why pieces of that length?
+  good: Short pieces mean {{short_chunk_rps}} at peak; long ones make the first wait {{long_start_s}}
+    on a slow link. Only the first piece is cut short.
+- step: middle-cache
+  first: Can you cut what reaches storage further?
+  good: A shared layer of cache servers between the edge sites and storage, each piece routed by its path
+    to one server, takes half the misses, so storage sends {{origin_egress}}, and it gathers held asks
+    from every site into one read.
+- step: edge-down
+  first: An edge site fails at the peak. What do listeners notice?
+  good: Phones move to several nearby sites, which run at half load so together they can take them; one
+    site alone could fill. The buffer covers the retry. Files only that site had cost storage one fetch
+    per site.
+- step: what-plays-next
+  first: How would you build the autoplay list?
+  good: 'A nightly job over the play files: for each track, what''s most often played next. Saved per
+    listener in the library. Ranking it well is its own question.'
+- step: fake-plays
+  first: How would you catch fake plays?
+  good: Events only from a logged-in app, and the recount drops a play of a track playback never handed
+    that account. A pass over the raw files by account, device and pattern before payment, off the play
+    path, holding flagged plays back.
+wrong_roads:
+- says: Send the audio from our own servers
+  exposes: '{{egress}} at peak takes {{server_count}} at half load, far from most listeners.'
+  shows: egress-bars@gap
+- says: One rate, and a bigger buffer
+  exposes: A normal piece takes {{normal_fetch_s}} to arrive and plays for {{chunk_s}}, so the buffer
+    drains whatever its size.
+  shows: slow-link@normal
+- says: Count a play when it's requested
+  exposes: Skips and retries are paid.
+  shows: plays-counted@requests
+- says: Drop repeats from ids kept only in the counter's memory
+  exposes: A crash loses them, and the counter counts the batch again.
+- says: Save the whole playlist on every change
+  exposes: Two devices erase each other's edit, with no warning.
+  shows: lost-edit@laptop
+- says: Let each device stamp its own time on saves
+  exposes: Device clocks disagree, so an older save can win.
+- says: Pay from the live totals
+  exposes: A resend after the counter forgets its id, and any counter bug, is paid with nothing to check
+    it against.
+levels:
+  mid: Sends audio from edge sites near listeners with a rights check in playback, cuts tracks into pieces,
+    counts plays from events the phone sends, and keeps the place in a small row. Needs a push for lower
+    rates on a slow link, and for repeated events.
+  senior: Works out the audio at peak and a piece on a slow link, and picks pieces at three rates with
+    a player that climbs. Fetches the next song ahead, counts plays once with ids and one transaction,
+    and edits playlists with the version they saw.
+  staff: Handles a big release with one fetch per site, keeps first sound within {{first_sound_s}} with
+    short opening pieces that grow, pays from a nightly recount and states its limit, refuses a late place
+    save with a session number, and covers who may edit a shared playlist and what breaks first.
+rubric:
+- dimension: requirements
+  strong: Asks how many listen, how slow the links are, whether tracks are blocked, how exact counts must
+    be and when, and how playlists are shared.
+  weak: Designs playback only, and never asks about counts, devices or blocked tracks.
+  level:
+    mid: Asks about listeners and the slow link once the opening is given.
+    senior: Asks how exact counts must be, and splits the app's counts from payment.
+    staff: Also asks who may edit a shared playlist, and what happens on a big release, before designing.
+- dimension: estimation
+  strong: Works out the audio at peak against one server, a piece against a slow link, a release against
+    one storage node, and the place writes, each where it decides something.
+  weak: Opens with long arithmetic that decides nothing, or never sizes the audio.
+  level:
+    mid: Works out the audio at peak.
+    senior: Shows a normal piece arrives slower than it plays on the slow link.
+    staff: Sizes the release's asks against one node, and the place writes against one store node.
+- dimension: architecture
+  strong: Search with a word index, playback with signed links to edge sites, pieces at three rates, a
+    library, play events on a log with a counter, an archiver and a nightly recount.
+  weak: Audio through our own servers, and a counter bumped on every request.
+  level:
+    mid: Reaches edge sites, pieces and play events, with help on the rates.
+    senior: Adds rates per piece, fetching ahead, and ids for plays without a push.
+    staff: Adds one fetch per site, a short first piece, the recount and session numbers, each tied to
+      a need.
+- dimension: deepDive
+  strong: Explains why a slow link needs a lower rate, why the counter must save ids with totals, and
+    how a stale playlist edit is applied again.
+  weak: Names pieces or ids without saying what goes wrong without them.
+  level:
+    mid: Explains the slow link once shown the numbers.
+    senior: Walks through a counter crash, and a stale playlist edit.
+    staff: Walks through the release's misses feeding on themselves, and a late place save.
+- dimension: tradeoffs
+  strong: 'Says what each choice costs: the edge''s bill, three copies of the catalog, audio wasted on
+    skipped songs, a day''s wait for paid counts, a minute of place lost.'
+  weak: Presents every choice as free.
+  level:
+    mid: Names the cost of the edge once asked.
+    senior: Weighs saving every second against once a minute, with sizes.
+    staff: Names a cost for every choice unasked, and says when they'd choose differently.
+- dimension: communication
+  strong: Follows one listener through the evening, and names what breaks before each change.
+  weak: Draws the final system first, and can't say why each part is there.
+  level:
+    mid: Explains each part when asked why it's there.
+    senior: Leads the design, naming what breaks before each change.
+    staff: Keeps time across phases, and steers to the hardest open problem.
+notes: 'Never hand over a fix. When a candidate is stuck, ask a smaller question, such as how long a piece
+  takes to arrive on her link. The good answers above are for judging, not for saying. Let the candidate''s
+  own numbers show the slow link; don''t say the normal rate stalls. Facts you may give when asked: a
+  piece is {{chunk_s}}, the edge sites answer about {{edge_hit_pct}} of asks, one server sends {{origin_node_bytes_s}},
+  one edge site {{edge_site_bytes_s}}, one store node takes {{kv_node_writes}}, catalog rows in playback''s
+  memory last a minute, a held ask waits a second or two, and we plan machines at half load with one spare.
+  Settled comparisons: more playback servers, saving the place every second, a lock on a playlist, placing
+  an album on the edge ahead, and keeping counter ids for {{recount_days}} all work at a cost, so don''t
+  call them wrong; ask what they cost. Hiding blocked tracks in search, counting at the request, saving
+  whole playlists and stamping the phone''s time all fail. The live counter and the nightly recount are
+  both needed: the counter for the app''s counts, the recount for payment; neither alone is enough. A
+  session number on the place is not a playlist version: a place is replaced, edits are applied. Search
+  orders matches by play count, and typos are out of scope. Don''t name the techniques for the candidate;
+  let them describe them. Push on the release and the recount only once the core works. Judge by what
+  the candidate reached alone: a step reached only after a nudge counts a level lower. Keep to the phase
+  minutes, and move on when a phase runs out.'

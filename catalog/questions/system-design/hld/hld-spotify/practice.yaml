@@ -1,0 +1,200 @@
+# Practice on your own: the plan, and the checkpoints a design must pass, three hints each.
+brief: Design a music streaming service. {{concurrent}} listen at once at peak, often on slow mobile links
+  as slow as {{slow_net_bytes_s}}. Listeners search a catalog of {{catalog_tracks}}, play songs that start
+  at once and never where they're blocked, hear the next song with no gap, pick up on another device and
+  share playlists. Plays are counted to pay rights holders.
+plan:
+- part: 'Scope: listeners, links, blocked tracks, how exact counts are'
+  minutes: 5
+- part: Search, and a first way to play
+  minutes: 5
+- part: 'The audio: near listeners, slow links, the next song, a release'
+  minutes: 15
+- part: Counting plays once, and paying them
+  minutes: 12
+- part: The place and the playlists on two devices
+  minutes: 8
+checkpoints:
+- id: type-ahead
+  case: Maya has typed "lant". What does your design look up, and how much does it read?
+  passes: 'A word index with its words in order: every word starting with "lant" is found in one look,
+    not by reading the catalog.'
+  steps:
+  - search
+  hints:
+  - Does an ordinary database index help with letters in the middle of a title?
+  - Look up by word, not by title.
+  - Keep a list from each word to its tracks, with the words in order, so the start of a word finds them
+    all.
+- id: blocked
+  case: A friend sends Maya a link to Night Ferry, which is blocked in Portugal. What stops it playing?
+  passes: Playback checks the track's countries on every play, before handing out any link.
+  steps:
+  - play-from-servers
+  - edge
+  hints:
+  - Does the shared link go through search?
+  - Which part hands out the audio, or the link to it?
+  - Check the country in playback on every play, never only in search.
+- id: peak-audio
+  case: '{{concurrent}} listen at peak. How much audio leaves each second, and which machines send it?'
+  passes: '{{egress}}, sent from edge sites near listeners, not from our own servers.'
+  steps:
+  - edge
+  hints:
+  - Multiply listeners by the bytes a second each needs.
+  - Compare it with what one server sends.
+  - Send it from many sites near listeners, and let playback hand out links.
+- id: copied-link
+  case: Someone copies a link from their phone. What can they fetch with it, and for how long?
+  passes: One file, for a few minutes. The link is signed and expires, and a new one needs playback's
+    check.
+  steps:
+  - edge
+  hints:
+  - Who can make a valid link?
+  - What does the signature cover?
+  - Sign the path and an expiry time a few minutes ahead.
+- id: slow-train
+  case: Her phone gets {{slow_net_bytes_s}}, and the song at the normal rate needs {{audio_bytes_per_s}}.
+    Does your player stall?
+  passes: 'Not at the low rate: a low piece arrives in {{low_fetch_s}} and plays for {{chunk_s}}, so the
+    buffer grows.'
+  steps:
+  - three-rates
+  hints:
+  - How long does one normal piece take to arrive on her link?
+  - Is that longer than it plays?
+  - Keep each piece at a lower rate too, and let the player pick it.
+- id: first-sound
+  case: How long after her tap does Maya hear sound on the train, and does it stall a few seconds in?
+  passes: 'Within {{first_sound_s}}, with no stall: the first piece is short and low, arriving in {{short_start_s}},
+    and the opening pieces grow ({{short_chunk_s}}, {{short_chunk_s}}, {{third_piece_s}}, {{fourth_piece_s}},
+    {{fifth_piece_s}}) so each lands while the one before it plays. The manifest is small: one signature
+    for the track''s folder.'
+  steps:
+  - three-rates
+  hints:
+  - How long does a whole low piece take on her link?
+  - A short first piece plays out fast. Is the next one there in time?
+  - Start with a short low piece, and let the next few grow, each arriving while the last one plays.
+- id: no-gap
+  case: Lantern Street ends. Is there a gap before Low Orbit?
+  passes: No. Its first pieces were fetched while Lantern Street played, into the same buffer.
+  steps:
+  - next-track
+  hints:
+  - How long does Low Orbit's first piece take on her link?
+  - When could the player start on it?
+  - Keep fetching across the song's end, up to {{prefetch_s}} ahead.
+- id: release
+  case: '{{release_fans}} press play on Kestrel in its first minute. How many asks for its first piece
+    reach object storage?'
+  passes: 'About one per edge site, {{edge_sites}} in all: each site fetches once and holds the other
+    asks.'
+  steps:
+  - release
+  hints:
+  - What happens to asks that arrive while the first fetch is out?
+  - Do five asks for one piece need five fetches?
+  - Send one ask per piece from each site, and hold the rest until it lands.
+- id: skip
+  case: Maya skips Copper after two seconds. Is it paid?
+  passes: No. The phone's event says two seconds, under {{count_s}}.
+  steps:
+  - play-events
+  hints:
+  - Who knows how long Copper played?
+  - Count from what the phone reports, not from requests.
+  - The phone sends the seconds heard, and the counter applies the {{count_s}} rule.
+- id: app-dies
+  case: Her app crashes halfway through a song. Is that play lost?
+  passes: No. The phone wrote the play to its storage as it played, and sends it on the next start.
+  steps:
+  - play-events
+  hints:
+  - Where is the play kept while the song runs?
+  - What survives an app crash?
+  - Write the play to the phone's storage, and send it when the app next starts.
+- id: resend
+  case: An answer is lost, and the phone sends Lantern Street's event again. Is it counted twice?
+  passes: No. Both copies carry one play id, reach the same counter, and the second is dropped.
+  steps:
+  - count-once
+  hints:
+  - What do the two copies share?
+  - Do both copies reach the same counter?
+  - An id per play, and the log split by play id.
+- id: crash
+  case: A counter crashes after saving a batch's totals. What happens when it restarts?
+  passes: 'Nothing counts twice: ids, totals and position in the log are written in one transaction, so
+    all of the batch landed or none of it.'
+  steps:
+  - count-once
+  hints:
+  - Where does the counter start reading again?
+  - Did it save the ids it had counted?
+  - Write ids, totals and place in one transaction.
+- id: late-tablet
+  case: Maya's tablet sends an event again three days late. Is the play paid twice?
+  passes: No. Payment comes from the nightly recount, which checks {{recount_days}} of ids, kept in its
+    own files.
+  steps:
+  - recount
+  hints:
+  - How long does the live counter keep ids?
+  - Which count are rights holders paid from?
+  - Recount each day from the files, against {{recount_days}} of ids.
+- id: late-pause
+  case: The phone's pause reaches the store after the laptop started playing. Where does Maya's place
+    end up?
+  passes: Where the laptop put it. The phone's save carries an older session number, and the store takes
+    only a higher session and save number pair, in one write.
+  steps:
+  - resume
+  hints:
+  - Which save arrives last?
+  - Is the last to arrive the newest?
+  - A session number taken on play, a save number within it, and the store taking only a higher pair.
+- id: two-edits
+  case: The phone removes Copper while the laptop moves Low Orbit to the top, both from version 7. What
+    does Train Home look like?
+  passes: 'Both edits land: version 9, with Low Orbit on top and no Copper.'
+  steps:
+  - playlist-edits
+  hints:
+  - What would two whole-list saves do?
+  - Send only the change, with the version it saw.
+  - On a mismatch, apply the edit to the newer list if its entry still exists. Check the edit id first,
+    so a resend lands once.
+self_check:
+  mid:
+  - I asked how many listen, how slow the links are, and how exact counts must be.
+  - I sent the audio from edge sites near listeners, with a rights check in playback.
+  - I counted plays from events the phone sends.
+  - I kept the place in a small row per listener.
+  senior:
+  - I worked out the audio at peak and a piece on a slow link.
+  - I kept pieces at three rates, with a player that starts low and climbs.
+  - I fetched the next song before the current one ended.
+  - I counted each play once, with ids saved in the same transaction as the totals.
+  - I edited playlists one change at a time, with the version seen.
+  staff:
+  - I handled a big release with one fetch per site.
+  - I kept first sound within {{first_sound_s}}, with short opening pieces that grow.
+  - I paid from a nightly recount, and said what it still misses.
+  - I refused a late place save with a session number.
+  - I covered who may edit a shared playlist, and what breaks first.
+variants:
+- id: offline
+  title: Offline downloads
+  change: Listeners download songs to play without a signal. What changes for the pieces, the rights check
+    and the play counts?
+- id: podcasts
+  title: Long podcast episodes
+  change: Add hour-long episodes that people resume days later. What changes for the place, the pieces
+    and the next item?
+- id: live-radio
+  title: A live radio show
+  change: Thousands listen to one show as it happens. What changes when every listener wants the same
+    newest piece?
