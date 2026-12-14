@@ -1,0 +1,200 @@
+# Practice on your own: the plan, and the checkpoints a design must pass, three hints each.
+brief: Design a news aggregator. It collects articles from {{publishers}}, about {{articles_per_day}}
+  in all, groups the articles about one event into one story, and gives each of {{dau}} a ranked front
+  page. Busy publishers' posts reach pages within about {{fresh_target_min}}, and a removed article goes
+  within a quarter of an hour of us being told.
+plan:
+- part: 'Scope: publishers, freshness, readers, removals'
+  minutes: 5
+- part: Collecting, and how often to check
+  minutes: 8
+- part: Grouping one event, and two articles at once
+  minutes: 12
+- part: Ranking each page at the evening peak
+  minutes: 12
+- part: Edits, removals and takedowns
+  minutes: 8
+checkpoints:
+- id: first-fetch
+  case: Harbour Post posts a new article. How does it get into your system, and what stops it being stored
+    twice?
+  passes: A crawler reads Harbour Post's feed, fetches the new link, and stores one row under the article's
+    address, which is unique.
+  steps:
+  - first-page
+  hints:
+  - Publishers keep a short list of their newest articles.
+  - What could make two fetches of one link land on one row?
+  - Read each feed, fetch new links, and key each row by its address.
+- id: two-paces
+  case: Harbour Post posts all day; Ridge Weekly twice a week. How often does your design check each,
+    and why?
+  passes: Each gets an interval from its recent post rate, between a short and a long bound; busy ones
+    stay at the short bound.
+  steps:
+  - how-often
+  hints:
+  - What does checking everyone every minute cost?
+  - What does checking everyone every five minutes cost Harbour Post?
+  - Set each publisher's interval from how often it posted over the last day.
+- id: polite
+  case: Ten crawlers run at once. Can they all hit Ridge Weekly in the same second?
+  passes: No. The scheduler hands out checks and fetches under a cap per publisher, however many crawlers
+    run.
+  steps:
+  - how-often
+  hints:
+  - Who decides when a publisher is checked?
+  - The cap must hold across every crawler.
+  - Keep a per-publisher cap in the scheduler that hands out the work.
+- id: own-words
+  case: '"Quake shakes Tarvo" and "Tremor rattles Tarvo valley". Does your design put them in one story?'
+  passes: Yes. Both are turned into vectors by meaning, and the second joins the nearest open story, which
+    the first opened.
+  steps:
+  - same-event
+  hints:
+  - The titles share one word.
+  - What do the two articles have in common?
+  - Compare by meaning with a model's vectors, and join the nearest open story if close enough.
+- id: chain
+  case: 'A quake, then aid, then a concert: each article is close to the one before. Do they all end up
+    in one story?'
+  passes: 'Less likely: a new article is compared with the story''s average, which drifts slowly, not
+    with its newest article.'
+  steps:
+  - same-event
+  hints:
+  - What does a new article compare itself with?
+  - Something that moves slowly as articles arrive.
+  - Compare with the average of the story's articles.
+- id: same-moment
+  case: Two quake articles reach your design a few milliseconds apart. How many stories open?
+  passes: One. A single consumer files a language's articles in turn, so the second finds the first one's
+    story.
+  steps:
+  - two-at-once
+  hints:
+  - What does each search see if both run before either writes?
+  - Could one worker own a language's stories?
+  - Put articles on a queue split by language, with one consumer per language.
+- id: one-is-enough
+  case: The busiest language gets {{lang_peak_qps}} at peak. Is one consumer enough?
+  passes: Yes. Filing is a search and a write, so it's busy {{cluster_busy}} of the time; the slow embedding
+    runs on many workers before it.
+  steps:
+  - two-at-once
+  hints:
+  - Which part of grouping is slow?
+  - Does the slow part need one writer?
+  - Make vectors on many workers, and leave only the search and write to the consumer.
+- id: noor-first
+  case: Noor follows science. What puts the Tarvo quake above the Cup final on Noor's page, and which
+    stories are scored?
+  passes: A score from closeness to Noor's interests, size and freshness, over a pool of each language's
+    biggest and freshest stories.
+  steps:
+  - personal
+  hints:
+  - What do you know about Noor?
+  - Most stories never make any page.
+  - Score a short pool per language against the reader's interest vector.
+- id: peak-cost
+  case: At peak, {{peak_read_qps}}. How many ranker cores does your design need?
+  passes: 'About {{ranker_cores}}: it ranks only on a miss and keeps each page for {{feed_ttl_min}}, against
+    {{every_load_cores}} for every load.'
+  steps:
+  - keep-pages
+  hints:
+  - How many pages does one core rank a second?
+  - 'Noor''s second load a minute later: does it need a new rank?'
+  - Rank on a miss and keep the page for a few minutes.
+- id: how-fresh
+  case: Harbour Post posts at 18:00. When can it be on any page, at the latest?
+  passes: 'Within {{fresh_big_min}}: the check, grouping, the pool load and the kept page, while the queue
+    keeps up.'
+  steps:
+  - keep-pages
+  hints:
+  - List every wait on the way.
+  - The kept page is the last one.
+  - Add the check, the grouping, the pool load and the keep time.
+- id: quiet-delete
+  case: Ridge Weekly deletes an article and tells nobody. When do you notice, and what if its site was
+    only down?
+  passes: At a recheck, every {{pool_recheck_min}} while it's on pages; only a gone answer seen twice
+    counts, so an outage removes nothing.
+  steps:
+  - look-again
+  hints:
+  - When do you look at an article again?
+  - An error isn't the same as gone.
+  - Recheck on a schedule, and count only a gone answer seen twice.
+- id: comes-back
+  case: A replay after a crash re-sends Ridge Weekly's removed article. Does it come back?
+  passes: No. A removed article keeps a final mark on its row, so the replay finds it and stops.
+  steps:
+  - look-again
+  hints:
+  - What would a deleted row allow?
+  - Keep something that says it was removed.
+  - Mark the row removed, and never unmark it.
+- id: top-story
+  case: The pulled article's story is on nearly every kept page at peak. What do those pages show on the
+    next load?
+  passes: 'The story without the pulled article, within {{row_cache_s}}: pages hold ids, and the feed
+    service reads the story rows on every load.'
+  steps:
+  - pulled-story
+  hints:
+  - What happens if you delete all those pages at once?
+  - What if a page didn't hold the story's text?
+  - Keep ids in pages and read the story rows on each load.
+- id: behind
+  case: A takedown arrives while the English consumer is down, maybe for an hour. When does the article
+    disappear?
+  passes: 'Within {{row_cache_s}}: the takedown writes a removed list each feed server reloads, and the gone event
+    follows through the queue.'
+  steps:
+  - takedown
+  hints:
+  - The queue can't be skipped by the event.
+  - The feed service already reads something on every load.
+  - Write the address to a removed list at once, and queue the gone event too.
+- id: stalled
+  case: The English consumer stalls, a new one takes over, then the old one wakes. Can both write?
+  passes: No. Each lease carries a higher number, the new owner records it in the story store before it
+    rebuilds, and the store refuses writes with an older one.
+  steps:
+  - owner-stops
+  hints:
+  - Who decides who owns English?
+  - The store must be able to tell old from new.
+  - Give each lease a rising number the store checks on every write.
+self_check:
+  mid:
+  - I asked about publishers, readers, freshness and removals.
+  - I collected with a crawler and stored one row per address.
+  - I grouped articles by meaning into stories.
+  - I ranked a page for each reader.
+  senior:
+  - I checked each publisher at its own pace.
+  - I found the two-workers race and gave each language one writer.
+  - I ranked from a pool, on a miss, with the cores worked out.
+  - I marked removed articles for good, and only after two gone answers.
+  staff:
+  - I separated slow embedding from one-writer filing.
+  - I kept ids in pages instead of deleting them at peak.
+  - I added a removed list for takedowns and confirmed rechecks.
+  - I covered a stalled consumer and stated every bound honestly.
+variants:
+- id: translations
+  title: One story across languages
+  change: Group a story's articles across languages. What changes about who writes a story?
+- id: local-news
+  title: Local news for each reader
+  change: Rank stories near where each reader lives higher. What do stories and readers need to carry?
+- id: live-story
+  title: A live story page
+  change: Each story gets a page that updates as new articles join it. How does a reader on that page
+    see a new article?
