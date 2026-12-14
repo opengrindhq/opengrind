@@ -1,0 +1,701 @@
+# Nearby Friends: the story's spine, written before any other file, from the question alone.
+# Every other file of the question names these step ids. A number is an id in
+# numbers.yaml; a picture is an id in figures.yaml (map:<step> is the growing map's
+# stage for that step; <figure>:<group> is a staged figure shown up to that group).
+# v2, 14 Dec 2026: the outline review folded in (alerts before sizing, a session
+# started by the phone's own update, the relay's tick, versions on changes, a
+# stored distance per viewer, one location service at first, typed numbers out).
+outline: 1
+question: hld-nearby-friends
+
+hard: >-
+  Each place matters to a few dozen friends, so one update becomes many
+  messages: the load is the deliveries, not the updates. A phone that dies sends
+  nothing, so something must remove it without a message. And a place is
+  private: a friend who stops sharing must stop being seen within seconds, even
+  for an update already on its way.
+
+way_in:
+  main: follow-one-thing
+  also: [grow-by-pressure, break-every-step]
+  why: >-
+    The whole feature is one place, Nadia's, travelling to the few people allowed
+    to see it. A newcomer can follow that place from her phone to Omar's screen
+    in the first minute. It starts as a row Omar reads when he opens the app,
+    and each step stretches the path: the row must expire, then the list must
+    move, then Omar must hear of her with his app closed. Once every phone
+    listens, two numbers press on the path, the store's writes and the
+    deliveries. The rest are cases that go wrong on it: a dead phone, a revoke
+    in flight, a lost change. Privacy is easy while Omar only reads, and gets
+    hard once places are pushed to him, so it comes last.
+
+example:
+  story: >-
+    Omar opens the app at 18:30 on a Friday. Nadia shares her place with him,
+    and she is walking across town. We follow one of her updates from her phone
+    to his screen. Later her battery dies in the metro while he watches. On
+    Saturday she walks to the market where he is, and hovers at the edge of his
+    alert distance. At 19:02 one evening she stops sharing with him while an
+    update is still on its way.
+  small: >-
+    Omar's alert distance is 1,600 m, and a friend counts as outside again only
+    beyond 1,800 m. Nadia's seven readings, 30 seconds apart: 1,700, 1,590,
+    1,550, 1,620, 1,580, 1,640, 1,570 m. Alerting on every reading inside sends
+    four alerts. Alerting on each change to inside sends three. With the second
+    line, one. Step 6 works it.
+  values:
+    viewer: Omar
+    friend: Nadia
+    open_time: '18:30'
+    revoke_time: '19:02'
+    alert_distance: '1,600 m'
+    rearm_distance: '1,800 m'
+
+scope:
+  asks:
+    - you: How many people use it at once, and how often does a phone send its place?
+      them: About {{active_users}} have the feature on at the evening peak, the busiest time of day. A phone sends its place every {{update_interval_s}}, open or in the background.
+    - you: How many friends does one person see?
+      them: Out of hundreds of friends, about {{friends_sharing}} share with you, and about {{friends_visible}} of those are online at a time. Nobody has more than {{max_friends}} sharing.
+    - you: What does nearby mean, and what does a friend see?
+      them: Inside a distance the viewer sets, {{radius_m}} by default. A friend sees a rounded distance, never coordinates.
+    - you: Are there alerts?
+      them: One notice when a friend comes inside the distance, even with the app closed. No repeats while they hover at the edge.
+    - you: How is privacy decided?
+      them: Sharing is opt-in, friend by friend. Turning it off must stop delivery within seconds, and every answer is checked, not only the first.
+    - you: What if a phone goes offline?
+      them: It leaves friends' screens within a couple of minutes, even if it never said goodbye.
+    - you: How fresh must a friend's place be?
+      them: Within about thirty seconds of the truth.
+  must:
+    - Show the friends inside the viewer's distance, each with a rounded distance, and keep the list live while the app is open.
+    - Send one notice when a friend comes inside the distance, open app or not.
+    - Show a place only to friends its owner shares with, and stop within seconds of a change.
+    - Drop a phone that goes silent, within a couple of minutes.
+  well:
+    - '{{active_users}} at the evening peak, each phone sending every {{update_interval_s}}.'
+    - About {{friends_visible}} sharing friends online for each person.
+    - A friend's place on screen within about thirty seconds of the truth.
+    - A revoke stops delivery within seconds. A place never leaks; when in doubt, show nothing.
+  not_now:
+    - Strangers nearby. Only friends who chose to share.
+    - History, trails, maps and routing.
+    - Exact positions for friends.
+    - Several regions. It comes back in Go deeper.
+
+steps:
+  - id: read-on-open
+    title: Show nearby friends when the app opens
+    reason:
+      kind: requirement
+      says: 'When Omar opens the app, he sees which friends who share with him are inside his distance, and how far each one is.'
+    idea: >-
+      Each phone sends its place to a location service, which saves it in a
+      location store: one row per user, found by the user id, holding the last
+      place and when it came. A friend service already keeps who shares with
+      whom, and each user's distance. When Omar opens the app, the location
+      service asks the friend service who shares with him (about
+      {{friends_sharing}}; only those online have a row), reads their rows and
+      his own in one batch, works out each distance, and sends back those
+      inside, rounded. Coordinates never leave the server, and privacy is
+      simple: Omar only ever reads friends who share with him now.
+    moves: [simplest-design, real-api-call]
+    cost: One batch of about {{friends_sharing}} rows per open. Cheap.
+    leaves_open: Every phone writes its place every {{update_interval_s}}. Can one store take that?
+    numbers: [friends_sharing, friends_visible]
+    term: key-value-store
+    pictures: [map:read-on-open, open-read, place-row]
+    ask: What's the simplest way to show Omar which of his friends are nearby when he opens the app?
+    wrong:
+      - says: 'Put everyone on a map grid and search around Omar'
+        works_at_a_cost: 'it searches strangers'' places and then throws them away; Omar may only see his sharing friends, and their rows are one batch read'
+      - says: 'Send the phone its friends'' coordinates and let it work out the distance'
+        breaks: 'a friend must never get coordinates, only a rounded distance'
+      - says: 'Push every update to friends as it happens'
+        works_at_a_cost: 'it sends places nobody is looking at; for a list shown once, one read is enough'
+    exit: Why does the server, not the phone, work out the distance?
+
+  - id: many-writes
+    title: Save every phone's place as it arrives
+    reason:
+      kind: number
+      n: store_ops
+      against: store_ops_cap
+      says: 'Every phone writes every {{update_interval_s}}, and opens add reads: {{store_ops}} in all, several times what one node takes.'
+    idea: >-
+      Memory isn't the problem: every place together is {{store_bytes}}, which
+      fits one machine. The operations are. Keep the rows in memory, in a
+      key-value store such as Redis, and split them over nodes by user id. A
+      write overwrites one row and nothing waits on it. Omar's batch read goes
+      to every node holding one of his friends, all at once.
+    moves: [breaking-number, options-with-verdicts]
+    options:
+      - try: 'One bigger database'
+        verdict: breaks
+        why: 'one node takes about {{store_ops_cap}}, and we need several times that'
+      - try: 'Add a cache in front of the store'
+        verdict: breaks
+        why: 'most of the load is writes, and a cache only spares reads'
+      - try: 'Keep rows in memory, split by user id'
+        verdict: 'our pick'
+    cost: >-
+      {{store_nodes}}, each run at half its rate with one spare. Each node has a
+      replica copied without waiting, so a failover loses the last writes: at
+      most one place per phone, replaced within {{update_interval_s}}.
+    leaves_open: Nadia's battery dies. Her last row stays in the store for ever.
+    numbers: [store_ops, store_ops_cap, store_bytes, store_nodes, update_interval_s]
+    term: shard
+    pictures: [map:many-writes, store-load]
+    ask: The store gets {{store_ops}}, and one node takes about {{store_ops_cap}}. What now?
+    wrong:
+      - says: 'A bigger database'
+        breaks: 'one node takes about {{store_ops_cap}}, and we need several times that'
+      - says: 'A cache in front'
+        breaks: 'most of the load is writes, and a cache only spares reads'
+    exit: Why is the location store split by user id, when all of it fits in one machine's memory?
+
+  - id: gone-quiet
+    title: Forget a phone that went quiet
+    reason:
+      kind: example
+      says: 'Nadia''s battery dies in the metro just before 18:52. At 20:00 Omar opens the app and sees her by the station, an hour late and wrong.'
+    idea: >-
+      Save each row with a lifetime. Every update renews it, and the store
+      removes a row nobody renewed, by its own clock. A phone that stands still
+      still sends a short update, so its row stays. A gap is the time between
+      two updates. The lifetime is {{ttl_s}}, {{ttl_misses}}, so one lost
+      update never removes a phone.
+    moves: [wrong-answer-failing, options-with-verdicts]
+    worked: >-
+      Nadia's updates come at 18:50:00, 18:50:30, 18:51:00 (lost in the metro)
+      and 18:51:30. Then her battery dies. Each update renews her row; the lost
+      one doesn't, and that's fine. The store removes her row at 18:53:00, one
+      lifetime after 18:51:30. At 20:00 Omar's read finds no row, so she isn't
+      shown.
+    options:
+      - try: 'Remove the row when the app says goodbye'
+        verdict: breaks
+        why: 'a dead battery says nothing'
+      - try: 'A job that sweeps every row for old times'
+        verdict: 'works at a cost'
+        why: 'it reads every row over and over, nearly all just renewed'
+      - try: 'Skip rows older than a lifetime when reading'
+        verdict: 'works at a cost'
+        why: 'Omar never sees her, but we''d keep everyone''s last place for ever'
+      - try: 'A lifetime on each row, renewed by every update'
+        verdict: 'our pick'
+    cost: >-
+      A phone in a long tunnel vanishes for a while, then comes back at its next
+      update. A longer lifetime would show stale places for longer, so it's a
+      trade.
+    leaves_open: Omar's list is fixed at the moment he opened it. Nadia keeps walking.
+    numbers: [ttl_s, ttl_misses]
+    term: ttl
+    pictures: [map:gone-quiet, 'quiet-phone:gone-quiet']
+    ask: Nadia's phone dies and sends nothing more. How does her row leave the store?
+    wrong:
+      - says: 'Remove it when the app says goodbye'
+        breaks: 'a dead battery or a crash sends no goodbye, so she stays on screen for ever'
+      - says: 'A job that checks every row''s time'
+        works_at_a_cost: 'it reads every row again and again, nearly all freshly renewed, and is only as quick as its pace'
+      - says: 'Skip old rows when reading'
+        works_at_a_cost: 'it hides her, but we''d keep everyone''s last place for ever'
+    exit: Why is the lifetime a few update gaps long, and whose clock decides it?
+
+  - id: moving-list
+    title: Keep the list moving while it's open
+    reason:
+      kind: requirement
+      says: 'Nadia walks toward Omar. His screen should follow her within about thirty seconds, not show where she was when he opened the app.'
+    idea: >-
+      Push, don't ask. Omar's phone holds a WebSocket to a socket server, which
+      a load balancer picks by Omar's user id. On open, the socket server reads
+      his friends' rows as before, then subscribes to a channel for each of
+      them, and to his own, on a message bus. Phones still send places to the
+      location service, which writes the row and then publishes the place once,
+      on its sender's channel. The bus hands it to every socket server
+      subscribed. Omar's socket server keeps his last place and his friends',
+      works out each distance, sends a rounded one when it changes, and tells
+      the phone to drop a friend who moves outside. The bus keeps messages in
+      memory only, not on disk. The socket servers now answer opens, so the
+      location service only takes places.
+    moves: [options-with-verdicts, numbered-flow]
+    options:
+      - try: 'The phone asks again every {{update_interval_s}}'
+        verdict: 'works at a cost'
+        why: 'a place can be a whole minute old when shown; the reads, {{poll_reads}} if every screen were open, matter less since few are'
+      - try: 'The location service sends each place straight to the friends'' socket servers'
+        verdict: 'works at a cost'
+        why: 'a user id finds a server, but it would need each sender''s friend list on every update, fresh through every change of sharing; the bus keeps that list as subscriptions'
+      - try: 'A channel per user on a message bus; socket servers subscribe'
+        verdict: 'our pick'
+    cost: >-
+      A friend's place on screen is at most one update gap old. The bus and the
+      socket servers hold every subscription in memory, and lose them if they
+      restart.
+    leaves_open: Omar puts his phone in his pocket. His connection closes, and his session with it. But he still wants to hear when Nadia comes near.
+    numbers: [poll_reads, poll_nodes, update_interval_s]
+    term: pub-sub
+    pictures: [map:moving-list, poll-or-push, update-path]
+    ask: Nadia keeps walking after Omar opens the app. How does his screen keep up?
+    wrong:
+      - says: 'The phone asks again every {{update_interval_s}}'
+        works_at_a_cost: 'a place can be a minute old; the reads, {{poll_nodes}} at half load if every screen were open, are smaller since few are, so freshness is the stronger reason'
+      - says: 'Send each place straight to Omar''s socket server'
+        works_at_a_cost: 'it could find the server by user id, but it would need every sender''s friend list on every update, fresh through every revoke; the bus keeps that list as subscriptions'
+      - says: 'Search a map grid around Omar on every update'
+        breaks: 'it finds strangers and throws them away; step 7 counts how many'
+    exit: Why does a socket server subscribe to Omar's own channel as well as his friends'?
+
+  - id: arrival
+    title: Tell Omar when a friend arrives
+    reason:
+      kind: requirement
+      says: 'Omar''s phone is in his pocket, with no open connection. Nadia walks inside his distance. He should get a notice.'
+    idea: >-
+      A phone in the background still sends its place. The location service
+      now also hands each update to its sender's own socket server, picked by
+      user id, as the load balancer would. If that server has no session for
+      Omar, it starts one: who shares with him, his distance, their rows, their
+      channels. So a session lives without a connection, and ends a lifetime
+      after Omar's own updates stop. Omar's own place is only kept; each
+      friend's distance is redone at that friend's next update, so no check
+      is done twice. For each friend it remembers inside or outside. The first
+      reading only sets it. A change to inside sends an
+      alert: down the connection if one is open, otherwise to a push service
+      that hands it to the phone maker's notice service.
+    moves: [numbered-flow]
+    cost: >-
+      Both places are up to one gap old, so an alert can be late by what both
+      travel in a gap, {{drive_move_m}} for one car; a reading's error makes one
+      now and then early or wrong. Alerts are only
+      {{alerts_qps}}. One server owns Omar's pair states, so no two servers race
+      to alert.
+    leaves_open: Nadia hovers at the edge of the distance. Each step in and out is a change.
+    numbers: [drive_move_m, alerts_qps]
+    term: push-notification
+    pictures: [map:arrival, alert-path, late-alert]
+    ask: Omar's app is closed. Who notices that Nadia has come inside his distance, and how does he hear?
+    wrong:
+      - says: 'Let Omar''s phone work it out'
+        breaks: 'his phone never gets Nadia''s coordinates'
+      - says: 'Skip alerts while the app is closed'
+        breaks: 'the notice was asked for exactly then'
+      - says: 'Alert on every update that finds her inside'
+        breaks: 'a notice every {{update_interval_s}} for as long as she stays'
+    exit: What starts Omar's session when his app is closed, and what ends it?
+
+  - id: edge
+    title: Alert once at the edge
+    reason:
+      kind: example
+      says: 'On Saturday Nadia waits near the market, about {{radius_m}} from Omar. Her readings go in, out, in, out. Each change to inside is an alert.'
+    idea: >-
+      Two lines, not one. Nadia counts as inside below Omar's distance, but as
+      outside again only beyond {{rearm_m}}: his distance plus a margin.
+      Between the two, she keeps the state she had. The readings jump because a
+      phone's place is only good to tens of metres, so the margin must be
+      bigger than that error. The list shows a friend while her state is
+      inside, and drops her when it flips to outside. A session's first
+      reading counts as inside anywhere below the outer line, so a new session
+      never alerts twice for one visit.
+    moves: [tiny-example]
+    worked: >-
+      Nadia comes from across town, so she starts outside. Readings 30 seconds
+      apart: 1,700, 1,590, 1,550, 1,620, 1,580, 1,640,
+      1,570 m. Alerting on every reading inside {{radius_m}}: four alerts. On
+      each change from outside to inside: three. With the second line at
+      {{rearm_m}}: one, at 1,590, and none after, since she never goes past it.
+    cost: >-
+      Nadia must go beyond {{rearm_m}} before a second visit alerts. Too wide a
+      gap misses a real second visit; too narrow brings the repeats back.
+    leaves_open: Every phone with the feature on now has a session, open or not, and hears its friends. How much work is that?
+    numbers: [radius_m, rearm_m, margin_m]
+    term: hysteresis
+    pictures: [edge-readings]
+    ask: Nadia hovers right at Omar's distance. How do we send one notice, not a stream?
+    wrong:
+      - says: 'Alert on each change to inside'
+        works_at_a_cost: 'three alerts for one visit at the edge'
+      - says: 'Wait a few minutes between alerts for one friend'
+        works_at_a_cost: 'repeats still come every few minutes while she hovers'
+    exit: Why does a friend need two lines, one to come in and one to go out?
+
+  - id: every-friend
+    title: Carry each place to every friend listening
+    reason:
+      kind: number
+      n: deliveries
+      against: update_qps
+      says: 'Updates come at {{update_qps}}. Each goes to about {{friends_visible}}, so the bus makes {{deliveries}}. The deliveries are the load.'
+    idea: >-
+      Size by deliveries, not updates or phones. Spread the channels over bus
+      nodes by a hash of the sender's user id, so a node carries many senders
+      and no sender dominates. Size the socket servers by the messages they
+      check, too: by phones held, fewer would do, but each delivery is a
+      distance check, and each phone's own update lands on its server. Most deliveries end there: only friends inside the distance reach
+      a phone.
+    moves: [breaking-number, options-with-verdicts]
+    options:
+      - try: 'A channel per map square: hear everyone in the squares around you'
+        verdict: breaks
+        why: 'in a dense city that is {{cell_over_friends}} the deliveries, nearly all to strangers who are then dropped'
+      - try: 'A channel per user, channels spread by sender'
+        verdict: 'our pick'
+    cost: >-
+      {{bus_nodes}} and {{ws_servers}}, each at half its rate plus a spare. Lost
+      messages aren't stored or resent: the next update replaces them.
+    leaves_open: The store drops Nadia's row when she goes quiet. But Omar is watching her, and nobody tells his socket server.
+    numbers: [update_qps, deliveries, cell_over_friends, bus_nodes, ws_servers]
+    term: fan-out
+    pictures: [map:every-friend, reach-load, city-squares, fleet]
+    ask: Updates come at {{update_qps}}. What does each one cause, and which number should we size by?
+    wrong:
+      - says: 'Size by updates a second'
+        breaks: 'each update becomes about {{friends_visible}} deliveries'
+      - says: 'A channel per map square'
+        breaks: 'in a dense city each update reaches {{cell_over_friends}} as many people, nearly all strangers'
+    exit: Why do deliveries, not phones held, decide how many socket servers we run?
+
+  - id: watching-vanish
+    title: Remove a friend who goes quiet on screen
+    reason:
+      kind: example
+      says: 'Omar watches Nadia on his screen when her battery dies. The store drops her row after {{ttl_s}}, but that tells nobody, and no message will ever come.'
+    idea: >-
+      The steady updates are a heartbeat. Omar's socket server notes, for each
+      friend, when it last heard from them, by its own clock. A pass every
+      {{sweep_s}} removes any friend not heard from for a lifetime, and tells
+      Omar's phone. A new session starts each timer from the row's time left,
+      which the store returns. No machine compares its clock with a time
+      another machine wrote.
+    moves: [wrong-answer-failing]
+    cost: A small time per subscription, and a pass every {{sweep_s}}. Nadia leaves Omar's screen at most a pass after her row leaves the store.
+    leaves_open: Omar's socket server checked who shares with him once, when his session started. Nadia can change her mind while he watches.
+    numbers: [ttl_s, sweep_s]
+    term: heartbeat
+    pictures: [map:watching-vanish, 'quiet-phone:watching-vanish', last-heard]
+    ask: The store drops Nadia's row, but Omar is watching her. How does his screen find out?
+    wrong:
+      - says: 'Have the store announce each row it removes'
+        works_at_a_cost: 'where a store offers that, the notice is best effort, sent once and lost if anything fails; the socket server''s own timer can''t be lost'
+      - says: 'Use the time in Nadia''s update'
+        breaks: 'her phone''s clock may be wrong, and a dead phone sends no time at all'
+    exit: Why does the socket server time a friend's silence by its own clock?
+
+  - id: revoke-in-flight
+    title: Stop sharing the moment someone says so
+    reason:
+      kind: example
+      says: 'At 19:02 Nadia stops sharing with Omar. An update she sent a moment before is still on the bus, and his socket server still has her channel.'
+    idea: >-
+      Check every delivery. Omar's socket server holds, for him, the set of
+      friends who let him see them, and checks every delivery against it before
+      anything is sent. When Nadia revokes, the friend service sends a change
+      message to Omar's socket server, found by his user id. It takes Nadia out
+      of the set, drops any of her updates still arriving, unsubscribes, and
+      tells Omar's phone to remove her. A new share travels the same way: add
+      to the set, then subscribe.
+    moves: [tiny-example, options-with-verdicts]
+    worked: >-
+      Nadia's update leaves her phone at 19:02:09. She revokes at 19:02:10. The
+      change reaches Omar's socket server at 19:02:10.2; her update, slowed on
+      the bus, at 19:02:10.4. It isn't in the set, so it's dropped. Had the
+      update come first, it would have been shown: a delivery can land up to one
+      change message's trip after a revoke, well within seconds.
+    options:
+      - try: 'Check when the update is published'
+        verdict: breaks
+        why: 'one publish serves all her friends, so it can''t check one of them; and the update already on the bus goes through'
+      - try: 'Check once, when Omar''s session starts'
+        verdict: breaks
+        why: 'what we have: a revoke changes nothing until his session starts again'
+      - try: 'Check every delivery against a set kept on the socket server'
+        verdict: 'our pick'
+    cost: >-
+      A set per viewer in the socket server's memory, and {{change_events}} of
+      change messages, tiny beside the deliveries.
+    leaves_open: The change message is sent once. If the network drops it, the set never changes.
+    numbers: [change_events]
+    term: null
+    pictures: [map:revoke-in-flight, revoke]
+    ask: Nadia stops sharing with Omar while one of her updates is on its way. Where must the check happen so he never sees it?
+    wrong:
+      - says: 'Check when the update is published'
+        breaks: 'the publish has no single recipient, and the update already on the bus still arrives'
+      - says: 'Check when Omar opens the app'
+        breaks: 'her places keep flowing until his session starts again'
+    exit: Why must a revoke be checked at every delivery, not when the update is published or when the session starts?
+
+  - id: lost-change
+    title: Never lose a sharing change
+    reason:
+      kind: example
+      says: 'The friend service sends the change about Nadia once. The network drops it. Her updates keep reaching Omar for the rest of his evening.'
+    idea: >-
+      A revoke is a write that must not be lost, so it can't ride a best-effort
+      message. The friend service saves the revoke and an outbox row in one
+      transaction. A relay sends the outbox row to Omar's socket server, and
+      retries until that server says it has applied it. Every sharing change
+      rides it: a revoke, a share, an unfriending, a new distance. Each change
+      carries a version, kept per pair even after a friend is removed, so a
+      late retry never undoes a newer one. A starting session is recorded
+      before it reads, holds changes that arrive meanwhile, and applies the
+      newer ones after. The relay also sends every socket server a tick each
+      second, saying how long its oldest change has waited. A server with no
+      tick, or a change waiting, for {{tick_limit_s}} can't know what it
+      missed, so it clears its lists and shows nothing until it catches up.
+      Users moving between servers are covered by a lease (Go deeper).
+    moves: [wrong-answer-failing, numbered-flow]
+    cost: >-
+      A revoke usually lands within a second; a retry adds a second or two. A
+      server cut off from the relay shows empty lists until it catches up.
+      A friend service that's down is the one hole: no one can save a revoke,
+      so open sessions keep the last choices. Nadia can still stop her phone
+      sending, and she leaves screens within about a lifetime. A session that
+      starts then shows no friends until it is back. We pick an empty list
+      over a leak.
+    leaves_open: Nothing. This is the final design.
+    numbers: [tick_limit_s]
+    term: fail-closed
+    pictures: [map:lost-change, outbox]
+    ask: The change message about Nadia is lost. How do we make sure Omar's socket server still hears it?
+    wrong:
+      - says: 'Rebuild every viewer''s set every few seconds'
+        works_at_a_cost: 'millions of calls a second to the friend service, to catch a rare loss'
+      - says: 'Send the change twice'
+        breaks: 'both can be lost; only a retry until it is applied is sure'
+      - says: 'Retry, and trust the server meanwhile'
+        breaks: 'a server cut off from the relay never learns of the revoke, and keeps showing her'
+    exit: When a socket server stops hearing the relay's tick, why does it show nothing instead of the last answer?
+
+final:
+  picture: map:final
+  flows:
+    - id: flow-update
+      title: One of Nadia's places, end to end
+      lines:
+        - Nadia's phone sends its place to the location service.
+        - The location service writes her row, which renews its lifetime, and publishes the place on her channel. It also hands the place to her own socket server.
+        - The bus hands it to every socket server subscribed to her channel, Omar's among them.
+        - Omar's socket server checks that Nadia lets him see her, and notes it has heard from her.
+        - It works out her distance from Omar's last place, and updates their pair's inside or outside.
+        - While she counts as inside, it sends Omar a rounded distance; if she has just come inside, also an alert, down the connection or through the push service; if she has just gone outside, it tells his phone to remove her.
+    - id: flow-open
+      title: Omar opens the app
+      lines:
+        - Omar's phone opens a WebSocket; the load balancer sends it to the socket server picked by his user id.
+        - If that server already holds Omar's session, from his updates in the background, it uses it. Otherwise it starts one.
+        - To start one, it records the session, then asks the friend service who lets Omar see them, and his distance.
+        - It reads their rows and Omar's in one batch from the location store, and subscribes to their channels.
+        - It sends Omar the friends inside his distance, each with a rounded distance.
+  stored: stores
+
+recap:
+  picture: map:final
+  check_yourself: from-exits
+
+go_deeper:
+  - id: hot-user
+    title: 'A user with a thousand friends'
+    covers: 'why one sender with {{max_friends}} is not a hot channel ({{hot_rate}} against one bus node), and the bigger batch read on open'
+    pictures: [hot-user]
+  - id: bus-node-dies
+    title: 'A bus node dies'
+    covers: 'lost messages and subscriptions, socket servers subscribing again, and the store''s time stamped on each place so a late copy never moves a friend backwards (a count kept by the phone restarts on a reinstall)'
+    pictures: [bus-fail]
+  - id: socket-restart
+    title: 'A socket server restarts'
+    covers: 'phones reconnecting with a short random delay, sessions rebuilt by the next update, pair states that can miss an arrival but never repeat one, consistent hashing so adding or losing a server moves few users, and a lease so only one server acts for a user while users move'
+    pictures: [socket-restart]
+  - id: distance-leaks
+    title: 'Can a rounded distance give a place away?'
+    covers: 'readings from many spots narrow a place down, and a viewer can fake their own spot or move their own distance to do it; coarse rounding, refusing impossible jumps against a last place kept for hours, a few set distances, and slowing how often a list changes, a trade against freshness'
+    pictures: [distance-leak]
+  - id: smarter-updates
+    title: 'Sending less often'
+    covers: 'a still phone reports less, a fast one more, and the lifetime must still cover the longest quiet gap; why places from friends across town are still delivered'
+  - id: regions
+    title: 'Several regions'
+    covers: 'places kept near their owners, channels carried between regions only for friends who live apart'
+
+pictures:
+  - id: question
+    shows: 'Omar''s screen: friends nearby with rounded distances, places coming in'
+    kind: 'mock screen'
+    look: sketch
+    where: question
+  - id: map
+    shows: 'The system, a stage per step'
+    kind: 'growing system map'
+    look: sketch
+    where: 'every step'
+    stages: [read-on-open, many-writes, gone-quiet, moving-list, arrival, every-friend, watching-vanish, revoke-in-flight, lost-change]
+    note: 'socket servers, the load balancer and the bus come at moving-list, and the location service stops answering opens; gone-quiet changes the store''s words (a lifetime); edge shows the arrival stage'
+  - id: open-read
+    shows: 'Omar opens the app: who shares, one batch read, distances, rounded answer'
+    kind: 'numbered flow'
+    look: sketch
+    where: read-on-open
+  - id: place-row
+    shows: 'A place row and the shares the friend service keeps'
+    kind: tables
+    look: clean
+    where: read-on-open
+  - id: store-load
+    shows: 'Store operations a second against what one node takes, to scale'
+    kind: 'bar chart to scale'
+    look: clean
+    where: many-writes
+  - id: quiet-phone
+    shows: 'Nadia''s updates stop: her row expires, then Omar''s screen drops her'
+    kind: 'timeline, two stages'
+    look: clean
+    where: [gone-quiet, watching-vanish]
+    stages: [gone-quiet, watching-vanish]
+  - id: poll-or-push
+    shows: 'How old Nadia''s place is on Omar''s screen, asking against pushing'
+    kind: timeline
+    look: clean
+    where: moving-list
+  - id: update-path
+    shows: 'Nadia''s update published once, handed to the socket servers that subscribed'
+    kind: 'hand-made drawing, animated'
+    look: sketch
+    where: moving-list
+  - id: alert-path
+    shows: 'An arrival alert: down the open connection, or through the push service'
+    kind: 'numbered flow'
+    look: sketch
+    where: arrival
+  - id: late-alert
+    shows: 'How far a car moves between two updates against the alert distance'
+    kind: 'bar chart to scale'
+    look: clean
+    where: arrival
+  - id: edge-readings
+    shows: 'Nadia''s seven readings around the line: alerts by each rule'
+    kind: 'table, staged'
+    look: clean
+    where: edge
+    stages: [readings, every-inside, each-change, two-lines]
+  - id: reach-load
+    shows: 'Updates, deliveries and map-square deliveries a second, to scale'
+    kind: 'bar chart to scale'
+    look: clean
+    where: every-friend
+  - id: city-squares
+    shows: 'The squares around Nadia in a dense city against her friends'
+    kind: 'hand-made drawing'
+    look: sketch
+    where: every-friend
+  - id: fleet
+    shows: 'Socket servers by phones held against by deliveries, and the bus'
+    kind: 'bar chart'
+    look: clean
+    where: every-friend
+  - id: last-heard
+    shows: 'Omar''s socket server: last heard per friend, and the pass that removes Nadia'
+    kind: 'table, step-through'
+    look: sketch
+    where: watching-vanish
+  - id: revoke
+    shows: 'Nadia''s update and her revoke racing to Omar''s socket server, checked at three places'
+    kind: 'timeline, staged'
+    look: clean
+    where: revoke-in-flight
+    stages: [race, publish, subscribe, delivery]
+  - id: outbox
+    shows: 'A revoke saved with its outbox row, the relay retrying until applied, and the tick'
+    kind: step-through
+    look: sketch
+    where: lost-change
+  - id: flow-update
+    shows: 'One of Nadia''s places, end to end'
+    kind: 'numbered flow, animated'
+    look: sketch
+    where: final
+  - id: flow-open
+    shows: 'Omar opens the app'
+    kind: 'numbered flow'
+    look: sketch
+    where: final
+  - id: stores
+    shows: 'What''s stored where'
+    kind: tables
+    look: clean
+    where: final
+  - id: hot-user
+    shows: 'One sender with the most friends against one bus node'
+    kind: 'bar chart to scale'
+    look: clean
+    where: 'go deeper'
+  - id: bus-fail
+    shows: 'A bus node going down, subscriptions moving, a late copy dropped'
+    kind: step-through
+    look: sketch
+    where: 'go deeper'
+  - id: socket-restart
+    shows: 'A socket server coming back, rebuilt as phones reconnect'
+    kind: step-through
+    look: sketch
+    where: 'go deeper'
+  - id: distance-leak
+    shows: 'Rounded distances from three spots narrowing down a place'
+    kind: 'hand-made drawing'
+    look: sketch
+    where: 'go deeper'
+
+# numbers_draft: each number the steps and scope show, with its formula sketch.
+# In the story: friends_visible, update_interval_s, store_ops, store_ops_cap, store_bytes,
+#   store_nodes, ttl_s, ttl_misses, poll_reads, poll_nodes, drive_move_m, alerts_qps,
+#   radius_m, rearm_m, margin_m, update_qps, deliveries, cell_over_friends, bus_nodes,
+#   ws_servers, change_events, sweep_s, tick_limit_s.
+# In scope only: active_users, max_friends (and friends_sharing, friends_visible, update_interval_s, radius_m).
+# Go deeper only: max_friends, hot_rate, bus_msgs_cap.
+# Given:
+#   active_users         users with the feature on at the evening peak, 10 million
+#   update_interval_s    seconds between places from one phone, 30
+#   friends_visible      sharing friends online per user, 40
+#   friends_sharing      friends who share with a user, online or not, 100
+#   sweep_s              seconds between passes over a session's timers, 5
+#   tick_limit_s         seconds without a fresh tick before a server shows nothing, 3
+#   max_friends          most sharing friends one user can have, 1,000
+#   ttl_s                lifetime of a row without an update, 90 seconds
+#   session_starts_hour  session starts per user per hour, 2
+#   entry_bytes          bytes per stored place, 120
+#   store_ops_cap        operations one store node takes, 100,000 a second
+#   bus_msgs_cap         deliveries one bus node makes, 500,000 a second
+#   ws_msgs_cap          deliveries one socket server checks, 200,000 a second
+#   ws_conn_cap          phones one socket server holds, 100,000
+#   target_util          share of a node we plan to use, 50%
+#   spare_servers        spare nodes, 1
+#   change_share         users who change one sharing choice in an hour, 2%
+#   crossings_hour       arrivals per user per hour, 0.2
+#   drive_speed          a car, 15 metres a second
+#   radius_m             default alert distance, 1,600 metres
+#   margin_m             margin before a friend counts as outside again, 200 metres
+#   neighbours           users in the squares around one user in a dense city, 3,000
+# Formulas:
+#   update_qps        = active_users / update_interval_s
+#   start_reads       = active_users * session_starts_hour / HOUR * friends_sharing   (aside)
+#   store_ops         = update_qps + start_reads
+#   store_nodes       = ceil(store_ops / (store_ops_cap * target_util)) + spare_servers
+#   store_bytes       = active_users * entry_bytes
+#   ttl_misses        = ttl_s / update_interval_s
+#   poll_reads        = active_users / update_interval_s * friends_sharing   (if every screen were open)
+#   poll_nodes        = ceil(poll_reads / (store_ops_cap * target_util))
+#   deliveries        = update_qps * friends_visible
+#   cell_deliveries   = update_qps * neighbours   (aside)
+#   cell_over_friends = cell_deliveries / deliveries
+#   bus_nodes         = ceil(deliveries / (bus_msgs_cap * target_util)) + spare_servers
+#   ws_by_conn        = ceil(active_users / ws_conn_cap)   (aside, in fleet)
+#   ws_by_msgs        = ceil((deliveries + update_qps) / (ws_msgs_cap * target_util))   (aside, in fleet)
+#   ws_servers        = max(ws_by_conn, ws_by_msgs) + spare_servers
+#   change_events     = active_users * change_share / HOUR   (one change reaches one viewer's server)
+#   alerts_qps        = active_users * crossings_hour / HOUR
+#   drive_move_m      = drive_speed * update_interval_s
+#   rearm_m           = radius_m + margin_m
+#   hot_rate          = max_friends / update_interval_s   (go deeper)
+# Tiny examples (checked by script): Nadia's row expires at 18:53:00 (18:51:30 + ttl_s);
+#   edge readings 1,700 1,590 1,550 1,620 1,580 1,640 1,570 m give 4 / 3 / 1 alerts.
