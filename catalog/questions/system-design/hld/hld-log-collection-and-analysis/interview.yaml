@@ -1,0 +1,286 @@
+# The interviewer's notes for Log Collection and Analysis, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: Let's design a log service for Fernway, an online shop that runs on thousands of servers. Take
+  Noor, an engineer on call for checkout. When something breaks, Noor needs to search every server's logs
+  in seconds. How would you build it?
+clarifications:
+- ask: How many servers, and how much do they log?
+  answer: About {{servers}}, each writing around {{lines_per_server_s}} of about {{bytes_per_line}} each.
+    In a bad outage, {{peak_factor}} that.
+  shows: question
+- ask: How many services, and how many searches?
+  answer: About {{services}}. In a bad outage, up to {{search_qps}}.
+- ask: How soon must a line be searchable?
+  answer: Within seconds of being written. Engineers mostly search the last hour or the last day.
+- ask: How long do we keep logs?
+  answer: '{{retention_days}}. The first {{hot_days}} must be fast. Older logs may be slower, but must
+    be cheap.'
+- ask: Can we lose lines?
+  answer: Not on purpose. The pipeline can be cut off for {{outage_min}} in the middle of an incident,
+    and nothing written then may be lost.
+- ask: Who may read the logs?
+  answer: Logs hold personal data. A team reads only the services it owns, and every search is recorded.
+- ask: Do we need to follow one request across services?
+  answer: Yes. Every line carries its service's name and a tag for the request it belongs to.
+- ask: What does a search look like?
+  answer: Time, service, field filters and words. No query language beyond that.
+- ask: One region or several?
+  answer: One region for now.
+- ask: Metrics and alerts too?
+  answer: Not now. Logs only.
+path:
+- phase: Scope, and the sizes
+  minutes: 5
+  steps: []
+- phase: 'A first design: one place, and finding a word'
+  minutes: 6
+  steps:
+  - one-table
+  - word-index
+- phase: 'Disk: many machines, and half a year'
+  minutes: 9
+  steps:
+  - search-nodes
+  - two-tiers
+- phase: Getting lines off the servers
+  minutes: 12
+  steps:
+  - agent
+  - spool
+  - queue
+- phase: Repeats, and the hour after a cut
+  minutes: 9
+  steps:
+  - line-id
+  - catch-up
+- phase: 'Reading: one request, and who may see it'
+  minutes: 6
+  steps:
+  - request-id
+  - access-first
+probes:
+- step: one-table
+  first: Where do the logs live, and how does Noor search them?
+  push:
+  - How long does a text search of the last hour take?
+  good: 'Gathers every line in one place as structured rows, so a crashed server''s lines survive. Works
+    out that a text match reads the whole hour: {{hour_bytes}}, at about {{table_scan_rate}} on one machine,
+    is {{hour_scan_min}}.'
+- step: word-index
+  first: How do you make a search for a word fast?
+  push:
+  - How do you filter by service or level?
+  - How does an old day leave?
+  good: Builds a list from each word to the lines that hold it, and meets the lists. Indexes fields as
+    words. Keeps one index for each hour, so a search of the last hour opens one, and an old hour is dropped
+    whole.
+- step: search-nodes
+  first: How much disk do the recent days need, and how do you spread it?
+  push:
+  - Is indexing or disk the limit?
+  - What if you split by service instead?
+  - One node is slow to answer. What does Noor's search do?
+  good: 'Sizes {{hot_days}} with the index and two copies at {{hot_stored}}, against {{node_usable}} a
+    node: about {{hot_nodes}}. Cuts each hour into at least one piece for every node, {{shards_per_search}}
+    here, two copies each, so the current hour''s writes reach every node. Notes each node indexes {{index_load_node}}
+    at the outage rate, well under {{node_index_rate}}. Gives slow shards part of Noor''s {{search_wait_s}},
+    then answers without them and says how many didn''t reply. Knows a split by service piles a busy service
+    onto a few nodes.'
+- step: two-tiers
+  first: You keep {{retention_days}}. What does that cost if every day is searchable like the last few?
+  push:
+  - What does an engineer give up when searching last month?
+  - Why not keep only files?
+  good: 'Prices half a year indexed at {{all_hot_stored}}, against {{cold_stored}} of compressed files:
+    {{cold_over_hot}}. Keeps recent days indexed and every day in files, one per service per hour. Says
+    an old search of one service takes {{cold_service_scan_s}}, of every service {{cold_scan_s}}. Knows
+    files alone can''t serve a search across services in an outage.'
+- step: agent
+  first: The search nodes slow down for a minute. What happens to checkout?
+  push:
+  - Why not send from the application in the background?
+  good: Writes logs to a local file and lets an agent on the server send them in batches. The agent keeps
+    its place in the file and sends again from it when a batch gets no answer. The application never waits
+    on the network.
+- step: spool
+  first: The link from the servers is down for an hour, and checkout deletes its old log files every few
+    minutes. Where are the lines?
+  push:
+  - How much disk does that take on each server?
+  - What if the cut lasts longer?
+  good: 'The agent copies batches to its own store on disk and deletes them only once answered, so checkout''s
+    deletes don''t matter. Sizes it: a server writes {{ash_peak_bytes_s}} in an outage, so {{agent_buffer}}
+    lasts {{buffer_peak_min}}. Near the cap, drops debug lines first, and marks the gap.'
+- step: queue
+  first: The search nodes refuse writes for {{stuck_hours}}. What happens to the lines?
+  push:
+  - Where does the backlog live meanwhile?
+  - When does the indexer count a batch as done?
+  - The nodes recover. When does Noor see errors written now?
+  good: Puts a replicated queue between the agents and the index. It keeps {{queue_hours}}, or {{queue_peak_hours}}
+    at the outage rate. Ingest answers once two copies hold a batch. The indexer moves its place only
+    after every live copy of each shard confirms. A second reader writes the archive from the queue. After
+    the stall, a second indexer starts at the newest batch, so new errors show in seconds, while the first
+    fills the hole in {{drain_min}}.
+- step: line-id
+  first: A server called Ash sends a batch. It's stored, but the answer is lost. What happens?
+  push:
+  - How do you keep the line from showing twice?
+  - What if the log file is renamed?
+  good: Sees that retries mean a batch can land twice. Gives each line an id from the server, a random
+    file id the agent picks for each new file and saves with its place, and the offset. Knows the disk's
+    own number for a file is reused after a delete. Writes by id so a repeat replaces the first copy, and
+    picks the shard by the id's hash so the repeat reaches it and the lookup stays inside one shard.
+- step: catch-up
+  first: The link comes back after an hour, and every server has an hour of lines to send. What happens?
+  push:
+  - What should each server send first?
+  - What does ingest do when it's full?
+  good: 'Works out the backlog, {{peak_backlog_bytes}}, against ingest''s {{ingest_capacity}}. Ingest
+    refuses past its rate and the agents wait. Agents start after a random delay, send new lines first,
+    and send the backlog in the room left: {{agent_spare_rate}} each, all in within {{peak_spool_drain_min}}.'
+- step: request-id
+  first: The failure starts in payments and shows in checkout. How does an engineer see both sides?
+  push:
+  - What if a service forgets to pass it on?
+  good: A tag set where the request enters, passed in every call, written on every line, and indexed as
+    a field. Knows a service that drops it breaks the chain, and that clocks only roughly order lines
+    across services.
+- step: access-first
+  first: Logs hold card details. How do you stop a team reading another team's service?
+  push:
+  - When exactly is the check made?
+  - What if the access check can't answer?
+  - The failure is in payments, and Noor needs its lines now. What then?
+  good: Asks a policy before any shard is read, and sends the allowed services as a filter each shard
+    applies. Records every search. Refuses when the policy or the record can't answer, and caches answers
+    only briefly, up to {{policy_cache_s}}. Offers emergency access that a second person approves, that
+    ends after a few hours, and whose searches are all recorded.
+- step: sizing
+  first: How many ingest servers do you need, and why that many?
+  good: Sizes for the outage rate, {{peak_bytes_s}}, at {{ingest_util}} of each server, giving {{ingest_nodes}}.
+    Says the spare room is what brings a backlog in after a cut. Sizes the queue at {{queue_bytes}} on
+    {{queue_servers}}, cut into {{queue_partitions}}. Knows a day-long search reads every hour's shards,
+    so wide searches are queued.
+- step: age-out
+  first: When is it safe to drop an hour from the index?
+  good: 'After {{hot_days}}, and only once the archiver has read past the hour on every partition. Knows
+    a spool is capped by size, not time, so a line can come hours late: it goes into an extra part file,
+    and the hour is merged again. If the archiver is behind and the queue has aged out, it reads that hour
+    back from the index.'
+- step: noisy
+  first: One service starts logging ten times as much. What happens to everyone else?
+  good: Keeps a limit for each service at ingest, and tells only that service to slow down. Its agents
+    drop debug lines first, with a marker. Other services are untouched.
+- step: personal-data
+  first: How do you keep card numbers out of the logs?
+  good: Removes known patterns at the agent, knows patterns miss things, and relies on the access check
+    and the search record as backstops.
+- step: fields
+  first: Every line has a request tag. Does it go in the index like any other word?
+  good: Sees that values that are nearly all different swell an index of words. Keeps tags as fields looked
+    up exactly, indexes only chosen fields, and keeps lines that fail to parse as raw text.
+- step: missing-lines
+  first: How would you know lines went missing?
+  good: Agents count what they send and the indexer counts the different ids it stored, both per server
+    and minute, and a job compares them. Known gaps carry markers. Alerts fire when a reader falls behind.
+- step: other-ways
+  first: Why index every word, and not just service and time?
+  good: Sees the rival is real. Indexing only service and time, then scanning compressed chunks on many
+    machines, needs far less disk. It wins when searches name one service and a short range, and loses
+    on a word across every service in an outage, which reads everything.
+wrong_roads:
+- says: Send every line from the application straight to the search cluster
+  exposes: A slow or failed node makes the application wait, and a cut loses what it held.
+  shows: log-call
+- says: Keep every day searchable
+  exposes: It takes {{cold_over_hot}} the disk of compressed files, for lines almost nobody reads.
+  shows: half-year-disk
+- says: Rely on the servers' own log files during an outage
+  exposes: They keep minutes, not an hour, and the application deletes them without asking.
+- says: Mark a batch done in the queue as soon as it's read
+  exposes: A crash before the index write loses the batch for good.
+  shows: crash-mid-batch@crash
+- says: Make the agent send each batch exactly once
+  exposes: A sender can't tell a lost answer from a lost batch. It must send again, so a repeat has to
+    be harmless.
+- says: Let every server send its backlog as fast as it can
+  exposes: Ingest is swamped, sends time out, and the retries add to the flood.
+  shows: agents-return
+- says: Filter results by team after the search
+  exposes: The shards already read lines the team may not see, and one bug shows them.
+  shows: payments-search@after-read
+- says: Match a request's lines across services by time
+  exposes: About {{avg_lines_s}} share each second, and server clocks differ.
+levels:
+  mid: Gathers lines in one place, indexes words for each hour, and spreads the index over many nodes.
+    Adds an agent that reads a local file, and a queue once pushed on a slow store. Keeps the recent days
+    indexed and older ones in files.
+  senior: Sizes the recent days, half a year and the spool, and lets those numbers choose shards, two
+    tiers and the spool's size. Moves the queue place only after the index write, makes repeats harmless
+    with an id for each line, and checks access before any read.
+  staff: 'Designs the hour after a cut end to end: what ingest says when full, what is sent first, and
+    how long the backlog takes. Says when an hour may leave the index, keeps a noisy service and fields
+    with unique values from hurting others, and shows no line is lost by counting.'
+rubric:
+- dimension: requirements
+  strong: Asks how much is logged and how much more in an outage, how fresh, how long to keep, whether
+    lines may be lost, and who may read. Separates the fast recent days from cheap old ones.
+  weak: Designs a search box, and never asks about volume, retention, loss or access.
+  level:
+    mid: Asks about volume and retention once the opening is given.
+    senior: Asks about the outage rate and whether lines may be lost.
+    staff: Also asks about personal data and following a request, before designing.
+- dimension: estimation
+  strong: 'Gives the rate and a day''s size up front, then does each sum where it decides something: an
+    hour''s scan, the recent days against a node, half a year indexed, how long a spool lasts, the backlog
+    against ingest.'
+  weak: Opens with arithmetic that decides nothing, or sizes for the average and forgets the outage.
+  level:
+    mid: Sizes a day of logs and the recent days' disk.
+    senior: Prices half a year indexed, and sizes the spool at the outage rate.
+    staff: Works out the backlog after a cut against ingest, and how long it takes to drain.
+- dimension: architecture
+  strong: An agent and its spool on each server, ingest servers, a replicated queue with two readers,
+    an index for each hour sharded over nodes, an archive of files, and a query service that checks access
+    first.
+  weak: Applications writing straight to one search cluster, which is also the only copy.
+  level:
+    mid: Reaches agents, a queue, an index and an archive, with help on the order.
+    senior: Places each part for a reason and keeps the archive off the index's path.
+    staff: Ties every part to the failure or number that needs it, and says what each costs.
+- dimension: deepDive
+  strong: Says exactly when the agent and the indexer move their place, why a resent batch is harmless,
+    and what ingest does when every server returns at once.
+  weak: Says the logs are replicated, without saying what happens to a line while the link is down.
+  level:
+    mid: Sees that a crash before the write loses a batch, once shown.
+    senior: Designs the line id and the place moves without a push.
+    staff: Designs the hour after a cut and when an hour may leave the index.
+- dimension: tradeoffs
+  strong: 'Says what each choice costs: a second of delay for the agent, disk on every server for the
+    spool, one more system for the queue, slower old searches, and a brief cache on access.'
+  weak: Presents every choice as free.
+  level:
+    mid: Names the cost of the archive once asked.
+    senior: Weighs indexing every day against files, with sizes, and picks.
+    staff: Names a cost for every choice unasked, and says when they'd choose differently.
+- dimension: communication
+  strong: Starts simple, and names the number or failure that breaks each step before fixing it.
+  weak: Draws the final pipeline first, and can't say why each part is there.
+  level:
+    mid: Explains each part when asked why it's there.
+    senior: Leads the design, naming what breaks before each change.
+    staff: Keeps time across phases, and steers toward the hardest open problem.
+notes: 'Never hand over a fix. When a candidate is stuck, ask a smaller question about the problem, such
+  as where a line is while the link is down. Don''t describe a mechanism or give its sizes; the good answers
+  above are for judging, not for saying. Most candidates send lines from the application straight to a
+  search cluster: let a slow node show the cost, and don''t name the flaw for them. Let the candidate''s
+  own numbers show that indexing half a year is costly. A bigger spool and a queue both survive a short
+  stall. Only the queue survives a server removed mid-incident, and lets the archive run while the index
+  is stuck, so don''t call a bigger spool wrong for a short stall. Indexing only service and time, and
+  scanning the rest, is a fair rival, not a wrong road: ask what a word search across every service reads. An agent keeping batches in its spool
+  after ingest says slow down is the design working, not a lost line. Filtering after the search is a
+  wrong road even when the filter is right. Push on the hour after a cut only once the pipeline works.
+  Judge by what the candidate reached alone: a step reached only after a nudge counts a level lower. Keep
+  to the phase minutes, and move on when a phase runs out, so every phase gets asked.'

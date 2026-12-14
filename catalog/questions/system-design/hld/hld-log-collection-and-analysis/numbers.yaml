@@ -1,0 +1,295 @@
+# Log Collection and Analysis's numbers. Each one shows only where it decides something; the
+# outline names which step shows which. Units are words, except bytes, which read as the board
+# writes them (400 MB/s).
+given:
+  - id: servers
+    label: Servers that write logs
+    value: 5000
+    unit: servers
+  - id: lines_per_server_s
+    label: Lines one server writes a second, on average
+    value: 200
+    unit: lines a second
+  - id: bytes_per_line
+    label: Bytes in one log line
+    value: 400
+    unit: bytes
+  - id: peak_factor
+    label: How many times the usual rate a bad outage writes
+    value: 3
+    unit: times
+  - id: hot_days
+    label: Days kept searchable in seconds
+    value: 3
+    unit: days
+  - id: retention_days
+    label: Days of logs kept in all
+    value: 180
+    unit: days
+  - id: compression
+    label: How many times smaller compressed files are
+    value: 8
+    unit: times
+  - id: index_overhead
+    label: The index's size against the lines it covers
+    value: 50
+    unit: '%'
+  - id: replicas
+    label: Copies of each shard
+    value: 2
+    unit: copies
+  - id: node_disk
+    label: Disk on one search node
+    value: 8000000000000
+    unit: bytes
+  - id: fill_pct
+    label: Share of a search node's disk we plan to fill
+    value: 70
+    unit: '%'
+  - id: node_index_rate
+    label: Lines one search node indexes at most, in bytes a second
+    value: 100000000
+    unit: bytes/s
+  - id: table_scan_rate
+    label: Lines one database machine reads a second, in bytes
+    value: 500000000
+    unit: bytes/s
+  - id: ingest_node_rate
+    label: What one ingest server takes at most
+    value: 100000000
+    unit: bytes/s
+  - id: ingest_util
+    label: Share of an ingest server we plan to use at the outage rate
+    value: 60
+    unit: '%'
+  - id: queue_hours
+    label: Hours of lines the queue keeps, at the usual rate
+    value: 12
+    unit: hours
+  - id: queue_copies
+    label: Copies of each queue partition
+    value: 3
+    unit: copies
+  - id: agent_buffer
+    label: Disk the agent may use for its spool
+    value: 1000000000
+    unit: bytes
+  - id: outage_min
+    label: The longest cut between servers and the log service we plan for
+    value: 60
+    unit: minutes
+  - id: stuck_hours
+    label: How long the search nodes refuse writes in the bad deploy
+    value: 2
+    unit: hours
+  - id: line_min_into_outage
+    label: "Minutes from the cut to Ash's line"
+    value: 2
+    unit: minutes
+  - id: cold_workers
+    label: Workers that read archive files for one old search
+    value: 200
+    unit: workers
+  - id: worker_scan_rate
+    label: Compressed bytes one archive worker reads a second
+    value: 200000000
+    unit: bytes/s
+  - id: services
+    label: Services whose logs we keep
+    value: 500
+    unit: services
+  - id: search_qps
+    label: Searches a second in a bad outage
+    value: 50
+    unit: searches a second
+  - id: shards_per_search
+    label: "Shards each hour's index is cut into, at least one for every node"
+    value: 60
+    unit: shards
+  - id: node_shard_reads
+    label: Shard reads one search node answers a second
+    value: 200
+    unit: reads a second
+  - id: search_wait_s
+    label: How long Noor will wait for a search
+    value: 10
+    unit: seconds
+  - id: rotation_min
+    label: "Minutes of lines checkout's own files keep, at the outage rate"
+    value: 5
+    unit: minutes
+  - id: partition_rate
+    label: What one queue partition takes at most
+    value: 10000000
+    unit: bytes/s
+  - id: policy_cache_s
+    label: Longest a cached access answer is trusted
+    value: 60
+    unit: seconds
+
+sums:
+  - id: avg_lines_s
+    label: Lines a second, on average
+    formula: servers * lines_per_server_s
+    unit: lines a second
+  - id: server_bytes_s
+    label: What one server logs, on average
+    formula: lines_per_server_s * bytes_per_line
+    unit: bytes/s
+  - id: avg_bytes_s
+    label: What every server logs together, on average
+    formula: avg_lines_s * bytes_per_line
+    unit: bytes/s
+  - id: peak_bytes_s
+    label: What every server logs together in a bad outage
+    formula: avg_bytes_s * peak_factor
+    unit: bytes/s
+  - id: bytes_day
+    label: One day of lines
+    formula: avg_bytes_s * DAY
+    unit: bytes
+  - id: hour_bytes
+    label: One hour of lines
+    formula: avg_bytes_s * HOUR
+    unit: bytes
+  - id: hour_scan_min
+    label: Time for one machine to read an hour of lines
+    formula: hour_bytes / table_scan_rate / 60
+    unit: minutes
+  - id: hot_stored
+    label: Disk for the searchable days, with the index and copies
+    formula: bytes_day * hot_days * (1 + index_overhead / 100) * replicas
+    unit: bytes
+  - id: node_usable
+    label: Disk we fill on one search node
+    formula: node_disk * fill_pct / 100
+    unit: bytes
+  - id: hot_nodes
+    label: Search nodes, with one spare
+    formula: ceil(hot_stored / node_usable) + 1
+    unit: nodes
+  - id: index_load_node
+    label: What one search node indexes in a bad outage, copies included
+    formula: peak_bytes_s * replicas / hot_nodes
+    unit: bytes/s
+  - id: all_hot_stored
+    label: Disk if every day were searchable
+    formula: bytes_day * retention_days * (1 + index_overhead / 100) * replicas
+    unit: bytes
+  - id: cold_stored
+    label: Disk for every day as compressed files
+    formula: bytes_day * retention_days / compression
+    unit: bytes
+  - id: cold_over_hot
+    label: Indexing every day against keeping files
+    formula: all_hot_stored / cold_stored
+    unit: times
+  - id: files_scan_workers
+    label: Workers busy if every outage search read an hour of files
+    formula: search_qps * hour_bytes / compression / worker_scan_rate
+    unit: workers
+  - id: cold_scan_s
+    label: "Time to read every service's archived day"
+    formula: bytes_day / compression / (cold_workers * worker_scan_rate)
+    unit: seconds
+  - id: cold_service_scan_s
+    label: "Time to read one service's archived day, a worker per hour"
+    formula: bytes_day / compression / services / 24 / worker_scan_rate
+    unit: seconds
+  - id: ash_peak_bytes_s
+    label: What one server logs in a bad outage
+    formula: server_bytes_s * peak_factor
+    unit: bytes/s
+  - id: buffer_peak_min
+    label: How long a spool lasts at the outage rate
+    formula: agent_buffer / ash_peak_bytes_s / 60
+    unit: minutes
+  - id: ingest_nodes
+    label: Ingest servers for the outage rate, with one spare
+    formula: ceil(peak_bytes_s / (ingest_node_rate * ingest_util / 100)) + 1
+    unit: ingest servers
+  - id: queue_peak_hours
+    label: Hours the queue keeps at the outage rate
+    formula: queue_hours / peak_factor
+    unit: hours
+  - id: index_capacity
+    label: What all search nodes index together, counting each line once
+    formula: hot_nodes * node_index_rate / replicas
+    unit: bytes/s
+  - id: drain_min
+    label: Time to index the stuck hours, with live lines indexed first
+    formula: stuck_hours * HOUR * peak_bytes_s / (index_capacity - peak_bytes_s) / 60
+    unit: minutes
+  - id: ingest_capacity
+    label: What every ingest server takes, flat out
+    formula: ingest_nodes * ingest_node_rate
+    unit: bytes/s
+  - id: agent_backlog_bytes
+    label: What one spool holds after the cut
+    formula: ash_peak_bytes_s * outage_min * 60
+    unit: bytes
+  - id: peak_backlog_bytes
+    label: What every spool holds after the cut
+    formula: peak_bytes_s * outage_min * 60
+    unit: bytes
+  - id: agent_fair_rate
+    label: "One agent's even share of ingest, flat out"
+    formula: ingest_capacity / servers
+    unit: bytes/s
+  - id: agent_spare_rate
+    label: "One agent's share of the room above the live lines"
+    formula: (ingest_capacity - peak_bytes_s) / servers
+    unit: bytes/s
+  - id: ash_line_wait_s
+    label: "How long after the cut ends Ash's line reaches the queue"
+    formula: line_min_into_outage * 60 * ash_peak_bytes_s / agent_spare_rate
+    unit: seconds
+  - id: peak_spool_drain_min
+    label: Time for every spool to empty after the cut
+    formula: peak_backlog_bytes / (ingest_capacity - peak_bytes_s) / 60
+    unit: minutes
+  - id: queue_bytes
+    label: "The queue's disk, with its copies"
+    formula: avg_bytes_s * queue_hours * HOUR * queue_copies
+    unit: bytes
+    aside: true
+  - id: shard_reads
+    label: Shard reads a second in a bad outage
+    formula: search_qps * shards_per_search
+    unit: reads a second
+    aside: true
+  - id: shard_reads_node
+    label: Shard reads a second on one search node
+    formula: shard_reads / hot_nodes
+    unit: reads a second
+    aside: true
+  - id: wait_bytes
+    label: What one machine reads while Noor waits
+    formula: table_scan_rate * search_wait_s
+    unit: bytes
+    aside: true
+  - id: ingest_spare
+    label: What ingest has left above the live lines, flat out
+    formula: ingest_capacity - peak_bytes_s
+    unit: bytes/s
+    aside: true
+  - id: ash_line_wait_min
+    label: "How long after the cut ends Ash's line reaches the queue, in minutes"
+    formula: ash_line_wait_s / 60
+    unit: minutes
+    aside: true
+  - id: queue_servers
+    label: Queue servers for its disk, on machines like the search nodes, with one spare
+    formula: ceil(queue_bytes / node_usable) + 1
+    unit: queue servers
+    aside: true
+  - id: queue_partitions
+    label: Partitions the queue is cut into, so ingest flat out fits
+    formula: ceil(ingest_capacity / partition_rate)
+    unit: partitions
+    aside: true
+  - id: day_shard_reads_node
+    label: Shard reads a second on one node if every outage search covered a day
+    formula: search_qps * shards_per_search * DAY / HOUR / hot_nodes
+    unit: reads a second
+    aside: true

@@ -1,0 +1,199 @@
+# Practice on your own: the plan, and the checkpoints a design must pass, three hints each.
+brief: Design a log service for Fernway, an online shop on {{servers}}. Engineers must search the logs
+  in seconds during an outage. Keep {{retention_days}}, the first {{hot_days}} fast and the rest cheap.
+  Lose no line through a cut of {{outage_min}}. Each team reads only the services it owns, and one request
+  must be followed across services.
+plan:
+- part: 'Scope: how much, how fresh, how long, who may read'
+  minutes: 5
+- part: A first design that finds a word
+  minutes: 5
+- part: 'Disk: many machines, and half a year'
+  minutes: 10
+- part: Getting lines off the servers, losing none
+  minutes: 15
+- part: Repeats, the hour after a cut, and reading
+  minutes: 10
+checkpoints:
+- id: crashed-server
+  case: Ash, one of checkout's servers, crashes at 14:08 and is replaced. Can Noor still search its lines
+    from 14:00?
+  passes: Yes. Lines leave each server as they're written, and are kept in one place.
+  steps:
+  - one-table
+  hints:
+  - Where do Ash's lines live in your design?
+  - A replaced server's disk is gone.
+  - Gather every line in one place as it's written.
+- id: word-search
+  case: Noor searches the last hour for the words timed out. How much does your design read?
+  passes: A few lists from one hour's index, not an hour of lines.
+  steps:
+  - word-index
+  - one-table
+  hints:
+  - How long does reading an hour of lines take on one machine?
+  - What does the index at the back of a book map?
+  - Keep a list from each word to its lines, one index for each hour.
+- id: hot-disk
+  case: How many machines hold the searchable days, and what decides the number?
+  passes: 'Disk: {{hot_stored}} over {{node_usable}} a node, about {{hot_nodes}}. Indexing is well under
+    each node''s rate.'
+  steps:
+  - search-nodes
+  hints:
+  - Size a day of lines, then the searchable days with the index.
+  - Count both copies.
+  - Divide by one node's usable disk, and compare indexing with what a node can do.
+- id: half-year
+  case: Someone searches checkout from five months ago. Where does that read, and how long does it take?
+  passes: 'Compressed archive files for checkout''s hours only: one service''s day takes about {{cold_service_scan_s}}.'
+  steps:
+  - two-tiers
+  hints:
+  - What would indexing every day cost?
+  - Old lines can live somewhere slow and cheap.
+  - Keep one compressed file per service per hour, and read only the ones named.
+- id: slow-node
+  case: A search node fails at 14:05 and writes are slow for minutes. Does checkout slow down?
+  passes: No. Checkout writes to a local file, and an agent sends it.
+  steps:
+  - agent
+  hints:
+  - What does checkout wait on when it logs?
+  - A local disk is always there.
+  - Write a file, and let an agent on the server send it.
+- id: rotation
+  case: The link is down from 14:10 to 15:10, and checkout deletes its old files every few minutes. Is
+    Ash's 14:12 line still on Ash at 14:30?
+  passes: Yes, in the agent's spool on disk, kept until the log service answers. It lasts {{buffer_peak_min}}
+    at the outage rate.
+  steps:
+  - spool
+  hints:
+  - Who decides when checkout's files are deleted?
+  - The agent needs its own copy.
+  - Spool each batch on disk, and delete it only once answered.
+- id: long-cut
+  case: The cut lasts two hours instead of one. What's lost, and how will Noor know?
+  passes: The spool fills. The agent drops debug lines first, then info lines, and writes a marker so
+    the gap shows in search.
+  steps:
+  - spool
+  - missing-lines
+  hints:
+  - How long does a spool last at the outage rate?
+  - Not every line is worth the same.
+  - Drop the lowest levels first, and leave a marker.
+- id: stuck-index
+  case: The search nodes refuse writes for {{stuck_hours}}. Where are the lines, and once the nodes recover,
+    how soon does Noor see errors written then?
+  passes: In the queue, which keeps {{queue_peak_hours}} at the outage rate. On recovery a second indexer
+    starts at the newest batch, so new errors show in seconds, while the first fills the hole in {{drain_min}}.
+  steps:
+  - queue
+  hints:
+  - Does a spool last that long?
+  - The lines need a place that belongs to no single server.
+  - Put a queue in the middle, and on recovery index the newest lines first.
+- id: indexer-crash
+  case: The indexer writes a batch and crashes before it moves its place. What's lost?
+  passes: Nothing. It reads the batch again from its old place, and the batch is written twice.
+  steps:
+  - queue
+  - line-id
+  hints:
+  - Where does the indexer start after a restart?
+  - Moving the place first would lose the batch.
+  - Move the place only after the index confirms the write.
+- id: lost-answer
+  case: Ash's batch is stored, but the answer is lost, and Ash sends it again. How many times does Noor
+    see the line?
+  passes: Once. Each line's id is the server, a file id the agent picked, and the offset; the indexer
+    writes by id, on the shard the id picks.
+  steps:
+  - line-id
+  hints:
+  - Can Ash tell a lost answer from a lost batch?
+  - What stays the same both times the line is sent?
+  - Give each line a fixed id, write by id, and pick its shard by the id.
+- id: renamed-file
+  case: Checkout's file is renamed, and a new one starts at offset 0 under the old name. Do the new lines
+    clash with the old ones?
+  passes: No. The id uses a random file id the agent picked when it first saw the file, not its name or
+    the disk's number for it, which is reused after a delete.
+  steps:
+  - line-id
+  hints:
+  - What does the agent know about a file the moment it first sees it?
+  - Two files can share a name, and a deleted file's number on disk comes back.
+  - Give each new file a random id, save it with the agent's place, and build line ids from it.
+- id: every-server-back
+  case: At 15:10, all {{servers}} come back, each with an hour of lines. What does ingest do, and what's
+    sent first?
+  passes: Past its rate, ingest says slow down. Agents start after a random delay, send new lines first,
+    then the backlog, oldest first, in the room left.
+  steps:
+  - catch-up
+  hints:
+  - Compare the backlog with what ingest takes.
+  - What could ingest say instead of failing a send?
+  - Say slow down, and send new lines first and the backlog in the spare room.
+- id: ash-line
+  case: When can Noor first find Ash's 14:12 line, and how many times?
+  passes: Once, about {{ash_line_wait_s}} after 15:10, when Ash's backlog reaches it.
+  steps:
+  - catch-up
+  - spool
+  hints:
+  - Where is the line at 14:30?
+  - How far into Ash's backlog is it?
+  - Divide that by Ash's share of the spare room.
+- id: one-request
+  case: Checkout failed because payments did. How does Noor find both sides of the request tagged kite?
+  passes: A search for kite, which every service passes on and writes on every line.
+  steps:
+  - request-id
+  hints:
+  - Would matching by time work?
+  - Something must travel with the request.
+  - Set a tag where the request enters, and log it in every service.
+- id: payments
+  case: Noor searches payments by name, a service Noor's team doesn't own. What is read before the answer?
+  passes: Nothing. The policy refuses before any shard is read, and the search is recorded.
+  steps:
+  - access-first
+  hints:
+  - What if the check came after the read?
+  - The system knows who's asking before it reads.
+  - Ask the policy first, and filter inside every shard.
+self_check:
+  mid:
+  - I asked how much is logged, how long it's kept and who may read it.
+  - I gathered lines in one place and indexed words for each hour.
+  - I spread the recent days over many nodes, with two copies.
+  - I kept old days in cheap files.
+  senior:
+  - I sized the recent days, half a year and the spool, and let the numbers choose.
+  - I let an agent read a local file, with a spool on disk.
+  - I put a queue in the middle, and moved the indexer's place only after the write.
+  - I gave each line an id so a repeat is harmless.
+  - I checked access before any shard was read.
+  staff:
+  - 'I designed the hour after a cut: slow down, new lines first, and how long the backlog takes.'
+  - I said when an hour may leave the index.
+  - I kept a noisy service and unique fields from hurting the rest.
+  - I said how we'd know a line went missing.
+variants:
+- id: several-regions
+  title: Logs in several regions
+  change: Fernway now runs in three regions, and logs must stay in the region that wrote them. What changes
+    in storing and searching?
+- id: live-alerts
+  title: Alerts from log lines
+  change: Page someone when payments logs more than a hundred errors a minute. Where does that rule run,
+    and what does it read?
+- id: errors-longer
+  title: Keep errors longer
+  change: Keep error lines for two years, and debug lines for a week. What changes in the archive and
+    the index?

@@ -1,0 +1,483 @@
+# Sam's lesson for Log Collection and Analysis: one entry per outline step, in its order, written ahead for speech.
+# Numbers are {{id}} from numbers.yaml; a board is a figure, figure@group, or map@step.
+steps:
+- step: one-table
+  frame: We're building the log service for Fernway, an online shop. Thousands of servers write lines
+    all day. Noor, on call for checkout, must search them in seconds when something breaks. Let's start
+    with the simplest thing that works.
+  ask: Thousands of servers write logs. What's the simplest way to let Noor search all of them?
+  answers:
+    right:
+    - Send every line to one place, such as one database table, and search there.
+    - Gather the lines centrally, a row per line with time, server, service and message, and query them.
+    wrong:
+    - says: Log in to each server and search its files
+      breaks: A server that crashed can't answer, and a replaced server's disk is gone. Those are the
+        servers Noor needs most.
+    - says: Put the lines in a search engine with an index of words
+      breaks: That's where we're going next. First let's see why a plain table isn't enough, so we know
+        what the index has to fix.
+  hint: Where would a line from a server that just crashed still be?
+  beats:
+  - say: Logs left on each server vanish with it. A crashed server can't answer, and a replaced one's
+      disk is gone. So gather every line in one place.
+    board: map@one-table
+    note: every line in one place
+  - say: 'Start with one database table: a store of rows and columns, like a spreadsheet. Each line is
+      a row, with its time, server, service, level and message.'
+    board: line-table@rows
+  - say: A line written as named fields like this, not as free text, is a structured log.
+    note: 'structured log: named fields'
+  - say: Noor doesn't know yet which service is failing. So the search is a query for every line from
+      the last hour whose message holds the words timed out.
+    board: line-table@match
+  - say: Here's the catch. A table finds rows fast through an index, a sorted copy of one column, like
+      a phone book. It finds a whole value, not a word in the middle of a message.
+  - say: An index on service wouldn't help either, since Noor's search names no service. So the query
+      reads every row in the hour.
+  - say: 'An hour of lines is {{hour_bytes}}: {{avg_bytes_s}}, for an hour. One machine reads about {{table_scan_rate}}.
+      So one search of the last hour takes {{hour_scan_min}}.'
+    note: 'an hour''s search: most of an hour'
+  - say: The table also can't insert {{avg_lines_s}}, or hold many days. We'll fix search first, and spread
+      the load two steps from now.
+  term: structured-log
+- step: word-index
+  frame: One text search of the last hour takes {{hour_scan_min}}. Noor needs an answer in seconds.
+  ask: A text search reads the whole hour. How could it find "payment timed out" without reading every
+    line?
+  answers:
+    right:
+    - Build an index from each word to the lines that hold it, and look up the search's words.
+    - 'An inverted index: a list for each word, and a search meets the lists. One index for each hour.'
+    wrong:
+    - says: Add an ordinary database index on the message
+      breaks: It sorts whole messages, so it finds a message by how it starts, not by a word in its middle.
+    - says: Scan the hour on many machines at once
+      breaks: It works, at a cost. Every search still reads the whole hour, and an incident brings many
+        searches at once.
+    - says: Keep the lines in memory
+      breaks: A scan in memory still reads every line. The problem is reading everything, not where it
+        sits.
+  hint: Think of the index at the back of a book. What does it map, and to what?
+  beats:
+  - say: 'Here''s an hour of lines beside what one machine reads in {{search_wait_s}}: {{wait_bytes}},
+      which is {{table_scan_rate}} for {{search_wait_s}}. Reading faster won''t close that gap. We must
+      read less.'
+    board: hour-scan@seconds
+  - say: Take three lines. L1 says payment timed out. L2 says cart saved. L3 says payment declined.
+    board: three-lines@lines
+  - say: 'Make a list for each word, of the lines that hold it. Payment: L1 and L3. Timed: L1. Cart: L2.'
+    board: three-lines@index
+    note: 'word: the lines that hold it'
+  - say: A search for payment timed takes two lists and meets them. Only L1 is on both.
+    board: three-lines@search
+  - say: 'That''s an inverted index: a list from each word to its lines, like the index at the back of
+      a book.'
+    note: inverted index
+  - say: Fields go in it too, as words of their own, such as service equals checkout. So a search that
+      also asks for checkout's lines just meets one more list.
+  - say: 'Then cut it by time: one index for each hour, by the time on each line. A search of the last
+      hour opens one index, and an old hour leaves by dropping its index.'
+    board: hours@word-index
+    note: one index for each hour
+  - say: 'The cost is disk: the index adds about {{index_overhead}} on top of the lines. And a day of
+      lines alone is {{bytes_day}}: {{avg_bytes_s}} for a whole day. That won''t fit one machine.'
+    board: map@word-index
+  term: inverted-index
+- step: search-nodes
+  frame: 'A day of lines is {{bytes_day}}. We keep {{hot_days}} searchable. With the index and two copies
+    of everything, that''s {{hot_stored}}. One search machine, a node, has {{node_disk}}, and we fill
+    it to {{fill_pct}}: {{node_usable}}.'
+  ask: The first {{hot_days}} need {{hot_stored}} of disk. One node holds {{node_usable}}. How do we split
+    it?
+  answers:
+    right:
+    - Cut each hour's index into pieces, spread them over many nodes, and keep a second copy of each piece
+      on another node.
+    - Shard each hour's index across many machines, with two copies, and send each search to every shard.
+    wrong:
+    - says: Buy one bigger machine
+      breaks: None holds {{hot_stored}}.
+      shows: three-days-disk@days
+    - says: Give each service its own slice
+      breaks: It works, at a cost. Checkout in an incident lands on a couple of nodes, and a text search
+        across services still reads every slice.
+  hint: If one machine can't hold an hour's index, what if many machines each held a piece of it?
+  beats:
+  - say: Here are the sizes, to scale. Even one day of lines needs several nodes.
+    board: three-days-disk@days
+  - say: 'So cut each hour''s index into shards: slices of one index, each kept on its own machine. A
+      line goes to any shard of its hour, spread evenly.'
+    board: hours@search-nodes
+  - say: We cut each hour into {{shards_per_search}}, at least one for every node, so the current hour's
+      writes reach every node.
+    note: 'shard: a slice on one node'
+  - say: 'Each shard has a replica: a second copy, on another node. So a dead node loses nothing.'
+  - say: A query service sits in front. It sends Noor's search to every shard of the hours asked for,
+      and merges the answers in time order.
+    board: map@search-nodes
+  - say: How many nodes? Disk decides. {{hot_stored}} over {{node_usable}} a node, plus a spare, is {{hot_nodes}}.
+    note: 'nodes: set by disk'
+  - say: Indexing isn't the limit. In a bad outage the servers write {{peak_bytes_s}}, {{peak_factor}}
+      the usual rate. With two copies, over {{hot_nodes}}, that's {{index_load_node}} a node, and a node
+      indexes {{node_index_rate}}.
+  - say: 'The cost: a search waits on many shards. The query service gives them part of Noor''s {{search_wait_s}}.
+      A shard that hasn''t replied by then is left out, and the answer says how many didn''t reply.'
+  - say: And this covers only {{hot_days}} of the {{retention_days}} we keep.
+  term: shard
+- step: two-tiers
+  frame: We keep {{retention_days}}. A day is {{bytes_day}}. Indexed like the recent days, with two copies,
+    half a year is {{all_hot_stored}}.
+  ask: Engineers search the last day, but we keep {{retention_days}}. Where should a six-month-old line
+    live?
+  answers:
+    right:
+    - Keep recent days in the index, and every day in cheap compressed files, read only when an old search
+      needs them.
+    - 'Two tiers: a hot index for the last few days, and files in object storage for the rest.'
+    wrong:
+    - says: Index every day
+      breaks: 'It works, at a cost: {{cold_over_hot}} the disk of compressed files, for lines almost nobody
+        reads.'
+      shows: half-year-disk@tiers
+    - says: Delete lines after {{hot_days}}
+      breaks: We were asked to keep {{retention_days}}.
+    - says: Keep only files, and read them for every search
+      breaks: A search for a word or a request across services reads every service's file of the hour.
+        At {{search_qps}} in an outage, that keeps {{files_scan_workers}} busy. And the newest minutes
+        aren't in a file yet.
+  hint: How often does anyone search last month? What would be cheap enough to keep for half a year?
+  beats:
+  - say: Compressed into files, lines shrink about {{compression}}. Half a year in files is {{cold_stored}}.
+      Here it is beside half a year indexed.
+    board: half-year-disk@tiers
+  - say: Indexing every day costs {{cold_over_hot}} the disk of the files, for lines almost nobody reads.
+  - say: 'So use two tiers. That''s tiered storage: recent data on fast, costly disks, and older data
+      somewhere slow and cheap.'
+    note: 'tiered storage: hot and cold'
+  - say: 'The last {{hot_days}} stay in the index: the hot tier. Every line also goes into compressed
+      files in object storage, a cheap store for big files, each found by its name. One file per service
+      per hour: the cold tier.'
+    board: map@two-tiers
+  - say: For now, a copy job writes each hour's files from the index, just before the hour leaves it.
+      So lines that came late are in the copy too. We'll replace this job in a few steps.
+  - say: The query service picks the tier by the search's time range.
+    board: read-path
+  - say: An old search reads only the files it names, on many workers. One service's old day takes {{cold_service_scan_s}};
+      every service's day takes {{cold_scan_s}}. Slower, and fine for last month.
+  - say: So far, each application sends its lines straight to the search nodes. In an incident, those
+      nodes are busy.
+  term: tiered-storage
+- step: agent
+  frame: At 14:05, a search node fails. The other nodes slow their writes while they copy its shards again.
+    Checkout sends its log lines straight to them, so each log call waits.
+  ask: The store slows down for a minute. Why should checkout notice?
+  answers:
+    right:
+    - It shouldn't. Checkout writes its lines to a local file and carries on, and a separate program sends
+      the file.
+    - 'Decouple them: write to the local disk, and let an agent on the server ship the lines in batches.'
+    wrong:
+    - says: Send the lines from the application in the background
+      breaks: Its memory fills while the store is slow. Then it must wait or drop lines, and a crash loses
+        what it held.
+    - says: Put a queue between the servers and the store
+      breaks: We'll add one later, for another reason. On its own, the application still waits on its
+        send to the queue, and a slow queue stops it the same way.
+  hint: What can an application always write to quickly, without the network?
+  beats:
+  - say: Here are checkout's log calls while the nodes are slow. Each call waits, and so does a customer.
+    board: log-call@waits
+  - say: Logging must never slow the product. So the application writes its lines to a file on its own
+      disk, and carries on.
+    board: log-call@file
+    note: write a file, carry on
+  - say: A log agent, a small program on every server, reads the file. It gathers lines into batches of
+      a fraction of a second, and sends them.
+    board: map@agent
+    note: log agent
+  - say: 'The agent keeps its place in the file: how far it has read and sent. It moves the place only
+      once the store answers a batch.'
+    board: agent-place@answered
+  - say: If a send fails or gets no answer, the agent sends again from the same place. Nothing is skipped.
+    board: agent-place@unanswered
+  - say: 'The cost: a line reaches search a second or two later. And every server runs one more program,
+      capped in memory and processor time.'
+  - say: The agent can retry. But how long can it wait?
+  term: log-agent
+- step: spool
+  frame: At 14:10, the link from Fernway's servers to the log service goes down for an hour. Checkout
+    keeps writing at {{peak_factor}} its usual rate. Ash, one of checkout's servers, writes the line Noor
+    will need at 14:12.
+  ask: Checkout keeps only its last few log files, and deletes the oldest as it goes. Where does Ash's
+    14:12 line wait?
+  answers:
+    right:
+    - On Ash's own disk, in a store the agent controls, kept until the log service confirms it.
+    - The agent copies each batch into its own spool on disk, and deletes it only once it's answered.
+    wrong:
+    - says: Leave it in checkout's log files
+      breaks: Checkout keeps about {{rotation_min}} of lines at this rate, and deletes its oldest file
+        without asking the agent. By 14:20, the 14:12 line is gone.
+      shows: ash-disk@cut
+    - says: Drop lines while the link is down
+      breaks: The hole would be in exactly the hour Noor needs.
+    - says: Put a queue in the middle
+      breaks: Not for this. The cut is between the servers and the log service, so a queue on the far
+        side never sees these lines.
+  hint: Whose disk is still there while the link is down, and who decides when a file is deleted?
+  beats:
+  - say: So the agent keeps its own copy. Before it sends a batch, it writes it into a disk buffer on
+      the server. We'll call it the spool.
+    board: map@spool
+    note: 'disk buffer: the spool'
+  - say: It deletes a batch only once it's answered. And its place in checkout's file now moves once the
+      batch is safely in the spool. So checkout can delete its files freely.
+  - say: 'How big? Ash writes {{server_bytes_s}} on a normal day, and {{peak_factor}} that now: {{ash_peak_bytes_s}}.
+      A spool of {{agent_buffer}} at that rate lasts {{buffer_peak_min}}.'
+    board: ash-disk@spool
+  - say: Against a cut of {{outage_min}}, that fits, with some room and no more.
+    note: 'spool: a little over an hour'
+  - say: So at 14:30, Ash's 14:12 line sits in Ash's spool. It's safe, but nobody can search it yet.
+    board: incident@waiting
+  - say: If a cut outlasts the spool, the agent stops adding debug lines first, then info lines. It writes
+      a marker, so the gap shows in search.
+  - say: This assumes Ash's disk survives. A server taken out on purpose sends its spool first. One that
+      crashes keeps its disk, and the agent picks up where it was. Only a lost disk loses its lines.
+  - say: 'The cost: {{agent_buffer}} of disk on every server. And a store that''s down for longer than
+      an hour outlasts every spool.'
+  term: disk-buffer
+- step: queue
+  frame: Suppose instead that during the bad deploy, a bad setting makes the search nodes refuse writes for {{stuck_hours}}.
+    At the outage rate, a spool lasts {{buffer_peak_min}}.
+  ask: The search nodes refuse writes for {{stuck_hours}}, longer than any spool lasts. Where should the
+    lines wait?
+  answers:
+    right:
+    - In a durable queue in the middle, which keeps every batch for hours, and which the indexer reads
+      at its own pace.
+    - Put a replicated log, such as Kafka, between the agents and the index, with readers that keep their
+      own place.
+    wrong:
+    - says: Make every spool bigger
+      breaks: It works, at a cost. The backlog lives on thousands of servers, and any of them can be removed
+        mid-incident, spool and all.
+    - says: Have the indexer move its place as soon as it reads a batch
+      breaks: A crash before the write loses the batch for good.
+      shows: crash-mid-batch@crash
+    - says: Once the nodes recover, let the indexer catch up in order
+      breaks: Then the newest errors, the ones Noor wants, stay hidden until it has worked through the whole
+        stuck backlog. Index the newest lines first.
+  hint: What if the lines waited somewhere that belongs to no single server, and doesn't care whether
+    the index is up?
+  beats:
+  - say: Put a message queue in the middle, such as Kafka. It keeps every batch in order, for {{queue_hours}},
+      and each reader works through it at its own pace.
+    board: map@queue
+    note: 'message queue: kept in order'
+  - say: Agents now send to ingest servers, the queue's front door. The queue is split into partitions,
+      separate lanes, each kept in order on its own servers. Each batch goes to one partition, and the
+      ingest server answers once two of its {{queue_copies}} hold it. Then the agent drops it from its spool.
+  - say: Readers keep their own place in each partition. There are two of them.
+    board: queue-readers
+  - say: The indexer writes a batch into the index, waits for every live copy of each shard to confirm,
+      and only then moves its place. A dead node's copy is rebuilt later, so it never stalls the indexer.
+  - say: Why wait? If it crashes after the write but before moving, it restarts at the old place and reads
+      the batch again. Nothing is lost. The batch is written twice.
+    board: crash-mid-batch@restart
+  - say: The archiver is the second reader. It writes the archive files straight from the queue, so the
+      copy job from two steps ago goes, and a stuck index never holds up the archive.
+  - say: We run enough ingest servers that each uses {{ingest_util}} of its limit at the outage rate.
+      {{peak_bytes_s}} over servers that take {{ingest_node_rate}} each, at that share, plus a spare, is
+      {{ingest_nodes}}.
+    note: 'ingest: room to spare'
+  - say: 'At the outage rate, the queue keeps {{queue_peak_hours}}: {{queue_hours}} divided by {{peak_factor}}.
+      More than the stuck {{stuck_hours}}.'
+  - say: Once the nodes recover, the indexer is hours behind. So a second indexer starts at the newest
+      batch and keeps up with live lines, while the first fills the hole. Together the nodes index {{index_capacity}};
+      live lines take {{peak_bytes_s}} of it, and the rest fills the stuck hours in {{drain_min}}. Where
+      the two overlap, a line is written twice.
+  - say: But now a batch can arrive twice.
+  term: message-queue
+- step: line-id
+  frame: After 15:10, Ash sends the batch with its 14:12 line. The queue stores it, but the answer is
+    lost on the way back to Ash.
+  ask: The queue stored Ash's batch, but the answer never reached Ash. What does Ash do, and what does
+    Noor see?
+  answers:
+    right:
+    - Ash sends it again, so it's stored twice. Give each line a fixed id, and write by id, so the repeat
+      replaces the first copy.
+    - 'Retry, and make the write safe to repeat: an id for each line from the server, the file and the
+      offset.'
+    wrong:
+    - says: Make the agent send each batch exactly once
+      breaks: Ash can't tell a lost answer from a lost batch. If it doesn't send again, a lost batch is
+        gone for good.
+    - says: Keep a set of ids already seen, and check each line
+      breaks: 'It works, at a cost: a network call to a shared store for each of {{avg_lines_s}}, and
+        one more store that must never go down.'
+    - says: Use the number the disk gives the file
+      breaks: The disk reuses that number once a file is deleted, and checkout deletes files every few minutes.
+        A new line could replace an old one without a trace.
+    - says: Give each line a random id when the agent reads it
+      breaks: A resent batch would get new ids, so the repeat looks like new lines.
+  hint: What could Ash put on each line that would be the same both times it sends it?
+  beats:
+  - say: Ash can't tell a lost answer from a lost batch, so it sends again. Now the queue holds the batch
+      twice.
+    board: lost-ack@again
+  - say: Every line arrives, and some arrive more than once. That's at-least-once delivery, and it's the
+      honest promise here.
+    note: at-least-once delivery
+  - say: 'So make a second copy harmless. The agent gives each line an id: the server, a file id, and
+      the line''s offset, how many bytes into the file it starts.'
+  - say: The file id is a random tag the agent picks when it first sees a new file, and saves beside its
+      place.
+    note: 'id: server, file, offset'
+  - say: The indexer stores each line under its id, so a repeat writes over the first copy. Ash's three
+      lines, at offsets 0, 180 and 350, arrive twice, and three lines remain.
+    board: ash-batch@twice
+  - say: Why not the file's name? When checkout's file fills, it's renamed, and a new one starts at offset
+      0 under the old name. An id from the name would clash. And the disk's own number for a file is reused
+      once the file is deleted.
+    board: ash-batch@renamed
+  - say: One change from the shards step. A line's shard is now picked by a hash of its id, a number worked
+      out from the id. So a repeat lands on the same shard as its first copy.
+    board: map@line-id
+  - say: The archive drops repeats by id too, when it merges an hour's small files into one.
+  - say: The cost is a few bytes a line. Every write looks up its id to replace any copy, but only inside
+      the one shard the id picks, with no network call.
+  term: at-least-once
+- step: catch-up
+  frame: 'At 15:10, the link returns. Each agent holds an hour at the outage rate: {{ash_peak_bytes_s}}
+    for an hour is {{agent_backlog_bytes}}. Across {{servers}}, that''s {{peak_backlog_bytes}}. Ingest,
+    {{ingest_nodes}} at {{ingest_node_rate}} each, takes {{ingest_capacity}} flat out.'
+  ask: At 15:10 every agent comes back with an hour of lines. What happens if they all send at once?
+  answers:
+    right:
+    - Ingest is swamped and retries pile on. So ingest says slow down, and agents send new lines first
+      and the backlog at a capped rate.
+    - 'Push back: ingest refuses past its rate, agents start after random delays, and the backlog drains
+      in the spare room.'
+    wrong:
+    - says: Send everything as fast as possible
+      breaks: Ingest is over its limit, sends time out, and the retries add to the flood.
+      shows: agents-return@rates
+    - says: Send the backlog first, oldest first, then new lines
+      breaks: 'It works, at a cost: the newest errors, the ones Noor wants now, wait up to {{peak_spool_drain_min}}.'
+    - says: Add ingest servers for the hour after a cut
+      breaks: It helps, but servers take minutes to start, and every agent arrives in the same second.
+        Ingest still needs a way to say slow down.
+  hint: If ingest is full, what could it tell an agent instead of failing its send?
+  beats:
+  - say: 'Split evenly, each agent''s share of ingest is {{agent_fair_rate}}: {{ingest_capacity}} over
+      {{servers}}. Any faster, and sends time out and retries pile on.'
+    board: agents-return@rates
+  - say: So past its rate, an ingest server answers slow down instead of taking the batch. The agent keeps
+      the batch in its spool and waits a moment.
+  - say: A receiver pushing back on its senders like this is backpressure.
+    note: 'backpressure: slow down'
+  - say: Agents come back after a random delay of a few seconds. Each sends new lines first, then its
+      backlog, oldest first, at a capped rate.
+    board: map@catch-up
+    note: new lines first
+  - say: Here's the room we planned. Each ingest server runs at only {{ingest_util}} of its limit at the
+      outage rate, so the rest is free for backlogs. Ingest flat out, minus the live lines, shared over
+      {{servers}}, gives each agent {{agent_spare_rate}}.
+    board: agents-return@room
+  - say: So every spool shrinks from the first minute. The whole backlog is in within {{peak_spool_drain_min}}.
+    board: after-outage
+  - say: Now the problem from the start. Ash's line is two minutes into its backlog. At {{agent_spare_rate}},
+      it reaches the queue {{ash_line_wait_s}} after 15:10.
+    board: incident@found
+  - say: So at 14:30, the line was safe in Ash's spool. Noor sees it once, a few minutes after 15:10.
+  - say: 'The cost: the outage hour fills in over up to {{peak_spool_drain_min}}, and until then a search
+      of it is missing lines.'
+  term: backpressure
+- step: request-id
+  frame: Noor can find every line now. But the failure starts in payments and shows in checkout, and Noor
+    searches one service at a time.
+  ask: Checkout failed because payments did. How does Noor find the payments lines for the same request?
+  answers:
+    right:
+    - Tag each request where it enters, pass the tag through every call, and write it on every line. Then
+      search for the tag.
+    - A request id, set at the edge, logged by every service, and indexed as a field.
+    wrong:
+    - says: Search each service around the same second
+      breaks: About {{avg_lines_s}} share each second, and servers' clocks differ a little.
+    - says: Match lines by the customer's account
+      breaks: One customer makes many requests at once, and many lines carry no account at all.
+  hint: What could the first service write on the request that every later service would see?
+  beats:
+  - say: Matching by time won't do. About {{avg_lines_s}} share every second, and server clocks differ
+      a little.
+    board: kite-lines@rows
+  - say: So tag the request. The edge service, which takes customers' requests, gives this one the tag
+      kite.
+  - say: 'Every service passes the tag on in each call it makes, and writes it on every line. That''s
+      a request id: a tag set where a request enters, carried everywhere it goes.'
+    note: 'request id: one tag per request'
+  - say: The index keeps it as a field. One search for kite returns the edge, checkout and payments lines,
+      in time order.
+    board: kite-lines@kite
+  - say: 'The cost: a service that drops the tag breaks the chain there. And the order across services
+      is only as good as the servers'' clocks.'
+  - say: And look at that search. It returned payments' lines, which hold card details. Noor's team doesn't
+      own payments.
+  term: request-id
+- step: access-first
+  frame: Noor's team may read edge, checkout and cart. Noor searches for kite, then searches payments
+    by name.
+  ask: Noor searches payments, which Noor's team doesn't own. At what moment should the system say no?
+  answers:
+    right:
+    - Before anything is read. Ask an access policy first, and send the allowed services to every shard
+      as a filter.
+    - Check the team's rights up front, filter inside each shard, and record every search.
+    wrong:
+    - says: Filter the results after the search
+      breaks: The shards already read payments' lines. One bug in the filter shows them.
+      shows: payments-search@after-read
+    - says: Give each team its own store
+      breaks: 'It works, at a cost: a service read by two teams is stored twice, and edge is read by every
+        team.'
+  hint: What's the earliest point where the system knows who is asking?
+  beats:
+  - say: Check before reading. The query service asks the access policy before it touches a shard. The
+      policy is a small table of teams and the services each may read.
+    board: rules
+  - say: It sends the allowed services to every shard, as a filter the shard must apply. A search naming
+      payments is refused before anything is read.
+    board: payments-search@before-read
+  - say: 'Each team sees only what it needs. That''s least privilege: everyone gets the least access their
+      work needs.'
+    note: least privilege
+  - say: 'Archive searches pass the same check. And every search is recorded: who asked, when, and for
+      what.'
+    board: map@access-first
+    note: check first, record every search
+  - say: So Noor's search for kite returns edge and checkout lines. For payments, Noor asks payments'
+      on-call engineer.
+  - say: If the incident can't wait, Noor asks for emergency access. A second person approves it, it ends
+      after a few hours, and every search under it is recorded.
+  - say: The query service caches the policy's answer, keeping a copy for up to {{policy_cache_s}}. So
+      a removed person keeps access that long.
+  - say: If the policy can't answer and nothing fresh is cached, the search is refused. A search that
+      can't be recorded is refused too. Either way, Noor sees why.
+  term: least-privilege
+recap:
+- say: Here's the whole system. We started with one table, and let each number or failure break it.
+  board: map
+- say: A slow search gave us an index for each hour. Disk gave us shards, and half a year gave us cheap
+    files beside the index.
+- say: A slow store gave us an agent and a file. A cut gave us a spool. A stuck store gave us a queue,
+    with readers that keep their place.
+  board: flow-line
+- say: Resent batches gave us an id for each line. Every server coming back at once gave us slow down,
+    and new lines first.
+- say: And reading gave us a tag for each request, and a policy asked before any shard is read.
+  board: flow-search
+- say: If you remember one thing, make it this. Size the front for the outage, because that's when the
+    most is written and the most breaks.
