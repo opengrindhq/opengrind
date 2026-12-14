@@ -1,0 +1,261 @@
+# The interviewer's notes for Key-Value Store, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: Let's design a key-value store that many services share. A cart service keeps carts in it, and
+  a login service keeps sessions. Take Maya, who shops on her laptop and her phone; her cart is one key.
+  The store runs in three data centres, and must keep working when machines fail. How would you build
+  it?
+clarifications:
+- ask: What's stored, and how big is it?
+  answer: 'Small values: carts, sessions and settings. About {{keys}}, each about {{entry_bytes}} on disk
+    with its bookkeeping.'
+  shows: question
+- ask: How many reads and writes?
+  answer: About {{peak_reads}} and {{peak_writes}} at peak. Sessions are rewritten often.
+- ask: Do callers need queries, ranges or transactions?
+  answer: No. Get, put and delete by key.
+- ask: How many data centres, and how far apart?
+  answer: Three, East, West and Central, in one region, a couple of milliseconds apart. Any one can be
+    cut off from the others.
+- ask: When a link is cut, must both sides keep taking writes?
+  answer: For carts and sessions, yes. Settings would rather fail than be wrong; their owners say which.
+- ask: Can one cart change in two places during a cut?
+  answer: Yes. Maya's laptop and phone can reach different data centres.
+  shows: two-carts@case
+- ask: Must every reader see a write at once?
+  answer: The next reader should find it, and a confirmed write must never vanish. During a cut, a reader
+    on the other side may see it only once the link is back.
+- ask: What machines do we have?
+  answer: A node can hold about {{node_data_max}}, on a disk of {{disk_bytes}}, and serve about {{node_ops}}.
+    How many you need is yours to work out.
+- ask: How long are machines away when they fail?
+  answer: Mostly restarts and short network faults, about {{outage_min}}. Now and then one dies for good.
+- ask: Do values expire?
+  answer: Sessions do, after a time the service sets. Carts and settings stay until deleted.
+- ask: How fast must requests be?
+  answer: A few milliseconds usually, and not far above that at the slowest.
+path:
+- phase: Scope, and the sizes
+  minutes: 5
+  steps: []
+- phase: Spread the keys and copy them
+  minutes: 8
+  steps:
+  - one-server
+  - spread-keys
+  - three-copies
+- phase: How many copies answer, and a cut
+  minutes: 12
+  steps:
+  - overlap
+  - cut
+- phase: Two versions of one cart
+  minutes: 8
+  steps:
+  - versions
+- phase: 'Inside a node: durable and fast on disk'
+  minutes: 8
+  steps:
+  - log-first
+  - sorted-files
+  - merge-files
+- phase: Coming back after a failure, and deletes
+  minutes: 9
+  steps:
+  - catch-up
+  - deletes
+probes:
+- step: spread-keys
+  first: One copy of every key is {{data_bytes}}. How do you spread it, and how does a request find Maya's
+    cart?
+  push:
+  - What moves when you add a node?
+  - Does every node get a fair share?
+  good: Sizes one copy against a node, about {{dc_nodes_disk}} at least. Hashes keys and nodes onto a
+    ring, gives each node many points, and has a library in each caller find the node with no lookup.
+    Says modulo the node count moves nearly every key.
+- step: three-copies
+  first: A node holding Maya's cart restarts. What happens to her cart?
+  push:
+  - Where would you put the other copies?
+  - What could take out two copies at once?
+  good: 'Keeps three copies, one in each data centre, taking the first node of each data centre clockwise.
+    Sizes it: each data centre holds a whole copy, plus a spare, {{nodes}} in all.'
+- step: overlap
+  first: You have three copies. When do you tell the caller a write is saved?
+  push:
+  - Maya writes, then reads from her phone at once. Does she see it?
+  - What if one data centre is slow?
+  good: 'Two of three confirm a write and a read asks two, so they always share a copy. Says waiting for
+    all three stops writes in a cut, and reading one copy can miss a write. A read slow past a short timeout
+    on one copy asks the third. The coordinator fixes a stale copy it reads. Checks traffic: {{copy_ops}} on the copies needs {{dc_nodes_ops}} a data centre, under
+    the disk count.'
+- step: cut
+  first: Central is cut off. Maya's phone reaches Central and adds a rug. What happens?
+  push:
+  - Central can reach only one copy of her cart. Is that enough to say saved?
+  - What happens when the link comes back?
+  - Should settings behave the same way?
+  good: Writes the rug to Central's copy and to another Central node that keeps it with a note for the
+    East and West copies, then hands it over when the link is back. Settings refuse instead. Says a Central
+    read settles for one copy and misses what East and West took, and that the rug rests on one building
+    until hand-back. Notes beside two real copies are capped at {{hint_window_h}}; kv-d's note, one of the
+    rug's two disks, is kept until handed back.
+- step: versions
+  first: Maya's laptop added a lamp through East during the cut, and her phone a rug through Central.
+    What does her cart hold now?
+  push:
+  - Why not keep the newest write?
+  - How does the store tell a newer version from one made in parallel?
+  good: Keeps both. Each version carries a mark from its node and the marks its writer had read; a version
+    replaces another only if it had seen it. The cart service merges, and sessions keep the later write.
+    Says clocks on two machines can't decide.
+- step: log-first
+  first: Central loses power a second after confirming the rug. Is the rug safe?
+  push:
+  - Where do bytes go when a program writes to a file?
+  - Isn't a sync per write too slow?
+  good: Appends each write to a log on disk and syncs it before confirming, sharing one sync across many
+    writes, then rebuilds from the log after a restart. Notes both copies of the rug were in Central.
+- step: sorted-files
+  first: Each node takes in {{node_write_mb}}. How does it keep its data on disk?
+  push:
+  - How does a read find a key?
+  - How is a delete stored?
+  good: Fills a sorted table in memory, writes it out as a sorted file that never changes, and reads newest
+    first, gathering every version, with a filter per file. A delete writes a deleted row. Compares a
+    tree updated in place and picks one with reasons.
+- step: merge-files
+  first: Files pile up, {{files_hour}} an hour on each node. Now what?
+  push:
+  - How much free disk does your merging need?
+  - What does it cost the disk?
+  good: Merges in the background, dropping replaced versions, into levels so each merge is small and a
+    read touches one file per level. Says merging files of a size writes less but can need {{node_data}}
+    free on a node with {{node_free}}. Names the cost, {{leveled_share}} of the disk's writes.
+- step: catch-up
+  first: A node was away for {{outage_min}}, and the node keeping its missed writes died. How does it
+    catch up?
+  push:
+  - Can you avoid copying the whole node?
+  - What about keys nobody reads?
+  good: Has each pair of copies compare hashes per range in a tree, down to the leaves that differ, then
+    swap a hash per key there and send only the keys that differ. Every range is compared within {{repair_days}}.
+    Knows hand-back and fixing on read miss this case, and that a write confirmed through a dead stand-in
+    can be missed until its range is compared.
+- step: deletes
+  first: Maya's old session was deleted while that node was away, and it missed the delete. What happens
+    next?
+  push:
+  - When can the deleted row be dropped?
+  - What about a node that was away for two weeks?
+  good: Sees the session copied back if the deleted row is dropped early. Drops a deleted row only once
+    both other copies have compared that range since the delete, and never before {{marker_days}}, so a
+    node away for weeks still gets the delete. Lets a delete win over a write it never saw for sessions,
+    and turns an expired session into a deleted row.
+- step: retries
+  first: A write times out. Was it saved? What does the caller do?
+  good: A timeout means unknown. Retries with the same context and a write id from the caller. Two versions
+    with one id become one whose marks combine both, so a later write that saw either replaces it.
+- step: same-node
+  first: Two writes from the same read go through the same node. What happens?
+  good: Each version gets its own mark, apart from what its writer had seen, so the second doesn't replace
+    the first just by a higher count. A node's count never restarts, and a rebuilt node takes a new name.
+    Trims old marks safely.
+- step: who-is-down
+  first: Who decides a node is down, and what changes when it is?
+  good: Each node decides from timeouts, and nodes pass what they know to a few others. Being down changes
+    only where requests go; only an operator removes a node for good.
+- step: if-unchanged
+  first: A caller wants to save only if nobody changed the value since its read. Can you promise that?
+  good: Not with two of three. It needs a majority of copies agreeing on one order of writes, which costs
+    a round trip and stops on a side without a majority.
+wrong_roads:
+- says: Hash each key modulo the number of nodes
+  exposes: Adding a node moves nearly every key.
+- says: Keep the second copy on a standby in the same data centre
+  exposes: A power cut or a cut link takes both copies at once.
+- says: Wait for all three copies on every write
+  exposes: One data centre cut off stops every write.
+- says: Read the nearest copy only
+  exposes: The nearest copy may not have the last confirmed write.
+  shows: write-read@nearest
+- says: Keep the version written later
+  exposes: The lamp silently disappears, and two machines' clocks disagree anyway.
+- says: One main copy per key that passes writes on later
+  exposes: A shopper cut off from it can't write, and writes not yet passed on are lost when it fails.
+- says: Confirm once the write is in memory on two nodes
+  exposes: During a cut both copies sit in one building, and one power cut takes them.
+- says: Drop a deleted row as soon as nothing older is under it
+  exposes: A copy that missed the delete sends the value back at the next comparison.
+  shows: session-back@comes-back
+levels:
+  mid: Spreads keys over nodes on a ring, keeps three copies, and confirms on two of three with reads
+    of two. Handles a cut with help, and keeps a log before saying saved.
+  senior: Puts one copy in each data centre and says why, keeps writing on both sides of a cut with stand-ins,
+    and keeps both versions made during a cut with marks per node. Lays data out as sorted files merged
+    into levels, and catches nodes up with trees of hashes.
+  staff: Sizes nodes from disk and checks traffic. Says what a reader sees during a cut and just after
+    it, picks merging into levels on free disk and admits its disk writes, and keeps deleted rows until
+    every copy has compared since the delete. Covers retries, two writes through one node and saving only if unchanged.
+rubric:
+- dimension: requirements
+  strong: Asks what's stored, how many data centres, what must work in a cut, whether one value can change
+    in two places, and what a reader must see.
+  weak: Designs one big database, and never asks about cuts or conflicting writes.
+  level:
+    mid: Asks about size and data centres once the opening is given.
+    senior: Asks whether both sides of a cut must take writes, and whether that differs by kind of data.
+    staff: Also asks what a reader may see during a cut, and how long nodes are away, before designing.
+- dimension: estimation
+  strong: Sizes one copy against a node, sets the node count from disk, checks traffic, and works each
+    node's write rate where it decides the disk layout.
+  weak: Opens with arithmetic that decides nothing, or never sizes the nodes.
+  level:
+    mid: Compares one copy with what a node holds.
+    senior: Sets the node count from disk and checks traffic against it.
+    staff: Works each node's write rate into the disk layout and the free disk merging needs.
+- dimension: architecture
+  strong: A ring with a library in each caller, three copies one per data centre, two of three, stand-ins,
+    versions with marks, a synced log, sorted files merged into levels, and trees of hashes.
+  weak: One main copy with standbys, written in place.
+  level:
+    mid: Reaches a ring, three copies and two of three, with help on the cut.
+    senior: Adds stand-ins, versions and sorted files unprompted.
+    staff: Adds trees of hashes and kept deleted rows, each tied to a failure.
+- dimension: deepDive
+  strong: Explains why two of three always overlap, why marks tell parallel versions apart, why a log
+    must be synced, and why a deleted row must stay until every copy has compared since the delete.
+  weak: Names parts without saying what failure each one stops.
+  level:
+    mid: Explains why two of three overlap once asked.
+    senior: Walks Maya's two carts through the marks without help.
+    staff: Works the deleted row's lifetime against the comparison round and a node away for weeks.
+- dimension: tradeoffs
+  strong: 'Says what each choice costs: traffic for copies, stale reads during a cut, merges for services,
+    a millisecond for syncing, disk writes for merging, disk for deleted rows.'
+  weak: Presents every choice as free.
+  level:
+    mid: Names the cost of copies once asked.
+    senior: Weighs refusing against accepting in a cut, per kind of data.
+    staff: Names a cost for every choice unasked, and says when they'd choose differently.
+- dimension: communication
+  strong: Starts with one server, and names the failure that breaks each step before fixing it, following
+    Maya's cart.
+  weak: Draws the final system first, and can't say why each part is there.
+  level:
+    mid: Explains each part when asked why it's there.
+    senior: Leads the design, naming what breaks before each change.
+    staff: Keeps time across phases, and steers toward the cut and the versions.
+notes: 'Never hand over a fix. When a candidate is stuck, ask a smaller question about the failure, such
+  as which disks Central can still reach. Don''t describe a mechanism or give its sizes; the good answers
+  are for judging, not for saying. Let the candidate''s own walk-through show each flaw: ask them to read
+  Maya''s cart from her phone right after the laptop''s write, rather than saying a read can miss it.
+  Refusing writes in a cut is right for settings and wrong for carts; a candidate who refuses for everything
+  has missed a requirement. A stand-in keeping a write during a cut is the design; confirming with one
+  copy alone is the wrong road. Keeping the later write is right for sessions and wrong for carts. Merging
+  files of a size and merging into levels both keep up with writes; the pick turns on free disk, so a
+  candidate who picks files of a size and sizes the free disk is fine. A tree updated in place writes
+  less than either; a candidate who keeps it and names its page reads is fine too. Wiping a node that
+  was away too long is not the design: it can hold the only real copy of a write made in a long cut. Judge by what the candidate reached
+  alone: a step reached only after a nudge counts a level lower. Keep to the phase minutes, and move on
+  when a phase runs out, so every phase gets asked.'

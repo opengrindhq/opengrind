@@ -1,0 +1,509 @@
+# Sam's lesson for Key-Value Store: one entry per outline step, in its order, written ahead for speech.
+# Numbers are {{id}} from numbers.yaml; a board is a figure, figure@group, or map@step.
+steps:
+- step: one-server
+  frame: We're building a key-value store that many services share. A cart service keeps each shopper's
+    cart in it, and a login service keeps sessions. Let's start with the simplest thing that works.
+  ask: What's the simplest thing that saves Maya's cart and gives it back?
+  answers:
+    right:
+    - One server with a map from key to value, saved to a file on its disk.
+    - A single server that keeps each key and value, and writes changes to disk so a restart keeps them.
+    wrong:
+    - says: A cache in memory only
+      breaks: A restart would lose every cart. A confirmed write must never vanish, so the value has to
+        reach a disk.
+    - says: Copies on several machines from the start
+      breaks: We'll get there in step 3, once a machine fails. First let's see what one machine can do.
+  hint: Think of a dictionary in a program. What has to happen so it survives a restart?
+  beats:
+  - say: A key is the name a service gives its value. Maya's cart is the key cart:maya, and its value
+      holds a kettle.
+    board: map@one-server
+    note: 'key: the name of a value'
+  - say: One server keeps a map in memory, from key to value. Put sets an entry, get reads one, delete
+      removes one.
+  - say: Memory alone loses everything on a restart. So the server also writes each change to a file on
+      its disk, and reads the file back when it starts.
+  - say: 'Sessions should end on their own. So each entry can carry a time to live: how long the value
+      lasts. After that, reads treat it as gone.'
+    note: 'time to live: how long a value lasts'
+  - say: The server turns the time to live into an expiry time when the session is written. So every later
+      read agrees on when it ends.
+  - say: One gap stays open for now. Writing to a file doesn't always mean the bytes are on the disk yet.
+      We'll close that in step 7.
+  - say: Fine for a small app. But one copy of everything is {{data_bytes}}, and if this one server stops,
+      every service stops.
+  term: ttl
+- step: spread-keys
+  frame: 'One copy of every key is {{data_bytes}}: {{keys}} at about {{entry_bytes}} each. A node, one
+    machine of the store, may hold {{node_data_max}}.'
+  ask: How does a request find the node that holds Maya's cart?
+  answers:
+    right:
+    - Hash each key and each node onto a ring. A key belongs to the first node clockwise.
+    - 'Consistent hashing: nodes take points on a ring, and a key goes to the next point clockwise.'
+    - Hash the key onto a ring of node points, with many points per node so shares even out.
+    wrong:
+    - says: Hash the key, modulo the number of nodes
+      breaks: It works until the node count changes. Add one node, and nearly every key's remainder changes,
+        so nearly every key moves at once.
+    - says: A central table of which node has each key
+      breaks: It works, at a cost. Every request needs a lookup first, and the table is one more thing
+        to keep alive.
+    - says: Keep copies on two nodes
+      breaks: That's the next step, for when a node fails. This step is only about where a key lives.
+  hint: When a node joins, you want most keys to stay where they are. What layout lets a new node take
+    only a slice?
+  beats:
+  - say: Here are the two to scale. One node holds {{node_data_max}}, so one copy of everything needs
+      {{dc_nodes_disk}} at least.
+    board: sizes
+    note: 'one copy: many nodes'
+  - say: A hash turns a key into a big number that looks random, and the same key always gives the same
+      number.
+  - say: Bend those numbers into a ring. Each node takes a point on it, and each key goes to the first
+      node clockwise from its own point.
+    board: ring@spread-keys
+  - say: cart:maya and session:maya land on kv-b. settings:maya lands on kv-a. A new node takes only the
+      arc just before its point, the stretch of ring back to the previous node.
+    note: 'consistent hashing: a ring of points'
+  - say: 'That''s consistent hashing: keys and nodes hashed onto one ring, so adding a node moves only
+      a few keys.'
+  - say: One point each gives uneven arcs. So each node takes many points around the ring, and the shares
+      even out.
+  - say: Who knows the ring? A small library inside each calling service keeps the list of nodes and their
+      points in memory. It goes straight to the right node.
+    board: map@spread-keys
+  - say: The library fetches the list from any node when it starts, and again when an operator adds or
+      removes a node.
+  - say: 'The cost: each node is the only home of its keys. If kv-b restarts, Maya''s cart is gone until
+      it''s back.'
+  term: consistent-hashing
+- step: three-copies
+  frame: kv-b holds Maya's cart, and it restarts. Her cart can't be read or written until it's back. With
+    dozens of nodes, one is often down or restarting.
+  ask: Where else should Maya's cart be?
+  answers:
+    right:
+    - On three nodes, one in each data centre.
+    - Keep a copy in every data centre, so losing one building loses one copy.
+    - Walk clockwise and take the first node of each data centre.
+    wrong:
+    - says: On a standby next to kv-b
+      breaks: A data centre is one building. A power cut or a cut link there takes both copies at once.
+    - says: On the next three nodes clockwise
+      breaks: Two of them can sit in one data centre. Then one building holds two of the three copies.
+      shows: ring@three-copies
+    - says: Wait for every copy before saying saved
+      breaks: Good instinct, and it's exactly the next question. First decide where the copies live.
+  hint: What can take out two machines at once?
+  beats:
+  - say: Keep more than one copy. A copy, also called a replica, is another node holding the same key
+      and value.
+  - say: A standby in the same building won't do. A data centre is one building, and a power cut there
+      takes both.
+  - say: 'So keep three copies, one in each data centre: East, West and Central. That''s a replication
+      factor of three: how many copies of each key the store keeps.'
+    note: 'replication factor: copies of each key'
+  - say: Which nodes? Walk clockwise from the key, and take the first node of each data centre. For Maya's
+      cart, that's kv-b in East, kv-a in West and kv-c in Central.
+    board: ring@three-copies
+  - say: The walk skips kv-e, a second East node. Any of the three copies can take a write, and it passes
+      the write to the other two.
+  - say: If its first pick is silent past a short timeout, the library tries another copy, preferring
+      its own data centre.
+    board: map@three-copies
+  - say: The cost is disk. Three copies make {{all_bytes}}. Each data centre holds a whole copy, {{dc_nodes_disk}},
+      plus a spare, so {{nodes}} in all.
+  - say: The spare leaves room for the keys of a node that dies. We'll check traffic fits in the next
+      step.
+  term: replication-factor
+- step: overlap
+  frame: Every write now goes to three copies. The next reader must find it, and a data centre cut off
+    must not stop writes.
+  ask: A key has three copies. How many must confirm a write, and how many must a read ask?
+  answers:
+    right:
+    - Two to confirm a write, and two for a read, so the two always share a copy.
+    - 'A majority both ways: any two of three overlap with any other two.'
+    - Write to two, read from two, and take the newer answer.
+    wrong:
+    - says: All three, to be safe
+      breaks: Then the link to Central is cut at the evening peak, and every write stops.
+    - says: Read only the nearest copy, since reads are most of the traffic
+      breaks: East and West confirmed the lamp. Central's copy, nearest to Maya's phone, hasn't got it
+        yet.
+      shows: write-read@nearest
+    - says: One main copy per key that takes every write
+      breaks: A shopper cut off from the main copy can't write at all, and if it fails, writes it hadn't
+        passed on are lost.
+    - says: Keep both versions when copies disagree
+      breaks: We'll need that in step 6. For now, when two answers differ, the one written later wins.
+  hint: Pick two groups of copies, one for writing and one for reading. When must they share a copy?
+  beats:
+  - say: Maya's laptop adds a lamp. East and West have it, and Central hasn't got it yet. Reading only
+      the nearest copy, from her phone, misses it.
+    board: write-read@nearest
+  - say: So a write is confirmed once two of three copies have it, and a read asks two. The write's two
+      and the read's two can't all be different, since there are only three.
+  - say: So at least one copy the read asks confirmed the write, and it has the lamp.
+    board: write-read@two-two
+    note: two to write, two to read
+  - say: 'Those counts are a quorum: how many copies must answer before a write is confirmed or a read
+      is trusted. Two plus two is more than three, so they overlap.'
+    note: 'quorum: two of three'
+  - say: The node that took the request is its coordinator. It sends a write to all three, and confirms
+      when two have it, so one slow building doesn't hold the write up.
+  - say: For a read, it asks two copies. If one is slow past a short timeout, it asks the third. When the
+      answers differ, it returns the newer one, and sends it to the copy that was behind.
+  - say: For now, newer means written later. We'll come back to that in step 6.
+  - say: 'Now the traffic. Each write goes to three copies, each read asks two: {{copy_ops}} on the copies.
+      One node serves {{node_ops}}, so a data centre needs {{dc_nodes_ops}}.'
+    board: map@overlap
+  - say: 'That''s fewer than disk needs, so disk still sets the count, {{nodes}}. Next: what happens when
+      Central''s link is cut?'
+  term: quorum
+- step: cut
+  frame: The link to Central is cut. East and West carry on, with two copies of each key. Maya's phone
+    reaches Central, which can reach only its own copy of her cart.
+  ask: Maya's phone adds a rug through Central. What can Central do?
+  answers:
+    right:
+    - Write it to Central's copy and to another Central node that keeps it for East and West, then hand
+      it over when the link is back.
+    - Use a stand-in node on Central's side to hold the write, with a note of which copies it belongs
+      to.
+    - For carts, accept with a second Central node keeping the write; for settings, refuse.
+    wrong:
+    - says: Refuse every write until the link is back
+      breaks: It works, at a cost. That's right for settings, but carts and sessions were asked to keep
+        working.
+    - says: Confirm with Central's copy alone
+      breaks: Then the rug is on one disk. If that disk fails, a confirmed write is gone.
+      shows: central-alone@link-down
+    - says: Keep both carts and merge them
+      breaks: We'll need exactly that in the next step. First, where does the rug's second copy live?
+  hint: Two disks must hold the rug before Central says saved. Which disks can Central still reach?
+  beats:
+  - say: Here's Central alone. The phone sends the rug to kv-c, Central's copy, but kv-b and kv-a don't
+      answer.
+    board: central-alone@link-down
+  - say: Refusing is right for settings, whose owners would rather fail than be wrong. Carts and sessions
+      must keep working.
+  - say: 'So Central finds a second disk on its own side. It writes the rug to kv-c and to kv-d, another
+      Central node acting as a stand-in: a node that keeps a write for a copy it can''t reach.'
+    board: central-alone@held
+    note: 'stand-in: keeps writes for a copy'
+  - say: 'kv-d keeps the rug apart from its own data, with a note naming the copies it belongs to: kv-b
+      in East and kv-a in West.'
+  - say: East and West keep notes the same way for Central's copies. When the link is back, each stand-in
+      hands its writes over and drops them.
+    board: map@cut
+  - say: 'That''s hinted handoff: another node keeps a write for a copy it can''t reach, with a note,
+      and hands it over later. It covers one restarting node the same way.'
+    note: hinted handoff
+  - say: Reads change in the cut. A read normally asks two copies, but in Central only kv-c can be reached,
+      so a cart read settles for that one. It finds the rug, but misses what East and West took.
+  - say: Settings refuse reads and writes on the cut-off side, and never use stand-ins. Just after the
+      link is back, until hand-back ends, a read of East and West can still miss the rug.
+  - say: Both of the rug's disks are in Central. If all of Central were lost before the hand-back, the
+      rug would go too. Carts and sessions accept that.
+  - say: East's and West's notes sit beside two real copies, so they're kept at most {{hint_window_h}},
+      up to {{cut_hint_per_node}} on each node. kv-d's note is one of the rug's two disks. It stays until
+      it's handed back.
+  term: hinted-handoff
+- step: versions
+  frame: Now the problem from the start. During the cut, the laptop added a lamp through East, and the
+    phone added a rug through Central. Step 4 keeps the version written later.
+  ask: What should Maya's cart hold now, and how does the store know?
+  answers:
+    right:
+    - Kettle, lamp and rug. Each version records which versions its writer had seen, so the store sees
+      neither saw the other and keeps both for the cart service to merge.
+    - Keep both versions, since neither was made from the other, and let the cart service merge them.
+    - 'Version vectors: marks per node that say which versions a write had seen.'
+    wrong:
+    - says: Keep the version written later
+      breaks: The rug wins and the lamp silently disappears. And later depends on two machines' clocks,
+        which can disagree.
+    - says: Keep the version with the higher number
+      breaks: kv-b 2 and kv-c 1 can't be compared. Neither writer saw the other's version.
+      shows: cart-marks@split
+    - says: Ask Maya which cart she meant
+      breaks: The store can't ask. It can only tell whether one version was made from the other.
+  hint: Each phone read a version before it wrote. What if every write said which versions it had seen?
+  beats:
+  - say: The store can't know what Maya meant. But it can tell whether one version was made from another.
+  - say: So each version carries a mark from the node that wrote it, its name and a count, such as kv-b
+      1. A node's count only goes up, so no mark is given twice.
+  - say: Each version also lists the marks of every version its writer had read.
+    board: cart-marks@start
+    note: a mark per version
+  - say: 'A get returns the value and the marks it has seen: its context. A put sends the context back.
+      A version replaces another only if its writer had seen that version''s mark.'
+  - say: The laptop read kv-b 1, and wrote kv-b 2, saw kv-b 1. The phone read kv-b 1 too, and wrote kv-c
+      1, saw kv-b 1.
+    board: cart-marks@split
+  - say: Neither saw the other. So both are kept, and a get returns both.
+  - say: The cart service merges them into kettle, lamp and rug, and writes back. The merge is kv-b 3,
+      saw kv-b 2 and kv-c 1, so it replaces both.
+    board: cart-marks@merge
+  - say: 'These marks together are a version vector: one count per node, saying which versions a version
+      has seen.'
+    board: two-carts@both-kept
+    note: version vector
+  - say: Sessions keep the later write instead, since losing one refresh costs nothing. A cart's merge
+      must remember removed items, or they come back.
+    board: map@versions
+  term: version-vector
+- step: log-first
+  frame: Central confirmed Maya's rug. A second later, Central loses power. Both copies of the rug, kv-c
+    and kv-d, are in Central.
+  ask: What must have been true before Central said saved?
+  answers:
+    right:
+    - 'The rug was on the disk itself: appended to a log and synced, not just sitting in a buffer.'
+    - Write it to a log on disk and sync before confirming, then rebuild from the log after a restart.
+    - A write-ahead log, synced before the confirm.
+    wrong:
+    - says: Confirm in memory; the other copies have it
+      breaks: During the cut, both copies of the rug are in Central. The power cut takes both.
+    - says: It was written to a file
+      breaks: Writing to a file puts the bytes in a buffer the operating system flushes later. The power
+        can go first.
+      shows: power-cut@buffered
+    - says: Copy it to a third node first
+      breaks: During the cut, Central has no third building to reach. The disk has to hold it.
+  hint: When a program writes to a file, where do the bytes go first?
+  beats:
+  - say: Back to the gap from step 1. Writing to a file puts the bytes in a buffer in memory. The operating
+      system flushes it to disk later.
+    board: power-cut@buffered
+  - say: So before confirming, a node appends the write to a log on disk and syncs it. A sync returns
+      only once the bytes are on the disk itself.
+    board: power-cut@synced
+    note: sync before saved
+  - say: 'That''s a commit log: a file each write is appended to, and synced, before it is confirmed.'
+    note: commit log
+  - say: Then the node adds the write to a table in memory, sorted by key, which answers reads.
+    board: one-node@log-first
+  - say: After a power cut, the node reads its log and rebuilds the table. The rug is safe, though nobody
+      can read it until Central's power is back.
+    board: map@log-first
+  - say: 'Each node takes {{peak_writes}} times three copies, over {{nodes}}: {{node_writes}}. A sync
+      for each would waste the disk.'
+  - say: So writes that arrive together share one sync. A write waits for the next one, about a millisecond.
+  - say: Each write is about {{entry_bytes}}, so each node takes in {{node_write_mb}}. The table in memory
+      fills fast.
+  term: commit-log
+- step: sorted-files
+  frame: The table in memory fills fast. It holds {{memtable_bytes}} at most, and each node takes in {{node_write_mb}},
+    so it fills every {{flush_s}}. Each node holds {{node_data}}, far more than any memory.
+  ask: Where does a full table go, and how does a read find a key afterwards?
+  answers:
+    right:
+    - Write it out as a sorted file that never changes. A read checks memory, then the files, gathering
+      every version.
+    - Flush it to an immutable sorted file, with a filter per file so reads skip most files.
+    - 'SSTables: sorted files written once, read newest first, all versions gathered.'
+    wrong:
+    - says: Update a tree on disk in place
+      breaks: It works, at a cost. It writes less, {{page_share}} of the disk's writes, but each write
+        reads a page first and rewrites the whole page.
+      shows: disk-writes@sorted-files
+    - says: Read the newest file that has the key, and stop
+      breaks: A stand-in can hand back an older write late, so a newer file can hold an older version.
+    - says: Delete a key by removing its row
+      breaks: A file that never changes can't lose a row. A delete writes a new row that says deleted.
+  hint: Writing a sorted list from memory to disk in one go is cheap. What would you never do to that
+    file afterwards?
+  beats:
+  - say: One answer is a sorted tree of pages on disk, updated in place, as most databases keep data. A
+      page is a fixed block of the file. It keeps up, at {{page_share}} of the disk's writes.
+    board: disk-writes@sorted-files
+  - say: But each write first reads a page from disk, then rewrites the whole page to change one entry.
+  - say: Instead, write the full table out as one sorted file, and never change it again. That's an SSTable.
+    board: one-node@sorted-files
+    note: 'SSTable: sorted, never changed'
+  - say: It goes to disk in one long run, with no read first. And a file that never changes is easy to
+      copy and check.
+    board: map@sorted-files
+  - say: A read checks the table, then the files, newest first, and gathers every version of the key.
+      The marks decide, since a late hand-back can put an old version in a new file.
+  - say: 'Most files don''t hold the key. So each file has a Bloom filter: a row of bits, set by hashes,
+      that says when a key can''t be in the file.'
+    note: 'Bloom filter: skips files'
+  - say: Deletes change shape here. A file can't lose a row, so a delete writes a new row that says deleted,
+      and reads answer not found.
+  - say: Over an hour, that is {{files_hour}} new files on each node. A read may look in many.
+  term: sstable
+- step: merge-files
+  frame: Each node writes {{files_hour}} files an hour. Sessions are rewritten often, so most rows in
+    old files are versions already replaced.
+  ask: What do we do with all those files?
+  answers:
+    right:
+    - Merge them in the background into bigger files, keeping only versions not replaced, in levels so
+      a read touches one file per level.
+    - Compaction into levels, each ten times the one above.
+    - Merge sorted files, dropping replaced versions, and older versions under a newer deleted row.
+    wrong:
+    - says: Leave them; the filters skip most files
+      breaks: The disk fills with replaced versions, and each read checks more filters every hour.
+    - says: Merge files of similar size together
+      breaks: It works, at a cost. It writes less, but one big merge can need {{node_data}} free, and
+        a node has {{node_free}}.
+      shows: disk-room@need
+    - says: Drop deleted rows as soon as nothing older is under them
+      breaks: Hold that thought. Step 11 shows why a deleted row must stay a while.
+  hint: Merging sorted lists is cheap. How do you keep each merge small?
+  beats:
+  - say: In the background, the node merges files into bigger ones, like merging sorted lists. It keeps
+      only versions not replaced. Where a deleted row is a key's newest version, the older ones go.
+  - say: 'That''s compaction: merging files in the background, keeping only what hasn''t been replaced.'
+    note: compaction
+  - say: One way merges files of similar size, a few small into one medium. It uses {{tiered_share}} of
+      the disk's writes. But one big merge can need as much free disk as the data.
+    board: disk-room@room
+  - say: Each node holds {{node_data}}, and has {{node_free}} free. A merge of its biggest files could
+      need more room than it has.
+    board: disk-room@need
+    note: 'files of a size: needs room'
+  - say: So merge into levels. Fresh files land in the first level, and each may hold any key. Each level
+      below is ten times bigger, and split into ranges, runs of keys in order such as a to f. So a key sits
+      in one file per level.
+    board: levels@shape
+  - say: A merge takes one file and the few it overlaps below, and writes new ones. It needs little free
+      disk, and a read touches one file per level.
+    board: levels@merge
+  - say: 'The cost is disk writes. A byte is rewritten about {{per_level}} in each of {{levels}}, plus
+      {{base_writes}} for the log and the first file: about {{leveled_amp}} in all.'
+    board: disk-writes@merge-files
+  - say: At peak that's {{leveled_share}} of the disk's writes, much more than the tree on disk. We keep
+      sorted files for no page read before each write, and long runs instead of scattered pages.
+  - say: On an average day, merging writes each node's whole disk about {{drive_writes_avg}} over. Ordinary
+      drives aren't rated for that, so nodes need write-heavy drives.
+  - say: When may a deleted row itself go? We'll answer that in step 11.
+    board: map@merge-files
+  term: compaction
+- step: catch-up
+  frame: kv-c restarts and is away for {{outage_min}}. It takes {{node_writes}}, so it misses {{hint_count}}.
+    Its stand-ins hand most back in about {{replay_min}}. But kv-d, which kept some of the notes, dies
+    first, and nobody reads those keys.
+  ask: How does kv-c catch up without copying everything?
+  answers:
+    right:
+    - Each pair of copies compares a tree of hashes per range, down to the leaves that differ, and sends
+      only the keys that differ there.
+    - 'Merkle trees: compare roots, walk down to the differing leaves, then swap key hashes there.'
+    - Compare hashes of ranges in the background, narrowing down to the few keys that differ.
+    wrong:
+    - says: Move its keys away as soon as it misses a heartbeat
+      breaks: It would copy {{node_data}} for a restart that usually ends in minutes.
+    - says: Copy every key from the other copies when it returns
+      breaks: 'It works, at a cost: {{node_data}} to fix a few writes.'
+    - says: The stand-ins hand back what it missed
+      breaks: It works, but only while the stand-in lives and the outage is shorter than {{hint_window_h}}.
+        kv-d died.
+    - says: A read fixes the copy that was behind
+      breaks: It works, but only for keys someone reads. Nobody reads these.
+  hint: Two copies want to know where they differ without sending everything. What's small and changes
+    when anything changes?
+  beats:
+  - say: We need a cheap way for two copies to find what differs. A hash of a slice of keys and versions
+      changes if anything in it changes.
+  - say: A node shares ranges of keys with other copies. Here a range is a stretch of the ring whose keys
+      the same three nodes hold.
+  - say: For each range, the node keeps a tree of hashes. A leaf hashes a small slice of keys, and each
+      parent hashes its children.
+    board: hash-tree@roots
+    note: a tree of hashes per range
+  - say: 'That''s a Merkle tree: a tree of hashes, where each parent is the hash of its children.'
+    note: Merkle tree
+  - say: Compare the roots. If they're equal, the data is equal. If they differ, compare the halves, then
+      the halves of the half that differs.
+    board: hash-tree@halves
+  - say: Each leaf covers about {{keys_per_leaf}}. At a leaf that differs, the two swap a hash of each
+      key's version, and send only the keys that differ. Even kv-d's few lost writes touch many leaves,
+      so sending whole leaves would resend much of the node.
+    board: hash-tree@leaf
+  - say: Each node runs this in the background with each other copy, so every range is compared at least
+      once in {{repair_days}}. That's one round.
+    board: map@catch-up
+  - say: 'A node shares {{node_ranges}}, each with {{range_leaves}} of {{hash_bytes}} each: {{leaf_hashes_bytes}}
+      of leaf hashes. It rebuilds the trees by reading its data once a round.'
+  - say: So there are three ways back. Hand-back is fast but needs the stand-in. A read fixes what's read.
+      The trees catch the rest.
+    board: ways-back
+  - say: Until a range is compared, an unread key can stay stale on one copy. A write two real copies
+      confirmed is still found. But a write confirmed through a dead stand-in, like the rug, can be missed
+      by a read of East and West for up to {{repair_days}}.
+  term: merkle-tree
+- step: deletes
+  frame: One of kv-d's lost notes was the delete of Maya's old session. That key's copies are on kv-b,
+    kv-a and kv-c, and kv-c still has the session.
+  ask: kv-b's merge could drop the deleted row, since nothing older is under it. What happens at the next
+    comparison, and how do we stop it?
+  answers:
+    right:
+    - kv-c has the session and kv-b has nothing, so the session is copied back. Keep the deleted row until
+      every copy has compared since the delete.
+    - Keep tombstones until both other copies have compared that range since the delete.
+    - Don't drop the delete marker until every copy has surely seen it.
+    wrong:
+    - says: Drop the deleted row as soon as nothing older is under it
+      breaks: kv-c still has the session. At the next comparison, the session is copied back.
+      shows: session-back@comes-back
+    - says: Keep deleted rows forever
+      breaks: 'It works, at a cost: every deleted key takes disk for good.'
+    - says: Keep tombstones a fixed time, longer than a round
+      breaks: A copy away or cut off for longer still misses the delete, and the session comes back when
+        it returns.
+      shows: marker-life@away
+    - says: Wipe a node that was away too long
+      breaks: It may hold the only real copy of a write, like the rug in a long cut. Keeping tombstones
+        until it compares is safer.
+  hint: The trees only see a difference. What would kv-b need to still hold, to win that comparison?
+  beats:
+  - say: 'Watch it go wrong. kv-b drops the deleted row. Next comparison: kv-c has the session, kv-b has
+      nothing, so the session is copied back.'
+    board: session-back@comes-back
+  - say: 'So the deleted row stays until every copy has seen it. That''s a tombstone: a row that says
+      a key was deleted, kept so every copy learns of it.'
+    board: session-back@marker
+    note: 'tombstone: a kept deleted row'
+  - say: How long? No fixed time is safe. A copy away for longer would still miss it.
+  - say: So a merge drops a tombstone only once both other copies have compared that range with it since
+      the delete. By then each holds the tombstone, or something newer.
+    note: drop after both compared
+  - say: Merges also keep every tombstone at least {{marker_days}}, so a note handed back a little late
+      still meets it. Where every copy stays up, each range is compared within {{repair_days}}.
+    board: marker-life@kept
+  - say: Say kv-c is away for {{away_days}}. Its ranges aren't compared meanwhile, so kv-b and kv-a keep
+      the tombstone.
+  - say: '{{away_days}} plus {{repair_days}} is {{away_marker_days}}. By then each range of kv-c is compared,
+      kv-c has the delete, and the tombstone can go.'
+    board: marker-life@away
+  - say: A delete carries a mark, like a write. When it meets a write it never saw, sessions and settings
+      let the delete win, so a refresh can't undo a logout. Carts keep both.
+  - say: An expired session becomes a tombstone at its next merge, and follows the same rule. Dropping
+      it outright could let an older copy with a later expiry come back.
+    board: map@deletes
+  - say: 'The cost: deleted data stays at least {{marker_days}}, and longer while a copy is away. A node
+      dead for good is removed by an operator, and the node taking its ranges compares instead.'
+  term: tombstone
+recap:
+- say: Here's the whole store. We started with one server, and let each failure break it.
+  board: map
+- say: Too much data gave us a ring. A failed node gave us a copy in each data centre, and two of three
+    for every write and read.
+  board: flow-save
+- say: A cut gave us stand-ins and notes. Two changes in a cut gave us marks on every version, and a merge.
+  board: flow-read
+- say: A power cut gave us a synced log. A table that fills, then files that pile up, gave us sorted files,
+    merged into levels.
+- say: A dead stand-in gave us trees of hashes. A delete coming back gave us tombstones, kept until every
+    copy has compared since the delete.
+- say: If you remember one thing, make it this. Each part is there because one failure broke something
+    simpler.
