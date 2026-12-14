@@ -1,0 +1,451 @@
+# Sam's lesson for Instagram: one entry per outline step, in its order, written ahead for speech.
+# Numbers are {{id}} from numbers.yaml; a board is a figure, figure@group, or map@step.
+steps:
+- step: first-post
+  frame: We're designing a photo app. Noor runs a small bakery and has 300 followers. She posts a photo
+    of her first sourdough loaf. Her friend Theo follows her, so it should show up in his feed.
+  ask: What's the simplest way to save Noor's photo and show it to Theo?
+  answers:
+    right:
+    - Put the photo in a store for files, and the post, with the photo's name, in a database. Theo's feed
+      is one query for the newest posts of the people he follows.
+    - Photos in object storage, posts and follows as rows in a database, and a query for the feed.
+    wrong:
+    - says: Put the photo's bytes in the database with the post
+      breaks: It works, at a cost. Every view of the photo reads megabytes from a database built for small
+        rows. Files belong in a store built for files.
+    - says: Put copies of photos near viewers right away
+      breaks: We'll come back to copies near viewers in step 4, when distance starts to hurt. First the
+        photo needs one home that the copies come from.
+    - says: Build each follower's feed ahead of time
+      breaks: We'll get there in step 5, once a number breaks the simple query. With one database and
+        a few people, the query is fine.
+  hint: A photo is a file of a few megabytes. Everything else is a few small facts. Do they belong in
+    the same place?
+  beats:
+  - say: 'There are two kinds of data here. The photo is a file of a few megabytes. Everything else is
+      small: who posted, when, the caption, and who follows whom.'
+  - say: 'So they get two homes. The photo goes to object storage: a store for big files that keeps each
+      one under a name, cheaply.'
+    board: map@first-post
+    note: 'object storage: big files, by name'
+  - say: The small facts are rows in a database. A posts table holds each post and its photo's name. A
+      follows table has one row per follow.
+    board: first-tables
+  - say: Noor's app sends the photo and caption to our API servers. Those are the servers that take every
+      request from the app that changes something. They save the file, then the post.
+  - say: 'Theo''s app asks a feed server for his feed. It runs one query: the newest posts of everyone
+      he follows. Then it fetches each photo by name, and sends it along.'
+  - say: Keeping the bytes in the posts table would work, at a cost. Every view would read megabytes from
+      a database built for small rows.
+  - say: Two costs remain. Every photo travels through our API servers on the way up, and every feed open
+      runs the query again. The first one bites right away, because Noor is on a bus.
+  term: object-storage
+- step: upload
+  frame: Noor is on a bus with a patchy signal. The app has already shrunk her photo to {{upload_bytes}},
+    and her phone sends about {{phone_bytes_s}}.
+  ask: Noor's signal drops a second before her photo finishes. How do we make sure she doesn't send it
+    all again?
+  answers:
+    right:
+    - 'Let the upload resume: the store keeps what arrived, and the app sends only the rest.'
+    - Send the photo straight to the photo store. After a drop, ask how much arrived and send the remainder.
+    wrong:
+    - says: Retry the whole upload until it gets through
+      breaks: Each try takes the whole photo again. On a signal that drops every few seconds, it may never
+        finish.
+      shows: bus-upload@again
+    - says: Shrink the photo harder on the phone
+      breaks: The app already shrinks it. Shrinking more shortens the send, but a drop still loses all
+        of it, and the photo looks worse on every screen.
+    - says: Keep sending through our API servers
+      breaks: It works, at a cost. The servers would carry every photo's bytes and hold a connection open
+        for each slow phone. And a drop still resends everything.
+  hint: When the signal comes back, the store already has most of the photo. What could the app ask it?
+  beats:
+  - say: So the photo takes {{upload_seconds}} to send. At the seventh second the signal drops, and the
+      app starts again from the first byte.
+    board: bus-upload@again
+  - say: First, the photo skips our servers. Noor's app asks the API servers for an upload, with the photo's
+      size and a hash. A hash is a short fingerprint computed from the bytes.
+    board: upload-path@ask
+  - say: 'They answer with an address in the photo store. It takes this one file, of this size, for a few
+      minutes. It''s signed: it carries a code only our servers can make, so nobody can forge one.'
+  - say: The app sends the photo straight there. When the signal drops, the store keeps what arrived.
+    board: upload-path@send
+  - say: Back online, the app asks how many bytes arrived, and sends only the rest. At the end, the store
+      checks the whole file against the hash.
+    board: upload-path@resume
+  - say: 'That''s a resumable upload: after a drop, it carries on from the last byte that arrived. The
+      drop now costs a second of sending, not the whole photo.'
+    board: bus-upload@resume
+    note: 'resumable upload: send only the rest'
+  - say: Then the app creates the post, naming the upload. Each upload makes at most one post, so if the
+      bus drops that call and the app sends it again, it gets the same post back.
+    board: upload-path@post
+  - say: Three loose ends. The store deletes unfinished uploads after a day. If an address runs out in
+      a long tunnel, the app asks for a fresh one for the same upload. And a leaked address allows only
+      its one upload, for minutes.
+  - say: Now the store holds Noor's photo as her phone sent it, {{upload_bytes}}. Every screen that shows
+      it would get all of that.
+    board: map@upload
+  term: resumable-upload
+- step: sizes
+  frame: Noor's photo is in the store at {{upload_bytes}}. Now Theo opens his feed, which loads about
+    {{photos_per_open}}.
+  ask: A grid tile, a phone's feed and a tablet all show Noor's photo. What should each one get?
+  answers:
+    right:
+    - Each screen gets a copy about as wide as it draws. Make a few widths when the photo arrives.
+    - Resize once, on upload, into a few fixed sizes, and send each screen the smallest one at least as
+      wide as it needs.
+    wrong:
+    - says: Send the upload, and let the phone scale it down
+      breaks: A grid tile would download far more than it can draw, and a whole feed would take minutes
+        on a weak signal.
+      shows: five-screens@screens
+    - says: Make a size the first time a screen asks for it
+      breaks: It works, at a cost. The first fetch of each size waits on a resize, and so does every fetch
+        that arrives meanwhile.
+    - says: Resize on every request
+      breaks: The same photo would be opened and shrunk again for each of millions of fetches.
+  hint: Look at how wide each screen draws the photo. Does a grid tile need every pixel a tablet does?
+  beats:
+  - say: Sent as uploaded, at {{phone_bytes_s}}, those photos take {{feed_open_seconds}}. That's {{upload_bytes}}
+      each, on a weak signal like Noor's.
+    board: five-screens@screens
+  - say: And look at the screens. A grid tile draws Noor's photo a few hundred pixels wide. Its copy needs
+      about {{thumb_bytes}}, so the upload is {{grid_ratio}} what it can show.
+  - say: 'So when a photo arrives, a resizer, a worker that makes smaller copies, makes a few fixed widths
+      of it. The smallest is a thumbnail: a small copy of a photo, for a small spot on the screen.'
+    note: 'thumbnail: a small copy'
+  - say: Each screen gets the smallest size at least as wide as it draws. Never narrower, which blurs.
+      Never much wider, which wastes bytes.
+    board: five-screens@sized
+  - say: A post can't show before its sizes exist. So the API servers save Noor's post hidden, and ask
+      the resizer for sizes in the same call.
+    board: upload-to-ready
+  - say: 'The resizer marks the post ready once every size is written. Noor doesn''t wait: her app shows
+      the copy on her phone.'
+  - say: 'Now everyone at once. {{dau}} open the app, about {{opens_per_user}} a day each. The peak,
+      the busiest hour, runs at twice the day''s average: {{peak_feed_qps}}.'
+  - say: Each open loads {{photos_per_open}}, so that's {{image_qps}}. Sent as uploaded, it's {{egress_original}}.
+      Sized, it's {{egress_sized}}.
+    board: bytes-sent
+  - say: 'The cost: we store sizes nobody may view, and a post shows a second or two late. And every fetch
+      still goes to the one photo store.'
+    board: map@sizes
+  term: thumbnail
+- step: near-viewers
+  frame: All {{image_qps}} go to the one photo store. And Theo lives on the other side of the world from
+    it.
+  ask: Theo opens his feed on the other side of the world. Where should Noor's photo come from?
+  answers:
+    right:
+    - 'From a copy near him: a CDN site in his city, which keeps copies of photos.'
+    - Cache photos close to viewers around the world, and only go to the photo store on a miss.
+    wrong:
+    - says: Add more photo store servers
+      breaks: That adds room, but every fetch still crosses half the world. The distance is the problem.
+      shows: far-viewer@far
+    - says: Name each file after its post
+      breaks: After Noor edits her photo, the name stays the same, so a cached copy can't be told from
+        the new one.
+    - says: Name each file by a hash of its bytes
+      breaks: Two people who upload the same picture would share one file. Unless we count who uses each
+        file, deleting one post would delete the other's photo.
+  hint: A photo never changes once it's made. What does that let you do with copies of it?
+  beats:
+  - say: Each of Theo's fetches crosses half the world and back. That's a few hundred milliseconds before
+      the first byte, for every photo.
+    board: far-viewer@far
+  - say: So keep copies near viewers. A CDN is a network of caches in cities around the world. A cache
+      is a fast store that keeps copies, so they aren't fetched from far away again.
+    note: 'CDN: copies near viewers'
+  - say: Theo's app fetches from the nearest site. Only a miss, a photo that site doesn't have yet, goes
+      on to the photo store.
+    board: far-viewer@near
+  - say: A copy goes stale when its file changes and the copy doesn't. So a copy is only safe to keep
+      if its file never changes. Each size is named by an id drawn at random at upload, plus its width.
+      The id is never used twice.
+  - say: So a name always means the same bytes. A site can keep its copy as long as it likes, without
+      checking.
+  - say: If Noor edits her photo, that's a new upload, with a new id and new names. Nobody asks for the
+      old copies again.
+    board: photo-edit
+  - say: The id comes from a secure random source, one nobody can predict, so nobody can guess a photo
+      they weren't shown.
+  - say: The CDN answers about {{cdn_hit}} of fetches. So {{origin_qps}} still reach the photo store.
+    board: map@near-viewers
+  - say: Photos load fast now. But building Theo's feed still runs that query over everyone he follows,
+      on every open.
+  term: cdn
+- step: ready-feeds
+  frame: 'At our size, one database can''t hold every post. People post {{photos_per_day}} a day, so a
+    year brings {{posts_year}}. Posts are split over many shards: databases that each hold a part.'
+  ask: Theo opens his feed {{opens_per_user}} a day. Do we need to gather it from scratch each time?
+  answers:
+    right:
+    - 'No. Build each person''s feed when a post is made: push the post''s id onto every follower''s list.'
+    - 'Do the work ahead: when someone posts, add the post to each follower''s feed list in a cache, so
+      an open is one read.'
+    wrong:
+    - says: Cache each finished feed for a few minutes
+      breaks: It works, at a cost. Each feed is rebuilt the slow way whenever it expires, and a new post
+        waits out the cache.
+    - says: Add copies of the database to share the reads
+      breaks: Each open still reads many authors' posts from many shards, and waits for the slowest. The
+        work per open is the problem.
+      shows: feed-open@gather
+    - says: Don't push posts from huge accounts
+      breaks: Right instinct, and we'll get there in step 7. First the push has to work for everyone like
+        Noor.
+  hint: People open the app far more often than they post. When is the cheapest moment to do the work?
+  beats:
+  - say: We split posts by author, so a profile page reads one shard. Each shard writes every change to
+      a second machine before it answers, so losing one machine loses no post. Follows are split by follower,
+      since a feed needs whom one person follows.
+  - say: Now Theo's feed. He follows about {{avg_following}}, spread over many shards. His open reads
+      each author's newest posts, and waits for the slowest shard.
+    board: feed-open@gather
+  - say: 'Every open at the peak does that. At {{peak_feed_qps}}, the shards together read {{feed_reads}}:
+      one author''s newest posts for each account followed, on every open.'
+  - say: 'Opens far outnumber posts, so do the work once, when a post is made. That''s fan-out on write:
+      copying each new post into every follower''s feed list.'
+    note: 'fan-out on write: copy at post time'
+  - say: Every shard keeps a change log, its ordered record of every change. When Noor's post is marked
+      ready, the change log puts its id on a log of post events, messages about posts. A log is a list of
+      messages that only grows.
+  - say: 'A fan-out worker reads the post events and finds Noor''s followers. It pushes an entry onto each
+      follower''s feed list: the post''s id, its author and its time. The lists live in a cache, in memory.'
+    board: noor-post-copies
+  - say: Noor's own list is written first. Her phone already shows its own copy, and now her feed has
+      it on any device. A list holds each id once, so a worker that crashes can just push again.
+  - say: Theo's open reads his one list, then loads those posts by id from a post cache. It holds each
+      post and its counts, and the counts expire after a few seconds.
+    board: feed-open@one-list
+  - say: Each list keeps the newest {{list_ids}}, at {{id_bytes}} an entry. For {{dau}}, that's {{feed_cache_bytes}},
+      spread over many machines.
+  - say: 'The cost: one write per follower, so Noor''s post costs 300. And a cache node, one machine of
+      the cache, can die. Its lists are then rebuilt the slow way.'
+    board: map@ready-feeds
+  term: fan-out-on-write
+- step: followers
+  frame: To push Noor's post, the worker needs her followers. But the follows table is split by follower.
+    People post {{photos_per_day}} a day, and at the evening peak that's {{upload_qps}}.
+  ask: The worker needs Noor's followers, but the follows table is split by follower. Where does it look?
+  answers:
+    right:
+    - Keep a second copy of the follows, split by the account followed, so Noor's followers sit on one
+      shard.
+    - 'Store the graph both ways: whom I follow, by follower, and who follows me, by the account followed.'
+    wrong:
+    - says: Ask every shard for Noor's followers
+      breaks: It works, at a cost. Every shard answers for every post, {{upload_qps}}, so adding shards
+        lightens none of them. And each push waits for the slowest.
+      shows: who-follows-noor@scattered
+    - says: Write both copies in one transaction
+      breaks: It works, at a cost. A transaction makes both writes land or neither, but every follow then
+        waits on two shards and the transaction between them.
+  hint: Whom Theo follows is easy to find. What would make who follows Noor just as easy?
+  beats:
+  - say: Whom Theo follows sits on his one shard. But Noor's 300 followers are scattered over every shard.
+    board: who-follows-noor@scattered
+  - say: So keep the graph, the who-follows-whom table, twice. The following copy, split by follower,
+      answers whom Theo follows. The followers copy, split by the account followed, answers who follows
+      Noor.
+    board: who-follows-noor@two-copies
+  - say: Keeping the same data twice, each copy shaped for one question, is denormalization.
+    note: 'denormalization: the same data, twice'
+  - say: 'One copy is the truth, the one we trust when they disagree: the following copy. When Theo follows
+      Noor, the row on his shard is written first. It''s what his button shows.'
+    board: theo-follows
+  - say: Then his shard's change log carries the follow to Noor's followers copy, within seconds.
+  - say: 'The cost: every follow is stored twice. And in that gap of seconds, a post pushed to Noor''s
+      followers misses Theo.'
+    board: map@followers
+  - say: Now the worker reads Noor's followers from one shard. But Theo also follows Marisol, a singer
+      with {{celeb_followers}}. Remember the problem from the start.
+  term: denormalization
+- step: big-accounts
+  frame: Marisol posts at 21:00, the evening peak, just as Noor does. She has {{celeb_followers}}.
+  ask: Marisol posts at 21:00. Should her post reach Theo's feed the same way Noor's does?
+  answers:
+    right:
+    - No. Push posts from most accounts, but pull the biggest accounts' posts when a feed opens, and merge
+      them in.
+    - 'Treat accounts over a follower line differently: keep their recent posts in one list, and merge
+      it in when a feed is read.'
+    wrong:
+    - says: Push her post too, just more slowly
+      breaks: Her followers see it minutes late, and every post queued behind hers waits, Noor's too.
+    - says: Add workers until the push is fast
+      breaks: It works, at a cost. A fleet sized for one post's rush sits idle the rest of the time,
+        and her post still writes once per follower.
+    - says: Pull every account's posts at read
+      breaks: 'That''s the slow open from step 5 again: every open reads many shards.'
+      shows: feed-open@gather
+  hint: Most accounts are like Noor, and only a few are like Marisol. Does every account have to travel
+    the same way?
+  beats:
+  - say: At the peak, people post {{upload_qps}}, each to about {{avg_following}} followers. That's {{feed_inserts}}.
+      The fan-out workers run with room to spare above that, so a backlog drains.
+  - say: Marisol's one post is {{celeb_followers}}. At the peak rate, pushing it alone would take {{celeb_push_min}}.
+      Her followers wait, and so does Noor.
+    board: marisol-post@rates
+  - say: 'So treat the biggest accounts differently. An account with more than {{push_limit}} is marked
+      big. Its posts aren''t pushed. They''re pulled: read when a follower''s feed opens, from a short list
+      of its recent posts.'
+  - say: Every feed server keeps the set of big accounts in memory. When Theo opens his feed, it reads
+      his list, and whom he follows from his shard of the following copy. It picks out the big accounts,
+      reads their recent posts, and merges by time.
+    board: theo-opens
+  - say: 'That''s hybrid fan-out: push for most accounts, pull for the biggest.'
+    note: 'hybrid fan-out: push most, pull biggest'
+  - say: Back to the problem from the start. Noor's post is copied 300 times. Marisol's is saved once,
+      and read when each follower opens the app.
+    board: two-posts@merged
+  - say: Why that line? A post just under it is {{push_limit}} pushes, {{push_limit_s}} of work at the
+      peak rate, and the workers absorb it with the room they keep spare.
+    board: marisol-post@line
+  - say: And most people follow only a few accounts that big, so the merge reads a few short lists.
+  - say: 'The cost: an open is one read plus a few. Each feed server keeps Marisol''s list for a few seconds,
+      so her new post can take that long to show.'
+    board: map@big-accounts
+  term: hybrid-fan-out
+- step: likes
+  frame: Feeds are fast for everyone. Now Theo taps the heart on Noor's photo. His network is slow, and
+    his app sends the tap twice.
+  ask: Theo's app sends the same like twice. How do we make sure the count goes up by one?
+  answers:
+    right:
+    - Keep a row per post and liker, inserted only if absent, and add one to the count only when a row
+      goes in.
+    - Make the like a unique row. A repeat finds it and changes nothing, and the count moves in the same
+      statement.
+    wrong:
+    - says: Count the like rows each time a feed shows the post
+      breaks: Every photo shown would count its rows, {{image_qps}} at peak.
+    - says: Read the count, add one, write it back
+      breaks: Two likes that read at once both write the same total, and one is lost.
+    - says: Make the app send each tap only once
+      breaks: On a slow network, the app can't know whether the first tap arrived. The server has to cope
+        with repeats.
+  hint: 'A like is a fact: Theo likes this post. Can the same fact be saved twice?'
+  beats:
+  - say: A like is a fact, and a count is a total. So they're kept apart.
+  - say: A likes table has one row per post and liker, on the post's shard, beside the post's count. Saving
+      a like inserts the row only if it's absent.
+    board: double-tap@first-tap
+  - say: Only a new row adds one to the count, in the same statement, one command the database runs whole.
+      So the like and the count never disagree.
+  - say: The second tap finds the row already there. Nothing goes in, so the count stays put.
+    board: double-tap@second-tap
+  - say: 'That''s idempotency: doing a request twice has the same effect as doing it once.'
+    note: 'idempotency: twice, same as once'
+  - say: An unlike deletes the row, and subtracts one only if a row was deleted. A comment is a row too,
+      on its post's shard, and for now its count works the same way.
+  - say: A feed shows the count stored with each post, through the post cache.
+  - say: That's fine for Noor. But every like on one post lands on one row, on one shard.
+    board: map@likes
+  term: idempotency
+- step: famous-likes
+  frame: Marisol's post gets {{hot_likes}}. One database row takes about {{row_writes}} before writes
+    queue up.
+  ask: Marisol's post gets {{hot_likes}}, and one row takes {{row_writes}}. What do we change?
+  answers:
+    right:
+    - 'Save each like cheaply and add the count up later: sum each post''s likes for a second, then write
+      one total.'
+    - 'Batch the likes: put them on a stream, add them up per post, and write the count once a second.'
+    wrong:
+    - says: A faster database
+      breaks: No single database row comes near {{hot_likes}}.
+    - says: Add one to a counter in the cache
+      breaks: It works, at a cost. One cache node takes about {{cache_node_reads}}, so her likes fit. But
+        a crash loses the count, and a repeated tap needs a check of its own.
+    - says: Count likes in each API server's memory
+      breaks: It works, at a cost. A server that crashes loses its count, unless every like is also kept
+        somewhere safe.
+    - says: Split the count over many rows, added up on each read
+      breaks: It works, at a cost. Every read adds the rows up, the like rows still crowd one shard, and
+        we'd have to guess which posts get famous.
+  hint: Does Marisol's count need a write for every like, or could many likes become one write?
+  beats:
+  - say: Her count row would need {{hot_over_row}} what it can take. And her like rows all land on her
+      one shard, which takes about {{shard_writes}}.
+    board: count-row
+  - say: 'Her post''s count is a hot key: one key, here her post''s id, that gets more traffic than its
+      machine can take. A key is the name a value is stored under.'
+    note: 'hot key: one key, too busy'
+  - say: So save the like where it's cheap. Each like row now lives on the liker's own shard, so Marisol's
+      likes spread over every shard. One liker's repeated taps still meet on one shard.
+    board: second-of-likes@spread
+  - say: That row also answers whether Theo liked a post. One read on his shard covers a whole page.
+  - say: Each shard's change log feeds a stream of likes, split by post. A stream is a log, like the post
+      events. A summing job reads it.
+    board: second-of-likes@stream
+  - say: Who liked a post still needs a home, and one shard can't take her likes. So the job writes each
+      like into a likers copy, split by post and by a bucket picked from the liker's id. Her likes spread
+      over {{like_buckets}}, about {{bucket_likes}} each.
+  - say: Each bucket inserts the like only if it's absent, and adds one to its own subtotal, in the same
+      transaction. Over each {{flush_s}}, the job sets the post's count to the sum of the subtotals. Marisol's
+      count gets one write, adding about {{hot_batch}}.
+    board: second-of-likes@write
+  - say: Comments come far slower, about {{hot_comments}} even on her post, well under what her shard takes.
+      So comment rows stay on the post's shard, and the same job sums their count.
+  - say: 'The cost: counts run a second or two behind. Theo''s app fills his heart and adds one at once,
+      and shows the larger of its number and the server''s, so a stale count never takes his like away.'
+    board: map@famous-likes
+  - say: And now the like and its count are separate writes. The change log is what makes sure every saved
+      like gets counted.
+  term: hot-key
+- step: live-post
+  frame: The count is right in the store. But {{open_viewers}} have Marisol's post open, as Theo does,
+    and each screen shows the count from when it loaded.
+  ask: '{{open_viewers}} watch Marisol''s post. How does each screen see the count move?'
+  answers:
+    right:
+    - The app asks for the counts every few seconds while the post is on screen, and the servers answer
+      from memory.
+    - Ask again every few seconds, and have each feed server keep the counts for a second, so the cache
+      isn't swamped.
+    wrong:
+    - says: Send each viewer every new like
+      breaks: 'That''s {{hot_likes}}, each sent to {{open_viewers}}: {{push_msgs}}.'
+      shows: open-post@push
+    - says: Keep a connection open and push the count each second
+      breaks: 'It works, at a cost: millions of open connections, to move a number nobody checks exactly.'
+  hint: Nobody checks a big count exactly, and a few seconds late is fine. Who could ask for it, and how
+    often?
+  beats:
+  - say: Sending every like to every viewer would be {{hot_likes}} times {{open_viewers}}. That's {{push_msgs}}.
+    board: open-post@push
+  - say: 'So the app asks. While a post is on screen, it asks for the counts and newest comments every
+      {{poll_s}}. That''s polling: asking again on a timer.'
+    note: 'polling: ask again on a timer'
+  - say: The post cache keeps each post's newest page of comments beside its counts. Older comments are
+      read a page at a time from the post's shard.
+  - say: 'For Marisol''s post, that''s {{open_viewers}} asking every {{poll_s}}: {{poll_reads}}.'
+  - say: One cache node answers about {{cache_node_reads}}. The cache spreads keys over its nodes, so her
+      post's entry lives on one of them. Asked straight from the cache, it'd be a hot key again.
+  - say: So each feed server keeps each post's counts and newest comments in its own memory for a second. However many viewers
+      ask it, it reads Marisol's counts from the cache once a second.
+    board: open-post@ask
+  - say: A feed shows the counts it loaded with. Only an open post asks again.
+  - say: 'The cost: counts on screen lag by a few seconds, as agreed. And that''s the final design.'
+    board: map@live-post
+  term: polling
+recap:
+- say: Here's the whole system. We followed one photo from a bus to a feed, and one like back.
+  board: map
+- say: The photo got a store of its own, a resumable upload, a size for every screen, and a CDN, with
+    names that never change meaning.
+  board: flow-post
+- say: Feeds are built when a post is made, from a graph kept twice. The biggest accounts are pulled at
+    open instead of pushed.
+- say: Likes are rows inserted once, saved on the liker's shard, and summed once a second from buckets.
+  board: flow-open
+- say: Open posts ask every few seconds, and feed servers answer from memory.
+- say: If you remember one thing, make it this. Each part is there because a number, or a bus, broke something
+    simpler.
