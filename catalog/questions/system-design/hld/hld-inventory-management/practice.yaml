@@ -1,0 +1,189 @@
+# Practice on your own: the plan, and the checkpoints a design must pass, three hints each.
+brief: Design stock tracking for a chain of shops and warehouses. Record every stock change so a count
+  can be explained, read counts quickly, order more once when stock runs low, and correct a count from
+  a shelf count while the shop keeps selling. Changes come to {{movements_per_day}}, and counts are read
+  {{read_write_ratio}} as often.
+plan:
+- part: 'Scope: below zero, freshness, resends, shelf counts'
+  minutes: 5
+- part: A count, its history, and one transaction
+  minutes: 10
+- part: The last unit, resends and failover
+  minutes: 10
+- part: A promo, screens and passing changes on
+  minutes: 10
+- part: Reordering, shelf counts and the nightly check
+  minutes: 10
+checkpoints:
+- id: explain-gap
+  case: Ravi finds 4 kettles where your count says 5. What in your design tells you why?
+  passes: A history of every movement, never edited, whose sum is the count.
+  steps:
+  - history
+  hints:
+  - What would an auditor want to see?
+  - A number alone can't say how it got there.
+  - Keep every change as its own row, and make the count their sum.
+- id: read-cost
+  case: Counts are read {{peak_read_qps}} at peak. How many rows does one read touch?
+  passes: One count row, kept beside the history.
+  steps:
+  - count-row
+  hints:
+  - How many movements sit behind a count after years?
+  - Adding them up on every read is far too many rows.
+  - Keep a count row, and change it with each movement.
+- id: crash-between
+  case: The service dies right after writing a sale. Do the history and the count agree after it restarts?
+  passes: Yes. Both change in one transaction, so both happen or neither does.
+  steps:
+  - count-row
+  hints:
+  - What if the two writes are separate?
+  - The database can apply a group of writes all or nothing.
+  - Change the movement and the count in one transaction.
+- id: last-kettle
+  case: Lena and Omar order Dockside's last kettle at the same moment. How many are sold?
+  passes: One. The take-one change runs only where the count is at least one, so the second finds 0.
+  steps:
+  - last-unit
+  hints:
+  - What does each order read before it writes?
+  - A read then a write can interleave.
+  - Make the check and the change one statement on the row.
+- id: till-at-zero
+  case: Maya scans a kettle the count says isn't there. What does your design do?
+  passes: Keeps the sale, since the kettle left with the customer, writes a found movement so the count
+    stays at 0, and flags the shelf.
+  steps:
+  - last-unit
+  hints:
+  - Where is the kettle now?
+  - Refusing a real sale makes the history wrong.
+  - Write the sale and a found movement together, and flag the shelf.
+- id: resent-sale
+  case: A till's reply is lost, and it sends the sale again. What does the count do?
+  passes: Nothing more. The till's key is refused the second time, and the till gets the first result.
+  steps:
+  - resend
+  hints:
+  - Who knows the second send is the same sale?
+  - The sender can label each change.
+  - A key made by the till, with a unique index on the history.
+- id: resend-last
+  case: The first send took the last kettle. What does the till hear when the resend arrives?
+  passes: Sold, the first result, because a refusal of any kind makes the service look the key up.
+  steps:
+  - resend
+  hints:
+  - What refuses the resend first, the key or the count?
+  - A count of 0 refuses before the key is checked.
+  - On any refusal, look the key up and answer with its result.
+- id: failover
+  case: The primary dies right after a sale commits. Is the sale on the new primary, with its key?
+  passes: Yes. Each commit waited until a standby had it.
+  steps:
+  - standby
+  hints:
+  - Where was the sale when the till heard done?
+  - A copy updated afterwards can be behind.
+  - Make each commit wait for a standby.
+- id: promo
+  case: '{{hot_rate}} orders arrive for one product at one place. Does one count row keep up?'
+  passes: 'No: one row takes {{row_limit}}. The count is split into parts whose sum is the count.'
+  steps:
+  - promo
+  hints:
+  - How long is a row locked for each movement?
+  - Work out what one row takes in a second.
+  - Split the count into parts and spread the orders over them.
+- id: screen-vs-ship
+  case: A shop screen and a shipment both need the kettle count. Where does each read it?
+  passes: The screen reads a cache, seconds behind. The shipment reads the database.
+  steps:
+  - display
+  hints:
+  - Which of them can be a little old?
+  - A stale count can ship kettles that are gone.
+  - A cache for screens, the database for decisions.
+- id: lost-change
+  case: The service commits a sale and crashes before telling the screens. Do they ever see it?
+  passes: Yes. The change was written to an outbox in the same commit, and a relay sends it on.
+  steps:
+  - change-feed
+  hints:
+  - What survives the crash for sure?
+  - Anything written in the same commit.
+  - Write the change to an outbox table in the sale's transaction.
+- id: late-change
+  case: A change for position 41 reaches the cache after the change for 42. What does the cache hold?
+  passes: The change for 42. An older position is ignored.
+  steps:
+  - change-feed
+  hints:
+  - What does each change carry?
+  - Positions only go up.
+  - Keep a change only if its position is newer.
+- id: four-sales
+  case: Four sales take the kettle down to its reorder point and below before Kiln answers. How many orders
+    go out?
+  passes: One. The first sale opens an order line in its transaction, and a unique index allows one open
+    line.
+  steps:
+  - reorder
+  hints:
+  - Where is the decision to order made?
+  - Counting what's on the way changes the next sale's check.
+  - Open the line in the movement's transaction, one open line per product and place.
+- id: count-while-selling
+  case: Ravi counts 4 kettles starting at position 41, when the count says 5. Maya sells one at 42. What
+    does the count say after his number goes in?
+  passes: 3. The session saved 5 at 41. Ravi found 4, one short, so an adjustment of minus one takes
+    the count from 4 to 3.
+  steps:
+  - shelf-count
+  hints:
+  - What did the records say when Ravi started?
+  - The count saved at 41 was 5.
+  - Apply the gap against the count saved at the start, not his number.
+- id: hidden-bug
+  case: A bug changes a count without a movement. When do you find out?
+  passes: That night. The audit replays the day from the last snapshot and compares each row at its own
+    position.
+  steps:
+  - nightly-check
+  hints:
+  - What is the truth, the count or the history?
+  - Replaying a day is quick; a year isn't.
+  - A nightly audit from the last snapshot, row by row.
+self_check:
+  mid:
+  - I asked whether a count can go below zero, and how fresh it must be.
+  - I kept a history of movements, and a count row beside it.
+  - I changed both in one transaction.
+  - I served screens from a cache and decided on the database.
+  senior:
+  - I made the check and the change one statement for the last unit.
+  - I had the till make a key for each change.
+  - I worked out what one locked row takes, and split the promo count.
+  - I fed the cache from the same commit, kept by position.
+  - I opened one order line inside the movement.
+  - I applied a shelf count's gap against the count saved when it began.
+  staff:
+  - I made each commit wait for a standby, and said what takeover costs.
+  - I handled a resend after the last unit, and a reused key.
+  - I checked counts against the history each night, at each row's position.
+  - I said what gives way first as the business grows.
+variants:
+- id: batches
+  title: Batches with expiry dates
+  change: Products now have batches with expiry dates, and a sale must take from the oldest batch. What
+    changes in the count, the history and the shelf count?
+- id: held-stock
+  title: Holding stock until it is picked
+  change: An online order holds a unit until someone picks it. How does the guarded change, the shelf
+    count and the reorder check treat held units?
+- id: regions
+  title: One database per region
+  change: The store is split across regions. How does a transfer between two regions stay right if one
+    side fails?

@@ -1,0 +1,793 @@
+# Inventory Management: the story's spine, written before any other file, from the
+# question alone. Every other file of the question names these step ids. A number is
+# an id in numbers.yaml; a picture is an id in figures.yaml (map:<step> is the growing
+# map's stage for that step; <figure>:<group> is a staged figure shown up to that group).
+# v2, 14 Dec 2026: the outline review folded in (parts carry their own positions, a resend
+# after the last unit, reorder checks at or below, transfers, failover, screens as a trade).
+outline: 1
+question: hld-inventory-management
+
+hard: >-
+  Volume is small: one database holds every change. What's hard is that a count
+  must stay right while things go wrong around it. A till sends a sale twice, two
+  people want the last unit, the database fails just after a sale, one product
+  gets far more sales than one row can take, and staff count a shelf while the
+  shop keeps selling from it.
+
+way_in:
+  main: break-every-step
+  also: [follow-one-thing, two-people-one-thing]
+  why: >-
+    The numbers don't drive this design: peak movements use about a third of one
+    database. Each part is there because one moment broke the simpler design. So
+    it starts from a table with one count per product per place, which anyone
+    follows in a minute. Then one product, the Ember kettle at the Dockside
+    shop, meets one moment at a time: a count nobody can explain, a resent sale,
+    two orders for the last kettle, a failover, a promo, a stale screen, a lost
+    change, a shortage seen many times, and a count taken while the shop sells.
+    Each moment breaks the last design, and one thing is fixed. Only two numbers
+    break a design outright, the history a read would add up and the promo's
+    rate on one row; the step for each shows it to scale. The problem in the
+    question, Ravi counting while Maya sells, is paid off in step 11, once the
+    history and its positions are there to answer it.
+
+example:
+  story: >-
+    Fernway is a chain of shops and warehouses. We follow one product, the Ember
+    kettle, at one shop, Dockside. Maya sells kettles at its till. Lena and Omar
+    order the last one online at the same moment. Later the kettle goes on promo
+    at the North warehouse. Stock runs low and Fernway orders more from Kiln, its
+    supplier. Ravi counts the kettle shelf while Maya keeps selling.
+  small: >-
+    The Dockside kettle count says 5, at history position 41. One kettle broke in
+    the stockroom and nobody recorded it, so the shelf holds 4. Ravi starts
+    counting at position 41 and sees 4. While he types it in, Maya sells one:
+    position 42, the count says 4, the shelf holds 3. The question shows this as
+    a problem to keep in mind: what should the count say once Ravi sends his 4?
+    Step 11 pays it off. Setting the count to 4 undoes Maya's sale. The gap at
+    position 41 is 4 counted against 5 recorded, one fewer, so the count goes
+    from 4 to 3, which is what's on the shelf.
+  values:
+    company: Fernway
+    shop: Dockside
+    warehouse: North
+    product: Ember kettle
+    cashier: Maya
+    counter: Ravi
+    shoppers: [Lena, Omar]
+    supplier: Kiln
+    start_count: 5
+    start_position: 41
+    shelf: 4
+    reorder_point: 3
+    order_size: 12
+
+scope:
+  asks:
+    - you: How many products and places are there?
+      them: 'About {{products}}, across {{locations}}. A place stocks about {{stocked_share}} of them.'
+    - you: How many stock changes are there, and how often is a count read?
+      them: 'About {{movements_per_day}}: sales, arrivals, transfers, returns and damage. Counts are read about {{read_write_ratio}} as often as they change.'
+    - you: Can a count go below zero?
+      them: No. A change that would take it below zero is refused, or flagged for a person.
+    - you: How fresh must a count be?
+      them: Seconds old is fine on a screen. A decision to sell, pick or ship must be exact.
+    - you: Do tills send a change again when they hear nothing back?
+      them: Yes. And a till can be offline for a while, then send what it kept.
+    - you: Who counts the stock, and when?
+      them: 'Staff count each shelf about {{counts_per_year}} a year, while the shop keeps trading.'
+    - you: How does reordering work?
+      them: When on hand plus what's on the way falls to a set level, we raise one order line. Sending it to the supplier is a service we call.
+    - you: How long is history kept?
+      them: '{{retention_years}}, for audits.'
+  must:
+    - Record every stock change (an arrival, a sale, a transfer, a return, damage) so any count can be explained.
+    - Show how many units of a product a place holds, and how many are on the way, quickly.
+    - Never let a count go below zero.
+    - Raise one supplier order when stock runs low.
+    - Correct a mismatch found by a physical count, while the shop keeps trading.
+  well:
+    - '{{peak_write_qps}} and {{peak_read_qps}} at peak.'
+    - A change is counted once, even when a till sends it twice, and none is lost when a database fails.
+    - Screens may be seconds behind; a decision to sell or ship is exact.
+    - 'History kept {{retention_years}}.'
+  not_now:
+    - Pricing, picking routes, demand forecasting and supplier contracts.
+    - Batches and expiry dates. They come back as a variant for practice.
+    - Stock held for an order until it is picked. Go deeper sketches it, and it is a variant for practice.
+
+numbers_that_matter:
+  - n: peak_write_qps
+    decides: 'About a third of what one database commits ({{db_load_share}}), so one database holds every change, and correctness is the hard part.'
+  - n: peak_read_qps
+    decides: 'Reads outnumber changes {{read_write_ratio}}, so reads get a path of their own in step 8.'
+  - n: stock_rows
+    decides: 'One count per product per place, small enough for one database and for memory.'
+
+steps:
+  - id: one-count
+    title: Keep a count for each product at each place
+    reason:
+      kind: requirement
+      says: 'Fernway needs to know how many Ember kettles Dockside holds.'
+    idea: >-
+      A table with one row per product per place, and a number. An arrival adds
+      to it; a sale, damage or a transfer out takes from it. A read is one row.
+    moves: [simplest-design, real-sql]
+    cost: Nothing says why a number is what it is.
+    leaves_open: >-
+      Ravi counts the kettle shelf and finds 4 where the count says 5. Was a sale
+      lost, sent twice, or a kettle broken? The table can't say.
+    numbers: [stock_rows]
+    term: sku
+    pictures: [map:one-count, kettle-gap]
+    ask: What's the simplest way to know how many kettles Dockside holds?
+    wrong:
+      - says: 'Count the shelves each night and store that'
+        breaks: 'the count is a day old by lunchtime, and a screen needs it now'
+    exit: Ravi finds one kettle fewer than the count. What would you need to explain it?
+
+  - id: history
+    title: Say why every count changed
+    reason:
+      kind: example
+      says: 'Ravi finds 4 kettles where the count says 5, and nothing records why.'
+    idea: >-
+      Record every change as a movement: a row with the product, the place, the
+      kind (arrival, sale, return, damage, transfer), the units in or out, when it
+      happened and who sent it. Rows are only ever added, never edited, since an
+      edit would wipe out the trail; a mistake is fixed by a new row. Each gets
+      the next position on its product and place, in the order the store writes
+      them, so a count can say which movements it includes. A count is the sum of
+      its movements, so every count can be explained. A transfer is two
+      movements: one out where it leaves, one in when it is scanned in where it
+      arrives, and "on the way" holds the units between. The count table from
+      step 1 is dropped.
+    moves: [real-sql, tiny-example]
+    worked: >-
+      Dockside's kettle shelf was empty before position 38. Then an arrival of 6
+      at 38, a sale at 39, a return at 40, a sale at 41. The sum is 5. Ravi's 4 means one kettle left with
+      no row, and from here on we can see which kind of row is missing.
+    cost: >-
+      A row for every change, kept {{retention_years}}. And reading a count now
+      means adding up its rows.
+    leaves_open: Every read adds up a product's history.
+    numbers: [retention_years]
+    term: ledger
+    pictures: [map:history, kettle-history]
+    ask: What must the store keep so a count can be explained a month from now?
+    wrong:
+      - says: 'Keep a log file beside the count table'
+        breaks: 'nothing ties a line in the file to the number it changed, so the two can disagree'
+    exit: Why is a movement only ever added, never edited?
+
+  - id: count-row
+    title: Read a count without adding up its history
+    reason:
+      kind: number
+      n: sum_rows_s
+      against: peak_read_qps
+      says: 'Each read adds up about {{rows_per_sum}}, one per movement over the years we keep, so peak reads would read {{sum_rows_s}}.'
+    idea: >-
+      Bring back a count row for each product at each place, beside the history,
+      and change both in one transaction: the store applies both or neither. A
+      sale takes one from the count, inserts its movement, then commits. The
+      count row also keeps the position of the last movement it includes, and
+      hands out the next one. A read is one row again. The row keeps on the way
+      too: a transfer out raises the destination's on the way in the same
+      transaction, and the transfer in lowers it; a shortfall waits for a person.
+    moves: [breaking-number, wrong-answer-failing, real-sql]
+    options:
+      - try: 'Add up the history on every read'
+        verdict: breaks
+        why: 'reads touch thousands of rows each'
+      - try: 'Save each count once a night, and add up only the rows since'
+        verdict: 'works at a cost'
+        why: 'a busy product still adds up many rows a read, and a job must run every night'
+      - try: 'Write the movement, then change the count in a second step'
+        verdict: breaks
+        why: 'a crash between the two leaves them apart for good'
+      - try: 'Write the movement, and let a worker update the count later'
+        verdict: 'works at a cost'
+        why: 'the count is always behind, and nothing refuses a sale at the moment it is made'
+      - try: 'Change both in one transaction'
+        verdict: 'our pick'
+    cost: >-
+      Two records of one fact, kept equal by the database. Every change to stock
+      must go through the one service that writes both.
+    leaves_open: >-
+      Lena and Omar each order the last kettle at the same moment. Both
+      transactions read 1.
+    numbers: [moves_per_row_day, rows_per_sum, sum_rows_s]
+    term: transaction
+    pictures: [map:count-row, read-load, 'two-writes:sale-and-count']
+    ask: Reads far outnumber changes. How do you read a count without adding up its history?
+    wrong:
+      - says: 'Write the movement, then the count'
+        breaks: 'the service dies between the two, and they disagree for good'
+      - says: 'Add up the history on every read'
+        breaks: 'thousands of rows a read, {{sum_rows_s}} at peak'
+    exit: Why must the movement and the count change in one transaction?
+
+  - id: last-unit
+    title: Never sell a unit that isn't there
+    reason:
+      kind: example
+      says: 'Dockside holds one kettle. Lena and Omar order it online at the same moment. Both read 1, both write 0, and two kettles are sold.'
+    idea: >-
+      Make the check and the change one statement: take one from the count only
+      where the count is at least one. The database locks the row while it runs,
+      so the second order waits, then finds 0 and changes nothing. Its
+      transaction rolls back, movement and all. The lock is held until commit.
+      Rows are always locked in the same order, by product, so two orders for
+      several products can't wait on each other forever. For now an online
+      order takes its unit when it is placed.
+    moves: [wrong-answer-failing, real-sql]
+    cost: >-
+      Orders for one row take turns. Omar sees "sold out" before he pays. A till
+      sale of a kettle the count says isn't there is kept, since the kettle is in
+      the customer's hand: the same transaction writes the sale and a "found"
+      movement of one, so the count stays at 0, and flags the shelf for a count.
+    leaves_open: >-
+      Maya's till sends a sale, the reply is lost on the shop's network, and the
+      till sends it again.
+    numbers: []
+    term: row-lock
+    pictures: [map:last-unit, 'last-kettle:two-orders']
+    ask: Two orders for the last kettle arrive at the same moment. How do you make sure only one gets it?
+    wrong:
+      - says: 'Read the count, check it, then write the new count'
+        breaks: 'both read 1 before either writes'
+      - says: 'Let it go below zero and fix it later'
+        breaks: 'the question says a count never goes below zero, and Omar would be charged for a kettle nobody has'
+    exit: Why must the check and the change be one statement, not a read then a write?
+
+  - id: resend
+    title: Count a resent sale once
+    reason:
+      kind: example
+      says: 'Maya''s till never hears back about a sale and sends it again. The count drops by two for one kettle.'
+    idea: >-
+      The till makes a key for each movement it sends: its own id, its install
+      and a counter. The history has a unique index on the key, so a second insert
+      with the same key is refused. On any refusal, a key clash or a count too
+      low, the service rolls back and looks the key up. If it is there, the till
+      gets the first result, not "sold out". A till offline for an hour sends
+      its kept sales with their keys, so each lands once.
+    moves: [tiny-example, real-api-call]
+    cost: >-
+      A key per movement, kept with it in the history. A till must keep its
+      counter across restarts.
+    leaves_open: >-
+      The database fails just after Maya's sale commits. Is the sale still there
+      when a copy takes over?
+    numbers: [retry_pct, dup_per_day]
+    term: idempotency-key
+    pictures: [map:resend, 'lost-reply:second-send']
+    ask: Maya's till sends the same sale twice because a reply was lost. What makes the second one harmless?
+    wrong:
+      - says: 'Look for a sale of the same kettle at the same till in the last minute'
+        breaks: 'two real sales a minute apart look the same, so one is dropped'
+      - says: 'Have the till never send again'
+        breaks: 'then a sale whose first send was lost is never recorded'
+    exit: Who makes the key, and why not the server?
+
+  - id: standby
+    title: Lose no sale when the database fails
+    reason:
+      kind: example
+      says: 'The database commits Maya''s sale, answers her till, then dies. Its copy was a moment behind and never got the sale. The copy takes over, and the history no longer explains the shelf.'
+    idea: >-
+      Keep a standby copy, and have each commit wait until the standby has the
+      change. When the primary fails, the standby already holds every committed
+      movement and its key, so a till that sends again gets the first result. Two
+      standbys, and a commit waits for whichever answers first, so one slow
+      standby doesn't stop writes. Only one standby may hold the last commit, so
+      on failover we hear from both and promote the one furthest ahead; if one
+      is also down, writes wait rather than risk a loss. The old primary is
+      fenced off, cut away from storage and network, so it can't take a write.
+    moves: [wrong-answer-failing, options-with-verdicts]
+    options:
+      - try: 'A copy updated after each commit'
+        verdict: breaks
+        why: 'the last moment of sales is lost on failover, and each lost one is a gap a count will find'
+      - try: 'Commit waits for a standby'
+        verdict: 'our pick'
+    cost: >-
+      A few milliseconds a commit. A count row now stays locked about {{lock_ms}}
+      per movement, the wait for the standby included. Writes pause for the
+      seconds a takeover takes: Lena's order spins, then goes through or asks
+      her to try again, and tills keep their sales and send them after.
+    leaves_open: >-
+      A row locked {{lock_ms}} a movement can only take so many movements a
+      second.
+    numbers: [lock_ms]
+    term: synchronous-replication
+    pictures: [map:standby, 'failover:second-failover']
+    ask: The primary dies right after Maya's sale commits. What must be true for the sale to survive?
+    wrong:
+      - says: 'Back up the database every night'
+        breaks: 'a day of sales is lost, not a moment'
+    exit: Why does a copy updated after each commit lose sales, and what does that cost a shop?
+
+  - id: promo
+    title: Survive a promo on one product
+    reason:
+      kind: number
+      n: hot_rate
+      against: row_limit
+      says: 'Online orders for the kettle at the North warehouse reach {{hot_rate}}. One row, locked {{lock_ms}} a movement, takes {{row_limit}}.'
+    idea: >-
+      Split that one count into {{hot_slots}} parts, rows whose sum is the
+      count. Each part keeps its own positions, and each movement names its part.
+      A server picks a part at random; if that part is empty it tries the next
+      before it refuses. An exact read sums the parts. Only rows known to be busy
+      are split. A small job moves units between parts as they run low, as a
+      pair of movements, out of one and into the other. An order larger than any
+      part locks several, in order.
+    moves: [breaking-number, options-with-verdicts]
+    options:
+      - try: 'Add servers'
+        verdict: breaks
+        why: 'every order still ends at the same row'
+      - try: 'Queue the orders and apply them in batches'
+        verdict: 'works at a cost'
+        why: 'a buyer waits for the batch to learn whether a kettle is there'
+      - try: 'Split the count into parts'
+        verdict: 'our pick'
+    cost: >-
+      An exact read and the reorder check read every part. A sale is refused
+      only after every part is tried, so the last few kettles are slower to sell.
+    leaves_open: >-
+      Reads still go to the database, {{read_write_ratio}} as many as the
+      changes.
+    numbers: [hot_rate, row_limit, hot_over_row, hot_slots]
+    term: hot-row
+    pictures: [map:promo, promo-rate, kettle-parts]
+    ask: One row takes {{row_limit}}. The kettle promo brings {{hot_rate}}. What now?
+    wrong:
+      - says: 'Add more servers'
+        breaks: 'they all wait on the same row lock'
+      - says: 'Drop the standby wait for this row'
+        breaks: 'a failover then loses promo sales, the thing step 6 fixed'
+    exit: Why does adding servers not help one busy row?
+
+  - id: display
+    title: Serve counts to every screen
+    reason:
+      kind: requirement
+      says: 'Shop screens, the website and the apps read {{peak_read_qps}} at peak. One database could serve that, but every read would share the primary with the sales, and a screen only needs a count seconds old.'
+    idea: >-
+      Split reads by what they decide. A screen that shows a count reads a cache
+      in memory, one entry per count row or part, fed by every change the
+      database commits. A decision to sell, pick or ship reads the database, where the
+      guarded change of step 4 runs. The whole cache fits in {{cache_bytes}}, and
+      {{cache_nodes}} carry the peak, one of them spare.
+    moves: [breaking-number, options-with-verdicts]
+    options:
+      - try: 'Read the database every time'
+        verdict: 'works at a cost'
+        why: 'exact, but screens compete with sales for one primary'
+      - try: 'Read copies of the database'
+        verdict: 'works at a cost'
+        why: 'as far behind as a cache, at the price of whole databases'
+      - try: 'A cache for screens, the database for decisions'
+        verdict: 'our pick'
+    cost: >-
+      A screen is up to {{cache_lag_s}} behind. On the promo row that is
+      {{stale_units}} that may show as there and already be gone, so a buyer can
+      see "in stock" and be told "sold out" at checkout.
+    leaves_open: >-
+      How does each committed change reach the cache, once, in order, and never
+      a change that rolled back?
+    numbers: [peak_read_qps, cache_bytes, cache_nodes, cache_lag_s, stale_units]
+    term: cache
+    pictures: [map:display, two-reads, behind]
+    ask: Reads outnumber changes {{read_write_ratio}}. Which reads can be a little old, and which can't?
+    wrong:
+      - says: 'Decide a shipment from the cache, it''s faster'
+        breaks: 'the promo row moves {{stale_units}} while the cache is behind'
+    exit: Why does a shipment read the database when a screen reads the cache?
+
+  - id: change-feed
+    title: Pass every committed change on
+    reason:
+      kind: example
+      says: 'The service commits Maya''s sale, then crashes before telling the cache. The screen shows 5 kettles until the next sale.'
+    idea: >-
+      Write the change into an outbox table in the same transaction as the
+      movement. A relay reads that table in order and sends each change on a feed,
+      such as Kafka, then marks it sent. A change that commits always goes out; one
+      that rolls back never does. The relay may send a change twice, so each
+      carries its part, the part's new count and position, and the cache keeps
+      it only if that position is newer than the one it holds.
+    moves: [wrong-answer-failing, tiny-example]
+    worked: >-
+      The cache holds the Dockside kettle at position 42, count 4. A resent change
+      for 41, count 5, arrives late. 41 is older than 42, so the cache ignores it.
+    cost: >-
+      One more row per movement, and a relay to run; sent rows are deleted after
+      a day. A stalled relay leaves screens old, while sales still decide on the
+      database.
+    leaves_open: Stock runs low. Who notices, and how is the order placed once?
+    numbers: []
+    term: outbox
+    pictures: [map:change-feed, 'lost-change:second-crash', late-change]
+    ask: The service commits a sale and crashes before it tells anyone. How does the change still get out?
+    wrong:
+      - says: 'Send to the feed, then commit'
+        breaks: 'a sale that then rolls back shows on every screen'
+      - says: 'Commit, then send to the feed'
+        breaks: 'a crash between them loses the change'
+      - says: 'Read the database''s own change log'
+        breaks: 'it works, at a cost: every reader is tied to that log''s format, and a stalled reader holds the log on the primary'
+    exit: Why is the change written in the same transaction as the movement?
+
+  - id: reorder
+    title: Order more when stock runs low, once
+    reason:
+      kind: example
+      says: 'Dockside''s reorder point for the kettle is 3. Maya''s sale takes it to 3, and three more sales come before Kiln answers. A watcher that orders on every low count orders four times.'
+    idea: >-
+      Any movement that lowers on hand, a sale, damage, a transfer out or an
+      adjustment, checks on hand plus on the way against the point, in its own
+      transaction. At or below it, the movement inserts an order line, or does
+      nothing if one is open, and adds the line's units to on the way only if it
+      inserted. A unique index allows one open line per product per place. The
+      movement writes the new line to the outbox too; a reorder worker reads it
+      from the feed and sends it to the supplier service, keyed by the line's
+      id. Kiln's delivery arrives as a movement that names its line, closes it,
+      adds what came to on hand, takes the whole line off on the way, and runs
+      the check again, so a short delivery orders the rest. A line past its due
+      date goes to a person, who cancels it and takes it off on the way; a
+      shipment after that is a plain arrival, and the extra stock is kept.
+    moves: [wrong-answer-failing, numbered-flow]
+    cost: >-
+      A sale on a split row reads the other parts without locking them, so two
+      sales on different parts may each miss the other's sale and see one unit
+      too many: the line can open late. The next movement opens it, and a small
+      job rechecks split counts.
+    leaves_open: Ravi counts the kettle shelf while Maya keeps selling.
+    numbers: []
+    term: reorder-point
+    pictures: [map:reorder, 'low-stock:later-sales']
+    ask: The kettle count falls to the reorder point, and more sales follow before Kiln answers. How many orders go out?
+    wrong:
+      - says: 'A nightly job finds low counts and orders'
+        breaks: 'a day late, and it orders again the next night if nothing has arrived'
+      - says: 'The worker checks whether it already ordered'
+        breaks: 'two workers read the same change, both check, both order'
+    exit: What stops a second order line for the same shortage?
+
+  - id: shelf-count
+    title: Correct a count while the shop trades
+    reason:
+      kind: example
+      says: 'The problem: Ravi counts 4 kettles at position 41, then Maya sells one. Setting the count to his 4 undoes her sale.'
+    idea: >-
+      When Ravi starts, the service opens a count session that saves the row's
+      count and position in one read. His handheld later sends only his number.
+      The gap is his number less the saved count. When a movement landed during
+      the session, the handheld asks for a recount first. The gap is written as
+      an adjustment, a movement of its own, keyed by the count session, through
+      the same path as a sale. Movements during the count are left alone. A gap
+      past a threshold, or one that would take the count below zero, waits for a
+      person. This holds because a movement takes its position only after it
+      has locked the row, so no position can land behind one already read. A
+      split row saves each part's count and position.
+    moves: [tiny-example, options-with-verdicts]
+    options:
+      - try: 'Set the count to what Ravi found'
+        verdict: breaks
+        why: 'it undoes every movement made during the count'
+      - try: 'Freeze the shelf while it is counted'
+        verdict: 'works at a cost'
+        why: 'a sale or a delivery is turned away for every count that overlaps one'
+      - try: 'Apply the gap against the count saved at the start'
+        verdict: 'our pick'
+    worked: >-
+      The session saved 5, at position 41. Ravi found 4, so the shelf is one
+      short. Maya's sale at 42 took the count to 4, so Ravi looks once more and
+      the shelf is still one short. The adjustment, at 43, takes the count to 3,
+      the shelf's real number.
+    cost: >-
+      A session row per count, and a recount now and then. A kettle ordered
+      online but not yet picked is still on the shelf, so the handheld says to
+      leave ordered kettles out, and a gap upward waits for a person.
+    leaves_open: >-
+      Adjustments fix shelves that someone counted. What proves the count rows
+      still equal their history everywhere else?
+    numbers: [count_min, overlap_share, overlap_counts_day, mismatches_day]
+    term: cycle-count
+    pictures: [map:shelf-count, 'ravi-counts:gap', count-overlap, count-session]
+    ask: Ravi counts the shelf while Maya sells a kettle. What do you do with the number he sends?
+    wrong:
+      - says: 'Set the count to the counted number'
+        breaks: 'it undoes Maya''s sale, and {{overlap_counts_day}} counts a day overlap a movement'
+      - says: 'Edit the old movements to match'
+        breaks: 'the history stops explaining anything'
+    exit: Why apply the gap against the count saved when counting began?
+
+  - id: nightly-check
+    title: Prove the counts still match the history
+    reason:
+      kind: requirement
+      says: 'The records must match. A bug in one code path could change a count without its movement, and nobody would see it until a shelf count.'
+    idea: >-
+      Each night an audit job takes the last good snapshot of every count, adds
+      the day's movements, and compares each count row or part at the position
+      it last included, so a sale during the audit raises no false alarm. A row that
+      differs is rebuilt in one transaction: lock the row, add the history up to
+      its last position, then write, since the history is the truth. It is
+      flagged. On the way is checked against open order lines and transfers not
+      yet scanned in. A snapshot is saved only after an audit passes.
+      History older than a few months moves to cheap storage.
+    moves: [deciding-number, numbered-flow]
+    why_enough: >-
+      A day of history replays in {{replay_day_s}}, so the check fits easily in a
+      night. A rebuild from nothing would take {{replay_year_h}} for one year,
+      which is why snapshots are kept.
+    cost: >-
+      A snapshot a night, and a job to run. A rebuild across old months reads
+      cheap storage, so it is slow and planned.
+    leaves_open: Nothing. This is the final design.
+    numbers: [replay_day_s, replay_year_h, ledger_online_bytes]
+    term: snapshot
+    pictures: [map:nightly-check, 'night-check:rebuild', replay-time]
+    ask: How do you know every count row still equals the sum of its history?
+    wrong:
+      - says: 'Add up all of history every night'
+        breaks: 'a year of history takes {{replay_year_h}}, more than a night'
+    exit: Why compare each row at its own position, not at one moment for all?
+
+final:
+  picture: map:final
+  flows:
+    - id: flow-sale
+      title: One sale, end to end
+      lines:
+        - Maya scans a kettle. Her till makes a key and sends the sale to the stock service.
+        - In one transaction, the service takes one from the kettle count where it holds one, inserts the movement with its key, and writes the change to the outbox.
+        - The commit waits until a standby has it. Then the service answers the till.
+        - The relay reads the change from the outbox and sends it on the feed.
+        - The cache keeps it, since its position is newer than the one it holds.
+        - Dockside's screens show the new count from the cache.
+    - id: flow-reorder
+      title: A shortage, then a delivery
+      lines:
+        - Maya's sale leaves on hand plus on the way at or below the kettle's reorder point.
+        - In the sale's transaction, the store inserts one order line, or nothing if one is open, adds the line's units to on the way, and writes the line to the outbox.
+        - The reorder worker reads the new line from the feed.
+        - It sends the line to the supplier service, keyed by the line's id, so a resend makes no second order.
+        - Kiln's delivery is scanned in at Dockside as an arrival.
+        - The arrival closes the line, adds what came to on hand, takes the line off on the way, and runs the check again.
+    - id: flow-count
+      title: A shelf count
+      lines:
+        - Ravi's handheld opens a count session for the kettle shelf.
+        - The service reads the kettle row's count and position in one read, 5 at 41, and saves them with the session.
+        - Ravi counts the shelf and sends his number.
+        - 'The gap is his number less the saved count. A sale landed during the count, so Ravi looks once more first.'
+        - It writes the gap as an adjustment, keyed by the session, through the same path as a sale. A big gap, or one that would go below zero, waits for a person first.
+  stored: stores
+
+recap:
+  picture: map:final
+  check_yourself: from-exits      # one question per step, from each step's exit
+
+go_deeper:
+  - id: offline-till
+    title: 'A till offline for an hour'
+    covers: 'its burst of kept sales, each applied once by its key; a sale refused below zero kept and flagged; the till''s clock as data, the database''s positions as order'
+    pictures: [offline-burst]
+  - id: key-reuse
+    title: 'A key sent with a different sale'
+    covers: 'a till that loses its counter; the history keeps a hash of each movement''s body, the till''s sale time included, and a repeat whose body differs is refused as a conflict and flagged, never answered as a repeat'
+  - id: late-sale
+    title: 'A sale recorded after the count began'
+    covers: 'how a late movement fakes a gap and why it gets a recount, an offline till at that shop, a late sale timed before a count, one open count session per row that expires after a shift, and counting a split row'
+  - id: cache-trouble
+    title: 'A cache node restarts, or the feed stalls'
+    covers: 'the spare node, refilling from a snapshot and the feed since, capping misses to the database, and watching the age of the oldest unsent change'
+    pictures: [cache-restart]
+  - id: years
+    title: 'Keeping years of history'
+    covers: 'what stays on the primary, moving old months to cheap storage, and a rebuild across them'
+  - id: held-stock
+    title: 'Holding stock for an order until it is picked'
+    covers: 'an online order moves a unit from free to held, a pick takes it off held and on hand, a cancelled order moves it back, the reorder check uses free plus on the way, and a shelf count compares with on hand, held units included'
+  - id: outgrow
+    title: 'Growing past one database'
+    covers: 'splitting the store by place, since a movement touches one place; a transfer between two databases sends an on-the-way notice through the outbox, recorded once by a shared reference, and the transfer in is written only on arrival'
+    pictures: [by-place]
+  - id: breaks-first
+    title: 'What gives way first'
+    covers: 'the primary, one promo row, the feed, counts that overlap movements, and the audit, each with what to watch and what to do'
+    pictures: [breaks]
+
+pictures:
+  - id: question
+    shows: 'Shops and warehouses: stock moving in and out, counts and supplier orders out'
+    kind: 'question picture'
+    look: sketch
+    where: question
+  - id: map
+    shows: 'The system, a stage per step'
+    kind: 'growing system map'
+    look: sketch
+    where: 'every step'
+    stages: [one-count, history, count-row, last-unit, resend, standby, promo, display, change-feed, reorder, shelf-count, nightly-check, final]
+    note: 'one store from the start, whose words change: a count table, then the history alone, then both; last-unit, resend, promo and shelf-count change only words; the cache comes at display, the outbox and relay at change-feed'
+  - id: ravi-counts
+    shows: 'Ravi counts the kettle shelf while Maya sells one: shelf, count and history'
+    kind: 'timeline with the shelf and the count side by side, three stages'
+    look: sketch
+    where: [question, shelf-count]
+    stages: [example, overwrite, gap]
+  - id: kettle-gap
+    shows: 'The count says 5, the shelf holds 4'
+    kind: 'hand-made drawing'
+    look: sketch
+    where: one-count
+  - id: kettle-history
+    shows: 'Dockside''s kettle movements and the count they add up to'
+    kind: 'table and SQL'
+    look: clean
+    where: history
+  - id: read-load
+    shows: 'Rows read a second if every read adds up history, against one row a read, to scale'
+    kind: 'bar chart to scale'
+    look: clean
+    where: count-row
+  - id: two-writes
+    shows: 'A crash between two writes, then both in one transaction'
+    kind: step-through
+    look: sketch
+    where: count-row
+    stages: [two-writes, sale-and-count]
+  - id: last-kettle
+    shows: 'Lena''s and Omar''s orders for the last kettle'
+    kind: 'timeline with two lanes, animated'
+    look: sketch
+    where: last-unit
+    stages: [race, two-orders]
+  - id: lost-reply
+    shows: 'Maya''s sale, a lost reply, and the second send'
+    kind: 'sequence, animated'
+    look: sketch
+    where: resend
+    stages: [sale, twice, second-send]
+  - id: failover
+    shows: 'The primary fails just after Maya''s sale commits'
+    kind: 'timeline with three machines'
+    look: clean
+    where: standby
+    stages: [copy-behind, second-failover]
+  - id: promo-rate
+    shows: 'Promo orders a second against what one locked row takes, to scale'
+    kind: 'bar chart to scale'
+    look: clean
+    where: promo
+  - id: kettle-parts
+    shows: 'The kettle count as parts: an order picks one, an empty part sends it on'
+    kind: 'hand-made drawing, animated'
+    look: sketch
+    where: promo
+  - id: two-reads
+    shows: 'A screen reads the cache, a shipment reads the database'
+    kind: 'hand-made drawing'
+    look: sketch
+    where: display
+  - id: behind
+    shows: 'The promo row moving while the cache is behind'
+    kind: 'timeline with two lines'
+    look: clean
+    where: display
+  - id: lost-change
+    shows: 'A sale committed, then a crash before the cache hears'
+    kind: step-through
+    look: sketch
+    where: change-feed
+    stages: [after-commit, second-crash]
+  - id: late-change
+    shows: 'A resent change reaches the cache after a newer one'
+    kind: 'hand-made drawing'
+    look: sketch
+    where: change-feed
+  - id: low-stock
+    shows: 'Four sales below the point, and the order lines they open'
+    kind: 'timeline, two stages'
+    look: sketch
+    where: reorder
+    stages: [each-low, later-sales]
+  - id: count-overlap
+    shows: 'Counts a day that overlap a movement, against real mismatches'
+    kind: 'bar chart to scale'
+    look: clean
+    where: shelf-count
+  - id: count-session
+    shows: 'A count session from start to adjustment'
+    kind: 'states with arrows'
+    look: sketch
+    where: shelf-count
+  - id: night-check
+    shows: 'Last night''s snapshot plus a day of movements, row by row'
+    kind: step-through
+    look: sketch
+    where: nightly-check
+    stages: [replay, compare, rebuild]
+  - id: replay-time
+    shows: 'Replaying a day against replaying a year, to scale'
+    kind: 'bar chart to scale'
+    look: clean
+    where: nightly-check
+  - id: flow-sale
+    shows: 'One sale, end to end'
+    kind: 'numbered flow, animated'
+    look: sketch
+    where: final
+  - id: flow-reorder
+    shows: 'A shortage, then a delivery'
+    kind: 'numbered flow'
+    look: sketch
+    where: final
+  - id: flow-count
+    shows: 'A shelf count'
+    kind: 'numbered flow'
+    look: sketch
+    where: final
+  - id: stores
+    shows: 'What''s stored where'
+    kind: tables
+    look: clean
+    where: final
+  - id: offline-burst
+    shows: 'An hour of kept sales arriving at once'
+    kind: timeline
+    look: clean
+    where: 'go deeper'
+  - id: cache-restart
+    shows: 'A cache node restarting while the promo row moves'
+    kind: step-through
+    look: sketch
+    where: 'go deeper'
+  - id: by-place
+    shows: 'The store split by place, and a transfer between two'
+    kind: 'hand-made drawing'
+    look: sketch
+    where: 'go deeper'
+  - id: breaks
+    shows: 'What gives way first, how you see it, what you do'
+    kind: table
+    look: clean
+    where: 'go deeper'
+
+# numbers_draft (ids for numbers.yaml; givens first, then formulas):
+#   givens: products, locations, stocked_share, movements_per_day, peak_factor,
+#     reads_per_day, retention_years, online_days, bytes_per_movement,
+#     cache_entry_bytes, primary_txn, target_util, lock_ms, ms_per_s, hot_rate,
+#     cache_lag_s, cache_node_qps, retry_pct, counts_per_year, mismatch_pct,
+#     count_min, replay_rate
+#   peak_write_qps      = movements_per_day / DAY * peak_factor
+#   db_load_share       = 100 * peak_write_qps / primary_txn
+#   peak_read_qps       = reads_per_day / DAY * peak_factor
+#   read_write_ratio    = reads_per_day / movements_per_day
+#   stock_rows          = products * locations * stocked_share / 100
+#   moves_per_row_day   = movements_per_day / stock_rows
+#   rows_per_sum        = moves_per_row_day * 365 * retention_years
+#   sum_rows_s          = rows_per_sum * peak_read_qps
+#   dup_per_day         = movements_per_day * retry_pct / 100
+#   row_limit           = ms_per_s / lock_ms
+#   hot_over_row        = hot_rate / row_limit
+#   hot_slots           = ceil(hot_rate / (row_limit * target_util / 100))
+#   part_rate           = hot_rate / hot_slots   (aside, for the chart)
+#   cache_bytes         = stock_rows * cache_entry_bytes
+#   cache_nodes         = ceil(peak_read_qps / (cache_node_qps * target_util / 100)) + 1
+#   stale_units         = hot_rate * cache_lag_s
+#   counts_day          = stock_rows * counts_per_year / 365   (aside)
+#   overlap_share       = 100 * moves_per_row_day * count_min * 60 / DAY
+#   overlap_counts_day  = counts_day * overlap_share / 100
+#   mismatches_day      = counts_day * mismatch_pct / 100
+#   replay_day_s        = movements_per_day / replay_rate
+#   replay_year_h       = movements_per_day * 365 / replay_rate / HOUR
+#   ledger_online_bytes = movements_per_day * online_days * bytes_per_movement
