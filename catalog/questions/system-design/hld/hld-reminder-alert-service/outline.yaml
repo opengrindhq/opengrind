@@ -1,0 +1,686 @@
+# Reminder Alert Service: the story's spine, written before any other file, from the
+# question alone. Every other file of the question names these step ids. A number is
+# an id in numbers.yaml; a picture is an id in figures.yaml (map:<step> is the growing
+# map's stage for that step; <figure>:<group> is a staged figure shown up to that group).
+# v2: the outline review folded in (claims found again in old minutes, a capped queue,
+# a renewed claim, no table of sent keys, no move after a claim, the minute split by
+# reminder id with rows already spread by id, a delayed message as an option).
+outline: 1
+question: hld-reminder-alert-service
+
+hard: >-
+  Two things. A few minutes a year carry hundreds of times the usual load, so
+  finding and sending must spread over many machines. And every machine can die
+  or stall at the worst moment, while the user moves the same reminder, yet each
+  alert must go out once: never twice, never lost.
+
+way_in:
+  main: break-every-step
+  also: [grow-by-pressure, follow-one-thing]
+  why: >-
+    A reminder service is a scheduler, and a scheduler is a promise to do one
+    thing once at one moment. The first design, a table and a poller each minute,
+    is one a newcomer can follow in the first minute. Two numbers then grow it:
+    the busy minute needs many senders, and the email provider's limit needs a
+    paced queue of its own; a third spreads the minute over many pollers. From
+    there each step breaks the last at its weakest moment: two pollers read one
+    row, a worker dies holding a claim, a sender dies after the gateway took the
+    alert, the user moves the reminder as it falls due, the pollers are down. We
+    follow one reminder, Noor's, through every break, so each failure is a thing
+    that happens to a person. The problem in the question (a move at the second
+    the reminder falls due) is paid off in step 8.
+
+example:
+  story: >-
+    Noor sets a reminder to take a medicine at 9:00 tomorrow, by phone push.
+    9:00 is the busiest minute. We follow that one reminder from Noor's phone to
+    the alert. Along the way a poller pauses, a sender dies twice at the worst
+    moment, Noor moves the reminder at 9:00 exactly, and on another day the
+    pollers and senders are down from 8:45 to 9:15.
+  small: >-
+    The problem for the question, worked in step 8. Noor's row says waiting,
+    version 1, due 9:00. Poller B reads it at 9:00:00. In the same second Noor
+    moves it to 9:30. The move says: set 9:30 and version 2, only where the row
+    is waiting at version 1. The claim says: set claimed, only where the row is
+    waiting at version 1. The store runs one first. If the move wins, the claim
+    changes no row and the alert fires at 9:30. If the claim wins, the move
+    changes no row and Noor's phone says the alert is already on its way.
+  values:
+    user: Noor
+    reminder: 'Take medicine'
+    due: '9:00'
+    moved_to: '9:30'
+    pollers: ['Poller A', 'Poller B']
+    senders: ['Sender A', 'Sender B']
+    outage: '8:45 to 9:15'
+
+scope:
+  asks:
+    - you: How many reminders are made, and how many wait?
+      them: About {{reminders_per_day}} are made, and each fires once. About {{active_reminders}} wait at any time.
+    - you: How many can fall due in one minute?
+      them: Up to about {{peak_minute_due}}, at the top of an hour, at midnight or on a holiday.
+    - you: How late may an alert be?
+      them: A push within {{push_window_s}}. An email within {{email_target_s}}, because the email provider caps how fast we send.
+    - you: Which channels?
+      them: Phone push, {{push_share}} of alerts, and email. Gateways for both exist; we call them and never build them.
+    - you: Is a duplicate alert acceptable?
+      them: No. Ours accept a key that makes a retried send safe, and remember it for a day.
+    - you: Can a user move or cancel a reminder?
+      them: Yes, until the alert is on its way. After that it's too late, and the user is told.
+    - you: What if the service is down at the due time?
+      them: Alerts due in the gap go out late. Any alert more than {{stale_min}} late goes out once as a note that it was missed.
+    - you: Time zones, repeats?
+      them: The phone sends one moment in UTC, the world's standard clock. Each reminder fires once; repeats can come later.
+  must:
+    - Save a reminder with a time, a channel and the words of the alert.
+    - Move or cancel it until its alert is on the way; after that, tell the user it's too late.
+    - Send each alert once, at its time, by push or email.
+    - Send what fell due while the service was down.
+  well:
+    - '{{active_reminders}} waiting, and {{peak_minute_due}} due in the busiest minute.'
+    - 'A push within {{push_window_s}}, an email within {{email_target_s}}, even in the busiest minute.'
+    - Never twice and never lost, whatever crashes or retries.
+  not_now:
+    - Repeating reminders. They come back in practice as a chain of single ones.
+    - Time zones and calendar rules.
+    - Delivery receipts from handsets, templates, abuse limits and billing.
+
+numbers_that_matter:
+  - n: peak_over_avg
+    decides: 'The busiest minute is this much above the average, so we size for that minute, not the day.'
+  - n: active_reminders
+    decides: 'Far too many to read every minute, so we must find due reminders without reading the rest.'
+  - n: provider_email_rate
+    decides: 'Email can go no faster than this, so email gets its own paced queue.'
+
+steps:
+  - id: one-table
+    title: Save a reminder and send it when it falls due
+    reason:
+      kind: requirement
+      says: 'Noor saves a reminder for 9:00. At 9:00 an alert must reach Noor''s phone.'
+    idea: >-
+      One table, one row per reminder: user, channel, words, due time and a
+      state, waiting or sent. The store keeps an index on the state and due
+      time, a sorted list beside the table, so it finds due rows without reading
+      the rest. Once a minute a small program, the poller, asks for waiting rows
+      whose time has come, sends each through the right gateway, and marks it sent.
+    moves: [simplest-design, real-sql, options-with-verdicts]
+    options:
+      - try: 'A timer in memory for each reminder'
+        verdict: breaks
+        why: 'a restart loses every timer on that machine, and Noor never hears'
+      - try: 'Each minute, read every waiting row'
+        verdict: breaks
+        why: '{{scan_rows_s}} read to find at most {{peak_due_qps}} due, and it grows with the table'
+      - try: 'An index on the due time, read once a minute'
+        verdict: 'our pick'
+    cost: One poller on one machine finds and sends everything, one alert after another.
+    leaves_open: Fine on a quiet minute. At 9:00, millions are due at once.
+    numbers: [scan_rows_s, peak_due_qps]
+    term: index
+    pictures: [map:one-table, reminder-table, scan-cost]
+    ask: Noor saves a reminder for 9:00. What's the simplest thing that sends it at 9:00?
+    wrong:
+      - says: 'Set a timer for each reminder'
+        breaks: 'a timer lives in one machine''s memory, so a restart loses every reminder on it'
+      - says: 'Each minute, read every reminder and send the due ones'
+        breaks: 'it reads {{scan_rows_s}} to find {{peak_due_qps}} at most, and slows as the table grows'
+    exit: Why does the poller read an index on the due time rather than the whole table?
+
+  - id: queue-senders
+    title: Send a busy minute's alerts on time
+    reason:
+      kind: number
+      n: peak_due_qps
+      against: worker_rate
+      says: 'At 9:00, {{peak_minute_due}} fall due. One machine sends about {{worker_rate}}.'
+    idea: >-
+      Split finding from sending. The poller now only finds due
+      rows, every few seconds. It marks each one claimed and puts a job for it on a queue.
+      Many senders take jobs from the queue, send, and mark the row sent.
+      Senders are added or removed without touching the poller. For now there is
+      one poller, so a plain write marks a row claimed.
+    moves: [breaking-number, options-with-verdicts]
+    options:
+      - try: 'A bigger machine for the poller'
+        verdict: breaks
+        why: 'each send waits on a gateway over the network; no single machine makes {{peak_due_qps}}'
+      - try: 'At save time, put a message on a queue that holds it until 9:00'
+        verdict: breaks
+        why: 'a queue holds a message back for minutes, not months, and a move or cancel can''t take it back'
+      - try: 'A poller that hands jobs to many senders through a queue'
+        verdict: 'our pick'
+    cost: An alert now passes through two machines and a queue. A row is claimed before anyone has sent it.
+    leaves_open: >-
+      Pushes go as fast as we have senders. Emails don't: the provider takes at
+      most {{provider_email_rate}}.
+    numbers: [peak_minute_due, peak_due_qps, worker_rate]
+    term: message-queue
+    pictures: [map:queue-senders, minute-load]
+    ask: At 9:00, {{peak_minute_due}} fall due, and one machine sends about {{worker_rate}}. What changes?
+    wrong:
+      - says: 'Start sending a little before 9:00'
+        breaks: 'Noor''s medicine alert arrives early, and a move or cancel just before 9:00 comes too late'
+      - says: 'A bigger machine'
+        breaks: 'each send waits on the network; no one machine makes {{peak_due_qps}}'
+      - says: 'At save time, put a delayed message on a queue'
+        breaks: 'a queue holds a message back for minutes, not months, and a move or cancel can''t pull it out'
+    exit: Why does the poller hand jobs to senders instead of sending itself?
+
+  - id: email-pace
+    title: Stay under the email provider's limit
+    reason:
+      kind: number
+      n: email_due
+      against: provider_email_rate
+      says: >-
+        At 9:00, {{email_due}} are emails, and the provider refuses anything over
+        {{provider_email_rate}}. Pushes and emails share one queue. Refused emails
+        retry at once and refuse again, and the pushes queued behind them wait.
+    idea: >-
+      One queue per channel. Push senders go as fast as they can. Each email
+      sender sends no faster than its share of the provider's limit, and a
+      refused email goes back on its queue with a short delay. The busiest
+      minute's emails then drain in {{email_drain_s}}, inside the target of
+      {{email_target_s}}. Senders are sized for {{send_rate}}, pushes plus
+      emails, at {{target_util}} of what one sends, in two pools with a spare
+      each: {{push_senders}} for pushes and {{email_senders}} for email.
+    moves: [breaking-number, deciding-number]
+    why_enough: >-
+      Pushes must all go within {{push_window_s}}, so they need {{push_rate}}.
+      Emails can go no faster than {{provider_email_rate}}. Together that is
+      {{send_rate}}. That puts the last push at the window's end, before any
+      poll or queue wait; but senders planned at {{target_util}} can run flat
+      out for this minute, and the pushes finish in about {{push_fast_s}}. Each
+      pool's spare covers one lost machine.
+    cost: An email due at 9:00 may go out up to {{email_drain_s}} late. That's inside its target, with room to spare.
+    leaves_open: >-
+      The store already spreads rows over many machines, but every 9:00 entry
+      of the index sits together in one range, and the one poller claims all of
+      them. If its machine stops, nothing fires at all.
+    numbers: [email_due, provider_email_rate, email_drain_s, push_rate, send_rate, push_fast_s, push_senders, email_senders]
+    term: rate-limit
+    pictures: [map:email-pace, email-drain]
+    ask: The provider takes at most {{provider_email_rate}}. At 9:00, {{email_due}} are emails. What do the senders do?
+    wrong:
+      - says: 'Retry refused emails right away'
+        breaks: 'the retries are refused too, and the pushes behind them in the queue go out late'
+      - says: 'Hold all email until the pushes are done'
+        works_at_a_cost: 'it fits, a minute of pushes then the emails, but it leaves little spare, and a slow push gateway takes it'
+    exit: Why does each channel get its own queue?
+
+  - id: split-minute
+    title: Spread the busy minute over many pollers
+    reason:
+      kind: number
+      n: index_writes
+      against: node_writes
+      says: >-
+        The store spreads rows over its nodes by reminder id. But the index is
+        one sorted list, kept in ranges, so every 9:00 entry sits on one node.
+        Each alert writes the index at least once, when its claim takes it out of
+        the waiting rows: {{index_writes}} on one node that takes about {{node_writes}}.
+    idea: >-
+      Replace the index with a due list. An entry's key is a part, from a hash
+      of the reminder id, one of {{bucket_shards}}, then the channel, then the
+      minute it falls due, then the id. Each part lives in its own range, so the
+      busiest minute's writes spread over many nodes, and a poller reads one
+      channel without the other. Many pollers each own some parts, and read each
+      part's open minute. The rows follow the same split, so a row and its entry
+      sit on one node and are written in one transaction that never spans two.
+      They never disagree, and the entry leaves when the row is marked sent.
+    moves: [breaking-number, options-with-verdicts]
+    options:
+      - try: 'Add read copies of the store'
+        verdict: breaks
+        why: 'the claims and marks are writes, and every copy takes every write'
+      - try: 'Split each minute by the second it falls due'
+        verdict: breaks
+        why: 'people set reminders for 9:00, so nearly all of them share second zero'
+      - try: 'Split each minute by a hash of the reminder id'
+        verdict: 'our pick'
+    cost: >-
+      A second structure to keep in step with the rows, and pollers that must
+      agree who owns which part.
+    leaves_open: >-
+      Ownership has to move when a poller stops. Then two pollers can read
+      Noor's row.
+    numbers: [index_writes, node_writes, bucket_shards, part_writes]
+    term: time-bucket
+    pictures: [map:split-minute, 'parts:one-range', 'parts:split', due-list]
+    ask: Every 9:00 entry sits on one node, and one poller claims them all. How do we spread the minute?
+    wrong:
+      - says: 'Add read copies of the store'
+        breaks: 'the claims and marks are writes, and every copy takes every write'
+      - says: 'Split by the second it falls due'
+        breaks: 'nearly every 9:00 reminder is set for second zero'
+    exit: Why is each minute split by a hash of the reminder id, not by the second?
+
+  - id: claim-row
+    title: Keep two pollers from sending one reminder
+    reason:
+      kind: example
+      says: >-
+        A poller holds its parts: a note in the store says a part is its own for
+        a few seconds, and it keeps pushing that time forward, so a stopped
+        poller's parts pass on. Poller A reads a batch, Noor's row in it,
+        then pauses. Its hold runs out and Poller B takes the part. Both read
+        Noor's row as waiting, both mark it claimed, both queue it. Noor gets two
+        alerts.
+    idea: >-
+      Claim with one conditional statement: set the state to claimed only where
+      it is still waiting. The store runs the two statements one after the other
+      on the row. The first changes one row; the second changes none, so that
+      poller drops Noor's row. No poller reads, then writes.
+    moves: [tiny-example, wrong-answer-failing]
+    cost: >-
+      A claimed row now depends on whoever claimed it. Only that worker will ever
+      send it.
+    leaves_open: If the worker holding Noor's claim dies, the row says claimed forever and Noor never hears.
+    numbers: []
+    term: conditional-update
+    pictures: [map:claim-row, 'two-pollers:read', 'two-pollers:twice', 'two-pollers:claim', 'row-states:claim-row']
+    ask: Poller A and Poller B both read Noor's row as waiting. What decides which one sends it?
+    wrong:
+      - says: 'Read the state, and write claimed if it says waiting'
+        breaks: 'both read waiting before either writes, so both send'
+      - says: 'Lock the part for one poller'
+        breaks: 'a lock on the part is the hold again; a paused poller doesn''t know it ran out, and wakes holding rows it read'
+    exit: Why does the claim have to be one statement on the row?
+
+  - id: claim-expires
+    title: Free a claim whose worker died
+    reason:
+      kind: example
+      says: >-
+        Sender A takes the job for Noor's reminder, and its machine dies before
+        it sends. The row says claimed. Nobody will touch it again.
+    idea: >-
+      A claim lasts {{lease_s}}. The claim writes an end time, from the store's
+      clock, never a worker's. Once it passes, a poller may claim the row again.
+      Its entry stays in the due list until the row is sent or cancelled, so a
+      poller reads each part from the oldest minute with entries left, not just
+      the open one. The claim writes its end on the entry in the same
+      transaction, so pollers skip live claims without opening rows. For now
+      each poller keeps that place in memory. The same rescues a job lost from
+      the queue.
+    moves: [wrong-answer-failing, deciding-number]
+    why_enough: >-
+      A claim must outlast a job's wait in the queue plus its send. At 9:00 the
+      emails alone wait up to {{email_drain_s}}, and after an outage far longer.
+      So a poller claims for a channel only while its queue holds under
+      {{queue_cap_s}} of sending; the rest stay waiting, and since the channel
+      is in the due list's key, a full email queue holds back only email. A
+      sender waits at most {{gateway_timeout_s}} on a gateway. When nothing
+      fails a claim needs {{lease_need_s}}, and lasts {{lease_margin}} that. Much shorter, and a claim would run out under
+      a live sender.
+    cost: >-
+      A dead sender's alert goes out up to {{lease_s}} late, about a push's
+      whole window. We accept that for the rare dying sender, and watch for
+      claims that age.
+    leaves_open: >-
+      What if Sender A died just after the gateway took Noor's alert? The claim
+      runs out, and Sender B sends it again.
+    numbers: [lease_s, email_drain_s, queue_cap_s, gateway_timeout_s, lease_need_s, lease_margin]
+    term: lease
+    pictures: [map:claim-expires, lapse, 'row-states:claim-expires']
+    ask: The sender holding Noor's claim dies. How does the row ever get sent?
+    wrong:
+      - says: 'A sweeper resets every claimed row on a restart'
+        breaks: 'a worker can die without a restart anyone sees, and a reset under a live sender sends twice'
+      - says: 'Each worker sets its own end time from its clock'
+        breaks: 'workers'' clocks differ, so one worker''s claim can end early by another''s'
+    exit: Why must a claim run out, and why must it outlast a job's wait in the queue?
+
+  - id: send-key
+    title: Send once when a sender dies mid-send
+    reason:
+      kind: example
+      says: >-
+        Sender A hands Noor's alert to the push gateway. The gateway takes it.
+        Then Sender A dies before marking the row sent. The claim runs out,
+        Poller B claims it again, Sender B takes the job, and Noor's phone buzzes
+        twice.
+    idea: >-
+      Send every try of one alert with the same key, the reminder's id. The key
+      comes from the row, so nothing new is stored. The gateway keeps each key it
+      has taken, and drops a send whose key it has seen. A sender that takes a
+      job first renews its claim, in one conditional statement: only where the
+      row still holds the claim the job names, and it hasn't ended by the
+      store's clock. If that changes no row, the sender drops the job. Marking
+      sent is conditional too: only where the row is still claimed. The renewal
+      gives back the new end; a sender refused or timed out puts the job back
+      with that end and the same key, waiting longer before each try.
+    moves: [tiny-example, options-with-verdicts]
+    options:
+      - try: 'Mark sent, then send'
+        verdict: breaks
+        why: 'a crash between the two leaves a row that says sent and an alert nobody sent'
+      - try: 'Send, then mark sent'
+        verdict: breaks
+        why: 'a crash between the two leaves a claim that runs out, and the retry sends again'
+      - try: 'Send with the same key every time, then mark sent'
+        verdict: 'our pick'
+    cost: >-
+      We lean on the gateway, which remembers keys for a day. A send retried
+      after that, or through a provider that takes no keys, can still go twice.
+    leaves_open: The problem from the start. Noor moves the reminder to 9:30 at the second a poller claims it.
+    numbers: []
+    term: idempotency-key
+    pictures: [map:send-key, 'crash:mark-first', 'crash:send-first', 'crash:with-key']
+    ask: The gateway took Noor's alert, then Sender A died before marking the row. What should Sender B do?
+    wrong:
+      - says: 'Mark the row sent before sending'
+        breaks: 'a crash after the mark loses Noor''s alert, and nothing shows it'
+      - says: 'Send, then mark sent'
+        breaks: 'a crash before the mark leaves the claim to run out, so Sender B sends it again'
+      - says: 'Keep a table of keys already sent, and check it first'
+        breaks: 'the crash falls between the gateway and that table too; only the gateway knows it took the alert'
+    exit: Why is the key the same on every try, and why must the gateway see it?
+
+  - id: move-race
+    title: Move a reminder as it falls due
+    reason:
+      kind: example
+      says: >-
+        The problem: at 9:00:00 Noor moves the reminder to 9:30, in the same
+        second Poller B reads it as due. Which time fires?
+    idea: >-
+      Give each row a version that goes up with every change. A move, a cancel
+      and a claim are each one conditional statement on state and version; the
+      claim also takes a row whose claim ran out. The
+      row and its entry move together in one transaction. The store runs them one
+      at a time, so exactly one wins. If the move wins, the claim changes no row
+      and the alert fires at 9:30. If the claim wins, the move changes no row and
+      Noor's phone says it's too late. A row once claimed never moves again, even
+      after its claim runs out.
+    moves: [tiny-example, options-with-verdicts]
+    worked: >-
+      Noor's row: waiting, version 1, due 9:00. The move: set 9:30 and version 2
+      where waiting and version 1. The claim: set claimed where waiting and
+      version 1. Move first: one row changes, then the claim finds version 2 and
+      changes none. Claim first: one row changes, then the move finds claimed and
+      changes none, and the phone shows "already on its way".
+    options:
+      - try: 'Delete the entry, then insert a new one'
+        verdict: breaks
+        why: 'a poller reading between the two sees no entry, and a crash between them loses the reminder'
+      - try: 'Lock the row while the alert is sent'
+        verdict: 'works at a cost'
+        why: 'a lock held across a network call stalls the move, and a dead holder keeps it until its time runs out'
+      - try: 'One conditional change on state and version'
+        verdict: 'our pick'
+    cost: >-
+      A move just after the claim fails. The window runs from the claim to the
+      send: usually seconds, longer if a sender dies or a gateway refuses.
+    leaves_open: Every step so far assumes the pollers are running at 9:00.
+    numbers: []
+    term: optimistic-locking
+    pictures: [map:move-race, 'race:orders', 'row-states:move-race']
+    ask: Noor moves the reminder at the second Poller B claims it. Who wins, and what does Noor see?
+    wrong:
+      - says: 'Delete the old entry and insert a new one'
+        breaks: 'a poller reading between the two statements misses it, and a crash between them loses it'
+      - says: 'Let the sender check for a move just before it sends'
+        works_at_a_cost: 'the window shrinks but never closes, and Noor can''t tell which side of it the move landed'
+      - says: 'Let a move through once the claim has run out'
+        breaks: 'the first try may already be at the gateway, so the moved alert would be a second one'
+    exit: Why does a move raise the version, and why can a claimed row never move?
+
+  - id: catch-up
+    title: Catch up after the service was down
+    reason:
+      kind: example
+      says: >-
+        On another day the pollers and senders are down from 8:45 to 9:15, and
+        9:00 is the busiest minute. Each poller kept its places in memory. It
+        restarts knowing only that it's 9:15.
+    idea: >-
+      Each part keeps a checkpoint per channel, a row in the store: the oldest
+      minute with entries left. The poller that holds the part moves it past a
+      minute only once the minute has ended, a few seconds have passed, and no
+      entry is left. After a restart, or when a part changes hands, the poller
+      reads the checkpoint and walks from there to now, oldest first, claiming
+      as usual. Sent rows have left the due list, so nothing repeats. The queue
+      cap keeps the backlog in the due list, not in the queues. An alert more
+      than {{stale_min}} late goes out once as a note that it was missed.
+    moves: [options-with-verdicts, numbered-flow]
+    options:
+      - try: 'Carry on from now'
+        verdict: breaks
+        why: 'everything due in the gap, Noor''s medicine included, is lost'
+      - try: 'Read each part from its first entry'
+        verdict: 'works at a cost'
+        why: 'most stores keep a marker for each removed entry for a while, so every read steps over a day of them'
+      - try: 'A checkpoint per part, walked forward'
+        verdict: 'our pick'
+    worked: >-
+      The outage leaves {{backlog}} waiting. Pushes catch up in
+      {{push_catchup_s}}, emails in {{email_catchup_s}} at the provider's limit.
+      No alert is more than {{worst_late_min}} late, under the cut-off, so every
+      alert goes out as itself, only late. Noor's goes out soon after 9:15.
+    cost: >-
+      New pushes due just after the restart wait behind the backlog, a little
+      past their window. One more row per part to keep right.
+    leaves_open: Nothing. This is the final design.
+    numbers: [outage_min, backlog, push_catchup_s, email_catchup_s, worst_late_min, stale_min]
+    term: checkpoint
+    pictures: [map:catch-up, outage-drain, 'part-marks:walk']
+    ask: The pollers restart at 9:15 after half an hour down. How does each know where to start?
+    wrong:
+      - says: 'Carry on from now'
+        breaks: 'every alert due in the gap is lost'
+      - says: 'Move the checkpoint once a minute is read'
+        breaks: 'a claimed row whose sender dies is never found again once its minute is passed'
+    exit: When may a poller move a part's checkpoint past a minute?
+
+final:
+  picture: map:final
+  flows:
+    - id: flow-change
+      title: Saving and moving a reminder
+      lines:
+        - Noor's phone sends a reminder for 9:00, by push, with an id the phone made, so a retried save finds the row already there.
+        - The API writes the row, waiting at version 1, and its entry in the 9:00 minute of its part, in one transaction.
+        - Noor moves it to 9:30. The API changes the row only where it is waiting at the version the phone saw.
+        - In the same transaction the version goes up and the entry moves to the 9:30 minute.
+        - Had the row been claimed, nothing would change, and the phone would say it's too late.
+    - id: flow-fire
+      title: One alert, end to end
+      lines:
+        - At 9:30 the poller that holds Noor's part reads from its checkpoint up to the open minute.
+        - It claims a batch of rows whose time has come, each until the store's time plus {{lease_s}}, while the push queue has room.
+        - It puts one job per row on the push queue, with the words, the version and the claim's end.
+        - A sender takes Noor's job, renews the claim, and calls the push gateway with the reminder's id as the key.
+        - It marks the row sent and removes its entry, in one transaction.
+        - When the part's oldest minute has ended and holds no entries, the poller moves its checkpoint past it.
+  stored: stores
+
+recap:
+  picture: map:final
+  check_yourself: from-exits      # one question per step, from each step's exit
+
+go_deeper:
+  - id: part-hold
+    title: 'Who owns a part'
+    covers: 'how a poller holds its parts by renewing, why it moves a checkpoint only while it holds the part, and what a paused poller can still change when it wakes'
+    pictures: [paused-poller]
+  - id: stalled-sender
+    title: 'A sender that stalls past its claim'
+    covers: 'a sender that stalls between its renew and its send, a gateway that has forgotten the key, a provider with no keys, and the one duplicate that remains'
+  - id: live-first
+    title: 'New alerts during a catch-up'
+    covers: 'pushes due after a restart wait behind the backlog; pollers read the open minute apart and feed a live queue that senders take first'
+    pictures: [live-queue]
+  - id: long-outage
+    title: 'An outage longer than the cut-off'
+    covers: 'missed notes only for rows never claimed, a claimed row retried as the alert with its first key, notes on the catch-up queue, and why each note has its own key'
+  - id: made-for-now
+    title: 'A reminder saved for this minute'
+    covers: 'the API files a save or move for a time now or past under the open minute, by the store''s clock, and a save''s transaction times out before a poller passes a minute'
+  - id: save-twice
+    title: 'A save sent twice'
+    covers: 'the phone makes the reminder''s id, so a retried save finds its row'
+  - id: what-breaks
+    title: 'What gives way first'
+    covers: 'the email limit, the store''s writes and size, a skewed part, the sender fleet, a deep queue, a gateway that refuses for good or is down, a stuck poller, a store node lost and a far copy: how each shows, and what to watch'
+  - id: other-ways
+    title: 'Repeats and other variants'
+    covers: 'repeating reminders as a chain of single ones, loading the next minute into timers, a limit per user in a busy minute, and alerts exact to the second'
+
+pictures:
+  - id: question
+    shows: 'Reminders saved now, alerts out at their time, by push or email'
+    kind: 'question picture'
+    look: sketch
+    where: question
+  - id: map
+    shows: 'The system, a stage per step'
+    kind: 'growing system map'
+    look: sketch
+    where: 'every step'
+    stages: [one-table, queue-senders, email-pace, split-minute, claim-row, claim-expires, send-key, move-race, catch-up]
+    note: 'the poller hands sending to senders at queue-senders; the queue splits by channel at email-pace; the index gives way to the due list in parts at split-minute; claim-row marks the row''s claim; claim-expires adds its end time; send-key adds the key at the gateways; move-race adds the version; catch-up adds the checkpoints'
+  - id: race
+    shows: 'Noor''s move and Poller B''s claim on one row, in both orders'
+    kind: 'two timelines on one row, two stages'
+    look: sketch
+    where: [question, move-race]
+    stages: [case, orders]
+  - id: reminder-table
+    shows: 'The reminder table, its index on due time, and the poller''s query'
+    kind: 'table and SQL'
+    look: clean
+    where: one-table
+  - id: scan-cost
+    shows: 'Rows read each second by a full read, against rows due at the peak'
+    kind: 'bar chart to scale'
+    look: clean
+    where: one-table
+  - id: minute-load
+    shows: 'An average second, the busiest minute, and what one sender makes'
+    kind: 'bar chart to scale'
+    look: clean
+    where: queue-senders
+  - id: email-drain
+    shows: 'The busiest minute''s emails draining at the provider''s limit'
+    kind: 'bands against a target, on a time axis'
+    look: clean
+    where: email-pace
+  - id: parts
+    shows: 'Index writes at 9:00 on one node, then split into parts over many'
+    kind: 'bar chart to scale, two stages'
+    look: clean
+    where: split-minute
+    stages: [one-range, split]
+  - id: due-list
+    shows: 'The due list, keyed by part, channel and minute'
+    kind: 'table'
+    look: clean
+    where: split-minute
+  - id: two-pollers
+    shows: 'Poller A pauses, Poller B takes over, both read Noor''s row'
+    kind: 'step-through on a timeline'
+    look: sketch
+    where: claim-row
+    stages: [read, twice, claim]
+  - id: row-states
+    shows: 'The states a row moves through'
+    kind: 'state diagram, three stages'
+    look: clean
+    where: [claim-row, claim-expires, move-race]
+    stages: [claim-row, claim-expires, move-race]
+  - id: lapse
+    shows: 'Sender A dies, the claim runs out, Poller B claims again'
+    kind: timeline
+    look: sketch
+    where: claim-expires
+  - id: crash
+    shows: 'A sender dying between the gateway and the mark, three ways'
+    kind: 'step-through, three stages'
+    look: sketch
+    where: send-key
+    stages: [mark-first, send-first, with-key]
+  - id: outage-drain
+    shows: 'Half an hour down, then pushes and emails draining'
+    kind: 'chart on a time axis'
+    look: clean
+    where: catch-up
+  - id: part-marks
+    shows: 'A part''s minutes and its checkpoint, walked forward'
+    kind: 'hand-made drawing, animated'
+    look: sketch
+    where: catch-up
+    stages: [walk]
+  - id: flow-change
+    shows: 'Saving and moving a reminder'
+    kind: 'numbered flow'
+    look: sketch
+    where: final
+  - id: flow-fire
+    shows: 'One alert, end to end'
+    kind: 'numbered flow, animated'
+    look: sketch
+    where: final
+  - id: stores
+    shows: 'What''s stored where'
+    kind: tables
+    look: clean
+    where: final
+  - id: paused-poller
+    shows: 'A paused poller waking after its hold ran out'
+    kind: timeline
+    look: sketch
+    where: 'go deeper'
+  - id: live-queue
+    shows: 'The backlog and the current minute on separate queues'
+    kind: 'hand-made drawing'
+    look: sketch
+    where: 'go deeper'
+
+# numbers_draft (ids for numbers.yaml; givens first, then formulas)
+#   givens:
+#     reminders_per_day     reminders made and fired a day            20 million
+#     active_reminders      reminders waiting at any time             1 billion
+#     peak_minute_due       reminders due in the busiest minute       3 million
+#     push_share            share of alerts sent as push              70%
+#     push_window_s         seconds a push may be late                60
+#     email_target_s        seconds an email may be late              180
+#     provider_email_rate   emails a second the provider takes        10,000
+#     worker_rate           sends a second one sender makes           500
+#     target_util           share of a sender's rate we plan to use   60%
+#     node_writes           writes a second one store node takes      10,000
+#     bucket_shards         parts per minute                          64
+#     queue_cap_s           seconds of sending a queue may hold       10
+#     gateway_timeout_s     seconds a sender waits on a gateway       5
+#     lease_s               seconds a claim lasts                     60
+#     outage_min            minutes of the outage we plan for         30
+#     stale_min             minutes late before a missed note         60
+#     alert_writes          store writes per alert, at least          5
+#     row_bytes             bytes per waiting reminder                500
+#   formulas:
+#     avg_fire_qps     = reminders_per_day / DAY                      (aside)
+#     peak_due_qps     = peak_minute_due / 60
+#     peak_over_avg    = peak_due_qps / avg_fire_qps
+#     scan_rows_s      = active_reminders / 60
+#     push_rate        = peak_minute_due * push_share / push_window_s
+#     email_due        = peak_minute_due * (1 - push_share)
+#     email_drain_s    = email_due / provider_email_rate
+#     send_rate        = push_rate + provider_email_rate
+#     push_fast_s      = push_window_s * target_util                  (pushes with senders flat out)
+#     push_senders     = ceil(push_rate / (worker_rate * target_util)) + 1
+#     email_senders    = ceil(provider_email_rate / (worker_rate * target_util)) + 1
+#     workers          = push_senders + email_senders
+#     store_writes     = peak_due_qps * alert_writes                  (go deeper)
+#     store_nodes      = ceil(store_writes / node_writes)             (go deeper)
+#     store_bytes      = active_reminders * row_bytes                 (go deeper)
+#     index_writes     = peak_due_qps                                 (one index write per alert, at least)
+#     part_writes      = peak_due_qps / bucket_shards                 (against node_writes)
+#     lease_need_s     = queue_cap_s + gateway_timeout_s
+#     lease_margin     = lease_s / lease_need_s
+#     backlog          = avg_fire_qps * outage_min * 60 + peak_minute_due
+#     push_catchup_s   = backlog * push_share / (push_rate - avg_fire_qps * push_share)
+#     email_catchup_s  = backlog * (1 - push_share) / (provider_email_rate - avg_fire_qps * (1 - push_share))
+#     worst_late_min     = outage_min + email_catchup_s / 60          (under stale_min)

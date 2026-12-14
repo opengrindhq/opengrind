@@ -1,0 +1,252 @@
+# The interviewer's notes for the Reminder Alert Service, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: Let's design a reminder service. Take Noor, who sets a reminder to take a medicine at 9:00 tomorrow,
+  by phone push. At 9:00 an alert must reach Noor's phone, and reminders can go by push or email. How
+  would you build it?
+clarifications:
+- ask: How many reminders are there?
+  answer: About {{reminders_per_day}} are made a day, and each fires once. About {{active_reminders}}
+    wait at any time.
+  shows: question
+- ask: How many can fall due at once?
+  answer: Up to about {{peak_minute_due}} in one minute, at the top of an hour, at midnight or on a holiday.
+- ask: How late may an alert be?
+  answer: A push within {{push_window_s}}. An email within {{email_target_s}}.
+- ask: Which channels, and do we build the delivery?
+  answer: Phone push, {{push_share}} of alerts, and email. Gateways for both exist; we call them. The
+    email provider takes at most {{provider_email_rate}}.
+- ask: Is a duplicate alert all right?
+  answer: No. Our gateways accept a key that makes a retried send safe, and remember it for a day.
+- ask: Can users change a reminder?
+  answer: They can move or cancel it until the alert is on its way. After that, tell them it's too late.
+- ask: What if we're down at the due time?
+  answer: Alerts due in the gap go out late. Any alert more than {{stale_min}} late goes out once, as
+    a note that it was missed.
+- ask: Time zones, repeats?
+  answer: The phone sends one moment in UTC, the world's standard clock. Each reminder fires once; repeats
+    can come later.
+path:
+- phase: Scope, and the busiest minute
+  minutes: 5
+  steps: []
+- phase: 'A first design: a table, an index on due time, a poller'
+  minutes: 5
+  steps:
+  - one-table
+- phase: 'The busy minute: senders, a queue per channel, the minute in parts'
+  minutes: 12
+  steps:
+  - queue-senders
+  - email-pace
+  - split-minute
+- phase: 'Never twice, never lost: the claim, a dead sender, a crash mid-send'
+  minutes: 15
+  steps:
+  - claim-row
+  - claim-expires
+  - send-key
+- phase: A move as it falls due, and catching up after an outage
+  minutes: 8
+  steps:
+  - move-race
+  - catch-up
+probes:
+- step: one-table
+  first: Where does Noor's reminder live until 9:00, and how do you find it then?
+  push:
+  - What if you read every reminder each minute?
+  - Why not a timer for each reminder?
+  good: Saves a row with a due time and a state, and finds due rows through an index on the due time rather
+    than reading all {{active_reminders}}. Rejects timers in memory because a restart loses them.
+- step: queue-senders
+  first: '{{peak_minute_due}} fall due at 9:00. One machine sends about {{worker_rate}}. What now?'
+  push:
+  - Could the queue itself hold each reminder until its time?
+  - What does the poller hand over, and to whom?
+  good: 'Splits finding from sending: a poller claims due rows and puts one job each on a queue; many
+    senders send and mark sent. Knows a queue holds a delayed message for minutes at most, and a cancel
+    can''t pull it back.'
+- step: email-pace
+  first: The email provider takes {{provider_email_rate}}, and {{email_due}} emails fall due at 9:00.
+    What happens?
+  push:
+  - What do the pushes do while emails are refused?
+  - How many senders do you run?
+  good: 'A queue per channel, email senders paced under the provider''s limit, refused emails put back
+    with a delay. The emails drain in {{email_drain_s}}, inside {{email_target_s}}. Sizes senders for
+    {{send_rate}} at {{target_util}}, in two pools with a spare each: {{push_senders}} for pushes and {{email_senders}}
+    for email. Sees that {{push_rate}} ends the pushes at the window''s edge, and that senders can run
+    flat out for this minute, about {{push_fast_s}}.'
+- step: split-minute
+  first: Where does the work of the 9:00 minute land in your store?
+  push:
+  - How do the 9:00 entries sit in a sorted list?
+  - How would you split them, and by what?
+  good: 'Sees that a sorted list on due time puts the whole minute on one node, about {{index_writes}}
+    against {{node_writes}}. Splits each minute into parts by a hash of the reminder id, sorted by part
+    first, then channel, then minute, so parts land on different nodes at {{part_writes}} each, with many
+    pollers owning parts. Keeps each row with its part, so a row and its entry change in one transaction
+    on one node. Rejects splitting by second: nearly all are set for second zero.'
+- step: claim-row
+  first: A poller pauses, and another takes over its part. Both read Noor's row as waiting. What happens?
+  push:
+  - Walk me through the two writes.
+  - Would a lock on the part help?
+  good: 'Claims with one statement that sets claimed only where still waiting, and queues only the rows
+    it changed. Explains why a lock on the part fails: like the hold, it runs out, and a paused poller
+    doesn''t know.'
+- step: claim-expires
+  first: The sender holding Noor's claim dies before sending. Then what?
+  push:
+  - Whose clock decides when a claim is over?
+  - How long should a claim last, and what must it cover?
+  - How does a poller find that row again after its minute has passed?
+  good: Claims run out at an end time set from the store's clock, then can be claimed again; the entry
+    stays until sent, and pollers read from the oldest minute with entries left, skipping entries whose
+    claim is still live. Sizes the claim to cover a job's wait plus a send, and caps each queue at a few
+    seconds of work ({{queue_cap_s}} here) so the wait stays short; the channel in the due list's key
+    keeps a full email queue from holding back pushes. A claim of {{lease_s}} covers {{lease_need_s}}.
+- step: send-key
+  first: The gateway took Noor's alert, then the sender died before marking the row. The claim runs out.
+    What happens next?
+  push:
+  - Mark first, or send first?
+  - What if the queue hands the same job to two senders?
+  good: 'Sends every try with the same key, the reminder''s id, so the gateway drops a repeat. Knows a
+    table of our own can''t close the gap. Renews the claim with a conditional update before sending,
+    so a duplicated or stale job is dropped. A refused or timed-out send goes back with the renewed end
+    and the same key, after a growing delay. Names what''s left: a provider with no keys, or a retry after
+    the gateway forgets.'
+- step: move-race
+  first: At 9:00:00 Noor moves the reminder to 9:30, in the same second a poller reads it as due. Which
+    time fires?
+  push:
+  - What does Noor's phone show in each case?
+  - Can Noor move it once a claim has run out?
+  good: Both the move and the claim are conditional updates on state and a version that rises with every
+    change, with the entry moved in the same transaction; the claim also takes a row whose claim ran out. Whichever runs first wins; the other changes
+    nothing. A claimed row never moves again, even after its claim runs out.
+- step: catch-up
+  first: The pollers were down from 8:45 to 9:15. How do they catch up?
+  push:
+  - Where does each poller start?
+  - When may that place move forward?
+  - How late is the latest alert?
+  good: 'Keeps a place per part and channel in the store, its oldest minute with entries left, moved only past ended,
+    empty minutes. Walks forward oldest first; sent rows have left, so nothing repeats. Works the backlog:
+    {{backlog}}, pushes in {{push_catchup_s}}, emails in {{email_catchup_s}}, so nothing passes the {{stale_min}}
+    cut-off.'
+- step: part-hold
+  first: How does a poller know a part is its own, and what if it pauses past that?
+  good: Holds a part with a conditional update on the hold's end, by the store's clock, and renews it.
+    Moves the checkpoint only in a statement that also checks it still holds the part, so a woken poller's
+    late write changes nothing.
+- step: live-first
+  first: During the catch-up, a new push comes due at 9:15. When does it go?
+  good: Sees it waits behind the backlog, up to about {{push_catchup_s}}. Puts the open minute's jobs
+    on a live queue that senders take first.
+- step: what-breaks
+  first: The busiest minute doubles next year. What gives way first?
+  push:
+  - How many store writes does one alert take?
+  - A push goes to a dead phone token, and the gateway refuses it for good. What happens to its row?
+  good: 'The email limit first: the drain passes its target. Then the store: at least {{alert_writes}}
+    an alert, {{store_writes}} at 9:00, over {{store_nodes}} at least; the {{active_reminders}} waiting
+    rows set its size. Then the sender fleet and queue depth. Counts tries with a growing delay; on a
+    refusal for good or past a set number of tries, marks the row failed, removes its entry and shows
+    the user. Watches checkpoints that stop moving and claims that age, and keeps queues short so work
+    waits in the due list.'
+wrong_roads:
+- says: A timer in memory for each reminder
+  exposes: A restart loses every timer on that machine, and the reminders on it never fire.
+- says: Read every reminder each minute
+  exposes: That's {{scan_rows_s}} to find at most {{peak_due_qps}}, and it grows with the table.
+  shows: scan-cost
+- says: Put each reminder on a delayed queue at save time
+  exposes: Queues hold a message back for minutes, not months, and a move or cancel can't pull it out.
+- says: Claim by reading the state, then writing claimed
+  exposes: Two pollers both read waiting before either writes, and both send.
+  shows: two-pollers@twice
+- says: Lock the part, or the row, for one worker
+  exposes: A paused holder doesn't know its lock ran out, and a lock held across a send stalls every move.
+    A conditional update on the row needs no lock.
+- says: Mark sent before calling the gateway
+  exposes: A crash after the mark loses the alert, and nothing shows it.
+  shows: crash@mark-first
+- says: Keep our own table of sent keys to stop repeats
+  exposes: A crash between the gateway and that table still sends twice. Only a key the gateway sees closes
+    the gap.
+- says: Carry on from the current minute after a restart
+  exposes: Everything due during the outage is lost.
+levels:
+  mid: Saves reminders in a table with an index on due time, and runs a poller that hands jobs to senders
+    through a queue. Gives email its own paced queue once the provider's limit comes up. Claims rows with
+    one conditional statement once shown two pollers reading the same row.
+  senior: Spots the single node under the busiest minute and splits each minute by a hash of the id. Claims
+    with a conditional update unprompted, makes claims run out by the store's clock, and sizes them against
+    a queue kept short. Sends with the same key on every try and explains why mark-first and send-first
+    both fail.
+  staff: Settles a move at the due second with a version checked in the claim and the move alike, and
+    forbids moves after a claim. Designs recovery with a checkpoint per part that moves only past ended,
+    empty minutes, and works the catch-up against the cut-off. Covers paused pollers, stalled senders,
+    providers with no keys, and what to watch.
+rubric:
+- dimension: requirements
+  strong: Asks how many wait, the busiest minute, how late each channel may be, whether duplicates are
+    allowed, when moves stop, and what happens after downtime.
+  weak: Designs a scheduler without asking about the busy minute, duplicates or moves.
+  level:
+    mid: Asks about volume and how late an alert may be.
+    senior: Asks about duplicates and the email provider's limit before designing.
+    staff: Also asks when a move becomes too late and what happens to alerts missed in an outage.
+- dimension: estimation
+  strong: Gives the busiest minute and the email limit up front, then sizes senders, the email drain and
+    the one hot node where each decides something.
+  weak: Sizes the day's average and misses the minute that's hundreds of times bigger.
+  level:
+    mid: Compares the busiest minute with one machine's sends.
+    senior: Works the email drain and the sender count without being asked.
+    staff: Sizes the claim against queue wait and the catch-up against the cut-off.
+- dimension: architecture
+  strong: An API and a store with a due list in parts, pollers that own parts, a queue per channel, paced
+    senders, and a checkpoint per part.
+  weak: One process with timers, or a cron job that reads the whole table.
+  level:
+    mid: Reaches a table, a poller, a queue and senders.
+    senior: Adds a queue per channel and the minute split by a hash of the id.
+    staff: Adds checkpoints and holds on parts, each tied to a failure it handles.
+- dimension: deepDive
+  strong: Walks the claim race, a dead sender, a crash after the gateway took the alert, and a move at
+    the due second, each with the statement that settles it.
+  weak: Says a lock or a transaction fixes it without saying which statement checks what.
+  level:
+    mid: Fixes the two-poller race with a conditional claim once shown.
+    senior: Finds the dead-sender and mid-send cases alone, and fixes them with claims that run out and
+      a key.
+    staff: Settles the move race with versions, forbids moves after a claim, and fences a paused poller.
+- dimension: tradeoffs
+  strong: 'Says what each choice costs: a dead sender''s alert late by a claim, emails late by their drain,
+    moves refused after a claim, and duplicates left with keyless providers.'
+  weak: Promises exactly once with no cost or gap named.
+  level:
+    mid: Names the cost of the queue and the email drain once asked.
+    senior: Weighs claim length against how late a dead sender's alert goes.
+    staff: Names every remaining gap unasked, and what they'd watch for it.
+- dimension: communication
+  strong: Follows one reminder through each failure, and names what breaks before each change.
+  weak: Draws the final system first and can't say which failure each part handles.
+  level:
+    mid: Explains each part when asked.
+    senior: Leads the design, breaking each version with a concrete case.
+    staff: Keeps time across phases and steers to the hardest open failure.
+notes: 'Never hand over a fix. When a candidate is stuck, ask a smaller question about Noor''s one row,
+  such as what the row says after each write. The good answers above are for judging, not for saying.
+  Don''t name a claim that runs out, a version or a key before the candidate does. Let the candidate''s
+  own walk-through show each failure: two pollers, a dead sender, a crash after the gateway took the alert,
+  a move at 9:00:00. Two roads look close but fail: our own table of sent keys, which can''t see past
+  the gateway, and a sender that checks for a move just before it sends, which shrinks the window but
+  never closes it. Don''t accept either as enough. A lock is a different matter: it works at a cost, so
+  ask what a paused holder or a slow send does to it. A checkpoint moved as soon as a minute is read is
+  a wrong road; a checkpoint moved only past ended, empty minutes is the answer. Judge by what the candidate
+  reached alone: a step reached only after a nudge counts a level lower. Keep to the phase minutes, and
+  move on when a phase runs out, so every phase gets asked.'

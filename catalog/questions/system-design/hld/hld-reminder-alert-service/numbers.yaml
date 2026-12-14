@@ -1,0 +1,185 @@
+# Reminder Alert Service's numbers. Each one shows only where it decides something; the
+# outline names which step shows which. Units are written as words, so prose reads them aloud well.
+given:
+  - id: reminders_per_day
+    label: Reminders made, and fired, in a day
+    value: 20000000
+    unit: reminders
+  - id: active_reminders
+    label: Reminders waiting at any time
+    value: 1000000000
+    unit: reminders
+  - id: peak_minute_due
+    label: Reminders due in the busiest minute
+    value: 3000000
+    unit: reminders
+  - id: push_share
+    label: Share of alerts sent as a phone push
+    value: 70
+    unit: '%'
+  - id: push_window_s
+    label: How late a push may go out
+    value: 60
+    unit: seconds
+  - id: email_target_s
+    label: How late an email may go out
+    value: 180
+    unit: seconds
+  - id: provider_email_rate
+    label: Emails a second the email provider takes
+    value: 10000
+    unit: emails a second
+  - id: worker_rate
+    label: Sends a second one sender makes
+    value: 500
+    unit: sends a second
+  - id: target_util
+    label: Share of a sender's rate we plan to use
+    value: 60
+    unit: '%'
+  - id: node_writes
+    label: Writes a second one store node takes
+    value: 10000
+    unit: writes a second
+  - id: bucket_shards
+    label: Parts each minute is split into
+    value: 64
+    unit: parts
+  - id: queue_cap_s
+    label: Sending a channel's queue may hold before pollers stop claiming
+    value: 10
+    unit: seconds
+  - id: gateway_timeout_s
+    label: How long a sender waits on a gateway
+    value: 5
+    unit: seconds
+  - id: lease_s
+    label: How long a claim lasts
+    value: 60
+    unit: seconds
+  - id: outage_min
+    label: The outage we plan for
+    value: 30
+    unit: minutes
+  - id: stale_min
+    label: How late an alert may be before it goes as a missed note
+    value: 60
+    unit: minutes
+  - id: alert_writes
+    label: Store writes per alert, at least, three on its row and two on its entry
+    value: 5
+    unit: writes
+  - id: row_bytes
+    label: Bytes one waiting reminder takes, its row and entry
+    value: 500
+    unit: bytes
+
+sums:
+  - id: peak_due_qps
+    label: Reminders due a second in the busiest minute
+    formula: peak_minute_due / 60
+    unit: reminders a second
+  - id: avg_fire_qps
+    label: Reminders due a second over a whole day
+    formula: reminders_per_day / DAY
+    unit: reminders a second
+    aside: true
+  - id: peak_over_avg
+    label: The busiest minute against the day's average
+    formula: peak_due_qps / avg_fire_qps
+    unit: times
+  - id: scan_rows_s
+    label: Rows a second a full read each minute takes
+    formula: active_reminders / 60
+    unit: rows a second
+  - id: push_rate
+    label: Pushes a second to send the busiest minute's in time
+    formula: peak_minute_due * push_share / 100 / push_window_s
+    unit: pushes a second
+  - id: email_due
+    label: Emails due in the busiest minute
+    formula: peak_minute_due * (100 - push_share) / 100
+    unit: emails
+  - id: email_drain_s
+    label: How long the busiest minute's emails take at the provider's limit
+    formula: email_due / provider_email_rate
+    unit: seconds
+  - id: send_rate
+    label: Sends a second the senders must make at peak
+    formula: push_rate + provider_email_rate
+    unit: sends a second
+  - id: push_fast_s
+    label: How long the busiest minute's pushes take with senders flat out
+    formula: push_window_s * target_util / 100
+    unit: seconds
+  - id: push_senders
+    label: Push senders for the peak, with one spare
+    formula: ceil(push_rate / (worker_rate * target_util / 100)) + 1
+    unit: senders
+  - id: email_senders
+    label: Email senders for the peak, with one spare
+    formula: ceil(provider_email_rate / (worker_rate * target_util / 100)) + 1
+    unit: senders
+  - id: workers
+    label: Senders for the peak, both pools, a spare in each
+    formula: push_senders + email_senders
+    unit: senders
+  - id: index_writes
+    label: Index writes a second on one node at the peak, at least
+    formula: peak_due_qps
+    unit: writes a second
+  - id: part_writes
+    label: Due list writes a second on one part at the peak
+    formula: peak_due_qps / bucket_shards
+    unit: writes a second
+  - id: lease_need_s
+    label: Longest wait in the queue plus a send
+    formula: queue_cap_s + gateway_timeout_s
+    unit: seconds
+  - id: lease_margin
+    label: A claim against what it must cover
+    formula: lease_s / lease_need_s
+    unit: times
+  - id: backlog
+    label: Alerts waiting when the pollers come back
+    formula: avg_fire_qps * outage_min * 60 + peak_minute_due
+    unit: alerts
+  - id: push_catchup_s
+    label: How long the pushes take to catch up
+    formula: backlog * push_share / 100 / (push_rate - avg_fire_qps * push_share / 100)
+    unit: seconds
+  - id: email_catchup_s
+    label: How long the emails take to catch up
+    formula: backlog * (100 - push_share) / 100 / (provider_email_rate - avg_fire_qps * (100 - push_share) / 100)
+    unit: seconds
+  - id: worst_late_min
+    label: The latest any alert goes out after the outage, at most
+    formula: outage_min + email_catchup_s / 60
+    unit: minutes
+  - id: shard_rows
+    label: Entries in one part of the busiest minute
+    formula: peak_minute_due / bucket_shards
+    unit: entries
+    aside: true
+  - id: store_writes
+    label: Store writes a second at the peak, at least
+    formula: peak_due_qps * alert_writes
+    unit: writes a second
+  - id: store_nodes
+    label: Store nodes the busiest minute's writes fill, at least
+    formula: ceil(store_writes / node_writes)
+    unit: nodes
+  - id: store_bytes
+    label: What the waiting reminders take in the store
+    formula: active_reminders * row_bytes
+    unit: bytes
+  - id: push_queue_cap
+    label: Push jobs a queue holds at the cap
+    formula: push_rate * queue_cap_s
+    unit: jobs
+    aside: true
+  - id: email_queue_cap
+    label: Email jobs a queue holds at the cap
+    formula: provider_email_rate * queue_cap_s
+    unit: jobs
+    aside: true
