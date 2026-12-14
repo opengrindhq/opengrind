@@ -1,0 +1,280 @@
+# The interviewer's notes for the collaborative editor, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: Let's design a document editor that several people use at once. Say Ana and Ben plan their team's
+  offsite in one shared document, and both type in it at the same time. How would you build it?
+clarifications:
+- ask: How many people edit at once?
+  answer: About {{peak_sessions}} at peak, two or three to a document. A busy document has up to {{hot_editors}}.
+- ask: How quickly must others see a change?
+  answer: Your own typing must feel instant. Others should see it within a fraction of a second.
+- ask: Can two people type in the same sentence at once?
+  answer: Yes, and neither may be blocked. Both changes survive, and every screen ends with the same text.
+  shows: crossing@case
+- ask: Can someone edit with no connection?
+  answer: Yes, for a day or two. When they're back, their work joins without losing anyone's.
+- ask: What history do people need?
+  answer: Undo of their own typing, a list of past versions, and restoring one. Recent changes say who made
+    them; older history says who changed each version.
+- ask: Who can see or change a document?
+  answer: The owner shares it as editor, commenter or viewer, by person or by link. Removing someone works
+    even while their page is open.
+- ask: How large can a document get?
+  answer: Most are about {{avg_doc_bytes}}. A few reach {{big_doc_chars}}, with {{big_doc_ops}} of history.
+- ask: Do we need comments or formatting?
+  answer: Not now. Treat the document as plain text. Formatting would shift like typing, though two people
+    formatting the same words need a rule of their own.
+- ask: One region or several?
+  answer: One region for now.
+path:
+- phase: Scope, and the sizes
+  minutes: 5
+  steps: []
+- phase: 'Two people, one line: sending and merging edits'
+  minutes: 15
+  steps:
+  - send-edits
+  - shift-edits
+  - pending-edit
+  - cursors
+- phase: 'Scale and failure: a server per document, the log, handing on'
+  minutes: 15
+  steps:
+  - spread-documents
+  - log-first
+  - move-on-crash
+  - paused-server
+- phase: History and offline return
+  minutes: 10
+  steps:
+  - snapshots
+  - restore-undo
+  - offline
+- phase: Access while a page is open
+  minutes: 5
+  steps:
+  - access
+probes:
+- step: send-edits
+  first: Ana and Ben both have the document open. What does Ana's editor send when she types?
+  push:
+  - What if both of them save the whole text in the same second?
+  - Should Ben be kept out of a paragraph Ana is typing in?
+  good: Sends small edits, written as pieces over the text, over a connection that stays open, and shows the
+    typing at once. Sees that whole-text saves erase each other and that locks block people and hang on a sleeping
+    laptop.
+- step: shift-edits
+  first: The line reads 'Team lunch at noon.' Ben deletes 'Team ' at the start while Ana inserts 'Friday '
+    at position 11. Each screen applies the other's edit as it was sent. What does each screen show?
+  push:
+  - Who decides the final text?
+  - How is Ana's insert fixed?
+  - What would you change about how a position is named?
+  good: 'Works out that Ben''s screen reads ''lunch at noFriday on.'' while Ana''s reads ''lunch Friday at
+    noon.'' Puts one server in charge of each document''s order, numbers edits by revision, and shifts a late
+    edit past the ones it missed, so Ana''s insert moves from 11 to 6. May instead give every character an
+    id, and then says what deleted characters cost. Says what happens when an insert lands inside a stretch
+    someone deletes: the insert survives and the delete splits around it.'
+- step: pending-edit
+  first: Ana's edit is still on its way when Ben's edit reaches her editor, made without hers. What does her
+    editor do?
+  push:
+  - How many edits does an editor keep in flight?
+  - Two edits insert at the same position. Which goes first?
+  good: 'Keeps the sent edit waiting until the server confirms it, and shifts both ways: the arriving edit
+    past the waiting one, and the waiting and newer typing past the arriving edit. Composes new typing into
+    one next edit, since a second edit in flight would sit on text no server revision holds. At the same position,
+    the edit already in the server''s order goes first. In the example, Ben''s change at 16 moves to 21.'
+- step: cursors
+  first: How do you show where everyone's cursor is as they type?
+  push:
+  - Ben's cursor was sent before Ana typed in front of it. Where do you draw it?
+  - Do you store cursors?
+  good: Sends a cursor when it moves and nothing of its own is waiting, with its revision, and shifts it like
+    an empty insert, past the receiver's own waiting edits too. Keeps who's here only in the server's memory,
+    and never stores cursors.
+- step: spread-documents
+  first: At peak, {{peak_sessions}} are open and about {{typing_share}} are typing, each sending {{op_rate}}.
+    One server orders {{server_ops}}. How do you split the work?
+  push:
+  - How does an editor find the right server?
+  - Is one server enough for the busiest document, with {{hot_editors}}?
+  good: Works out {{peak_ops}}. Gives each open document one server, found through a directory, behind gateways
+    that hold the connections. Sizes about {{doc_servers}} at {{target_util}} busy. Sees the busiest document's
+    {{hot_ops}} is {{hot_share}} of one server, and that its real load is sending each edit out. Keeps a busy
+    document's editors on a few gateways, so sending once per gateway saves work; spread at random, they'd
+    sit on most gateways.
+- step: log-first
+  first: The server sends Ana's edit to Ben, then crashes before it saves. What's lost?
+  push:
+  - How do you make sure an edit Ben has seen survives?
+  - Ana's editor resends an edit it got no answer for. What happens?
+  - An append takes {{append_ms}}. Can one at a time keep up with the busiest document?
+  good: Appends each edit to a log stored by a majority of replicas before answering or sharing it, and rebuilds
+    the text from the log. Stores a resend once, by session and count. Keeps one append in flight per document
+    carrying every edit that waited, since one at a time gives {{appends_max}}, under {{hot_ops}}.
+- step: move-on-crash
+  first: The server holding a document dies. How does anyone notice, and who takes over?
+  push:
+  - Who picks the new server?
+  - Is the hold per document or per server?
+  - What if the place that decides fails?
+  good: A lease per server in a directory that acts on a majority of its machines, renewed every {{renew_s}}
+    and lasting {{lease_s}}. When it runs out, the documents move, the new server reads the log, and editors
+    resend waiting edits. Per server, since per document is {{per_doc_renewals}}. If a gateway dies, editors
+    reconnect to any other, resend the waiting edit, and ask for edits after their revision.
+- step: paused-server
+  first: The old server wasn't dead. It paused for longer than its lease, and wakes up with Ana's edit in hand.
+    What happens?
+  push:
+  - It checks its lease before writing. Is that enough?
+  - The log refuses a revision that's already taken. Is that enough?
+  good: Sees the old server can append at a free revision after the new one has read, so Ben never gets the
+    edit. Has the directory give a rising number with each handover, the new server write it into the log before
+    reading, and the log refuse an older number on every append, checked and written as one step. The log is
+    a replicated store keyed by document and revision that keeps each document's epoch, with a conditional
+    write. With that check, a server cut off from the directory may keep ordering, so a directory outage freezes
+    no open document.
+- step: snapshots
+  first: A document has {{big_doc_ops}} of history. What does opening it cost?
+  push:
+  - What does the server read first?
+  - Who writes what it reads?
+  good: Replay costs {{replay_full_s}}. Keeps full copies every {{snapshot_every}}, written by a separate job
+    that follows the log, so an open fetches the newest copy and replays a short tail, about {{replay_snap_ms}}
+    while the writer keeps up. The writer checks each checksum in the log as it passes that revision.
+- step: restore-undo
+  first: Ana presses undo right after Ben typed. What happens to Ben's typing?
+  push:
+  - How do you bring back last Monday's version?
+  - Where does the list of past versions come from?
+  good: Undo is the inverse of Ana's own last edit, shifted past what others stored since, sent as a new edit.
+    A restore is one new edit from today's text to the old copy. The versions list is the named copies and
+    those made when the last editor leaves. The log is never rewritten.
+- step: offline
+  first: Ana types for two days on a plane, while others store {{missed_ops}}. She lands. Now what?
+  push:
+  - Her joined edit holds up to {{offline_ops}}. What does shifting it past each missed edit cost?
+  - Where does her work live during the flight?
+  - Her last edit before take-off may already be stored. What then?
+  good: Keeps base text, base revision and typing in the browser's storage, and resends the edit that was in
+    flight first, by session and count. Shifts her later typing past the missed edits as they look after that
+    edit, and leaves her own edit out of them if it was already stored. Sees that shifting past each missed
+    edit costs {{pair_shifts}}, or {{naive_merge_s}} of work, a stall if done in line. Composes the missed
+    edits into one, in pairs, and shifts once beside the ordering, about {{joined_merge_ms}}. Ana gets the
+    missed edits as one edit and shifts both ways.
+- step: access
+  first: Ana removes Cleo, a contractor, while Cleo has the document open. When does Cleo's typing stop?
+  push:
+  - What does the gateway check?
+  - What if the message removing her is lost?
+  good: A short-lived signed pass checked at the gateway, a role check on every message at the document server
+    from grants loaded with the document, and a push on removal, retried until confirmed. Editors renew the
+    pass before it runs out, and the gateway closes a connection whose pass has expired, so the pass, at most
+    {{pass_min}}, is the backstop. An offline return is checked against the role when it arrives.
+- step: character-ids
+  first: Why not give every character an id instead?
+  good: Ids need no shifting and suit merging with no server, but every character carries an id and deleted
+    ones stay as markers. Stored one by one, that's about {{crdt_over_plain}} the plain text for the large
+    document; storing runs of characters shrinks it a lot. With a server per document already, shifting is
+    simpler.
+- step: server-dies
+  first: A server dies holding {{docs_per_server}}. What happens?
+  good: The directory spreads them over every other server. Gateways stay up, and each editor resends its waiting
+    edit after a random short wait, so they don't all arrive at once.
+- step: thinning
+  first: History grows forever. How do you keep it?
+  good: Keeps single edits for {{hist_days}}, then only copies at version points, in object storage. Sizes
+    the log at {{log_day}} a day. After the window, authorship is per version.
+- step: many-readers
+  first: '{{hot_viewers}} read one document live. What changes?'
+  good: 'Readers get one batch every {{viewer_batch_s}}: the server sends it once per gateway, and gateways
+    send {{viewers_batched}} to readers, rather than {{viewers_live}}. A new reader loads the newest copy plus
+    the edits after it.'
+wrong_roads:
+- says: Save the whole document every few seconds
+  exposes: Two saves in the same second, and the later one erases the other person's typing.
+  shows: whole-save@saves
+- says: Lock the paragraph someone is typing in
+  exposes: Others are blocked from text they can see, and a sleeping laptop holds the lock.
+- says: Apply each edit at the position it was sent
+  exposes: The screens disagree for good. Ben's reads 'lunch at noFriday on.'
+  shows: crossing@case
+- says: Tell others about an edit before it's stored
+  exposes: A crash between sharing and storing loses an edit someone already sees.
+- says: Let the old server check its own lease before it writes
+  exposes: It can pause between the check and the write, and its clock says no time passed.
+- says: Rebuild every document from its first edit when it opens
+  exposes: '{{replay_full_s}} for the large document, on every open.'
+- says: Undo the document's last edit
+  exposes: It removes another person's typing.
+- says: Check access only when the document opens
+  exposes: A removed person with the tab still open keeps editing.
+levels:
+  mid: Sends small edits over an open connection. Once shown the clash, puts one server in charge of each document's
+    order and shifts late edits. Stores edits before sharing them, and splits documents over servers with a
+    directory.
+  senior: Shows the clash on a real line, with both screens' text, without help. Handles the editor's waiting
+    edit, cursors, and leases for a dead server. Sizes the servers from the peak, keeps full copies so opening
+    is fast, and restores and undoes with new edits.
+  staff: Fences off a paused server with a number the log checks, sealed before the new server reads. Joins
+    two days offline by composing each side once, with the cost in numbers. Weighs ids on characters against
+    shifting. Covers access for open tabs, resends stored once, and the busiest document's fan-out.
+rubric:
+- dimension: requirements
+  strong: Asks how many edit at once, how fast others must see changes, whether two can type in one sentence,
+    offline, history and sharing. Separates your own typing, which never waits, from everyone else's.
+  weak: Designs a single-user editor with sync, and never asks about edits at the same moment or offline.
+  level:
+    mid: Asks about people at once and speed once the opening is given.
+    senior: Asks about the same sentence, offline and history before designing.
+    staff: Also asks about removing access from an open page and about very large documents.
+- dimension: estimation
+  strong: 'Works out the edits a second at peak and the servers they need, then does each sum where it decides
+    something: the busiest document, a lease per server, replaying a long history, an offline return.'
+  weak: Opens with arithmetic that decides nothing, or never sizes the ordering.
+  level:
+    mid: Compares edits at peak with what one server orders.
+    senior: Sizes the servers, and checks the busiest document against one.
+    staff: Prices the offline merge both ways, and the lease per document against per server.
+- dimension: architecture
+  strong: Editors behind gateways, a directory with leases, a server per document, a replicated edit log, a
+    snapshot writer with full copies, and a document service with grants.
+  weak: Browsers sending edits to each other with no agreed order, or a database written with the whole text.
+  level:
+    mid: Reaches a server that orders edits and a log, with help on the split.
+    senior: Splits by document unprompted, with a directory, gateways and full copies.
+    staff: Adds leases, sealing the log, and access pushed to open sessions, each tied to a failure.
+- dimension: deepDive
+  strong: Walks two edits on one line through the server's order and shows the shifted position. Handles the
+    editor's waiting edit and ties. Explains why a paused server must be refused by the log.
+  weak: Says the edits are merged without showing how a position changes.
+  level:
+    mid: Shifts one late edit once shown the clash.
+    senior: Handles the waiting edit and cursors with the same shifting.
+    staff: Fences off a paused server and joins a long offline absence in milliseconds.
+- dimension: tradeoffs
+  strong: 'Says what each choice costs: one server per document, storing before sharing, a gap after a crash,
+    copies beside the log, one batch for an offline return, and the pass as a backstop.'
+  weak: Presents every choice as free.
+  level:
+    mid: Names the cost of one server per document once asked.
+    senior: Weighs ids on characters against shifting, and picks one.
+    staff: Names a cost for every choice unasked, and says when they'd choose differently.
+- dimension: communication
+  strong: Starts from one line and two people, and names the case that breaks each step before fixing it.
+  weak: Draws the final system first, and can't say why each part is there.
+  level:
+    mid: Explains each part when asked why it's there.
+    senior: Leads the design, naming what breaks before each change.
+    staff: Keeps time across phases, and steers toward the hardest open problem.
+notes: 'Never hand over a fix. When a candidate is stuck, ask a smaller question, such as what each screen
+  shows after both edits. Don''t describe a mechanism or give its sizes: the good answers above are for judging,
+  not for saying. Let the candidate''s own example show the clash; ask them to apply both edits to a real line
+  and read back both screens. Don''t name the shifting technique or the rising number for a paused server.
+  A candidate who gives every character an id instead is on a real road, not a wrong one: ask what deletes
+  leave behind, what that costs for the large document, and whether there''s a server anyway. Locks and whole-text
+  saves both fail, for different reasons; neither works. A server that stops itself when it can''t renew is
+  a good extra, but not enough alone, since it can pause between check and write; only the log''s check is
+  safe. Push on offline return and access only once the core works. Judge by what the candidate reached alone:
+  a step reached only after a nudge counts a level lower. Keep to the phase minutes, and move on when a phase
+  runs out, so every phase gets asked.'
