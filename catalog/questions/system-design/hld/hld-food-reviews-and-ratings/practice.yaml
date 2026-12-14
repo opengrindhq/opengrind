@@ -1,0 +1,190 @@
+# Practice on your own: the plan, and the checkpoints a design must pass, three hints each.
+brief: Design a restaurant review site. Diners post one to five stars and a short review, readers see
+  the reviews newest first with the average, and moderators take down reviews that break the rules. At
+  peak, {{review_writes}} come in and there are {{page_loads}}. The busiest place, Harbor Grill, has {{popular_reviews}}.
+plan:
+- part: 'Scope: edits, freshness, order, who removes'
+  minutes: 5
+- part: The table and the average
+  minutes: 8
+- part: Two posts at once
+  minutes: 8
+- part: Pages and a cache
+  minutes: 10
+- part: Removal and spam
+  minutes: 10
+checkpoints:
+- id: twice
+  case: Noor posts a review of Copper Pot, then posts again an hour later. How many reviews does Copper
+    Pot have from her?
+  passes: One. A unique key on restaurant and diner makes the second post an edit.
+  steps:
+  - one-table
+  hints:
+  - What stops a second row for the same diner and place?
+  - The database can refuse a duplicate pair.
+  - A unique key on restaurant and diner; posting again updates the row.
+- id: find-rows
+  case: The page wants Copper Pot's reviews, newest first. How does the database find them without reading
+    every review on the site?
+  passes: An index on restaurant, time and id hands over Copper Pot's rows in order.
+  steps:
+  - one-table
+  - page-at-a-time
+  hints:
+  - How would you find one restaurant's rows fast in a sorted list?
+  - Sort by restaurant first, then by time.
+  - An index on restaurant, posted time and id.
+- id: harbor-average
+  case: Harbor Grill's page loads {{hot_page_loads}} at dinner, and it has {{popular_reviews}}. What does
+    each load read to show the average?
+  passes: 'One row: the sum and the count kept on the restaurant, not {{popular_reviews}}.'
+  steps:
+  - keep-totals
+  hints:
+  - Multiply the loads by the reviews each one reads.
+  - The average only changes when someone posts.
+  - Keep the sum and the count on the restaurant's row, and divide on read.
+- id: no-average
+  case: Copper Pot shows 4.0. Noor posts five stars. What does your design store, and what does the page
+    show?
+  passes: The sum goes from 16 to 21 and the count from 4 to 5, so the page shows 4.2. An average alone
+    couldn't take the new review.
+  steps:
+  - keep-totals
+  hints:
+  - Could 4.0 come from one review, or from a thousand?
+  - You need to know how many reviews made the average.
+  - Keep the sum and the count, not the average.
+- id: both-posts
+  case: Copper Pot's row says sum 16 and count 4. Noor posts five and Ravi posts two in the same second.
+    What does the row hold after both?
+  passes: 23 and 6. The review and its add are one transaction, and the database adds in place under the
+    row's lock.
+  steps:
+  - same-second
+  hints:
+  - Walk each server through reading, adding and writing.
+  - Both servers read 16 and 4. What does the last write leave?
+  - Add in place in the database, in the same transaction as the review.
+- id: crash-between
+  case: The server saves Noor's review, then dies before adding to the totals. What does the page show?
+  passes: Nothing changes. The review and the add are one transaction, so neither is saved, and Noor's
+    app tries again.
+  steps:
+  - same-second
+  hints:
+  - What if only half of a change is saved?
+  - The database can save a group of changes all together or not at all.
+  - Put the review and the add in one transaction.
+- id: edit-race
+  case: Noor edits her review from five stars to four. What does your design add to the sum, and how does
+    it know?
+  passes: It adds minus one. It locks the review's row, reads the old five, writes four, and adds the
+    difference, in one transaction.
+  steps:
+  - same-second
+  hints:
+  - The change to the sum depends on the old stars.
+  - Reading the old stars is a read before a write.
+  - Lock the review's row as you read it, and add the difference in the same transaction.
+- id: page-two
+  case: A reader is on page one of Harbor Grill when Jin posts. They tap for older reviews. Does any review
+    show twice?
+  passes: No. Page two starts after the last review shown, by its time and id, so the new review can't
+    push one back in.
+  steps:
+  - page-at-a-time
+  hints:
+  - What happens to every review's place when a new one arrives?
+  - Skipping a count of rows shifts with each new review.
+  - Start the next page after the last review shown.
+- id: peak-reads
+  case: At peak there are {{page_loads}}, two reads each, and one database serves about {{db_reads}}.
+    Where do most reads go?
+  passes: To a cache of each place's first page and totals. Misses and older pages go to the database.
+  steps:
+  - busy-pages
+  hints:
+  - Most loads ask for the same few first pages.
+  - Keep those answers ready in memory.
+  - A cache entry per restaurant, deleted after each change commits.
+- id: own-review
+  case: Noor posts, then reloads Copper Pot at once. Does she see her review?
+  passes: Yes. The entry was cleared after her commit. And on places she has reviewed, listed by the
+    server when she signs in, her load also reads her own row.
+  steps:
+  - busy-pages
+  - check-first
+  hints:
+  - What happens to the cache entry when she posts?
+  - Her own review needn't come from the shared entry.
+  - Clear the entry after the commit, and read her own row on the places her account lists.
+- id: max-removed
+  case: Copper Pot is 22 over 6 with Max's one star. Lena removes it while another moderator does too.
+    What are the totals after?
+  passes: 21 over 5. The removal changes the status and the totals together, only if the review is still
+    visible, so the second does nothing.
+  steps:
+  - take-down
+  hints:
+  - What if both removals subtract?
+  - Check the status in the same update that changes it.
+  - Mark it removed and subtract in one transaction, only if it was visible.
+- id: appeal
+  case: Max appeals, and Lena was wrong. Can his review come back with its star?
+  passes: Yes. The row was kept with a removed status, so it goes back to visible and its star is added
+    again.
+  steps:
+  - take-down
+  hints:
+  - What did the removal keep?
+  - Deleting the row loses it for good.
+  - Keep the row, change its status, and add it back on appeal.
+- id: late-fill
+  case: A reader's server reads Copper Pot's page with Max's review, then Lena's removal commits, then
+    the reader fills the cache. What does the next reader see?
+  passes: The page without Max's review. The entry holds a version, and the older fill is refused in one
+    step on the cache.
+  steps:
+  - stale-page
+  hints:
+  - Put the three events in order on a timeline.
+  - The cache needs to tell an old page from a new one.
+  - A version on the restaurant and the entry; a script refuses older fills.
+- id: spam-first
+  case: Max posts another ad with a phone number. Does it ever reach the page?
+  passes: No. The quick check refuses clear spam, and holds doubtful reviews as pending for a person.
+  steps:
+  - check-first
+  hints:
+  - What could look at a review before it's saved as visible?
+  - Fast rules and a model can spot links and phone numbers.
+  - 'Check on post: pass, pending for a person, or refused.'
+self_check:
+  mid:
+  - I asked about edits, freshness, order and who removes.
+  - I stored one review per diner per place, with an index for the page.
+  - I kept a sum and a count on the restaurant.
+  - I sent a page of reviews and kept first pages in a cache.
+  senior:
+  - I showed the lost add on two posts at once, and added in place in one transaction.
+  - I handled edits by the difference, under a lock.
+  - I paged by the last review shown, and said why skipping fails.
+  - I removed with a status, subtracting once, only if visible.
+  staff:
+  - I found the late fill and fixed it with versions in one step on the cache.
+  - I added a quick check with pending reviews, and said which moves change the totals.
+  - I covered drift checks, ranking with few reviews and splitting by restaurant.
+variants:
+- id: helpful
+  title: Most helpful first
+  change: Readers vote reviews helpful, and the page can sort by it. What do you store, and how do you
+    page?
+- id: star-bars
+  title: A bar for each number of stars
+  change: The page shows how many fives, fours and so on a place has. What changes in the totals?
+- id: products
+  title: Product reviews
+  change: Reviews of products in a shop, where a product can get thousands of reviews in an hour after
+    a sale. What changes?
