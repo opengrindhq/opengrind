@@ -1,0 +1,190 @@
+# Practice on your own: the plan, and the checkpoints a design must pass, three hints each.
+brief: Design a team chat app. People post in channels and threads, on several devices each. Every member
+  must see each channel in one order, unread counts must be exact, presence must show who's active, and
+  search must cover {{history_years}} of history. {{users}} use it daily, and the biggest channel has
+  {{big_members}}.
+plan:
+- part: 'Scope: sizes, order, how exact'
+  minutes: 5
+- part: Store, read, and push to devices
+  minutes: 8
+- part: One order, retries and coming back
+  minutes: 12
+- part: The big channel, unread and presence
+  minutes: 12
+- part: Search and who may read
+  minutes: 8
+checkpoints:
+- id: read-channel
+  case: 'Tomás opens #launch. What does your design read, and in what order do the rows come?'
+  passes: 'One range read of #launch''s newest rows, stored together by channel.'
+  steps:
+  - post-and-read
+  hints:
+  - Where does a channel's history live?
+  - What should the key start with?
+  - Key messages by channel first, then order, and read the newest by range.
+- id: empty-polls
+  case: '{{peak_connections}} are open at peak. How does a new message reach them, and what does it cost
+    when nothing is new?'
+  passes: Each device holds one open connection and the server pushes; nothing is sent when nothing is
+    new.
+  steps:
+  - push
+  hints:
+  - Count the polls a second against the messages a second.
+  - The server could speak first.
+  - Keep one open connection per device, and push.
+- id: two-orders
+  case: Ines and Priya post 30 milliseconds apart through two servers. Do Tomás's phone and laptop show
+    the same order?
+  passes: Yes. One writer per channel gives each message the next place, and every device sorts by place.
+  steps:
+  - one-order
+  hints:
+  - Would the servers' clocks agree?
+  - 'Who sees every post to #launch?'
+  - Give each message a place from one writer per channel, and sort by place.
+- id: busy-writer
+  case: '#general posts {{busy_qps}} at its busiest. Can one writer keep up?'
+  passes: Yes. One partition takes {{log_partition_cap}}, which leaves {{busy_headroom}} to spare.
+  steps:
+  - one-order
+  hints:
+  - What does one writer, or one partition, take?
+  - Compare it with the busiest channel.
+  - One partition takes {{log_partition_cap}}, well above {{busy_qps}}.
+- id: lost-reply
+  case: 'Priya''s message is stored at 43, the reply is lost, and her app sends again. Does #launch show
+    it twice?'
+  passes: No. The retry keeps its send id, and the writer answers with 43 again.
+  steps:
+  - retry
+  hints:
+  - What could stay the same between the send and the retry?
+  - 'The writer is the only one appending to #launch.'
+  - Give each send an id; the writer checks it and appends in one step.
+- id: tunnel
+  case: Tomás's phone holds 43, then misses 44 to 49 in a tunnel. What happens when it reconnects?
+  passes: It says it holds 43; the server reads the head, 49, and sends 44 to 49 from the store.
+  steps:
+  - catch-up
+  hints:
+  - Where are 44 to 49 now?
+  - 'What does the phone know about #launch?'
+  - Send the last place held; fetch the gap up to the head from the store.
+- id: jump-ahead
+  case: The phone holds 43 and gets a push for 46. What does it show?
+  passes: Nothing yet. It holds 46, asks for 44 and 45, then shows all three in order.
+  steps:
+  - catch-up
+  hints:
+  - What does a gap in places mean?
+  - Can it show 46 above a hole?
+  - Drop what you have, show the next, ask for any gap first.
+- id: quiet-loss
+  case: In a quiet channel the last push is lost, and nothing follows it. Does the phone ever notice?
+  passes: Yes. It checks its channels' heads every few minutes in one call.
+  steps:
+  - catch-up
+  hints:
+  - A gap shows only when a later place arrives.
+  - What if no later place comes?
+  - Check the heads now and then, all channels at once.
+- id: general-post
+  case: 'A post in #general reaches {{big_online}} online. How many lookups or copies does your design
+    make per post?'
+  passes: 'No member lookups. The router sends one copy to each connection server that asked for #general.'
+  steps:
+  - big-channel
+  hints:
+  - Where do those members sit?
+  - 'Who could remember which servers hold #general?'
+  - Servers subscribe to channels at a router, which sends one copy per server.
+- id: two-devices
+  case: 'Tomás reads #launch to 49 on his phone. His laptop, showing 43, then says it read to 43. What''s
+    his unread count?'
+  passes: None on both. The cursor keeps the larger, 49, and the change reaches the laptop.
+  steps:
+  - unread
+  hints:
+  - 'Where is the count kept: on a device, or in one place?'
+  - Can a read move it backwards?
+  - Keep the larger of old and new in one step, and send the change to his other devices.
+- id: channel-mention
+  case: 'Someone mentions all of #general. How many writes is that?'
+  passes: One entry for the channel, counted for each member above their cursor.
+  steps:
+  - unread
+  hints:
+  - Does each member need their own copy?
+  - How is a mention counted?
+  - Keep a channel's whole-channel mentions as one list.
+- id: dead-laptop
+  case: Priya closes her laptop while her phone is on. Then her phone's battery dies. What does Tomás
+    see, and when?
+  passes: Active until the phone's entry expires, up to two beats later; then away.
+  steps:
+  - presence
+  hints:
+  - Who says that the phone died?
+  - One entry per person, or per device?
+  - An entry per device, renewed by beats, that expires after two missed beats.
+- id: presence-cost
+  case: People go active or away {{flip_qps_peak}} at peak. Who gets told?
+  passes: Only the connection servers whose devices have that person's dot on screen.
+  steps:
+  - presence
+  hints:
+  - How many devices would 'everyone' be?
+  - Who actually looks at Priya's dot?
+  - Send each change only to servers that asked for that person.
+- id: search-size
+  case: Tomás searches login tests over every year. What does your design read?
+  passes: Each word's list from an index cut by time, newest shards first, stopping at a page.
+  steps:
+  - search
+  hints:
+  - How big is the history?
+  - What would a book's index map?
+  - Map each word to its messages, and cut the index by time.
+- id: private-hit
+  case: 'Tomás searches salary. Can a message from #hr-private show, or one deleted a second ago?'
+  passes: No. The search filters by his channels and public ones inside the index, then checks each hit
+    against the store.
+  steps:
+  - access
+  hints:
+  - When is the filter applied?
+  - How far behind is the index?
+  - Filter by his channels, or public ones, going in, and check each hit coming out.
+self_check:
+  mid:
+  - I asked how big a channel gets and what order is promised.
+  - I stored messages by channel and read a channel by range.
+  - I pushed over one open connection per device.
+  - I built a word index for search.
+  senior:
+  - I gave each message a place from one writer per channel.
+  - I made retries safe with a send id.
+  - I fetched missed messages by place on reconnect.
+  - I sent one copy per connection server for a big channel.
+  - I counted unread as head minus a cursor.
+  - I sent presence only to watchers, with expiring entries.
+  staff:
+  - 'I said when a place is safe: after a second copy, and the head only after the store.'
+  - I covered a lost last push and edits on reconnect.
+  - I checked one writer against the busiest channel, and presence against push capacity.
+  - I filtered search inside the index and checked again on the way out.
+variants:
+- id: encrypted
+  title: Messages the server can't read
+  change: Messages are encrypted on each device, so the server can't read them. What happens to search
+    and to mentions?
+- id: direct-messages
+  title: Millions of direct messages
+  change: Most traffic is one-to-one messages, millions of tiny channels. What changes in the writers
+    and the router?
+- id: read-receipts
+  title: Read receipts
+  change: Show who has read each message in a small channel. What do you store, and who gets told?

@@ -1,0 +1,271 @@
+# The interviewer's notes for Slack, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: 'Let''s design a team chat app. Take Priya and Tomás, who work at the same company. Priya posts
+  in a channel called #launch, and Tomás reads it on his phone and his laptop. How would you build it?'
+clarifications:
+- ask: How many people use it?
+  answer: About {{users}} daily, each posting about {{msgs_per_user_day}}. Half are online at peak, on
+    about {{devices_per_user}} each.
+  shows: question
+- ask: How big can one channel get?
+  answer: 'Up to {{big_members}}. The biggest is #general. Its busiest minute is about {{busy_msgs_min}},
+    and half its members are online then.'
+- ask: What order is promised?
+  answer: Every member sees one order for a channel, on every device. Order across channels doesn't matter.
+- ask: How do threads work?
+  answer: A reply belongs to its channel and to the message it answers. It's ordered with the channel.
+- ask: How exact must unread counts be?
+  answer: Exact for each person and channel, with a separate count of mentions. A phone and a laptop must
+    agree.
+- ask: How fresh must presence be?
+  answer: Closing the app should show within seconds. A device that just dies may take up to a minute.
+- ask: What must search do?
+  answer: Find words over {{history_years}} of history, only in channels the searcher may read. A new
+    message should be findable within seconds.
+- ask: Can messages be edited or deleted?
+  answer: Yes. An edit or a delete reaches every member, and never moves the message.
+- ask: Do we need files, calls or several regions?
+  answer: Not now. One region, text messages only.
+path:
+- phase: Scope, and the sizes
+  minutes: 5
+  steps: []
+- phase: 'A first design: tables, then push'
+  minutes: 7
+  steps:
+  - post-and-read
+  - push
+- phase: One order, retries and coming back
+  minutes: 13
+  steps:
+  - one-order
+  - retry
+  - catch-up
+- phase: The big channel, unread and presence
+  minutes: 12
+  steps:
+  - big-channel
+  - unread
+  - presence
+- phase: Search and who may read
+  minutes: 8
+  steps:
+  - search
+  - access
+probes:
+- step: push
+  first: At peak, {{peak_connections}} are open. How does a new message reach them?
+  push:
+  - What does polling every second cost?
+  - What does one connection server hold, and how many do you need?
+  good: 'Works out that polling is {{poll_qps}} while people post only {{peak_write_qps}}, so most answers
+    are empty, and keeps one open connection per device. Sizes the connection servers: about {{gateway_conns}}
+    each, filled to {{gateway_util}}, with a spare, so {{gateways}}.'
+- step: one-order
+  first: 'Ines and Priya post in #launch 30 milliseconds apart, through two servers. Tomás''s phone and
+    laptop show them in different orders. What do you do?'
+  push:
+  - Why not sort by the server's clock?
+  - How would a device know a message is missing?
+  - One channel gets busy. Is one place enough to take its posts?
+  good: 'Gives each message a number from one place per channel, one more than the last, so every device
+    sorts the same and sees gaps. Rejects clocks: they differ by tens of milliseconds and leave no gap
+    to see. A counter row per channel in the database is fine at these rates, though pushes and search
+    then need its change feed; a log with one writer per partition is that feed from the start. One partition
+    takes {{log_partition_cap}} against {{busy_qps}} at the busiest.'
+- step: retry
+  first: Priya's send is stored, but the reply is lost on train Wi-Fi, and her app sends again. What happens?
+  push:
+  - How does the server know it's the same send?
+  - What if her app comes back an hour later, still unsure?
+  good: The app gives each send a random id that a retry keeps. The single writer checks recent ids and
+    appends in one step, answering a repeat with its first place. An app unsure after the writer's window
+    looks the id up in the store first. The writer answers, and readers see the message, only after a
+    second copy has it.
+- step: catch-up
+  first: 'Tomás''s phone goes into a tunnel holding #launch up to 43. Six messages arrive while it''s
+    gone. What happens when it comes back?'
+  push:
+  - Where do the missed messages come from?
+  - A push arrives for a place two ahead of what the phone has. What does it do?
+  - What if the last push in a quiet channel is lost?
+  good: Treats pushes as hints. On reconnect the phone sends its last place per channel; the server reads
+    each head from a cache moved only after the store write, sends the gap from the store by range, and
+    reads the heads again a few seconds later, since a head can trail a push. A device drops a place it
+    has, shows the next, and asks for any gap first. A slow periodic check of heads catches a lost last
+    push.
+- step: big-channel
+  first: '#general has {{big_members}} and posts {{busy_qps}} at its busiest. Walk me through one post
+    reaching everyone.'
+  push:
+  - How many lookups is that each second?
+  - Who should do the sending?
+  - How does a server learn that Tomás just joined a channel?
+  good: Sees that looking up every member per post is {{member_lookups}}, about {{lookup_nodes}} directory
+    nodes for one channel, for the same few servers each time. Has connection servers subscribe to channels
+    and people at a router, which sends one copy per server, {{gateway_sends}}. Each server then makes
+    {{per_gateway_pushes}}, under the {{gateway_push_cap}} it can. On reconnect, the router answers a
+    subscription with the newest place it has sent, and the phone fetches up to there.
+- step: unread
+  first: 'How do you keep each person''s unread count for #general?'
+  push:
+  - What does one post write?
+  - Tomás reads on his phone, then his laptop sends an older read. What's his count?
+  - How do you count a mention of the whole channel?
+  good: Rejects a counter per member, {{naive_counter_writes}}, which also double counts on a replay unless
+    each counter remembers its last place. Keeps the highest place read per person and channel; unread
+    is the head minus that. A read keeps the larger of old and new in one step, so a late laptop can't
+    move it back, and the change reaches the other devices through the router. Mentions are a list of
+    places per person; a whole-channel mention is one entry. A new member starts at the head, and mark
+    as unread is a plain write that may move the cursor back.
+- step: presence
+  first: How does Tomás see that Priya is active or away?
+  push:
+  - Her laptop's battery dies. How do you find out?
+  - She closes her laptop but her phone is on. What does Tomás see?
+  - Who should hear about each change?
+  good: 'Each device beats every {{heartbeat_s}}, renewing its own entry, which expires after two missed
+    beats; a clean close removes it at once. Priya is active while any device''s entry lives. Sends each
+    change only to servers whose devices have her dot on screen: {{presence_pushes}}, against {{presence_naive}}
+    to everyone. A sweeper reports expiries, and each beat says whether the person used the device lately.
+    Says a dead device looks active for up to a minute.'
+- step: search
+  first: Tomás searches login tests over {{history_years}}. How?
+  push:
+  - How big is that?
+  - How would you split it across machines?
+  - How fresh is a new message?
+  good: 'Sizes the history, {{storage}}, and builds a word-to-messages index fed from the log, {{index_bytes}}
+    in {{index_shards}}. Cuts by time so a search asks the newest shards first and stops at a page, or
+    cuts by channel and says what that costs: his channels still span most shards, and old history can''t
+    move to cheaper storage.'
+- step: access
+  first: Tomás searches salary, and a hit from a private channel he isn't in comes up. Fix it.
+  push:
+  - Why not hide those hits at the end?
+  - A message was deleted a second ago. Can it still show?
+  good: Reads his channels and filters inside the index to those or public ones, so the page isn't emptied,
+    then checks each hit against the store on the way out, because the index lags by seconds.
+- step: writer-dies
+  first: 'The process giving out places for #launch dies mid-send. What''s lost, and how does a new one
+    take over?'
+  good: 'Nothing anyone saw is lost: the writer answers, and readers see a message, only after a second
+    copy has it. A new writer first tells the log a higher number, so an old writer that wakes is refused.
+    Then it loads each channel''s last place from a checkpoint and replays the log from there, reading
+    the last {{dedupe_window_min}} for send ids.'
+- step: server-dies
+  first: A connection server with {{lost_conns}} dies. What happens next?
+  good: Devices reconnect after a random wait over about {{reconnect_window_s}}, read their heads in one
+    call, and fetch gaps from the store. The router drops the dead server's subscriptions. If a router
+    restarts, servers subscribe again and fetch any gaps.
+- step: edits-deletes
+  first: Priya edits a message while Tomás's phone is in a tunnel. How does the phone learn of it?
+  good: Edits and deletes don't take a place; each bumps a per-channel edit number that pushes carry and
+    reconnects send; the store keeps a change list per channel by edit number. A delete leaves a marker
+    in its place, and the unread count takes deleted places off.
+- step: slow-device
+  first: 'A phone on a weak signal can''t keep up with #general. What do you do?'
+  good: Batches pushes over a short window, caps each connection's queue, and closes a connection that
+    fills it. The phone reconnects and fetches by place. If it keeps overflowing, it gets only head moves
+    until a channel is opened.
+- step: closed-app
+  first: Tomás's app is closed and Priya mentions him. How does he find out?
+  good: A notifier reads the log, checks presence, and sends a phone notification only if he has no open
+    device, collapsing many into one. Opening the app fetches by place as usual.
+wrong_roads:
+- says: Sort messages by the time the server stamped
+  exposes: Clocks differ by tens of milliseconds, and a device can't tell whether a message is still on
+    its way.
+  shows: order-case@stamps
+- says: Poll every second for new messages
+  exposes: That's {{poll_qps}} while people post only {{peak_write_qps}}, so nearly every answer is empty.
+  shows: poll-timeline
+- says: Drop a resend if it has the same text
+  exposes: People really do send the same short message twice.
+- says: Keep a queue of pushes per device until it says it got them
+  exposes: Every server holds a queue per device for messages the store already has. Fetching by place
+    on reconnect does the same job.
+- says: 'Look up every member of #general for each post'
+  exposes: That's {{member_lookups}} to find the same few servers each time.
+  shows: send-cost@lookups
+- says: Bump an unread counter for every member on every post
+  exposes: '{{naive_counter_writes}} for #general, and each counter must remember its last place, or a
+    replayed post counts twice.'
+  shows: counter-cost
+- says: Broadcast every presence change to everyone online
+  exposes: '{{presence_naive}}, beyond what all servers can push, for dots nobody is looking at.'
+  shows: presence-cost@everyone
+- says: Search with a text match on the messages table, and hide private hits at the end
+  exposes: It reads all {{storage}}, and the top page can be all hidden.
+levels:
+  mid: Stores messages by channel, keeps one open connection per device and pushes, and gives each message
+    a number per channel once pushed on order. Fetches missed messages on reconnect, and builds a word
+    index for search.
+  senior: Gives each message a place from one writer per channel without a push, and uses it for gaps,
+    retries with a send id, and unread as head minus what was read. Sees that looking up every member
+    of a big channel is the cost, and sends one copy per connection server. Sends presence only to watchers,
+    with expiring entries.
+  staff: 'Says exactly when a place is safe: the writer answers after a second copy, the head moves only
+    after the store write, and a new writer is fenced by a higher number. Covers a lost last push, edits
+    on reconnect, deleted messages in counts, a server dying, slow devices, closed apps and a search that
+    can''t leak private channels.'
+rubric:
+- dimension: requirements
+  strong: Asks how big the biggest channel is, what order is promised and on how many devices, how exact
+    unread must be, and how fresh presence and search must be.
+  weak: Designs one chat room for two people, and never asks about devices, big channels or counts.
+  level:
+    mid: Asks about users and channel size once the opening is given.
+    senior: Asks what order is promised across devices, and how exact unread counts must be.
+    staff: Also asks about edits, deletes and access in search before designing.
+- dimension: estimation
+  strong: 'Gives the sizes up front, then does each sum where it decides something: polls against messages,
+    lookups for the big channel, counter writes, presence pushes, the history''s size.'
+  weak: Opens with long arithmetic that decides nothing, or never sizes the big channel.
+  level:
+    mid: Compares polling with the messages it finds.
+    senior: Works out the big channel's lookups and the counter writes without being asked.
+    staff: Checks one writer against the busiest channel, and presence against what all servers can push.
+- dimension: architecture
+  strong: Message service, a writer per channel on a log, a store writer and a head cache, connection
+    servers subscribed at a router, cursors, an expiring presence store, and a search index fed from the
+    log.
+  weak: A database polled by every device, with a counter bumped for every member.
+  level:
+    mid: Reaches push over open connections and a per-channel number, with help.
+    senior: Adds the router, cursors and fetching by place unprompted.
+    staff: Ties each part to the number or example that needs it, and keeps one feed of messages for every
+      reader.
+- dimension: deepDive
+  strong: Shows why one writer gives one order with visible gaps, why a send id makes a retry safe, why
+    pushes can be dropped, and why the cursor only moves forward.
+  weak: Names a queue or a database without saying how order or gaps are kept.
+  level:
+    mid: Sees clocks can't order messages once shown the case.
+    senior: Explains the drop, show or ask rule, and the larger-of-two cursor write.
+    staff: Covers fencing a stale writer, a lost last push, and deleted messages in counts.
+- dimension: tradeoffs
+  strong: 'Says what each choice costs: a connection per device, one writer per channel, a short memory
+    of send ids, seconds of search lag, and a minute of stale presence.'
+  weak: Presents every choice as free.
+  level:
+    mid: Names the cost of open connections once asked.
+    senior: Weighs a counter row in the database against a log, and counters against cursors.
+    staff: Names a cost for every choice unasked, and says when they'd choose differently.
+- dimension: communication
+  strong: Follows one message through the system, and names what goes wrong before each change.
+  weak: Draws the final system first, and can't say why each part is there.
+  level:
+    mid: Explains each part when asked why it's there.
+    senior: Leads the design, naming what breaks before each change.
+    staff: Keeps time across phases, and steers toward the hardest open problem.
+notes: 'Never hand over a fix. When a candidate is stuck, ask a smaller question about the example, such
+  as what the phone knows when it comes back. Don''t describe a mechanism or give its sizes; the good
+  answers above are for judging, not for saying. Let the candidate''s own run show each flaw: don''t say
+  that clocks can''t order messages, let their two devices disagree. A counter row per channel in the
+  database is a fair answer to ordering at these rates; ask how pushes and search learn of new messages,
+  and accept a good answer. Both counters per member and counts kept on each device fail the unread requirement:
+  counters by cost and by double counting unless each remembers its last place, devices by disagreeing.
+  A queue per device until it acknowledges is a wrong road; fetching by place on reconnect is the design.
+  Judge by what the candidate reached alone: a step reached only after a nudge counts a level lower. Keep
+  to the phase minutes, and move on when a phase runs out, so every phase gets asked.'
