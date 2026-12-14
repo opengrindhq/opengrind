@@ -1,0 +1,182 @@
+# Practice on your own: the plan, and the checkpoints a design must pass, three hints each.
+brief: Design the load balancer for Fenwick, an online shop. Users see one address, and a fleet of web
+  servers does the work. The peak is {{peak_rps}}, one server answers {{server_rps}}, and a sale can go
+  from quiet to peak in {{ramp_min}}. The cart keeps its session in one server's memory.
+plan:
+- part: 'Scope: traffic, sessions, safe resends, zones'
+  minutes: 5
+- part: One address, and many balancer machines
+  minutes: 7
+- part: Picking a server, and servers that go wrong
+  minutes: 15
+- part: Servers joining and leaving
+  minutes: 8
+- part: Carts on one server, and a surge
+  minutes: 10
+checkpoints:
+- id: one-address
+  case: The peak is {{peak_rps}} and one balancer machine handles {{lb_node_rps}}. What does Mina's browser
+    connect to, and what if that machine dies?
+  passes: Routers hold one address and spread connections over {{lb_nodes}}, enough with a zone lost.
+    A dead machine's connections reconnect elsewhere.
+  steps:
+  - one-balancer
+  - many-nodes
+  hints:
+  - How many machines does the peak need?
+  - Something in the network must hold the one address.
+  - Let the routers hand each connection to one of many alike machines by a hash.
+- id: lookup
+  case: Why not put every balancer machine's address in the name lookup and let browsers pick?
+  passes: Lookup answers are cached for minutes, so a dead machine keeps getting users.
+  steps:
+  - many-nodes
+  hints:
+  - How long does a browser keep a lookup answer?
+  - What happens when a machine on that list dies?
+  - Cached answers keep users on a dead machine; routers drop it in seconds.
+- id: busy-birch
+  case: Node A has Ash 2, Birch 12, Cedar 3 in flight. Where does its next request go?
+  passes: 'Not Birch: the fewer in flight of two random servers never picks Birch here.'
+  steps:
+  - pick-by-load
+  hints:
+  - What does taking turns do with Birch?
+  - Compare the counts of two servers at a time.
+  - Pick two at random and send to the one with fewer in flight.
+- id: no-shared-count
+  case: Does each balancer machine need to know what the others sent to Birch?
+  passes: No. Each counts its own requests; a slow server's count climbs on every machine.
+  steps:
+  - pick-by-load
+  hints:
+  - What would a shared count cost per request?
+  - Why does a slow server's count climb?
+  - Its requests stay longer on every machine, so each machine's own count shows it.
+- id: hung
+  case: Cedar takes connections but never answers. How long until a machine stops sending to it?
+  passes: 'A check every {{probe_s}} with a {{check_timeout_s}} timeout, two misses: at most {{detect_s}}.'
+  steps:
+  - probes
+  hints:
+  - A hung server sends nothing. What must the machine do?
+  - One miss might be a lost packet.
+  - Check every few seconds; two misses in a row take it out.
+- id: db-blip
+  case: The database is slow for ten seconds. Does your design take every server out?
+  passes: No. The readiness page checks the server itself, and a machine that sees most servers fail stops
+    trusting its checks.
+  steps:
+  - probes
+  hints:
+  - What does your readiness page test?
+  - What if every server shares the thing that's slow?
+  - Check the server alone, and ignore the checks when most fail at once.
+- id: order
+  case: Cedar timed out holding Mina's order. Does a machine send it to another server?
+  passes: No. The order id is saved first and sent with the payment, so the provider charges once. Her
+    page asks again with the same id, and the database keeps each order id once.
+  steps:
+  - safe-retries
+  hints:
+  - Did the order reach Cedar?
+  - Running an order twice charges twice.
+  - Never resend it; check again by order id.
+- id: elm
+  case: Elm fails every request within a millisecond, and its check passes. How much traffic does it get?
+  passes: About twice its share, until each machine takes it out after {{eject_errors}} errors in a row.
+  steps:
+  - real-errors
+  hints:
+  - What's Elm's count in flight?
+  - It wins every pair it's drawn into.
+  - Count real errors in a row per server, and take it out.
+- id: cold-fir
+  case: Fir has just started, with nothing in flight. What stops every machine from rushing it?
+  passes: Fir joins as warming, then its weight grows over {{ramp_up_s}}. The weight sets how often it's
+    drawn, or scales in flight plus one in the comparison.
+  steps:
+  - join-slowly
+  hints:
+  - Fir's count is zero. Who wins a pair against it?
+  - Zero divided by any weight still wins, until Fir's count catches up.
+  - Let the weight set how often Fir is drawn, and grow it slowly.
+- id: registry-down
+  case: The registry that holds the server list is down for a minute. Does routing stop?
+  passes: No. Each machine keeps routing on its last copy of the list.
+  steps:
+  - join-slowly
+  hints:
+  - Where does each machine keep the list?
+  - Does it need the registry for each request?
+  - Copy the list into memory and keep the last version.
+- id: deploy-ash
+  case: A deploy stops Ash while it holds page loads and an open stream. Are any cut?
+  passes: No new work goes to Ash, its own check fails for stragglers, work finishes within {{drain_s}},
+    and the stream reconnects.
+  steps:
+  - drain
+  hints:
+  - What must happen before Ash stops?
+  - A machine on an old list still sends to it.
+  - Mark it draining, fail its check, wait for work up to a deadline.
+- id: two-nodes
+  case: Two machines whose lists differ by Fir each get one of Mina's cart requests at once. Do they pick
+    the same server?
+  passes: 'Yes, nearly always: on a circle of hashes, Fir takes only {{circle_moved}} of sessions.'
+  steps:
+  - agree-on-server
+  hints:
+  - What can both machines see?
+  - The remainder changes when the count of servers does.
+  - Hash the session id onto a circle where each server owns many points.
+- id: fleet-grows
+  case: The fleet grows from {{servers_quiet}} to {{servers}} in a sale. Is Mina's cart still on Birch?
+  passes: Yes. A signed cookie names Birch, and cart requests follow it while Birch is ready and the machine's
+    checks haven't taken it out.
+  steps:
+  - keep-server
+  hints:
+  - How much of the circle do the new servers own?
+  - Mina could carry her server's name.
+  - Set a signed cookie naming her server once she's placed.
+- id: surge
+  case: A sale starts in quiet hours and new servers take {{boot_min}}. What does a shopper see at the
+    worst moment?
+  passes: Most are answered; about {{shed_share}} get a fast busy page, mostly exports and page loads.
+    Checkout gets free slots first, plus a reserve.
+  steps:
+  - overload
+  hints:
+  - Compare arrivals with what the quiet fleet answers.
+  - A long line means answers nobody waits for.
+  - Cap requests per server, wait briefly, refuse fast by priority.
+self_check:
+  mid:
+  - I asked about traffic, sessions and which requests may be resent.
+  - I put many balancer machines behind one address.
+  - I added health checks with a timeout.
+  - I kept a cart on one server.
+  senior:
+  - I sized servers and balancer machines with a zone lost.
+  - I picked the fewer in flight of two random servers.
+  - I resent only requests that are safe to run twice.
+  - I caught a server failing fast by its real errors.
+  - I drained servers before stopping them.
+  staff:
+  - I made new servers join slowly, with the weight setting the draw.
+  - I placed sessions on a circle of hashes, with a cookie on top.
+  - I worked out the surge against the quiet fleet, and refused early by priority.
+  - I covered a bad deploy and a zone lost.
+variants:
+- id: two-regions
+  title: Two regions
+  change: Fenwick opens a second region. How does a user reach one, and what happens to carts?
+- id: websockets
+  title: Long-lived connections
+  change: Most traffic becomes live connections that stay open for hours. What changes in picking and
+    draining?
+- id: internal
+  title: Between services
+  change: Balance calls between Fenwick's own services instead of browsers. Do you still need balancer
+    machines?

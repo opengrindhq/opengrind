@@ -1,0 +1,489 @@
+# Sam's lesson for Load Balancer: one entry per outline step, in its order, written ahead for speech.
+# Numbers are {{id}} from numbers.yaml; a board is a figure, figure@group, or map@step.
+steps:
+- step: one-balancer
+  frame: We're building what sits between shoppers and Fenwick's web servers. Fenwick is an online shop,
+    and Mina shops there in the evening. Her browser should talk to one address, while many servers do
+    the work.
+  ask: Users must see one address, but there are many servers. What's the least we can build?
+  answers:
+    right:
+    - One machine in front, a load balancer, that passes each request to the next server in turn.
+    - Put a single balancer at the one address, keep the servers in a list, and send requests round the
+      list.
+    wrong:
+    - says: Give users the list of server addresses
+      breaks: A name can list several addresses, but browsers keep the answer for minutes. So a dead
+        server stays in users' lists.
+    - says: Run many balancers from the start
+      breaks: Not yet. We'll get there in the next step, once we see what one machine can't do. First,
+        the least that works.
+  hint: Users need one address to connect to. What could stand at that address and hand each request on?
+  beats:
+  - say: Put one machine in front. A load balancer is a machine that takes each request and passes it
+      to one web server. Users only ever see its address.
+    board: question
+    note: 'load balancer: one address, many servers'
+  - say: 'It keeps the servers'' addresses in a file, the server list. Fenwick''s servers have names:
+      Ash, Birch, Cedar and Elm.'
+  - say: 'For each request it takes the next server in turn: Ash, Birch, Cedar, Elm, then Ash again. That''s
+      round robin: each request goes to the next server on the list.'
+    board: map@one-balancer
+    note: 'round robin: next server in turn'
+  - say: Mina opens a lamp page. The balancer passes it to Birch, whose turn it is. Birch's answer comes
+      back the same way. Mina sees one shop, whichever server answered.
+  - say: Now the size. One web server answers {{server_rps}}. Fenwick runs in {{zones}}, which are separate
+      buildings with their own power. Losing one must not take the site down.
+  - say: So the two zones left must carry the peak, the busiest moment of the day, alone. That makes {{servers}}
+      at the peak, and {{servers_quiet}} in quiet hours.
+  - say: And one balancer machine handles {{lb_node_rps}}, encryption included. The peak is {{peak_rps}}.
+      That's the next problem.
+  term: round-robin
+- step: many-nodes
+  frame: One balancer machine handles {{lb_node_rps}}, and the peak is {{peak_rps}}. And if that one machine
+    dies, the whole site is gone.
+  ask: One balancer machine handles {{lb_node_rps}}, and the peak is {{peak_rps}}. What do users connect
+    to?
+  answers:
+    right:
+    - Many alike balancer machines, with routers in front that hold the one address and spread connections
+      over them.
+    - Run enough balancer machines for the peak with a zone lost, and let the network's routers hand each
+      connection to one of them.
+    wrong:
+    - says: A bigger balancer machine
+      breaks: None carries the peak with encryption, and it's still one machine to lose.
+    - says: An active machine and a standby
+      breaks: The active one still carries the whole peak alone.
+    - says: Give the name lookup one address per machine
+      breaks: Answers to the lookup are cached for minutes, so a dead machine keeps getting users.
+  hint: The peak is far more than one machine handles. Something must hold the one address and split
+    the work.
+  beats:
+  - say: 'Run many alike balancer machines. Each is called a node: one of many alike machines doing one
+      job. We need {{lb_nodes}}, enough with a zone lost.'
+    board: map@many-nodes
+  - say: Every node announces the one address to the edge routers, the network's front door, the first
+      machines a user's data reaches. A router hands each new connection to a node.
+  - say: It picks by a hash of the connection's addresses and ports. A hash turns any value into a number
+      that looks random, and the same value always gives the same number. So a connection always reaches
+      the same node.
+    board: edge@spread
+    note: 'hash: same input, same number'
+  - say: 'That''s layer 4 balancing: spreading connections without reading the requests inside. The routers
+      never read a request.'
+    note: 'layer 4: connections, not requests'
+  - say: The nodes do. They work at layer 7, the request itself. A node ends the encryption, decrypting
+      each request, and reads its path and cookies, small values the browser sends back each time.
+  - say: A node that dies stops announcing, and the routers drop it within seconds. Their hash keeps the
+      rest in place, so only that node's connections move. Mina's browser sees one failed load, connects
+      again, and lands on another node.
+    board: edge@lost
+  - say: If a node hangs, a small watcher on its machine checks it and withdraws the address for it. A deploy of nodes works the same way. A node withdraws, lets its connections finish, and
+      is replaced.
+  - say: Why not list every node in the name lookup, the step that turns Fenwick's name into an address?
+      Its answers are cached for minutes, so a dead node keeps getting users.
+  - say: Each node keeps its own copy of the server list, and each still takes turns. But Fenwick's requests
+      aren't all alike.
+  term: layer-4-balancing
+- step: pick-by-load
+  frame: Each node still takes turns. But a page load takes {{resp_ms}} on average, and an export takes
+    seconds.
+  ask: Birch is busy with slow exports, and its turn comes up. Where should the request go, and how does
+    a node decide?
+  answers:
+    right:
+    - Somewhere less busy. Count each server's requests in flight, pick two servers at random, and send
+      to the one with fewer.
+    - Track requests in flight per server on each node, and choose the less loaded of two random servers.
+    wrong:
+    - says: Keep taking turns, it's fair
+      breaks: Requests aren't equal. Birch gets its turn however far behind it is.
+      shows: next-request@turns
+    - says: Keep one shared count per server for every node
+      breaks: That's a network round trip and two writes on every one of {{peak_rps}}.
+    - says: Always pick the server with the fewest
+      breaks: 'It works, at a cost: a scan of {{servers}} per request, and a new or fast-failing server
+        is every node''s emptiest, so they all rush it.'
+    - says: Check each server's health first
+      breaks: That's the next step, for a server that stops answering. Birch is answering, just slowly.
+  hint: What number would tell you Birch is behind, without asking Birch?
+  beats:
+  - say: 'Take one node, Node A. Its requests in flight are the ones it sent and hasn''t had answers to
+      yet: Ash 2, Birch 12, Cedar 3. Most of Birch''s are slow exports, yet taking turns still sends Birch
+      every third request.'
+    board: next-request@turns
+  - say: So measure how busy each server is by its count in flight. The count is the rate times how long
+      each request takes. An idle stream, a connection held open for updates, is counted apart.
+    board: in-flight@count
+    note: 'in flight: rate times time'
+  - say: 'At the peak that''s {{inflight}} across the fleet: {{peak_rps}}, each taking {{resp_ms}}. Over
+      {{servers}}, about {{inflight_per_server}} each.'
+  - say: Each node counts only its own requests to each server, about {{inflight_per_lb}} at the peak.
+      That small slice is a fair sample. A slow server is slow for every node, so its count climbs on all
+      of them.
+  - say: Now pick. Draw two servers at random, and send to the one with fewer in flight. That's the power
+      of two choices.
+    board: next-request@two-picks
+    note: power of two choices
+  - say: Birch loses every pair it's in. Ash beats Birch, Cedar beats Birch, and Ash beats Cedar.
+  - say: The random draw keeps nodes from rushing one server together. And two counts are cheap to compare.
+    board: map@pick-by-load
+  - say: The counts disagree a little between nodes, and that's fine. But counting can't help a server
+      that stops answering.
+  term: power-of-two-choices
+- step: probes
+  frame: 'Cedar hangs: it takes connections but never answers. Its count climbs, so it stops winning pairs.
+    But the requests already on it just wait.'
+  ask: Cedar takes connections but never answers. How does a node find out, and how fast?
+  answers:
+    right:
+    - Ask it. Each node sends Cedar a small check every few seconds, and takes it out after two misses
+      in a row.
+    - Health checks with a short timeout, a couple of misses to take it out, and several passes to bring
+      it back.
+    wrong:
+    - says: Have the check test the database too
+      breaks: One slow moment in the database fails every server's check at once, and the site goes dark.
+    - says: One missed check takes it out
+      breaks: 'It works, at a cost: a single lost packet takes out a healthy server.'
+    - says: Count errors on real requests
+      breaks: Not yet. A hung server sends no errors at all, only silence. Real errors come back two steps
+        on, for a different server.
+  hint: A crashed server refuses connections. A hung one says nothing. What could the node do to hear
+    from it?
+  beats:
+  - say: Servers go wrong in three ways. Ash crashes, Cedar hangs, and Elm fails every request at once.
+      Elm waits for later.
+    board: three-servers@rows
+  - say: 'A crashed program is easy: Ash refuses new connections, and the node knows at once. A hang says
+      nothing, so the node has to ask. A machine that loses power goes silent too, and is caught like a
+      hang.'
+  - say: Each node sends each server a health check every {{probe_s}}. It's a small request to the server's
+      readiness page, a page that answers only when the server can take work. It must answer within {{check_timeout_s}}.
+    board: map@probes
+    note: 'health check: are you ready?'
+  - say: 'Two misses in a row take a server out of that node''s choice. So Cedar is out within {{detect_s}}:
+      two checks after its last good one, plus the wait on the second.'
+    board: cedar-silent@out
+  - say: Why two? One miss could be a lost packet on a healthy server. Several passes in a row put a server
+      back.
+  - say: The readiness page checks the server itself, never the database. Otherwise one slow moment there
+      fails every check at once.
+  - say: One more guard. If more than half the servers fail a node's checks at once, the node stops trusting
+      its checks and sends to all of them.
+  - say: 'Checks are cheap: {{probe_share}} of a server''s real traffic. But Cedar''s stuck requests still
+      wait for their timeout.'
+  term: health-check
+- step: safe-retries
+  frame: When Cedar hung, it held one of Mina's page loads and her order. Both waited out their timeout,
+    the longest a node waits for an answer, and failed.
+  ask: Cedar timed out holding a page load and an order. Which may a node send to another server?
+  answers:
+    right:
+    - 'The page load, since reading twice is harmless. Never the order: it may have gone through on Cedar.'
+    - Only requests that are safe to run twice, plus any refused connection. An order is checked again
+      by its id instead.
+    wrong:
+    - says: Resend every failed request to another server
+      breaks: An order that reached Cedar may have gone through. Sent again, Mina could pay twice.
+      shows: cedar-order@rows
+    - says: Never resend anything
+      breaks: 'It works, at a cost: a refused connection, which nothing reached, becomes an error for
+        Mina.'
+    - says: Use one short timeout for every request
+      breaks: Exports and uploads take seconds, so every one of them would be cut.
+  hint: 'For each request, ask: if it ran twice, would anything change?'
+  beats:
+  - say: 'First, the timeout. Each route, a kind of request picked out by its path, gets its own: {{timeout_s}}
+      for a page, and {{long_timeout_s}} for an export or an upload.'
+  - say: Now, may a node send a failed request again? Only if running it twice does no harm. A request
+      like that is idempotent.
+    board: cedar-order@rows
+    note: 'idempotent: safe to run twice'
+  - say: 'A refused connection is always safe to resend: nothing reached the server. A page read is safe
+      too. So Mina''s page load goes once to another server, and so does a page read that gets a server
+      error back. She sees a slow page, not an error.'
+  - say: Her order may have reached Cedar, and Cedar may have saved it, or still be working on it. So a
+      node never resends it.
+  - say: Each order carries an id, made before Mina pays. The server saves the order under that id first,
+      then sends the same id with the payment, and the payment provider charges each id once.
+  - say: Mina sees "checking your order", and her page asks again with the same order id. Whether Cedar
+      saved it or not, the provider sees one id, so she pays once.
+  - say: Resends add load just when servers are failing. So each node resends at most {{retry_share}}
+      of its requests.
+  - say: 'The cost: Mina waits up to {{timeout_s}} to hear about her order. Now, back to Elm.'
+    board: map@safe-retries
+  term: idempotent
+- step: real-errors
+  frame: Here's the problem from the start. After a bad release, Elm answers every request with an error
+    within a millisecond. Its readiness page still works, so its health check passes.
+  ask: Elm answers every request with an error within a millisecond, and its health check passes. Does
+    it get more traffic or less, and how do we stop it?
+  answers:
+    right:
+    - More, since its count stays near zero and it wins its pairs. Each node counts real errors in a row,
+      and takes Elm out after a few.
+    - 'It draws about twice its share. Watch real answers: after several errors in a row, a node takes
+      Elm out for a while.'
+    wrong:
+    - says: The health check will catch it
+      breaks: The check passes, since the page it asks for still works.
+    - says: Elm is failing, so it gets fewer requests
+      breaks: Failing fast keeps its count near zero, so it wins more pairs, not fewer.
+      shows: elm-errors@fast
+    - says: Make the check test a real page and the database
+      breaks: A check on the database fails every server when the database blips, and empties the fleet.
+  hint: Think about Elm's count in flight. How long does each of its requests stay?
+  beats:
+  - say: Elm's errors come back so fast that its count in flight is nearly always zero. So it wins every
+      pair it's drawn into.
+  - say: Each request draws two servers, so a server is in about two pairs for each request that's its
+      fair share. A usual server wins half of those, which gives it its share. Elm wins all of them, so
+      it gets about twice its share.
+    board: elm-errors@fast
+    note: failing fast draws more
+  - say: 'Health checks can''t see this. So watch real answers. Each node counts each server''s errors
+      in a row: server errors and timeouts, never a request the user got wrong.'
+  - say: 'After {{eject_errors}}, the node takes the server out. That''s outlier detection: taking out
+      a server whose real requests fail while its checks pass.'
+    board: map@real-errors
+    note: 'outlier detection: real errors'
+  - say: Elm draws twice its share, spread over {{lb_nodes}}. So each node sees {{eject_errors}} from
+      Elm within {{eject_ms}}.
+    board: elm-errors@out
+  - say: A node takes Elm out for a while, then tries again. Each time it's taken out again, the time
+      out doubles.
+  - say: And a node never takes out more than a tenth of the servers this way. A fault on every server
+      is a bad deploy, and the deploy must be stopped.
+  - say: A server failing one request in twenty almost never makes {{eject_errors}} in a row; on one node
+      that takes hours. An error rate per server catches that one.
+  term: outlier-detection
+- step: join-slowly
+  frame: Servers come and go all day. In a sale the fleet grows from {{servers_quiet}} to {{servers}},
+    and every deploy replaces every server. A file on each node is out of date within the hour.
+  ask: Fir has just started, with nothing in flight and cold caches. What happens if every node uses it
+    at once?
+  answers:
+    right:
+    - It wins every pair until its count catches up, so a burst lands on cold caches. So bring it in as
+      warming, then grow its weight slowly.
+    - Keep Fir out until its checks pass, then raise its share slowly, so a node rarely draws it at first.
+    wrong:
+    - says: Add Fir to the list at full weight
+      breaks: With nothing in flight it wins every pair it's in until its count matches the others. That's
+        a burst of requests on cold caches.
+    - says: Lower Fir's weight inside the comparison
+      breaks: 'It works, at a cost: compare in flight plus one, divided by weight. Zero over any weight still
+        wins, so the plus one is what holds Fir back.'
+    - says: Have each node read the list from the registry on every request
+      breaks: That's a network call per request, and the registry down takes routing down.
+  hint: Fir's count is zero. What decides how often Fir even gets into a pair?
+  beats:
+  - say: First, where the list lives. A registry is a small service, copied on a few machines, that holds
+      the server list with a version number.
+    board: map@join-slowly
+    note: 'registry: the list, versioned'
+  - say: The autoscaler, the job that starts and stops servers to match traffic, changes it. So do deploys.
+      The nodes are listed there too, so each node knows how many nodes are live.
+  - say: Each node copies the list into memory and watches for new versions. If the registry is down,
+      it keeps routing on its last copy.
+  - say: 'Now Fir. It joins as warming: every node checks it, but none sends it work. Once several checks
+      pass, the autoscaler marks it ready.'
+    board: fir-joins@warming
+  - say: Ready isn't up to speed. Its caches, the data a server keeps in memory to answer fast, are cold.
+      And with nothing in flight, Fir wins every pair until its count matches the others.
+  - say: So give each server a weight, how often a node draws it into a pair. Fir's weight grows from
+      little to full over {{ramp_up_s}}. That's slow start.
+    board: fir-joins@ramp
+    note: 'slow start: weight grows'
+  - say: The weight sets how often a node draws Fir into a pair. Fir still wins the pairs it's in, but
+      it's in few at first.
+  - say: 'The cost: Fir carries its full share only {{ramp_up_s}} after it''s ready. Joining is safe now.
+      Leaving is next.'
+  term: slow-start
+- step: drain
+  frame: 'A deploy replaces Ash. Right now Ash holds about {{inflight_per_server}}: page loads, an upload,
+    and Mina''s order-tracking stream, a connection that stays open for updates.'
+  ask: A deploy must stop Ash while it holds page loads, an upload and a stream. What happens first?
+  answers:
+    right:
+    - 'Stop new work first: mark Ash draining in the list and fail its own check. Then let its work finish,
+      up to a deadline, and stop it.'
+    - Take Ash out of rotation, let requests in flight finish with a time limit, tell streams to reconnect,
+      then shut it down.
+    wrong:
+    - says: Take Ash off the list and stop it at once
+      breaks: Everything in flight on it is cut, and a node still on the old list keeps sending to it.
+    - says: Wait until Ash is idle
+      breaks: 'It works, at a cost: a stream never ends by itself, so Ash may never be idle.'
+  hint: 'Two things must happen, in order: no new work, then old work finishing. What tells the stragglers?'
+  beats:
+  - say: Stopping Ash at once cuts everything on it. Waiting until it's idle doesn't work either, since
+      a stream never ends by itself.
+  - say: So Ash leaves in two steps. First, new work stops. A new version of the list marks Ash draining,
+      on its way out.
+    board: ash-leaves@stop-new
+  - say: Ash also fails its own readiness check, so a node still on the old list stops too, within {{detect_s}}.
+      Until then, Ash keeps answering what it gets.
+  - say: Second, the work in flight finishes, up to a deadline of {{drain_s}}. Page loads end in milliseconds.
+      The stream is told to reconnect, and lands on another server.
+    board: ash-leaves@gone
+  - say: 'That''s connection draining: a leaving server finishes its work while it gets no new work.'
+    board: map@drain
+    note: 'draining: no new work, then stop'
+  - say: 'The cost: each batch of a deploy takes up to {{drain_s}} longer. An export still running at
+      the deadline is cut, and its user starts it again.'
+  term: connection-draining
+- step: agree-on-server
+  frame: Mina's cart lives in one server's memory, so every cart request must reach that server. She adds
+    a lamp, then a bulb, before the first answer comes back. One request reaches Node A, one Node B, and
+    Node A's list already has Fir.
+  ask: Two nodes whose lists differ by one server both get one of Mina's cart requests. How do they pick
+    the same server?
+  answers:
+    right:
+    - Hash something both can see, her session id, onto a circle of servers' points, so a list that differs
+      by Fir barely changes the answer.
+    - Use consistent hashing on the session id, so two lists that differ by one server agree on nearly
+      every session.
+    wrong:
+    - says: Hash the user's network address
+      breaks: A whole office shares one address and lands on one server.
+    - says: Hash the session id, take the remainder by the number of servers
+      breaks: Node A divides by five and Node B by four. Five of six sessions land somewhere different.
+      shows: list-change@remainder
+    - says: Put the server's name in a cookie
+      breaks: Not on its own. Mina's first two add-to-cart requests carry no such cookie yet, and reach two
+        nodes at once. It comes back in the next step, on top of a shared rule.
+  hint: Both nodes see Mina's session id. Can you place servers and sessions so that one more server moves
+    only a few sessions?
+  beats:
+  - say: Both nodes see Mina's session id. A session is one visitor's stretch of use, and the shop gave
+      Mina its id in a cookie on her first page.
+  - say: The obvious way divides the hash by the number of servers and keeps the remainder, what's left
+      over. Five of six sessions move when Fir is added.
+    board: list-change@remainder
+  - say: Why not name her server on her first page? That server may be gone by the time she adds a lamp,
+      and some clients send no cookies. So the nodes need a shared rule for a session with no usable cookie.
+  - say: So put servers and sessions on one circle of hash values. Each server owns {{points_per_server}},
+      spots on it. A session goes clockwise to the next point a server owns.
+    board: hash-circle@lands
+  - say: 'That''s consistent hashing: servers and keys on one circle, so a change of servers moves few
+      keys.'
+    note: 'consistent hashing: one circle'
+  - say: When Fir joins, it takes only the sessions just before its points. Here only Omar moves. Mina
+      stays on Birch for both nodes.
+    board: list-change@circle
+  - say: With {{servers}}, one more server moves {{circle_moved}} of sessions. Many points per server
+      keep the shares even.
+  - say: 'Only ready servers of the registry''s list go on the circle. A server this node''s checks took
+      out is skipped: the node walks on to the next point.'
+    board: map@agree-on-server
+  - say: Each node keeps the circle in memory, {{circle_points}}, and rebuilds it when the list changes.
+  term: consistent-hashing
+- step: keep-server
+  frame: The circle keeps nodes agreeing. But a sale adds hundreds of servers at once, from {{servers_quiet}}
+    to {{servers}}, and together the new servers own {{moved_share}} of the circle.
+  ask: In a surge the fleet grows from {{servers_quiet}} to {{servers}}. How does Mina's cart stay on
+    Birch?
+  answers:
+    right:
+    - Remember her server. The first node to place her sets a signed cookie naming Birch, and cart requests
+      follow it while Birch is ready and not taken out.
+    - A cookie with the server's name, set once, so growth of the fleet doesn't move her. The circle only
+      places sessions without one.
+    wrong:
+    - says: Rely on the circle alone
+      breaks: The new servers own {{moved_share}} of the circle once the fleet has grown, so that share
+        of carts lands somewhere empty.
+      shows: fleet-grows@grows
+    - says: Put Birch's network address in the cookie
+      breaks: 'It works, at a cost: addresses get reused by new servers, and an unsigned cookie lets a
+        user pick a server.'
+    - says: Move carts into the shared store
+      breaks: That's the real fix, and the shop should make it. Until it does, the balancer must keep
+        carts where they are.
+  hint: Once Mina has a server, what could she carry that names it?
+  beats:
+  - say: Once a session has a server, remember it. The node that first places Mina sets a cookie naming
+      Birch.
+    board: mina-returns@first
+  - say: It names Birch rather than an address, since addresses get reused. And it's signed, marked with
+      a secret only the nodes hold, so a user can't edit it.
+  - say: Only cart and checkout requests follow it; page loads are still picked by load. A cart request
+      goes to Birch while Birch is ready and this node's checks and error counts haven't taken it out.
+    board: mina-returns@again
+  - say: 'That''s a sticky session: a session''s requests go to one server.'
+    board: map@keep-server
+    note: 'sticky session: one server'
+  - say: The circle only places a session with no cookie, or one whose server has gone or is draining.
+      Then the node writes a new cookie.
+    board: fleet-grows@cookie
+  - say: 'The cost: a cookie can''t help when a server leaves. When Birch leaves, its {{sessions_per_server}}
+      lose their carts.'
+  - say: Every deploy replaces every server, so every cart is lost several times a day. The real fix is
+      moving the cart to the shared store.
+  term: sticky-session
+- step: overload
+  frame: A sale starts in quiet hours, and traffic climbs from {{quiet_rps}} to {{peak_rps}} over {{ramp_min}}.
+    The autoscaler orders the peak fleet at once, but a new server takes {{boot_min}}.
+  ask: For a few minutes of a sale, more arrives than the fleet can answer. Who waits, for how long, and
+    who is told no?
+  answers:
+    right:
+    - Refuse early, by priority. Cap each server's requests in flight, let a request wait briefly, then
+      refuse it fast. Exports go first; checkout keeps slots.
+    - 'Shed load: bounded waits, quick busy answers with a retry time, and a reserve for sign-in and checkout.'
+    wrong:
+    - says: Queue them, nobody is turned away
+      breaks: The line grows to {{backlog}}, a wait of {{wait_at_boot}}, past our {{timeout_s}} timeout.
+        Servers work for users who have left.
+      shows: sale-surge@queue
+    - says: Autoscale faster
+      breaks: A new server still takes {{boot_min}}, and the surge passes the fleet long before.
+    - says: Send Mina's cart request to another server when Birch is full
+      breaks: Her cart lives on Birch. Anywhere else she'd see an empty cart, so it waits or is refused.
+  hint: If a request will be answered too late to matter, is waiting kinder than a fast no?
+  beats:
+  - say: 'When the first new servers are ready, arrivals reach {{surge_demand}}. The quiet fleet answers
+      {{quiet_capacity}}: {{servers_quiet}}, each answering {{server_rps}}.'
+  - say: Arrivals pass that {{cross_s}} into the sale, and for {{overload_s}} more comes in than goes
+      out.
+    board: sale-surge@surge
+  - say: Letting everyone wait builds a backlog, a line of waiting requests, of {{backlog}}. The last request
+      waits {{wait_at_boot}}, past our {{timeout_s}} timeout.
+    board: sale-surge@queue
+  - say: So refuse early. Each server is allowed {{server_cap_inflight}}, what it holds at full speed. Call
+      each one a slot. Idle streams are counted apart, so they don't take slots.
+  - say: Each node keeps to its share, the limit divided by the nodes now live, a count it reads from the
+      registry. With all {{lb_nodes}} live, that's {{node_cap}}.
+  - say: When both picks are full, the node tries one more server. Then a request waits at most {{max_wait_ms}},
+      and is refused at once with a time to retry.
+  - say: 'That''s load shedding: refusing some requests early, so the rest are answered fast.'
+    board: sale-surge@refuse
+    note: 'load shedding: a fast no'
+  - say: Exports go first. Sign-in and checkout take any free slot first, and keep a reserve of {{critical_reserve}}
+      of the slots. That's more than their {{critical_share}} of requests, since more arrives than the
+      quiet fleet answers.
+    board: who-waits@rows
+  - say: 'A cart request can''t go elsewhere: if Birch is full, it waits or is refused.'
+    board: map@overload
+  - say: 'The cost: just before new servers land, {{excess}} are told busy, {{shed_share}} of arrivals.
+      Mina''s checkout goes through.'
+  term: load-shedding
+recap:
+- say: Here's the whole system. We started with one balancer taking turns, and let one server at a time
+    break it.
+  board: map
+- say: The peak gave us many nodes behind the edge routers. Unequal requests gave us two random picks
+    by requests in flight.
+  board: flow-request
+- say: A hung server gave us health checks. A failed request gave us safe resends. A server failing fast
+    gave us real error counts.
+- say: Servers joining and leaving gave us a registry, slow start and draining.
+  board: flow-replace
+- say: A cart in one server's memory gave us a circle of hashes and a cookie. A surge gave us limits and
+    fast refusals by priority.
+- say: If you remember one thing, make it this. Each part is there because one server went wrong in one
+    way.

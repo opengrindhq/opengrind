@@ -1,0 +1,273 @@
+# The interviewer's notes for Load Balancer, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: 'Let''s design the load balancer for Fenwick, an online shop. Take Mina, who shops there in the
+  evening: she browses, fills a cart and checks out. Her browser talks to one address, and a fleet of
+  web servers does the work behind it. How would you build what sits between them?'
+clarifications:
+- ask: How much traffic is there?
+  answer: '{{peak_rps}} at the daily peak, {{quiet_rps}} in quiet hours. A sale can go from quiet to peak
+    in {{ramp_min}}.'
+  shows: question
+- ask: What does one web server take?
+  answer: About {{server_rps}} before it slows down. A request takes {{resp_ms}} on average, but exports
+    and uploads take seconds.
+- ask: Do servers keep sessions in memory?
+  answer: Most routes keep them in a shared store. The cart is older and keeps them in the server's memory.
+    Each visitor gets a session id on their first page.
+- ask: Which requests may we send again if a server dies?
+  answer: Anything that can't change data twice, like reading a page. Never an order or a payment that
+    may have reached a server.
+- ask: Where does it run?
+  answer: One region, in {{zones}}. Losing a whole zone at the peak must not take the site down.
+- ask: Which requests matter most?
+  answer: Sign-in and checkout, about {{critical_share}} of requests. Exports can wait.
+- ask: How long does a new server take to start?
+  answer: About {{boot_min}} until it passes its checks. We deploy several times a day, and each deploy
+    replaces every server.
+- ask: What does one balancer machine handle?
+  answer: About {{lb_node_rps}}, with encryption.
+- ask: Do we need several regions?
+  answer: Not now. One region.
+path:
+- phase: Scope, and sizing the fleet with a zone lost
+  minutes: 5
+  steps: []
+- phase: One address, then many balancer machines
+  minutes: 7
+  steps:
+  - one-balancer
+  - many-nodes
+- phase: Picking a server, and servers that go wrong
+  minutes: 15
+  steps:
+  - pick-by-load
+  - probes
+  - safe-retries
+  - real-errors
+- phase: Servers joining and leaving
+  minutes: 8
+  steps:
+  - join-slowly
+  - drain
+- phase: Carts on one server, and a surge
+  minutes: 10
+  steps:
+  - agree-on-server
+  - keep-server
+  - overload
+probes:
+- step: one-balancer
+  first: What's the least you'd put at the one address?
+  push:
+  - How does it choose a server for each request?
+  - What does one balancer machine handle, against the peak?
+  good: Puts one balancer in front that passes requests round the server list, and sees that one machine
+    handling {{lb_node_rps}} can't carry {{peak_rps}} and is a single point of failure.
+- step: many-nodes
+  first: One machine can't carry the peak. What do users connect to?
+  push:
+  - How does one address reach many machines?
+  - What happens to Mina's connection when the machine holding it dies?
+  - Why not list every machine in the name lookup?
+  good: Runs {{lb_nodes}} alike machines, enough with a zone lost. Routers hold the one address and hand
+    each connection to a machine by a hash of its addresses and ports, without reading it. The machines
+    read requests. A dead machine stops announcing and is dropped within seconds; the routers' hash moves
+    only its connections, which reconnect elsewhere. A watcher on each machine withdraws the address when
+    it hangs, and a deploy withdraws a machine, lets its connections finish, then replaces it. Lookup answers are cached for minutes, so that way keeps users on a dead machine.
+- step: pick-by-load
+  first: Birch is stuck on slow exports. Where does the next request go?
+  push:
+  - How does each balancer machine know Birch is busy, without asking the others?
+  - Why not always pick the least busy server?
+  good: Counts requests in flight per server on each machine, about {{inflight_per_lb}} each at the peak,
+    a fair sample. Picks two servers at random and sends to the one with fewer. Says a full scan sends
+    every machine to the same new or fast-failing server at once.
+- step: probes
+  first: Cedar accepts connections but never answers. How do you find out, and how fast?
+  push:
+  - What does the check ask for?
+  - What if most servers fail their checks at once?
+  good: A check every {{probe_s}} with a {{check_timeout_s}} timeout, two misses to take a server out,
+    so up to {{detect_s}}. The check tests the server, not the database. If more than half fail at once,
+    the machine ignores its checks and sends to all.
+- step: safe-retries
+  first: Cedar timed out holding a page load and an order. What do you send again?
+  push:
+  - Did the order happen?
+  - What stops resends from piling on in a bad moment?
+  good: 'Resends a refused connection or a page read once, including a page read that got a server error.
+    Never resends the order; the order id is saved first and sent with the payment, so the provider charges
+    once, and the page asks again with the same id, which the database keeps once. Timeouts are per route: {{timeout_s}} for a
+    page, {{long_timeout_s}} for an export. Caps resends at {{retry_share}} of requests.'
+- step: real-errors
+  first: After a bad release, Elm answers every request with an error within a millisecond, and its check
+    passes. What happens to Elm's traffic?
+  push:
+  - Why more, not less?
+  - How quickly is it out, and what stops this from emptying the fleet?
+  good: Sees Elm's count stays near zero so it wins its pairs and draws about twice its share. Counts
+    server errors and timeouts in a row on each machine; after {{eject_errors}} the machine takes Elm
+    out, within about {{eject_ms}}. Doubles the time out on repeats, and never takes out more than a tenth
+    of servers.
+- step: join-slowly
+  first: The fleet grows from {{servers_quiet}} to {{servers}} in a sale. Where does each balancer machine
+    get the server list?
+  push:
+  - What if that service is down?
+  - A new server has nothing in flight and cold caches. What happens to it?
+  good: A small replicated registry holds the list with a version; machines copy it into memory and keep
+    their last copy if it's down. A new server joins as warming, then its weight grows over {{ramp_up_s}},
+    and the weight sets how often it's drawn, since a zero count wins a plain comparison until it catches
+    up. Comparing in flight plus one, divided by weight, also works.
+- step: drain
+  first: A deploy must stop Ash while it holds page loads, an upload and an open stream. What happens?
+  push:
+  - A balancer machine hasn't seen the new list yet. What does it do?
+  good: Marks Ash draining in the list and has Ash fail its own check, so stragglers stop within {{detect_s}},
+    while Ash keeps answering. Then waits up to {{drain_s}}, tells streams to reconnect, and stops Ash.
+- step: agree-on-server
+  first: Mina's cart lives in one server's memory. Two of her cart requests reach two machines whose lists
+    differ by one server. How do they agree?
+  push:
+  - What do you hash, and what goes wrong with the remainder?
+  - Why not just set a cookie naming the server?
+  good: Hashes the session id onto a circle where each server owns many points; one more server moves
+    {{circle_moved}} of sessions, against {{remainder_moved}} by remainder. Builds the circle from ready
+    servers in the list and skips one this machine's checks took out. A cookie alone fails for the first
+    two add-to-cart requests, and a server named on the first page may be gone by then.
+- step: keep-server
+  first: The fleet grows from {{servers_quiet}} to {{servers}}. What happens to Mina's cart?
+  push:
+  - What does your fix not cover?
+  good: Sees new servers take {{moved_share}} of the circle. Sets a signed cookie naming the server, not
+    its address. Only cart and checkout requests follow it, while the server is ready and this machine's
+    checks and error counts haven't taken it out; page loads are still picked by load. The circle places
+    the rest, then a new cookie is written. Says deploys and shrinking still lose carts, and the real
+    fix is the shared store.
+- step: overload
+  first: A sale starts in quiet hours. New servers take {{boot_min}}. What happens meanwhile?
+  push:
+  - Why not let requests wait in line?
+  - Who gets told no first?
+  good: Works out {{surge_demand}} against {{quiet_capacity}}, and that a line would reach {{backlog}},
+    a wait of {{wait_at_boot}}. Caps each server at {{server_cap_inflight}}, divided by the machines now
+    live, waits at most {{max_wait_ms}}, then refuses fast with a retry time. Refuses exports first, gives
+    sign-in and checkout any free slot first plus a reserve of {{critical_reserve}}; about {{shed_share}} of arrivals are refused just before new servers
+    land.
+- step: bad-deploy
+  first: A release fails one request in twenty on every new server. What catches it?
+  good: No server stands out, so per-machine error counts won't fire. Deploys in batches, compares the
+    new servers' error rate with the old, and stops and rolls back. Keeps an error rate per server for
+    a server failing only some requests.
+- step: zone-lost
+  first: The sale starts while a zone is already down. What changes?
+  good: The quiet fleet now answers {{quiet_zone_lost}}, exactly the quiet traffic, so refusals start
+    at once and reach {{shed_zone_lost}} of arrivals before new servers land. Each machine left divides
+    a server's limit by the live machines, so its share grows to {{node_cap_zone_lost}}. Sign-in and checkout
+    need more than their reserve now, and get free slots first. Adds servers only in the zones left.
+- step: which-layer
+  first: Why do your balancer machines read requests at all?
+  good: Picking by requests in flight, counting errors, reading the cart path and cookie all need the
+    request. A connection-only balancer fits alike requests with no sessions, such as database copies.
+- step: no-middle
+  first: For calls between Fenwick's own services, do you need balancer machines?
+  good: Each caller can pick a server itself with the same picks, checks and error counts, saving a hop;
+    every caller must then carry that logic and read the registry. Browsers can't.
+wrong_roads:
+- says: Put one big balancer machine at the address
+  exposes: None carries {{peak_rps}} with encryption, and it's a single point of failure.
+- says: Return several addresses from the name lookup and let browsers choose
+  exposes: Answers are cached for minutes, so users keep reaching a dead machine.
+- says: Keep a shared count per server that every balancer machine updates
+  exposes: A network round trip and two writes on every request at the peak.
+- says: Have the readiness check test the database
+  exposes: One slow moment in the database fails every server's check, and the site goes dark.
+- says: Resend any failed request to another server
+  exposes: An order that reached a hung server may have gone through, so the user may pay twice.
+  shows: cedar-order@rows
+- says: A server returning errors gets less traffic
+  exposes: Failing fast keeps its count near zero, so it wins more picks and draws about twice its share.
+  shows: elm-errors@fast
+- says: Hash the session id by remainder over the server count
+  exposes: One more server moves {{remainder_moved}} of sessions, and two machines with different lists
+    disagree on nearly all.
+  shows: list-change@remainder
+- says: Queue everything in a surge, so nobody is turned away
+  exposes: The line reaches {{backlog}}, a wait of {{wait_at_boot}}, past the timeout, and servers work
+    for users who have left.
+  shows: sale-surge@queue
+levels:
+  mid: Puts many balancer machines behind routers, picks by load once pushed, and adds health checks with
+    a timeout. Keeps a cart on one server with a cookie, and says a surge needs more servers.
+  senior: Sizes machines and servers with a zone lost. Picks the fewer in flight of two random servers
+    and says why counts per machine are enough. Resends only safe requests, catches a server failing fast
+    by real errors, drains servers before stopping them, and refuses early by priority in a surge, with
+    numbers.
+  staff: 'Sees unprompted that a fast-failing server wins every pair, and a new one wins until its count
+    catches up, and fixes both: error counts with a cap on how many servers go out, and a weight that sets
+    the draw. Places sessions on a circle
+    of hashes from the list''s ready servers, with a cookie on top, and says what still loses carts. Works
+    the surge against the quiet fleet, and covers a bad deploy and a zone lost.'
+rubric:
+- dimension: requirements
+  strong: Asks about traffic and how fast it changes, which requests are safe to resend, which sessions
+    live in memory, zones, and which requests matter most.
+  weak: Designs a balancer without asking what may be resent or which sessions need one server.
+  level:
+    mid: Asks about traffic and sessions once the opening is given.
+    senior: Asks which requests are safe to resend, and about zones.
+    staff: Also asks how fast traffic swings, how long servers take to start, and which requests matter
+      most.
+- dimension: estimation
+  strong: Sizes servers and balancer machines with a zone lost, works out requests in flight per server,
+    and the surge against the quiet fleet.
+  weak: Opens with long arithmetic that decides nothing, or never sizes the surge.
+  level:
+    mid: Compares one balancer machine with the peak.
+    senior: Sizes the fleet with a zone lost, and the time to catch a hung server.
+    staff: 'Works the surge: when arrivals pass the fleet, the line it would build, and the share refused.'
+- dimension: architecture
+  strong: Routers in front of many balancer machines, a registry with a versioned list, two random picks
+    by requests in flight, checks and error counts, a circle with a cookie, and limits per server.
+  weak: One balancer taking turns, with a list in a file.
+  level:
+    mid: Reaches many machines, health checks and a cookie, with help.
+    senior: Adds the registry, draining and picking by load unprompted.
+    staff: Ties each part to the server failure it handles, and says where each piece of state lives.
+- dimension: deepDive
+  strong: Explains why a fast-failing or new server draws more traffic, why counts per machine are enough,
+    and why a circle keeps two lists agreeing.
+  weak: Names health checks and stops there.
+  level:
+    mid: Sees a hung server needs a check with a timeout.
+    senior: Finds the fast-failing server alone, and fixes it with real error counts.
+    staff: Also fixes a new server winning every pair, and bounds what the circle moves.
+- dimension: tradeoffs
+  strong: 'Says what each choice costs: a few seconds to catch a hang, slower deploys while draining,
+    carts lost when servers leave, refusals in a surge.'
+  weak: Presents every choice as free.
+  level:
+    mid: Names the cost of a timeout once asked.
+    senior: Weighs waiting in line against refusing early, with numbers.
+    staff: Names a cost for every choice unasked, and says the cart belongs in the shared store.
+- dimension: communication
+  strong: Starts with one balancer, and names the server failure that breaks each step before fixing it.
+  weak: Draws the final system first, and can't say why each part is there.
+  level:
+    mid: Explains each part when asked why it's there.
+    senior: Leads the design, naming what breaks before each change.
+    staff: Keeps time across phases, and steers toward the hardest open problem.
+notes: 'Never hand over a fix. When a candidate is stuck, ask a smaller question about one server, such
+  as what Elm''s count in flight looks like. Don''t describe a mechanism or give its sizes; the good answers
+  above are for judging, not for saying. Listen for picking by load. Most candidates say least connections;
+  ask how each machine knows, and let them find that counts per machine are enough. Ask about Elm only
+  once picking by load is in place, and let the candidate''s own design show that it draws more traffic.
+  A candidate who keeps a cart on one server with a cookie alone is fine at first; ask what two machines
+  do with Mina''s first two add-to-cart requests. Moving carts to the shared store is the right long-term answer,
+  not a wrong road; ask what the balancer does until then. Counting errors on a server is the fix for
+  Elm, while a hung server needs a check; if a candidate offers error counts for Cedar, ask what errors
+  a silent server sends. A candidate who weights the comparison instead of the draw is right if it compares in flight plus one,
+  divided by weight; without the plus one, a zero count still wins. If asked who checks the balancer machines,
+  a watcher on each withdraws the address when it hangs. Judge by what the candidate reached alone: a step reached only after a nudge
+  counts a level lower. Keep to the phase minutes, and move on when a phase runs out, so every phase gets
+  asked.'

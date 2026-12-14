@@ -1,0 +1,222 @@
+# Load Balancer's numbers. Each one shows only where it decides something; the outline names
+# which step shows which. Units are written as words, so prose reads them aloud well.
+given:
+  - id: peak_rps
+    label: Requests a second at the daily peak
+    value: 800000
+    unit: requests a second
+  - id: quiet_rps
+    label: Requests a second in quiet hours
+    value: 200000
+    unit: requests a second
+  - id: ramp_min
+    label: How long a sale takes to go from quiet to peak
+    value: 10
+    unit: minutes
+  - id: server_rps
+    label: Requests a second one web server answers before it slows down
+    value: 4000
+    unit: requests a second
+  - id: resp_ms
+    label: How long an average request takes
+    value: 50
+    unit: milliseconds
+  - id: zones
+    label: Zones the shop runs in
+    value: 3
+    unit: zones
+  - id: lb_node_rps
+    label: Requests a second one balancer machine handles, encryption included
+    value: 80000
+    unit: requests a second
+  - id: boot_min
+    label: How long a new web server takes, from asked for to passing its checks
+    value: 3
+    unit: minutes
+  - id: probe_s
+    label: Time between two health checks of one server by one node
+    value: 2
+    unit: seconds
+  - id: check_timeout_s
+    label: How long a health check waits for an answer
+    value: 1
+    unit: seconds
+  - id: eject_errors
+    label: Errors in a row before a node takes a server out
+    value: 5
+    unit: errors
+  - id: sessions
+    label: Sessions open at the peak
+    value: 3000000
+    unit: sessions
+  - id: critical_share
+    label: Share of requests that are sign-in or checkout
+    value: 10
+    unit: '%'
+  - id: timeout_s
+    label: How long a node waits for a page request
+    value: 5
+    unit: seconds
+  - id: long_timeout_s
+    label: How long a node waits for an export or an upload
+    value: 60
+    unit: seconds
+  - id: retry_share
+    label: Most of a node's requests it may send again
+    value: 10
+    unit: '%'
+  - id: ramp_up_s
+    label: How long a new server's weight takes to grow to full
+    value: 60
+    unit: seconds
+  - id: drain_s
+    label: Longest a leaving server is given to finish its work
+    value: 30
+    unit: seconds
+  - id: max_wait_ms
+    label: Longest a request waits at a node for a free slot
+    value: 100
+    unit: milliseconds
+  - id: points_per_server
+    label: Points each server owns on the hash circle
+    value: 100
+    unit: points
+
+sums:
+  - id: servers
+    label: Web servers at the peak, enough with a zone lost
+    formula: ceil(ceil(peak_rps / server_rps) * zones / (zones - 1))
+    unit: web servers
+  - id: servers_quiet
+    label: Web servers in quiet hours, enough with a zone lost
+    formula: ceil(quiet_rps / server_rps * zones / (zones - 1))
+    unit: web servers
+  - id: lb_nodes
+    label: Balancer nodes at the peak, enough with a zone lost
+    formula: ceil(ceil(peak_rps / lb_node_rps) * zones / (zones - 1))
+    unit: balancer nodes
+  - id: inflight
+    label: Requests in flight across the fleet at the peak
+    formula: peak_rps * resp_ms / 1000
+    unit: requests in flight
+  - id: inflight_per_server
+    label: Requests in flight on one web server at the peak
+    formula: round(inflight / servers)
+    unit: requests in flight
+  - id: inflight_per_lb
+    label: One node's requests in flight on one web server at the peak
+    formula: round(inflight / servers / lb_nodes)
+    unit: requests in flight
+  - id: detect_s
+    label: Longest until a hung server is out, two missed checks
+    formula: 2 * probe_s + check_timeout_s
+    unit: seconds
+  - id: probe_share
+    label: Health checks against one server's real traffic at the peak
+    formula: 100 * (lb_nodes / probe_s) / (peak_rps / servers)
+    unit: '%'
+  - id: eject_ms
+    label: How long Elm takes to fail five requests in a row on one node
+    formula: 1000 * eject_errors * lb_nodes / (2 * peak_rps / servers)
+    unit: milliseconds
+  - id: remainder_moved
+    label: Sessions placed differently by remainder when one server is added
+    formula: 100 * servers / (servers + 1)
+    unit: '%'
+  - id: circle_moved
+    label: Sessions placed differently on the circle when one server is added
+    formula: 100 / (servers + 1)
+    unit: '%'
+  - id: circle_points
+    label: Points on the hash circle at the peak
+    formula: servers * points_per_server
+    unit: points
+  - id: moved_share
+    label: Sessions the new servers take on the circle, quiet fleet to peak fleet
+    formula: 100 * (1 - servers_quiet / servers)
+    unit: '%'
+  - id: sessions_per_server
+    label: Sessions on one web server at the peak
+    formula: sessions / servers
+    unit: sessions
+  - id: server_cap_inflight
+    label: Requests in flight one web server is allowed
+    formula: server_rps * resp_ms / 1000
+    unit: requests in flight
+  - id: node_cap
+    label: One node's share of a server's allowance, with every node live
+    formula: floor(server_cap_inflight / lb_nodes)
+    unit: requests in flight
+  - id: node_cap_zone_lost
+    label: One node's share of a server's allowance, with a zone's nodes lost
+    formula: floor(server_cap_inflight / (lb_nodes * (zones - 1) / zones))
+    unit: requests in flight
+  - id: quiet_capacity
+    label: What the quiet fleet answers
+    formula: servers_quiet * server_rps
+    unit: requests a second
+  - id: surge_demand
+    label: Requests arriving when the first new servers are ready
+    formula: quiet_rps + (peak_rps - quiet_rps) * boot_min / ramp_min
+    unit: requests a second
+  - id: excess
+    label: Requests a second the quiet fleet can't answer, just before new servers land
+    formula: surge_demand - quiet_capacity
+    unit: requests a second
+  - id: shed_share
+    label: Share of arrivals refused just before new servers land
+    formula: 100 * excess / surge_demand
+    unit: '%'
+  - id: cross_s
+    label: When arrivals pass what the quiet fleet answers
+    formula: 60 * ramp_min * (quiet_capacity - quiet_rps) / (peak_rps - quiet_rps)
+    unit: seconds
+  - id: overload_s
+    label: How long arrivals run over the quiet fleet before new servers land
+    formula: 60 * boot_min - cross_s
+    unit: seconds
+  - id: backlog
+    label: The line of waiting requests when new servers land, if nobody is refused
+    formula: excess * overload_s / 2
+    unit: requests
+  - id: wait_at_boot
+    label: How long the last request in that line waits
+    formula: backlog / quiet_capacity
+    unit: seconds
+  - id: critical_reserve
+    label: Slots sign-in and checkout need in the surge
+    formula: critical_share * surge_demand / quiet_capacity
+    unit: '%'
+  - id: quiet_zone_lost
+    label: What the quiet fleet answers with a zone lost
+    formula: quiet_capacity * (zones - 1) / zones
+    unit: requests a second
+  - id: shed_zone_lost
+    label: Share refused when new servers land, with a zone lost
+    formula: 100 * (surge_demand - quiet_zone_lost) / surge_demand
+    unit: '%'
+  - id: per_server_rps
+    label: One web server's share of the peak
+    formula: peak_rps / servers
+    unit: requests a second
+    aside: true
+  - id: elm_rps
+    label: What Elm draws while it fails fast
+    formula: 2 * peak_rps / servers
+    unit: requests a second
+    aside: true
+  - id: boot_s
+    label: How long a new web server takes, in seconds
+    formula: 60 * boot_min
+    unit: seconds
+    aside: true
+  - id: ramp_s
+    label: How long a sale takes to reach the peak, in seconds
+    formula: 60 * ramp_min
+    unit: seconds
+    aside: true
+  - id: lb_capacity
+    label: What the balancer nodes handle together
+    formula: lb_nodes * lb_node_rps
+    unit: requests a second
+    aside: true
