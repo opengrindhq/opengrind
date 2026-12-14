@@ -1,0 +1,695 @@
+# Subscription Billing: the story's spine, written before any other file, from the question alone.
+# Every other file of the question names these step ids. A number is an id in
+# numbers.yaml; a picture is an id in figures.yaml (map:<step> is the growing map's
+# stage for that step; <figure>:<group> is a staged figure shown up to that group).
+# v2: the outline review folded in. A period holds dates only, and its lines are written
+# when it falls due; a charge row is unique by subscription, period and reason; the
+# scheduler queues every due row, so a lost message only delays; a claim takes only a
+# due row, and a claim that runs out goes to the sweeper; a breaker bounds what is in
+# doubt; the plan held is kept as dated spans beside prices that are never edited.
+outline: 1
+question: hld-subscription-billing
+
+hard: >-
+  Money must be taken exactly once a period, though every part can fail or
+  repeat: a queue hands one renewal to two workers, an answer from the payment
+  system gets lost, a worker dies just after the card is charged. And an invoice
+  must keep showing the plan the customer was on, while plans change in the
+  middle of a period and prices change over the years.
+
+way_in:
+  main: break-every-step
+  also: [follow-one-thing, grow-by-requirement]
+  why: >-
+    Billing is easy to draw and hard to get right, because each simple answer
+    charges someone twice or not at all in one specific moment. So we follow one
+    customer, Mira, through her first months, and at each step something in her
+    story breaks the last design: two workers get her renewal, the answer to her
+    charge is lost, the worker charging her dies, she upgrades, her card is
+    declined. Each break is small and concrete, and each fix is one idea. The only
+    number that reshapes the design comes once, early: one charge at a time can't
+    keep up, so the work is split between a scheduler and many workers. That split
+    is what lets the duplicates in, and the next three steps close them one by one.
+    The problem set in the question, a charge whose answer never comes back, is
+    paid off in step 5.
+
+example:
+  story: >-
+    Mira runs a small bakery. On 1 March at 9:00 she signs up for Fernpad, a notes
+    app for teams, on the Basic plan, monthly, with a free trial of 14 days and the
+    code WELCOME, half off her first month. Her first charge falls due when the
+    trial ends, at 9:00 on 15 March. On 27 April she upgrades to Pro. On 15 May her
+    card is declined, and a later try goes through on 19 May. Her ordinary renewal
+    on 15 June walks the final design.
+  small: >-
+    Basic is 12.00 a month and Pro 30.00. Her first period, 15 March to 15 April,
+    is 12.00 less 6.00 off for the code, so 6.00. Her second, 15 April to 15 May,
+    is 30 days and costs 12.00. She upgrades after 12 days, on 27 April, so 18
+    days are left: 7.20 of Basic handed back, 18.00 of Pro owed, 10.80 due now.
+    Her 15 May renewal is Pro, 30.00. All amounts are kept in whole cents.
+  values:
+    customer: Mira
+    product: Fernpad
+    plans: ['Basic', 'Pro']
+    code: WELCOME
+    sign_up: '1 March, 9:00'
+    first_charge: '15 March, 9:00'
+    upgrade: '27 April'
+    declined: '15 May'
+    paid_on_retry: '19 May'
+    workers: ['Worker 3', 'Worker 7']
+
+scope:
+  asks:
+    - you: How many paying subscriptions are there, and how are they billed?
+      them: About {{subs}}. Most are monthly; {{yearly_pct}} are yearly.
+    - you: When is a renewal due?
+      them: When the period ends, a month or a year after it started. Many customers started on the first of a month, so renewals bunch on that day.
+    - you: Who takes the money?
+      them: A payment system we call. It charges a card, is sometimes slow, and sometimes answers "pending" while the bank decides. Card details never reach us; it gives us a token for the card.
+    - you: What happens on a plan change?
+      them: It takes effect at once. The customer pays, or is credited, for the rest of the period.
+    - you: How do trials and codes work?
+      them: A trial is free until it ends. A code lowers the price for a set number of periods.
+    - you: And if a payment fails?
+      them: Try again on a schedule, tell the customer, and cancel at the end. How you space the tries is up to you.
+    - you: What does accounting need?
+      them: An invoice for every charge, kept for {{retention_years}}, and a feed of every money event.
+    - you: What happens when a customer cancels?
+      them: It ends at the end of the period they paid for. Nothing is refunded.
+  must:
+    - Start a monthly or yearly subscription, with an optional trial and an optional code.
+    - Charge each period exactly once, when it falls due.
+    - Change plan at once, charging or crediting the rest of the period.
+    - Retry a failed payment on a schedule, tell the customer, and cancel at the end.
+    - Make an invoice for every charge that shows the plan held, keep it for years, and feed accounting.
+  well:
+    - '{{subs}} subscriptions, and {{peak_day_renewals}} renewals on the busiest day.'
+    - 'The payment system takes at most {{pay_rate}}.'
+    - Never a second charge for one period, whatever crashes or repeats.
+    - An invoice never changes once it is made.
+  not_now:
+    - Tax by country, and currency conversion.
+    - Pricing by usage. It comes back as a variant for practice.
+    - Refunds and disputes.
+    - The pricing page and the card form, which the payment system owns.
+
+steps:
+  - id: sign-up
+    title: Start a subscription with a trial and a code
+    reason:
+      kind: requirement
+      says: 'Mira signs up on 1 March with a free trial of 14 days and a code for half off her first month.'
+    idea: >-
+      One store, a relational database such as PostgreSQL, keeps the rows.
+      Sign-up writes, in one transaction, Mira's subscription and her first two
+      periods. The subscription holds her plan, Basic, the card token the payment
+      system gave us, her code WELCOME with one period left, and her anchor: the
+      15th at 9:00, the moment each of her periods starts. A period holds dates
+      only: the trial, 1 March to 15 March, which costs nothing, and her first paid
+      period, 15 March to 15 April, which falls due when it starts. What a period
+      costs is written as invoice lines only when it falls due, from the plan and
+      code in force then. Each period's end is worked out from the anchor, never
+      from the last period's end.
+    moves: [simplest-design, real-sql, know-first]
+    worked: >-
+      Know first, a transaction: a group of writes the database makes all
+      together or not at all. Sign-up writes the subscription, the trial period
+      ending at 9:00 on 15 March, and the first paid period, 15 March to 15 April.
+      When that period falls due, it will get two lines: Basic 12.00, and WELCOME
+      less 6.00. Total 6.00.
+    cost: Nothing charges anyone yet. The rows only say what will be owed, and when.
+    leaves_open: At 9:00 on 15 March, something has to notice Mira's period is due and charge it.
+    numbers: []
+    term: billing-period
+    pictures: [map:sign-up, first-rows, 'mira-months:sign-up']
+    ask: Mira signs up on 1 March with a trial of 14 days and a code. What do we store, and when is she first charged?
+    wrong:
+      - says: 'Charge her now, and refund it if she leaves during the trial'
+        breaks: 'a free trial takes no money; a refund is a second money event for nothing'
+      - says: 'Keep only her next renewal date on the subscription'
+        works_at_a_cost: 'it says when, but nothing records which stretch each charge paid for, so an invoice can''t name its dates'
+      - says: 'Write the whole period''s price when the period is made'
+        works_at_a_cost: 'it reads well today, but a change of plan before the period starts would leave the old price on it'
+    exit: Why is a trial just a period, and when are a period's invoice lines written?
+
+  - id: due-today
+    title: Charge each period when it falls due
+    reason:
+      kind: requirement
+      says: 'Mira''s trial ends at 9:00 on 15 March. Nobody presses a button; she must still be charged.'
+    idea: >-
+      A scheduler runs every minute. It finds the periods whose start has come
+      and that have no charge yet. For each one it writes the invoice lines from
+      the plan and code in force, charges their total, marks the period paid, and
+      makes the next period, dates only. Mira's lines are Basic 12.00 and WELCOME
+      less 6.00, her code has no periods left, and she is charged 6.00 at 9:00 on
+      15 March. Her next period, 15 April to 15 May, is made. The scheduler is the
+      only thing that charges: there's no call a customer can make to charge.
+    moves: [simplest-design, numbered-flow]
+    cost: The scheduler charges one period at a time, and each charge waits about {{charge_latency_s}} for the payment system.
+    leaves_open: Fine for a few thousand customers. On the first of a month we have hundreds of thousands due.
+    numbers: [charge_latency_s]
+    term: scheduler
+    pictures: [map:due-today, job-loop]
+    ask: Mira's trial ends at 9:00 on 15 March. What makes the charge happen?
+    wrong:
+      - says: 'Charge her the next time she opens the app'
+        breaks: 'many customers don''t open it that day, so money waits on them, and some never pay'
+      - says: 'A timer per customer, set for her due time'
+        works_at_a_cost: '{{subs}} timers in memory are lost on a restart; the due time is already a row we can search'
+    exit: Why does only the scheduler charge, and never a call from the customer?
+
+  - id: busiest-day
+    title: Charge the busiest day in time
+    reason:
+      kind: number
+      n: loop_days
+      against: peak_day_renewals
+      says: 'One charge at a time, waiting about {{charge_latency_s}} each, an average day of renewals takes {{loop_days}}. The first of the month brings {{peak_day_renewals}}.'
+    idea: >-
+      Split finding from charging. For each due period, in one transaction, the
+      scheduler writes its lines, makes the next period, and makes a charge row:
+      one per subscription, period and reason, here "renewal", which the database
+      refuses to make twice. Each run then puts on a queue, a list of work that
+      waits for a worker, every charge row still due, a minute's work at a time.
+      A row notes when it was queued and is queued again if still due ten minutes
+      later, so a crash before queueing, or a lost message, only delays a charge.
+      Many workers take ids, each with {{worker_conc}} charges in flight. We plan
+      to send {{charge_budget}}, half of what the payment system takes, so
+      {{workers}} workers, one spare. One shared rate limit holds every charge call
+      to that plan. If the whole busiest day fell due at once, it would drain in
+      {{drain_minutes}}.
+    moves: [breaking-number, options-with-verdicts]
+    options:
+      - try: 'One bigger machine running the same loop, with many charges in flight'
+        verdict: 'works at a cost'
+        why: 'it keeps up, but when it dies all billing stops until it''s back'
+      - try: 'Many workers, each scanning the table for due periods'
+        verdict: 'works at a cost'
+        why: 'they all reach for the same rows first, and every worker rereads the table each minute'
+      - try: 'A scheduler makes one charge row per period; workers take rows from a queue'
+        verdict: 'our pick'
+    cost: >-
+      A queue delivers each id at least once, not exactly once: a worker that is
+      slow to say it's done gets its id handed to another. And a row can be on the
+      queue twice after a re-queue.
+    leaves_open: Two workers can now hold Mira's renewal at the same moment.
+    numbers: [loop_days, peak_day_renewals, worker_conc, charge_budget, workers, drain_minutes]
+    term: queue
+    pictures: [map:busiest-day, day-load, charge-rates]
+    ask: Each charge waits about {{charge_latency_s}} for the payment system. How long does one scheduler take for a day of renewals, and what do we do instead?
+    wrong:
+      - says: 'Run the scheduler more often'
+        breaks: 'each run is still one charge at a time; running more often doesn''t make a charge faster'
+      - says: 'Size the workers for the busiest hour, flat out'
+        breaks: 'the payment system takes at most {{pay_rate}}; going over it gets our calls refused, so we plan for half'
+    exit: Why does the scheduler make rows instead of charging, and what stops a repeated run making two rows?
+
+  - id: two-workers
+    title: Let only one worker charge a period
+    reason:
+      kind: example
+      says: >-
+        At 9:00 on 15 April the queue hands Mira's row to Worker 3. Worker 3 is
+        slow to say it took it, so the queue hands it to Worker 7 too. Both read
+        "due", and both charge 12.00.
+    idea: >-
+      A worker claims the row before charging, with one conditional update in the
+      store: set it to charging, held by me, try one, until the store's own clock
+      plus {{claim_s}}, but only where it is still due. One update changes the
+      row; the other changes nothing, and that worker drops the id. The check and
+      the claim are one step, so no gap is left between them. A worker tells the
+      queue it's done right after its claim, win or lose. Only a due row can be
+      claimed, and the write that records the answer checks the try number too.
+    moves: [tiny-example, options-with-verdicts, real-sql]
+    options:
+      - try: 'Read the row; if it''s due, charge'
+        verdict: breaks
+        why: 'both workers read "due" before either writes'
+      - try: 'Take a lock named for the period in a cache, such as Redis'
+        verdict: 'works at a cost'
+        why: 'the lock lives outside the store that holds the truth; a failover of the cache can lose it'
+      - try: 'Claim the row with one conditional update in the store'
+        verdict: 'our pick'
+    cost: >-
+      A claim lasts {{claim_s}}, longer than a worker waits for an answer,
+      {{charge_timeout_s}}. A worker that dies holding a claim leaves the row
+      "charging", and no other worker may take it. The end time is how we will
+      find such rows later.
+    leaves_open: Worker 3 holds the claim and sends the charge. What if no answer comes back?
+    numbers: [claim_s, charge_timeout_s]
+    term: lease
+    pictures: [map:two-workers, 'same-row:check', 'same-row:claim', 'row-life:two-workers']
+    ask: Two workers get Mira's renewal at the same moment. What makes sure only one charges?
+    wrong:
+      - says: 'Check the row is due, then charge'
+        breaks: 'both read "due" before either writes'
+      - says: 'Make the queue deliver each id once'
+        breaks: 'a queue can promise that only until a worker crashes mid-task; then it must hand the id out again'
+      - says: 'Send the payment system a key so it charges once'
+        works_at_a_cost: 'it does stop the second charge, and step 5 adds it; but two workers still race to record two answers, and nothing says who owns the row'
+    exit: Why must the check and the claim be one update, and whose clock sets when the claim ends?
+
+  - id: no-answer
+    title: Charge once when an answer is lost
+    reason:
+      kind: example
+      says: >-
+        The problem from the question. Worker 3 sends Mira's 12.00. The payment
+        system takes it, but its answer is lost on the way back. After
+        {{charge_timeout_s}} Worker 3 still doesn't know if she paid.
+    idea: >-
+      Send every charge with a key that names the attempt: the charge row and its
+      try number. The payment system keeps each key with its first answer. A call
+      with a key it has seen charges nothing and gets that answer back. So Worker
+      3 simply sends again with the same key: if the first call went through, it
+      hears "paid"; if not, this one charges. The same idea guards sign-up and plan
+      changes: the app sends a key with each, so a button tapped twice does one
+      thing. The claim stops two workers; the key stops one attempt being charged
+      twice.
+    moves: [wrong-answer-failing, options-with-verdicts]
+    options:
+      - try: 'No answer means it failed: charge again'
+        verdict: breaks
+        why: 'the first call went through, so Mira pays 24.00'
+      - try: 'No answer means it worked: mark it paid'
+        verdict: breaks
+        why: 'when the call never arrived, Mira gets a month for nothing, and accounting books money never taken'
+      - try: 'Send again with the same key'
+        verdict: 'our pick'
+    cost: >-
+      We rely on the payment system keeping keys, and it keeps them for
+      {{key_keep_hours}}. A repeat after that would charge again.
+    leaves_open: If Worker 3 dies, or its second call is lost too, Mira's row stays "charging". No worker may claim it, so nobody finishes it.
+    numbers: [charge_timeout_s, key_keep_hours]
+    term: idempotency-key
+    pictures: [map:no-answer, 'lost-answer:lost', 'lost-answer:again', 'row-life:no-answer']
+    ask: The payment system took Mira's money but its answer never came back. Do we charge her again?
+    wrong:
+      - says: 'Charge again, it probably failed'
+        breaks: 'it went through, so Mira pays twice'
+      - says: 'Mark it paid, it probably worked'
+        breaks: 'if the call never arrived, she isn''t charged and nobody notices'
+      - says: 'Send again with a new key'
+        breaks: 'the payment system sees a new charge, and takes the money twice'
+    exit: What does the key name, and why does a second call with it charge nothing?
+
+  - id: worker-dies
+    title: Finish a charge whose worker died
+    reason:
+      kind: example
+      says: >-
+        Worker 3 dies a moment after the payment system takes Mira's 12.00, before
+        it writes the answer. Her row says "charging". Its claim runs out, and no
+        worker may take a row that isn't due.
+    idea: >-
+      A sweeper, a small job that runs every minute, finds rows whose claim ran
+      out by the store's clock. For each, it asks the payment system about that
+      attempt by its key, and records what it hears: paid, or declined. "Pending"
+      means the bank hasn't decided; the payment system calls us back when it
+      does, and the sweeper asks again every hour as a backup. Only if the
+      payment system has no record of a key younger than {{key_keep_hours}} does
+      it send the charge again, with that key. Past that age it never sends: it
+      looks the charge up by our charge id, which every call carries, and if that
+      finds nothing, a person looks. When the payment system goes quiet, a
+      breaker stops each worker taking new ids, so at most {{in_doubt}} are in
+      doubt.
+    moves: [wrong-answer-failing, deciding-number]
+    why_enough: >-
+      The sweeper finds Mira's row a minute after its claim ends, and asks within
+      seconds, far inside the {{key_keep_hours}} the payment system keeps keys. An
+      alert fires if the oldest row in doubt is ever more than an hour old. A
+      worker's breaker opens after five timeouts in a row, lets one call through
+      every thirty seconds, and closes when that call is answered.
+    cost: >-
+      Mira's period stays "charging" for a minute or two, or for as long as the
+      bank keeps it pending. She keeps her access, and her page says her payment
+      is being processed.
+    leaves_open: Once Mira's row says paid, she still needs an invoice and an email, and accounting needs to hear.
+    numbers: [in_doubt, key_keep_hours]
+    term: reconciliation
+    pictures: [map:worker-dies, dead-worker, 'row-life:worker-dies']
+    ask: A worker dies just after Mira's card is charged, before it records anything. How does the system find out what happened?
+    wrong:
+      - says: 'Charge again with a new try number'
+        breaks: 'a new try is a new key, and the first one went through, so she pays twice'
+      - says: 'Let any worker claim a row whose claim ran out'
+        breaks: 'that worker sends a fresh call without asking first; past the key''s life it charges her again'
+      - says: 'A "pending" answer means declined'
+        breaks: 'the bank may still approve it, and a retry charges her a second time'
+    exit: What does the sweeper do with a row in doubt, and when does it send the charge again?
+
+  - id: after-payment
+    title: Make the invoice and tell everyone once
+    reason:
+      kind: example
+      says: >-
+        Worker 7 records Mira's 12.00 as paid, then calls the invoice builder and
+        the email service. It dies between the two. Mira has paid, but she gets no
+        invoice and no receipt, and accounting never hears.
+    idea: >-
+      Write the news in the same transaction as the result. Next to the charge
+      row, the worker adds an event row, "Mira paid 12.00 for 15 April to 15 May",
+      so neither exists without the other. A relay copies new event rows to a log,
+      such as Kafka. The invoice builder, the notifier and the accounting export
+      each read the log at their own pace. A log can repeat an event, so each skips
+      an event id it has already handled, and there is one invoice per charge row.
+      The builder makes the invoice from that row's lines, stores the file in
+      object storage, such as S3, and keeps its row in the store for
+      {{retention_years}}. An invoice is never edited; a mistake gets a new credit
+      note that points at it.
+    moves: [wrong-answer-failing, options-with-verdicts, deciding-number]
+    options:
+      - try: 'Call each service right after recording the payment'
+        verdict: breaks
+        why: 'a crash between the two loses the news for good'
+      - try: 'Call the services first, then record the payment'
+        verdict: breaks
+        why: 'Mira gets a receipt for a write that may never commit'
+      - try: 'Write an event row in the same transaction; a relay sends it on'
+        verdict: 'our pick'
+    why_enough: >-
+      Invoices add up to {{invoice_db_bytes}} of rows over {{retention_years}},
+      which one database holds, and {{pdf_total_bytes}} of files, which belong in
+      cheap object storage, read rarely and by key.
+    cost: >-
+      The invoice and the email come a few seconds after the charge, not with it.
+      Every reader must skip repeats. A notifier that dies after sending an email,
+      before it notes the event, sends that email again.
+    leaves_open: Every renewal's lines come from the plan on the subscription. Mira is about to change it in the middle of a period.
+    numbers: [retention_years, invoice_db_bytes, pdf_total_bytes]
+    term: outbox
+    pictures: [map:after-payment, 'paid-news:crash', 'paid-news:together', invoice-storage]
+    ask: Mira's payment is recorded. How do the invoice, her email and accounting all hear about it, even if a worker dies right then?
+    wrong:
+      - says: 'One transaction across the database and the email service'
+        breaks: 'an email can''t be taken back, so it can''t join a transaction'
+      - says: 'Build the invoice in the worker, before it records the result'
+        works_at_a_cost: 'it slows every charge, and still loses the email and the accounting feed on a crash'
+    exit: Why is the event written in the same transaction as the result, and what does each reader do with a repeat?
+
+  - id: plan-change
+    title: Prorate a plan change and keep old invoices true
+    reason:
+      kind: example
+      says: >-
+        On 27 April, 12 days into her period, Mira moves from Basic to Pro. If the
+        plan is one field we edit, it now says Pro. Nothing says she held Basic from
+        15 to 27 April, so nothing can work out what she's owed back.
+    idea: >-
+      Keep the plan she holds as dated spans: Basic from 1 March, Pro from 27
+      April. Prices are rows that are added, never edited, each from a date; a
+      span points at the price it was sold at. A change, in one transaction, makes
+      a charge row named by the change, with two lines: the unused days of Basic
+      handed back, and the same days of Pro owed. A worker charges it like any
+      renewal, with its own key. The transaction that records it paid ends Basic's
+      span on 27 April and starts Pro's. If the card is declined, nothing changes
+      and Mira is told at once. If a downgrade leaves her owed money, it is a
+      credit line waiting for her next charge, not a refund. Amounts are whole
+      cents, each line is rounded on its own, and the total is the sum of the lines.
+    moves: [tiny-example, options-with-verdicts]
+    worked: >-
+      Her period, 15 April to 15 May, is 30 days. She changes after 12, so 18 are
+      left. Basic 12.00 for 18 of 30 days hands back 7.20. Pro 30.00 for the same
+      18 days is 18.00. 10.80 is due now. On 15 May her lines are written from
+      the span in force, Pro, so she renews at 30.00.
+    options:
+      - try: 'Change at the next renewal'
+        verdict: breaks
+        why: 'the customer asked for Pro now, and was promised it at once'
+      - try: 'Edit the plan on the subscription, and price from it'
+        verdict: breaks
+        why: 'nothing says what she held from 15 to 27 April, or what she owes for it'
+      - try: 'Keep dated plan spans and price rows; write lines for the change'
+        verdict: 'our pick'
+    cost: >-
+      More rows and lines to write. Pro starts a few seconds after she asks, once
+      its charge is paid, or later if the bank leaves it pending.
+    leaves_open: Mira's next renewal, at Pro's price, can be declined.
+    numbers: []
+    term: proration
+    pictures: [map:plan-change, 'upgrade:case', 'upgrade:lines', 'mira-plan:field', 'mira-plan:spans', 'mira-months:plan-change']
+    ask: Mira upgrades on 27 April, part way through her period. What does she owe, and what must her April invoice show a year from now?
+    wrong:
+      - says: 'Charge the full Pro price now'
+        breaks: 'she has already paid for 18 days of Basic she won''t use'
+      - says: 'Store the current plan on the subscription'
+        breaks: 'nothing says when she held which plan, so neither the credit nor her invoice can be worked out'
+      - says: 'Give her Pro now, and charge whenever the card allows'
+        breaks: 'a declined card leaves her on Pro for nothing; undoing it means taking back what she was given'
+    exit: What two lines does a change write, and when does Pro actually start?
+
+  - id: declined
+    title: Retry a declined card, then stop
+    reason:
+      kind: example
+      says: >-
+        On 15 May Mira's renewal, Pro at 30.00, is declined: not enough money in
+        her account that day. About {{decline_pct}} of first tries end this way.
+    idea: >-
+      Try again on a timed schedule: up to {{retry_attempts}} more tries, 1, 4,
+      10 and 21 days after the first. The transaction that records a decline sets
+      the row back to due, with the next try number and the time of that try, and
+      the scheduler queues it when that time comes. The next try number makes a
+      new key: the same key would only get the first decline back. Each try takes
+      the same claim, so it can't clash with Mira paying by hand. A hard decline,
+      such as a closed card, stops the tries until she gives a new card. While
+      tries run, the subscription is past due and Mira keeps her access. She is
+      told at the first failure, and again at the cancel, not at every try. After
+      the last try, the subscription is cancelled. Mira's first retry, on 16 May,
+      is declined too; the second, on 19 May, goes through.
+    moves: [tiny-example, options-with-verdicts]
+    options:
+      - try: 'Try every day until it works'
+        verdict: breaks
+        why: 'a closed card never works, the bank sees endless refusals, and nobody tells Mira'
+      - try: 'Try again only when she next logs in'
+        verdict: 'works at a cost'
+        why: 'no load on the payment system, but money waits on her, and many never come back'
+      - try: 'A timed schedule that stops on a hard decline'
+        verdict: 'our pick'
+    cost: >-
+      Some customers who would have paid are cancelled at the end:
+      {{involuntary_cancel_day}} on an average day.
+    leaves_open: Nothing. This is the final design.
+    numbers: [decline_pct, retry_attempts, involuntary_cancel_day]
+    term: dunning
+    pictures: [map:declined, retry-days, unpaid, sub-states, 'row-life:declined', 'mira-months:declined']
+    ask: Mira's card is declined on 15 May. When do we try again, when do we stop, and what does she hear?
+    wrong:
+      - says: 'Retry with the same key'
+        breaks: 'the payment system hands back the first decline, and never asks the bank again'
+      - says: 'Cancel her at once'
+        breaks: 'most declines are a bad day, not a lost customer'
+      - says: 'Email her at every try'
+        works_at_a_cost: 'four emails about one bill teach her to ignore them'
+    exit: Why does each try get a new key, and what ends the schedule early?
+
+final:
+  picture: map:final
+  flows:
+    - id: flow-renewal
+      title: One renewal, end to end
+      lines:
+        - At 9:00 on 15 June, the scheduler finds Mira's period due.
+        - In one transaction it writes the period's line, Pro at 30.00, makes her next period, and makes a charge row.
+        - It puts the row's id on the queue.
+        - A worker takes the id and claims the row with one conditional update.
+        - It sends the charge with the key for this row and try one.
+        - The payment system says paid. The worker records it, with the event, in one transaction.
+        - The relay puts the event on the log.
+        - The invoice builder makes her invoice from the row's lines and stores the file.
+        - The notifier emails her the receipt, and the export sends the event to accounting.
+    - id: flow-change
+      title: A plan change
+      lines:
+        - Mira asks for Pro on 27 April, with a key from the app.
+        - One transaction makes a charge row for the change, with its two lines.
+        - A worker claims that row and charges 10.80 with its key, like any renewal.
+        - The transaction that records it paid ends Basic's span and starts Pro's, with the event.
+        - Her next renewal's lines are written from Pro.
+  stored: stores
+
+recap:
+  picture: map:final
+  check_yourself: from-exits
+
+go_deeper:
+  - id: change-mid-renewal
+    title: 'A change that lands mid-renewal'
+    covers: 'a change while the period''s renewal row is queued, claimed or past due: it waits for the renewal''s result, then applies; a change during a trial, which charges nothing'
+    pictures: [change-race]
+  - id: bank-outage
+    title: 'A bank declines every card'
+    covers: 'the decline rate far above its usual share, and a watch that pauses cancels while it lasts, retries carrying on'
+    pictures: [bank-outage]
+  - id: cancel
+    title: 'Cancelling at the end of a paid period'
+    covers: 'marking the subscription to end, and the scheduler making no next period, so no worker can charge'
+    pictures: [cancel]
+  - id: daily-match
+    title: 'Matching our totals with the payment system'
+    covers: 'each day, the sum of paid rows against what the payment system says it took; a difference is looked into, never edited away; keys kept long enough'
+  - id: month-ends
+    title: 'Month ends, leap days and yearly plans'
+    covers: 'an anchor on the 31st, on 29 February, and a yearly plan switched to monthly; why each end is worked out from the anchor'
+  - id: split-store
+    title: 'When one store isn''t enough'
+    covers: 'splitting by subscription, so a subscription''s spans, periods, charge rows and lines stay together and every transaction stays on one part'
+  - id: other-ways
+    title: 'Other ways'
+    covers: 'pricing by usage at the end of a period, refunds as new lines and new calls, tax as a line stored with the invoice'
+
+pictures:
+  - id: question
+    shows: 'Mira''s first months: sign-up, a renewal, an upgrade, a decline'
+    kind: 'question picture'
+    look: sketch
+    where: question
+  - id: map
+    shows: 'The system, a stage per step'
+    kind: 'growing system map'
+    look: sketch
+    where: 'every step'
+    stages: [sign-up, due-today, busiest-day, two-workers, no-answer, worker-dies, after-payment, plan-change, declined]
+    note: 'the scheduler charges at due-today and only makes rows from busiest-day; the claim and the key are marks on the worker''s path; the relay, log, invoice builder, notifier, export and object storage come at after-payment'
+  - id: mira-months
+    shows: 'Mira''s periods from March to June: trial, paid, changed, declined'
+    kind: 'bands on a time axis'
+    look: clean
+    where: [sign-up, plan-change, declined]
+    stages: [sign-up, plan-change, declined]
+  - id: first-rows
+    shows: 'The rows one sign-up writes'
+    kind: 'tables with example rows'
+    look: clean
+    where: sign-up
+  - id: job-loop
+    shows: 'The scheduler''s loop over due periods'
+    kind: 'numbered flow'
+    look: sketch
+    where: due-today
+  - id: day-load
+    shows: 'A day of renewals against what one scheduler charges in a day, to scale'
+    kind: 'bar chart to scale'
+    look: clean
+    where: busiest-day
+  - id: charge-rates
+    shows: 'Our plan against what the payment system takes'
+    kind: 'bar chart to scale'
+    look: clean
+    where: busiest-day
+  - id: same-row
+    shows: 'Two workers and Mira''s renewal'
+    kind: 'sequence, two stages'
+    look: sketch
+    where: two-workers
+    stages: [check, claim]
+  - id: row-life
+    shows: 'The states of one charge row'
+    kind: 'state diagram, growing'
+    look: sketch
+    where: [two-workers, no-answer, worker-dies, declined]
+    stages: [two-workers, no-answer, worker-dies, declined]
+  - id: lost-answer
+    shows: 'A charge whose answer is lost, then sent again'
+    kind: 'sequence, two stages'
+    look: sketch
+    where: no-answer
+    stages: [lost, again]
+  - id: dead-worker
+    shows: 'A worker dies after the card is charged'
+    kind: 'step-through'
+    look: sketch
+    where: worker-dies
+  - id: paid-news
+    shows: 'A payment and its news: two writes, then one'
+    kind: 'hand-made drawing, two stages'
+    look: sketch
+    where: after-payment
+    stages: [crash, together]
+  - id: invoice-storage
+    shows: 'Invoice rows against invoice files over the years, to scale'
+    kind: 'bar chart to scale'
+    look: clean
+    where: after-payment
+  - id: upgrade
+    shows: 'Mira''s April: Basic, then Pro'
+    kind: 'row strips, two stages'
+    look: clean
+    where: plan-change
+    stages: [case, lines]
+  - id: mira-plan
+    shows: 'Mira''s plan kept as one field, then as dated spans'
+    kind: 'tables, two stages'
+    look: clean
+    where: plan-change
+    stages: [field, spans]
+  - id: retry-days
+    shows: 'Mira''s declined renewal and the tries after it'
+    kind: timeline
+    look: clean
+    where: declined
+  - id: unpaid
+    shows: 'Renewals still unpaid after each try'
+    kind: 'bar chart'
+    look: clean
+    where: declined
+  - id: sub-states
+    shows: 'A subscription''s states'
+    kind: 'state diagram'
+    look: sketch
+    where: declined
+  - id: flow-renewal
+    shows: 'One renewal, end to end'
+    kind: 'numbered flow, animated'
+    look: sketch
+    where: final
+  - id: flow-change
+    shows: 'A plan change'
+    kind: 'numbered flow'
+    look: sketch
+    where: final
+  - id: stores
+    shows: 'What''s stored where'
+    kind: tables
+    look: clean
+    where: final
+  - id: change-race
+    shows: 'A plan change while the renewal is being charged'
+    kind: sequence
+    look: sketch
+    where: 'go deeper'
+  - id: bank-outage
+    shows: 'A bank declines every card for an hour'
+    kind: timeline
+    look: clean
+    where: 'go deeper'
+  - id: cancel
+    shows: 'A cancel in the middle of a paid period'
+    kind: 'bands on a time axis'
+    look: clean
+    where: 'go deeper'
+
+# numbers_draft: every number the story shows, with a formula sketch. Givens first.
+# numbers.yaml holds the formulas; python recomputed them on 14 Dec.
+# Givens: subs 20 million, yearly_pct 20%, peak_day_pct 6%, charge_latency_s 2 s,
+#   pay_rate 400/s, target_util 50%, worker_conc 20, charge_timeout_s 30 s, claim_s 60 s,
+#   key_keep_hours 24, decline_pct 8%, retry_recover_pct 30%, retry_attempts 4,
+#   invoice_bytes 3,000, pdf_bytes 60,000, retention_years 7.
+# Formulas:
+#   avg_renewals_day       = monthly/30 + yearly/365                    (about 544,000)
+#   loop_days              = avg_renewals_day * charge_latency_s / DAY  (about 12.6 days)
+#   loop_day_capacity      = DAY / charge_latency_s                     (43,200, aside)
+#   peak_day_renewals      = monthly * peak_day_pct/100 + yearly/365    (about 971,000)
+#   charge_budget          = pay_rate * target_util / 100               (200 a second)
+#   workers                = ceil(charge_budget / (worker_conc / charge_latency_s)) + 1  (21)
+#   drain_minutes          = peak_day_renewals / charge_budget / 60     (about 81)
+#   in_doubt               = workers * worker_conc                      (420)
+#   first_fail_per_day     = avg_renewals_day * decline_pct / 100       (about 43,500, aside)
+#   involuntary_cancel_day = first_fail_per_day * 0.7 ** retry_attempts (about 10,500, aside)
+#   invoice_db_bytes       = avg_renewals_day * 365 * retention_years * invoice_bytes  (about 4.2 TB)
+#   pdf_total_bytes        = avg_renewals_day * 365 * retention_years * pdf_bytes      (about 83 TB)
+# The busiest hour is left out: the workers are held to charge_budget, and the honest
+# worst case is the whole busiest day due at once, which drain_minutes bounds.

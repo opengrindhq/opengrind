@@ -1,0 +1,209 @@
+# Practice on your own: the plan, and the checkpoints a design must pass, three hints each.
+brief: Design subscription billing for Fernpad, a notes app for teams. Customers pay monthly or yearly,
+  can start with a free trial and a code, change plan at any time, and must be charged exactly once a
+  period. There are {{subs}}, and the busiest day brings {{peak_day_renewals}}. The payment system takes
+  at most {{pay_rate}}.
+plan:
+- part: 'Scope: periods, trials, codes, changes, failures, invoices'
+  minutes: 5
+- part: The rows, and charging when due
+  minutes: 5
+- part: The busiest day against the payment system
+  minutes: 5
+- part: 'Exactly once: two workers, a lost answer, a dead worker'
+  minutes: 15
+- part: Invoices, events and a plan change
+  minutes: 10
+- part: Declined cards
+  minutes: 5
+checkpoints:
+- id: first-charge
+  case: Mira signs up at 9:00 on 1 March with a trial of 14 days. When is she first charged, and what
+    does your store hold until then?
+  passes: At 9:00 on 15 March. Until then the store holds her subscription and her periods, the free trial
+    and the first paid one, with no charge yet.
+  steps:
+  - sign-up
+  hints:
+  - What is a trial, as a stretch of time?
+  - Her trial is a period that costs nothing.
+  - Write the subscription, the trial period and the first paid period in one transaction.
+- id: code-price
+  case: Mira's code WELCOME takes half off her first month. Where does that discount show up, and when?
+  passes: As an invoice line, less 6.00, written when her first paid period falls due, from the code in
+    force then.
+  steps:
+  - sign-up
+  - due-today
+  hints:
+  - An invoice lists what a period costs.
+  - The code is one more line, with a minus.
+  - 'Write the period''s lines when it falls due: Basic 12.00 and WELCOME less 6.00.'
+- id: who-charges
+  case: It's 9:00 on 15 March. What in your design notices Mira is due, and could anything else charge
+    her?
+  passes: 'A scheduler running every minute finds the due period. Nothing else charges: there''s no customer
+    call that does.'
+  steps:
+  - due-today
+  hints:
+  - Nobody presses a button.
+  - Something has to look at the due times on a timer.
+  - A scheduler finds due periods; it's the only path to a charge.
+- id: one-loop
+  case: Each charge takes about {{charge_latency_s}}. How long does your design take to charge the first
+    of the month?
+  passes: 'Well under a day: many workers with many charges in flight, held to half the payment system''s
+    limit. One loop would take days.'
+  steps:
+  - busiest-day
+  hints:
+  - Multiply a day's renewals by the time per charge.
+  - The charge mostly waits. Many can wait at once.
+  - Make charge rows and let many workers charge them from a queue, at {{charge_budget}}.
+- id: repeat-run
+  case: The scheduler runs twice for the same minute. Does Mira get two charge rows?
+  passes: No. Charge rows are unique by subscription, period and reason, so the second insert adds nothing.
+  steps:
+  - busiest-day
+  hints:
+  - What makes two rows the same?
+  - The database can refuse a second row with the same values.
+  - A unique key on subscription, period and reason.
+- id: lost-message
+  case: The scheduler commits Mira's charge row, then crashes before putting its id on the queue. Is she
+    ever charged?
+  passes: Yes, a little later. Each run queues every row still due, and re-queues one still due after
+    ten minutes.
+  steps:
+  - busiest-day
+  hints:
+  - Where does the truth about what's due live?
+  - The queue is a way to hand out work, not the record of it.
+  - Each run queues due rows from the table, again if needed.
+- id: two-at-once
+  case: Worker 3 and Worker 7 both get Mira's row at 9:00 on 15 April. How many times is she charged?
+  passes: Once. Each tries one conditional update to claim the row only where it's due; one update changes
+    it, the other changes nothing.
+  steps:
+  - two-workers
+  hints:
+  - What does each worker do before it charges?
+  - A read then a write leaves a gap.
+  - 'Claim with one update: set charging only where the row is still due.'
+- id: lost-answer
+  case: Worker 3 sends Mira's 12.00, the money is taken, and the answer is lost. What does it do?
+  passes: Sends again with the same key. The payment system recognises the key and returns paid, without
+    a second charge.
+  steps:
+  - no-answer
+  hints:
+  - Neither guess is safe.
+  - The payment system could recognise a repeat.
+  - Send again with the key that names the charge row and try number.
+- id: dead-worker
+  case: Worker 3 dies just after the payment system takes Mira's money. A minute later, what happens to
+    her row?
+  passes: A sweeper finds the row whose claim ran out, asks the payment system about its key, hears paid,
+    and records it.
+  steps:
+  - worker-dies
+  hints:
+  - No worker may claim a row that isn't due.
+  - Someone has to ask before acting.
+  - A sweeper asks the payment system by key, and records what it hears.
+- id: old-key
+  case: A charge has sat in doubt for two days, and the payment system has no record of its key. Do you
+    send it again?
+  passes: No. Keys only last {{key_keep_hours}}. Look the charge up by our own charge id, and if that
+    finds nothing, hold it for a person.
+  steps:
+  - worker-dies
+  hints:
+  - How long does the payment system keep a key?
+  - Past that, no record doesn't prove the call never arrived.
+  - Never resend an old charge; look it up by our id, or hand it to a person.
+- id: no-receipt
+  case: The worker records Mira's payment and dies before anything else. Does she get an invoice and a
+    receipt?
+  passes: Yes. The event row was written in the same transaction as the result, and the relay sends it
+    on to the invoice builder and the notifier.
+  steps:
+  - after-payment
+  hints:
+  - What was written in the same transaction as the payment?
+  - News written with the result can't be lost with it.
+  - An event row beside the charge row, sent on by a relay through a log.
+- id: upgrade-owed
+  case: Mira moves from Basic, 12.00, to Pro, 30.00, on 27 April, 12 days into a 30-day period. What does
+    she pay now?
+  passes: '10.80: Basic 7.20 handed back and Pro 18.00 owed for the 18 days left, as two lines on a charge
+    row of its own.'
+  steps:
+  - plan-change
+  hints:
+  - How many days are left?
+  - Each plan is worth its price times days left over days in the period.
+  - Credit 18 of 30 days of Basic, charge 18 of 30 days of Pro.
+- id: old-invoice
+  case: A year later, Basic costs more. Mira reprints her April invoice. What does it show?
+  passes: Basic at 12.00 until 27 April. Lines are written once and never edited, the plan she held is
+    kept as dated spans, and prices are rows added, never edited.
+  steps:
+  - after-payment
+  - plan-change
+  hints:
+  - Where does an invoice get its numbers?
+  - What changes when a price changes?
+  - Lines are copied when written; spans and prices are added, never edited.
+- id: decline-key
+  case: Mira's renewal is declined on 15 May. Your next try sends the same key. What does the payment
+    system do?
+  passes: It returns the first decline without asking the bank. Each try needs the next try number, so
+    a new key.
+  steps:
+  - declined
+  hints:
+  - What does a key do with a repeat?
+  - A repeat gets the first answer back.
+  - Each try is the same row with the next try number, so a new key.
+- id: when-cancel
+  case: Mira's card keeps failing. When do you stop, and how many emails does she get?
+  passes: After the last of the planned tries over about three weeks, or at once on a hard decline until
+    a new card. She hears at the first failure and at the cancel.
+  steps:
+  - declined
+  hints:
+  - Most declines are a bad day.
+  - Space the tries out, and stop on a closed card.
+  - A timed schedule, two emails, then cancel.
+self_check:
+  mid:
+  - I asked about trials, codes, changes, failed payments and invoices.
+  - I kept periods and charged them from a scheduler.
+  - I prorated a plan change in whole cents.
+  - I retried a declined card on a schedule and stopped.
+  senior:
+  - I sized the workers against the payment system's limit, with room to spare.
+  - I made one charge row per period and reason unique in the database.
+  - I claimed a row with one conditional update.
+  - I sent every charge with a key naming the attempt.
+  - I wrote events with the result and sent them on.
+  staff:
+  - I asked the payment system before resending a charge in doubt, and knew how long keys last.
+  - I bounded what's in doubt when the payment system goes quiet.
+  - I kept the plan as dated spans and prices as rows never edited.
+  - I covered a change during a renewal, a bank outage and a daily match.
+variants:
+- id: usage
+  title: Pricing by usage
+  change: Teams pay for each page they store each month, billed at the end of the period. What changes
+    in the rows, and in when a period falls due?
+- id: seats
+  title: Paying per seat
+  change: A team pays per member, and adds members during the month. How do you charge for a member added
+    part way through?
+- id: refunds
+  title: Refunds
+  change: Support can refund part of a past charge. How do you record it, so the old invoice stays true
+    and the payment system refunds once?
