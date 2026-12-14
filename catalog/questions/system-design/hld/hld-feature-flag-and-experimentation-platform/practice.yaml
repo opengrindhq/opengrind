@@ -1,0 +1,194 @@
+# Practice on your own: the plan, and the checkpoints a design must pass, three hints each.
+brief: Design a platform for feature flags and experiments. Teams turn features on for chosen users by
+  lists, by things the app knows, and by a share of users, and compare versions in experiments. {{peak_requests}}
+  at peak on {{instances}}, each request checking about {{flags_per_request}}. A change lands in five
+  seconds, a switch-off in under one, each user sees one version, and results must be trustworthy.
+plan:
+- part: 'Scope: checks, speed, failure and who may change a flag'
+  minutes: 5
+- part: Rules, the check in the app, picking users alike
+  minutes: 12
+- part: Changes in seconds, a switch-off, a dead connection
+  minutes: 12
+- part: Who saw what, group sizes, when to read, harm
+  minutes: 13
+- part: One push past the core
+  minutes: 5
+checkpoints:
+- id: rule-order
+  case: 'A staff member in Portugal matches two rules: staff gives new, and a later rule keeps Portugal
+    on old. What do they get?'
+  passes: The first matching rule decides, so the order is written down and staff get new.
+  steps:
+  - staff-only
+  hints:
+  - What does your design do when two rules match?
+  - Rules are tried in order.
+  - Keep each flag's rules in order with a safe value; the first match wins.
+- id: service-down
+  case: The flag platform is down for a minute at peak. Do checkout requests fail or slow down?
+  passes: No. Each app checks flags from rules in its own memory; changes simply wait.
+  steps:
+  - every-check
+  hints:
+  - Where does a check happen in your design?
+  - That's {{evaluations}}.
+  - Put a library with the rules in memory in every app, and never call out on a check.
+- id: cold-restart
+  case: An app restarts while the platform is away. What do its flags serve?
+  passes: The rules from its last copy on disk; with none, each flag's safe value.
+  steps:
+  - every-check
+  hints:
+  - Where could the app find rules without the network?
+  - The library can write its copy somewhere that survives a restart.
+  - Write the rules to disk; with nothing on disk, serve safe values.
+- id: noor-twice
+  case: Noor opens checkout twice and two machines answer, with new at a tenth. Does she see the same
+    page both times?
+  passes: Yes. Her id hashes to the same bucket on every machine.
+  steps:
+  - a-tenth
+  hints:
+  - What do both machines know about Noor that never changes?
+  - A hash gives the same number for the same text.
+  - Hash the user id into {{buckets}}, and turn new on for the first tenth.
+- id: widen
+  case: The rollout goes from a tenth to a quarter. Does anyone who had new lose it?
+  passes: No. The quarter takes buckets from the same end, so everyone in stays in.
+  steps:
+  - a-tenth
+  hints:
+  - Which buckets does the tenth use?
+  - Does the quarter contain them?
+  - Widen by taking more buckets from the same end.
+- id: shared-users
+  case: Checkout and search both run experiments on the first two thousand buckets. Is every shopper in
+    new checkout also in new search?
+  passes: No. Each flag and experiment hashes its own salt with the id, so placements are independent.
+  steps:
+  - two-experiments
+  hints:
+  - With the id alone, how many buckets does a shopper have?
+  - Add something different per experiment to the hash.
+  - Hash a random string per flag and experiment with the user's id.
+- id: mid-widen
+  case: A week in, the team wants new's range widened. What do you allow?
+  passes: 'Nothing mid-run: ranges are fixed. A new split is a new experiment with a new salt.'
+  steps:
+  - two-experiments
+  hints:
+  - Who is in the buckets new would take?
+  - They saw old for a week.
+  - Fix ranges for the run; restart to change the split.
+- id: five-seconds
+  case: A change is saved. Does every live app have it within five seconds?
+  passes: Yes. Stream nodes push the changed flag, as a numbered revision, down an open connection to
+    each library.
+  steps:
+  - in-seconds
+  hints:
+  - How long does asking every {{poll_s}} take?
+  - What if the store spoke first?
+  - Keep a connection open to every library and send each changed flag.
+- id: half-change
+  case: A change touches two flags while requests run. Can a check see one changed and the other not?
+  passes: No. The library builds a whole new set for a revision and swaps it in at once.
+  steps:
+  - in-seconds
+  hints:
+  - How does your library apply a change?
+  - A request between two writes sees a mix.
+  - Build a new set and swap it in whole.
+- id: stale-edit
+  case: Theo saves an edit made from revision 41 just after Ines's switch-off became 42. Is new back on?
+  passes: No. The store refuses edits made from an older revision, checking and saving in one step.
+  steps:
+  - off-now
+  hints:
+  - What does Theo's edit say it was made from?
+  - Compare it with the newest revision.
+  - Save only if the edit's revision is the newest, in one transaction.
+- id: dead-connection
+  case: An app's connection died silently before Ines's switch-off. Within how long does it serve old?
+  passes: 'Within {{kill_dead_s}}: heartbeats stop, and it reads the switch-off list.'
+  steps:
+  - lost-stream
+  hints:
+  - How would the library know the connection is dead?
+  - Send something on a steady beat.
+  - Heartbeats every {{heartbeat_s}}; after {{stale_after_s}} of silence, read the switch-off list.
+- id: stalled-node
+  case: A stream node is alive, but its feed from the store stalled before the switch-off. Do its apps
+    hear?
+  passes: Yes. A node sends heartbeats only while the store confirms it's current, so its apps go to the
+    list.
+  steps:
+  - lost-stream
+  hints:
+  - What does a heartbeat promise?
+  - Should a node that's behind say it's fine?
+  - Stop heartbeats when the store can't confirm the node is current.
+- id: slow-collector
+  case: The event collector is slow at peak. Does checkout slow down?
+  passes: No. Records go into a bounded buffer and are sent in batches; when full, the oldest are dropped
+    and counted.
+  steps:
+  - who-saw-what
+  hints:
+  - Does a request wait for its record to be written?
+  - Put something between the request and the collector.
+  - A bounded buffer in memory, batches every few seconds, drops counted.
+- id: uneven
+  case: 'Day two: old {{day_two_old}}, new {{day_two_new}}, plan half and half. New buys more. Ship?'
+  passes: No. The sizes fail the check, so the result is held until the cause is found.
+  steps:
+  - uneven-groups
+  hints:
+  - Is a gap that size likely by chance?
+  - Test the counts against the planned split.
+  - Chance gives it in one experiment in {{srm_odds}}; hold the result and find who's missing.
+- id: daily-peek
+  case: The team checks every morning and wants to ship at the first significant day. Allowed?
+  passes: No. The length is fixed in advance, and the result is read once at the end.
+  steps:
+  - too-early
+  hints:
+  - How often does luck cross the line in a week of looks?
+  - '{{peek_false}} of no-change experiments.'
+  - Fix the metric and length from the smallest change worth finding.
+- id: night-harm
+  case: At night, a rollout doubles errors. Nobody's looking. Is it stopped?
+  passes: Yes. The minute job sees lasting harm on a guardrail and switches the flag off.
+  steps:
+  - harm
+  hints:
+  - What would show the errors, per flag value?
+  - The library can count outcomes for on and off.
+  - Guardrails checked every minute with a strict test; severe harm switches off.
+self_check:
+  mid:
+  - I kept ordered rules with a safe value per flag.
+  - I checked flags from memory inside the app.
+  - I hashed the user id into buckets for a share of users.
+  - I pushed changes and had a switch-off that overrides rules.
+  senior:
+  - I counted checks a second and let that move the check into the app.
+  - I salted the hash per flag and experiment and fixed ranges for a run.
+  - I streamed numbered revisions and swapped whole sets.
+  - I refused stale edits and reached a dead connection with heartbeats and a list.
+  - I buffered and deduplicated who saw what, without slowing requests.
+  staff:
+  - I tested group sizes before any result, and found where counting differed.
+  - I fixed the length in advance and explained why daily looks mislead.
+  - I stopped harm early with guardrails and a test made for frequent looks.
+  - I covered stalled nodes, old disk copies, regions and the store down during a switch-off.
+variants:
+- id: phones
+  title: Flags in phone apps
+  change: The same flags must work in a phone app that's often offline. What moves to the server, and
+    what does the phone keep?
+- id: revenue
+  title: Judged on revenue
+  change: The experiment is judged on revenue per shopper instead of purchases. What changes in how long
+    it runs?
