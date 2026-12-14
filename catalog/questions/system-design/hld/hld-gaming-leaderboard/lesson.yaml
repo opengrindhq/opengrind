@@ -1,0 +1,549 @@
+# Sam's lesson for Gaming Leaderboard: one entry per outline step, in its order, written ahead for speech.
+# Numbers are {{id}} from numbers.yaml; a board is a figure, figure@group, or map@step.
+steps:
+- step: one-table
+  frame: 'We''re building the leaderboard for Driftline, a racing game. A player opens the board and wants
+    two things: the top players, and their own rank among everyone. Let''s start with the simplest thing
+    that works.'
+  ask: What's the simplest way to show the top players and Mira's own rank?
+  answers:
+    right:
+    - A table with one row per player and their season total, sorted by the total. The top list is the
+      first rows. Mira's rank is one plus the players with a higher total.
+    - Keep totals in a database with an index on the total, and count the rows above her.
+    wrong:
+    - says: Work out every rank in a job each night
+      breaks: Then Mira finishes a match, and her rank doesn't move until tomorrow. We were asked for
+        seconds.
+    - says: Keep the board in memory, in a sorted structure
+      breaks: Not yet. Start with the table, and let a number show why it isn't enough. We'll come back
+        to memory in the next step.
+  hint: Mira's rank is her place counting from the top. What would you count to find it?
+  beats:
+  - say: Keep a table of totals, one row per player for the season. When a match ends, a score service
+      adds its points to the player's row.
+    board: map@one-table
+    note: a row per player
+  - say: Mira plays in Europe. At 20:14 she finishes a ranked match worth 380 points, so her row goes
+      from 3,820 to 4,200.
+  - say: Put an index on the total. An index is a copy of one column kept in sorted order, so a query,
+      a question to the database, can read it in order without scanning the whole table.
+    note: 'index: a sorted copy of a column'
+  - say: 'Rank servers answer the views: they''re the servers a phone asks when a player opens the board.
+      The top list reads the first rows of the index. That''s cheap.'
+    board: rank-query@rows
+  - say: Mira's rank is the number of rows with a higher total, plus one for Mira herself. The players
+      around her are the rows just above and below hers.
+    board: rank-query@above
+    note: 'rank: one plus the count above'
+  - say: That's fine for a player near the top, since the count walks a few rows. But Mira is in the middle.
+  term: index
+- step: ranked-index
+  frame: Here's the problem from the start. There are {{season_players}} with a score this season, and
+    Mira sits in the middle. So about {{median_count}} have a higher total than she does.
+  ask: Mira has about {{median_count}} above her. How do we find her rank without counting them?
+  answers:
+    right:
+    - Keep an index in memory whose links know how many players they pass. Walk it from the top, adding
+      up the links you take while you stay above her.
+    - A sorted structure that keeps counts, like a skip list with a span on each link, so a rank takes
+      a few steps instead of a count.
+    wrong:
+    - says: Count the rows above her, with a good index
+      breaks: The index keeps them in order, but a count still walks every one. That's {{count_s}} a view.
+      shows: middle@ranked-index
+    - says: Store each player's rank in a column
+      breaks: When Mira climbs, every player she passes moves down one. One match near the middle passes
+        thousands, so it rewrites thousands of rows.
+      shows: climb@after
+    - says: Split the board over many machines
+      breaks: The whole season board is {{board_bytes}}, and one node holds it. Splitting it only makes
+        a rank harder to count. Go deeper comes back to it.
+    - says: Keep a count of players at each total
+      breaks: That works, at a cost. A rank becomes a sum of counts, which needs a tree of score ranges,
+        each branch counting its players, kept in step with the totals table. Counts that live inside
+        the index itself are simpler.
+  hint: What if each link in a sorted list already knew how many players it skipped over?
+  beats:
+  - say: First, why counting is too slow. A database count walks about {{scan_rate}}. Mira has {{median_count}}
+      above her, so her rank takes {{count_s}}.
+    board: middle@ranked-index
+  - say: And players open the board {{opens_peak}} at peak. A count of seconds for each view is far too
+      slow.
+  - say: We need an index that knows counts. Picture the players in score order in a bottom lane. A few
+      also sit in a middle lane, and fewer in a top lane, so a search can skip ahead.
+    board: walk@lanes
+  - say: 'Each link also says how many players it passes, counting the one it lands on. That''s a skip
+      list with counts: a sorted list with extra lanes of links that skip ahead.'
+    note: 'skip list: lanes of links, each with a count'
+  - say: 'Here are eight players, A to F, then Mira, then G. Start at the top lane. The link from the
+      start to C passes three: A, B and C. C is above Mira, so take it.'
+    board: walk@top
+  - say: The next top link, C to G, would pass Mira, so drop a lane. C to E passes two, D and E. E to
+      Mira passes two, F and Mira herself.
+    board: walk@down
+  - say: Three hops add up to seven. That's the six players above her, plus Mira, so she's seventh. Counting
+      would have walked six rows here, and {{median_count}} on the real board.
+    board: walk@sum
+  - say: The walk needs Mira's score to know when to stop, so the board also keeps a map from player to
+      score. A rank takes about {{index_steps}}.
+  - say: A sorted set, such as Redis's, is exactly this. It lives in memory on its own server, or node.
+      The season board takes {{board_bytes}}, a small part of one node's {{node_memory}}.
+    board: map@ranked-index
+    note: 'the board: in memory, beside the database'
+  - say: For now, the score service adds a match's points to the database and the board, one after the
+      other. Rank servers ask the board.
+  term: skip-list
+- step: top-list
+  frame: Every view also reads the top list from the board. Views come in at {{opens_peak}}, and each
+    reads the same {{top_k}}. That's {{top_rows}}, and every copy is the same list.
+  ask: Thousands of views a second each read the same top list. Where should it come from?
+  answers:
+    right:
+    - Each rank server reads the top list once a second and keeps it in memory. Views take it from there,
+      and ask the board only for their own rank.
+    - Cache the top list on the rank servers, and refresh it every second.
+    wrong:
+    - says: Read it from the board on every view
+      breaks: The board can take that. But most of what it sends is the same list again, {{top_rows}}.
+        Keeping a copy is a cheap trade.
+      shows: top-load@each
+    - says: Add copies of the board to share the reads
+      breaks: 'That works, at a cost: more nodes, all reading out one list that''s the same for everyone.'
+  hint: How often does the top list actually change, and is it different for each player?
+  beats:
+  - say: 'First, is this a problem? A view makes three reads: the top list, Mira''s rank and the rows
+      around her. With results added, the board does {{board_ops}}, about {{board_share}} of a node. So
+      it fits.'
+    note: 'it fits: this is a trade'
+  - say: But that share counts requests, and they aren't equal. A top-list read sends {{top_k}}, where
+      a rank read sends one number.
+  - say: But most of the rows it sends are the top list, the same for everyone. And that list changes
+      a few times a second at most.
+    board: top-load@each
+  - say: 'So each rank server reads the top list from the board once every {{top_refresh_s}}, and keeps
+      that copy in memory. That''s a cache: a fast copy kept close by, so the same answer isn''t fetched
+      again.'
+    note: 'cache: a fast copy kept close'
+  - say: One rank server answers about {{view_rate}}. So the peak needs {{rank_servers}}, with a spare.
+      The board now sends just {{cached_rows}} of top list, for one board. Later boards each bring their
+      own.
+    board: top-load@copies
+  - say: A view takes the top list from the cache, and asks the board only for Mira's rank and the rows
+      around her. Names and pictures come from a profile cache, since the board holds only ids and scores.
+    board: view@sources
+  - say: The cost is a top list up to {{top_refresh_s}} old. So the page puts Mira's own row in at her
+      fresh rank. She never sees herself behind.
+    board: map@top-list
+  - say: Two problems remain. The score service still writes the database and then the board. And a game
+      server that hears nothing back sends the same result again.
+  term: cache
+- step: record-once
+  frame: Mira's match ends at 20:14. The game server sends her 380 points to the score service, but the
+    reply is lost. So it sends them again.
+  ask: The same result arrives twice. How does the database count it once?
+  answers:
+    right:
+    - Store each result in a table keyed by its match and player. Insert it and change the total in one
+      transaction. A second insert finds the key and changes nothing.
+    - Give each result a unique key, the match id and player, and make the insert and the total update
+      one transaction.
+    wrong:
+    - says: Remember recent results in memory and skip repeats
+      breaks: A restart forgets them, and a retry can reach a different score server.
+    - says: Check whether the result exists, then insert it
+      breaks: Two sends at once both find nothing, and both insert. The key has to decide in one step,
+        inside the database.
+    - says: Have the game server send each result only once
+      breaks: It can't know whether the first send arrived. When it hears nothing back, it has to send
+        again.
+      shows: retry@sent-twice
+  hint: What's unique about one match's result for one player?
+  beats:
+  - say: Here's what happens now. The first send adds 380, and the reply is lost. The second send adds
+      380 again. Her total reads 4,580, not 4,200.
+    board: retry@sent-twice
+  - say: Keep every result in a table of its own, keyed by its match and its player.
+  - say: 'The score service inserts the result and changes the total in one transaction: a group of writes
+      that all happen, or none do. The commit is the moment they''re saved for good.'
+    board: tables
+  - say: The second send finds the row already there. It changes nothing, and answers with Mira's current
+      total, 4,200.
+    board: retry@recorded
+  - say: 'That pair, the match and the player, is an idempotency key: a key that names one piece of work,
+      so doing it twice has the effect of doing it once.'
+    note: 'idempotency key: a repeat changes nothing'
+  - say: An answer is a promise. So the database copies each commit to a standby machine before it answers.
+      If the main machine fails, the standby takes over holding every result we confirmed.
+    note: a standby before the answer
+  - say: The cost is one transaction per result, {{results_peak}} at peak, each waiting a moment for the
+      standby. And every result is kept. That's {{stored_season}} over a season, which one database holds.
+    board: map@record-once
+  - say: But the board is still written after the commit. If the score service crashes between the two,
+      the retry finds the row and stops. The board never gets Mira's points.
+  term: idempotency-key
+- step: board-from-log
+  frame: The score service commits Mira's result, then crashes before it reaches the board. The game server
+    retries, finds the result recorded, and stops.
+  ask: The service commits and crashes before touching the board. When does the board find out?
+  answers:
+    right:
+    - Write the board's change into the same transaction, in an outbox table. A relay publishes it on
+      a log, and a board updater writes the board.
+    - 'Make the board follow the database: save a change with the commit, and have a separate worker apply
+      it to the board.'
+    wrong:
+    - says: Retry the board write until it works
+      breaks: The crash takes the retry with it. Nothing is left that remembers the board write.
+      shows: crash
+    - says: Write the board first, then the database
+      breaks: A crash between them leaves points on the board that were never recorded.
+    - says: Have the updater add the points it reads
+      breaks: Hold that thought. A log can deliver a change twice, and adding twice is wrong. That's the
+        very next step.
+  hint: What could the commit leave behind, so someone else can finish the job later?
+  beats:
+  - say: Here's the crash. The commit holds the result and the total. The board write is lost, and the
+      retry stops at the key.
+    board: crash
+  - say: 'So the change for the board goes into the same transaction. Beside the result and the total,
+      it writes a row to an outbox: a table of changes saved with the data, for someone else to publish.'
+    note: 'outbox: changes saved with the data'
+  - say: A relay, a small worker of its own, reads each new outbox row, and publishes the change on a
+      log, such as Kafka. A log is a list of messages that only grows. Each reader works through it at
+      its own pace.
+  - say: The log is split into parts by player. All of one player's changes go to one part, so they stay
+      in order. A board updater, another worker, reads it and writes the board.
+    board: handoff
+  - say: The score service never touches the board now. It answers at the commit, with Mira's new total.
+      If anything later fails, the outbox row is still there.
+    board: map@board-from-log
+  - say: The board lags a moment, well inside {{freshness_s}}. Mira's screen doesn't wait. The game server
+      hands her new total to her phone with the match result, and her first view sends it.
+    board: freshness@path
+  - say: The rank server counts the scores above that total and adds one, so her rank is right at once.
+      It reads her neighbours around it too, skipping her old row. A phone that sends a made-up total
+      fools only its own screen.
+  - say: One gap is left. An updater that restarts after writing a change, before it marks the change
+      done, gets that change again.
+  term: outbox
+- step: set-total
+  frame: The updater adds Mira's 380 points, restarts before it marks the change done, and is given the
+    change again.
+  ask: The same change reaches the updater twice. What must the board do?
+  answers:
+    right:
+    - Carry the new total in the change, not the points. Set it on the board, only if it's higher than
+      what's there, in one atomic step.
+    - 'Make the write idempotent: set the absolute total, keeping the higher, with a script on the store.'
+    wrong:
+    - says: Add the points, and remember which changes were applied
+      breaks: That works, at a cost. The memory must survive restarts, and be written with the board in
+        one step. Setting the total gives both for free.
+      shows: repeat@adding
+    - says: Set the total, whatever the board holds
+      breaks: An updater that restarts reads the log again from an earlier place. It meets an older, lower
+        total, and would move Mira down for a while.
+      shows: repeat@older
+    - says: Read the score, compare, then write it from the updater
+      breaks: A second updater can write between the read and the write. The compare and the set must
+        be one step on the store.
+  hint: What could the change carry, so that applying it twice gives the same board as applying it once?
+  beats:
+  - say: 'This is at-least-once delivery: every message arrives, which means some arrive more than once.
+      The board has to make a repeat harmless.'
+    board: repeat@twice
+    note: 'at-least-once: some arrive twice'
+  - say: Adding the points twice gives 4,580.
+    board: repeat@adding
+  - say: So each change carries Mira's new total from the database, not the points. The updater sets that
+      total. Setting 4,200 twice gives 4,200.
+    board: repeat@setting
+  - say: And it sets it only if it's higher than what the board holds. The log keeps each player's changes
+      in order, but a restarted updater reads it again from an earlier place.
+    board: repeat@older
+  - say: So it meets the change that set 3,820 after the board holds 4,200. In play a total only grows,
+      so the lower one is dropped.
+    note: set the total, keep the higher
+  - say: 'The compare and the set are one atomic step: a small script that runs on the board''s own store.
+      No other write can come between them.'
+  - say: The cost is a total that can't go down. A voided match, one cancelled after it counted, needs
+      its own path, and Go deeper takes that up. And the board is now a copy the database can always produce
+      again.
+  term: at-least-once
+- step: rebuild
+  frame: The node holding the board fails. A copy on a second node takes over. But that copy was a moment
+    behind, and Mira's last change never reached it.
+  ask: The board's node and its copy are both lost. What do we lose, and how do we get the board back?
+  answers:
+    right:
+    - Nothing for good. Read the log again from before the failure, and if both are lost, load the totals
+      from the database while the log keeps going. Both only set higher totals, so they can overlap.
+    - 'Rebuild from the source of truth: load every total from the database, and replay recent changes
+      from the log.'
+    wrong:
+    - says: Save the board to disk every few minutes, and reload that
+      breaks: That works, at a cost. It still misses the minutes since the save, which only the database
+        and the log hold. It can speed a load, not replace it.
+    - says: Stop taking results until the board is back
+      breaks: No need. The database never stops, so results are still recorded. Only ranks and the top
+        list wait.
+    - says: Lock the board while it loads
+      breaks: No need. Both the load and the live changes only set a higher total, so their order doesn't
+        matter.
+      shows: reload
+  hint: Which two places still hold every total the board ever had?
+  beats:
+  - say: 'The copy on the second node is a replica: a copy of a store kept on a second machine, ready
+      to take over.'
+    note: 'replica: a copy ready to take over'
+  - say: 'It''s copied without waiting, so a failover, the replica taking over, loses the last writes.
+      Here, Mira''s 4,200: the new node still says 3,820.'
+    board: failover@fail
+  - say: The fix is the log. The updater reads it again from a little before the failover, and sets what
+      the replica missed.
+    board: failover@fill
+  - say: Now say the node and its replica are both lost. The updater loads the season's totals from the
+      database, while the log keeps delivering live changes.
+    board: map@rebuild
+  - say: They overlap, with no lock. Say the load reads Mira's 3,820 just before her match commits. The
+      log's 4,200 lands first. Then the load's 3,820 arrives, is lower, and is dropped.
+    board: reload
+    note: 'load and log: both set higher'
+  - say: A rebuild loads about {{rebuild_rate}}, so the season board takes {{rebuild_s}}.
+  - say: During that time ranks are wrong, since most players aren't back, and a top list read from a
+      half-loaded board is wrong too. So the updater marks the board as loading until the load ends.
+  - say: Meanwhile rank servers keep the top list they read before the loss, marked as a few minutes old.
+      Mira sees it and her own total, with her rank shown as updating. Results are still recorded.
+    note: last good top list, marked old
+  term: replica
+- step: ties
+  frame: Mira reaches 4,200 at 20:14. Theo, also in Europe, reaches 4,200 at 20:31. Equal scores sit in
+    player id order, so Theo shows ahead.
+  ask: Mira and Theo both have 4,200. Who is ahead, and where does the board keep that?
+  answers:
+    right:
+    - 'Whoever got there first. Pack the time into the score: the total in the high bits, the seconds
+      left in the season in the low bits.'
+    - Make one number from the total and a tie-break on time, so the board's own order is the fair order.
+    wrong:
+    - says: Look up when each reached it, after reading the board
+      breaks: 'That works, at a cost: a second lookup for every row, and the board''s order and the page''s
+        order disagree.'
+    - says: Pack the total and the milliseconds
+      breaks: That needs {{key_bits_ms}}, more than a double holds exactly. Close scores would round into
+        each other.
+      shows: bits@sums
+    - says: Use the time the match was sent
+      breaks: A retry or a slow network would then decide who is ahead. We use the match's end on our
+        clock, or for a solo match, when its result first reaches us.
+  hint: The board orders by one number per player. How could one number hold both the total and the time?
+  beats:
+  - say: 'A fair rule: whoever got to the total first is ahead. But the board orders by one number per
+      player, so the time has to go inside it.'
+    board: same-total@by-id
+  - say: 'A number is stored as bits, and the high bits count for the most. Put the total in the high
+      bits and the seconds left in the season in the low bits. That''s a composite score: one number that
+      holds the total, then a tie-break.'
+    note: 'composite score: total, then time'
+  - say: Mira got there earlier, with more seconds left, so her number is bigger. A higher total still
+      always wins.
+    board: same-total@packed
+  - say: It must fit the {{double_bits}} a double holds exactly. A double is the kind of number a sorted
+      set stores, and past that size it rounds. A total up to {{max_total}} needs {{total_bits}}, and
+      a season of seconds needs {{time_bits}}. That's {{key_bits}}, so it fits.
+    board: bits@sums
+  - say: Milliseconds would need {{key_bits_ms}}, more than a double holds. Two players on one total in
+      the same second fall back to player id.
+  - say: 'The time is the moment their total last went up: the end of their latest match that added points.
+      A match worth no points leaves it alone, so the time never goes back.'
+  - say: The database keeps it, and each change carries the packed number, so a repeat or a rebuild packs
+      the same one. The set script now compares packed numbers, and Mira's phone gets the packed number
+      for her first view.
+  term: composite-score
+- step: regions
+  frame: Mira wants to see where she stands in Europe. There are {{regions}}, and each wants its own board.
+  ask: Mira wants her rank among European players only. How does the board answer?
+  answers:
+    right:
+    - A separate board for each region, beside the global one. The updater sets both for every change.
+    - Keep one board per region, and fix each player's region for the season.
+    wrong:
+    - says: Filter the global board to Europe
+      breaks: The links count every player they pass, whatever their region. To count only Europeans,
+        you'd walk every player above her, millions of them.
+      shows: europe@filter
+    - says: Let players change region whenever they like
+      breaks: A move would take a total off one board and onto another, mid-season. We fix the region
+        for the season.
+  hint: The links count everyone they pass. What would the links have to count for a rank in Europe?
+  beats:
+  - say: Here are our eight players with their regions. B, D, Mira and G are in Europe.
+    board: europe@global
+  - say: On the global board, finding the two Europeans above Mira means walking all six players above
+      her. On the real board, that's {{median_count}}.
+    board: europe@filter
+  - say: So each region gets its own board, beside the global one. A player's region is fixed for the
+      season and kept on their totals row.
+    board: map@regions
+    note: a board per region
+  - say: 'Each change carries the region, and the updater sets two boards: the global one, and the player''s
+      region''s.'
+  - say: Mira's rank in Europe is the same walk on Europe's board. B, D, Mira and G are on it, so she's
+      third.
+    board: europe@own
+  - say: The cost is twice the memory and two writes a change. Both still fit on one node.
+- step: periods
+  frame: A match of Mira's ends at 23:59:40, Europe's time, and its result arrives at 00:00:05. Each region's
+    day ends at midnight in its own fixed time zone.
+  ask: The day ends while Mira's match is still being recorded. What happens to the board, and to her
+    result?
+  answers:
+    right:
+    - Never clear a board. Name each board by its period and scope, count a result in the day its match
+      ended, and let the old board take late results for a few minutes before it closes.
+    - A new board per day and season, keyed by the date. Late results go to the day they belong to, until
+      that board is closed.
+    wrong:
+    - says: Clear the board at midnight
+      breaks: Deleting millions of entries at once stalls the node, and Mira's late result lands on Tuesday.
+      shows: midnight
+    - says: Count it in the day it arrived
+      breaks: Mira's match ended on Monday, so Tuesday would get it.
+    - says: Trust the time the phone reports
+      breaks: The phone is in the player's hands, so its clock says whatever they like. We use our game
+        server's clock, or when the result first reaches us.
+  hint: What if midnight didn't change any board at all, only which board new results go to?
+  beats:
+  - say: Clearing a board means deleting millions of entries at one moment, and it still puts Mira's result
+      on the wrong day.
+    board: midnight
+  - say: So we never clear a board. Each one is named by its period and scope, such as Europe's board
+      for one day. That name is a period key.
+    board: boards@names
+    note: 'period key: the period in the name'
+  - say: 'The global day ends at midnight UTC, and Europe''s at midnight in Europe. So the transaction
+      keeps three totals: the global day''s, the region''s day and the season''s, each with its own time
+      reached. Each change carries all three, so the updater sets {{boards_per_result}}.'
+  - say: A ranked result counts in the period its match ended in, by our game server's clock. A solo result
+      counts when it first reaches us. We never use the phone's clock.
+  - say: Midnight needs no work. The first result of the new day makes the new board.
+  - say: The old board takes late results for {{late_min}}. Then a closer, a job that ends periods, marks
+      the day closed in the database. Every result transaction checks that mark, so later results count
+      in the season only.
+    board: close@periods
+    note: 'closer: close, rank, drop'
+  - say: The board may lag, so the closer works out the standings, the final ranks, from the database's
+      totals and times. Then it drops the board. The store keeps a closed mark for it, longer than the
+      log keeps changes, so a change read again can't bring the board back.
+  - say: At peak, {{results_peak}} each set {{boards_per_result}}, so the boards take {{write_ops}}. All
+      open boards need {{all_bytes}}, {{memory_share}} of one node. They still fit. A rebuild loads {{rebuild_rate}},
+      so every open board takes {{rebuild_all_s}}.
+    board: map@periods
+  - say: So far every result is taken at its word. A result that could not have been played would sit
+      at the top of every board.
+  term: period-key
+- step: signed-results
+  frame: Dax changes the app on his phone to send a ranked score ten times the best ever played.
+  ask: Dax's app sends a huge ranked score. What stops it reaching the board?
+  answers:
+    right:
+    - The phone never reports a ranked score. Our game server ran the match, so it sends the result, signed.
+      Solo matches start with a signed ticket from us.
+    - Only trust results from servers we run, and for solo play, issue a ticket with a seed and check
+      it on the way back.
+    wrong:
+    - says: Refuse scores above a limit
+      breaks: Dax sends one just under it.
+    - says: Sign results inside the app
+      breaks: A signature is a stamp made with a secret key, and that key ships with the app, so it can
+        be pulled out.
+    - says: Play every match again to check it
+      breaks: Hold that. Ranked matches already ran on our servers. For solo ones, playing them all again
+        is costly, and the next step weighs it.
+  hint: Who actually saw the ranked match being played?
+  beats:
+  - say: Here's Dax's phone, sending a ranked score straight to the score service.
+    board: sources@dax
+  - say: A ranked match runs on our game server, so the server sends the result, signed. A signature is
+      a stamp made with a secret key, and this key never leaves our machines. The phone never sends a
+      ranked score.
+    board: sources@ranked
+  - say: A design where the server decides what happened is server-authoritative.
+    note: 'server-authoritative: the server decides'
+  - say: 'Solo modes run on the phone. So a solo match starts with a ticket from us: a match id, the player,
+      the game''s build, a seed and an expiry, all signed. The seed is a number that fixes the game''s
+      random parts.'
+    board: sources@solo
+  - say: 'The id and the seed come from a secure random source, one no one can predict. The game is deterministic:
+      the same build, seed and inputs always play out the same way. The phone sends back its inputs, every
+      steer and brake, and we keep them in a file store.'
+  - say: The ticket's match id is the result's key, so a ticket counts once. A player holds only a few
+      open tickets at a time, so Dax can't collect seeds and play only the luckiest. A ticket lasts {{ticket_hours}},
+      so play offline for longer doesn't count on a board.
+    board: map@signed-results
+  - say: But Dax can still send a ticketed solo result with made-up inputs. Nothing yet checks that the
+      inputs give those points.
+  term: server-authoritative
+- step: held-results
+  frame: Dax plays a solo match with a real ticket, then sends made-up inputs and a huge score.
+  ask: A ticketed solo result could still be made up. Which results do we check, and how?
+  answers:
+    right:
+    - Cheap checks on every result. Refuse the impossible, and hold the possible but odd. A checker plays
+      held matches again from the seed and inputs, and only then do they count.
+    - Run fast rule checks on everything, and replay only the suspicious solo results before they reach
+      the board.
+    wrong:
+    - says: Play every solo match again
+      breaks: 'That works, at a cost: {{replay_all_cores}}, and every honest result waits.'
+      shows: replay-cost@every
+    - says: Count it now, and void it if the check fails
+      breaks: It sits at the top until then, seen by everyone, and lowering a total needs its own path.
+    - says: Trust results and clean up later
+      breaks: A cheater sits at the top until someone notices.
+  hint: Most results are ordinary. Which ones are worth the cost of playing again?
+  beats:
+  - say: Playing a solo match again takes about {{replay_cpu_s}}. Solo results come in at {{solo_peak}},
+      so playing them all again takes {{replay_all_cores}}. A core is one processor, playing one match
+      at a time.
+    board: replay-cost@every
+  - say: So run cheap checks on every result instead. Is the signature or ticket valid? Are the points
+      within what the mode gives? Is the match's length one the mode allows, and is the number of matches
+      in the last hour sane?
+    board: checks@incoming
+  - say: The impossible is refused straight away. A usual result counts.
+    board: checks@plain
+  - say: 'A solo result is held when it''s possible but odd: far above the player''s usual, or high enough
+      to reach the top. About {{flagged_pct}} of solo results, so {{held_peak}}.'
+    board: checks@doubt
+    note: 'held: on no board yet'
+  - say: A held result is inserted with the status held. Its totals and the boards stay as they were.
+      The outbox asks for a check instead.
+  - say: A match checker plays it again on the ticket's build, from its seed and stored inputs. That's
+      a replay check. It needs {{replay_cores}} with every core busy, so we run several times that.
+    board: replay-cost@held
+    note: 'replay check: play it again'
+  - say: If the points match, one transaction flips it from held to counted, only if it's still held,
+      adds its points and writes the board's change. If not, it's marked refused. A replay can't catch
+      a bot, though, whose inputs play a real match.
+    board: map@held-results
+  - say: Honest players with a great match wait a few minutes, and the screen says the result is being
+      checked. Ordinary results still stop counting {{late_min}} after midnight. But the closer waits
+      for a day's held results, at most {{held_wait_min}}. Later ones count in the season only.
+    board: close@held-results
+  term: replay-check
+recap:
+- say: Here's the whole system. We started with a table of totals, and met each requirement in turn.
+  board: map
+- say: A rank in the middle gave us an index in memory whose links count. The same top list for everyone
+    gave us a copy on each rank server.
+- say: Results sent twice gave us a key, in one transaction. A crash after the commit gave us an outbox,
+    a relay, a log and an updater that sets the higher total.
+  board: flow-result
+- say: A lost board comes back from the log and the database. Ties gave us the time packed into the score,
+    and regions and days gave us a board for each, closed in the database.
+  board: flow-view
+- say: And cheats meet our servers, signed tickets, cheap checks and a replay for the odd ones.
+- say: If you remember one thing, make it this. The database is the truth, and every board is a copy we
+    can always build again.
