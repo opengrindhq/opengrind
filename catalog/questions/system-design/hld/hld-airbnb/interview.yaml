@@ -1,0 +1,255 @@
+# The interviewer's notes for Airbnb, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: Let's design a home-rental marketplace. Take Inés, who lets out Cliff Cottage, a small house
+  by the sea. Hosts like her list homes and block nights; guests search by place and dates, then book
+  and pay. How would you build it?
+clarifications:
+- ask: How many homes and bookings are there?
+  answer: About {{listings}}, and {{bookings_per_day}}, of {{nights_per_booking}} each on average.
+  shows: question
+- ask: How much do guests search?
+  answer: About {{searches_per_booking}} for each stay booked, always by place and dates.
+- ask: How far ahead can a guest book?
+  answer: Up to {{calendar_days}} ahead.
+- ask: Does the host approve each stay?
+  answer: No, it's instant book. The guest holds the nights, pays, and the stay is confirmed.
+- ask: Can hosts block dates?
+  answer: At any time, from the app. Some also keep a calendar on another site, which we fetch every so
+    often.
+- ask: How out of date may a search be?
+  answer: A few seconds. A booking never may.
+- ask: What follows a stay?
+  answer: The host is paid after check-in. Both sides can review for about two weeks after check-out.
+- ask: What if a card is approved just as a hold runs out?
+  answer: It happens. You decide what the guest gets, but they must never be charged for a stay they don't
+    get.
+- ask: Do we build payments ourselves?
+  answer: No. There's a payment system we call. It can set money aside on a card, take it, release it
+    and pay hosts.
+- ask: Ranking, pricing, messages?
+  answer: Not now. Nor refunds, disputes or taxes.
+path:
+- phase: Scope, and the sizes
+  minutes: 5
+  steps: []
+- phase: Tables, two guests on one night, host blocks
+  minutes: 12
+  steps:
+  - one-home
+  - night-rows
+  - host-blocks
+- phase: Holds, resent requests, payment and payouts
+  minutes: 15
+  steps:
+  - holds
+  - retries
+  - pay-after-sale
+  - payout
+- phase: Search, and keeping it current
+  minutes: 10
+  steps:
+  - search-index
+  - feed-index
+- phase: A database fails, and a deep dive
+  minutes: 5
+  steps:
+  - failover
+probes:
+- step: one-home
+  first: Walk me through booking Friday and Saturday at Cliff Cottage. What do you store, and how do you
+    know the nights are free?
+  push:
+  - A stay ends on Sunday and another starts on Sunday. Do they clash?
+  good: A listings table and a table of stays. Two stays clash when each starts before the other ends;
+    check-out is not a night of the stay, so Sunday to Sunday doesn't clash.
+- step: night-rows
+  first: Ravi and Dana press book for the same Saturday within a millisecond. What happens in your design?
+  push:
+  - What if the check and the insert are in one transaction?
+  - Where would you keep a lock, and what if it's lost?
+  - How many rows would that take, and where do they live?
+  good: 'Sees that a read then a write lets both win, even in one transaction at the usual setting. Keeps
+    a row per night and takes them with one statement that changes them only where free, counting the
+    rows changed. Locks nights in date order. Sizes the rows: {{night_rows}}, {{night_bytes}}. One machine
+    could hold them, but splits by home over {{shards}} so backups and recovery stay quick, with each home
+    in one database.'
+- step: host-blocks
+  first: Inés blocks Sunday from her phone while Dana is booking it. Who wins?
+  push:
+  - Where do host blocks live?
+  good: Blocks take the same night rows with the same statement, so one waits on the other's lock and
+    the loser changes nothing. A host can't block a night a guest already has.
+- step: holds
+  first: Ravi holds two nights to pay, then closes the tab. How do they come back?
+  push:
+  - What if the job that frees them is down?
+  - Whose clock decides when a hold has ended?
+  good: Writes the hold's end time in each night row, {{hold_min}} from now, and lets the statement that
+    takes nights treat a passed end as free. Uses the database's clock. A sweeper only tidies. Knows about
+    {{holds_open}} are open at once, a tiny share of nights.
+- step: retries
+  first: Dana's hold succeeds, but her phone loses the reply and sends it again. What does she see?
+  push:
+  - How does the server tell a resent request from a new one?
+  good: The app sends a random key with each hold and every try of it; orders live in the home's database,
+    unique on the key, and the order is inserted before the nights are taken, so a repeat stops there,
+    finds the first order and gets its state back.
+- step: pay-after-sale
+  first: Ravi presses pay with ten seconds left on his hold. The card takes twenty-five seconds. Dana
+    holds Saturday at fifteen. What happens?
+  push:
+  - In what order do the money and the nights move?
+  - What if the service crashes between the sale and taking the money?
+  - The card is declined. What can Ravi do?
+  good: Pressing pay keeps the nights as paying for {{pay_grace_min}}, {{grace_over_timeout}} the payment
+    system's longest answer of {{auth_timeout_s}}. Sets money aside, sells only where the nights are still
+    paying and marked for this order, so a block or another guest's take stops it, then takes the money,
+    or releases it. Keys each payment call by the order id and the call's kind, plus the try for an
+    authorization, so a declined guest may try another card until the paying end. A checker job settles
+    orders past their paying end by asking the payment system.
+- step: payout
+  first: The worker that pays hosts pays Inés, then crashes before it records that. What now?
+  good: Pays first, then marks; keys the payout by the order id and the word payout, so a rerun is the
+    same payment, and asks by key before retrying an old one. Only orders whose money was taken are paid
+    out. Opens reviews with a query of its own, past check-out.
+- step: search-index
+  first: Guests search hundreds of times for every stay booked. Where do searches go?
+  push:
+  - How many night rows would a search read from the booking store?
+  - How does a search find the homes in an area?
+  - How big is what you keep, and on how many machines?
+  good: Works out {{naive_reads}} at peak if search read the store, and that every search would ask every
+    database. Builds a search index with each home's place and base price, filed by map cell, and a bit
+    per free night, about {{index_bytes}}, held whole on each of {{search_replicas}}.
+- step: feed-index
+  first: Ravi's hold commits, and the service crashes before telling search. What does search show?
+  push:
+  - How do you keep one home's changes in order?
+  - What if the same change arrives twice?
+  good: Writes each change to a table in the same transaction, relayed to a queue keyed by home. Each
+    change carries the home's whole free-night bits, place, base price and a version, raised first so
+    it locks the listing row; nodes keep the newer one. Listing edits feed it too. Says search runs up
+    to {{index_lag_s}} behind, a lapse about a minute, about {{stale_nights}} at peak, and a guest who
+    holds one is told at once.
+- step: failover
+  first: The calendar store's primary dies just after telling Ravi he has his nights. What does the replica
+    that takes over have?
+  push:
+  - What does waiting for a replica cost?
+  good: 'Waits for one replica to confirm each commit before answering, lets only that replica take over,
+    and cuts the old primary off first. Names the cost: a round trip per commit and row locks held that
+    much longer, small at {{peak_book_qps}}. While no replica confirms, holds and pays fail and are retried
+    with the same key; search still works.'
+- step: outside-calendars
+  first: Inés also lists Cliff Cottage on another site, and we pull that calendar every so often. What
+    if both sites sell Saturday?
+  good: A pull can't prevent it. The next pull finds the clash and flags it to a person; pulling more
+    often makes it rarer, never impossible. We publish our taken nights for the other site to pull, and
+    pulled blocks keep their source, so a cancellation there never frees the host's own block.
+- step: holiday
+  first: On a holiday weekend, {{event_guests}} chase {{event_listings}} in one city. What breaks?
+  good: 'Nothing breaks: about {{guests_per_listing}} per home, each loser a short statement that changes
+    nothing. Search lags a little, so more holds are refused at once.'
+- step: relay-stops
+  first: The relay stops at the evening peak. What do guests see?
+  good: Bookings carry on. Search shows the calendar as it was, so more holds are refused. The relay drains
+    the outbox in order when it's back, and versions drop repeats.
+wrong_roads:
+- says: Check that the dates are free, then insert the booking
+  exposes: Two guests both read Saturday free before either writes, so both are told yes.
+  shows: race@two-writes
+- says: Keep host blocks in their own table
+  exposes: A booking and a block each check the other's table before either writes, so both win.
+  shows: host-race@two-paths
+- says: Free held nights with a timer or a cleanup job
+  exposes: A lost timer keeps nights held for ever; a late job keeps them out of sale. Neither is the
+    rule a booking checks.
+  shows: lapse
+- says: Charge the card in full, then confirm the nights
+  exposes: When the hold has lapsed and another guest took a night, the guest is charged for nothing.
+  shows: late-card@question
+- says: Search by reading every home's nights from the booking store
+  exposes: That's {{naive_reads}} at peak on the databases that decide bookings, and every search asks
+    every one of them.
+  shows: search-load
+- says: Update the search index from the service after the sale
+  exposes: A crash between the two loses the update for good.
+  shows: outbox@two-writes
+- says: Copy the database to replicas in the background, and fail over to any
+  exposes: The last holds before a crash are lost, though guests were told they had them.
+  shows: failover@lost
+- says: Lock each home in a cache around the booking
+  exposes: The lock lives apart from the night. One that expires or is lost lets the second guest in,
+    and a writer that skips it is never stopped.
+levels:
+  mid: Keeps a row per night and takes a stay's nights with one statement that changes them only where
+    free. Puts host blocks on the same rows. Holds nights while paying and keeps search off the booking
+    store, with some help.
+  senior: 'Finds the race between two guests alone and closes it in the database. Ends holds by a time
+    in the row on the database''s clock, makes resent holds safe with a key, and orders the money after
+    the nights: set aside, sell, take. Sizes search against booking and builds an index of free-night
+    bits.'
+  staff: Also keeps a paying hold through the card's longest answer, settles half-finished payments with
+    a checker, and pays hosts with a key that makes a rerun harmless. Feeds search through an outbox written
+    in the same transaction, with versions per home, and says what guests see when the relay or a sweeper
+    stops. Waits for one replica per commit and cuts the old primary off.
+rubric:
+- dimension: requirements
+  strong: Asks whether booking is instant, how stale search may be, what follows a stay and what a late
+    card should do. Separates the exact booking from the few-seconds-old search.
+  weak: Designs one store for everything without asking how fresh search must be.
+  level:
+    mid: Asks about scale and instant book once the opening is given.
+    senior: Asks how stale search may be, and sees that booking may never be.
+    staff: Also asks about blocks from other sites and a card approved late, before designing.
+- dimension: estimation
+  strong: 'Gives the sizes up front, then sums where it decides something: search against booking, the
+    night rows, the store''s reads if search used it.'
+  weak: Opens with arithmetic that decides nothing, or never compares search with booking.
+  level:
+    mid: Compares searches with bookings a second.
+    senior: Sizes the night rows and the index, and how many machines they need.
+    staff: Works out how many nights change within search's lag, and what a guest sees.
+- dimension: architecture
+  strong: A calendar store of night rows split by home, a booking service, a payment checker and a payout
+    worker, and a search index fed by an outbox and a queue.
+  weak: One database read by search and written by bookings, with no holds.
+  level:
+    mid: Reaches night rows, holds and a separate search store, with help on keeping it fed.
+    senior: Adds keys, the money's order and a search index of free-night bits unprompted.
+    staff: Adds the outbox, versions, the checker and a confirming replica, each tied to a failure.
+- dimension: deepDive
+  strong: Shows why a read then a write double-books, and why one statement that checks as it changes
+    can't. Walks the late card through set aside, sell, take.
+  weak: Says 'use a transaction' or 'use a lock' without saying what it stops.
+  level:
+    mid: Sees the double booking once shown the race.
+    senior: Finds the race alone and the late-card case once it's posed.
+    staff: 'Handles crashes between every pair of moves: sale and capture, payout and mark, store and
+      index.'
+- dimension: tradeoffs
+  strong: 'Says what each choice costs: held nights out of sale, a paying grace, search a few seconds
+    behind, a round trip per commit.'
+  weak: Presents every choice as free.
+  level:
+    mid: Names the cost of holds once asked.
+    senior: Weighs hold length against nights out of sale, and search lag against load.
+    staff: Names a cost for every choice unasked, and says when they'd choose differently.
+- dimension: communication
+  strong: Starts simple, and names the case that breaks each step before fixing it.
+  weak: Draws the final system first, and can't say why each part is there.
+  level:
+    mid: Explains each part when asked why it's there.
+    senior: Leads the design, naming what breaks before each change.
+    staff: Keeps time across phases, and steers toward the hardest open problem.
+notes: 'Never hand over a fix. When a candidate is stuck, ask a smaller question about the case, such
+  as what Dana''s statement finds when Ravi''s commits. Don''t describe a mechanism or give its sizes;
+  the good answers above are for judging, not for saying. Listen for the race: most candidates check,
+  then insert, and need their own replay of two guests to see it fail. A per-home lock in a cache is a
+  wrong road; a lock on the night rows inside the database, taken in date order, is right. The cleanup
+  job that frees holds is a wrong road only when booking depends on it: a sweeper that tidies behind a
+  time in the row is part of the good design. Don''t state the late-card case in the opening; pose it
+  in the payment probe, with its times. Two answers both fail the late card: charging first, and making
+  holds longer. Push on search only once booking is safe. Judge by what the candidate reached alone: a
+  step reached only after a nudge counts a level lower. Keep to the phase minutes, and move on when a
+  phase runs out, so every phase gets asked.'
