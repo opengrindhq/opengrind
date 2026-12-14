@@ -1,0 +1,271 @@
+# The interviewer's notes for Ad Bidding System, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: Let's design the ad auction behind a web page. Take Mina, opening a recipe on Saltbox, a cooking
+  site. The banner above the recipe is sold in an auction to outside bidders. How would you pick the ad,
+  set its price, and charge for it?
+clarifications:
+- ask: How many auctions run, and how bursty is it?
+  answer: About {{auctions_per_s}} on an average day, and the peak is {{peak_factor}} that.
+  shows: question@ask
+- ask: Who bids, and how many are asked each time?
+  answer: Outside bidders, other companies' servers, each bidding for many advertisers. About {{bidders_per_auction}}
+    are invited for each slot, chosen by the slot's rules.
+- ask: How long do we have?
+  answer: The page gives {{deadline_ms}} for the whole decision. How long you wait for bidders inside
+    that is yours to choose.
+- ask: Who holds the advertisers' money?
+  answer: We do. Advertisers pay a budget in advance. Bidders pace their own bids, so you don't need to.
+- ask: Which price does the winner pay?
+  answer: That's open. Choose a rule and say why.
+- ask: Is there a minimum price?
+  answer: Yes. Every slot has a floor price.
+- ask: What if an ad is won but never shown?
+  answer: Then the advertiser isn't charged.
+- ask: What if a bidder is slow?
+  answer: Some always are. The page must still get its answer in time, whatever any bidder does.
+  shows: question@change
+- ask: Can the same request reach us twice?
+  answer: Yes. Pages, gateways and queues all retry. A repeat must never charge twice.
+- ask: What's left out?
+  answer: Checking the ads, fraud scoring, the bidders' own models, reports for advertisers, and taking
+    payments in.
+path:
+- phase: Scope, and the load and the page's time
+  minutes: 5
+  steps: []
+- phase: 'One auction, then the clock: at once, a cut-off, failing bidders'
+  minutes: 12
+  steps:
+  - one-auction
+  - ask-at-once
+  - cut-off
+  - skip-failing
+- phase: The price, and the order that keeps it exact
+  minutes: 8
+  steps:
+  - price-rule
+  - filter-first
+- phase: 'Money: spend once, then keep the ledger off the clock'
+  minutes: 12
+  steps:
+  - spend-once
+  - money-ahead
+- phase: 'Charging: only when shown, only once, and a dead server'
+  minutes: 8
+  steps:
+  - charge-on-show
+  - charge-once
+  - server-dies
+probes:
+- step: ask-at-once
+  first: A typical bidder answers in about {{bid_answer_ms}}, and you ask {{bidders_per_auction}}. How
+    long does an auction take?
+  push:
+  - Asked one after another, that's {{in_turn_ms}}. What would you change?
+  - What does that change cost at {{peak_auctions}}?
+  good: Asks every bidder at once, so the auction lasts as long as the slowest bidder, about {{bid_answer_ms}}
+    for typical ones. Works out that at peak this sends {{bid_requests_s}}, the biggest load, which sizes
+    the servers.
+- step: cut-off
+  first: About {{slow_pct}} of bid requests get no answer in time for the page. What happens to Mina's
+    page?
+  push:
+  - What share of auctions is held up when you ask {{bidders_per_auction}}?
+  - How do you split the {{deadline_ms}}?
+  - Who keeps the time?
+  good: 'Works out that {{stall_share}} of auctions have a late bidder, and stops waiting at a fixed time.
+    Splits the page''s time once: {{slack_ms}} for the trip, {{own_work_ms}} for our own work, {{bidder_timeout_ms}}
+    to wait. The gateway can''t see the trip in, so it starts from the page''s time less the trip and
+    passes that on; the server counts it down on its own timer. Says late bids, at least {{late_requests_s}},
+    are lost, and keeps the slot rules in memory.'
+- step: skip-failing
+  first: One bidder goes down completely for ten minutes. What does your system do?
+  push:
+  - What happens to that bidder when it comes back?
+  - When would you ask it again?
+  good: Sees that the cut-off protects the page but every auction still sends the dead bidder a request,
+    and that a restarted bidder, still cold, would get its full traffic at once. Each server counts late
+    answers per bidder over the last {{breaker_window_s}}, skips one past {{breaker_late_pct}} for {{breaker_pause_s}},
+    then tries it in {{probe_pct}} of auctions and raises that share in steps while answers come on time.
+- step: price-rule
+  first: Kestrel bids 3,100 and Larch 2,600. What does Kestrel pay?
+  push:
+  - If the winner pays its own bid, how would you bid?
+  - What if Kestrel is the only bidder?
+  good: Charges the runner-up's bid, never below the floor, and explains why bidding true value is then
+    the best move. With Larch late, Kestrel pays the floor of 1,000. Keeps money in whole micro-dollars.
+- step: filter-first
+  first: Bramble bids 3,400 but has only 3,000 left, and Kestrel sent two bids, 2,900 and 3,100. Walk
+    me through the price.
+  push:
+  - When does Bramble's bid leave?
+  - Two bids are equal. Who wins?
+  good: 'Removes bids below the floor or over the balance first, then keeps each advertiser''s best, then
+    prices: Kestrel pays Larch''s 2,600. Breaks ties by a fixed hash of the auction and the advertiser,
+    never by arrival, so a rerun gives the same answer.'
+- step: spend-once
+  first: Two servers win an auction for Bramble at 2,000 in the same millisecond. Bramble has 3,000. What
+    happens?
+  push:
+  - Show me the write.
+  - What does the losing server do?
+  good: Sees both read 3,000 and both write 1,000. Makes the check and the spend one statement at the
+    ledger, subtracting only if the balance covers it, so the second is refused; that server drops the
+    bid and prices again.
+- step: money-ahead
+  first: Cobalt, a big airline, takes {{big_share_pct}} of all wins. What does that do to your ledger?
+  push:
+  - One row takes about {{row_txn}}. Does adding shards help?
+  - What if the ledger slows down for a second?
+  - How do you keep Cobalt from being overspent?
+  good: 'Works out {{big_direct_tps}} on one row and sees no shard count splits it. Moves money to servers
+    ahead of time: a chunk taken from the balance with the same conditional statement, spent locally in
+    one atomic step, refilled early, given back at the end of its time. Only the advertisers that win most
+    on a server get chunks; the rest stay on per-win updates, and a slow ledger means filler. Says money
+    near a budget''s end is scattered, and the ledger needs a synchronous copy. A stall or failover stops
+    Cobalt''s bids, since a busy server spends its chunk in under a second.'
+- step: charge-on-show
+  first: Mina closes the page before the banner is drawn. Does Kestrel pay?
+  push:
+  - How do you find out the ad was shown?
+  - When do you give the money back?
+  good: Spends at the win, settles when the page's shown signal arrives, and gives back after a window
+    of {{beacon_window_min}} with no signal. Puts wins and signals on a log split by auction id, read
+    by a settler with a wins table. Has the ledger write a record of each spend in the same transaction,
+    so a spend the server gave up on comes back. Sends give-backs to a second log split by advertiser,
+    so one settler batches each advertiser's refunds. Says about {{held_unrendered}} is held at any moment.
+- step: charge-once
+  first: Mina's page retries and a second server runs her auction. Her shown signal also arrives twice.
+    How many times is Kestrel charged?
+  push:
+  - What exactly is the key of your wins table?
+  - Your refund to the ledger fails halfway. What then?
+  - That table needs more shards than you refused for the ledger. Why is it fine?
+  good: Makes the auction id from the page's request id, adds a run id per server, and keys the wins table
+    on both. The win record and the shown signal each fill that row, whichever comes first, so repeats
+    change nothing and only the shown run is charged. Saves each refund batch with an id, credits the
+    ledger which refuses a seen id, then marks the batch done. Sees the table needs {{win_shards}}, fine
+    because its writes are off the page's time and spread evenly with no hot row; keeps rows {{win_keep_days}},
+    then moves them to cheap storage.
+- step: server-dies
+  first: A server holding money for {{advertisers_per_server}} dies. What happens to that money?
+  push:
+  - Why not give it back as soon as the server stops answering?
+  - How much goes back?
+  good: Waits until the money's time ends, then returns what was handed out less the wins logged against
+    it, once every log partition has been read past that time plus a short grace; one job sums that chunk's
+    wins across the wins shards. The ledger closes it once, only if still open. A live server returns
+    its own leftover only after the log confirms every win record. The server counts the time from when
+    it asked, so its own copy always ends first.
+- step: sizing
+  first: How many auction servers do you need, and what if a zone goes down?
+  good: At {{target_util}} of {{server_auctions}} each, the peak needs {{servers_needed}}; with one of
+    {{zones}} lost, {{servers}}. Sheds the least useful bidders before turning pages away.
+- step: lease-size
+  first: What load does your ledger see now?
+  good: 'Sees renewals, not spending, set it: each server holds chunks for the {{advertisers_per_server}} that
+    win most on it, so {{refills_s}}, plus {{tail_tps}} from the other wins and {{settle_tps}} of refunds,
+    {{ledger_shards}} in all, against {{direct_shards}} for a change on every win. Sees a fixed chunk
+    lasts Cobalt under a second, so a stall stops it; sizing chunks to a few seconds of each server''s
+    spend rides it out, at the cost of more money held.'
+- step: lost-records
+  first: A shown signal arrives after its money went back. What now?
+  good: The give-back moved the win from open to given back in one atomic step, only if no signal had
+    come, so the two can't both win. The late signal sends a late charge whose id is the auction and the
+    run, which the ledger refuses twice; it charges if money is left, else the ad was free. Says a win
+    a dead server never logged is a free ad, never a second spend.
+wrong_roads:
+- says: Wait for every bidder before choosing
+  exposes: With {{bidders_per_auction}} asked, {{stall_share}} of auctions have a late bidder, and each
+    misses the page.
+  shows: held-up
+- says: Retry a slow bidder
+  exposes: There's no time left inside the wait for a second answer.
+- says: The winner pays its own bid
+  exposes: 'Not wrong, but a trade: bidders shade their bids and guess. If the candidate picks it, ask
+    what it does to bids, and accept it with that cost said.'
+- says: Set the price, then drop bids that can't pay
+  exposes: Bramble wins at a price it can't pay, and pricing again lets Kestrel's own 2,900 set its price.
+  shows: mina-bids@arrive
+- says: Read the balance, then write the new one
+  exposes: Two servers both read 3,000 and both spend 2,000.
+  shows: two-servers@writes
+- says: Call the ledger on every win, with more shards
+  exposes: Cobalt's {{big_direct_tps}} land on one row that takes {{row_txn}}, and a slow ledger slows
+    every page.
+  shows: ledger-load@direct
+- says: Count on each server and tell the ledger later
+  exposes: Every server spends until it's told, so a small budget is overspent many times.
+- says: Charge at the win
+  exposes: Only {{render_pct}} of won ads are shown, so advertisers pay for ads nobody saw.
+levels:
+  mid: Asks bidders at once and stops at a fixed time inside the page's limit. Picks a price rule and
+    the floor. Makes the spend one conditional statement once shown the race. Charges only shown ads when
+    asked about pages closed early.
+  senior: Works out the late share and splits the page's time unprompted. Explains why the runner-up's
+    price makes true bids the best move, and removes bad bids before pricing. Finds the race alone, sees
+    one big advertiser's row can't take a change per win, and moves money to servers ahead of time. Dedupes
+    wins by an id.
+  staff: 'Skips failing bidders and says what it costs. Keeps the clock on one machine and the money exact
+    in whole units with a fixed tie-break. Designs leases end to end: refilled early, closed once against
+    logged wins when a server dies, a synchronous ledger copy, and the scattered money near a budget''s
+    end. Keys wins by auction and run, and orders refunds so a crash can''t lose or double one.'
+rubric:
+- dimension: requirements
+  strong: Asks the load, the page's time, who holds the money, the price rule, what happens to unshown
+    ads and whether requests repeat, before designing.
+  weak: Designs an auction without asking how long the page waits or who holds the money.
+  level:
+    mid: Asks the load and the page's time once the opening is given.
+    senior: Asks who holds the money and how unshown ads are charged.
+    staff: Also asks about retries and repeats before designing.
+- dimension: estimation
+  strong: 'Does each sum where it decides something: asking in turn against the page, the late share with
+    {{bidders_per_auction}}, and the biggest advertiser''s wins against one row.'
+  weak: Opens with long arithmetic that decides nothing, or never checks the page's time.
+  level:
+    mid: Adds up asking in turn against the page's time.
+    senior: Works out the late share and the biggest row's load unprompted.
+    staff: Sizes the ledger with leases, and the servers with a zone lost.
+- dimension: architecture
+  strong: A gateway, auction servers that ask at once with a cut-off, a ledger with leases from a budget
+    service, and a log, tracker and settler with a wins table.
+  weak: One server that waits for every bidder and writes the ledger on every win.
+  level:
+    mid: Reaches parallel bids with a cut-off and a ledger, with help on the money.
+    senior: Adds leases and charging on show, each tied to a need.
+    staff: Adds the settler's reconciliation of dead servers' money, and the skipped bidders.
+- dimension: deepDive
+  strong: Shows why the runner-up's price makes true bids the best move, why bad bids go before pricing,
+    and why money moved ahead can't be overspent.
+  weak: Names a price rule or leases without saying why they are safe.
+  level:
+    mid: Explains the race and the one-statement fix once shown.
+    senior: Finds the race alone, and proves leases can't overspend.
+    staff: Walks a dead server's money end to end, and the refund order under a crash.
+- dimension: tradeoffs
+  strong: 'Says what each choice costs: bids lost at the cut-off, a skipped bidder''s wins, money held
+    on servers and for unshown ads, free ads when records are lost.'
+  weak: Presents every choice as free.
+  level:
+    mid: Names the bids lost at the cut-off once asked.
+    senior: Weighs ledger calls against leases with numbers.
+    staff: Names a cost for every choice unasked, including money scattered near a budget's end.
+- dimension: communication
+  strong: Starts with one auction, and names the number or example that breaks each step before fixing
+    it.
+  weak: Draws the final system first, and can't say why each part is there.
+  level:
+    mid: Explains each part when asked why it's there.
+    senior: Leads the design, naming what breaks before each change.
+    staff: Keeps time across phases, and steers toward the money once the clock works.
+notes: 'Never hand over a fix. When a candidate is stuck, ask a smaller question about the problem, such
+  as what the two servers each read. Don''t describe a mechanism or give its sizes; the good answers above
+  are for judging, not for saying. Let the candidate''s own numbers show each break: let them add up asking
+  in turn, and work out the late share. Most candidates read the balance and then write it; let Bramble''s
+  two servers show the race. Paying its own bid is a trade, not a wrong answer; ask what it does to bids.
+  Splitting Cobalt''s balance over many rows also fits the row, at the cost of a ledger call on every
+  win; if offered, ask about a slow ledger. Counting on each server and telling the ledger later is a
+  wrong road; a small advertiser charged one win at a time while it has no money moved ahead is the design,
+  not that road. Judge by what the candidate reached alone: a step reached only after a nudge counts a
+  level lower. Keep to the phase minutes, and move on when a phase runs out.'

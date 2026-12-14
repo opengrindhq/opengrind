@@ -1,0 +1,210 @@
+# Practice on your own: the plan, and the checkpoints a design must pass, three hints each.
+brief: Design the ad auction behind a web page. Each page's banner is sold to outside bidders, the best
+  valid bid wins at an exact price, and advertisers pay from budgets we hold. At peak {{peak_auctions}}
+  run, each asks {{bidders_per_auction}}, and the page waits {{deadline_ms}} at most.
+plan:
+- part: 'Scope: the load, the page''s time, the money'
+  minutes: 5
+- part: One auction, then the clock
+  minutes: 12
+- part: The price and the order that keeps it exact
+  minutes: 8
+- part: Spending a budget from many servers
+  minutes: 12
+- part: Charging for shown ads, once
+  minutes: 8
+checkpoints:
+- id: in-turn
+  case: A typical bidder answers in {{bid_answer_ms}}, and you ask {{bidders_per_auction}}. How long does
+    Mina's auction take?
+  passes: About as long as the slowest bidder, since all are asked at once. Asked in turn, it would take
+    {{in_turn_ms}}.
+  steps:
+  - ask-at-once
+  hints:
+  - Add up asking them one after another.
+  - Does any bidder need another's answer first?
+  - Ask them all at once, so the wait is the slowest, not the sum.
+- id: one-late
+  case: Each bidder is late {{slow_pct}} of the time. What share of auctions has a late bidder, and what
+    does Mina's page get?
+  passes: '{{stall_share}} of auctions. Mina''s page still gets its ad on time, from the bids in by the
+    cut-off.'
+  steps:
+  - cut-off
+  hints:
+  - The chance all {{bidders_per_auction}} are on time is the on-time share multiplied that many times.
+  - Waiting for all of them misses the page that often.
+  - Stop at a fixed time inside the page's limit, and use what has come.
+- id: time-split
+  case: How long does your server wait for bidders, and why that long?
+  passes: '{{bidder_timeout_ms}}: the page''s {{deadline_ms}}, less {{slack_ms}} for the trip and {{own_work_ms}}
+    for our own work.'
+  steps:
+  - cut-off
+  hints:
+  - What else has to fit in the page's time?
+  - The trip there and back, and the work after the wait.
+  - Split the page's time once, and the wait is what's left.
+- id: dead-bidder
+  case: Wren's bidder goes down for ten minutes. What does each server do, and what happens when Wren
+    comes back?
+  passes: Each server skips Wren once most of its answers are late, tries it in a few auctions after a
+    pause, and raises that share in steps while those answers come on time.
+  steps:
+  - skip-failing
+  hints:
+  - The page is safe. What about the requests still sent to Wren?
+  - A restarted bidder needs a quiet moment.
+  - Skip a bidder that keeps failing for a while, then try it in a small share of auctions.
+- id: own-bid
+  case: Kestrel bids 3,100 and Larch 2,600. What does Kestrel pay, and what would it pay if Larch were
+    late?
+  passes: Larch's 2,600, the runner-up's bid. With Larch late, the floor, 1,000.
+  steps:
+  - price-rule
+  hints:
+  - If the winner paid its own bid, how would Kestrel bid?
+  - A price that its own bid can't move makes an honest bid the best one.
+  - Charge the runner-up's bid, never below the floor.
+- id: fractions
+  case: A price comes out as a third of a cent. How do you store it?
+  passes: Every amount is a whole number of micro-dollars, so it's stored exactly and sums never drift.
+  steps:
+  - price-rule
+  hints:
+  - Can a third of a cent be stored exactly?
+  - Millions of tiny errors add up.
+  - Count money in whole micro-dollars.
+- id: over-budget
+  case: Bramble bids 3,400 with 3,000 left, and Kestrel sent 2,900 and 3,100. Who wins, and at what price?
+  passes: Kestrel, at Larch's 2,600. Bramble and Otter are removed first, then Kestrel's best is kept,
+    then the price is set.
+  steps:
+  - filter-first
+  hints:
+  - Which bids can't count?
+  - Should a bid that can't count set anyone's price?
+  - Remove bad bids, keep each advertiser's best, then price.
+- id: tie
+  case: Two bids are equal. You run the same auction again. Does the same advertiser win?
+  passes: Yes. Ties are broken by a fixed hash of the auction id and the advertiser, never by arrival
+    order.
+  steps:
+  - filter-first
+  hints:
+  - What changes between two runs of the same auction?
+  - Arrival order changes. What doesn't?
+  - Order ties by a hash of the auction id and the advertiser.
+- id: race
+  case: Two servers win for Bramble at 2,000 in the same millisecond, with 3,000 left. How much does Bramble
+    spend?
+  passes: 2,000. The spend is one statement that subtracts only if the balance covers it, so the second
+    is refused and that server prices again.
+  steps:
+  - spend-once
+  hints:
+  - What does each server read?
+  - The gap between reading and writing is the trouble.
+  - Check and spend in one statement at the ledger.
+- id: hot-row
+  case: Cobalt takes {{big_share_pct}} of all wins. How many changes a second hit its ledger row, and
+    is that all right?
+  passes: 'Not with a change per win: {{big_direct_tps}} against {{row_txn}}. With money moved to servers
+    ahead of time, the row takes {{big_refills}}.'
+  steps:
+  - money-ahead
+  hints:
+  - Wins at peak times Cobalt's share.
+  - Shards spread advertisers, not one advertiser.
+  - Move money to servers ahead of time, so wins don't touch the row.
+- id: overspend
+  case: Fifty servers each hold some of Cobalt's money. Can Cobalt be overspent?
+  passes: No. Each server's money left Cobalt's balance before it was spent, so what servers hold plus
+    the balance never passes what Cobalt paid in.
+  steps:
+  - money-ahead
+  hints:
+  - When did that money leave Cobalt's balance?
+  - A server can only spend what it was handed.
+  - Take the money from the balance first, with one conditional statement, then hand it out.
+- id: not-shown
+  case: Mina closes the page before the banner is drawn. What does Kestrel pay?
+  passes: Nothing. No beacon comes within the window, so the settler gives the price back to Kestrel's
+    balance.
+  steps:
+  - charge-on-show
+  hints:
+  - Who knows the ad was drawn?
+  - The page can say so when it draws it.
+  - Spend at the win, settle on the beacon, give back on silence.
+- id: gave-up
+  case: Bramble's spend at the ledger is slow, so the server gives up and Mina's page shows its filler.
+    The spend went through anyway. Does Bramble pay?
+  passes: No. The ledger wrote a spend record in the same transaction and copied it to the log. No beacon
+    comes for it, so the settler gives the money back after the window.
+  steps:
+  - charge-on-show
+  hints:
+  - Did the money leave Bramble's balance?
+  - Who knows the spend happened, if the server doesn't?
+  - Have the ledger record each spend with the spend itself, and let silence give it back.
+- id: twice
+  case: Mina's beacon arrives twice, and her retried request ran the auction on a second server. How many
+    charges?
+  passes: One. Wins are keyed by auction id and run id, the win record and the beacon each fill that row,
+    so repeats change nothing, and only the run whose beacon came is charged.
+  steps:
+  - charge-once
+  hints:
+  - What do the two copies have in common?
+  - The two runs share an auction id but not a run.
+  - Key wins by auction id and run id, and charge only the shown run.
+- id: refund-crash
+  case: The settler crashes halfway through crediting a refund batch. Is the refund lost, or made twice?
+  passes: Neither. The batch was saved with an id first, the ledger refuses an id it has seen, and the
+    batch is marked done only after.
+  steps:
+  - charge-once
+  hints:
+  - What does the settler know after a restart?
+  - The ledger can remember ids too.
+  - Save the batch with an id, credit, then mark it done.
+- id: dead-server
+  case: A server holding Cobalt's money dies mid-way. When does the money come back, and how much?
+  passes: 'After its time ends and the log is read past it: the amount handed out, less the wins recorded
+    against it, closed once.'
+  steps:
+  - server-dies
+  hints:
+  - Could anyone else spend it meanwhile?
+  - Each win record names what paid for it.
+  - Wait until it ends, then give back what was handed out less the logged wins.
+self_check:
+  mid:
+  - I asked the load, the page's time and who holds the money.
+  - I asked bidders at once and stopped at a fixed time.
+  - I chose a price rule and kept a floor.
+  - I made the spend one statement that checks the balance.
+  senior:
+  - I worked out the late share and split the page's time.
+  - I removed bids that can't count before pricing.
+  - I showed one big advertiser's row can't take a change per win, and moved money ahead.
+  - I charged only for shown ads, once per auction.
+  staff:
+  - I skipped failing bidders and said what it costs.
+  - I closed a dead server's money against its logged wins.
+  - I keyed wins by auction and run, and ordered refunds so a crash can't lose one.
+  - I named what each choice costs, including money scattered near a budget's end.
+variants:
+- id: first-price
+  title: The winner pays its own bid
+  change: The site wants first-price auctions. What changes in the price step, and what do bidders do
+    differently?
+- id: several-slots
+  title: Several slots in one auction
+  change: A page has three banners sold together. How do you pick the winners and set each price?
+- id: two-regions
+  title: Pages in two regions
+  change: Pages come from two regions far apart, and an advertiser's budget is spent in both. Where does
+    the money live?
