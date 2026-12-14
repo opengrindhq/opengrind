@@ -1,0 +1,260 @@
+# The interviewer's notes for Conference Room Booking, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: Let's design room booking for an office. People book meeting rooms on their laptops, and on a
+  wall screen outside each room. Take Fern, a room in the Harbour building, and two people, Maya and Kofi,
+  who both want it on Tuesday morning. Where would you start?
+clarifications:
+- ask: How many rooms and people?
+  answer: About {{rooms}}, and {{employees}} who may book.
+  shows: question
+- ask: Which hours, and how long is a slot?
+  answer: '{{bookable_hours}} a day, in half-hour slots. Each building has one time zone, and no booking
+    crosses midnight.'
+- ask: How full are the rooms, and how long is a booking?
+  answer: About {{booked_share}} of slots are taken on a working day. A booking is usually {{slots_per_booking}}
+    in a row, in one room.
+- ask: Does a booking need approval?
+  answer: No. First come, first served, and it shows at once.
+- ask: Who can change a booking?
+  answer: Only its owner. They can cancel it, or move it to a new time in the same room or another.
+- ask: How does a wall screen know who is booking?
+  answer: The person taps their badge, and the employee directory, the company's list of staff, says
+    whose it is. On a laptop they're signed in.
+- ask: How up to date must a room's day be?
+  answer: A booking should show on the room's screen, and on any laptop showing that day, within a second
+    or two. A screen that's behind must never cause a double booking.
+- ask: What if someone clicks Book twice?
+  answer: It must still be one booking, and the same goes for a network retry.
+- ask: Do people hear about their bookings?
+  answer: The owner gets a mail after every booking, move and cancel. It may come a little late, but it
+    must not be lost.
+- ask: What are Maya and Kofi asking for?
+  answer: Maya wants Fern from 10:00 to 11:00, on her laptop. Kofi, at Fern's screen, wants 9:30 to 10:30.
+  shows: overlap@asks
+- ask: Do we need recurring bookings?
+  answer: Not now.
+path:
+- phase: Scope, and the sizes
+  minutes: 5
+  steps: []
+- phase: 'A first design: free times and a booking'
+  minutes: 5
+  steps:
+  - free-times
+  - first-booking
+- phase: 'The clash: one slot, two people'
+  minutes: 12
+  steps:
+  - same-moment
+  - two-slots
+- phase: Retries, moves and cancels
+  minutes: 10
+  steps:
+  - double-click
+  - move
+- phase: Wall screens and mail
+  minutes: 10
+  steps:
+  - wall-screens
+  - mail
+- phase: A database failure
+  minutes: 5
+  steps:
+  - main-copy
+probes:
+- step: free-times
+  first: How do you show Fern's free times for Tuesday?
+  push:
+  - Do you store the free times anywhere?
+  - A meeting ends at 9:30. Is 9:30 free?
+  good: Stores bookings only, and works out the gaps on each read, from at most {{slots_per_room_day}}
+    a room a day. Treats a start as in and an end as out, so 9:30 is free once a meeting ends then.
+- step: first-booking
+  first: Maya presses Book for 10:00 to 11:00. What does the server do?
+  push:
+  - Kofi presses Book for 9:30 to 10:30 on Fern's screen at the same moment, and reaches the other server.
+    Walk me through it.
+  - Would reading again just before the insert help?
+  good: Reads the day, checks for overlap and inserts. Then sees alone that both servers can read free
+    and both insert, so both get yes. Knows a shorter gap is still a gap.
+- step: same-moment
+  first: Both servers read Fern as free, and both insert. How do you make sure only one wins?
+  push:
+  - Maya starts at 10:00 and Kofi at 9:30. Would a rule on each booking's start catch them?
+  - What about a lock in the server, or in a shared cache?
+  - What does Kofi see?
+  good: 'Lets the database decide: a row per half-hour slot, with a unique key on room and slot start,
+    inserted without a read first, a refusal meaning taken. Accepts only times on the hour or half hour,
+    so every booking lands on whole slots. Sees that a key on the booking''s start misses
+    overlaps, and that a lock in one server, or a cache lock with a time limit, isn''t safe. Locking the
+    room''s row or the strictest isolation level are fine if named with their cost. Kofi is sent Fern''s
+    day as it is now.'
+- step: two-slots
+  first: Kofi's 9:30 slot is saved, then his 10:00 slot is refused. What does the database hold now?
+  push:
+  - What if the server dies right after the refusal?
+  - Two overlapping bookings each write two slots. In what order?
+  good: Saves a booking's rows all together or none, so a refusal undoes the whole booking, even if the
+    server dies. Writes slots in one order, earliest first, so two bookings never each hold a row the
+    other needs.
+- step: double-click
+  first: Maya's booking commits, but the answer is lost and her laptop sends the request again. What happens?
+  push:
+  - Why not grey out the button?
+  - Two retries land on two servers at once. What then?
+  good: Has the laptop make a tag when the booking form opens, the same for every click and retry from
+    it, and new if the room or time changes. Stores it on the booking row, unique with the owner, inserted
+    before any slot. A retry finds the booking and returns it. Two retries meet
+    on that row, and one waits for the other.
+- step: move
+  first: Maya moves her meeting to 14:00 to 15:00, and Kofi holds 14:30. What does she end up with?
+  push:
+  - Why not cancel, then book again?
+  - Her laptop and Fern's screen both send her a move at once. What happens?
+  - She cancels, and then a slow retry of her first Book arrives. What happens?
+  good: 'Does a move as one all-or-nothing write: update the booking, delete the old slots, insert the
+    new ones, so a refusal leaves her old time. The update checks a version number on the booking, so a
+    change from an old page is refused. A retry whose move already worked finds the booking at the time
+    asked for, and is told yes. A move stuck against another write is undone by the database and run
+    again. A cancel keeps the booking row and its tag, marked cancelled.'
+- step: wall-screens
+  first: Fern's screen must show Maya's booking within a second or two. How?
+  push:
+  - What does every screen asking every two seconds cost?
+  - Fern's screen misses an update, and Kofi books 10:00 on it. What happens?
+  - What if the part that tells the screens is down?
+  good: 'Works out that fast polling is {{poll_fast_qps}}, {{fast_poll_load}} of the {{read_capacity}}
+    one copy takes: it fits, but wastes it. Keeps an open connection to each screen and open laptop page,
+    sends a note that a room''s day changed, and lets it fetch the day. Keeps a slow refresh every {{safety_refresh_min}}.
+    Says a stale screen can cause a refusal, never a double booking.'
+- step: mail
+  first: Maya should get a mail for every change. Her booking commits, then the server dies. Does she
+    get it?
+  push:
+  - Could you send the mail inside the booking request?
+  - What if the same change reaches the mailer twice?
+  good: Writes a change row in the same all-or-nothing write as the booking. A relay asks a few times
+    a second for rows not yet sent, and puts them on a feed for the screens and a notifier. The notifier records change ids, so a repeat sends one mail.
+    A dead mail sender never stops a booking.
+- step: main-copy
+  first: Maya is told yes, and the main database machine fails a moment later. Is her booking safe?
+  push:
+  - Which copy takes over?
+  - What does that cost at your load?
+  good: Has each commit wait until a copy holds it, with two copies so one down doesn't stop bookings.
+    Compares both copies and promotes the one furthest ahead, or waits if one can't be reached. Cuts
+    off the old main, and retries an unknown commit with the same tag. Says the wait is one round trip, on {{peak_write_qps}}.
+- step: swap
+  first: Maya and Kofi swap their afternoon times at the same moment. What happens?
+  good: Each move deletes, then inserts, so each waits on the other. The database finds the loop and undoes
+    one, and both keep their old times. A swap needs one owner to free a time first, or one write for
+    both.
+- step: reconnect
+  first: The part that tells the screens restarts. What happens next?
+  good: Every screen reconnects and fetches at once, {{rooms}} in a moment against the {{read_capacity}}
+    one copy takes. Each waits a random time over {{screen_refresh_s}} first, and the server runs on several
+    machines.
+- step: clock-change
+  first: How do you store times, and what happens when the clocks change?
+  good: Stores UTC, draws the day with the building's zone, and turns a time into UTC with the offset
+    of its own date, not today's. Storing the building's local time would also work.
+- step: directory-down
+  first: The employee directory is down. What still works?
+  good: Laptop bookings carry on with the sign-in. A badge tap gets a clear error and writes nothing.
+    Mails wait for an address.
+- step: grow
+  first: Rooms grow tenfold. What gives way first?
+  good: 'Sees that one database still holds it: {{grow_read_qps}} and {{grow_write_qps}} at the busiest
+    moment. The first strain is screens reconnecting at once, {{grow_reconnect_reads}}, so spreads their
+    fetches over {{safety_refresh_min}}. Only then moves laptop reads to a copy, keeping fetches after
+    a note on the main, then splits by building, since rooms never share a slot. Storage stays small,
+    {{storage_total}}.'
+wrong_roads:
+- says: Check the room is free, then insert
+  exposes: Two servers both read free and both insert, so Maya and Kofi both get Fern.
+  shows: two-presses@race
+- says: A lock in the booking server's memory
+  exposes: The other server can't see it, so Kofi's request goes straight through.
+- says: A key on each booking's room and start
+  exposes: Maya starts at 10:00 and Kofi at 9:30, so it sees no clash.
+  shows: overlap@one-slot
+- says: Save each slot on its own
+  exposes: 'Kofi keeps 9:30 after his 10:00 is refused: half a meeting.'
+  shows: kofi-rows@first-try
+- says: Move by cancelling, then booking again
+  exposes: Someone else can take the old time in between, and the new time may be refused.
+  shows: move-case@first-try
+- says: Send the mail and the screen note after the commit
+  exposes: A server that dies in between loses both for good.
+  shows: server-stops
+- says: Copy the database in the background
+  exposes: A failover loses the last bookings, and their slots can be sold twice.
+  shows: machine-fails@first-try
+levels:
+  mid: Stores bookings and works out free times. Sees the read-then-insert gap once Kofi's case is put,
+    and fixes it with a rule in the database. Makes a booking all or nothing, and does a move in one write,
+    with help.
+  senior: Finds the clash alone, and picks slot rows with a key on room and start, saying why a key on
+    the start misses. Adds a request tag for retries and a version for two changes at once. Tells screens
+    of changes rather than polling fast, and says a stale screen can only cause a refusal.
+  staff: Writes each change with its booking, so no mail or note is lost, and keeps mails to one per change.
+    Makes a commit wait for a copy, and fails over to the copy furthest ahead, after comparing both. Covers swaps, a restart
+    of the part that tells screens, clock changes, and how it would grow.
+rubric:
+- dimension: requirements
+  strong: Asks about hours and slots, who may change a booking, how fresh the screens must be, retries
+    and mail. Asks how a screen knows who is booking.
+  weak: Designs booking without asking about edges, changes, retries or freshness.
+  level:
+    mid: Asks about hours, slots and changes once the opening is given.
+    senior: Asks about retries and how fresh a screen must be.
+    staff: Also asks who may change a booking and how a screen knows who is booking, before designing.
+- dimension: estimation
+  strong: Works out in a minute that writes and reads are small, so one database will do. Later works
+    out the cost of fast polling against one copy.
+  weak: Spends minutes on arithmetic, or adds caches and shards no number asks for.
+  level:
+    mid: Says the load is small when asked.
+    senior: Shows one database is enough without being asked.
+    staff: Works out fast polling's share of a copy, and uses it to pick push.
+- dimension: architecture
+  strong: Two booking servers behind a load balancer, one database with bookings, slots and change rows,
+    a push server, a relay, a feed and a notifier, and two copies.
+  weak: A server that checks then writes, with screens polling and mail sent inline.
+  level:
+    mid: Reaches servers, one database and a key on slots, with help on the rest.
+    senior: Adds the push server and a slow refresh, unprompted.
+    staff: Adds change rows with a relay and a notifier, and waiting copies, each tied to a need.
+- dimension: deepDive
+  strong: 'Walks the clash step by step: why a read then a write fails, why a key on each slot stops it,
+    why a key on the start doesn''t, and what all or nothing and slot order add.'
+  weak: Says the database handles it, without saying how.
+  level:
+    mid: Sees the clash once Kofi's case is put.
+    senior: Finds the clash and the half booking alone.
+    staff: Also covers two changes to one booking, a late retry after a cancel, and a swap.
+- dimension: tradeoffs
+  strong: 'Names each cost: wasted refusals, slot size, a row lock to remember, fast polling''s load,
+    mail a moment late, a round trip per commit.'
+  weak: Presents every choice as free.
+  level:
+    mid: Names a cost once asked.
+    senior: Weighs a row lock or strict isolation against slot rows, and polling against push.
+    staff: Names a cost for every choice unasked, and says when they'd choose differently.
+- dimension: communication
+  strong: Starts simple, uses Maya and Kofi to show each failure, and says what the loser sees.
+  weak: Draws the final system first, and can't say why each part is there.
+  level:
+    mid: Explains each part when asked.
+    senior: Leads with the case that breaks each step.
+    staff: Keeps time across phases, and steers toward the hardest open problem.
+notes: 'Never hand over a fix. Put Kofi''s case once the candidate has a read-then-insert design, and
+  let their own walk-through show both get yes. Don''t name the key, the all-or-nothing write or the tag
+  for them. Locking the room''s row and the strictest isolation level both work: accept either if the
+  candidate names its cost, then ask what the data itself could forbid. A lock in one server''s memory,
+  or a cache lock with a time limit, is a wrong road. Fast polling fits in one copy: a candidate who works
+  out its cost and keeps it is fine; ask what it spends. Sending the note and the mail after the commit
+  is a wrong road only because a crash loses them; say nothing until the candidate''s own crash case shows
+  it. Push on retries, moves, screens and mail once the clash is solved, and on failover last. Judge by
+  what the candidate reached alone: a step reached only after a nudge counts a level lower. Keep to the
+  phase minutes, and move on when a phase runs out.'

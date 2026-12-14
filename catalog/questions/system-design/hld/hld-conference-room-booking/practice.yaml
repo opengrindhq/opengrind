@@ -1,0 +1,194 @@
+# Practice on your own: the plan, and the checkpoints a design must pass, three hints each.
+brief: 'Design room booking for an office: {{rooms}}, and {{employees}} who may book. People book half-hour
+  slots on laptops, and on a wall screen outside each room. A booking shows at once, no slot is ever held
+  twice, owners can move and cancel, and each change sends the owner a mail.'
+plan:
+- part: 'Scope: hours, slots, changes, freshness'
+  minutes: 5
+- part: 'A first design: free times and a booking'
+  minutes: 5
+- part: 'The clash: two people, one slot'
+  minutes: 12
+- part: Retries, moves and cancels
+  minutes: 10
+- part: Wall screens and mail
+  minutes: 10
+- part: A database failure
+  minutes: 5
+checkpoints:
+- id: touching
+  case: Ravi's stand-up ends at 9:30. Kofi asks for Fern from 9:30 to 10:30. Does your design let him?
+  passes: Yes. A booking's start is in and its end is out, so touching times don't clash.
+  steps:
+  - free-times
+  hints:
+  - Does the stand-up own the minute 9:30?
+  - Decide whether an end belongs to the booking.
+  - 'Start in, end out: 9:30 is free once the stand-up ends.'
+- id: free-list
+  case: Where do Fern's free times live, and can they ever disagree with the bookings?
+  passes: Nowhere. They're worked out from the bookings on each read, so they can't disagree.
+  steps:
+  - free-times
+  hints:
+  - What would you have to update on every booking?
+  - Two places holding one fact can drift apart.
+  - Store only bookings, and return the gaps between them.
+- id: both-press
+  case: Maya and Kofi press Book at the same moment, on two servers, for overlapping times. Who gets 10:00,
+    and how?
+  passes: Exactly one. The database refuses the second slot row for Fern at 10:00, by a unique key on
+    room and slot start.
+  steps:
+  - first-booking
+  - same-moment
+  hints:
+  - Walk both requests through read, then insert.
+  - The two servers share only the database.
+  - A row per half-hour slot, with a unique key on room and slot start.
+- id: start-key
+  case: Your key is on each booking's room and start. Maya starts at 10:00, Kofi at 9:30. Does it stop
+    them?
+  passes: 'No. A key on each half-hour slot does: their 10:00 rows share room and start.'
+  steps:
+  - same-moment
+  hints:
+  - Do Maya and Kofi start at the same time?
+  - They overlap without sharing a start.
+  - Turn each booking into slot rows, and key those.
+- id: server-lock
+  case: You lock Fern in the booking server's memory. Kofi's request lands on the other server. What stops
+    him?
+  passes: Nothing. The rule must live where both servers meet, in the database.
+  steps:
+  - same-moment
+  hints:
+  - Can the other server see this one's memory?
+  - Where do both requests end up?
+  - Let the database refuse the second slot row.
+- id: half-booking
+  case: Kofi's 9:30 slot is saved, then his 10:00 slot is refused. What does he hold?
+  passes: Nothing. The booking and its slots are saved in one transaction, so the refusal undoes all of
+    it.
+  steps:
+  - two-slots
+  hints:
+  - Was the 9:30 row saved on its own?
+  - A booking should hold all its slots or none.
+  - Write the booking and its slots in one transaction.
+- id: lost-answer
+  case: Maya's booking commits, the answer is lost, and her laptop retries. What does she see?
+  passes: Her booking. The retry carries the same request tag, made when she opened the booking form
+    and stored on the booking row, so the server returns the booking.
+  steps:
+  - double-click
+  hints:
+  - What does her own 10:00 slot do to the retry?
+  - The server must know it's the same request.
+  - A tag that stays the same on retries, stored with the booking and checked first.
+- id: two-retries
+  case: Two retries of Maya's one press land on two servers at the same moment. How many bookings?
+  passes: One. Both insert the tag row first, so one waits for the other to commit, then finds its booking.
+  steps:
+  - double-click
+  hints:
+  - Can both see that nothing is booked yet?
+  - Where do the two retries first meet?
+  - The booking row with the tag goes in first, unique with the owner.
+- id: move-taken
+  case: Maya moves to 14:00 to 15:00, and Kofi holds 14:30. What does she hold afterwards?
+  passes: Her old time. The move is one transaction, so the refused slot undoes all of it.
+  steps:
+  - move
+  hints:
+  - What if you cancel first?
+  - The old time must stay hers until the new one is sure.
+  - Delete the old slots and insert the new ones in one transaction.
+- id: two-moves
+  case: Maya's laptop and Fern's screen each send her a move at the same moment. What does she hold?
+  passes: One time. Each change checks the booking's version first, so the second is refused and shown
+    the booking as it is.
+  steps:
+  - move
+  hints:
+  - Walk both moves through delete, then insert.
+  - The second move started from an old copy of the booking.
+  - A version number on the booking, checked and raised by every change.
+- id: late-retry
+  case: Maya cancels. Then a slow retry of her first Book arrives. Is the meeting booked again?
+  passes: No. A cancel keeps the booking row and its tag, marked cancelled, so the retry finds it.
+  steps:
+  - move
+  - double-click
+  hints:
+  - What does the retry look for first?
+  - If the row is gone, so is its tag.
+  - Mark a booking cancelled, and keep its row and tag.
+- id: screen-fresh
+  case: Maya books Fern. How soon does Fern's screen show it, and what does that cost?
+  passes: 'Within a second or so: a note over an open connection, then a fetch. Polling every two seconds
+    would cost {{poll_fast_qps}}, {{fast_poll_load}} of a copy.'
+  steps:
+  - wall-screens
+  hints:
+  - Work out every screen asking every two seconds.
+  - Who knows the moment a day changes?
+  - Keep a connection open, send a note, and let the screen fetch its day.
+- id: stale-screen
+  case: Fern's screen missed a note and shows 10:00 free. Kofi books it there. What happens?
+  passes: He's refused by the key, and shown the real day. A stale screen never causes a double booking.
+  steps:
+  - wall-screens
+  - same-moment
+  hints:
+  - Who decides whether 10:00 is taken?
+  - The screen only draws; the database refuses.
+  - The insert meets Maya's 10:00 row and is refused.
+- id: lost-mail
+  case: Maya's booking commits, then the server dies. Does she get her mail, and does Fern's screen hear?
+  passes: Yes. The change row was saved with the booking, and a relay sends it on to the push server and
+    the notifier.
+  steps:
+  - mail
+  hints:
+  - What was saved before the server died?
+  - Save what must be sent in the same write as the booking.
+  - A change row in the booking's transaction, read by a relay.
+- id: failover
+  case: Maya is told yes, and the main database fails a second later. Can Kofi book 10:00?
+  passes: No. The commit waited for a copy. Both copies are compared, and the one furthest ahead takes
+    over with her row.
+  steps:
+  - main-copy
+  hints:
+  - Where else was her booking when she was told yes?
+  - A copy filled in the background may be behind.
+  - Make each commit wait until a copy has it.
+self_check:
+  mid:
+  - I asked about hours, slots, who may change a booking and how fresh screens must be.
+  - I showed free times as gaps between bookings, start in and end out.
+  - I let the database refuse a second booking of one slot.
+  - I made a booking all or nothing.
+  senior:
+  - I used a row per slot, and said why a key on the start misses overlaps.
+  - I made a retry find its booking with a request tag.
+  - I moved a booking in one write, checked against a version.
+  - I told screens of changes instead of polling fast, and kept a slow refresh.
+  staff:
+  - I saved each change with its booking, so no mail or note is lost.
+  - I kept mails to one per change.
+  - I made a commit wait for a copy, and failed over to the copy furthest ahead, after comparing both.
+  - I covered swaps, a push server restart and clock changes.
+variants:
+- id: recurring
+  title: Recurring bookings
+  change: Let people book Fern every Tuesday for three months. What happens when one of the dates is taken?
+- id: group-room
+  title: Find a room for a group
+  change: Find any free room in the building for six people, from 10:00 to 11:00, and book it. Two people
+    search at once. What changes?
+- id: release
+  title: Release rooms nobody uses
+  change: If nobody taps in at the screen within ten minutes of the start, free the room. Who does that,
+    and what if the owner taps in at that moment?
