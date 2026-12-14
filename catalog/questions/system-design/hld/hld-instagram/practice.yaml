@@ -1,0 +1,200 @@
+# Practice on your own: the plan, and the checkpoints a design must pass, three hints each.
+brief: Design a photo-sharing app. People post photos from their phones, often on weak signals, follow
+  each other, and see a feed of the newest posts from the accounts they follow, with live likes and comments.
+  {{dau}} open it each day, about {{opens_per_user}} each, and the biggest accounts have {{celeb_followers}}.
+plan:
+- part: 'Scope: sizes, networks, screens, the biggest accounts'
+  minutes: 5
+- part: 'The photo: storing, uploading, sizing, serving'
+  minutes: 10
+- part: Feeds and the graph
+  minutes: 10
+- part: The biggest accounts
+  minutes: 5
+- part: Likes and live counts
+  minutes: 10
+- part: Deletes and failures
+  minutes: 5
+checkpoints:
+- id: photo-home
+  case: Noor posts a photo of {{upload_bytes}}. Where do its bytes end up, and where is the post?
+  passes: The photo is a file in object storage under a name; the post is a database row that holds that
+    name.
+  steps:
+  - first-post
+  hints:
+  - Is a photo the same kind of data as a caption?
+  - A database is built for small rows.
+  - Put the file in object storage, and its name in the post's row.
+- id: bus-drop
+  case: Noor's signal drops a second before her photo finishes. How much does she send again?
+  passes: Only the rest. The store kept what arrived, and the app asks how much before carrying on.
+  steps:
+  - upload
+  hints:
+  - What does the store already have when the signal drops?
+  - The app could ask the store how many bytes arrived.
+  - Send straight to the store with a signed address, and resume after a drop.
+- id: post-twice
+  case: Noor's bus drops the call that creates her post, and the app sends it again. How many posts does
+    she have?
+  passes: One. The post names its upload, and each upload makes at most one post, so the repeat gets the
+    same post back.
+  steps:
+  - upload
+  hints:
+  - Can the app tell whether the first call arrived?
+  - The server has to cope with a repeat.
+  - Let each upload make at most one post, and return that post on a repeat.
+- id: grid-tile
+  case: A profile grid tile shows Noor's photo a few hundred pixels wide. How many bytes does it get?
+  passes: A small size made when the photo arrived, about as wide as the tile, not the whole upload.
+  steps:
+  - sizes
+  hints:
+  - How wide does the tile draw the photo?
+  - Sending the upload means far more bytes than it can show.
+  - Make a few widths on arrival, and send the smallest one at least as wide as the screen draws.
+- id: not-ready
+  case: Theo opens his feed while Noor's sizes are still being made. What does he see, and what does Noor
+    see?
+  passes: Theo doesn't see the post yet, since it's hidden until every size exists. Noor sees her photo
+    from her phone's copy.
+  steps:
+  - sizes
+  hints:
+  - Can a post show before its sizes exist?
+  - Save the post hidden, and mark it ready later.
+  - Noor's own app has the photo already.
+- id: far-away
+  case: Theo lives on the other side of the world from the photo store. Where does each photo come from?
+  passes: From a nearby CDN site. Only a miss goes on to the photo store.
+  steps:
+  - near-viewers
+  hints:
+  - What does each fetch cross?
+  - Copies could sit in cities near viewers.
+  - Serve photos from a CDN, and let only misses reach the store.
+- id: edit
+  case: Noor edits her photo. Theo's nearby copy is of the old one. What does Theo see next?
+  passes: The new photo. The edit is a new upload with a new id, so it has new names; the old copies are
+    never asked for again.
+  steps:
+  - near-viewers
+  hints:
+  - What is each size named by?
+  - A name that always means the same bytes never goes stale.
+  - Name each size by a random upload id and its width, never reused; an edit gets a new id.
+- id: open-cost
+  case: Theo follows {{avg_following}}. How many places does one feed open read?
+  passes: One feed list, then posts by id from a post cache, because his feed was built as posts were
+    made.
+  steps:
+  - ready-feeds
+  hints:
+  - Where are those accounts' posts kept?
+  - People open far more often than they post.
+  - Push each new post's id onto every follower's list in a cache.
+- id: lost-event
+  case: The resizer marks Noor's post ready, then crashes. Is the post still pushed to her followers?
+  passes: Yes. The event comes from the shard's change log, which holds every saved change.
+  steps:
+  - ready-feeds
+  - stuck-hidden
+  hints:
+  - Who sends the event that the post is ready?
+  - If the resizer sent it, a crash could lose it.
+  - Take the event from the change log of the post's shard.
+- id: who-follows
+  case: Your worker needs Noor's 300 followers. How many shards does it ask?
+  passes: One. A second copy of the graph is split by the account followed.
+  steps:
+  - followers
+  hints:
+  - How is the follows table split?
+  - Whom Theo follows is on one shard. Who follows Noor isn't.
+  - Keep the graph twice, each copy split by its owner, the second filled from the first one's change
+    log.
+- id: marisol
+  case: Marisol posts at 21:00 with {{celeb_followers}}. How many list writes does her post cost, and
+    how does Theo see it?
+  passes: None, because she's over the push line. Her post goes to her recent list, and Theo's feed server
+    merges it in when he opens the app.
+  steps:
+  - big-accounts
+  hints:
+  - Compare her one post with everyone's pushes at peak.
+  - Most accounts are small. Few are like hers.
+  - Push for most accounts, and pull the biggest ones' recent posts when a feed opens.
+- id: double-tap
+  case: Theo's app sends the same like twice. What's the count?
+  passes: Up by one. The like row goes in only if absent, and only a new row moves the count.
+  steps:
+  - likes
+  hints:
+  - Is a like a fact or a total?
+  - The same fact can't be saved twice.
+  - Insert the like row only if absent, and add to the count only when a row goes in.
+- id: hot-count
+  case: Marisol's post gets {{hot_likes}}. How many writes a second hit her count row?
+  passes: One a second. Likes are saved on the likers' shards and streamed by post. Each goes into a bucket
+    of the likers copy, split by post and liker, and the job sets the count to the buckets' sum once a second.
+  steps:
+  - famous-likes
+  hints:
+  - How many updates a second does one row take?
+  - Many likes could become one write.
+  - Save likes on the liker's shard, spread them over buckets by liker, and write the sum once a second.
+- id: watching
+  case: '{{open_viewers}} have Marisol''s post open. How many reads a second reach the cache for her counts?'
+  passes: One from each feed server. Apps ask every few seconds, and each server keeps the counts in memory
+    for a second.
+  steps:
+  - live-post
+  hints:
+  - Would you send each like to each screen?
+  - Count how often all those screens would ask.
+  - Let apps ask every few seconds, and keep counts on each feed server for a second.
+- id: deleted
+  case: Noor deletes her post. A stranger kept its photo's address. What do they get?
+  passes: Nothing. The store deletes every size first, then the CDN is told to drop its copies, and the
+    signed address runs out within hours anyway.
+  steps:
+  - delete
+  hints:
+  - Where do copies of the photo live?
+  - The CDN keeps copies for ever unless told.
+  - Drop the CDN copies by name, and hand out addresses that run out.
+self_check:
+  mid:
+  - I asked about scale, photo size, networks and the biggest accounts.
+  - I put photos in object storage and posts in a database.
+  - I sized photos for each screen and served them from a CDN.
+  - I counted each like once.
+  senior:
+  - I resumed uploads after a drop, straight to the store.
+  - I named files so cached copies never go stale.
+  - I built feeds when posts are made, and kept the graph twice.
+  - I treated the biggest accounts differently, with numbers.
+  - I summed a famous post's likes instead of one write per like.
+  staff:
+  - I took post events from the change log, so none is lost.
+  - I covered deletes through every copy, including the CDN.
+  - I handled a stuck resize and a restarting summing job.
+  - I kept live counts off one busy cache node.
+variants:
+- id: stories
+  title: Stories that vanish after a day
+  change: Add stories that show for a day, then disappear for everyone but their author. How are they
+    stored, shown in a tray, and expired?
+- id: search
+  title: Search accounts by name
+  change: Let people find accounts by typing the first letters of a name. What do you index, and how do
+    you keep it current?
+- id: video
+  title: Short video
+  change: Posts can be short videos too. What changes in the upload, the sizes and playback?
+- id: private
+  title: Private accounts
+  change: 'Some accounts are private: only approved followers see their posts. What changes in feeds,
+    photo addresses and the CDN?'

@@ -1,0 +1,274 @@
+# The interviewer's notes for Instagram, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: Let's design a photo-sharing app. People post photos, follow each other, and see a feed of the
+  newest posts from the accounts they follow. Take Noor, who runs a small bakery, has 300 followers, and
+  posts a photo from a bus. How would you build it?
+clarifications:
+- ask: How many people use it, and how often?
+  answer: '{{dau}} a day, each opening the feed about {{opens_per_user}} a day. The evening peak is twice
+    the day''s average.'
+  shows: question
+- ask: How many photos are posted?
+  answer: About {{photos_per_day}} a day.
+- ask: How big is a photo?
+  answer: Assume {{upload_bytes}} as the phone sends it, already shrunk.
+- ask: Do people post from bad networks?
+  answer: Often. Buses and trains, where the signal comes and goes in the middle of a photo.
+- ask: What screens show photos?
+  answer: Everything from a small profile grid tile to a tablet.
+- ask: How big are the biggest accounts?
+  answer: The largest have {{celeb_followers}}. A post from one of them gets likes faster than anything
+    else.
+- ask: How live must likes and comments be?
+  answer: Counts should move within a few seconds. Nobody checks a big number exactly. Your own like must
+    show at once.
+- ask: Is video in scope?
+  answer: Size it for photos, and say at the end what video changes.
+- ask: What order is the feed in?
+  answer: Newest first. A ranking model can plug in later.
+- ask: Stories, search, messages?
+  answer: Not now.
+path:
+- phase: Scope, and the sizes
+  minutes: 5
+  steps: []
+- phase: 'The photo: two homes, the upload, sizes, copies near viewers'
+  minutes: 10
+  steps:
+  - first-post
+  - upload
+  - sizes
+  - near-viewers
+- phase: 'Feeds: built ahead, and the graph kept twice'
+  minutes: 10
+  steps:
+  - ready-feeds
+  - followers
+- phase: The biggest accounts
+  minutes: 5
+  steps:
+  - big-accounts
+- phase: Likes and live counts
+  minutes: 10
+  steps:
+  - likes
+  - famous-likes
+  - live-post
+- phase: 'Deeper pushes: deletes, stuck posts, restarts'
+  minutes: 5
+  steps: []
+probes:
+- step: first-post
+  first: Where do Noor's photo and her post live?
+  push:
+  - Why not keep the photo in the database with the post?
+  good: Puts the photo in object storage under a name, and the post, with the photo's name, as a row in
+    a database beside a follows table. The feed is one query for the newest posts of followed accounts.
+    Knows the bytes don't belong in a database built for small rows.
+- step: upload
+  first: Noor's photo takes {{upload_seconds}} to send on the bus, and the signal drops near the end.
+    What happens?
+  push:
+  - Does the photo need to pass through your servers?
+  - How does the store know the file arrived whole?
+  good: Sends the photo straight to the photo store with a signed address that takes one file for a few
+    minutes. After a drop, the app asks how many bytes arrived and sends the rest; a hash checks the whole
+    file. Each upload makes at most one post, so a create call sent twice returns the same post. After
+    a long tunnel the app asks for a fresh address for the same upload. Unfinished uploads are deleted
+    after a day.
+- step: sizes
+  first: A feed shows {{photos_per_open}}, and a grid tile draws a photo a few hundred pixels wide. What
+    do you send each screen?
+  push:
+  - When do you make those sizes?
+  - What does Noor see before her post is ready?
+  good: Makes a few fixed widths when the photo arrives, and sends each screen the smallest one at least
+    as wide as it draws. Saves the post hidden until every size exists, while Noor's app shows its own
+    copy. Knows peak sending falls from {{egress_original}} to {{egress_sized}}.
+- step: near-viewers
+  first: Theo, one of Noor's followers, lives on the other side of the world from your photo store. What
+    does each fetch cost him?
+  push:
+  - How long can a copy near him be kept?
+  - Noor edits her photo. What does Theo see?
+  good: Serves photos from a CDN. Names each size by an id drawn at random at upload plus its width, never
+    reused, so copies can be kept for ever; an edit is a new upload with a new id. About {{origin_qps}}
+    still miss and reach the store.
+- step: ready-feeds
+  first: Theo follows about {{avg_following}}, and posts are split over many databases by author. What
+    does opening his feed cost?
+  push:
+  - People open the app far more often than they post. Does that change where you do the work?
+  - What happens if a machine holding that work dies?
+  good: 'Sees each open reads many shards and waits for the slowest, {{feed_reads}} at peak. Builds feeds
+    when a post is made: a post event from the change log, a worker that pushes an entry (post id, author,
+    time) onto each follower''s list in a cache, the author''s own list first, and posts loaded by id from
+    a post cache. Each shard writes to a second machine before it answers. A lost list is rebuilt the slow
+    way.'
+- step: followers
+  first: The follows table is split by follower. Your worker needs everyone who follows Noor. Where does
+    it look?
+  push:
+  - Which copy is the truth, and how does the other one catch up?
+  good: Keeps the graph twice, each copy split by its owner. Writes the following copy first and fills
+    the followers copy from its change log within seconds. Notes that a post pushed in that gap misses
+    the new follower.
+- step: big-accounts
+  first: Theo also follows Marisol, a singer with {{celeb_followers}}. She posts at 21:00, the evening
+    peak. What does your design do?
+  push:
+  - Where would you draw the line?
+  - How does her post get into Theo's feed?
+  good: Shows her one post equals {{celeb_push_min}} of everyone's peak pushes. Pushes for most accounts,
+    and pulls accounts over {{push_limit}} when a feed opens, merging by time. Keeps the set of big accounts
+    on each feed server, reads whom Theo follows from his shard of the following copy, and caches her recent
+    list for a few seconds. Runs the fan-out workers with spare room, so a post near the line drains.
+- step: likes
+  first: Theo likes Noor's photo, and his app sends the tap twice. What's the count?
+  push:
+  - How do you keep the likes and the count from disagreeing?
+  good: A like row per post and liker, inserted only if absent; the count goes up only when a row goes
+    in, in the same statement on the post's shard. An unlike subtracts only if a row was deleted.
+- step: famous-likes
+  first: Marisol's post gets {{hot_likes}}, and one row takes about {{row_writes}}. What breaks?
+  push:
+  - Where do the like rows live now?
+  - How do you still answer who liked a post, and whether Theo did?
+  good: Moves like rows to the liker's shard and streams them split by post. A summing job writes each
+    like into a likers copy split by post and a bucket from the liker's id, {{like_buckets}}, so Marisol's
+    buckets take about {{bucket_likes}} each. Each bucket inserts if absent and keeps a subtotal in one
+    transaction; over each {{flush_s}} the job sets the count to their sum. Reads Theo's hearts from his
+    own shard, and his app shows the larger of its number and the server's. Comments, about {{hot_comments}}
+    at most, stay on the post's shard.
+- step: live-post
+  first: '{{open_viewers}} have Marisol''s post open. How do the counts on their screens move?'
+  push:
+  - What does that do to the machine that holds her count?
+  good: Has the app ask every few seconds rather than pushing each like, which would be {{push_msgs}}.
+    The post cache holds the counts and the newest page of comments. Each feed server keeps them in memory
+    for a second, so the cache sees one read a second per server
+    instead of {{poll_reads}}.
+- step: delete
+  first: Noor deletes her post. Someone copied the photo's address an hour ago. Can they still see it?
+  good: Sends the delete through the post events to every list, marks the post deleted in the cache by
+    version, deletes every size and the original from the store, then tells the CDN to drop every size.
+    Hands out signed addresses that run out within hours.
+- step: stuck-hidden
+  first: The resizer crashes halfway through Noor's photo. What happens to her post?
+  good: The hidden post is itself the resize request; a sweeper retries posts hidden too long, and writing
+    a size twice is harmless. The ready event comes from the change log, so it can't be lost.
+- step: following
+  first: Theo follows someone new, then unfollows them a minute later. What happens to his feed?
+  good: Once the follow reaches the followers copy, the job that copied it adds the account's newest posts
+    to his list, so nothing pushed during the lag is missed. On unfollow, the feed server skips that account's
+    posts by the author in each entry, and a cleanup removes them. Versions and a removed marker keep the
+    followers copy right when changes replay. An account that drops back under the line keeps being merged
+    until its unpushed posts age out.
+- step: feed-lists
+  first: Theo scrolls to his second page while new posts keep arriving. What do you send?
+  good: A cursor, the last post's time and id, so new posts at the top don't shift the page. Past the
+    end of the list, the slow way.
+- step: job-restart
+  first: The job that adds up likes crashes before writing. When it restarts, do likes count twice?
+  good: No. A repeated like finds its row already in its bucket and changes no subtotal, and the total
+    is set from the subtotals, not added to. Like rows carry a version, and an unlike leaves a removed marker,
+    so a late old like can't undo it.
+wrong_roads:
+- says: Store the photos in the database
+  exposes: Every view reads megabytes from a store built for small rows.
+- says: Send the same full photo to every screen
+  exposes: A grid tile gets {{grid_ratio}} the bytes it can draw, and peak sending reaches {{egress_original}}.
+  shows: five-screens@screens
+- says: Name photo files after the post, or by a hash of the bytes
+  exposes: After an edit, a cached copy can't be told from the new photo. With a hash, two uploads of
+    one picture share a file, so one delete removes both, unless we count who uses each file.
+- says: Build every feed when it's opened
+  exposes: Each open reads many shards and waits for the slowest, {{feed_reads}} at peak.
+  shows: feed-open@gather
+- says: Push every post, however big the account
+  exposes: Marisol's one post is {{celeb_push_min}} of everyone's peak pushes, and every post behind it
+    waits.
+  shows: marisol-post@rates
+- says: Pull every account's posts when a feed opens
+  exposes: 'That''s building on read again: many shards per open.'
+- says: One count row that every like updates
+  exposes: Marisol's post needs {{hot_over_row}} what one row takes, and her like rows crowd one shard.
+  shows: count-row
+- says: Send every like to every open screen
+  exposes: That's {{push_msgs}}.
+  shows: open-post@push
+levels:
+  mid: Puts photos in object storage and rows in a database, sizes photos for each screen, and serves
+    them from a CDN. Builds feeds when a post is made once pushed toward it, and counts each like once
+    with a unique row.
+  senior: Resumes uploads straight to the store, and names files so copies never go stale. Builds feeds
+    ahead without a push, keeps the graph twice, and treats the biggest accounts differently, with the
+    numbers that say why. Sums a famous post's likes instead of one write per like.
+  staff: 'Sizes each decision from the scope: photo fetches, feed opens, one famous post''s pushes, its
+    likes. Takes post events from the change log so none is lost, settles which graph copy is the truth,
+    and covers deletes through the CDN, a stuck resize, a restarting summing job and live counts without
+    a hot cache key.'
+rubric:
+- dimension: requirements
+  strong: Asks about scale, photo size, bad networks, screen sizes, the biggest accounts and how live
+    counts must be. Separates the author seeing their own post at once from followers within seconds.
+  weak: Designs a feed without asking about photos, networks or the biggest accounts.
+  level:
+    mid: Asks about scale and the feed order once the opening is given.
+    senior: Asks about bad networks and the biggest accounts unprompted.
+    staff: Also asks how live counts must be and what the author must see at once, before designing.
+- dimension: estimation
+  strong: 'Gives the sizes up front, then does each sum where it decides something: photo fetches, feed
+    opens, one famous post''s pushes, a famous post''s likes.'
+  weak: Opens with arithmetic that decides nothing, or never compares a famous post with what the system
+    can take.
+  level:
+    mid: Works out feed opens and photo fetches at peak.
+    senior: Compares one famous post's pushes with everyone's, and its likes with one row.
+    staff: Ties every number to the choice it forces, and says where the push line goes and why.
+- dimension: architecture
+  strong: Object storage and a resumable upload, sizes made on arrival, a CDN, post events with fan-out
+    workers and feed lists, a followers copy, pulled big accounts, likes summed from a stream, and polled
+    counts.
+  weak: One database holding photos and posts, queried on every open.
+  level:
+    mid: Reaches object storage, sizes, a CDN and feed lists, with help on the biggest accounts.
+    senior: Adds the followers copy, the push line and summed likes unprompted.
+    staff: Takes events from the change log, and keeps the hot count off one cache node.
+- dimension: deepDive
+  strong: Explains why a never-reused name lets a CDN keep copies for ever, why the graph is kept twice
+    and which copy is the truth, and why one famous post can't be pushed.
+  weak: Names a CDN or a cache without saying why its copies stay right.
+  level:
+    mid: Explains resuming an upload once a drop is described.
+    senior: Explains file naming, the graph copies and the push line alone.
+    staff: Handles deletes through every copy, a stuck resize and a restarting summing job.
+- dimension: tradeoffs
+  strong: 'Says what each choice costs: stored sizes nobody views, a CDN copy that must be dropped on
+    delete, a write per follower, a followers copy that lags, counts a second behind.'
+  weak: Presents every choice as free.
+  level:
+    mid: Names the cost of building feeds ahead once asked.
+    senior: Weighs pushing against pulling with numbers, and picks a line.
+    staff: Names a cost for every choice unasked, and says when they'd choose differently.
+- dimension: communication
+  strong: Follows one photo through the system, and names the number that breaks each step before fixing
+    it.
+  weak: Draws the final system first, and can't say why each part is there.
+  level:
+    mid: Explains each part when asked why it's there.
+    senior: Leads the design, naming what breaks before each change.
+    staff: Keeps time across phases, and steers toward the biggest accounts and hot counts.
+notes: 'Never hand over a fix. When a candidate is stuck, ask a smaller question, such as what the store
+  has after a drop, or how often people open the app against how often they post. The good answers are
+  for judging, not for saying. Let the candidate''s own numbers show each break: one famous post against
+  everyone''s pushes, its likes against one row. Pushing Marisol''s post slowly and adding workers both
+  fail the rule that one huge account slows nobody: neither is enough. Pulling every account fails too,
+  because it''s the slow open again. Polling and an open connection both meet the agreed lag; prefer polling
+  as cheaper, but a candidate who argues for connections with a reason is fine. Counting likes in API
+  servers'' memory is a wrong road unless every like is also saved, because a crash loses likes. Adding
+  to a counter in the cache fits one node''s rate, but a crash loses the count and repeats need their own
+  check: it works at a cost, and isn''t the pick. A candidate
+  who asks every shard for followers with an index is not wrong at this rate; ask what happens as shards
+  are added. Judge by what the candidate reached alone: a step reached only after a nudge counts a level
+  lower. Keep to the phase minutes, and move on when a phase runs out.'
