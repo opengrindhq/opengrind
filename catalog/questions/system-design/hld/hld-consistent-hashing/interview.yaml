@@ -1,0 +1,273 @@
+# The interviewer's notes for Consistent Hashing, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: 'Let''s design a piece of Pennant, a big online shop. Pennant keeps every shopper''s cart in
+  a fleet of cache servers. Take Mira, a shopper: every page Mira opens reads the cart under the key cart:mira.
+  Many services read and write keys like that one. Design the component that decides which cache server
+  holds each key, as servers come and go.'
+clarifications:
+- ask: How many lookups, and from how many callers?
+  answer: About {{lookups}} at peak, from about {{clients}}. A caller is one running copy of a service.
+    Every cache request starts with a lookup.
+  shows: question@ask
+- ask: How many servers, and how often does that change?
+  answer: About {{servers}} today. We add {{batch}} or so at the start of a busy hour and take them out
+    after it. A server also dies now and then.
+  shows: question@change
+- ask: Are the servers all the same size?
+  answer: Mostly. Newer ones have twice the memory, and serve twice the reads.
+- ask: What happens on a miss?
+  answer: The caller reads the database, which has only about {{db_spare}} to spare, and fills the cache.
+- ask: Does this component copy values?
+  answer: No. The cache layer stores and copies values, {{copies}} for each key, and expires any value
+    after {{ttl_min}}. You decide which servers, and tell it when that changes. You may ask it for conditional writes and delete markers.
+- ask: Which languages are the callers written in?
+  answer: Several. Services in at least four languages read and write the same keys.
+- ask: Are some keys read far more than others?
+  answer: Yes. One key can be read at {{popular_reads}}. A server serves about {{server_reads}} with room
+    to spare.
+- ask: How many keys are there?
+  answer: About {{keys}} across the cache.
+- ask: Do we need one placement per region?
+  answer: Not now. One fleet, one region.
+path:
+- phase: Scope, and the sizes
+  minutes: 5
+  steps: []
+- phase: A first mapping, the ring and its spots
+  minutes: 10
+  steps:
+  - one-server
+  - server-joins
+  - fair-share
+- phase: One list for every caller, and a dead server
+  minutes: 10
+  steps:
+  - same-list
+  - server-dies
+- phase: Moving keys safely
+  minutes: 12
+  steps:
+  - cold-keys
+  - stale-write
+  - late-caller
+- phase: A popular key, and testing across languages
+  minutes: 8
+  steps:
+  - popular-key
+  - every-language
+probes:
+- step: one-server
+  first: A caller needs cart:mira. How does it know which server to ask?
+  push:
+  - Where does that calculation run?
+  - What does it cost per lookup at {{lookups}}?
+  good: Hashes the key and picks a server from the number, inside each caller, so no network call per
+    lookup. Rejects a central lookup service at {{lookups}}, and a table of {{keys}} in every caller.
+- step: server-joins
+  first: You go from three servers to four. Call the new one Elm. What happens to the keys?
+  push:
+  - How many keys move at our size?
+  - Can a key's server depend on something other than the count?
+  - Why that over scoring every server for each key?
+  good: 'Shows that remainder by the count moves {{moved_mod}} of keys on one join, all missing at once
+    against {{db_spare}}. Puts servers and keys on a hash ring so a join takes one arc, about {{moved_ring}}.
+    May pick scoring every server instead and say its cost: one hash per server per lookup, {{scoring_cores}}
+    across the callers against {{fleet_cores}} for a ring. Scoring also gives far more even shares with
+    no extra spots; both are acceptable here.'
+- step: fair-share
+  first: With one spot per server, how even are the shares?
+  push:
+  - What does the busiest server get?
+  - How would you give the newer servers more?
+  good: 'Sees that random arcs are uneven at any size: measured, the busiest gets {{busiest_one}} a fair
+    share, {{busiest_one_reads}} against {{server_reads}}. Gives each server many spots, {{points_per_server}},
+    so the busiest gets {{busiest_many}}. Weights multiply spots and follow whatever runs out first, memory
+    or reads; the newer servers have twice of both, so weight two.'
+- step: same-list
+  first: Elm, the new server, joins. How does every caller learn the new set of servers?
+  push:
+  - What if a caller misses one change?
+  - Can a lookup ever see half of the old set and half of the new?
+  good: One membership service owns the list and publishes each change as a whole numbered list with a
+    checksum, to a store of static files. Libraries check every {{check_s}}, build the ring off the request
+    path and swap it in one step, moving only to higher numbers. A list is {{snapshot_bytes}}, so fetching
+    it everywhere costs {{fanout_bytes}}.
+- step: server-dies
+  first: Elm now owns cart:mira, and Elm dies. What happens to the reads it was answering?
+  push:
+  - Which servers hold copies, and why those?
+  - What does a caller do while Elm is still on its list?
+  - Where does a delete go?
+  good: 'Keeps {{copies}} on the owner and the next two different servers clockwise, so the first copy
+    is the next owner. Callers time out after {{timeout_ms}}, read the
+    first copy, and skip a server for {{skip_s}} after three timeouts. The health checker probes each
+    {{probe_s}} from two places; the next list drops Elm about {{detect_s}} after the death. A change
+    writes the database, then the caller sends the delete to every server in the answer and retries until
+    each answers or a list drops it; a worker also sends deletes from the database''s change log, with
+    expiry after {{ttl_min}} as backstop.'
+- step: cold-keys
+  first: Elm joins empty at the busy hour. What happens to the database?
+  push:
+  - Where else is the value of a moved key?
+  - What changes when {{batch}} servers join at once?
+  good: 'Works out that the moved keys are read at {{moved_reads}}, {{cold_over_spare}} the database''s
+    spare. Sees that the old owner is the first copy after a single join, so a miss reads it and fills
+    the owner. For a batch, names the old owner on its own for {{window_min}}, since two new servers
+    leave the first copy empty and three push the old owner out. Each list carries the window''s earlier
+    lists, so any library finds old owners; deletes reach them too, and after the window a server drops
+    keys no list places on it. Extra on each old owner: {{fallback_per_server}}.'
+- step: stale-write
+  first: Birch owned cart:mira before Elm joined. A caller reads the old cart from Birch to fill Elm.
+    Meanwhile Mira removes an item. What can Elm end up holding?
+  push:
+  - Does deleting the key on Elm fix it?
+  - What would make the fill lose?
+  good: Sees the late fill can land after the delete and bring the old cart back, and that add-if-absent
+    alone fails right after a delete. Versions every value from the database row, carried by fills and
+    deletes; a delete leaves a marker with the change's new version for {{window_min}}, and a fill must
+    be at least that; check and write are one step on the server. The cache layer's own copies pass the
+    same check.
+- step: late-caller
+  first: One caller hasn't heard that Elm joined, and Mira changes the cart through it. What goes wrong?
+  push:
+  - How would you know every caller has the new list?
+  - What about a caller you can't hear from at all?
+  good: 'Publishes a join in two lists: Elm joining, taking deletes only, then Elm the owner. Libraries
+    report their list number, {{report_rate}}; the owner list waits until every caller heard from in {{stale_s}}
+    holds the joining list; a stuck caller raises an alarm. Cache servers put their list number on every
+    reply; a caller that sees a newer one fetches it and resends its latest deletes, or keeps them pending
+    and stops taking changes. A removal takes two lists too: leaving, with deletes also sent to the future servers, then
+    draining, read as old owner.'
+- step: popular-key
+  first: One key is read at {{popular_reads}}. What does your design do?
+  push:
+  - Can more spots or weight help?
+  - Would reading from all its copies be enough?
+  good: 'Compares the key with a server''s spare: {{server_spare}}, so even all {{copies}} fall short
+    at {{hot_over_copies}}. Says placement can''t spread one key, and keeps the key in each caller for
+    {{local_s}}, leaving {{hot_after_local}} for the servers. Names extra read copies, needing {{hot_servers}},
+    as the fallback for a key that can''t be stale, with such keys named in the published list so every
+    writer deletes the extras.'
+- step: every-language
+  first: Four languages call this library. How do you know they all agree?
+  push:
+  - What could make two of them disagree?
+  - How would you catch it before production?
+  good: 'Pins the key''s bytes as UTF-8, a named 64-bit hash with a fixed seed, hashes compared as unsigned
+    (some languages default to signed), spots from fixed names with the spot number in decimal, a spot
+    count of weight times {{points_per_server}}, and a tie rule. Every library passes one shared file of fixed keys and answers at build, and the same
+    checks on random lists: a join moves keys only to the new server, the busiest share stays bounded,
+    copies are distinct, list order doesn''t matter, and the races replay to the new cart.'
+- step: other-ways
+  first: Why a ring, and not some other way to place keys?
+  good: Compares scoring every server (same few moves, far more even shares with no extra spots, one hash
+    per server per lookup), numbered buckets
+    (fewest moves, but only the last bucket can leave), and a table of fixed slots (exact control, but
+    a shared table). Says why the ring fits servers that die anywhere.
+- step: racks
+  first: Three copies of a key are all on one rack. Is that a problem?
+  good: Adds a rack rule from the second copy on, never the first, since the first copy must stay the
+    next owner. Falls back to any server when racks run out.
+- step: server-returns
+  first: Elm was cut off, dropped, and comes back an hour later. What does it hold?
+  good: Sees Elm holds values that changed while it was away, with no delete coming. Has it empty itself
+    and join as new, warming from the old owners.
+- step: bounded-load
+  first: Why not cap each server's load and send the overflow to the next one?
+  good: Says it needs one shared view of every server's load. Callers that each see only their own requests
+    would spill different keys and give different answers.
+- step: list-guard
+  first: Someone publishes a list with a typo in a server's name. What happens?
+  good: Refuses a list that moves more than a set share of keys unless an operator confirms. Rolls back
+    by publishing the old contents under the next number. One writer at a time, each number written once.
+wrong_roads:
+- says: Take the key's hash modulo the number of servers
+  exposes: One join moves {{moved_mod}} of keys, and every moved key misses against {{db_spare}}.
+  shows: twelve-keys@keys
+- says: Ask a central lookup service where each key lives
+  exposes: A network call before every one of {{lookups}}, and a service sized for all of them.
+- says: One spot per server on the ring
+  exposes: The busiest server gets {{busiest_one}} a fair share, more reads than it can serve.
+- says: Send membership changes as small edits
+  exposes: A caller that misses one edit holds a list nobody published, and never knows.
+  shows: two-callers@two-lists-held
+- says: Put copies on the next spots clockwise
+  exposes: With many spots each, about {{same_server_pct}} of keys keep a copy on their own owner.
+- says: Switch a new server in at once
+  exposes: The moved keys' first reads are {{cold_over_spare}} the database's spare.
+- says: Delete on change and fill with add-if-absent, no versions
+  exposes: A fill in flight lands after the delete, so the old value comes back.
+- says: Give a popular key's server more weight
+  exposes: One key still lives on one spot; weight only moves other keys away.
+levels:
+  mid: Hashes the key in each caller, sees remainder by the count breaks on a join, and reaches a hash
+    ring with many spots per server once pushed. Keeps copies for a dead server and publishes whole lists
+    of servers.
+  senior: Reaches the ring and many spots without a push, and sizes the moved keys against the database.
+    Puts copies on the next different servers and explains why the first copy is the next owner. Warms
+    a join from the old owner, and versions values so a late fill can't win.
+  staff: 'Designs a join end to end: two lists so every writer knows the new owner first, list numbers
+    reported and stamped, and a caller that can''t catch up stops taking changes. Handles a popular key
+    above placement, a returning server, racks, and proves agreement across languages with shared test
+    cases.'
+rubric:
+- dimension: requirements
+  strong: Asks how many lookups and callers, how often servers change, what a miss costs the database,
+    whether values are copied, and which languages call it.
+  weak: Designs the hash and never asks how servers change or what a miss costs.
+  level:
+    mid: Asks about the lookups and how servers change.
+    senior: Asks what a miss costs the database, and who copies values.
+    staff: Also asks about languages, server sizes and popular keys before designing.
+- dimension: estimation
+  strong: 'Does each sum where it decides something: keys moved on a join, the moved reads and a dead
+    server''s reads against the database, the busiest share, a popular key against a server''s spare.'
+  weak: Opens with arithmetic that decides nothing, or never compares a change with the database's spare.
+  level:
+    mid: Works out how many keys a join moves by remainder.
+    senior: Compares a join's and a death's reads with the database's spare without being asked.
+    staff: Sizes the busiest share, the popular key and the cost of a batch join.
+- dimension: architecture
+  strong: A library in every caller with the ring in memory, a membership service publishing whole numbered
+    lists to a store, a health checker, and the cache layer told where copies go.
+  weak: A lookup service on every request, or a ring nobody keeps in agreement.
+  level:
+    mid: Reaches the library, the ring and a list of servers.
+    senior: Adds whole numbered lists, copies and a health checker.
+    staff: Adds two-list joins, list numbers reported and stamped, and local copies for popular keys.
+- dimension: deepDive
+  strong: Explains why many spots even the shares, why the first copy is the next owner, how a late fill
+    loses to a version, and why a join needs two lists.
+  weak: Names consistent hashing without saying what a join or a death does to the keys.
+  level:
+    mid: Shows which keys move when a server joins the ring.
+    senior: Explains the copy walk and the late-fill race.
+    staff: Designs the two-list join and the cut-off caller rule.
+- dimension: tradeoffs
+  strong: 'Says what each choice costs: memory for spots, seconds of disagreement for lists, a slower
+    join for two lists, a second of staleness for local copies.'
+  weak: Presents every choice as free.
+  level:
+    mid: Names the cost of many spots once asked.
+    senior: Weighs the ring against scoring every server, with numbers.
+    staff: Names a cost for every choice unasked, and when they'd choose differently.
+- dimension: communication
+  strong: Starts from the simplest mapping, and names what breaks before each change.
+  weak: Draws the final component first, and can't say why each part is there.
+  level:
+    mid: Explains each part when asked why it's there.
+    senior: Leads the design, naming what breaks before each change.
+    staff: Keeps time across phases, and steers to the hardest open problem.
+notes: 'Never hand over a fix. When a candidate is stuck, ask a smaller question about the case, such
+  as which server owns Elm''s keys once Elm is gone. The good answers above are for judging, not for saying.
+  Let the candidate''s own numbers show what breaks: don''t say that remainder moves nearly every key,
+  or that one spot each is uneven. Don''t name many spots per server for them; let them describe it. Scoring
+  every server for each key is a fine answer here if they state its cost; it is not a wrong road. Reading
+  the first copy when the owner times out is the design, not a fallback hack. A caller that stops taking
+  changes only when it sees a newer list it can''t fetch is the design; a caller that stops using the
+  cache whenever it can''t fetch is the wrong one, since an outage of the list store would send every
+  read to the database. For a popular key, keeping it in each caller is the pick and extra read copies
+  the fallback; both beat more weight, which can''t spread one key. Capping each server''s load fails
+  here because callers can''t agree on loads. Push on the late fill and the two lists only once the ring
+  and copies work. Judge by what the candidate reached alone: a step reached only after a nudge counts
+  a level lower. Keep to the phase minutes, and move on when a phase runs out.'

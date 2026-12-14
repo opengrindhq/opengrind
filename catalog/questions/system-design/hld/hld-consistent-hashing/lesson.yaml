@@ -1,0 +1,498 @@
+# Sam's lesson for Consistent Hashing: one entry per outline step, in its order, written ahead for speech.
+# Numbers are {{id}} from numbers.yaml; a board is a figure, figure@group, or map@step.
+steps:
+- step: one-server
+  frame: 'Pennant is a big online shop. It keeps every shopper''s cart in a cache: servers that hold values
+    in memory, so most reads skip the database. Mira shops there, and every page reads the cart under
+    one key, cart:mira. A key is the name a value is stored under.'
+  ask: Thousands of callers must each find Mira's cart on the same server. What is the least that does
+    it?
+  answers:
+    right:
+    - Hash the key and take the remainder by the number of servers, inside each caller.
+    - Turn the key into a number the same way everywhere, then pick the server from that number, with
+      no network call.
+    wrong:
+    - says: Ask a lookup service where each key lives
+      breaks: 'It works, at a cost: a network call before every cache request, and a service that must
+        answer {{lookups}}.'
+    - says: Keep a table of every key and its server
+      breaks: There are {{keys}}. That's far too many for every caller to hold.
+    - says: Put the servers on a circle and walk clockwise
+      breaks: That's where we're going, for a reason we haven't hit yet. Right now nothing changes, so
+        plain arithmetic is enough. We'll come to the circle in a moment.
+  hint: Every caller can run the same small piece of code. What could turn cart:mira into a server number,
+    the same way every time?
+  beats:
+  - say: A caller here is one running copy of a service, like the cart service on one machine. There are
+      about {{clients}}, and together they do {{lookups}} at peak, the busiest moment.
+    board: question@ask
+  - say: A hash function turns any bytes into a number that looks random, but is always the same for the
+      same bytes.
+    note: 'hash: same bytes, same number'
+  - say: Say cart:mira hashes to 41. We have three servers, Ash, Birch and Cedar, numbered 0, 1 and 2.
+      Divide 41 by three, and the remainder, what's left over, is 2. So the cart lives on Cedar.
+    board: key-to-server
+  - say: Every caller runs this in its own memory, inside a small library that ships with each service.
+      So a lookup costs no network call at all.
+    board: map@one-server
+    note: a library in every caller
+  - say: The caller then asks Cedar for the cart. If Cedar doesn't have it, that's a miss. The caller
+      reads the database and fills Cedar, writing the value there, so the next read is a hit.
+  - say: For now, assume every caller hashes the same bytes the same way. We'll make that true at the
+      very end.
+  - say: It costs one hash and one division per lookup. But every key's server now depends on how many
+      servers there are. And that number changes every evening.
+  term: hash-function
+- step: server-joins
+  frame: At the evening rush, Pennant adds a fourth server, Elm. Every key's remainder is now taken by
+    four instead of three.
+  ask: By remainder, nearly every key moves when Elm joins. How could a key's server depend on its neighbours
+    instead of on the count?
+  answers:
+    right:
+    - Put servers and keys on one circle of hash values. A key goes to the first server clockwise, so
+      a new server only takes the arc just before it.
+    - 'A hash ring: hash the servers too, and give each key to the next server after it.'
+    wrong:
+    - says: Only add servers in multiples, so the remainders line up
+      breaks: Doubling still moves half the keys. And a server that dies changes the count anyway.
+      shows: twelve-keys@kept
+    - says: Score every server for each key, and take the highest
+      breaks: That works. Just as few keys move, and the shares come out even. It costs one hash per server on every lookup, {{scoring_cores}}
+        across the callers, against {{fleet_cores}} for a ring. Fine at this size; we'll pick the ring
+        because it's cheaper and names the arc that moved.
+    - says: Move only the keys that are read
+      breaks: Every key's server still changes by the remainder, so nearly every read misses at once.
+  hint: Picture the numbers bent into a circle, with the servers sitting on it too. Which keys would a
+    new server take?
+  beats:
+  - say: Twelve keys with hashes 0 to 11. A key keeps its server only if its remainder by three equals
+      its remainder by four.
+    board: twelve-keys@servers
+  - say: Only keys 0, 1 and 2 do. Nine of twelve move. Mira's cart, at 41, moves from Cedar to Birch.
+    board: twelve-keys@kept
+    note: nine of twelve move
+  - say: At our size, with {{servers}}, one join moves {{moved_mod}} of keys. Each one misses, and the
+      database has only {{db_spare}} to spare.
+  - say: So stop using the count. Hash the servers too, into the same range as the keys, and bend the
+      range into a circle. A key's hash is its spot on the circle, and a server's hash is its spot. Here's
+      a circle of a hundred spots, with Ash at 20, Birch at 55 and Cedar at 85.
+    board: mira-and-elm@circle
+  - say: A key belongs to the first server at or after its spot, going clockwise and wrapping past the
+      top. So cart:mira, at 41, goes to Birch at 55.
+    board: mira-and-elm@mira-key
+  - say: Now Elm joins at 47. It takes the spots from 21 to 47, all of them from Birch. cart:mira moves
+      to Elm, and no other server loses a key.
+    board: mira-and-elm@elm-joins
+  - say: This is consistent hashing, and the circle is called a hash ring. A join takes only the arc,
+      the stretch of circle, just before the new server. With {{servers}}, that's about {{moved_ring}} of keys.
+    board: join-moves@ring
+    note: 'consistent hashing: a join takes one arc'
+  - say: 'A lookup is one hash, then a binary search of the sorted spots: halving the list until it finds
+      the first spot at or after the key.'
+    board: map@server-joins
+  - say: 'Each caller keeps the spots in memory and rebuilds them when the servers change. And look at
+      the arcs: with one spot each, they''re as uneven as random numbers.'
+  term: consistent-hashing
+- step: fair-share
+  frame: After Elm joins, the four arcs are Ash 35, Elm 27, Birch 8 and Cedar 30, out of a hundred spots.
+    A fair share is 25.
+  ask: Birch owns 8 of the hundred spots and Ash owns 35. How do we even that out, without moving more
+    keys on a join?
+  answers:
+    right:
+    - Give each server many spots on the ring. Its share is then a sum of many small arcs, which stays
+      close to fair.
+    - Hash each server many times, a few hundred spots each, and give bigger servers more spots.
+    wrong:
+    - says: Place the servers evenly round the ring by hand
+      breaks: The next join or death makes it uneven again, and nobody can place {{servers}} by hand each
+        evening.
+    - says: Give the bigger servers a bigger number
+      breaks: One spot is still one random arc, whatever the number. A weight has to mean more spots.
+    - says: Weigh each server by its memory
+      breaks: Only if its reads grow too. A server with twice the memory and the same reads would get
+        twice the reads. A weight follows whatever runs out first.
+  hint: One random arc can be anything. What happens when you add up many small random arcs?
+  beats:
+  - say: Here are the four arcs. Birch got 8 and Ash got 35.
+    board: four-arcs
+  - say: That isn't bad luck. Our four are only a sketch, so we built a real ring of {{servers}}, one
+      spot each, and measured it. The busiest got {{busiest_one}} a fair share.
+  - say: 'Each server gets {{lost_reads}} on average: {{lookups}} shared by {{servers}}. So the busiest
+      gets {{busiest_one}} that, {{busiest_one_reads}}, against the {{server_reads}} one server serves.'
+  - say: So give each server many spots, {{points_per_server}} each. Each spot is the hash of the server's
+      name and a spot number.
+    board: same-four
+    note: many spots each
+  - say: One of a server's many spots is called a virtual node. A share is now the sum of many small arcs.
+      Some come out long and some short, and they mostly cancel.
+    note: 'virtual node: one of many spots'
+  - say: The typical gap from fair is about {{spread_pct}}. Measured, the busiest server gets {{busiest_many}}
+      a fair share. Here are our four, both ways.
+    board: share-of-each@many
+  - say: A server that leaves now hands its arcs to many servers, not one neighbour.
+    board: map@fair-share
+  - say: Weights work the same way. A weight multiplies the spots. Our newer servers have twice the memory
+      and twice the reads, so they take weight two.
+  - say: 'The cost: {{ring_points}} spots, {{ring_bytes}} in each caller, rebuilt in milliseconds. But
+      every caller builds its ring from a list of servers. How do they all get the same list?'
+  term: virtual-node
+- step: same-list
+  frame: Elm joins. Each of the {{clients}} has to learn that, and build its ring again.
+  ask: Elm has joined. How does every caller learn that, and never end up halfway between two lists?
+  answers:
+    right:
+    - One service owns the list. Each change is a whole new numbered list, and every caller fetches it
+      and swaps it in at once.
+    - Publish whole versioned lists with a checksum, and have callers poll for a newer number and swap
+      atomically.
+    wrong:
+    - says: Send each change as a small edit
+      breaks: A caller that misses one edit holds a list nobody ever published, and never knows it.
+      shows: two-callers@missed-edit
+    - says: Every caller asks the membership service on every lookup
+      breaks: That's step one's lookup service again, at {{lookups}}.
+    - says: Push the new list to every caller
+      breaks: Pushing is fine for speed, but the list must still be whole and numbered. A caller that
+        misses a push still needs to find the newer number by itself.
+  hint: Think of a caller that was asleep for one change. What would it need to get right again on its
+    own?
+  beats:
+  - say: For a few seconds, one caller reads cart:mira from Elm and another from Birch. Later steps make
+      both reads safe. A caller that stays wrong is the real danger.
+    board: two-callers@two-lists-held
+  - say: 'Say changes go out as edits: Elm joined, then Birch left. A caller that misses the first edit
+      holds only Ash and Cedar. Nobody ever published that list.'
+    board: two-callers@missed-edit
+  - say: So one membership service owns the list. Servers ask it to join or leave. Each change is a whole
+      new list, with the next number and a checksum.
+    board: map@same-list
+    note: whole lists, numbered
+  - say: A checksum is a short code worked out from the whole file, so a damaged file shows. A whole numbered
+      list like this is a snapshot.
+    note: 'snapshot: a whole numbered list'
+  - say: The lists go into a store of plain files that callers download. Each library looks for a newer one every {{check_s}}.
+    board: new-list
+  - say: It checks the checksum, builds the new ring off to the side, and swaps it in one step. A lookup
+      sees the old ring or the new one, never half of each.
+  - say: A library only moves up to a higher number, and throws away a list that fails its checksum.
+  - say: A list holds a row of {{member_bytes}} for each server, so {{snapshot_bytes}}. All {{clients}}
+      fetching it is {{fanout_bytes}}. That's cheap.
+  - say: But a dead server stays on every list until the next one arrives. Who reads its keys meanwhile?
+  term: snapshot
+- step: server-dies
+  frame: Now Elm owns cart:mira, and Elm dies. A server answers {{lost_reads}} on average, and all of
+    those now miss.
+  ask: Elm dies. Which servers should already hold its keys, so nothing has to be copied first?
+  answers:
+    right:
+    - Keep copies on the next two different servers clockwise. The first copy is the server that owns
+      the key once Elm is gone.
+    - Walk on from the owner, skipping its own spots, and copy to the next distinct servers. On a timeout,
+      read the first copy.
+    wrong:
+    - says: Use the next spots clockwise
+      breaks: 'With many spots each, the next spot is sometimes the owner''s own: about {{same_server_pct}}
+        of keys, {{same_server_keys}}, would keep a copy that dies with it.'
+      shows: walk-from-mira@walk
+    - says: Pick copies on other racks first
+      breaks: Then the first copy is often not the next owner, so the new list sends readers to a server
+        without the key. Racks come in only from the second copy on.
+    - says: A second ring just for copies
+      breaks: A copy can land on the owner itself, and the next owner may hold no copy at all.
+    - says: Send the delete to the owner and let the cache layer copy it on
+      breaks: If the owner dies before it copies the delete, the copies keep the old cart. The caller
+        sends deletes to every server itself.
+  hint: When Elm leaves the ring, who becomes the owner of Elm's keys? What if that server already had
+    them?
+  beats:
+  - say: Here are Elm's reads beside the database's spare. {{lost_reads}} against {{db_spare}}.
+    board: elm-dies
+  - say: 'So keep each key on {{copies}}: the owner, and the next two different servers clockwise. A copy
+      kept on another server is a replica.'
+    board: walk-from-mira@spots
+    note: 'replica: a copy on another server'
+  - say: The library finds them with a walk, going on clockwise spot by spot, and skips spots of a server
+      it already chose. Here the owner is Elm, the next spot is Elm again, so it's skipped, and Birch and
+      Cedar get the copies.
+    board: walk-from-mira@walk
+  - say: The three, owner first, are the key's answer, which is what a lookup returns. The first copy
+      is the first server after the owner.
+  - say: Here's the key point. On our hundred spots, cart:mira at 41 belongs to Elm at 47. Without Elm,
+      its first server is Birch at 55. Birch is the first copy, so once the cache layer has copied the
+      cart there, it already holds it.
+  - say: So a caller asks the owner. If it doesn't answer in {{timeout_ms}}, it reads the first copy.
+      After three timeouts in a row, it skips that server for {{skip_s}}.
+    board: reads-after-death@down
+  - say: A health checker probes every server, sending it a tiny request each second, from two places. Three missed in a row, from
+      both, means dead. Then the next list drops Elm, about {{detect_s}} after the death.
+    board: reads-after-death@next
+    note: next list = first copy
+  - say: A change goes to the database first, then the caller deletes the old cart from the cache. It sends that delete to every server in the answer itself, and retries one
+      that doesn't answer. If the caller crashes first, a small worker reading the database's change log,
+      its record of every change in order, sends the same deletes. The cache layer's expiry, {{ttl_min}},
+      is the last backstop.
+    board: map@server-dies
+  - say: A server that comes back after it was dropped empties itself and joins as new, so it can't serve
+      a cart that changed while it was gone.
+  - say: 'A fill that lands just before a death may miss the copies. The next read just goes to the database.
+      But a planned join has no such luck: Elm is alive, owns the key, and starts empty.'
+  term: replica
+- step: cold-keys
+  frame: 'Back to the problem from the start. Elm joins with nothing in it. It takes about one key in
+    a hundred, so a hundredth of {{lookups}}: {{moved_reads}}. Every first read misses.'
+  ask: Elm takes about a hundredth of the keys, and every one starts empty. Where else is the value?
+  answers:
+    right:
+    - On the old owner, Birch. It's the first copy after Elm, so on a miss the caller reads Birch, then
+      fills Elm.
+    - Read the old owner on a miss, before the database, and fill the new owner from it.
+    wrong:
+    - says: Switch at once and let the database take it
+      breaks: That's {{cold_over_spare}} the {{db_spare}} it has to spare, for the first minutes.
+      shows: join-misses@question
+    - says: Copy all of Elm's keys before it takes reads
+      breaks: 'It works, at a cost: the cache layer must scan for every key in each arc. Reading on a
+        miss copies only what''s read.'
+    - says: Add Elm at a quiet hour
+      breaks: Servers join at the start of the busy hour, because that's when they're needed.
+    - says: Add Elm's spots a few at a time
+      breaks: For one server it fits, in {{ramp_steps}}. A batch of {{batch}} takes {{batch_ramp_steps}},
+        each waiting for its keys to warm, filled by reads.
+  hint: Elm took its arc from someone. Look at the walk after Elm. Who comes next?
+  beats:
+  - say: 'Here are the moved keys'' reads against the database''s spare: {{cold_over_spare}} what it has.'
+    board: join-misses@question
+  - say: The old owner still has the values, and the walk already names it. Elm took its arc from Birch,
+      so the next different server after Elm is Birch. After one join, the old owner is the first copy,
+      just as after a death.
+  - say: So on a miss at the owner, the caller reads the old owner before the database, then fills the
+      owner.
+    board: first-read@miss
+  - say: The first read of cart:mira misses on Elm, reads Birch, and fills Elm. Every read after that
+      is a hit.
+    board: first-read@fill
+    note: miss, read the old owner, fill
+  - say: A batch breaks that shortcut. When {{batch}} join at once, two new servers can land between
+      a key and its old owner. Then the first copy is new and empty too, and a third pushes the old owner
+      out of the answer.
+    board: map@cold-keys
+  - say: So each list also carries the earlier lists from the last {{window_min}}, with their times. From
+      them every library, even one just started, works out a moved key's old owner. The answer names it
+      on its own, and a miss reads it.
+  - say: For the window, deletes also reach every server that held the key in those lists. After it,
+      each server drops keys the newest list doesn't place on it. Otherwise Ash, pushed out of cart:mira's
+      answer by Elm's join, would keep the old cart, and serve it once Elm left.
+  - say: 'A planned removal is the same in reverse. The leaving server is draining: out of the walk, so
+      it takes no new keys, but still named as an old owner for the window.'
+    note: 'draining: readable, no new keys'
+  - say: A batch takes about one key in eleven, whose reads are {{batch_reads}}. Spread over the old owners,
+      that's {{fallback_per_server}} each, against the {{server_spare}} each has spare.
+    board: join-misses@cold-keys
+  - say: Reads are now right. But Mira changes the cart while it moves, and a fill from Birch can land
+      after the change.
+  term: draining
+- step: stale-write
+  frame: 'Mira''s cart holds a lamp. A caller misses cart:mira on Elm, and reads the cart, lamp included,
+    from Birch. Mira removes the lamp: the database changes, and Elm, Birch and Cedar each get a delete.
+    Then the caller''s fill reaches Elm.'
+  ask: A fill from Birch and Mira's change race to Elm. How does Elm know which one is newer?
+  answers:
+    right:
+    - Give every value a version from the database. A delete leaves a marker with the change's new version,
+      and a server refuses any fill older than that.
+    - Version the values, and make the fill a conditional write that loses to a newer delete, checked
+      in one step on the server.
+    wrong:
+    - says: Delete the key on Elm when Mira changes the cart
+      breaks: The fill was already in flight. It lands after the delete and puts the old cart back.
+      shows: stale-fill@race
+    - says: Make every fill add-if-absent, writing only when the key is missing
+      breaks: Right after the delete, the key is missing. So the late fill gets in anyway.
+    - says: Write the new cart to every server instead of deleting
+      breaks: A fill still in flight can land after that write and overwrite it, unless the server can
+        tell which is newer.
+    - says: Have Elm read the database before it accepts a fill
+      breaks: That's a read then a write, with room for the same race between them. The check must be
+        one step on the server.
+  hint: If every value carried a number that only goes up, what would Elm need to remember after a delete?
+  beats:
+  - say: Here's the race. Elm now holds the old cart, and Mira sees the lamp come back.
+    board: stale-fill@race
+  - say: A race is two actions on one key whose result depends on which lands first. Deleting first can't
+      stop a fill that's already on its way.
+  - say: So number every value. The cart's row in the database has a version that goes up by one on each
+      change, and every fill carries it.
+    note: every value has a version
+  - say: 'A delete carries the row''s new version, and leaves a tombstone: a small marker with that version,
+      kept for {{window_min}}. A server refuses a fill older than what it holds, or older than its tombstone.'
+    note: 'tombstone: a delete''s marker'
+  - say: Say the cart is at version 8, and a caller reads 8 from Birch. Mira's change makes it 9, and
+      Elm keeps a tombstone for 9. The fill of 8 is refused. The next read finds 9 and fills Elm with
+      it.
+    board: stale-fill@late-fill
+  - say: The check and the write are one step on the server, a conditional write, which lands only if
+      its check passes. It also fixes the everyday race on one server, moved key or not.
+    board: map@stale-write
+  - say: The cache layer's own copying runs later than the write, so an old copy can reach Birch after
+      the delete. Copies pass the same check, and no tombstone is evicted early.
+  - say: But this needs every writer to know Elm exists. A caller still on the old list doesn't, so its
+      delete never reaches Elm.
+  term: tombstone
+- step: late-caller
+  frame: A caller still on the old list has never heard of Elm. Mira removes the lamp through it, so its
+    deletes go to Birch, Cedar and Ash, and none to Elm. A caller on the new list reads Elm, which was
+    filled with the old cart.
+  ask: A caller on the old list sends Mira's deletes everywhere but Elm. How do we make sure no caller
+    does that once anyone reads Elm?
+  answers:
+    right:
+    - Publish two lists. First Elm is joining, so every caller sends it deletes. Only when every caller
+      holds that list does Elm become the owner.
+    - Make Elm a write target before it's a read target, and wait until every caller has confirmed that
+      list.
+    wrong:
+    - says: Wait a minute after publishing, then hope
+      breaks: A caller frozen by a long pause can be minutes behind, and nothing says when everyone has
+        switched.
+    - says: Push the list to callers instead of their fetching it
+      breaks: Callers switch sooner, but still not at one moment, so a delete can still miss Elm.
+    - says: A caller that can't fetch a list stops using the cache
+      breaks: If the list store is out for everyone, every caller turns to the database at once. A caller
+        stops only when it sees a newer list it can't get.
+  hint: What if Elm got the deletes for a while before anyone read from it? How would the membership service
+    know everyone was ready?
+  beats:
+  - say: So a join takes two lists. The first names Elm as joining. Callers send Elm their deletes, but
+      still read and fill Birch.
+    board: join-timeline@joining
+    note: 'joining: deletes only'
+  - say: Each library reports the number of the list it holds every time it looks, every {{check_s}}.
+      {{clients}} every {{check_s}} is {{report_rate}} on the membership service.
+    board: map@late-caller
+  - say: The service waits until every caller heard from in the last {{stale_s}} holds the joining list,
+      and at least that long since it went out.
+  - say: Then it publishes the second list, which makes Elm the owner. By the time anyone reads or fills
+      Elm, every caller the service has heard from sends it deletes.
+    board: join-timeline@owner
+    note: 'then: owner'
+  - say: One caller stuck on an old list, but still reporting, would stall every join. So the service raises
+      an alarm that names it. A caller that has stopped taking changes no longer counts.
+  - say: What about a caller it can't hear from? Cache servers run the library too, so each puts its
+      list's number on every reply.
+  - say: A library that sees a newer number fetches that list at once, and resends its latest deletes
+      to the new answer. Only then does the change count as done. If it can't fetch, it keeps the delete pending, reports a failure, and its service stops taking
+      changes. A load balancer, which spreads requests over a service's copies, sends them to the
+      others.
+  - say: A planned removal takes two lists the same way. First the server is leaving. Reads don't change,
+      but deletes also go to the servers that will take its keys.
+  - say: Then it's draining, out of the walk but read as an old owner, and after the window it's gone.
+      Either way a change takes at least {{stale_s}} longer.
+  - say: Keys are now placed fairly and moved safely. But a fair share of keys is not a fair share of
+      reads.
+- step: popular-key
+  frame: A lamp goes on flash sale, and everyone reads its page. Its key, item:lamp, is read at {{popular_reads}}.
+  ask: item:lamp is read at {{popular_reads}}. One server has {{server_spare}} spare. What can placement
+    do about it?
+  answers:
+    right:
+    - 'Nothing: placement says where a key lives, not how often it''s read. Each caller keeps the hot
+      key in its own memory for a second.'
+    - Cache the popular key in each caller for a moment, so the servers see one read per caller.
+    wrong:
+    - says: Give the lamp's server more spots or more weight
+      breaks: That moves other keys away. But the lamp is one key, so it still lives on one spot.
+      shows: lamp-load@load
+    - says: Read the lamp from all three copies
+      breaks: 'All {{copies}} together have well under what it needs: it''s {{hot_over_copies}} their
+        spare.'
+    - says: Add extra read copies further along the walk
+      breaks: It works, at a cost. It needs the spare of {{hot_servers}}, and every delete must reach
+        all of them, so the published list names such keys for every writer. Keep it as the fallback
+        for a key that can't be a second stale.
+  hint: All {{clients}} read the same lamp. Does each one need to ask a server every time?
+  beats:
+  - say: Each server gets {{lost_reads}} on average and serves {{server_reads}}, so it has {{server_spare}}
+      spare. Three servers hold the lamp, so together they have {{copies_spare}}. The lamp needs more.
+    board: lamp-load@load
+  - say: 'item:lamp is a hot key: one key read far more than one server can serve.'
+    note: 'hot key: one key, too many reads'
+  - say: Placement decides where a key lives, not how often it's read. So the layer above it has to fix
+      this.
+  - say: Each caller counts its own reads of each key. A key it read often in the last second goes into
+      its own memory, for {{local_s}}.
+    board: lamp-in-callers@reads
+  - say: 'The servers then see one read per caller each time its copy runs out. {{clients}}, once a second
+      each: {{popular_reads}} becomes {{hot_after_local}}.'
+    board: lamp-in-callers@kept
+    note: each caller keeps it a second
+  - say: 'The cost: a caller can show the lamp up to {{local_s}} old. A price a second old is fine. Mira''s
+      cart is never that hot, so it''s never kept this way.'
+    board: lamp-load@kept
+  - say: Everything so far assumes every caller turns cart:mira into the same bytes and the same number.
+      Do they?
+    board: map@popular-key
+  term: hot-key
+- step: every-language
+  frame: The cart service writes cart:mira as UTF-8, a standard way to write text as bytes. The checkout
+    service, in another language, hashes it as UTF-16, another way.
+  ask: Two services in two languages look up cart:mira and get different servers. How do we make that
+    impossible, and prove it?
+  answers:
+    right:
+    - Pin the bytes, the hash, the seed and the spot names, and make every library pass one shared file
+      of fixed keys and answers.
+    - Fix every rule a lookup depends on, then test every language against the same set of known cases.
+    wrong:
+    - says: Use each language's built-in hash
+      breaks: It differs between languages, and in some between runs.
+      shows: two-encodings@servers
+    - says: Hash the server's address for its spots
+      breaks: A server that moves to a new address would move all its keys.
+    - says: Test each library with its own tests
+      breaks: Two libraries that disagree each pass their own, and nothing errors in production.
+  hint: Nothing errors when two libraries disagree. What would make the disagreement fail a build instead?
+  beats:
+  - say: The bytes differ, so the hash and the server differ. Nothing errors. The checkout service just
+      misses, and its deletes reach the wrong server.
+    board: two-encodings@servers
+  - say: So pin everything a lookup depends on. A key's bytes are its kind, a colon and its id, as UTF-8.
+      The hash is one named 64-bit hash with a fixed seed, the starting value it mixes in, never a language's
+      own.
+    note: pin bytes, hash, seed
+  - say: Hashes compare as unsigned numbers. Some languages read 64-bit numbers as signed by default,
+      which puts half the spots out of order.
+  - say: A spot is the server's fixed name, a separator and the spot's number in decimal. A server takes
+      its weight times {{points_per_server}} spots, rounded down. Two spots with one hash go by server
+      name.
+  - say: 'Then prove it. Every library must match one shared file of fixed keys, lists and answers, as
+      part of its build, the step that compiles and tests it. Each case in it is a test vector: a fixed input with its known right answer.'
+    board: map@every-language
+    note: 'test vector: input and right answer'
+  - say: Beside it, each library runs the same checks on random lists. A join moves keys only to the new
+      server. The busiest share stays under a set limit. The copies are always different servers.
+    board: language-tests@rows
+  - say: The order a list is written in changes nothing. And the two races, replayed, end with the new
+      cart.
+  - say: 'The cost: every rule is frozen. Changing the hash moves nearly every key, so it''s a planned
+      move, never a setting.'
+  term: test-vector
+recap:
+- say: Here's the whole component. We started with one line of arithmetic, and let each change of servers
+    break it.
+  board: map
+- say: A join moving every key gave us the ring. Uneven arcs gave us many spots each. Callers on different
+    lists gave us whole numbered lists.
+  board: flow-lookup
+- say: A dead server gave us copies on the next different servers, which the next list makes owners. A
+    cold join reads the old owner, which each list names for the window.
+- say: A fill racing a change gave us versions and tombstones. A caller that hadn't heard gave us two
+    lists.
+  board: flow-join
+- say: A very popular key is kept in each caller for a moment. And one shared file of tests keeps every
+    language on the same answer.
+- say: If you remember one thing, make it this. A key's first copy is its next owner, so after a death
+    the next owner already holds the key. After a join or a removal, the list names the old owner for
+    a while, so a miss reads it, not the database.
