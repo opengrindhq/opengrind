@@ -1,0 +1,288 @@
+# The interviewer's notes for object storage, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: Let's design an object store. Companies upload files of any size, such as videos and backups,
+  then fetch, list and delete them by name. Take Larkspur, a small film studio that keeps its videos with
+  us. How would you build it?
+clarifications:
+- ask: How much is stored?
+  answer: About {{objects}}, holding {{data_bytes}}, with {{new_bytes_day}} more each day.
+  shows: question
+- ask: How big are the objects?
+  answer: Most are small. Backups and data sets run up to {{max_object_bytes}}.
+- ask: How busy is it?
+  answer: At peak, about {{peak_gets}}, {{peak_puts}} and {{peak_lists}}.
+- ask: What failures must it survive?
+  answer: Disks, machines and racks failing every day, and a whole zone of the region going dark. Wrong
+    bytes count as a loss.
+- ask: How durable must it be?
+  answer: '{{target_nines}}: the chance of keeping any one object through a year.'
+- ask: After an upload is confirmed, must the next read see it?
+  answer: Yes, at once. The same for an overwrite, a delete and a list.
+- ask: How are names used?
+  answer: Names look like paths with slashes. A list asks for the names under a prefix, folded into folders
+    at the next slash, a page at a time.
+- ask: How many zones, and do companies share machines?
+  answer: One region with three zones, each with its own buildings, power and network. Companies share
+    the hardware, but none may see another's data.
+- ask: Can an object be edited or appended to?
+  answer: No. An object is replaced whole.
+- ask: Do we need copies in other regions, or cheaper cold storage?
+  answer: Not now. One region.
+path:
+- phase: Scope, and the sizes
+  minutes: 5
+  steps: []
+- phase: Names apart from bytes, and the records split
+  minutes: 8
+  steps:
+  - one-server
+  - records-apart
+  - sorted-shards
+- phase: Copies, and when an upload exists
+  minutes: 10
+  steps:
+  - three-copies
+  - bytes-first
+- phase: 'Dead disks: rebuilding, the promise in numbers, and less disk'
+  minutes: 15
+  steps:
+  - extent-map
+  - fast-repair
+  - coded-pieces
+- phase: Reads after writes, huge files, and companies kept apart
+  minutes: 10
+  steps:
+  - leader-reads
+  - parts
+  - tenants
+probes:
+- step: records-apart
+  first: The bytes need thousands of disks. How does a get find the disk that holds a file?
+  push:
+  - What happens when you add storage nodes?
+  - Where does a huge file go?
+  good: Keeps a record per object, in a store apart from the bytes, that says where its bytes are. Sees
+    that hashing names to nodes moves bytes when nodes join, and that consistent hashing moves fewer but
+    still can't choose where a big file goes. Knows
+    the bytes need {{plain_disks}} for one copy.
+- step: sorted-shards
+  first: The records alone come to {{meta_bytes}}. How do you split them?
+  push:
+  - Walk me through a list of one folder. Which machines does it touch?
+  - How does a list return its second page?
+  - A customer writes a log file every second, named by the time. What happens?
+  good: Sorts records by bucket and name and splits them into ranges, about {{shards}} of {{shard_bytes}},
+    so a list by prefix is one run on one or two shards. Keeps a small replicated range map, copied in
+    every front end; a shard refuses a name outside its range and the front end refreshes. Folds folders
+    at the next slash and returns the last entry; the next page starts after every name under it. Sees
+    that rising names all hit the last shard of a prefix, capped at {{shard_ops}}, and varies the start
+    of the names past that.
+- step: three-copies
+  first: A disk dies every day, and a zone can go dark for an afternoon. How many copies, and where?
+  push:
+  - Zone C is dark. Can customers still upload?
+  - Why not two copies?
+  - The records need copies too. How do they agree?
+  good: Three copies, one a zone, each on its own rack, picked by a service that knows every disk's zone
+    and rack. Three replicas per shard with a leader and a majority of two; any two majorities share a
+    replica, and only one holding every done change can be elected. Rebuilds a dead replica from the other
+    two. Keeps reading and writing
+    with one zone dark, putting the third copy in a lit zone for now. Says two copies leave objects unreadable
+    if a disk dies while a zone is dark.
+- step: bytes-first
+  first: Mira, at Larkspur, uploads a video and her connection drops halfway. What does someone reading
+    that name see?
+  push:
+  - When exactly does the video exist?
+  - A disk returns bytes with a flipped bit. What does the reader get?
+  - Two uploads to the same name arrive together. Which wins?
+  good: Writes the bytes to three synced copies first and the record last; the record's commit is the
+    moment the object exists, then says done. Computes the whole file's checksum as the bytes stream and
+    writes the record only if it matches the client's. Checks each block on every node and at the front
+    end, reads another copy on a mismatch, and returns the file's checksum for the client to check. Later commit wins, with an optional condition on the version.
+- step: extent-map
+  first: A disk holding about {{objects_per_disk}} dies. What has to change in your design?
+  push:
+  - How do you find the records that point at that disk?
+  - Who decides where the bytes of a new object go inside a big file?
+  good: 'Packs objects into big files, closed at {{extent_bytes}}, so a record says extent, offset and
+    length, and an extent map of {{extent_count}} rows says which disks hold each one. Keeps that map
+    in shards with three replicas, backed up, and has front ends cache the rows they use. A dead disk
+    changes only map rows, about {{extents_per_disk}}. One copy hands out offsets and the front end streams
+    to all three; a failed copy closes the extent at the last byte all hold. Rewriting records works at
+    a cost: few writes, about {{record_rewrites}}, but finding them needs a scan or a second index.'
+- step: fast-repair
+  first: Is three copies enough for {{target_nines}}? Show me.
+  push:
+  - A full disk dies. How long are its objects a copy short?
+  - What decides that time?
+  - Should you wait a few hours before calling a disk dead?
+  good: Rebuilding onto one spare takes {{window_slow_h}}, which loses about {{lost_slow}} against {{loss_budget}}
+    allowed. Spreading each disk's extents so thousands of disks rebuild at once cuts the window to {{window_copy_min}}
+    and loss to {{lost_fast}}, since the two other copies' chances multiply, so loss grows with the window
+    squared. Notes a fourth copy also works, at a whole copy of disk. Waits up to {{domain_wait_h}} before
+    rebuilding a whole silent rack or zone. Caps repair traffic, about {{repair_rate}} between zones at
+    full speed, at what the links can spare.
+- step: coded-pieces
+  first: Copies need {{copy_disks}}. Could you survive the same failures on less disk?
+  push:
+  - Zone C is dark and one more disk dies. Is every object still readable?
+  - What does a download cost while a zone is dark?
+  - What does a repair cost now?
+  good: 'Cuts closed extents into nine data and six check pieces, five a zone, on {{disks}}. A dark zone
+    plus one dead disk leaves nine of fifteen. Says six plus three over three zones fails that case. Names
+    the costs: a repair reads nine pieces across zones, and with a zone dark a third of reads rebuild
+    from nine, so a download costs {{degraded_amp}} on average, about {{outage_share}} of each lit disk
+    with the cache.'
+- step: leader-reads
+  first: Mira overwrites reports/today.csv and reads it straight back. Can she see the old file?
+  push:
+  - Which replica answers?
+  - How does that replica know it's still in charge?
+  - What happens when it dies?
+  good: Reads every record from the shard's leader, which answers only while it holds a lease of {{lease_s}}
+    that no new leader can cut short. Caches bytes by extent and offset, never by name. Says a leader's
+    death pauses the shard for up to the lease. Lets replicas of a busy shard answer after asking the
+    leader how far it has committed, one ask covering all the reads waiting.
+- step: parts
+  first: Larkspur's backup is {{max_object_bytes}}. One connection takes {{one_stream_h}}, and the link
+    drops. How does it get in?
+  push:
+  - A part fails. What is sent again?
+  - How do you finish without copying the whole file?
+  - Someone starts an upload and never finishes. What happens?
+  good: Uploads in numbered parts, many at once, each with its own checksum, retrying failed parts alone;
+    {{parallel_h}} with {{parallel_parts}} at once. Finishes with one record listing the parts' bytes
+    in order, the list kept in rows on the name's own shard, with a checksum made from the parts' checksums.
+    Frees parts of uploads not finished in time.
+- step: tenants
+  first: Every company shares the same disks and shards. What stops one reading another's files?
+  push:
+  - A disk is stolen from a rack. What can the thief read?
+  - Larkspur wants to hand one file to a customer with no account. How?
+  good: Signs every request with the company's secret key and checks it, then the bucket's rules, at the
+    front end. Reads only the checked bucket's range of records. Encrypts each object with a fresh key
+    from a secure random source, locked by its bucket's key, which a master key in a key service locks
+    in turn; keeps that service in every zone. Hands out a signed link with an end time.
+- step: hidden-damage
+  first: A bit rots on a disk nobody reads for a year. When do you find out?
+  good: Reads every byte back on a schedule, within {{scrub_days}}, for about {{scrub_share}} of each
+    disk, and rebuilds bad blocks. Spreads copies over racks and batches, delays freeing, and rolls changes
+    out a zone at a time. Says hidden rot barely stretches the window, since a rotted block is one piece of
+    one extent, which has six to spare.
+- step: dark-zone
+  first: Zone C is dark and a disk in zone A dies. A download needs a piece on that disk. What happens?
+  good: Rebuilds the piece from nine others on the fly. Repairs the extents with only nine pieces left
+    first. Knows each lit disk then runs near {{outage_share}}, and that a cold cache would overload them,
+    so front ends restart a few at a time.
+- step: small-uploads
+  first: '{{peak_puts}} small uploads arrive. Does each one sync the disk on its own?'
+  good: No. That would be {{copy_syncs}} on each copy of {{open_extents}} open extents. Syncs a few milliseconds
+    of uploads together, and calls none done before its sync.
+- step: failover
+  first: A shard's leader is cut off with a second of lease left. Are its answers still right?
+  good: Its reads are right, since no new leader can exist until the lease ends. Its writes fail, since
+    no second replica holds them. Stops a little early for clocks that drift.
+- step: huge-lists
+  first: List a bucket of {{big_bucket}}. How?
+  good: Walks {{bucket_shards}} a page at a time with a token for the next page. Keeps asking until no
+    token returns, since pages can be short after runs of delete markers. Offers a daily file of every
+    name.
+wrong_roads:
+- says: Hash each name to a storage node and keep the bytes and the name there
+  exposes: A list by prefix asks every node, and adding a node moves bytes already stored.
+  shows: layers@by-hash
+- says: Split the records by a hash of the name
+  exposes: A list of one folder asks every shard.
+  shows: name-order@hashed
+- says: Three copies, all in one zone
+  exposes: A dark zone makes every copy unreadable, and a lost zone loses them.
+  shows: zones@dark
+- says: Write the record first, then the bytes
+  exposes: A reader can find the name while its bytes are missing.
+  shows: put@record-first
+- says: Rebuild a dead disk onto one spare
+  exposes: The window is {{window_slow_h}}, which loses about {{lost_slow}} against {{loss_budget}} allowed.
+  shows: loss@spare
+- says: Code each extent inside one zone
+  exposes: A dark zone makes the whole extent unreadable.
+- says: Read records from the nearest replica
+  exposes: A replica that lags returns the old file after an overwrite.
+  shows: overwrite@lag
+- says: Upload a huge file as one request
+  exposes: It takes {{one_stream_h}}, and any drop starts it again.
+levels:
+  mid: Keeps records apart from bytes, three copies across zones, and writes the bytes before the record.
+    Splits the records by range once a list of one folder is asked about. Uploads big files in parts once
+    pushed.
+  senior: Splits records by range unprompted and pages lists. Puts copies on separate racks and zones,
+    and says when an upload exists. Adds a level between records and disks so a dead disk changes no record.
+    Works out the repair window and shows faster repair, not a fourth copy, keeps the promise. Reads records
+    from the leader.
+  staff: Shows the loss a year for each scheme against the promise, and that loss grows with the window
+    raised to the copies left. Codes closed extents over three zones, sizes the disk saved, and names
+    what a dark zone and a repair then cost. Covers leases and drifting clocks, checksums under encryption,
+    scrubbing, failures that come together, and a cold cache.
+rubric:
+- dimension: requirements
+  strong: Asks the sizes, the failures to survive, the promise as a number, whether a read must see the
+    last write, and how lists work.
+  weak: Designs a file server without asking what must be survived or how durable it must be.
+  level:
+    mid: Asks the sizes and what failures to survive.
+    senior: Asks the promise as a number, and whether reads must see the last write.
+    staff: Also asks how lists work and whether companies share hardware, before designing.
+- dimension: estimation
+  strong: 'Does each sum where it decides something: the disks the bytes need, the size of the records,
+    the disks that die a day, and the loss a year against the promise.'
+  weak: Says eleven nines with no arithmetic, or opens with sums that decide nothing.
+  level:
+    mid: Works out the disks the bytes need.
+    senior: Works out the disks that die a day and the repair window.
+    staff: Works out the loss a year for each scheme against the promise.
+- dimension: architecture
+  strong: Front ends, a sorted records store in ranges with three replicas, storage nodes holding extents,
+    an extent map, a byte cache and a key service.
+  weak: Keeps names with the bytes on the storage nodes, or one database for everything.
+  level:
+    mid: Reaches front ends, a records store and storage nodes with copies.
+    senior: Adds ranges for the records and an extent map so a dead disk changes no record.
+    staff: Adds coded pieces over zones, leader reads under a lease, and the key service, each tied to
+      a need.
+- dimension: deepDive
+  strong: Shows why spreading repair over every disk keeps the promise, and why nine data and six check
+    pieces, five a zone, survive a dark zone and one more disk.
+  weak: Names a coding scheme without saying what failure it survives.
+  level:
+    mid: Explains bytes first, record last, once asked.
+    senior: Works the repair window and its loss without help.
+    staff: Chooses the coding split by the dark-zone case, and costs reads and repairs under it.
+- dimension: tradeoffs
+  strong: 'Says what each choice costs: disk for copies, cross-zone reads for coding, a pause for leases,
+    a lookup for the extent map.'
+  weak: Presents every choice as free.
+  level:
+    mid: Names the disk cost of copies once asked.
+    senior: Weighs a fourth copy against faster repair, and copies against coding.
+    staff: Names a cost for every choice unasked, and says when they'd choose differently.
+- dimension: communication
+  strong: Starts simple, and names the event or number that breaks each design before fixing it.
+  weak: Draws the final system first and can't say why each part is there.
+  level:
+    mid: Explains each part when asked why it's there.
+    senior: Leads the design, naming what breaks before each change.
+    staff: Keeps time across phases and steers to the durability arithmetic.
+notes: 'Never hand over a fix. When a candidate is stuck, ask a smaller question about the case, such
+  as what a reader of a half-uploaded name sees. Don''t describe a mechanism or give its sizes; the good
+  answers above are for judging, not for saying. The heart of this question is the arithmetic of loss.
+  Let the candidate''s own numbers show that three copies rebuilt onto one spare miss the promise; don''t
+  say it first. Three copies with repair spread over many disks is a full answer to that; a fourth copy
+  also works but costs a whole copy of disk. Coding is a trade for disk, not a fix for loss; don''t name
+  it for them, and push on the dark-zone case only once they propose pieces. Nine data and six check pieces
+  over three zones survive a dark zone plus one dead disk; six and three over three zones do not, and
+  coding within one zone does not. Rewriting records when a disk dies is a working answer at a cost: ask
+  how they''d find those records, not whether it''s wrong. Not rebuilding a whole zone that goes quiet
+  at once is right; calling a single silent disk dead after a short wait is also right. Those are not
+  in conflict. A dark zone makes data unreadable, not lost, unless the zone never returns. Judge by what
+  the candidate reached alone: a step reached only after a nudge counts a level lower. Keep to the phase
+  minutes, and move on when a phase runs out, so every phase gets asked.'
