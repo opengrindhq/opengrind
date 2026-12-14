@@ -1,0 +1,237 @@
+# The interviewer's notes for Food Reviews and Ratings, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: Let's design a restaurant review site. Diners post one to five stars and a short review, readers
+  see the reviews and the average, and moderators take down reviews that break the rules. Take Copper
+  Pot, a small new place with four reviews. Walk me through it.
+clarifications:
+- ask: Can a diner review the same place twice?
+  answer: No. One review per diner per place. Posting again edits it, and a diner can delete their own.
+- ask: How fresh must the average be?
+  answer: A new or removed review should show in the average within a minute of going live. A review held
+    for checking waits for a person first. A diner sees their own review at once.
+- ask: In what order do reviews show?
+  answer: Newest first. Other orders, like most helpful, can come later.
+- ask: What breaks the rules, and who decides?
+  answer: Spam, ads, abuse and fake reviews. Readers can report a review, and moderators decide. Clear
+    spam should never show at all.
+- ask: What's on a review?
+  answer: Stars from one to five and a short text. No photos or owners' replies for now.
+- ask: Do we check that a diner really ate there?
+  answer: Not for now. Anyone signed in can post.
+- ask: How many reviews come in?
+  answer: About {{review_writes}} at peak.
+- ask: How many page loads?
+  answer: About {{page_loads}} at peak.
+- ask: How many reviews can one place have?
+  answer: Harbor Grill, the most reviewed, has {{popular_reviews}}. At dinner its page loads {{hot_page_loads}}.
+- ask: What does Copper Pot's page look like?
+  answer: Its average, its count, and its newest reviews, each with a report button.
+  shows: question
+path:
+- phase: Scope, and the sizes
+  minutes: 5
+  steps: []
+- phase: 'A first design: the table and the average'
+  minutes: 8
+  steps:
+  - one-table
+  - the-average
+  - keep-totals
+- phase: Two posts at once
+  minutes: 8
+  steps:
+  - same-second
+- phase: 'Reading at scale: pages and memory'
+  minutes: 10
+  steps:
+  - page-at-a-time
+  - busy-pages
+- phase: Taking reviews down, and keeping them down
+  minutes: 10
+  steps:
+  - take-down
+  - stale-page
+- phase: Spam before it shows, and the pushes
+  minutes: 6
+  steps:
+  - check-first
+probes:
+- step: one-table
+  first: What do you store when Noor, a diner, posts a review of Copper Pot?
+  push:
+  - What stops one diner from posting fifty reviews of one place?
+  - How does the page find Copper Pot's reviews without reading every row?
+  good: A reviews table with restaurant, diner, stars, text and a first-posted time from the database's
+    clock. A unique key on restaurant and diner, so posting again edits. An index on restaurant, time
+    and id.
+- step: keep-totals
+  first: How does the page get the average of Harbor Grill, the most reviewed place?
+  push:
+  - Harbor Grill has {{popular_reviews}} and loads {{hot_page_loads}} at dinner. What does each load cost?
+  - Why not store the average itself?
+  good: Starts with a count and average query, then sees it reads {{avg_rows_read}} for one place, against
+    about {{db_rows}} one database reads. Keeps the sum and the count on the restaurant, not the average,
+    since an average can't take a new review without its count.
+- step: same-second
+  first: Noor and Ravi, another diner, post to Copper Pot in the same second. Copper Pot had sum 16 and
+    count 4. Walk me through what your servers do.
+  push:
+  - What does the row hold after both?
+  - What if the server dies after saving the review?
+  - How does an edit change the totals?
+  good: 'Sees that read, add, write back ends at 18 and 5, with Noor''s five lost. Saves the review and
+    adds in place in one transaction, so the row lock orders the adds: 23 and 6. An edit locks the review''s
+    row, reads the old stars, and adds the difference in the same transaction. Each add holds the lock
+    for about {{lock_hold_ms}}.'
+- step: page-at-a-time
+  first: Harbor Grill has {{popular_reviews}}. What does its page send?
+  push:
+  - How does a reader get the older ones?
+  - A review arrives while someone is reading page one. What does page two show?
+  good: Sends a page of about {{page_size}}, not {{page_bytes}}. The next page starts after the last review
+    shown, by its time and id, so a new review can't shift it. Skipping rows repeats a review and reads
+    every row it skips.
+- step: busy-pages
+  first: At peak there are {{page_loads}}, two reads each. One database serves about {{db_reads}}. What
+    do you do?
+  push:
+  - What happens to the saved page when Noor posts?
+  - Harbor Grill is far busier than the rest. Is that a problem?
+  - What if the cache node dies?
+  good: Caches each place's first page and totals, deleted after the commit, expiring in {{cache_ttl_s}}.
+    Most loads hit, as busy places load many times in that time; misses may reach {{miss_share}} of loads.
+    Harbor Grill's {{hot_page_loads}} are far below a node's {{cache_reads}}; about {{stampede}} misses
+    per fill. A standby node takes over; an empty cache runs one fill per place, with database reads capped.
+    A diner's load reads her own row on places she has reviewed, listed at sign-in.
+- step: take-down
+  first: Max, who runs a rival restaurant, posts one star on Copper Pot with an ad for his own restaurant.
+    How does it come down?
+  push:
+  - What happens to the average?
+  - Two moderators click remove at the same moment. What happens?
+  - Max appeals, and he was right. Can you bring it back?
+  good: 'Reports with one per reader, a queue most reported first. Keeps the row with a removed status,
+    who and why. Subtracts in the same transaction, only if still visible, so a second removal changes
+    nothing: 22 over 6 back to 21 over 5. Tells a diner''s delete apart from a moderator''s removal.'
+- step: stale-page
+  first: A reader's server read Copper Pot's page just before Lena, a moderator, removed Max's review,
+    and writes it to the cache just after. What does the next reader see?
+  push:
+  - How would you stop that?
+  - What if the server can't reach the cache right after the removal?
+  good: Sees Max's review come back until expiry. Puts a version on each restaurant, changed in the same
+    transaction, and on each entry, read before the page. Writes the new version as an empty mark, and
+    a script on the cache refuses an older fill in one step. Says a lost mark, from a server dying after
+    its commit, an unreachable cache or an early drop, leaves up to {{cache_ttl_s}} of the old page.
+- step: check-first
+  first: How do you keep clear spam off the page before anyone reports it?
+  push:
+  - What if the check is slow or down?
+  - What happens to the totals while a review waits for a person?
+  good: 'A quick check of rules and a model, within about {{check_timeout_ms}}: pass shows it, doubtful
+    waits as pending, spam is refused. Totals count visible reviews only: an edit that stays visible adds
+    the difference, a doubtful edit goes pending and subtracts the old stars, a pending review adds nothing
+    until approved, and a spam edit is refused with the old text kept. A slow check makes it pending.'
+- step: drift
+  first: How would you know if a place's totals no longer match its reviews?
+  good: A nightly recount of visible reviews per place, compared with the totals, fixed under the same
+    row lock with one added to the version in the same transaction, then the cache entry marked, and
+    logged.
+- step: few-reviews
+  first: Should a place with two five-star reviews rank above Harbor Grill at 4.8?
+  good: No. Ranks by an average pulled toward the site's average, as if each place had some extra reviews
+    at it, while the page shows the plain average.
+- step: shards
+  first: One database isn't enough any more. How do you split it?
+  good: Splits by restaurant so a review and its totals stay in one database and one transaction. Keeps
+    a diner's list separately. Says an asynchronous copy loses the last writes on failover, review and
+    totals together, so a recount can't see it, and a lost removal brings a review back for good. Copies
+    synchronously, at least for removals.
+wrong_roads:
+- says: Store the average on the restaurant
+  exposes: A new review can't be added to an average without its count.
+- says: Read the totals, add in the server, and write them back
+  exposes: Two posts at once both read 16 and 4, and one add is lost.
+  shows: two-posts
+- says: Recount the place's reviews on every load
+  exposes: Harbor Grill alone needs {{avg_rows_read}}, more than one database reads.
+- says: Skip rows to get page two
+  exposes: A new review shifts every page, so a reader sees one twice, and deep pages read every skipped
+    row.
+- says: Hide a bad review on the page but leave the totals
+  exposes: Its stars stay in the average.
+- says: Delete the cache entry and trust it
+  exposes: A slow reader can refill it with the old page, and a removed review comes back until expiry.
+- says: Send every change through a queue to update the totals
+  exposes: Not wrong, but at {{review_writes}} it adds lag and a duplicate risk for nothing. Adding in
+    place in the same transaction is simpler here.
+levels:
+  mid: A reviews table with a unique key and an index, an average from a sum and a count on the restaurant,
+    pages of reviews and a cache of first pages. Finds the lost add once walked through two posts at once.
+  senior: Finds the lost add alone, and adds in place in the same transaction as the review, including
+    edits. Pages by the last review shown, and says why skipping fails. Removes with a status and subtracts
+    once, only if still visible. Sizes Harbor Grill against one database and one cache node.
+  staff: Sees that a late fill can bring a removed review back, and fixes it with versions and a compare
+    in one step on the cache, with its rules. Adds a quick check with pending reviews, and says which
+    status moves change the totals. Covers drift checks, ranking places with few reviews, splitting by
+    restaurant, and what an asynchronous copy loses.
+rubric:
+- dimension: requirements
+  strong: Asks about one review per diner, how fresh the average must be, the order, what breaks the rules
+    and who decides.
+  weak: Designs storage without asking about edits, freshness or removal.
+  level:
+    mid: Asks about edits and freshness once the opening is given.
+    senior: Asks who decides a removal and whether clear spam may ever show.
+    staff: Also asks whether a diner sees their own review at once, and what an appeal needs.
+- dimension: estimation
+  strong: 'Does each sum where it decides something: Harbor Grill''s average against one database, page
+    reads against one database, the hot page against one cache node.'
+  weak: Opens with long arithmetic that decides nothing, or never sizes the reads.
+  level:
+    mid: Compares page loads with what one database serves.
+    senior: Sizes Harbor Grill's average reads without being asked.
+    staff: Checks the hot page against a cache node, and the misses during one fill.
+- dimension: architecture
+  strong: Web servers, one database with reviews and restaurant totals, a cache of first pages, a report
+    queue, a moderators' tool and a spam check.
+  weak: A database queried in full on every page load.
+  level:
+    mid: Reaches the table, totals and a cache with some help.
+    senior: Adds the report queue and the removal path unprompted.
+    staff: Adds the quick check and versions, each tied to a need.
+- dimension: deepDive
+  strong: Shows the lost add on two posts at once and fixes it in the database. Shows a late fill bringing
+    a removed review back and fixes it with versions.
+  weak: Says 'use a transaction' without showing what goes wrong.
+  level:
+    mid: Sees the lost add once shown the case.
+    senior: Finds the lost add alone, and handles edits and double removals.
+    staff: Finds the late fill alone, and states the cache script's rules.
+- dimension: tradeoffs
+  strong: 'Says what each choice costs: a second copy for the totals, a lock wait, no jumping to a far
+    page, a stale page up to the expiry, honest reviews held for a person.'
+  weak: Presents every choice as free.
+  level:
+    mid: Names the cache's staleness once asked.
+    senior: Weighs adding in place against a queue, and picks one for these numbers.
+    staff: Names a cost for every choice unasked, and says when they'd choose differently.
+- dimension: communication
+  strong: Starts simple, uses Copper Pot's numbers to show each problem, and names what breaks before
+    each change.
+  weak: Draws the final system first, and can't say why each part is there.
+  level:
+    mid: Explains each part when asked why it's there.
+    senior: Leads with small worked cases, like 16 and 4 becoming 18 and 5.
+    staff: Keeps time across phases, and steers toward the hardest open problem.
+notes: 'Never hand over a fix. When a candidate is stuck, ask a smaller question, such as what the row
+  holds after both posts. The good answers above are for judging, not for saying. Listen for the totals:
+  most candidates store a sum and a count, then update them by reading and writing back from the server.
+  Don''t say there''s a problem; ask them to walk through Noor and Ravi with sum 16 and count 4, and let
+  their own numbers show it. A candidate who sends adds through a queue with a worker is fine if they
+  handle repeats and the lag; ask why it''s worth it at these write rates. Locking the row while reading
+  also works; ask what it holds the lock across. For the cache, listen for when the entry is deleted.
+  If they delete after the commit, ask what a slow reader who read just before does. Deleting twice or
+  a short expiry both narrow the gap without closing it. Push on spam only once the core works. Judge
+  by what the candidate reached alone: a step reached only after a nudge counts a level lower. Keep to
+  the phase minutes, and move on when a phase runs out.'
