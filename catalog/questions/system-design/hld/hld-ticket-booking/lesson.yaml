@@ -1,0 +1,511 @@
+# Sam's lesson for Ticket Booking: one entry per outline step, in its order, written ahead for speech.
+# Numbers are {{id}} from numbers.yaml; a board is a figure, figure@group, or map@step.
+steps:
+- step: first-hold
+  frame: We're building ticket booking for concerts and matches. Mira wants seats 12A and 12B for the
+    Saturday show at Harbour Stadium. She picks them, then needs a few minutes to type in her card.
+  ask: What's the simplest way to keep 12A for Mira while she types in her card?
+  answers:
+    right:
+    - Keep a row per seat in a database, with its state and the order holding it. Mark her seats held
+      for her order, then sold once she pays.
+    - Write the seats as held for her in the database, charge her card, then mark them sold and make the
+      tickets.
+    wrong:
+    - says: Charge her card first, then take the seats
+      breaks: While she types, someone else can take the seats. Then she has paid for nothing.
+    - says: Lock the seats in a shared cache, such as Redis
+      breaks: 'A shared cache is a fast store in memory that every server reaches. It can work for a while,
+        but then two places decide a seat: the cache and the database. In the next step we''ll see why
+        the database itself should decide.'
+    - says: Check the seat is free and mark it held in one statement
+      breaks: Good instinct, and that's exactly the next step. First let's build the plain version, so
+        we can watch it fail.
+    - says: Give each hold an end time
+      breaks: We'll need that soon, for a buyer who walks away. Keep it in mind; first, the plain hold.
+  hint: Where would you write down that 12A is Mira's for now, so every server sees it?
+  beats:
+  - say: Start with one database, a store our servers all share. We'll call it the seat store. It holds
+      every seat of the event, one row per seat.
+    board: seat-rows@first-hold
+    note: a row per seat
+  - say: Each row says the seat's state, free, held or sold, and which order holds it. An order is one
+      buyer's attempt to buy, with a row of its own.
+  - say: Keeping seats for one buyer while they pay is called a seat hold.
+    note: 'seat hold: kept while paying'
+  - say: Here's a word we'll lean on. A transaction is a group of changes that all happen or none do.
+      They take effect together when it commits. Mira's order and her two seat rows are written in one
+      transaction, so nobody sees an order without its seats.
+  - say: All of one event's rows sit in one database, so one transaction can change seats and an order
+      together.
+  - say: The booking service is a set of servers that keep nothing themselves. To hold, it reads 12A,
+      sees it free, and writes it held for Mira's order.
+    board: map@first-hold
+  - say: To pay, it charges her card, then writes the seats sold and makes a ticket for each.
+  - say: 'That works for one buyer. But a hold is a read, then a write, with time between them. Keep the
+      problem from the start in mind: Jonah wants 12A too.'
+  term: seat-hold
+- step: one-statement
+  frame: Here's the problem from the start. At 10:00:00, Mira and Jonah both click 12A. Both requests
+    read the seat, see it free, and write it held. Both are told it's theirs.
+  ask: Mira and Jonah ask for 12A at the same moment. Where must the check and the change happen so only
+    one wins?
+  answers:
+    right:
+    - 'In the database, as one statement: set 12A held for this order only where it''s still free. The
+      loser''s statement changes no rows.'
+    - One update with the condition state equals free, so the database checks and changes under the row's
+      lock, and the service looks at how many rows changed.
+    wrong:
+    - says: Read it again just before writing
+      breaks: The gap gets smaller, but it never closes. Jonah can still write between the second read
+        and the write.
+      shows: two-clicks@read-then-write
+    - says: Lock the seat in a shared cache first
+      breaks: A cache like Redis copies its data to a spare a moment later. If the cache dies and the spare
+        takes over, the lock can be lost, and Jonah takes the seat Mira is paying for.
+    - says: Put every hold in a queue for one worker
+      breaks: It works, but all of an event's holds then wait on one worker. The database already does
+        this, one row at a time.
+    - says: Read the row with a version number, and write only if it hasn't changed
+      breaks: 'That works too. It''s the same idea in another form: the database checks the condition
+        as it writes.'
+  hint: Something has to look at the seat and change it with nobody else in between. Which part can do
+    that for every server at once?
+  beats:
+  - say: Here are the two requests on one timeline. Each reads, then writes, and both win.
+    board: two-clicks@read-then-write
+  - say: So make the check and the change one statement. Set 12A held for this order, only where it's
+      still free.
+    note: 'one statement: held where free'
+  - say: The database runs it under the row's lock. A lock makes a second transaction wait for that row
+      until the first one ends.
+    board: two-clicks@one-statement
+  - say: Jonah's statement waits for Mira's lock. Then it checks the row again as Mira left it, finds
+      it held, and changes nothing.
+  - say: 'That''s a conditional update: one statement that changes a row only if it still matches a condition.'
+    note: conditional update
+  - say: So Mira gets 12A and is told so. Jonah's statement changed no rows, so he's told it's taken,
+      and picks again.
+  - say: Now two seats at once. Mira asks for 12A and 12B, Jonah for 12B and 12C. Mira's statement changes
+      two rows. Jonah's changes one, short of two, so the service rolls it back, and 12C is free again.
+    board: row-twelve
+  - say: 'Every later write to a seat, a sale or a release, has the same shape: it changes the seat only
+      while the row still names this order.'
+    board: map@one-statement
+  - say: One more thing. Two holds that share seats can each lock one row and wait for the other. The
+      database spots that, stops one, and the service retries it.
+  - say: 'The cost: a loser still costs a transaction. And now Mira holds two seats, then closes her tab.'
+  term: conditional-update
+- step: hold-ends
+  frame: Mira holds 12A and 12B, then closes her tab. The rows say held, for her order, for ever. Jonah
+    never gets them.
+  ask: Mira closes her tab while holding two seats. How do they come back, even if every worker is down?
+  answers:
+    right:
+    - Write an end time into each held row, from the database's clock. The statement that takes seats
+      treats a held seat past its end time as free.
+    - Give the hold an end time in the row, and make it part of the condition, so a lapsed hold is free
+      with no job running.
+    wrong:
+    - says: Set a timer for each hold
+      breaks: Timers live on a machine. If it restarts, the timers are gone, and their seats stay held
+        for ever.
+    - says: A job that frees old holds every minute
+      breaks: It can tidy, but it mustn't be what frees a seat. While it's down or behind, every lapsed
+        seat stays held.
+      shows: tab-closed@walked
+    - says: Keep holds as cache keys that expire on their own
+      breaks: The cache then decides seats again, and a failover can lose a hold. Keep the end time in
+        the row the statement already checks.
+  hint: The statement that takes seats already looks at each row. What could the row say that would let
+    it ignore an old hold?
+  beats:
+  - say: Give the hold an end time. Write it into each row as the database's clock reads now, plus {{hold_min}}.
+    board: seat-rows@hold-ends
+    note: end time in the row
+  - say: An end time kept with a record, after which it no longer counts, is called a time to live.
+    note: time to live
+  - say: Then change the rule that takes seats. A seat counts as free if it's free, or if it isn't sold
+      and its end time has passed.
+  - say: So a hold ends the moment its end time passes, and no worker has to act. Only the database's
+      clock decides, so a server whose clock runs fast can't end a hold early.
+    board: seat-life@hold-ends
+  - say: A sweeper still runs every few seconds. It's a small background job with a spare. It marks lapsed
+      rows free, those past their end time, and releases their orders. Two copies running at once are safe, because each change it makes is
+      conditional too.
+    board: map@hold-ends
+  - say: But if the sweeper stops, seats still come back. Here Mira's hold ends while the sweeper is down,
+      and Jonah takes 12A on time.
+    board: tab-closed
+  - say: 'The cost: a seat nobody pays for sits held for {{hold_min}}. And a row can say held after its
+      hold is over, so anything reading a seat must read its end time too.'
+  - say: Holds end on their own now. But a hold is a call over the network, and calls get lost.
+  term: time-to-live
+- step: resend
+  frame: Mira's phone sends her hold for 12A and 12B. The database takes it, but the reply is lost in
+    a tunnel. The app sends it again, and is told both seats are taken, by her own first hold.
+  ask: Mira's hold went through but its reply was lost. Her app sends it again. What should she get back?
+  answers:
+    right:
+    - Her first hold. The app sends a request key with the hold and the same key on every retry. The order
+      keeps the key, so a repeat finds the order and returns it.
+    - 'The same order as before: the server sees a key it already has, and answers with the first result
+      instead of holding again.'
+    wrong:
+    - says: Never retry a hold
+      breaks: Then Mira doesn't know whether she holds seats, while they sit held for her.
+    - says: Treat the same buyer asking for the same seats as a repeat
+      breaks: A fan who asks twice for the two best seats left may really want two orders. The server
+        can't tell them apart.
+      shows: lost-reply@no-key
+    - says: Check whether the seats are already held by her
+      breaks: That only works when she names seats. For the best seats left, the second request picks
+        different seats, and she ends up with four.
+  hint: The server can't tell a resend from a new request by looking at it. What could the app put in
+    the request to say which is which?
+  beats:
+  - say: Here's what happens with no help. The second copy runs the statement again, finds the seats held,
+      and answers taken.
+    board: lost-reply@no-key
+  - say: So the app says which requests are the same. When Mira taps hold, the app makes a random request
+      key, and sends that same key with every retry.
+    note: same key on every retry
+  - say: A key the client sends with a request, so a resent copy is done only once, is called an idempotency
+      key.
+    note: idempotency key
+  - say: The order row keeps the key, and the key is unique for the event. A repeat finds the order the
+      first request made, and returns it.
+    board: lost-reply@with-key
+  - say: The order and its key are written in the same transaction as the hold. So there's never a key
+      without its seats, or seats without their key.
+    board: seat-rows@resend
+  - say: 'A key lives as long as its order. The cost is small: a unique index, so the database refuses
+      a second order with the same key, and one lookup per hold.'
+  - say: Holds are safe to send now. Next, Mira pays, with seconds to spare.
+  term: idempotency-key
+- step: paying
+  frame: Mira presses pay 10 seconds before her hold ends. Her card takes 25 seconds. At 15 seconds her
+    hold has lapsed, and Jonah takes 12A. Then her card is approved.
+  ask: Mira presses pay with 10 seconds left, and her card takes 25. What should happen to her seats meanwhile?
+  answers:
+    right:
+    - Pressing pay turns the hold to paying, only if it's still live, and pushes its end time out past
+      the longest the payment system takes. Nobody can take the seats while the card is checked.
+    - Extend the hold when payment starts, longer than the payment system's longest answer, with a new
+      state so the sale knows.
+    wrong:
+    - says: Make every hold longer
+      breaks: However long it is, a payment started near its end can outlast it.
+      shows: late-card@hold-only
+    - says: Refund her if the seat is gone
+      breaks: She sees a charge for seats she didn't get, and waits days for the money back. We can keep
+        the seats instead.
+    - says: Only set the money aside, and take it after the sale
+      breaks: That's where we're going next. But first the seats must outlast the card, or the sale fails
+        whatever we do with the money.
+  hint: Mira has told us she's paying. What could that moment change about her hold?
+  beats:
+  - say: Here's the case. The sale checks each row, as it must, finds Jonah's order on 12A, and rolls
+      back. Mira has paid for seats she doesn't have.
+    board: late-card@hold-only
+  - say: A longer hold won't fix it. A payment started near the end can always outlast it.
+  - say: So pressing pay changes the hold. One statement turns the seats to paying, and moves their end
+      time to now plus {{pay_grace_min}}. It does that only while the hold is still live, and the order
+      turns to paying in the same transaction.
+    board: late-card@paying
+    note: 'paying: a later end time'
+  - say: The payment system answers within {{auth_timeout_s}}, or says pending. {{pay_grace_min}} is {{grace_over_timeout}}
+      that, so an answer, or pending, arrives well inside it.
+  - say: The rule from before still decides. A paying seat past its end time is free to take, so a dead
+      server can't keep seats for ever.
+    board: seat-life@paying
+  - say: 'And the sale now needs two things: the seats still paying for this order, and the end time not
+      yet passed, on the database''s clock.'
+  - say: If Mira presses pay after her hold has ended, the statement changes nothing, and she picks again.
+      A second press of pay changes nothing either.
+  - say: 'The cost: seats can stay out of reach up to {{pay_grace_min}} after pay is pressed. And we still
+      charge the card in full, then sell. A crash between the two means she pays for nothing.'
+- step: charge-after
+  frame: A booking server charges Mira's card, then dies before the sale commits. Her paying time runs
+    out, and her seats go back. She has paid for nothing.
+  ask: The card is approved, but the sale could still fail. In what order should money and seats move?
+  answers:
+    right:
+    - Set the money aside first, then sell the seats, and only then take the money. If the sale fails,
+      release the money instead.
+    - Authorize the card, run the sale statement, then capture. A checker settles orders a dead server
+      left.
+    wrong:
+    - says: Charge in full when pay is pressed
+      breaks: Any failure between charge and sale means a refund, for seats she never got.
+    - says: Sell the seats, then charge
+      breaks: A declined card leaves a sold seat nobody paid for, and someone else could have had it.
+    - says: Refund whenever the sale fails
+      breaks: 'It works, at a cost: a charge on her statement for days, and a refund for every crash.
+        Setting money aside avoids both.'
+  hint: The payment system can do more than charge. What else did it say it could do with money on a card?
+  beats:
+  - say: The payment system can set money aside on a card, then take it later, or release it. Setting
+      it aside first and taking it later is called authorize and capture.
+    note: set aside, sell, then take
+  - say: 'Step one: the statement that turns the seats to paying also records an attempt number on the
+      order, before any call.'
+    board: mira-pays
+  - say: 'Step two: set the money aside, with the order id and attempt as its key. So a retry can''t set
+      money aside twice.'
+  - say: If the card is declined, the order goes back to held for {{retry_min}}, with the attempt plus
+      one, and the page asks for another card. After {{max_attempts}}, the order is released and its seats
+      go back, so nobody keeps seats by failing for ever.
+  - say: 'If the money is set aside, one transaction sells. The order goes from paying to confirmed, and
+      the seats from paying to sold, only while they''re still paying for this order before the end time.
+      The tickets are written too. If every seat changed, take the money and mark the order money taken.'
+  - say: If fewer changed, roll back and read the order. An earlier try may have sold it and lost only its
+      reply; then take the money. Only an order that isn't confirmed gets its money released.
+  - say: 'Tickets are unique on the event and the seat. That''s a second guard: even a bug can''t sell
+      a seat twice.'
+    board: seat-rows@charge-after
+  - say: A server can still die at any point, so a payment checker runs every few seconds. An order still
+      paying past its end time can't be sold, so the checker turns it to released, and only then releases
+      the money. A confirmed order without money taken gets it taken.
+    board: map@charge-after
+  - say: The order row is the fence. The sale and the checker both change it only while it says paying,
+      and its lock makes one wait for the other. Whichever commits first wins; the other changes nothing.
+      And the sweeper now skips paying orders, since they're the checker's.
+    board: seat-life@charge-after
+  - say: 'The cost: three calls to the payment system instead of one. And while an answer is pending,
+      Mira''s page says still confirming.'
+  term: authorize-capture
+- step: tell-buyer
+  frame: Mira should see the outcome on her page at once, and get her tickets by email. If the service
+    emails after the sale commits and dies in between, the email is lost. If it emails first, the sale
+    might never commit.
+  ask: The sale commits, then the server dies. How does Mira still get her email, and only once?
+  answers:
+    right:
+    - Write a change row in the same transaction as the sale. A relay reads new change rows and hands
+      them on, and the notifier keeps a list of orders it has emailed.
+    - Record the event in the database with the sale, then have a separate worker send it, deduplicating
+      by order.
+    wrong:
+    - says: Email before committing
+      breaks: The sale can still fail, and she has an email for tickets she doesn't have.
+    - says: Put the email on a queue after the commit
+      breaks: A crash between the commit and the queue loses it. A queue is a list of messages waiting
+        for a worker; the gap is the same as before.
+    - says: Write to the database and the queue in one go
+      breaks: They're two separate systems, so one can succeed while the other fails. Only the database's
+        own transaction is all or nothing.
+  hint: The only thing that's all or nothing is the sale's transaction. What if the news went into it?
+  beats:
+  - say: So the sale writes the news in its own transaction. Every change to seats, a hold, paying, a
+      release or a sale, adds a change row.
+    board: sale-commits
+    note: change row, same transaction
+  - say: A change row names the seats, their new state and end time, and the order. It commits with the
+      seats, or not at all.
+  - say: A table of changes written with the data, then sent on, is called an outbox.
+    note: outbox
+  - say: A relay, a small worker, picks up change rows it hasn't handed on yet, hands each on, then flags
+      it as done. So a change that committed is never lost. It goes by the flag, not the last row number,
+      because a lower number can commit after a higher one.
+    board: map@tell-buyer
+  - say: After a crash, the relay may hand a row on twice. So the notifier keeps a list of orders it has
+      emailed, and skips a repeat.
+  - say: The notifier acts on sales only. The other change rows will matter later, when the crowd comes.
+  - say: A crash just after an email is sent, before it's on the list, can still send one twice. That's
+      rare, and far better than none.
+  - say: 'Mira''s page doesn''t wait for the email. It asks for her order''s state: held, paying, confirmed
+      or released.'
+  - say: One buyer is safe now. But the biggest sale of the year is about to open.
+  term: outbox
+- step: line
+  frame: The biggest sale opens. {{fans_at_open}} want the event, and each one reloads every {{refresh_s}}.
+    That's {{rush_rps}}, and every reload reads the event's seats from its one database, which takes {{store_txn}}.
+  ask: '{{rush_rps}} arrive at the opening, and the event''s database takes {{store_txn}}. What do we
+    put in front?'
+  answers:
+    right:
+    - A line. Fans wait in it, and are let in at the rate the database can take, with a pass to shop.
+    - A waiting room in front that admits a fixed number of shoppers a second and gives each a signed
+      token.
+    wrong:
+    - says: Autoscale the booking service
+      breaks: More servers in front still end at one event's rows in one database.
+      shows: crowd-load@rush
+    - says: Drop requests over the limit at random
+      breaks: Whoever retries hardest gets through, and scripts retry hardest.
+    - says: Queue every request and process them in order
+      breaks: It keeps the database safe, but fans hold open requests for minutes, and still reload.
+    - says: Split the seats over many databases
+      breaks: Not for one event. Its holds still meet on the same rows, and every reload would read every
+        database.
+  hint: The database can only take so much. Who decides how many fans reach it each second?
+  beats:
+  - say: Here it is to scale. The reloads are {{rush_over_store}} what the database takes.
+    board: crowd-load@rush
+  - say: So put a line in front, and let in only what the database can take. A line in front of a busy
+      sale is called a waiting room.
+    note: waiting room
+  - say: For a big event, the venue's team turns the line on. Days before, the event gets a database of
+      its own, so its crowd can't slow other events.
+    board: map@line
+  - say: Fans join before the opening and get a place in the line. For now, places go by arrival. The
+      line keeps a mark, the last place it has let in, and moves it up each second. A fan whose place it
+      has passed gets a pass, a note from us that lets them shop.
+    board: fans-waiting
+  - say: How fast? We plan to use {{target_util}} of the database, which leaves room for retries and the
+      workers. That's half of {{store_txn}}.
+  - say: 'We assume a shopper''s visit costs {{txn_per_shopper}} that do something: a hold, pay, the sale,
+      recording the money taken. And we assume {{losing_attempts}} that lose to another buyer. So letting
+      in {{admit_rate}} keeps the database at plan.'
+    board: crowd-load@let-in
+    note: let in what the database takes
+  - say: 'The pass is signed: our servers add a code made with a secret key, so nobody can forge it.
+      It names one account and one event, and lapses after {{shop_min}}. The booking service checks the
+      code, with no lookup.'
+  - say: A pass may try only {{pass_holds}}, the one that wins plus the ones that lose, so no shopper costs
+      more than the plan. A small count per pass, in a shared cache, keeps that. Paying needs no pass.
+  - say: 'Waiting fans check their turn in one small file. The edge serves it: servers near the fans that
+      keep copies of small files, a CDN. Checking every {{poll_s}}, they make {{status_reads}}, and none
+      reaches our servers.'
+  - say: 'The cost: fans wait, most for nothing. And the shoppers let in still reload their seat maps,
+      from the seat store.'
+  term: waiting-room
+- step: seat-map
+  frame: The line lets in {{admit_rate}}, so a minute after the opening, {{minute_in}} shoppers are inside.
+    Each one's seat map reloads every {{map_refresh_s}}, which makes {{map_reads}}.
+  ask: Every shopper inside reloads the seat map every few seconds. Where should the map come from?
+  answers:
+    right:
+    - From a small file of one bit a seat, built from the change rows every second and served by the edge.
+      The seat store never sees a map read.
+    - Precompute the map off the database, from the stream of changes, and serve it from a CDN. A few
+      seconds old is fine, since the hold decides.
+    wrong:
+    - says: Read the map from the seat store
+      breaks: Each read is a query over every seat of the stadium. Together that's {{map_rows}}, on the
+        rows holds need.
+      shows: crowd-load@maps
+    - says: Run the map query once a second and let the edge serve it
+      breaks: 'It works, at one read of {{venue_seats}} a second on the seat store. Building the map from
+        the change rows keeps even that off it.'
+    - says: Read it from copies of the database
+      breaks: It works, at a cost. Each copy still scans every seat for every read, so it takes many copies,
+        and each lags a little.
+    - says: Push every change to every open page
+      breaks: 'It works, at a cost: a connection held open per fan, and each change sent to every page.'
+  hint: To draw the map, a page needs one fact per seat. How small could that fact be?
+  beats:
+  - say: Here are the map reads beside the database. The plan for the line counted only holds, payments
+      and sales. These come on top, and their count alone nearly fills it.
+    board: crowd-load@maps
+  - say: And each map read is a query over every seat, {{venue_seats}}. Together they'd scan {{map_rows}}.
+  - say: 'But a map needs one fact per seat: free or not. Store it as one bit a seat. That''s a bitmap.
+      The whole stadium is {{map_bytes}}.'
+    note: 'bitmap: a bit a seat'
+  - say: A map builder makes it from the change rows. It keeps each seat's last state and end time in
+      memory, and counts a seat past its end time as free, by the same rule as the hold.
+    board: one-row
+  - say: Every second it writes a new map, and the edge serves it. The seat store never sees a map read.
+    board: map@seat-map
+  - say: When the builder restarts, it reads the seats table once, then follows the change rows from there.
+  - say: 'A map a few seconds old is fine, because the map never decides: the hold does. A fan who picks
+      a seat taken a moment ago is told at once, and picks again.'
+  - say: 'The cost: some picks lose. And the mark keeps rising. Soon every seat is held, and fans still
+      come in.'
+  term: bitmap
+- step: all-held
+  frame: Selling {{venue_seats}} at {{seats_per_order}} an order takes {{orders_flash}}. Only {{hold_share}}
+    of shoppers hold seats, so that's {{first_wave}} let in. At {{admit_rate}}, the last of them is let in
+    about {{held_out_s}} after the opening, and a few minutes later every seat is held.
+  ask: Every seat is held soon after the opening, but many won't be paid for. What do you tell the fans
+    still waiting?
+  answers:
+    right:
+    - That held seats may come back. Pause the line while nothing is free, and let more in as holds lapse.
+      Tell the rest no once nothing can come back.
+    - Stop admitting while every seat is held, resume as unpaid holds expire, and only call it sold out
+      when every seat is sold.
+    wrong:
+    - says: Say it's sold out
+      breaks: About {{back_seats}} come back unpaid, and the fans who wanted them have gone home.
+    - says: Keep letting fans in at the same rate
+      breaks: They find nothing free, and their losing statements load the database for nothing.
+  hint: Holds end on their own. What should the line do while it waits for them?
+  beats:
+  - say: From then on, more shoppers only lose. But {{abandon_pct}} of holds end unpaid, so sold out would
+      be wrong.
+  - say: So the mark follows what's free. The line reads the change rows too, as the map builder does,
+      and knows how many seats are free.
+    board: map@all-held
+    note: the mark follows what's free
+  - say: It also knows how many shoppers are inside without a hold yet. It pauses when the seats left,
+      less what those shoppers are likely to take, reach zero.
+  - say: It resumes as holds lapse. Waiting fans are told that held seats may come back.
+    board: sale-day
+  - say: About {{back_seats}} come back, from about {{hold_min}} after the opening. That's enough for
+      about {{second_wave}} more shoppers. Some of their holds lapse too, so smaller waves follow.
+  - say: Paying seats can come back too, when a card fails for the last time or a paying time runs out.
+      So the line stays paused while any seat is paying. Once every seat is sold, the rest are told plainly,
+      about {{told_no}}.
+  - say: The line depends on the change rows. With stale counts it would keep letting fans in. So the
+      relay sends a heartbeat, a small message each second that says it's alive. If rows and heartbeats
+      both stop, the line pauses itself.
+  - say: 'Next: who''s near the front? By arrival, scripts are.'
+- step: fair-line
+  frame: A reseller's scripts run {{bot_accounts}}. They all join in the first millisecond the line opens.
+    By arrival, they're let in within {{bot_fifo_s}}, and each buys {{max_per_buyer}}. That's {{bot_fifo_share}}
+    of the stadium.
+  ask: A reseller's scripts all join at the first millisecond. Where are they in your line?
+  answers:
+    right:
+    - At the front, by arrival. So draw places by chance for everyone who joins before the opening, and
+      make accounts costly.
+    - Randomize the order of everyone who joined before the sale, so being first is worth nothing, and
+      limit tickets by account, card and address.
+    wrong:
+    - says: Let fans in by arrival time
+      breaks: The scripts are first, and take {{bot_fifo_share}} of the stadium in seconds.
+      shows: reseller@arrival
+    - says: A challenge at checkout
+      breaks: It slows scripts a little, but they keep their places at the front.
+    - says: Block scripts by their speed
+      breaks: It works for a while. Then scripts slow down to look human.
+  hint: Scripts are fastest. What if being fast didn't buy a better place?
+  beats:
+  - say: Here they are by arrival, all at the front.
+    board: reseller@arrival
+  - say: So take the head start away. Each fan who joins before the opening gets a signed entry, holding
+      a number from a secure random source, one built so nobody can guess or repeat it.
+    note: a number drawn by chance
+  - say: At the opening, the line puts the entries in order of their numbers. Later joiners get numbers
+      above the draw's range, by arrival, so they come after. Arriving early gets you into the draw, not
+      a better place.
+  - say: The mark is now a drawn number, the highest let in so far. Each second the line moves it past
+      the next {{admit_rate}} entries. A fan's page compares its own number with the mark, still with no
+      lookup.
+    board: map@fair-line
+  - say: The first wave is {{first_wave}} of {{fans_at_open}}, so each account has about {{admitted_share}}
+      chance. The reseller expects about {{bot_random_seats}}.
+    board: reseller@chance
+  - say: 'To win more, they need more accounts. So accounts are made costly: one entry per account, a
+      verified phone, a pass bound to its account, and a limit of {{max_per_buyer}} by account, card and
+      address.'
+  - say: 'The cost: fans who came early may feel cheated. And the limits by card and address matter, because
+      accounts are cheap.'
+recap:
+- say: Here's the whole system. We started with two buyers and one seat, and broke the hold one way after
+    another.
+  board: map
+- say: One statement takes a seat, so only one buyer wins. An end time in the row frees a seat nobody
+    pays for. A request key makes a resend safe.
+- say: Paying keeps the seats while the card is checked. Money is set aside, the seats are sold, and only
+    then is money taken.
+  board: flow-buy
+- say: Change rows in the same transaction tell the buyer, and feed the seat map and the line.
+- say: For the crowd, a line lets in what one event's database takes, pauses when nothing is free, and
+    draws places by chance.
+  board: flow-line
+- say: 'If you remember one thing, make it this: the database decides every seat, in one statement, by
+    its own clock. Everything else protects that.'
