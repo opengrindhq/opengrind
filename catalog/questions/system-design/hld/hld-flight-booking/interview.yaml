@@ -1,0 +1,274 @@
+# The interviewer's notes for Flight Booking, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: Let's design an airline's booking site. Travelers search flights, pick seats, and pay for seats
+  and bags. Take Ines, booking two seats on the Friday evening flight from Lisbon to Oslo. How would you
+  build it?
+clarifications:
+- ask: How big is the airline?
+  answer: About {{flights_per_day}}, each with {{seats_per_flight}}, about {{load_factor}} full. Flights
+    go on sale {{horizon_days}} ahead.
+  shows: question
+- ask: How many searches for each booking?
+  answer: About {{look_to_book}}. Travelers browse a lot and try other dates.
+- ask: How fast and how fresh must search be?
+  answer: Results in about two seconds. Seats left may be a few seconds behind. The seat held and the
+    price paid must be exact.
+- ask: What does the payment system offer?
+  answer: It can set money aside on a card, take it later, or release it. Each request carries a key you
+    choose, and a request sent again with the same key gets the first answer. You can also ask what became
+    of a key, approved, declined, pending or never seen. It answers within {{auth_timeout_s}}, sometimes with pending. Releasing
+    a key also stops a later approval of it. Card details never reach us.
+- ask: What if a fare changes mid checkout?
+  answer: You decide. The charge must equal the price the traveler saw, to the cent.
+- ask: How long may seats be kept while someone pays?
+  answer: That's yours to decide.
+- ask: What if a card is approved just as time runs out?
+  answer: It happens. You decide what the traveler gets, but nobody is ever charged for seats they don't
+    get.
+- ask: Connections and several travelers?
+  answer: 'Yes: direct flights and one-stop connections on our own network, for a few travelers at once.'
+- ask: Partner airlines?
+  answer: Not now. Only our own flights.
+path:
+- phase: Scope, and the one sum that matters
+  minutes: 5
+  steps: []
+- phase: A first design, and where search reads from
+  minutes: 7
+  steps:
+  - one-database
+  - busy-search
+- phase: One seat, two travelers, and holds that end
+  minutes: 10
+  steps:
+  - same-seat
+  - walk-away
+- phase: The price, exact to the cent
+  minutes: 6
+  steps:
+  - fare-moves
+  - one-cent
+- phase: Paying when the bank is slow, lost or silent
+  minutes: 12
+  steps:
+  - slow-bank
+  - lost-reply
+  - no-answer
+- phase: Money only for sold seats, and crashes
+  minutes: 8
+  steps:
+  - late-approval
+  - server-dies
+probes:
+- step: one-database
+  first: Walk me through Ines picking two seats and paying. What's stored, and what does picking do?
+  push:
+  - Why not sell the seat the moment she picks it?
+  good: Tables for flights and fares, seats with a state and a booking, and bookings. Picking keeps the
+    seats for her booking for a short while, so a traveler who never pays doesn't take a seat for good.
+- step: busy-search
+  first: Searches outnumber bookings about {{look_to_book}}. What does that do to your database?
+  push:
+  - How many reads a second is that at peak?
+  - Where would you serve search from instead?
+  - How does that copy hear that a seat was taken?
+  good: Works out {{peak_search_qps}} times {{lookups_per_search}}, about {{live_lookups}}, against the
+    {{inventory_read_cap}} the database serves. Gives search its own copy in memory, about {{index_bytes}},
+    fed from the database's commit log through a queue. Even at one read per route and date, search needs
+    {{route_reads}}. Says it may trail by up to {{index_lag_s}}, and
+    that the hold, not search, decides.
+- step: same-seat
+  first: Ines and Theo press hold on 14A in the same millisecond. Who gets it?
+  push:
+  - Walk me through what each request reads and writes.
+  - How would you make sure only one is told yes?
+  - What if two holds want the same two seats?
+  good: Sees that read then write lets both win. Takes seats with one statement that changes them only
+    where still free, and counts rows changed; rolls back if any seat is missing. Handles a deadlock by
+    retrying once. At peak, holds come at about {{peak_hold_qps}} and fare changes at about {{fare_write_qps}},
+    which one database takes easily.
+- step: walk-away
+  first: Ines holds two seats and closes the tab. When does Theo get them back?
+  push:
+  - Your cleanup job is down for an hour. What happens?
+  - Whose clock decides that a hold has ended?
+  good: Writes an end time on each held seat, about {{hold_min}} after the hold, and counts an ended hold
+    as free in the same statement that takes seats. The database's clock judges it, so no job has to run.
+    A sweep only tidies up for search. It frees the seats of held bookings past their end, and never touches
+    paying ones.
+- step: fare-moves
+  first: The fare rises while Ines is paying. What does she pay?
+  push:
+  - Who carries the difference?
+  - What if search showed a different price from the hold?
+  good: Fixes every line of the price when the seats are held, stores it with the booking in the hold's
+    transaction, and charges exactly that. The airline carries a rise for at most a hold; about {{change_in_hold}}
+    of holds see a change. The page shows any gap from search before she pays.
+- step: one-cent
+  first: Two tax lines show 14.21 each. Your charge comes out at 28.43 of tax. Where's the cent from?
+  push:
+  - How do you store amounts?
+  good: Rounds each line once where it's made, in whole cents as integers, and charges the exact sum of
+    the lines. Never taxes the total again, never uses floating point.
+- step: slow-bank
+  first: Ines presses pay twenty seconds before her hold ends, and her bank takes 25 seconds. What happens
+    to 14A?
+  push:
+  - What if her card is declined?
+  - How long do you keep the seats once she presses pay?
+  good: Pressing pay, only while the hold is live, moves the booking to paying and sets the seats' end
+    time {{pay_grace_min}} from now, far past the payment system's {{auth_timeout_s}}. The booking keeps
+    the hold's own end time. A decline moves back to held with that end time, or releases the booking
+    if it has passed or the tries reach {{pay_attempt_cap}}. Names the booking's states and the moves allowed.
+- step: lost-reply
+  first: The reply from the payment system is lost. What does your service do?
+  push:
+  - How do you stop the retry charging her twice?
+  - Where does that key come from, and what if your service crashes?
+  good: Retries with the same key, built from the booking id and the attempt number, which is saved on
+    the booking before the call. The payment system returns its first answer to a repeated key. A random
+    key lost in a crash couldn't be asked about. The hold's id is made by the app, which keeps it; the
+    hold's transaction inserts the booking row first, so a retried hold returns the stored one.
+- step: no-answer
+  first: The payment system says pending, and the paying time runs out. What now?
+  push:
+  - What if your service and that cleanup both act on one booking?
+  - The payment system offers to call you when the bank decides. Is that enough?
+  - What does Ines see meanwhile?
+  good: A job asks the payment system by key, every few seconds, about every booking still paying with
+    no answer. It sells on approval, treats a decline as a declined card, and treats a key never seen like
+    pending. Once the paying time is up, it releases a booking still pending. Each move only works from
+    paying, so a race leaves one winner. A callback is only a hint, since calls get lost. About {{unknown_day}}
+    a day reach the end of the paying time. Ines sees a confirming message, then an email.
+- step: late-approval
+  first: A pending payment is approved after the seats have gone to Theo. Is Ines charged?
+  push:
+  - How do you make sure she never is?
+  - In what order do you undo things?
+  good: 'Sets money aside first, sells only while the booking is paying and the seats are its own, then
+    takes the money. If the seats are gone: releases the booking first, marked money to release in the
+    same transaction, then the money by key; the settling job retries marked bookings until confirmed.
+    Releasing a key stops a later approval.'
+- step: server-dies
+  first: The sale commits, then the server dies before taking the money. What's lost?
+  push:
+  - Why not send a message after the commit?
+  - A worker takes the money, then crashes before it records that. What happens?
+  good: Nothing. The jobs to take the money and send tickets are rows written in the sale's own transaction,
+    read off the same change queue. Workers record each done, and taking the money carries its key, so
+    a repeat takes it once.
+- step: two-flights
+  first: Ines's trip has a connection, and the second flight lives on another database. How do you hold
+    both?
+  good: Holds the legs one at a time in a fixed order, with one booking id and one end time. Releases
+    earlier legs if a later one is refused, or lets them end. Sells in two rounds, since leg two's database
+    can't see the booking's state. First, each leg moves this booking's seats to selling, which no hold
+    can take; any refusal puts them back and releases the booking, then the money. Then one conditional
+    update records sold on the booking, and every leg marks its seats sold. The settling job finishes
+    from the recorded decision after a crash.
+- step: fare-limits
+  first: A cheap fare class may sell only a few seats. Two travelers want the last one. What decides?
+  good: Locks the class's row for that flight in the hold's transaction, and counts sold seats plus live
+    holds against the limit. Selling past the seats on purpose means counting against a flight limit and
+    giving seats at check-in, which changes the promise. Each seat still goes to one person, but tickets
+    may outnumber seats.
+- step: busy-flight
+  first: A fare sale sends thousands of travelers at one flight, and bots hold seats. What do you do?
+  good: Puts a waiting line in front of that flight, letting in about as many as there are seats left.
+    Caps live holds per account and per card, and checks clients that hold far more than they buy.
+- step: failover
+  first: The booking database fails over. Can a sold seat come back as free?
+  good: Only if the copy was behind. Has the copy confirm each commit before the traveler is told, a few
+    milliseconds a hold. Notes the new machine's clock now judges holds.
+wrong_roads:
+- says: Serve search straight from the booking database
+  exposes: At peak search needs about {{live_over_store}} what the database serves, on the rows that holds
+    change.
+  shows: load
+- says: Check a seat is free, then mark it held
+  exposes: Two holds in the same millisecond both read free, and both are told yes.
+  shows: both-free
+- says: Lock seats in a shared cache
+  exposes: A cache failover loses the lock while the traveler pays, and the seat is sold twice.
+- says: Work out the price again at payment
+  exposes: A fare that moves during the hold charges a price the traveler never saw.
+  shows: fare-change
+- says: Keep money as floating point, or tax the total
+  exposes: The total and the lines disagree by a cent.
+  shows: cents
+- says: Treat a payment timeout as a decline
+  exposes: The money may still be taken, for seats now sold to someone else.
+- says: Charge the card in full, then sell
+  exposes: A late approval charges for seats already gone; a refund comes days later.
+  shows: too-late
+- says: Send the follow-up message after the commit
+  exposes: A crash between the commit and the send loses the job of taking the money.
+levels:
+  mid: Splits search from the database that sells seats once the numbers are shown. Takes seats with one
+    statement that changes only free seats, gives holds an end time, and fixes the price with the hold.
+    Retries payments with a key once asked about a lost reply.
+  senior: Works out the search load unprompted and feeds a copy from the database's changes. Fixes the
+    price in whole cents with lines that add up. Keeps seats in a paying state while the bank answers,
+    builds keys from booking and attempt, and settles stuck payments by asking with the key.
+  staff: Sets money aside before the sale and takes it after, and releases the booking before the money.
+    Writes follow-up jobs in the sale's own transaction. Covers two-flight trips, a database failover,
+    fare class limits and a flight on sale to thousands, and says what each failure looks like to the
+    traveler.
+rubric:
+- dimension: requirements
+  strong: Asks how fresh search must be against how exact the hold and charge must be, what the payment
+    system offers, and what happens when approval comes late.
+  weak: Designs search and checkout without asking what may be stale or what the payment system promises.
+  level:
+    mid: Asks about size and freshness once the opening is given.
+    senior: Asks what the payment system offers, pending and keys included.
+    staff: Asks what a late approval should give the traveler before designing.
+- dimension: estimation
+  strong: 'Does the one sum that decides: searches at peak times fares a search, against what the database
+    serves. Sizes the search copy to show it fits in memory.'
+  weak: Opens with long arithmetic that decides nothing, or never sizes search.
+  level:
+    mid: Compares search reads with the database once prompted.
+    senior: Works out the gap and the copy's size unprompted.
+    staff: Also checks that one database takes the hold rate, and says when to split.
+- dimension: architecture
+  strong: A booking service and database, search nodes fed by a change queue, a pricing service, a payment
+    system called by key, a settling job and job workers.
+  weak: One database for everything, or a cache in front of it doing the selling.
+  level:
+    mid: Reaches a separate search copy and a booking database.
+    senior: Feeds search from the database's log, and adds the settling job.
+    staff: Ties every part to the failure it answers, and reuses the change queue for jobs.
+- dimension: deepDive
+  strong: 'Takes seats with one conditional statement, all or none. Walks a pending payment end to end:
+    paying state, key, settling job, money released by key.'
+  weak: Says "use a lock" or "use a transaction" without saying what it checks.
+  level:
+    mid: Finds the double hold once shown two requests.
+    senior: Designs the paying state and the key without help.
+    staff: Gets the order of release right, and handles a job delivered twice.
+- dimension: tradeoffs
+  strong: 'Says what each choice costs: stale search, seats kept a few minutes longer, the airline carrying
+    a fare rise, two calls to the payment system.'
+  weak: Presents every choice as free.
+  level:
+    mid: Names the cost of stale search once asked.
+    senior: Weighs a longer hold against a paying state.
+    staff: Names a cost for every choice unasked, and says what the traveler sees when each goes wrong.
+- dimension: communication
+  strong: Follows one booking through, and names the moment that breaks each step before fixing it.
+  weak: Draws the final system first, and can't say why each part is there.
+  level:
+    mid: Explains each part when asked why it's there.
+    senior: Leads with a concrete case, such as two holds at once.
+    staff: Keeps time across phases and steers to the payment failures.
+notes: 'Never hand over a fix. When a candidate is stuck, ask a smaller question, such as what each request
+  reads and writes, or how the payment system could tell a repeat. The good answers are for judging, not
+  for saying. Listen for read then write on the seat; most candidates do it, so let them walk Ines and
+  Theo through it and find the double yes. Don''t name the statement for them. A candidate who locks rows
+  in a transaction and then reads is correct; ask what the lock costs. Treating a timeout as a decline
+  is the common payment mistake; ask where the money is. Keeping seats until the bank answers, which the
+  paying time does for a few minutes, is not the same as keeping them until any answer comes, which is
+  a wrong road. Releasing the money before the booking is wrong; releasing the booking first is right.
+  Judge by what the candidate reached alone: a step reached only after a nudge counts a level lower. Keep
+  to the phase minutes, and move on when a phase runs out.'
