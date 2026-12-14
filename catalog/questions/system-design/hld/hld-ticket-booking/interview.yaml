@@ -1,0 +1,276 @@
+# The interviewer's notes for Ticket Booking, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: Let's design ticket booking for concerts and matches. Take Mira, who wants two seats, 12A and
+  12B, for a Saturday show at Harbour Stadium. She picks them on a seat map, pays, and gets tickets. How
+  would you sell them to her, and make sure no seat is ever sold twice?
+clarifications:
+- ask: How many tickets do we sell?
+  answer: About {{daily_tickets}} on an ordinary day, over many small events.
+- ask: How big is the biggest sale?
+  answer: Stadiums of {{venue_seats}}, and about {{fans_at_open}} turn up around the opening.
+  shows: question
+- ask: Do fans pick exact seats?
+  answer: Yes, from a seat map. They can also ask for the best seats left in a section.
+- ask: How long may a buyer take to pay?
+  answer: Long enough to type in a card, but not so long that seats sit idle while others want them. You
+    decide.
+- ask: How do we take money?
+  answer: We have a payment system. It can set money aside on a card, take it later or release it, and
+    a retried request with the same key is safe. It answers within {{auth_timeout_s}}, or says pending.
+- ask: Is there a limit per buyer?
+  answer: '{{max_per_buyer}} for each event.'
+- ask: Are there scripts to worry about?
+  answer: Yes. Resellers run scripts over thousands of accounts, and the venues want fans to get the seats.
+- ask: How does the buyer learn the result?
+  answer: On the page at once, and by email with the tickets.
+- ask: Do we know which sales will be big?
+  answer: Usually. The venue's team marks them, and now and then one surprises us.
+- ask: When do fans arrive for a big sale?
+  answer: The event page is up well before the opening, and most fans arrive in the half hour before it.
+- ask: What's out of scope?
+  answer: Event search, prices that change during a sale, resale between fans, refunds, and scanning tickets
+    at the gate.
+path:
+- phase: Scope, and the biggest sale
+  minutes: 5
+  steps: []
+- phase: 'One seat, two buyers: the table, one statement, holds that end'
+  minutes: 10
+  steps:
+  - first-hold
+  - one-statement
+  - hold-ends
+- phase: 'Money and messages: retries, paying, setting money aside, telling the buyer'
+  minutes: 12
+  steps:
+  - resend
+  - paying
+  - charge-after
+  - tell-buyer
+- phase: 'The crowd: the line, the seat map, the pause'
+  minutes: 13
+  steps:
+  - line
+  - seat-map
+  - all-held
+- phase: Fairness against scripts
+  minutes: 5
+  steps:
+  - fair-line
+probes:
+- step: first-hold
+  first: Mira picks 12A and 12B and needs a few minutes to pay. Where do you keep that, and what does
+    it look like?
+  push:
+  - What does a seat's row hold?
+  - Why keep all of one event's seats in one database?
+  good: A row per seat with its state (free, held, sold) and the order holding it, all of one event in
+    one database so one transaction changes seats and an order together. Doesn't charge before holding.
+- step: one-statement
+  first: Jonah, another fan, clicks 12A in the same millisecond as Mira. Walk me through what each of
+    them is told.
+  push:
+  - Show me the statement that takes the seat.
+  - Mira wants two seats and one is taken. What happens?
+  - Could a lock in a cache do this instead?
+  good: One UPDATE that sets the seats held only where they are still free; the database checks under
+    the row lock, the loser re-checks the committed row and changes nothing. Compares rows changed with
+    seats asked for and rolls back if short. Knows a cache lock copied a moment later can be lost on failover.
+- step: hold-ends
+  first: Mira closes her tab while holding two seats. When do they come back?
+  push:
+  - What if your cleanup job is down?
+  - Whose clock decides?
+  good: An end time in the row from the database's clock, now plus {{hold_min}}, and the take statement
+    treats a seat past its end time as free. A sweeper only tidies. No per-hold timers.
+- step: resend
+  first: Mira's hold commits, but the reply is lost and the app sends it again. What does she get?
+  push:
+  - How does the server know it's the same request?
+  good: The app makes a request key and resends it; the order keeps it, unique per event, written in the
+    hold's transaction. A repeat returns the first order. Sees why matching on buyer and seats fails for
+    best-available requests.
+- step: paying
+  first: Mira presses pay 10 seconds before her hold ends, and her card takes 25. What happens to her
+    seats?
+  push:
+  - Why not just make holds longer?
+  - What if her server dies mid-payment?
+  good: Pay turns the hold to paying, only while live, with a new end time longer than the payment system's
+    longest answer ({{pay_grace_min}} against {{auth_timeout_s}}). A paying seat past its end time is
+    still free to take, and the sale needs the seats still paying for this order before the end time.
+- step: charge-after
+  first: The card is approved, but the server dies before the sale commits. What has Mira paid?
+  push:
+  - In what order do money and seats move?
+  - What cleans up after a dead server?
+  - A card is declined. What does Mira see?
+  good: Sets money aside first, keyed by order and attempt saved before the call. One transaction turns
+    the order paying to confirmed and the seats to sold, then the money is taken. On too few rows, reads
+    the order; if a lost reply hid a committed sale, takes the money, and otherwise releases it. A checker turns
+    lapsed paying orders to released on that same order row, then releases their money, and takes money
+    for confirmed orders without it. A decline goes back to held for {{retry_min}}, up to {{max_attempts}}.
+- step: tell-buyer
+  first: The sale commits, then the server dies before emailing. Does Mira get her tickets by email?
+  push:
+  - Could the email go twice?
+  good: A change row written in the sale's transaction, read by a relay that hands it on; the notifier
+    records orders it has emailed and skips repeats. The page reads the order's state. Says a crash after
+    sending can rarely send twice, and that beats losing it.
+- step: line
+  first: At the opening, {{fans_at_open}} each reload every {{refresh_s}}. What reaches the event's database?
+  push:
+  - Would more booking servers help?
+  - How many fans would you let through each second, and why?
+  - How does a waiting fan learn it's their turn?
+  good: Works out {{rush_rps}} against {{store_txn}}, {{rush_over_store}}. Puts a line in front and derives
+    {{admit_rate}} from {{target_util}} of the database over {{txn_per_shopper}} plus {{losing_attempts}}
+    per shopper. A signed pass for one account and event, lapsing after {{shop_min}}, checked without
+    a lookup, and allowed at most {{pass_holds}}; turn checks served by the edge.
+- step: seat-map
+  first: '{{minute_in}} shoppers are inside a minute after the opening, each reloading the seat map every
+    {{map_refresh_s}}. Where does the map come from?'
+  push:
+  - Would copies of the database do?
+  - What if the map is a few seconds out of date?
+  good: Sees {{map_reads}}, each reading every seat, on top of the plan for the line. Builds one bit a
+    seat ({{map_bytes}}) from the change rows every second, served by the edge; the hold decides, so a
+    stale map only means some picks lose. Running the map query once a second and serving it from the
+    edge also works, at one read of {{venue_seats}} a second; the change rows keep that off the seat store.
+    Copies of the database work at a cost but still read every seat per map.
+- step: all-held
+  first: About {{held_out_s}} in, every seat is held. What do you tell the fans still waiting?
+  push:
+  - How many of those holds will be paid?
+  good: Pauses the line when the seats left, less what shoppers inside will take, reach zero; resumes
+    as holds lapse ({{abandon_pct}} end unpaid, about {{back_seats}}). Stays paused while any seat is paying,
+    since a declined card or a lapsed paying time can free it, and tells the rest no only when every seat
+    is sold. If change rows and the relay's heartbeat stop arriving, the line pauses itself.
+- step: fair-line
+  first: A reseller's {{bot_accounts}} all join the line in its first millisecond. Where are they?
+  push:
+  - What stops them buying more accounts?
+  good: By arrival they take {{bot_fifo_share}} of the stadium in {{bot_fifo_s}}. Draws places by chance
+    for everyone who joined before the opening, from a secure random source, so they expect about {{bot_random_seats}}.
+    The mark becomes the highest drawn number let in, moved past the next {{admit_rate}} entries each second;
+    later joiners get numbers above the draw.
+    Limits per account, card and address, a verified phone, passes bound to accounts.
+- step: front-rows
+  first: Thousands ask for the best two seats left in section A at once. What happens?
+  good: Searches for a run of free seats in one row while skipping rows other transactions have locked,
+    and locks the run it picks inside the hold's transaction, then takes it with the same conditional update.
+- step: store-fails
+  first: The seat store's primary dies mid-sale. Could a seat be sold twice?
+  good: Not if each commit waits for a copy before the fan is told. End times survive in the rows; the
+    booking service retries with request keys and the line slows meanwhile.
+- step: pending-late
+  first: The payment system says pending, and approves after Mira's paying time has ended. What happens?
+  good: The sale can't commit after the end time, so the checker turns the order to released, then cancels
+    by the key and the late approval is released. The checker frees seats only while they're still paying
+    for her order. If taking the money fails after a sale, the checker retries by key, and on a final refusal
+    voids the tickets and frees the seats.
+- step: surprise-sale
+  first: A crowd arrives for an event nobody marked as big. What then?
+  good: Counts requests per event and switches the line on by itself past a threshold set well below the
+    shared database's limit. Other events may slow for a minute; the event moves to its own database after
+    the sale.
+wrong_roads:
+- says: Read whether the seat is free, then write it held
+  exposes: Two buyers both read free between the read and the write, and both are told they have the seat.
+  shows: two-clicks@read-then-write
+- says: Hold seats as locks in a cache with an expiry
+  exposes: The cache copies to its spare a moment later, so a failover can lose a hold and sell the seat
+    twice. The database must decide.
+- says: Free abandoned holds with timers or a cleanup job
+  exposes: A restart loses timers, and a stopped job keeps seats held for ever. The end time must be part
+    of the rule that takes seats.
+  shows: tab-closed
+- says: Charge the card in full, then sell
+  exposes: A crash or a lapsed hold between the two charges Mira for seats she doesn't get, so every
+    failure needs a refund. It works at a cost. Selling first fails outright, since a declined card leaves
+    a sold seat unpaid. Setting money aside, selling, then taking it avoids both.
+- says: Email from the service after the commit, or queue it after the commit
+  exposes: A crash between the commit and the send loses the email. Both have the same gap.
+- says: Autoscale the booking service for the rush
+  exposes: Every server ends at one event's rows; the database is the limit, so the crowd must wait in
+    front of it.
+  shows: crowd-load@rush
+- says: Tell fans it's sold out once every seat is held
+  exposes: '{{abandon_pct}} of holds end unpaid, so about {{back_seats}} come back to fans who have gone
+    home.'
+- says: Let fans in by arrival
+  exposes: Scripts arrive first and take {{bot_fifo_share}} of the stadium.
+  shows: reseller@arrival
+levels:
+  mid: Keeps a row per seat in one database and takes seats with one statement that changes only free
+    seats, once pushed on the race. Gives holds an end time and keeps seats while the card is checked.
+    Puts a line in front of a big sale when shown the opening's numbers.
+  senior: Finds the race unprompted and checks rows changed for all-or-nothing holds. Makes the end time
+    part of the take rule, on the database's clock, adds request keys, a paying state, and sets money
+    aside before selling. Works out the opening against one event's database, derives the rate fans are
+    let in, and serves seat maps and turn checks from the edge.
+  staff: 'Closes every gap between money and seats: attempt numbers saved before calls, a checker fenced
+    by the order row, money taken for sold orders a dead server left, change rows written with the sale.
+    Pauses the line on what''s free and resumes as holds lapse, draws places by chance against scripts,
+    and covers the store failing over, payments slowing and a sale nobody marked.'
+rubric:
+- dimension: requirements
+  strong: Asks how big the biggest sale is, how long a buyer may take, what the payment system can do,
+    the per-buyer limit and whether scripts matter.
+  weak: Designs a shopping cart and never asks about the biggest sale or the payment system.
+  level:
+    mid: Asks about scale and how long a hold lasts.
+    senior: Asks what the payment system can do with money, and whether sales are known ahead.
+    staff: Also asks about scripts and fairness, and what a fan should see when a card answers late.
+- dimension: estimation
+  strong: Says the ordinary day is small, then works out the opening's requests against one event's database
+    and the rate that keeps it at plan, and sees most fans won't get a seat.
+  weak: Works out only daily totals, which decide nothing, or never compares the rush with one database.
+  level:
+    mid: Compares the opening's requests with what one database takes.
+    senior: Derives the rate fans are let in from the database and the cost of a shopper.
+    staff: Also sizes the seat map reads, the first wave and the seats that come back.
+- dimension: architecture
+  strong: One database per big event deciding every seat, a booking service, the payment system, a checker,
+    change rows with a relay and notifier, a line with signed passes, and seat maps at the edge.
+  weak: Holds in a cache, timers for expiry, and more servers for the rush.
+  level:
+    mid: Reaches the seats table, holds with end times and a line, with help.
+    senior: Adds request keys, setting money aside, change rows and edge-served maps unprompted.
+    staff: Adds the checker fenced by the order row and a line that follows what's free, each tied to a
+      failure.
+- dimension: deepDive
+  strong: Shows why one statement makes the race safe, why the end time must be part of the take rule,
+    and how money and seats stay in step through every crash.
+  weak: Says 'use a lock' or 'use transactions' without saying what the statement checks.
+  level:
+    mid: Writes the conditional statement once the race is shown.
+    senior: Finds the late-card case and fixes it with a paying state.
+    staff: Walks every crash point between money and seats and says what settles each.
+- dimension: tradeoffs
+  strong: 'Names each cost: losers costing transactions, seats out of reach for the hold time, three payment
+    calls, emails a few seconds late, fans waiting for nothing, maps a few seconds old.'
+  weak: Presents each choice as free.
+  level:
+    mid: Names the hold time's cost once asked.
+    senior: Weighs charging first, selling first and setting money aside, and picks one.
+    staff: Says when a cache, copies of the database or a line by arrival would be the right call instead.
+- dimension: communication
+  strong: Starts with two buyers and one seat, and breaks each design before fixing it.
+  weak: Draws a big system first, and can't say which part stops a double sale.
+  level:
+    mid: Explains each part when asked.
+    senior: Leads, naming the failure before each change.
+    staff: Keeps time across phases and steers toward the money and the crowd.
+notes: 'Never hand over a fix. When a candidate is stuck, give a smaller case: Jonah''s request landing
+  between Mira''s read and write, Mira''s tab closing, the card answering after the hold ends. Don''t
+  name the mechanisms for them; let their own walk-through show the gap. Listen hardest to the seat statement:
+  most candidates say ''lock it'' or ''use a transaction'' without saying what is checked. A cache lock
+  is a wrong road (failover loses it), while a version check in the service is fine: it''s the same conditional
+  write. A sweeper that only tidies is fine; a sweeper that is what frees seats is the wrong road. For
+  money, charging first works at a cost (a refund after every failure), selling first fails, and set aside,
+  sell, take is the pick. Push on the
+  crowd only once one buyer is safe, and let the candidate do the opening''s sum. A candidate who sends
+  seat maps from copies of the database has a working answer at a cost; ask what each copy scans. Judge
+  by what the candidate reached alone: a step reached after a nudge counts a level lower. Keep to the
+  phase minutes so every phase gets asked.'

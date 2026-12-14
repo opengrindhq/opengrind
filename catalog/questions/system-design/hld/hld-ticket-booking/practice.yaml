@@ -1,0 +1,201 @@
+# Practice on your own: the plan, and the checkpoints a design must pass, three hints each.
+brief: Design ticket booking for concerts and matches. Fans pick seats on a seat map, pay through our
+  payment system, and get tickets by email. No seat may be sold twice, and no one may pay for seats they
+  don't get. The biggest sale is a stadium of {{venue_seats}}, and about {{fans_at_open}} turn up around
+  its opening.
+plan:
+- part: 'Scope: the biggest sale, holds, the payment system, scripts'
+  minutes: 5
+- part: Two buyers and one seat, and holds that end
+  minutes: 10
+- part: Retries, paying and money
+  minutes: 12
+- part: Telling the buyer
+  minutes: 3
+- part: 'The crowd: the line, the seat map, the pause'
+  minutes: 10
+- part: Fairness against scripts
+  minutes: 5
+checkpoints:
+- id: same-click
+  case: Mira and Jonah click 12A in the same millisecond. What is each of them told?
+  passes: Mira's statement changes the row and she's told held. Jonah's statement changes no rows, so
+    he's told it's taken.
+  steps:
+  - one-statement
+  hints:
+  - What happens between reading a seat and writing it?
+  - The check and the change must happen with nobody in between.
+  - One statement that sets the seat held only where it's still free, run by the database under the row's
+    lock.
+- id: half-hold
+  case: Mira asks for 12A and 12B, Jonah for 12B and 12C, at once. What does Jonah end up holding?
+  passes: Nothing. His statement changes only 12C, one short of two, so the service rolls back and 12C
+    is free again.
+  steps:
+  - one-statement
+  hints:
+  - How does the service know a hold got every seat?
+  - Compare the rows changed with the seats asked for.
+  - One short, roll the whole transaction back.
+- id: tab-closed
+  case: Mira holds two seats, closes her tab, and your cleanup job is down. When can Jonah have them?
+  passes: As soon as the hold's end time passes. The statement that takes seats treats a seat past its
+    end time as free.
+  steps:
+  - hold-ends
+  hints:
+  - What does the row say about when the hold ends?
+  - A job can stop. The statement that takes seats always runs.
+  - Put an end time in the row from the database's clock, and make it part of the rule that takes seats.
+- id: clock
+  case: One booking server's clock runs two minutes fast. Can it end holds early?
+  passes: No. End times are set and compared by the database's own clock, never a server's.
+  steps:
+  - hold-ends
+  hints:
+  - Who writes the end time, and who compares it?
+  - Many servers mean many clocks.
+  - Let only the database's clock decide, in the statement itself.
+- id: lost-reply
+  case: Mira's hold commits but the reply is lost, and the app sends it again. What does she get?
+  passes: Her first order, found by the request key the app sent with both copies.
+  steps:
+  - resend
+  hints:
+  - Can the server tell a resend from a new request?
+  - Something in the request must say which is which.
+  - The app makes a request key and sends it on every retry; the order keeps it, unique for the event.
+- id: late-card
+  case: Mira presses pay 10 seconds before her hold ends, and her card takes 25. Who has 12A afterwards?
+  passes: Mira. Pressing pay turned her hold to paying with a later end time, longer than the payment
+    system's longest answer.
+  steps:
+  - paying
+  hints:
+  - What happens to her hold at 10 seconds?
+  - Pressing pay tells us she's paying. That can change the hold.
+  - Turn the hold to paying, only while live, with an end time past {{auth_timeout_s}}.
+- id: crash-mid-pay
+  case: The server sets Mira's money aside, then dies before the sale. What happens to her money and seats?
+  passes: Her paying time ends, so the seats are free to take. The checker turns her order from paying
+    to released, then releases the money by its key. She's never charged.
+  steps:
+  - charge-after
+  - pending-late
+  hints:
+  - When is money actually taken?
+  - After the end time, can the sale still happen?
+  - A checker finds orders still paying past their end time and releases their money by key.
+- id: crash-after-sale
+  case: The sale commits, then the server dies before taking the money. Who pays?
+  passes: Mira, once the checker sees a sold order without money taken and takes it, with the same key.
+  steps:
+  - charge-after
+  hints:
+  - What does the order record after the money is taken?
+  - A sold order should always end up paid.
+  - Mark the order money taken; the checker takes money for sold orders that lack it.
+- id: declined
+  case: Mira's card is declined. What happens to her seats?
+  passes: The order goes back to held for {{retry_min}}, with the next attempt number, and she's asked
+    for another card. After {{max_attempts}}, the order is released and the seats go back.
+  steps:
+  - charge-after
+  hints:
+  - Should her seats go at once?
+  - She may have another card.
+  - Back to held, briefly, with the attempt plus one so its key is new, and only up to {{max_attempts}}.
+- id: email-once
+  case: The sale commits and the server dies before emailing. Does Mira get one email?
+  passes: Yes. The change row was written in the sale's transaction; the relay hands it on, and the notifier
+    skips orders it has already emailed.
+  steps:
+  - tell-buyer
+  hints:
+  - What is all or nothing here?
+  - Put the news inside the sale's own transaction.
+  - A change row in the same transaction, a relay that hands it on, and a notifier that remembers what
+    it sent.
+- id: opening
+  case: '{{fans_at_open}} reload every {{refresh_s}} at the opening. What reaches the event''s database?'
+  passes: 'Only what a line lets in: {{admit_rate}}, worked out from the database''s capacity, at about
+    {{target_util}} of it.'
+  steps:
+  - line
+  hints:
+  - Work out the requests, and compare with {{store_txn}}.
+  - More servers in front don't change what the database takes.
+  - A line in front lets in what the database can take, with a signed pass to shop.
+- id: map-reads
+  case: Shoppers inside reload their seat maps every {{map_refresh_s}}. How many of those reads reach
+    the seat store?
+  passes: None. Maps are one bit a seat, built from the change rows every second and served by the edge.
+  steps:
+  - seat-map
+  hints:
+  - What does one map read cost the database?
+  - A map needs one fact per seat.
+  - Build a small file of bits from the change rows, and let the edge serve it.
+- id: all-held
+  case: About {{held_out_s}} in, every seat is held. What do the fans still in line see?
+  passes: That held seats may come back. The line pauses and resumes as holds lapse, and tells the rest
+    no once nothing can come back.
+  steps:
+  - all-held
+  hints:
+  - How many holds end unpaid?
+  - Holds lapse on their own.
+  - Pause while nothing is free or any seat is paying, resume as holds lapse, and say no only when every
+    seat is sold.
+- id: scripts
+  case: A reseller's {{bot_accounts}} join in the line's first millisecond. How many seats do they get?
+  passes: About {{bot_random_seats}}, because places are drawn by chance for everyone who joined before
+    the opening.
+  steps:
+  - fair-line
+  hints:
+  - By arrival, where are they?
+  - Make arriving early worth nothing extra.
+  - Draw places by chance before the opening, and limit each account, card and address.
+- id: front-rows
+  case: Thousands ask for the best two seats left in section A at once. How many wait on each other?
+  passes: Few. The search locks the run it picks inside the hold's transaction and skips rows other holds
+    have locked, so each request finds a different run, then takes it with the usual statement.
+  steps:
+  - front-rows
+  hints:
+  - What if every request picks the same two seats?
+  - A query can pass over rows that are locked.
+  - Search for a run of free seats while skipping locked rows, then take them with the conditional statement.
+self_check:
+  mid:
+  - I asked about the biggest sale, the hold time and the payment system.
+  - I took seats with one statement that changes only free seats.
+  - I gave holds an end time.
+  - I put a line in front of the biggest sale.
+  senior:
+  - I made a hold all or nothing by counting rows changed.
+  - I put the end time in the take rule, on the database's clock.
+  - I added request keys and a paying state.
+  - I set money aside before selling, and took it after.
+  - I worked out the rate fans are let in from the database.
+  staff:
+  - I closed every crash point between money and seats, with a checker fenced by the order row.
+  - I wrote change rows in the sale's transaction to tell the buyer.
+  - I paused the line on what's free and resumed as holds lapse.
+  - I drew places by chance against scripts.
+  - I covered the store failing over and payments slowing.
+variants:
+- id: resale
+  title: Fans resell their tickets
+  change: A fan can list a ticket for resale, and another fan can buy it. What changes about holds, money
+    and who owns a seat?
+- id: general-admission
+  title: Standing room, no seat numbers
+  change: A festival sells standing tickets by count, not by seat. What replaces the seat rows, and where
+    does the race move?
+- id: flight-seats
+  title: Seats on flights
+  change: Sell seats on flights instead, where a booking spans two flights and a fare class. What has
+    to be all or nothing now?
