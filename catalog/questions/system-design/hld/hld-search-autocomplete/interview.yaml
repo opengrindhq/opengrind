@@ -1,0 +1,268 @@
+# The interviewer's notes for Search Autocomplete, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: 'Let''s design the suggestions under a search box. Take Noor: she searches in UK English, and
+  as she types, the box shows up to eight completions, best first. People search in many languages. How
+  would you build it?'
+clarifications:
+- ask: How much traffic is there?
+  answer: About {{searches_day}} across every language. A search is about {{query_chars}}. How many requests
+    that makes is yours to work out.
+  shows: question@ask
+- ask: How fast must suggestions appear?
+  answer: Within {{target_ms}} of the last key, counting any wait before the page asks.
+- ask: How fresh must they be?
+  answer: What became popular this week should be there by the next day or so. When something big happens,
+    people expect it within minutes.
+- ask: Are suggestions personal?
+  answer: The list is the same for everyone in a language and region. A person may see their own recent
+    searches, but nothing one person typed may ever be shown to someone else.
+- ask: What must never be suggested?
+  answer: Anything offensive, anything that reveals personal details such as a phone number or a home
+    address, and anything a reviewer removes. A removal must reach everyone within a few minutes.
+  shows: question@change
+- ask: How many suggestions, and in which languages?
+  answer: Up to eight, best first. Many languages and scripts, often typed without accents.
+- ask: What do the search logs hold?
+  answer: Every search, with its time, language and region, and a hashed id for the person.
+- ask: How many different queries are there?
+  answer: About {{week_queries}} in a week. Most are typed once, by one person.
+- ask: Do we rank the search results too?
+  answer: No. Only the suggestions. Spelling correction can wait too.
+path:
+- phase: 'Scope: traffic, speed, freshness, what must never show'
+  minutes: 5
+  steps: []
+- phase: A first design, then ready lists at every prefix
+  minutes: 8
+  steps:
+  - match-and-sort
+  - ready-lists
+- phase: 'Where the lists come from: the build, ranking, the floor'
+  minutes: 10
+  steps:
+  - daily-build
+  - fade
+  - privacy-floor
+- phase: 'Memory and traffic: shards, fewer requests, copies'
+  minutes: 10
+  steps:
+  - shard
+  - pause
+  - shared-copies
+- phase: 'Fresh and safe: rising queries, rules, removals'
+  minutes: 12
+  steps:
+  - rising
+  - rules
+  - removal
+probes:
+- step: match-and-sort
+  first: Noor has typed ca. What does your service do to answer?
+  push:
+  - How many rows does that touch for the single letter c?
+  - Which prefixes are typed most often?
+  good: Finds the queries starting with the letters with an index range, sorts by count, and keeps eight.
+    Then sees that c matches about {{c_queries}} in the largest market, and that short prefixes are both
+    the most common and the most expensive.
+- step: ready-lists
+  first: How do you make the answer for c cheap?
+  push:
+  - Would caching the popular prefixes be enough?
+  - Does serving need to walk the tree at all?
+  good: Keeps a ready list of the top {{top_k}} at every prefix, filled bottom up from each node's children,
+    and stores it flat as a table from market and prefix to list, so a lookup is one read. Says a cache
+    alone still sorts on every miss.
+- step: daily-build
+  first: Where do the lists come from, and how does serving pick up new ones?
+  push:
+  - Why not update the lists as each search happens?
+  - How does a node switch to new lists without a half-updated moment?
+  good: A nightly batch job over the day's logs that folds text the way serving does, counts, fills every
+    list, and writes a numbered build. Nodes load it beside the old one and switch at once, keeping the
+    old one to switch back. Says a new query can wait up to {{base_delay_h}}.
+- step: fade
+  first: Cake recipe has been searched 800 times a day for years. Car boot sale took off this week. Which
+    shows first under ca?
+  push:
+  - What about counting only the last seven days?
+  - How does your score forget the past without rereading old logs?
+  good: 'Car boot sale, by a score that fades: each night multiply by a weight and add today''s count,
+    so a search halves in about {{half_life_days}}. With the numbers, cake recipe settles near 2,731 against
+    car boot sale''s 3,084. Says a seven-day window still ranks cake recipe first here, 5,600 to 3,700,
+    and drops queries off a cliff.'
+- step: privacy-floor
+  first: One person types a neighbour's name and street forty times. What happens?
+  push:
+  - Thirty people type a query every day for a week. Does it pass?
+  - How do you count different people over a week?
+  good: Sets a floor of at least {{min_users}} different people a week, counted by hashed id, not searches.
+    Sees that daily counts of people can't be added, and keeps per-day id sets capped at the floor, joined
+    over seven days for an exact pass or fail. Counts each person once a day toward the score, so one
+    account can't push a query up.
+- step: shard
+  first: How much memory do the lists take, and where do they live?
+  push:
+  - Why not split by first letter?
+  - What does each machine need besides its lists?
+  good: Sizes about {{prefixes}} at about two hundred bytes each, {{prefix_bytes}}, against half of a
+    {{node_ram}} node, since the next build loads beside. Keeps ids in lists and text once, then shards
+    by a hash of market and prefix into {{shards}}, each with the whole text table.
+- step: pause
+  first: How many requests does the page send while someone types?
+  push:
+  - What happens to a reply that arrives after the next key?
+  good: Works out about {{key_rps}} on every key, then waits for a pause of about {{pause_ms}}, so a search
+    sends about {{requests_per_search}} and the busiest hour has {{peak_rps}}. Drops stale replies and
+    filters the last list locally. Calls the pause a trade against the time budget.
+- step: shared-copies
+  first: Two people type ca a second apart. Does the second reach your servers?
+  push:
+  - What may the request carry?
+  - Where does the time go between the last key and the list?
+  good: 'Keeps the request to market and prefix only, so the page and edge caches can answer; personal
+    recent searches stay on the device. Assumes the page answers about {{browser_share}} and the edges
+    {{edge_share}} of the rest, so serving gets down to about {{origin_rps}} and {{fleet}}, and lays
+    out the pause and trips: {{key_to_list_ms}} on an edge miss, inside {{target_ms}}.'
+- step: rising
+  first: A band announces a tour at noon. When does your design suggest it?
+  push:
+  - Why not build every hour?
+  - How do you know a query is rising and not just popular?
+  - How does a rising query share the list with the rest?
+  good: 'Adds a counter over the last {{trend_window_min}} that compares each query with its own usual
+    rate from the build, needs the floor too, and publishes every {{trend_step_min}}. Searches are split
+    by query to one worker, which keeps a capped set of ids per minute and joins the last ten. Serving
+    gives rising matches up to two fixed places, not a shared score, and drops one already in the daily
+    list. Bounds it by the copies: about {{trend_delay_min}} after a query crosses the bar.'
+- step: rules
+  first: How do you keep offensive or personal suggestions out?
+  push:
+  - Why filter before ranking rather than when serving?
+  - What about a rising query nobody has reviewed?
+  good: Filters in the build before ranking, with detectors for phone numbers, emails and addresses, a
+    classifier and a denylist per language, and runs the same rules on rising queries. Reviewers see the
+    most-shown first, and a rising query that looks like a name waits for review.
+- step: removal
+  first: A reviewer, Tomas, removes a suggestion at 9:00. When has nobody seen it?
+  push:
+  - Why not purge every edge the moment he clicks?
+  - How does the edge find every copy that holds it?
+  - What if a region can't fetch the removal list?
+  good: Applies a removal list in every build and in serving, pulled every {{removal_pull_s}}; a removal
+    may name a query, a term or a person. A region that goes {{stale_limit_s}} without a fresh list stops
+    serving. Tags replies with a stable hash per suggestion, purges edges by tag only after every serving
+    region confirms the list, purges twice to catch replies in flight, and lets pages expire. Gone everywhere
+    within {{removal_min}}. If the list's store is down, every region stops and the box goes without.
+- step: complete-lists
+  first: Does every prefix need its own row?
+  good: Stops writing rows below a prefix whose list already holds everything under it, lets the page
+    filter, and finds a pasted query's longest row by halving.
+- step: hot-prefix
+  first: The row for c lives on one shard. Is that a problem?
+  good: Notes that c's list is the same for everyone, so edges hold it almost always and serving sees
+    a trickle. Holds identical misses behind one request when an edge restarts empty. If every edge fails,
+    {{edge_rps}} reach serving, more than the {{fleet_capacity}} it answers, so serving turns some away
+    and those boxes show no suggestions.
+- step: region-down
+  first: A region goes down at the evening peak. What happens?
+  good: Edges send its misses to the others. Each takes about {{region_load_down}}, inside the {{region_capacity}}
+    a region serves without spares. Misses run late by a few tens of milliseconds; with no serving at
+    all, the box still works without suggestions.
+- step: bad-build
+  first: A bad build gets out. How do you get back?
+  good: Checks each build against the last before writing it, and writes each night's totals as a new
+    version, so a rerun starts from the last good one. Keeps the previous builds in the store, switches
+    back a region at a time, then purges the edges and lets pages run out. The rising list keeps news
+    flowing meanwhile.
+wrong_roads:
+- says: Search the table for matches and sort them on every key
+  exposes: The letter c matches about {{c_queries}} in one market, and short prefixes are typed most.
+  shows: query-table
+- says: Cache popular prefixes instead of storing ready lists
+  exposes: The first request and every expiry still sort a million rows; ready lists do it once, ahead.
+- says: Update the lists as each search arrives
+  exposes: Writes land on read machines before anything checks them, including the floor.
+- says: Rank by all-time counts
+  exposes: Old favourites never leave.
+  shows: two-queries@plain
+- says: Rank by the last seven days
+  exposes: Six days ago counts as much as today, so a steady query still beats one rising this week, and
+    a query drops off a cliff on day eight.
+- says: Add up each day's count of people
+  exposes: The same thirty people every day look like two hundred and ten.
+  shows: same-thirty@same
+- says: Put the user id in every request to personalize it
+  exposes: No two requests match, so no copy anywhere can answer one.
+- says: Purge every edge as soon as a removal is made
+  exposes: An edge refills from a region that hasn't pulled the removal yet, and keeps it for minutes.
+levels:
+  mid: Starts from a sorted table, sees why short prefixes break it, and reaches ready lists at every
+    prefix from a nightly build. Adds caching and a pause before asking once pushed, and a basic word
+    filter.
+  senior: Keeps ready lists flat and sharded by hash, sized against a node's memory with room for the
+    next build. Ranks with a score that fades, sets a floor of different people, and keeps requests free
+    of anything personal so edges can share them. Adds a separate path for rising queries.
+  staff: Counts different people exactly over a week, compares rising queries with their own usual rate
+    and gives them fixed places, and filters before ranking. Traces a removal through every copy in order,
+    with tags and a purge after every region has the list, and states the worst case. Covers bad builds,
+    a region down and an empty edge.
+rubric:
+- dimension: requirements
+  strong: Asks about traffic, the time budget, freshness, personalization, what must never show and how
+    fast a removal must land. Separates the shared list from a person's own searches.
+  weak: Designs a trie and never asks about freshness, privacy or removals.
+  level:
+    mid: Asks about traffic and speed once the opening is given.
+    senior: Asks whether lists are personal and what must never show.
+    staff: Also asks how fast a removal must reach everyone, before designing.
+- dimension: estimation
+  strong: 'Does each sum where it decides something: the matches for c, the memory against one node, and
+    the requests left after the pause, the page and the edge.'
+  weak: Opens with arithmetic that decides nothing, or never sizes memory or requests.
+  level:
+    mid: Works out requests a second from searches and keys.
+    senior: Sizes the lists against a node, with room for the next build.
+    staff: Sizes each layer's requests and the time budget, and uses them to pick copy lifetimes.
+- dimension: architecture
+  strong: Search box with a pause and its own copies, edge caches, a suggest service over sharded prefix
+    lists, a nightly build from logs, a rising counter, rules, and a removal list.
+  weak: One database queried and sorted on every key.
+  level:
+    mid: Reaches ready lists, a nightly build and a cache.
+    senior: Shards by hash, swaps builds whole, and adds a separate rising path.
+    staff: Adds the floor, the rules before ranking, and a removal path through every copy, each tied
+      to a need.
+- dimension: deepDive
+  strong: Explains why a node's list can be built from its children's, why daily counts of people can't
+    be added, and the order a removal must take through the copies.
+  weak: Names a trie and a cache without saying why either answer is safe or fresh.
+  level:
+    mid: Builds lists bottom up once shown the tree.
+    senior: Finds the counting-people trap alone and fixes it exactly.
+    staff: Orders the removal through shards, edges and pages, and states the worst case.
+- dimension: tradeoffs
+  strong: 'Says what each choice costs: memory for ready lists, a day of staleness, a setting for the
+    fade, harmless queries lost to the floor, the pause''s share of the budget, stale copies.'
+  weak: Presents every choice as free.
+  level:
+    mid: Names staleness as the cost of the build once asked.
+    senior: Weighs the pause and the copy lifetimes against the time budget and removals.
+    staff: Names a cost for every choice unasked, and says when they'd choose differently.
+- dimension: communication
+  strong: Starts simple, follows one person's typing, and names what breaks before each change.
+  weak: Draws the final system first, and can't say why each part is there.
+  level:
+    mid: Explains each part when asked why it's there.
+    senior: Leads the design, naming what breaks before each change.
+    staff: Keeps time across phases, and steers toward removals and privacy.
+notes: 'Never hand over a fix. When a candidate is stuck, ask a smaller question about the case, such
+  as how many queries start with c, or whether two people typing ca need two answers. Don''t describe
+  a mechanism or give its sizes; the good answers above are for judging, not for saying. Listen for the
+  counting trap in the floor: most candidates add daily counts of people. Let the thirty-a-day case show
+  it rather than naming it. Both counting for all time and counting the last seven days fail the cake
+  recipe case; the only fit is a score that fades. Caching popular prefixes alone is a weaker answer than
+  ready lists, not a wrong one. A region that stops serving when it can''t pull the removal list is the
+  right fallback, not a failure; if the removal list''s store is down, every region stopping is the chosen
+  trade, since an empty box beats a removed name. A candidate who keeps exact counts of people with no cap is fine; ask
+  what the sets cost. Judge by what the candidate reached alone: a step reached only after a nudge counts
+  a level lower. Keep to the phase minutes, and move on when a phase runs out, so every phase gets asked.'
