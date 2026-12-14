@@ -1,0 +1,418 @@
+# Sam's lesson for Slack: one entry per outline step, in its order, written ahead for speech.
+# Numbers are {{id}} from numbers.yaml; a board is a figure, figure@group, or map@step.
+steps:
+- step: post-and-read
+  frame: 'We''re building a team chat app. Priya posts in a channel called #launch, and Tomás reads it
+    on his phone and his laptop. Let''s start with the least that works.'
+  ask: 'What''s the least we need for Priya to post in #launch and Tomás to read it?'
+  answers:
+    right:
+    - A service that takes posts, and a messages table keyed by channel and time. Reading a channel is
+      one range read.
+    - Store each message with its channel, and read a channel's newest rows in order.
+    wrong:
+    - says: Keep a connection open to every device and push
+      breaks: Good instinct, and it's the next step. First the message has to be stored and readable at
+        all.
+    - says: Give every message a number so devices can sort
+      breaks: We'll need that, two steps from now. For one server and one table, the time sorts fine.
+  hint: 'Forget scale for a moment. Where does Priya''s message live, and how does Tomás find #launch''s
+    newest ones?'
+  beats:
+  - say: 'A message service takes every post and every read. Behind it sit three tables: channels, members,
+      which says who is in which channel, and messages.'
+    board: messages-table
+    note: channels, members, messages
+  - say: Each message row is keyed by its channel first, then the time it was sent. The key is what the
+      store sorts rows by, so a channel's messages sit side by side, in order.
+  - say: 'Opening #launch reads its newest rows in one range read, a single sweep over rows that sit together.
+      A post is one insert.'
+    board: map@post-and-read
+  - say: A thread reply is just a message in the same channel that points at the message it answers.
+  - say: 'How does Tomás hear about new messages? His app asks every second: anything newer in my channels?
+      Asking again and again like that is called polling.'
+    note: 'polling: ask again and again'
+  - say: That's fine for a small team. But every open app asks every second, and nearly every answer is
+      empty.
+  term: polling
+- step: push
+  frame: Let's count the polling. At peak, the day's busiest hour, {{peak_connections}} are open, one
+    per phone or laptop.
+  ask: Tomás's devices ask every second, and nearly always get nothing. How could they hear about a message
+    without asking?
+  answers:
+    right:
+    - Keep one connection open per device, and have the server push each message down it.
+    - Use a WebSocket per device, so the server sends when there's something new.
+    wrong:
+    - says: Poll faster
+      breaks: That's more empty answers. Every second already costs {{poll_qps}}.
+    - says: Hold each poll open until something arrives
+      breaks: It works, at a cost. Each answer ends the request, so a device in busy channels opens a
+        new one after every message, and pays its setup again.
+    - says: Number the messages so devices can sort them
+      breaks: Right idea, and step 3 does it. First the message has to reach the device at all.
+  hint: What if the server could speak first, instead of waiting to be asked?
+  beats:
+  - say: Each device polls once a second, so that's {{poll_qps}}. Each poll checks all {{channels_per_user}}
+      its person is in.
+    board: poll-timeline@polls
+  - say: Yet people post only {{peak_write_qps}} in all. In most seconds, a device has nothing new.
+    note: polls vs messages
+  - say: 'So each device keeps one connection open, a WebSocket: a connection that stays open, so the
+      server can send at any time.'
+    board: poll-timeline@pushed
+    note: 'WebSocket: stays open'
+  - say: Devices connect to connection servers, which only hold connections and push. One holds about
+      {{gateway_conns}}. We fill each to {{gateway_util}} and keep a spare, so {{gateways}} hold the peak.
+  - say: Each server writes down which people it holds, in a session directory. That's a small, fast store
+      kept in memory, such as Redis.
+    board: map@push
+  - say: After a post is stored, the message service reads the channel's members, looks each one up in
+      the directory, and asks those servers to push.
+  - say: The cost is a connection for every online device. And watch this. The message service runs on
+      many servers, so two posts made at once may go through two of them, and race to each device.
+  term: websocket
+- step: one-order
+  frame: 'Here''s the problem from the start. Ines and Priya post in #launch 30 milliseconds apart, through
+    two servers. Tomás''s phone gets Ines''s first. His laptop gets Priya''s first.'
+  ask: Two devices got the same two messages in different orders. What could every device sort by, and
+    agree?
+  answers:
+    right:
+    - A number per message from one place that sees every post to the channel, one more than the last.
+      Devices sort by it.
+    - One writer per channel hands out places, and every device sorts by place.
+    wrong:
+    - says: Sort by the server's time
+      breaks: Server B's clock runs 50 milliseconds slow, so Priya's stamp reads before Ines's. Worse,
+        a device can't tell whether a message stamped a moment ago is still on its way.
+      shows: order-case@stamps
+    - says: Sort by the time on the sender's laptop
+      breaks: Laptop clocks are further off still, and anyone can set theirs.
+    - says: A counter for each sender
+      breaks: It orders Priya's own messages, but says nothing about Priya against Ines.
+    - says: A counter row per channel in the database, bumped in the insert
+      breaks: 'That works at our rates, so it''s a fair answer. The cost: pushes and search then need
+        the database''s change feed, one more part to run. A log is that feed from the start.'
+  hint: 'Neither order is wrong. What matters is one order everyone shares. Who sees every post to #launch?'
+  beats:
+  - say: Let's try time first. Server B's clock runs 50 milliseconds slow, so Priya's stamp reads 20 before
+      Ines's.
+    board: order-case@stamps
+  - say: Both devices would agree once both posts arrive. But until then, a device holding a post stamped
+      at ten o'clock can't know if one stamped a millisecond earlier is still on its way. No time is the
+      next one, so nothing shows a gap.
+  - say: 'So we need a number per message, one more than the last, from one place that sees every post
+      to the channel. That''s a sequence number: the message''s place in its channel.'
+    note: 'sequence number: a place'
+  - say: Here's how. A log is a list that only grows at the end, such as Kafka. Readers work through it
+      in order. It's cut into partitions, slices that each hold many channels.
+  - say: One writer owns each partition, so each channel has exactly one writer. It keeps each channel's
+      last place in memory. Ines's post gets 42. Priya's gets 43.
+    board: order-case@places
+  - say: Every device sorts by place. And a device that holds 42 and gets 44 knows 43 is missing.
+    note: a gap shows
+  - say: A store writer reads the log and fills the messages table, now keyed by channel and place. The
+      message service pushes once the writer answers.
+    board: map@one-order
+  - say: 'Is one writer enough? One partition takes {{log_partition_cap}}. #general, our busiest channel,
+      posts {{busy_qps}} at its busiest. That''s {{busy_headroom}} to spare.'
+    board: headroom
+  - say: 'The cost: a channel can''t spread over more than one writer, and each writer must be kept alive.'
+  term: sequence-number
+- step: retry
+  frame: Priya is on a train. Her laptop sends Deploying now, and the writer gives it 43. But the train's
+    Wi-Fi drops the reply. Her app hears nothing, so it sends again.
+  ask: The reply to Priya's send was lost, and her app sends again. How does the writer know it's the
+    same message?
+  answers:
+    right:
+    - The app gives each send a random id, and a retry keeps it. The writer remembers recent ids, and
+      answers a repeat with the place it already gave.
+    - An id per send, checked by the writer before it appends.
+    wrong:
+    - says: Drop a message with the same text from the same person
+      breaks: Priya may really send ok twice.
+    - says: Never retry
+      breaks: If the first send was lost on the way in, her message never posts.
+    - says: Make the send id unique in the store
+      breaks: The store is filled from the log after the append. By then the copy has already taken place
+        44, so the store would leave a hole instead of a duplicate.
+  hint: What could the app attach to a send that stays the same when it sends again?
+  beats:
+  - say: 'Here''s what happened: stored at 43, the reply lost, and the app sends again.'
+    board: retry@lost
+  - say: 'Not the text: Priya may really send ok twice. So the app makes a random id for each send, and
+      a retry keeps it.'
+  - say: 'That''s an idempotency key: an id that lets the server spot a copy, so sending twice does what
+      sending once does.'
+    note: 'idempotency key: same id on retry'
+  - say: The writer remembers each channel's recent send ids for {{dedupe_window_min}}, with the place
+      each got.
+    board: retry@again
+  - say: 'It''s the only one writing #launch, so it checks the id and appends in one step. Nothing can
+      slip in between. Priya''s retry gets 43 back.'
+    board: map@retry
+  - say: An app offline longer than that looks its id up in the store first, since the store keeps the
+      send id on each message.
+  - say: The log keeps each partition on two machines, a copy on each. The writer answers only once both
+      copies have the message, and readers see it only then. So a dying writer never loses a message anyone
+      was told about.
+  - say: 'The cost is small: {{dedupe_ids}} remembered across all writers at peak, and a few milliseconds
+      per send.'
+  term: idempotency-key
+- step: catch-up
+  frame: 'Tomás''s phone holds #launch up to 43 when his train goes into a tunnel. People post 44 to 49
+    while it''s gone, and its server drops those pushes.'
+  ask: Tomás's phone missed every push while it was in the tunnel. How does it find out what it missed?
+  answers:
+    right:
+    - On reconnect it says the last place it holds in each channel, and the server sends everything after
+      it from the store.
+    - Treat pushes as hints. The phone compares its last place with the channel's newest, and fetches
+      the gap by range.
+    wrong:
+    - says: Keep each push until the phone says it got it
+      breaks: 'It works, at a cost: every server holds a queue for every device, for a message the store
+        already has.'
+    - says: Reload the whole channel on reconnect
+      breaks: 'It works, at a cost: thousands of messages sent again for six missed ones.'
+  hint: The store already has 44 to 49. What does the phone know that tells it exactly what to ask for?
+  beats:
+  - say: Here's the tunnel. Six pushes came, and the phone wasn't there.
+    board: tunnel@gone
+  - say: A push is only a hint. The store has every message, and places say exactly what's missing.
+  - say: 'The store writer keeps each channel''s head, its newest place, in a cache: a small store kept
+      in memory. It moves a head only forward, and only after the message is stored.'
+    board: map@catch-up
+    note: 'head: newest place'
+  - say: 'The phone reconnects and says: I hold #launch up to 43. Its server first makes the phone reachable
+      for new pushes, then reads the head, 49.'
+  - say: 'It reads 44 to 49 from the store as one range, and sends them. That''s catch-up: coming back
+      and fetching, by place, what you missed.'
+    board: tunnel@fetch
+    note: 'catch-up: fetch by place'
+  - say: One catch. The store writer runs apart from the pushes, so a head can trail a push by a moment.
+      So the server reads the heads again a few seconds later, and sends anything new.
+  - say: Pushes and fetched places can arrive mixed, so one rule covers them all. Drop a place you already
+      show. Show the next one. Anything further ahead, ask for the gap first.
+    board: push-rule
+  - say: 'One push can be lost while the phone stays connected: the last one in a quiet channel. So the
+      app also checks its heads every few minutes, in one call.'
+  - say: If the phone was away for days, it gets only the newest page of each channel, and older pages
+      as Tomás scrolls.
+  term: catch-up
+- step: big-channel
+  frame: 'Now the biggest channel. #general has {{big_members}}, and posts {{busy_qps}} at its busiest.
+    For each post, the message service looks up every member in the session directory.'
+  ask: 'Each post in #general looks up {{big_members}} to find a handful of servers. Who could remember
+    that answer?'
+  answers:
+    right:
+    - The connection servers tell a router which channels they hold. The router sends one copy per server,
+      and each server pushes to its devices.
+    - Subscribe servers to channels, and send each message once per server that subscribed.
+    wrong:
+    - says: Add more message servers
+      breaks: 'It works, at a cost: the lookups are the same, just spread out.'
+    - says: Use a queue for each member
+      breaks: That's a write for every member on every message, the very count we're trying to avoid.
+    - says: Devices in big channels poll
+      breaks: 'It works, at a cost: we''re back to empty answers.'
+  hint: Those {{big_members}} people sit on very few servers. What if each server said which channels
+    it cares about?
+  beats:
+  - say: That's {{member_lookups}}. One directory node answers about {{kv_read_cap}}, where a node is
+      one machine of the directory. So one channel keeps {{lookup_nodes}} busy.
+    board: send-cost@lookups
+  - say: 'And every lookup finds the same answer: the same few of our {{gateways}}.'
+    note: same answer every time
+  - say: So turn it around. Each connection server tells a router which channels its people are in. The
+      router reads the log.
+  - say: For each message, the router sends one copy to each server that asked for that channel. Each
+      server pushes to its own devices.
+    board: route
+  - say: That's pub/sub, short for publish and subscribe. A sender publishes to a topic, here a channel,
+      and everyone subscribed gets a copy.
+    note: 'pub/sub: one copy per subscriber'
+  - say: 'The router keeps at most {{gateways}} for a channel. So its work follows servers, not members:
+      {{gateway_sends}} for #general.'
+    board: send-cost@copies
+  - say: 'The pushes still happen, spread out. #general''s busiest minute is {{big_deliveries}}. Each
+      server makes {{per_gateway_pushes}} for it, and can make {{gateway_push_cap}}. So it can push {{push_headroom}}
+      that load, and other channels share the rest.'
+  - say: The session directory goes. A server also subscribes to each person it holds, for news only they
+      need, like joining a channel. Then it subscribes to that channel too.
+    board: map@big-channel
+  - say: A reconnect changes too. The new server subscribes for the phone's channels, and the router answers
+      with the newest place it has sent in each. The phone fetches up to there from the store, and anything
+      later comes by push.
+  term: pub-sub
+- step: unread
+  frame: 'Every member of #general now has one more unread message. The obvious way is a counter for each
+    member and channel, bumped on every post.'
+  ask: 'A post in #general would bump {{big_members}} counters. Does a post have to write anything for
+    the members?'
+  answers:
+    right:
+    - No. Keep the highest place each person has read. Unread is the channel's newest place minus that.
+    - Store a read position per person and channel, and work out unread from the head.
+    wrong:
+    - says: A counter for each member
+      breaks: 'It works, at a cost: {{naive_counter_writes}}, and each counter must remember the last
+        place it counted, or a replayed post counts twice.'
+      shows: counter-cost@counters
+    - says: Each device counts what it has received
+      breaks: The laptop doesn't know what the phone read, so they disagree.
+  hint: Places are numbered with no gaps. If you know the newest place and the last one Tomás read, what's
+    left to store?
+  beats:
+  - say: 'That''s {{naive_counter_writes}} in #general''s busiest minute. One store node takes {{kv_write_cap}},
+      so one channel needs {{counter_nodes}}.'
+    board: counter-cost@counters
+  - say: Spread out, it fits. But a counter is easy to get wrong. If the store writer reads a post again
+      after a crash, every count goes up twice, unless each counter remembers the last place it counted.
+  - say: Places give a better answer. Keep, for each person and channel, the highest place they've read.
+      That's a read cursor. Unread is the head minus the cursor.
+    board: unread-case@marks
+    note: 'read cursor: highest place read'
+  - say: '#launch''s head is 49 and Tomás''s cursor is 41: eight unread. He reads to 49 on his phone.
+      Then his laptop, which last showed 43, says it read to 43.'
+  - say: A read sets the cursor to the larger of the old and the new, in one step on the store. So the
+      cursor stays at 49, and the laptop's older read changes nothing.
+    board: unread-case@two-devices
+  - say: The change also goes to Tomás's person topic at the router, so his laptop clears its count at
+      once.
+  - say: A new member's cursor starts at the head, so old history isn't unread. Mark as unread is a plain
+      write that may move it back. Thread replies take places, so they count too. And posting moves Priya's
+      own cursor up to her post.
+  - say: 'Mentions are a short list of places per person, counted above the cursor. Priya posts 50 and
+      mentions him: one unread, one mention.'
+    board: unread-case@mention
+  - say: 'A mention of the whole of #general is one entry for the channel, not one per member.'
+    board: map@unread
+  - say: 'The cost: cursors are written when people read, {{cursor_qps}} at peak. And opening the app
+      reads each channel''s head from the head cache.'
+  term: read-cursor
+- step: presence
+  frame: Now the green dot by Priya's name. At peak, people go active or away {{flip_qps_peak}}.
+  ask: Priya closes her laptop, but her phone is still on. Who needs to know, and how do we know if a
+    device just dies?
+  answers:
+    right:
+    - Each device beats on a timer and renews an entry that expires. Priya is active while any device's
+      entry lives. Changes go only to the people with her dot on screen.
+    - An expiring entry per device, renewed by beats, and changes sent only to watchers.
+    wrong:
+    - says: Tell the whole company
+      breaks: That's {{presence_naive}}, many times what all our servers can push, for people who aren't
+        looking.
+      shows: presence-cost@everyone
+    - says: Store active or away, and change it when the app says so
+      breaks: A device that dies never says so, and Priya looks active for ever.
+    - says: One entry per person, removed when the app closes
+      breaks: Closing the laptop would mark Priya away while her phone is still on. Keep one entry per
+        device.
+  hint: A dead phone can't tell you it died. What could tell you, just by stopping?
+  beats:
+  - say: Telling every open device is {{presence_naive}}. Yet all our servers can push only {{push_capacity}}.
+    board: presence-cost@everyone
+  - say: 'Two parts, then: knowing a device is gone, and telling the people who care.'
+  - say: 'A device that dies can''t say so. So each device sends a heartbeat every {{heartbeat_s}}: a
+      small signal on a timer that says it''s still there.'
+    note: 'heartbeat: still here'
+  - say: Its server renews that device's entry in a presence store, whose entries expire. An entry not
+      renewed for two beats expires.
+  - say: Each beat also says whether she used the device lately. Priya is active while any device's entry
+      says she has. She closes her laptop, so its entry goes at once. Her phone still beats, so she stays
+      active.
+    board: presence-away@close
+  - say: Then her phone's battery dies. It says nothing, and its entry expires two beats later. She shows
+      as away.
+    board: presence-away@dies
+  - say: Now the telling. At any moment, about {{presence_watchers}} have Priya's dot on screen. Each
+      connection server tells the presence store whose dots its devices show.
+  - say: 'A change goes only to those servers, which push it to about {{presence_watchers}}: {{presence_pushes}}
+      in all. When an entry expires, a sweeper in the presence store tells them too.'
+    board: presence-cost@watchers
+  - say: 'The cost: {{heartbeat_qps}} in beats. And a device that dies quietly looks active for up to
+      two beats, about a minute.'
+    board: map@presence
+  term: heartbeat
+- step: search
+  frame: A year later, Tomás searches for login tests. The history is {{msgs_total}}, {{storage}}. The
+    store keeps it split by channel, but a text match still reads every row.
+  ask: Tomás searches login tests over every year. How do we avoid reading every message?
+  answers:
+    right:
+    - Keep a map from each word to the messages that hold it, and look up both words.
+    - Build a search index by word, fed from the log, and cut it into shards by time.
+    wrong:
+    - says: A text match on the messages table
+      breaks: It reads every row, all {{storage}}.
+    - says: Index by channel, and search only Tomás's channels
+      breaks: 'It works, at a cost. Tomás''s {{channels_per_user}} sit on most shards, so a search still
+        asks most of them. Old history can''t move to cheaper storage, and #general''s shard grows for
+        ever.'
+  hint: A book's index doesn't make you read the book. What does it map from, and to?
+  beats:
+  - say: 'Turn it around: from each word to the messages that hold it. That''s an inverted index.'
+    board: word-index@rows
+    note: 'inverted index: word to messages'
+  - say: Searching login tests takes both words' lists, and keeps the messages on both.
+    board: word-index@found
+  - say: An indexer reads the log, like the store writer. So a new message is findable within seconds,
+      and an edit or a delete reaches it the same way.
+  - say: The index is {{index_bytes}}, too big for one machine. So it's cut into {{index_shards}}, and
+      a shard is one machine's share.
+  - say: Cut it by time. Each shard holds a run of weeks. Results come newest first, so a search asks
+      the newest shards first and stops when it has a page.
+    board: map@search
+  - say: Old shards are rarely asked, so they can sit on cheaper storage.
+  - say: 'The cost: a second copy of the history, a few seconds behind the log. And a search over every
+      year asks every shard.'
+  term: inverted-index
+- step: access
+  frame: 'Tomás searches salary. The top result is from #hr-private, a channel he isn''t in.'
+  ask: 'The index holds every channel''s messages. How do we keep #hr-private out of Tomás''s results?'
+  answers:
+    right:
+    - Read his channels first and filter inside the index, then check each hit against the store on the
+      way out.
+    - Filter by his channels in the search, and check again before showing, since the index lags.
+    wrong:
+    - says: Hide results after ranking
+      breaks: The top 20 may all be hidden, and Tomás gets an empty page.
+    - says: Trust the filter alone
+      breaks: The index lags by seconds. A message deleted a second ago still shows.
+  hint: The filter has to go in before the ranking. And what can the index not know yet?
+  beats:
+  - say: Hiding results after ranking fails. Ranking puts the best matches first, and the top 20 may all
+      be hidden, so Tomás gets an empty page.
+  - say: So each index entry holds its channel, and whether it's public. The search service reads Tomás's
+      channels from the members table, and asks the index only for those, or public ones.
+    board: find@filter
+    note: filter going in
+  - say: 'On the way out, it checks each hit against the store: is it still there, and may Tomás still
+      read it?'
+    board: find@recheck
+    note: check coming out
+  - say: Why both? The index lags by seconds. A message deleted a moment ago, or a channel he just left,
+      may still be in it.
+    board: map@access
+  - say: The cost is a members read and a second check on every search. And that's the whole design.
+recap:
+- say: Here's the whole system. We followed one message, and fixed each thing that went wrong on its way.
+  board: map
+- say: Empty polls gave us one open connection per device. Two orders gave us a place per message, from
+    one writer per channel.
+  board: flow-post
+- say: A lost reply gave us a send id. A tunnel showed that pushes are hints, and a device fetches what
+    it missed by place.
+- say: The big channel gave us a router and one copy per server. Unread became a cursor against the head.
+  board: flow-rejoin
+- say: Presence became entries that expire, sent only to watchers. Search became an index by word, cut
+    by time, filtered and checked.
+- say: If you remember one thing, make it this. Give every message a place in its channel, and most of
+    the rest follows from it.
