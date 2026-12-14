@@ -1,0 +1,203 @@
+# Practice on your own: the plan, and the checkpoints a design must pass, three hints each.
+brief: Design the system behind an events company. Organizers create events with ticket types and capacities.
+  Attendees register, free or paid, get a confirmation and two reminders, and are scanned in at the door.
+  The biggest sale has {{big_capacity}}, and {{fans_at_open}} are on its page when it opens.
+plan:
+- part: 'Scope: sizes, payment, retries, reminders, the door'
+  minutes: 5
+- part: A first design with one database
+  minutes: 5
+- part: The last tickets, retries, holds and crashes
+  minutes: 15
+- part: 'The opening: page, count and rate'
+  minutes: 12
+- part: Reminders and the door
+  minutes: 8
+checkpoints:
+- id: one-buy
+  case: Priya asks for two Standing tickets, one for her and one for Ana. What does your design write,
+    and in how many steps?
+  passes: One transaction lowers the count and writes an order and two registrations, each with a random
+    code.
+  steps:
+  - one-table
+  hints:
+  - What must change together if the buy goes through?
+  - A crash halfway must not leave a lower count with no order.
+  - Write the count, the order and both registrations in one transaction.
+- id: last-three
+  case: Three Balcony tickets are left. Priya and Tom each ask for two in the same millisecond. How many
+    are sold?
+  passes: Two. One statement lowers the count only where two are left; Tom's changes nothing and he hears
+    too few.
+  steps:
+  - last-tickets
+  hints:
+  - What does each read see before either writes?
+  - The check and the change must be one thing.
+  - Lower remaining by two only where remaining is at least two, in one statement.
+- id: train-retry
+  case: Priya's reply is lost in a tunnel, and her app sends the same buy again. How many tickets does
+    she have?
+  passes: Two. The retry carries the order id the app made, and the second insert finds the order there.
+  steps:
+  - lost-reply
+  hints:
+  - How could the service tell a retry from a new buy?
+  - Something must be the same in both calls.
+  - The app makes a random order id when the form opens; it's the order's key.
+- id: closed-tab
+  case: Tom takes two Standing tickets and closes the tab. The server that took them restarts. Do the tickets
+    come back?
+  passes: Yes. The order's end time is in its row, from the database's clock, and a sweeper any server
+    runs releases it.
+  steps:
+  - holds
+  hints:
+  - What survives a restart?
+  - A timer in memory doesn't.
+  - Store held_until in the row and sweep lapsed orders back into the count.
+- id: charged-crash
+  case: Priya's card is charged, then the service crashes before confirming. Her order lapses. Does she
+    lose her tickets?
+  passes: 'No. A lapsed paying order isn''t released blind: the sweeper asks the payment service about
+    the order, finds the charge, and confirms it. Had there been none, it would cancel the charge before
+    releasing.'
+  steps:
+  - holds
+  hints:
+  - What state is her order in when it lapses?
+  - Someone knows whether the card was charged.
+  - Ask the payment service by order id before releasing a paying order.
+- id: dead-machine
+  case: The database tells Priya yes, then its machine dies. Can her tickets be sold again?
+  passes: No. Each commit waited for one of two copies, and the copy that has it takes over.
+  steps:
+  - failover
+  hints:
+  - What does the copy have when it takes over?
+  - A copy updated in the background may be behind.
+  - Make each commit wait for either of two copies before saying yes.
+- id: lost-email
+  case: Priya's order is confirmed, and the service crashes before sending her email. Does she get it?
+  passes: Yes. A change row was committed with the sale, and a relay passes it to the notifier through
+    the log.
+  steps:
+  - confirmation
+  hints:
+  - What write is certain if the sale happened?
+  - Send the news from the database, not from the service's memory.
+  - Write a change row in the confirm's transaction, and have a relay send it on.
+- id: reload-storm
+  case: '{{fans_at_open}} reload Lantern Night''s page every {{refresh_s}}. How many of those reads reach
+    your database?'
+  passes: None. The page comes from the edge, and the count from a small file the count job writes every
+    second.
+  steps:
+  - big-page
+  hints:
+  - Is the page different for each fan?
+  - Only the count changes.
+  - Cache the page at the edge, and put the count in a small file apart.
+- id: one-row
+  case: '{{buyers_at_open}} press buy in {{burst_s}}, all for Standing. How many buys a second can your
+    count take?'
+  passes: 'More than one row''s {{row_txn}}: the count is split over {{count_rows}}, picked at random,
+    up to what the database takes.'
+  steps:
+  - count-rows
+  hints:
+  - What does every buy wait for?
+  - One row's lock is held through a commit that waits for a copy.
+  - Split the type's count over several rows, each with a share.
+- id: spread-thin
+  case: The last three Balcony tickets sit one each in three rows. Priya asks for two. Does she get them?
+  passes: Yes. Her row is short, so her buy locks the rows in a fixed order and takes one from each of
+    two.
+  steps:
+  - count-rows
+  hints:
+  - Her random row has only one.
+  - One transaction can take from more than one row.
+  - Walk the rows in a fixed order, take what's needed, or change nothing.
+- id: too-many-tries
+  case: Tries come at {{rush_tps}}. What reaches the database, and what do the others hear?
+  passes: A planned rate for big sales, {{store_plan}}; the rest hear try again with a random wait, or sold
+    out from the count file.
+  steps:
+  - opening
+  hints:
+  - What can the database take, for every event?
+  - Turn tries away before they reach it.
+  - Let through a planned rate for big sales, split over the service's copies.
+- id: back-again
+  case: Lantern Night sold out in seconds, and minutes later the page shows tickets. Bug?
+  passes: No. A buyer has {{pay_min}} to pay, far longer than the sale took; unpaid holds lapse and their
+    tickets come back.
+  steps:
+  - opening
+  - holds
+  hints:
+  - How long did the sale take, and how long may a buyer take to pay?
+  - Some buyers walk away.
+  - Their holds lapse, the sweeper returns the tickets, and the count file shows them.
+- id: due-now
+  case: It's Saturday 19:00. How does your design find Priya's hour-before reminder without reading every
+    registration?
+  passes: Reminder rows with a due time, kept in due-time order by an index, read only up to now.
+  steps:
+  - reminders
+  hints:
+  - How many registrations are kept?
+  - Write the reminders when the ticket is confirmed.
+  - A reminders table with an index on due time; claim what's due every few seconds.
+- id: second-push
+  case: Priya's reminder went out, and the scheduler died before marking it. The next look hands it out
+    again. Does she get two pushes?
+  passes: No. The notifier's send record for her registration, kind and channel is there, so the repeat
+    is skipped.
+  steps:
+  - send-once
+  hints:
+  - Who knows the push went out?
+  - Record each send, by registration, kind and channel.
+  - Check the record before sending, write it after, with a unique key.
+- id: no-signal
+  case: The signal drops at Gate B. Priya shows her code. Does she get in, and can a copy of it get in
+    too?
+  passes: She gets in from the scanner's own list; a copy is refused there, and elsewhere once marks sync.
+  steps:
+  - door
+  hints:
+  - What could the scanner carry?
+  - Download every confirmed code before the doors.
+  - Decide locally, mark codes used, and sync marks when there's signal.
+self_check:
+  mid:
+  - I asked about the biggest sale, payment and reminders.
+  - I stored events, ticket types, orders and registrations.
+  - I made the check and the change one statement.
+  - I kept reminders in a table read by due time.
+  senior:
+  - I made a retried buy safe with an order id from the app.
+  - I ended holds by a time in the row, on the database's clock.
+  - I wrote the confirmation's news in the same transaction as the sale.
+  - I put the page at the edge and the count in a small file.
+  - I let through a planned rate for big sales.
+  staff:
+  - I split a big type's count over rows, and said why that many.
+  - I made commits wait for either of two copies.
+  - I checked a lapsed paying order with the payment service.
+  - I kept a send record, and said which crash still repeats.
+  - I explained why tickets come back after a sell-out.
+variants:
+- id: numbered
+  title: Numbered seats
+  change: Seats are numbered, with a map. What replaces the count, and what stays the same?
+- id: exact-once
+  title: Every reminder exactly once
+  change: The business insists every reminder reaches each guest exactly once. What can you promise, and
+    why?
+- id: regions
+  title: Sales in several regions
+  change: Sales open in several regions at once. Where does one event's count live?
