@@ -1,0 +1,196 @@
+# Practice on your own: the plan, and the checkpoints a design must pass, three hints each.
+brief: Design search over a social network's posts. People search words and hashtags, and get matching
+  posts ranked for them. About {{posts_per_day}} arrive, kept for {{retention_years}}, with {{searches_per_day}}.
+  New posts must be found within seconds, even in a burst of {{stress_factor}} the usual rate. Deleted
+  or private posts vanish within a minute.
+plan:
+- part: 'Scope: what''s searched, freshness, privacy, bursts'
+  minutes: 5
+- part: A list of posts per word
+  minutes: 5
+- part: Splitting, recent posts and slow machines
+  minutes: 15
+- part: Ranking, fresh posts and the burst
+  minutes: 12
+- part: Privacy and deletes
+  minutes: 8
+checkpoints:
+- id: two-words
+  case: Leo searches '#eclipse pier'. What does your design read, and how does it find post A?
+  passes: 'It reads the list for each word, newest first, walks both together, and keeps the post in both:
+    A.'
+  steps:
+  - one-machine
+  hints:
+  - What do you keep for each word?
+  - Each word's list holds the posts that have it.
+  - Walk the two lists together, keeping posts in both.
+- id: post-a-writes
+  case: Post A has three words. How many machines does adding it touch?
+  passes: One. Posts are split by a hash of the post id, so every word of a post lands on one machine.
+  steps:
+  - split-posts
+  hints:
+  - What decides where a post's ids go?
+  - Splitting by word sends each word somewhere else.
+  - Split by a hash of the post id.
+- id: common-word
+  case: The word 'today' is in {{common_word_pct}} of posts. Where does its list live in your design?
+  passes: Spread over every machine, a share each, since posts are split by post id. No one machine holds
+    the whole list.
+  steps:
+  - split-posts
+  hints:
+  - How big is that list over every post kept?
+  - It's more than one machine holds.
+  - Split by post, so each machine holds only its posts' part.
+- id: recent-count
+  case: A burst brings {{burst_qps}}. How many machines hold the last week, and what decided it?
+  passes: '{{hot_shards}}, set by a burst''s writes at the planned load, not the {{hot_shards_mem}} memory
+    needs.'
+  steps:
+  - recent-first
+  hints:
+  - How many posts a second does one machine add?
+  - Plan for {{target_util}} of that.
+  - Divide the burst by what one machine adds at the planned load.
+- id: old-search
+  case: Someone searches a rare word that last appeared two years ago. Which machines does it read?
+  passes: Every recent machine first. The page isn't full, so it reads older weeks on disk, newest first,
+    several at once, skipping weeks whose word summary lacks the word. It stops when the page is full
+    or time runs out.
+  steps:
+  - recent-first
+  hints:
+  - Where do last week's posts live?
+  - When does a search go past them?
+  - Read older weeks only when the page isn't full, and skip weeks without the word.
+- id: slow-one
+  case: One machine pauses for half a second during Leo's search. What does Leo see, and when?
+  passes: A page at the deadline, marked partial, missing that machine's random share of matches.
+  steps:
+  - slow-shard
+  - slow-copy
+  hints:
+  - How long does the query wait for each machine?
+  - A missing machine holds random posts.
+  - A deadline per machine, then a partial page.
+- id: slow-share
+  case: Each machine is slow one time in a hundred. How often does a search meet a slow one?
+  passes: About {{slow_query_pct}}, with {{hot_shards}} asked, if machines are slow independently.
+  steps:
+  - slow-shard
+  hints:
+  - What's the chance one machine is fine?
+  - All must be fine at once.
+  - Multiply the chance each is fine, once for every machine asked.
+- id: maya-ranked
+  case: 'Maya''s post is three seconds old with no likes, among thousands of #eclipse posts. Does it reach
+    Leo''s ranking?'
+  passes: Yes. Leo's follows go with the search, and each machine also returns its best matches by followed
+    authors.
+  steps:
+  - one-page
+  hints:
+  - Where would the cheap score put her post?
+  - The machine doesn't know Leo follows her, unless told.
+  - Send Leo's follows with the search; return followed authors' matches too.
+- id: three-seconds
+  case: Maya posts at 10:05:00. What has happened by 10:05:03, when Leo searches?
+  passes: Her post is saved, on the log, read by each copy of her machine, and searchable since about
+    a second after.
+  steps:
+  - new-posts
+  hints:
+  - What does Maya wait for?
+  - Indexing happens after her answer.
+  - Save, append to a log, answer; copies index from the log every second.
+- id: copy-down
+  case: A copy of Maya's machine is down when she posts. Does her post fail?
+  passes: No. Posting waits only for the post store and the log. The copy catches up from the log when
+    it returns.
+  steps:
+  - new-posts
+  - copy-returns
+  hints:
+  - Does posting wait for the index?
+  - The log keeps her post.
+  - The copy reads the log from where it left off.
+- id: totality
+  case: At totality, posts reach {{stress_qps}}. Is any post lost? How fresh is search at 10:18?
+  passes: 'None lost: the log holds the extra. The newest post is found about {{lag_end_s}} late, and
+    searches say so.'
+  steps:
+  - big-burst
+  hints:
+  - What does every machine together add?
+  - Posting doesn't wait for the index.
+  - The log holds the backlog; report the lag.
+- id: ravi
+  case: 'Maya''s 10:07 post is for followers only. Ravi, who doesn''t follow her, searches #eclipse. Does
+    he see it?'
+  passes: No. The top ranked posts' authors go to the follow graph in a second call, and hers fails for
+    Ravi, since he doesn't follow her.
+  steps:
+  - who-may-see
+  hints:
+  - Does the index know who's searching?
+  - Check after ranking, not in the index.
+  - Check the authors of the top posts against follows, blocks and mutes.
+- id: full-page
+  case: The check drops a few of Ravi's posts. Is his page still {{page_size}} long?
+  passes: 'Yes, on average: {{check_candidates}} are checked, and the visible ones fill a page {{visible_margin}}
+    over. If short, ask for more.'
+  steps:
+  - who-may-see
+  hints:
+  - How many posts do you check?
+  - Some fail the check.
+  - Fetch more than a page.
+- id: delete
+  case: Maya deletes her pier post at 10:20. Can anyone find it at 10:21? When does it leave the index?
+  passes: 'No: every query server lists it within seconds and drops it. The index drops it when its day
+    moves to disk or its week is rewritten, and only then does it leave the list.'
+  steps:
+  - deleted-posts
+  hints:
+  - Can you change the packed lists quickly?
+  - The query already checks every page.
+  - A changes log feeds a list of changed posts on every query server.
+- id: crash-gap
+  case: The post service crashes right after saving a post, before the log. Is the post ever searchable?
+  passes: Yes. A still-to-send row saved with the post lets a relay append it later.
+  steps:
+  - saved-and-sent
+  hints:
+  - What does the post store know?
+  - Save a note that it's still to send.
+  - A relay appends rows not yet marked sent.
+self_check:
+  mid:
+  - I asked about freshness, privacy and bursts.
+  - I kept a list of posts for each word.
+  - I split the index by post id.
+  - I indexed new posts from a log, so posting doesn't wait.
+  senior:
+  - I said why a split by word or by time fails.
+  - I kept the last week in memory, sized by a burst's writes.
+  - I set a deadline per machine with partial pages.
+  - I ranked in two stages, with the viewer's follows sent along.
+  - I let the log absorb a burst and reported the lag.
+  - I checked privacy after ranking, fetching more than a page.
+  staff:
+  - I worked the share of searches that meet a slow machine.
+  - I hid deletes with a list on every query server, fed by a changes log.
+  - I said when the index drops a deleted post, and what a restart does.
+  - I covered the crash between saving and the log, and the next page.
+variants:
+- id: exact-time
+  title: Results in exact time order
+  change: Show matches newest first, with no ranking. What changes, and what stays?
+- id: people
+  title: Search for people
+  change: Find accounts by name or handle as the user types. What index, and how big?
+- id: regions
+  title: Several regions
+  change: Serve searches from three regions. Where do the indexes live, and when is a delete done?
