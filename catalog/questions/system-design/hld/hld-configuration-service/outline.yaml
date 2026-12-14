@@ -1,0 +1,732 @@
+# Configuration Service: the story's spine, written before any other file, from the question alone.
+# Every other file of the question names these step ids. A number is an id in
+# numbers.yaml; a picture is an id in figures.yaml (map:<step> is the growing map's
+# stage for that step; <figure>:<group> is a staged figure shown up to that group).
+# Step ids name the situation each step meets, never its answer, since Sam's notes
+# and the simulated sessions read them.
+# v2, 14 Dec 2026: the outline review folded in (a request takes one set, an undo is
+# sent like any version, Omar's refused save made from the current version, approval,
+# the starting order, the rollout's row, long polling, one open change at a time).
+outline: 1
+question: hld-configuration-service
+
+hard: >-
+  A setting is read far more often than it changes, so
+  reading must be as dull as reading a variable and must survive any outage. Yet a
+  setting is live code: one valid-looking timeout can take a service down
+  everywhere in seconds. So the read side must never wait on anything, and the
+  change side must be slow and careful on purpose, while still undoing a change in
+  seconds. In between, a running process must never see half of a change.
+
+way_in:
+  main: grow-by-requirement
+  also: [follow-one-thing, break-every-step]
+  why: >-
+    The question asks four things in turn: how settings are stored, how a running
+    service gets a change, how a change reaches a few servers first, and how a
+    service survives the store being down. Each requirement adds one part, so a
+    newcomer starts from a table of settings and a service reading it, which they
+    follow in the first minute. One number, reads against changes, then moves
+    every read into the process, and the read side and the change side split.
+    We follow one change, Priya's two timeouts for checkout, from the console to a
+    request, and it carries the problem set in the question: two settings that
+    change together. The second half breaks the change side on purpose: a value
+    wrong on its face, a value valid and still wrong, a store that's down, and a
+    fault that shows only hours later.
+
+example:
+  story: >-
+    Checkout, an online shop's payment service, runs on 200 instances. Its
+    payment provider has become slow, so Priya, an engineer on the checkout team,
+    raises two settings together: the connect timeout from 500 ms to 1,500 ms, and
+    the request timeout from 1,000 ms to 2,000 ms. We follow her change from the
+    console to a checkout request. Later Omar, on the same team, sets the connect
+    timeout back to 500 ms. It passes every rule and still breaks checkout.
+  small: >-
+    The two timeouts, written into a running process one at a time, connect
+    first. The question shows a request that reads them between the two writes,
+    as a problem to keep in mind: what pair does it see? It sees connect 1,500 ms
+    with request 1,000 ms. The request gives up before its connection is even
+    allowed to finish, a pair that nobody saved and no check ever saw. Step 4
+    pays it off.
+  values:
+    engineer: Priya
+    colleague: Omar
+    service: checkout
+    connect_timeout_ms: [500, 1500]
+    request_timeout_ms: [1000, 2000]
+    versions: {before: v73, priya: v74, omar: v75}
+
+scope:
+  asks:
+    - you: How many services use it, and how many running copies?
+      them: About {{services}}, running as about {{instances}} in all. Some have two or three instances, some have hundreds.
+    - you: How often are settings read, and how often do they change?
+      them: The fleet serves {{peak_requests}} at peak, and a request reads a handful of settings. Engineers make about {{changes_per_day}} a day.
+    - you: What kinds of settings are they?
+      them: Timeouts, retry counts, pool sizes, limits, the addresses of other systems, and simple on and off switches. Passwords and keys live in a separate secrets store.
+    - you: How fast must a change arrive?
+      them: A normal change can take a while if that makes it safe. Undoing a bad change must take seconds, not minutes.
+    - you: What should a service do if this system is down?
+      them: Keep running on the settings it had. Nobody may be paged because of it, though changes can wait until it's back.
+    - you: Who makes changes, and does anyone check them?
+      them: Engineers on the owning team, from a console or a script. Production changes need a second person to approve, and auditors want who changed what, and when.
+    - you: One region or several?
+      them: Start with one. Staging and production are kept apart.
+  must:
+    - Keep each service's settings, and every change to them with who made it and when.
+    - Get a change into running processes without a redeploy.
+    - Refuse a change that is wrong on its face, and send a change to a few instances before all of them.
+    - Undo a bad change in seconds.
+    - Keep every service running on its last good settings while this system is down.
+  well:
+    - '{{setting_reads}} at peak, and none of them may fail or wait.'
+    - A released change reaches its instances within seconds.
+    - An undo reaches every instance in seconds.
+    - A request always sees one whole, checked set of settings, never half of a change.
+  not_now:
+    - Secrets, which need encryption and access rules of their own.
+    - Experiments that put users in groups and measure them. A simple on and off switch can live here.
+    - Code deploys.
+    - Several regions. It comes back in Go deeper.
+
+steps:
+  - id: no-redeploy
+    title: Change a setting without a redeploy
+    reason:
+      kind: requirement
+      says: 'Engineers must change a timeout while checkout runs. With settings in a file inside the package, every change is a deploy, and so is every undo.'
+    idea: >-
+      Keep settings outside the code, in one store. Each service owns a
+      namespace, its own group of settings, so checkout's connect timeout is one
+      row in checkout's namespace. A service also reads a few shared namespaces,
+      such as the addresses of common systems. An engineer edits a row from a
+      console. A service reads the row from the store whenever its code needs the
+      value.
+    moves: [simplest-design, real-sql]
+    cost: Every read is a call to the store.
+    leaves_open: Settings are read on nearly every request of every service. Can one store answer all of that?
+    numbers: []
+    term: namespace
+    pictures: [map:no-redeploy, settings-rows, 'read-path:through-store']
+    ask: Priya needs a longer timeout in the next ten minutes, and a deploy takes longer. Where should the timeout live?
+    wrong:
+      - says: 'Keep it in a file shipped with the code'
+        breaks: 'a change becomes a deploy, and undoing it takes another deploy'
+      - says: 'Read it from an environment variable'
+        breaks: 'it is read once at start, so a change still needs every process restarted'
+    exit: Why can't a timeout that must change during an incident live in the deploy package?
+
+  - id: every-request
+    title: Read settings on every request
+    reason:
+      kind: number
+      n: setting_reads
+      against: changes_per_day
+      says: 'The fleet reads {{setting_reads}} at peak, and engineers make {{changes_per_day}}: {{read_ratio}} for every change. Each read would wait on the store, and when the store is down, every service is down.'
+    idea: >-
+      Keep each process's settings in its own memory. A small library inside
+      every service process, the config agent, loads the process's namespaces
+      when it starts and answers every read from memory, with no network call.
+      An instance holds {{instance_bytes}}, nothing next to its memory. The store
+      now only sees loads and changes, never reads.
+    moves: [breaking-number, options-with-verdicts]
+    options:
+      - try: 'A faster store, with copies to share the reads'
+        verdict: breaks
+        why: 'every request still waits on the network, and the store''s outage is still every service''s outage'
+      - try: 'A shared cache in front of the store'
+        verdict: breaks
+        why: 'still a network call per read, and the cache becomes the thing that takes every service down'
+      - try: 'The settings in each process''s memory'
+        verdict: 'our pick'
+    cost: A library in every service, and a copy of its settings in every process.
+    leaves_open: The copy is loaded once at start. When Priya saves a change, the running processes never hear of it.
+    numbers: [setting_reads, changes_per_day, read_ratio, instance_bytes]
+    term: local-cache
+    pictures: [map:every-request, 'read-path:in-memory', reads-changes]
+    ask: Settings are read on nearly every request. How many reads are there for each change, and where should a read go?
+    wrong:
+      - says: 'A bigger database with read copies'
+        breaks: 'every request still waits on the network, and a store outage is still every service''s outage'
+      - says: 'Keep a copy in the process and reload it every few seconds'
+        works_at_a_cost: 'the copy in memory is right; how a change reaches it is the next step''s question, and reloading is one answer there'
+    exit: Why does a read never leave the process, even though the store could be made fast?
+
+  - id: reach-running
+    title: Get a change to a running process
+    reason:
+      kind: requirement
+      says: 'An undo must reach every instance in seconds. Priya saves her change, and checkout''s {{service_instances}} still hold the old timeouts.'
+    idea: >-
+      A distribution service sits between the store and the agents. It reads
+      every namespace's settings from the store and keeps them in memory. Its
+      nodes hear of each save through a watch on the store, only {{dist_nodes}}
+      watchers, and re-read everything after a gap.
+      Each agent opens one long-lived stream to it when it starts, for all the
+      namespaces it reads. When a namespace changes, the distribution service
+      sends the change down every stream that reads it, in about a second.
+      Nothing is sent while nothing changes. At {{streams_per_node}} on a node,
+      {{dist_nodes}} hold every stream with one spare.
+    moves: [options-with-verdicts]
+    options:
+      - try: 'Each agent asks the distribution service every {{poll_s}}'
+        verdict: 'works at a cost'
+        why: 'only {{slow_poll_rate}}, but an undo takes up to {{poll_s}} to reach the last instance'
+      - try: 'Each agent asks every second'
+        verdict: 'works at a cost'
+        why: '{{fast_poll_rate}}, nearly all answered "nothing new"'
+      - try: 'Each agent asks, and the answer waits until something changes'
+        verdict: 'works at a cost'
+        why: 'as fast as a stream; each answer ends the request, so the agent asks again every time'
+      - try: 'One open stream to each agent'
+        verdict: 'our pick'
+    cost: >-
+      {{instances}} open streams to keep, and a few servers to hold them. A
+      stream that drops must catch up on what it missed.
+    leaves_open: >-
+      Priya's change holds two settings that belong together. Requests are
+      reading them the whole time the agent takes the change in. Remember the
+      problem from the start.
+    numbers: [poll_s, slow_poll_rate, fast_poll_rate, streams_per_node, dist_nodes]
+    term: watch
+    pictures: [map:reach-running, undo-arrival]
+    ask: Priya saves. How does a checkout process that is already running find out, in seconds?
+    wrong:
+      - says: 'Ask for changes every half minute'
+        works_at_a_cost: 'an undo takes up to {{poll_s}} to reach the last instance; asking every second costs {{fast_poll_rate}}, nearly all for nothing'
+      - says: 'Let the store hold the streams itself'
+        works_at_a_cost: 'the store then holds {{instances}} connections, and it is the one part we want quiet and careful'
+    exit: Why does a stream beat asking for changes, when an undo must take seconds?
+
+  - id: two-timeouts
+    title: Change two settings together
+    reason:
+      kind: example
+      says: 'The problem: the agent writes connect 1,500 ms, then request 2,000 ms. A request in between sees connect 1,500 ms with request 1,000 ms, a pair nobody saved.'
+    idea: >-
+      The agent never edits the set requests are reading. It copies the
+      namespace's current set, applies the whole change to the copy, checks it,
+      and then replaces one pointer. Each request takes the current set once,
+      when it starts, and reads every setting from that set. So a request
+      already running keeps the set it started with, and the next one sees the
+      whole new set. Only one namespace swaps as a whole, so settings that must
+      change together belong in one namespace.
+    worked: >-
+      Before: connect 500, request 1,000. Written key by key, connect first, a
+      request between the writes reads connect 1,500 and request 1,000. Built
+      aside and swapped, with each request holding one set: every request reads
+      either 500 and 1,000, or 1,500 and 2,000, never a mix.
+    moves: [tiny-example, options-with-verdicts]
+    options:
+      - try: 'Write each changed setting into the live set'
+        verdict: breaks
+        why: 'a request between two writes sees a pair nobody saved'
+      - try: 'Swap in a new set, but look up the pointer on every read'
+        verdict: breaks
+        why: 'a request that reads connect before the swap and request after it still sees a mix'
+      - try: 'Lock the set while writing'
+        verdict: breaks
+        why: 'unless each request holds the lock from start to end; then one slow request holds up the change, and a waiting change holds up new requests'
+      - try: 'Build a whole new set aside, swap it in, and let each request hold one set'
+        verdict: 'our pick'
+    cost: A second copy of one namespace in memory for a moment, {{namespace_bytes}}.
+    leaves_open: >-
+      The agent threw the old set away, and the store overwrote its rows. If
+      the new timeouts turn out wrong, what were the old ones?
+    numbers: [namespace_bytes]
+    term: atomic-swap
+    pictures: ['two-writes:mixed', 'two-writes:swapped', map:two-timeouts]
+    ask: The agent receives both timeouts while requests keep reading. What can a request see, and how do you stop it?
+    wrong:
+      - says: 'Apply them quickly, one after the other'
+        breaks: 'however quick, a request can read between them and see connect 1,500 ms with request 1,000 ms'
+      - says: 'Swap in a whole new set'
+        works_at_a_cost: 'right, if each request holds the set it started with; looking the set up again on every read can still mix two sets'
+      - says: 'Lock the settings while you write'
+        breaks: 'it breaks unless each request holds the lock throughout; then one slow request holds up the change'
+    exit: Why does a request never see half of Priya's change?
+
+  - id: old-values
+    title: Know what the settings were before
+    reason:
+      kind: example
+      says: 'An hour after Priya''s change, checkout''s errors climb. Omar asks what the connect timeout was before, who changed it and when. The row was overwritten, so the store can''t say.'
+    idea: >-
+      Never overwrite. Every save makes a new numbered version of the whole
+      namespace, which is never edited: Priya's change turns v73 into v74. Each
+      version records the version it was made from, who saved it and when, and a
+      hash of its values. The namespace's current version is a pointer to one of
+      them. An agent now holds a version, so after a dropped stream it says "I
+      hold v73" and gets what changed since.
+    moves: [wrong-answer-failing]
+    cost: >-
+      A namespace is {{namespace_bytes}}, and keeping each version whole costs
+      {{history_year}} a year. A small database holds that; versions older than
+      a year can move to cheaper storage.
+    leaves_open: >-
+      The store now keeps anything it is given. Nothing stops a value that is
+      wrong on its face.
+    numbers: [namespace_bytes, history_year]
+    term: immutable-version
+    pictures: ['change-history:first', map:old-values]
+    ask: Checkout's errors climb an hour after a change. What would you need the store to tell you?
+    wrong:
+      - says: 'Keep a log of edits beside the rows'
+        works_at_a_cost: 'the log says what changed, but rebuilding a whole past set means replaying it, and an agent still can''t name what it holds'
+      - says: 'Ask Priya what the old values were'
+        breaks: 'she may be asleep, and an undo by memory is a new, unchecked change'
+    exit: Why keep every version whole, rather than only the latest values?
+
+  - id: bad-value
+    title: Refuse a change that is wrong on its face
+    reason:
+      kind: example
+      says: 'Omar opens checkout''s settings at v74 and raises the connect timeout to 3,000 ms. That is above the request timeout of 2,000 ms, so a request gives up before its connection may finish. The store would save it.'
+    idea: >-
+      All changes go through a change API. A save sends only the settings it
+      changes, and the version it was made from. The API builds the whole new
+      version from that base and checks it against each setting's rule: its
+      type, its range, and rules between settings that the owning team
+      declares, such as connect below request. Omar's pair breaks that rule, so
+      his save is refused. A saved version is released only once a second
+      engineer approves it, and the version records both names. So a namespace
+      has two pointers: the current version, which changes build on, and the
+      released version, which agents get. Team roles say who may save, approve
+      or only look, and agents prove their service with a certificate to read
+      only its namespaces.
+    moves: [tiny-example, options-with-verdicts]
+    options:
+      - try: 'Accept anything that parses'
+        verdict: breaks
+        why: 'a timeout of zero, or connect above request, parses fine'
+      - try: 'Check each setting on its own'
+        verdict: breaks
+        why: 'connect 3,000 ms is a fine timeout alone; only the pair is wrong'
+      - try: 'Check the whole new version, built from its base'
+        verdict: 'our pick'
+    cost: Rules to write and keep, and an approval for every production change.
+    leaves_open: Every saved version is valid. It is still sent to every instance at once, and the store holds it. What if the store goes down?
+    numbers: []
+    term: schema-validation
+    pictures: [checkout-rules, 'omar-edit:refused', map:bad-value]
+    ask: Omar saves a connect timeout of 3,000 ms while the request timeout is 2,000 ms. What should catch it, and when?
+    wrong:
+      - says: 'The service will fail its health checks, and we''ll see it'
+        breaks: 'by then every instance runs it; a value wrong on its face should never be saved'
+      - says: 'Check each setting''s range'
+        breaks: '3,000 ms is in range; only the pair with the request timeout is wrong'
+    exit: Why must the check look at the whole new version, built from its base?
+
+  - id: store-down
+    title: Start a process while the store is down
+    reason:
+      kind: example
+      says: 'The store is down for twenty minutes. Running instances carry on from memory. A distribution node restarts in that time, and has nothing to load. A checkout instance restarts too, and its memory is empty.'
+    idea: >-
+      The agent writes each set it applies to the local disk, whole, with its
+      version and hash, and marks it proven once the process has served on it
+      a few minutes. The newest proven set is the last known good. A starting agent asks the distribution service first,
+      and waits {{ask_timeout_s}} at most, since a set on disk may be old or
+      just undone. Without an answer, it loads its last known good set. Without one, it
+      takes the copy of the settings built into its deploy package, if it is
+      under an age limit. If all three fail, it refuses to start. Once its
+      stream connects, it catches up.
+    moves: [options-with-verdicts, numbered-flow]
+    options:
+      - try: 'Start on defaults written in the code'
+        verdict: breaks
+        why: 'defaults drift from what production runs, so it may point at the wrong system and still look healthy'
+      - try: 'Wait for the store'
+        verdict: breaks
+        why: 'a store outage stops every deploy and every restart'
+      - try: 'The distribution service, then disk, then the packaged copy, else refuse'
+        verdict: 'our pick'
+    cost: >-
+      A process may start on settings hours old, though each was valid once. In a
+      long outage a brand new machine with nothing on disk and an old package
+      won't start; the instances already running still serve. Many starting at
+      once would hurt, so deploys pause while the store is down, and the disk
+      copy lives on the host, where a fresh container finds it.
+    leaves_open: Every version that reaches a process is valid. A valid value can still be wrong for today's traffic.
+    numbers: [ask_timeout_s]
+    term: last-known-good
+    pictures: [cold-start, map:store-down]
+    ask: The store is down and a checkout instance restarts. Where does it get its settings?
+    wrong:
+      - says: 'Use the defaults in the code'
+        breaks: 'they drift from production, so the process can serve wrong answers and look healthy'
+      - says: 'Wait until the store is back'
+        breaks: 'every deploy and every crash in the fleet then waits on this system'
+      - says: 'Load the set on disk first'
+        works_at_a_cost: 'it needs no network, but the set may be hours old or one that was just undone, so ask the distribution service first, briefly'
+    exit: In what order does a starting process look for its settings, and why refuse rather than guess?
+
+  - id: slow-provider
+    title: Send a change to a few servers first
+    reason:
+      kind: number
+      n: failed_all
+      says: 'Omar sets the connect timeout back to 500 ms, v75. Every rule passes. But the provider is slow today, so payment calls fail. Alarms take {{detect_s}} to get a person acting; sent everywhere, at worst every call fails, and that is {{failed_all}}.'
+    idea: >-
+      Saving and releasing are separate. A rollout controller releases a version
+      in waves: {{wave1_instances}} of checkout's {{service_instances}} first,
+      then a quarter, then all. Its plan is one row in the store: the stable
+      version, the new one, and the share that runs the new one, picked by a
+      hash of the instance id within each zone, so an instance that starts
+      mid-rollout follows the same rule. Each agent gives its instance id when it
+      connects, gets the stable or the new version as the row picks, never an
+      unapproved one, and reports what it applied. Each wave is watched before
+      the next, and a namespace has one rollout at a time; new saves wait for it.
+    moves: [breaking-number, options-with-verdicts]
+    options:
+      - try: 'Stricter rules'
+        verdict: breaks
+        why: '500 ms is a fine timeout on most days; no rule knows the provider is slow today'
+      - try: 'Send it to every instance at once, and watch'
+        verdict: breaks
+        why: '{{failed_all}} fail before anyone reacts'
+      - try: 'Send it to a small wave first'
+        verdict: 'our pick'
+    cost: >-
+      A normal change reaches every instance after {{last_wave_min}}, and its
+      rollout ends after {{rollout_min}}, which the question allowed. A bad one
+      fails {{failed_wave}} at worst on the first wave. A new save waits until
+      the rollout finishes or halts.
+    leaves_open: Somebody has to decide each wave is fine, and a person watching graphs is slow and gets paged.
+    numbers: [detect_s, failed_all, wave1_instances, service_instances, failed_wave, last_wave_min, rollout_min]
+    term: canary
+    pictures: [failed-requests, 'release-timeline:waves', map:slow-provider]
+    ask: Omar's timeout passes every rule and still breaks checkout under today's traffic. How do you limit the damage?
+    wrong:
+      - says: 'Add a rule against short timeouts'
+        breaks: 'the same value is right on a normal day; rules can''t see today''s traffic'
+      - says: 'Test it in staging first'
+        works_at_a_cost: 'worth doing, but staging doesn''t call today''s slow provider with real traffic'
+    exit: Why does a change that passes every rule still go to a few instances first?
+
+  - id: slow-day
+    title: Stop a bad wave without waiting for a person
+    reason:
+      kind: example
+      says: 'That afternoon the provider is slow for everyone, and checkout''s errors rise on every instance. A fixed error limit would halt any change released now; a timer lets Omar''s through unless someone is watching.'
+    idea: >-
+      Every instance already reports its metrics, tagged with the version it
+      runs. The controller compares the wave with the instances still on the
+      stable version, at the same moment: same traffic, same hour, same slow
+      provider. It looks at errors, latency, crashes and agents that refused the
+      change, every few seconds, for {{bake_min}} per wave. As soon as the
+      wave is clearly worse, it halts the rollout. If not, the next wave starts.
+      The last wave holds a few instances back to compare with. A shared
+      namespace's waves span the fleet, and each service is compared with its
+      own stable instances.
+    moves: [options-with-verdicts]
+    options:
+      - try: 'A person watches each wave'
+        verdict: 'works at a cost'
+        why: 'slow, and someone is paged for every change'
+      - try: 'Move on after a timer, or under a fixed error limit'
+        verdict: breaks
+        why: 'a slow day looks like a bad change, and a bad change on a quiet day passes'
+      - try: 'Compare the wave with the rest, at the same moment'
+        verdict: 'our pick'
+    cost: >-
+      The rest must stay on one version, which one rollout at a time already
+      gives. A service with a few instances makes a weak comparison; it gets a
+      longer watch and leans on crashes and refusals.
+    leaves_open: The halt stops v75 spreading, but stopping isn't undoing. {{wave1_instances}} still run it.
+    numbers: [bake_min, wave1_instances]
+    term: canary-analysis
+    pictures: ['slow-afternoon:split', 'release-timeline:halt', map:slow-day]
+    ask: The provider slows down for everyone while Omar's change is in its first wave. How does the system tell a bad change from a bad afternoon?
+    wrong:
+      - says: 'Halt when errors pass a fixed level'
+        breaks: 'today the provider pushes every instance past it, and a good change halts'
+      - says: 'Wait out the wave, then compare before and after'
+        breaks: 'the provider changed in between, so before and after differ for both'
+    exit: Why compare the wave with the instances that haven't changed, rather than with an hour ago?
+
+  - id: undo-now
+    title: Undo a change in seconds
+    reason:
+      kind: requirement
+      says: 'Undoing a bad change must take seconds. {{wave1_instances}} of checkout run v75 and fail payment calls right now.'
+    idea: >-
+      The rollout's row names its stable version, v74, which the rest of
+      checkout runs right now. The controller halts and points the wave back in
+      the same write, with no person: the row now says the wave runs v74. The distribution service sends v74 to
+      those agents. Each takes a lower version without fuss, since it is told
+      which version to run, and swaps it in. There are no waves: v74 is what the
+      rest of checkout runs. The halt also moves the namespace's current version
+      back to v74, so the next change is made from it. A person's undo during a
+      rollout takes the same path.
+    moves: [options-with-verdicts]
+    options:
+      - try: 'Type the old value back in as a new change'
+        verdict: breaks
+        why: 'relies on memory under pressure, and the new change waits for approval and the waves'
+      - try: 'Redeploy checkout'
+        verdict: breaks
+        why: 'takes as long as a deploy, and the settings aren''t in the package'
+      - try: 'Point the wave back at the stable version'
+        verdict: 'our pick'
+    cost: It works only while the rollout runs. Once the last wave is done, the rollout is over, and an undo is a new change.
+    leaves_open: A change that hurts only later, after its last wave, and after someone else's change on top.
+    numbers: [wave1_instances]
+    term: rollback
+    pictures: [halted-wave, map:undo-now]
+    ask: '{{wave1_instances}} run Omar''s bad timeout. How do they go back, and why can that skip the waves?'
+    wrong:
+      - says: 'Send v74 out again as a new change, through the waves'
+        works_at_a_cost: 'safe, but it waits behind the rules, an approval and the waves, for something those instances ran minutes ago'
+      - says: 'Ask Omar to type the old value back'
+        breaks: 'it relies on memory, and it is a new change that waits through the waves'
+    exit: Why may an undo during a rollout skip the waves?
+
+  - id: evening-peak
+    title: Undo a change after a later one
+    reason:
+      kind: example
+      says: 'Omar''s v76 cuts payment retries from three to one, passing every wave on a quiet morning. Priya''s v77 then raises the cart''s item limit. At the evening peak the provider drops a few calls, one retry isn''t enough, and checkout fails.'
+    idea: >-
+      A revert. The change API makes a new version, v78, from the newest one,
+      v77, with only v76's settings set back to what they were before v76. It is
+      checked like any change. If one of v76's settings has changed again since,
+      the revert is refused and a person decides. With nothing saved after v76,
+      the same revert simply sets v76's settings back. During an incident it
+      takes a fast path: a second approver and every rule, but no waves, so it
+      lands in seconds. If another rollout is running, the fast path halts it
+      first and builds the revert on the stable version.
+    worked: >-
+      v75 was halted, so v76 was made from v74. v76 changed retries, three to one.
+      v77 changed the item limit. Pointing back at v75 is impossible, and at v74
+      would undo v77 too. v78 is v77 with retries set back to three.
+    moves: [tiny-example, options-with-verdicts]
+    options:
+      - try: 'Point everything back at v74'
+        verdict: breaks
+        why: 'it quietly undoes Priya''s v77 too'
+      - try: 'Revert v76 through the normal waves'
+        verdict: 'works at a cost'
+        why: 'safe, but the instances in the revert''s last wave keep failing for {{revert_wait_min}} until it reaches them'
+      - try: 'Revert v76 on the fast path'
+        verdict: 'our pick'
+    cost: The fast path has no wave to catch a mistake in the revert itself, so it is kept for when the bad version hurts now. Outside an incident a revert takes the normal waves.
+    leaves_open: Nothing. This is the final design.
+    numbers: [revert_wait_min]
+    term: revert
+    pictures: ['change-history:revert', map:evening-peak]
+    ask: Omar's change breaks checkout hours after its last wave, and Priya has released another change since. How do you undo only Omar's?
+    wrong:
+      - says: 'Roll back to the version before Omar''s'
+        breaks: 'it undoes Priya''s later change too, which nobody asked for'
+      - says: 'No wave caught it, so the waves failed'
+        breaks: 'a fault that shows only at the evening peak can''t be caught by waves run on a quiet morning; the history shows what changed, the failures are dropped calls, and v76 cut retries'
+    exit: How do you undo one version without undoing the ones after it?
+
+final:
+  picture: map:final
+  flows:
+    - id: flow-change
+      title: Priya's change, end to end
+      lines:
+        - Priya opens checkout's settings at v73 and raises both timeouts.
+        - The change API builds v74 from v73, checks every rule on the whole of it, and saves it only if v73 is still current.
+        - Omar approves v74, and Priya starts its rollout. Stable is v73.
+        - The rollout controller writes the rollout's row, with {{wave1_instances}} in the first wave, some from every zone.
+        - The distribution service sends each of their agents the two changed settings, from v73 to v74.
+        - Each agent copies its set, applies the change, checks the hash, swaps it in, writes v74 to disk, and reports it.
+        - The controller compares the wave with the rest for {{bake_min}}, then widens, until all {{service_instances}} run v74.
+        - A checkout request takes the current set, and reads the connect timeout from memory, 1,500 ms.
+    - id: flow-start
+      title: An instance starts, then serves
+      lines:
+        - A new checkout instance starts during a deploy.
+        - Its agent asks the distribution service for checkout's settings, and gets the released version, v74, well inside {{ask_timeout_s}}.
+        - It checks the hash, swaps the set in, writes it to disk, and the process starts serving.
+        - The stream stays open. A request reads the request timeout from memory, 2,000 ms.
+  stored: stores
+
+recap:
+  picture: map:final
+  check_yourself: from-exits      # one question per step, from each step's exit
+
+go_deeper:
+  - id: crash-loop
+    title: 'A version that crashes the process'
+    covers: 'an unproven set on disk at start as a sign of a crash, marking a version bad after a second crash, naming it when asking so the stable version comes back, refusing it from any source, and what happens after the last wave'
+    pictures: [crash-restart]
+  - id: live-or-restart
+    title: 'Settings that can''t change live'
+    covers: 'timeouts swap at once; an address needs new connections opened before the old close; a pool size read at start needs a restart in waves; each rule says which, and the agent reports a change applied only when it is'
+  - id: node-dies
+    title: 'Distribution nodes die'
+    covers: 'what a change message carries ({{delta_push}} against {{full_push}}), reconnecting with what an agent holds instead of {{reconnect_full}}, a random wait, a heartbeat naming the version each agent should run, and every node down: processes keep their memory, new ones start from disk, and an undo waits'
+    pictures: [node-failover]
+  - id: control-fails
+    title: 'The store or the controller fails'
+    covers: 'a majority of {{store_replicas}} across three zones and a new leader in seconds; a controller with no state of its own, one conditional write per move, and holding when metrics stop'
+  - id: code-and-settings
+    title: 'Code and settings out of step'
+    covers: 'a setting read by code not yet deployed, a code rollback, defaults declared in the rule, removing a setting, and switches that can''t be undone'
+  - id: small-services
+    title: 'Services with a few instances'
+    covers: 'a first wave of one, why the comparison is weak, longer watches and hard signals'
+  - id: sidecar
+    title: 'A library or a sidecar'
+    covers: 'one agent library per language against one small process beside each service that writes a file the service reads, and what each costs'
+  - id: other-ways
+    title: 'Several regions, and switches for some users'
+    covers: 'a distribution service per region, regions as waves, layers per region over one namespace, and where a switch ends and an experiment begins'
+
+pictures:
+  - id: question
+    shows: 'Engineers change settings on one side; hundreds of services read them on the other'
+    kind: 'question picture'
+    look: sketch
+    where: question
+  - id: map
+    shows: 'The system, a stage per step'
+    kind: 'growing system map'
+    look: sketch
+    where: 'every step'
+    stages: [no-redeploy, every-request, reach-running, old-values, bad-value, store-down, slow-provider, slow-day]
+    note: 'the services read the store at no-redeploy and stop at every-request; two-timeouts, undo-now and evening-peak show the stage before; the change API comes at bad-value, the agent''s disk at store-down, the rollout controller at slow-provider and the metrics at slow-day'
+  - id: two-writes
+    shows: 'Priya''s two timeouts written one at a time, a request between, then built aside and swapped'
+    kind: 'row strips, staged'
+    look: sketch
+    where: [question, two-timeouts]
+    stages: [writes, mixed, swapped]
+  - id: settings-rows
+    shows: 'Checkout''s namespace as rows, and a read'
+    kind: 'table and SQL'
+    look: clean
+    where: no-redeploy
+  - id: read-path
+    shows: 'A request''s read: through the store, then from memory, with the store down'
+    kind: 'hand-made drawing, two stages'
+    look: sketch
+    where: [no-redeploy, every-request]
+    stages: [through-store, in-memory]
+  - id: reads-changes
+    shows: 'Setting reads against changes in one second'
+    kind: 'bar chart, log scale'
+    look: clean
+    where: every-request
+  - id: undo-arrival
+    shows: 'When an undo reaches the last instance: asking now and then, or a stream'
+    kind: timeline
+    look: clean
+    where: reach-running
+  - id: change-history
+    shows: 'Checkout''s versions, each made from the one before'
+    kind: 'chain of boxes, staged'
+    look: sketch
+    where: [old-values, evening-peak]
+    stages: [first, later, revert]
+  - id: checkout-rules
+    shows: 'Checkout''s setting rules: type, range, and the rule between the timeouts'
+    kind: table
+    look: clean
+    where: bad-value
+  - id: omar-edit
+    shows: 'Omar''s save, made from v74, meets the change API'
+    kind: 'step-through'
+    look: sketch
+    where: bad-value
+    stages: [save, refused]
+  - id: cold-start
+    shows: 'Where a starting process looks for its settings, in order'
+    kind: 'numbered flow'
+    look: sketch
+    where: store-down
+  - id: failed-requests
+    shows: 'Failed checkout requests: every instance against the first wave, to scale'
+    kind: 'bar chart to scale'
+    look: clean
+    where: slow-provider
+  - id: release-timeline
+    shows: 'A change''s waves over time, watched, then halted'
+    kind: 'bands on a time axis'
+    look: clean
+    where: [slow-provider, slow-day]
+    stages: [waves, halt]
+  - id: slow-afternoon
+    shows: 'Failing requests before the slowdown, then the rest and the wave'
+    kind: 'bar chart'
+    look: clean
+    where: slow-day
+    stages: [rest, split]
+  - id: halted-wave
+    shows: 'The first wave on v75 goes back to v74, the rest unchanged'
+    kind: 'row strips, staged'
+    look: sketch
+    where: undo-now
+  - id: flow-change
+    shows: 'Priya''s change, end to end'
+    kind: 'numbered flow, animated'
+    look: sketch
+    where: final
+  - id: flow-start
+    shows: 'An instance starts, then serves'
+    kind: 'numbered flow'
+    look: sketch
+    where: final
+  - id: stores
+    shows: 'What''s stored where'
+    kind: tables
+    look: clean
+    where: final
+  - id: crash-restart
+    shows: 'An instance crashes on a new version and restarts'
+    kind: step-through
+    look: sketch
+    where: 'go deeper'
+  - id: node-failover
+    shows: 'A distribution node dies and its agents reconnect'
+    kind: 'step-through'
+    look: sketch
+    where: 'go deeper'
+
+# numbers_draft: each number the steps, scope and go deeper show, with a formula sketch.
+# Recomputed with python, 14 Dec 2026. Givens from the old solution.yaml unless marked new.
+# Givens:
+#   services            services that read settings, 400
+#   instances           running instances in all, 20,000
+#   peak_requests       requests a second at peak, 2 million
+#   reads_per_request   setting reads per request, 5 (not shown; feeds setting_reads)
+#   changes_per_day     changes a day, 2,000
+#   keys_per_namespace  settings in a namespace, 300
+#   value_bytes         bytes per setting with name and type, 200
+#   namespaces_per_instance  namespaces one instance reads, 4
+#   streams_per_node    open streams one distribution node holds, 10,000
+#   poll_s              a slow poll, 30 seconds
+#   fast_poll_s         a poll fast enough for an undo, 1 second (new)
+#   ask_timeout_s       how long a starting agent waits for the distribution service, 2 seconds (new)
+#   service_instances   checkout's instances, 200
+#   service_requests    checkout's requests a second, 10,000
+#   wave1_share         5%, waves 3, the second wave a quarter (said in words)
+#   bake_min            watch per wave, 10 minutes
+#   store_replicas      5 (go deeper only)
+#   detect_s            alarms to get a person acting, 120 seconds
+# Formulas:
+#   setting_reads   = peak_requests * reads_per_request           (10 million reads a second)
+#   change_rate     = changes_per_day / DAY                       (about 0.023 changes a second; the chart only)
+#   read_ratio      = setting_reads / change_rate                 (about 432 million reads per change)
+#   namespace_bytes = keys_per_namespace * value_bytes            (60 KB)
+#   instance_bytes  = namespace_bytes * namespaces_per_instance   (240 KB)
+#   history_year    = changes_per_day * namespace_bytes * YEAR / DAY   (about 44 GB)
+#   dist_nodes      = ceil(instances / streams_per_node) + 1      (3 nodes)
+#   slow_poll_rate  = instances / poll_s                          (about 667 requests a second; it fits, so slow polling is a trade)
+#   fast_poll_rate  = instances / fast_poll_s                     (20,000 requests a second)
+#   wave1_instances = service_instances * wave1_share / 100       (10 instances)
+#   rollout_min     = bake_min * waves                            (30 minutes, until the last wave's check ends)
+#   last_wave_min   = bake_min * (waves - 1)                      (20 minutes, when a normal change's last wave starts)
+#   revert_wait_min = bake_min * (waves - 1)                      (20 minutes, until the last wave starts)
+#   failed_all      = service_requests * detect_s                 (1.2 million requests, at worst: every call fails)
+#   failed_wave     = failed_all * wave1_share / 100              (60,000 requests)
+# Go deeper only:
+#   delta_push      = instances * value_bytes                     (4 MB)
+#   full_push       = instances * namespace_bytes                 (1.2 GB)
+#   reconnect_full  = instances / dist_nodes * instance_bytes     (1.6 GB, one node's share of the agents)

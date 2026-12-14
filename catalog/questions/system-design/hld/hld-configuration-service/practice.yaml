@@ -1,0 +1,196 @@
+# Practice on your own: the plan, and the checkpoints a design must pass, three hints each.
+brief: Design a configuration service. Engineers keep settings such as timeouts there, and {{instances}}
+  running instances of {{services}} pick up changes without a redeploy. Reads must never fail or wait,
+  changes must be checked, sent to a few instances first and undone in seconds, and services keep running
+  when the store is down. The fleet serves {{peak_requests}} at peak, and engineers make {{changes_per_day}}.
+plan:
+- part: 'Scope: reads, changes, failure and approval'
+  minutes: 5
+- part: A store, reads from memory, and getting a change out
+  minutes: 10
+- part: 'One change done right: whole, versioned, checked'
+  minutes: 10
+- part: Starting with the store down
+  minutes: 5
+- part: Waves, comparing a wave, undo and revert
+  minutes: 15
+checkpoints:
+- id: ten-minutes
+  case: Priya must change checkout's timeout in ten minutes, and a deploy takes longer. Can she?
+  passes: Yes. Settings live outside the code in a store, and a change is an edit, not a deploy.
+  steps:
+  - no-redeploy
+  hints:
+  - What does a change cost if the setting lives in the package?
+  - An environment variable is read only at start.
+  - Keep settings in a store, grouped per service, that engineers edit while services run.
+- id: read-load
+  case: The fleet reads {{setting_reads}} at peak. How many of those reads reach your store?
+  passes: None. Each process reads from its own memory; the store sees only starts and changes.
+  steps:
+  - every-request
+  hints:
+  - Compare the reads with the changes.
+  - Engineers make {{changes_per_day}}.
+  - Keep each process's settings in its memory, and answer every read there.
+- id: store-blip
+  case: The store is down for one minute at peak. Do checkout's requests fail?
+  passes: No. Reads come from memory, and changes simply wait.
+  steps:
+  - every-request
+  - store-down
+  hints:
+  - Where does a read go in your design?
+  - Does any read make a network call?
+  - Answer reads from memory, so the store's outage touches only changes.
+- id: undo-reach
+  case: An undo is saved. When does the last of {{instances}} have it?
+  passes: 'Within about a second: every agent holds an open stream, and the change is sent down it.'
+  steps:
+  - reach-running
+  hints:
+  - How does a running process hear of a change?
+  - Asking every {{poll_s}} means up to {{poll_s}} of waiting.
+  - Keep one open stream per agent, and send each change down it.
+- id: half-change
+  case: A request reads both timeouts while the agent applies Priya's change. Can it see connect 1,500
+    ms with request 1,000 ms?
+  passes: No. The new set is built aside and swapped in with one pointer, and each request reads from
+    the one set it took.
+  steps:
+  - two-timeouts
+  hints:
+  - What if the agent writes connect, then request?
+  - Even a swap can mix if a request looks the set up on every read.
+  - Build the whole set aside, swap one pointer, and let each request hold one set.
+- id: what-before
+  case: Omar asks what the connect timeout was yesterday, and who changed it. What does your store say?
+  passes: Every save is a numbered version of the whole namespace, never edited, with its author, time
+    and base.
+  steps:
+  - old-values
+  hints:
+  - What does an overwrite lose?
+  - A log of edits makes you replay it.
+  - Make every save a new version, kept whole, and point at the current one.
+- id: same-base
+  case: Priya and Omar both open v74 and save different changes a second apart. What happens to the second
+    save?
+  passes: It's refused, since its base is no longer current; the save is one conditional write.
+  steps:
+  - bad-value
+  hints:
+  - Which version was the second save made from?
+  - Is that version still current when it arrives?
+  - Save only if the base is still current, in one conditional write.
+- id: bad-pair
+  case: Omar saves connect 3,000 ms while request is 2,000 ms. Each is in its own range. What happens?
+  passes: The whole new version is checked against declared rules, including connect below request, so
+    it's refused before saving.
+  steps:
+  - bad-value
+  hints:
+  - Is 3,000 ms wrong on its own?
+  - The problem is the pair.
+  - Build the whole version and check rules between settings before saving.
+- id: cold-start
+  case: The store is down and the distribution service doesn't answer. A checkout instance restarts. What
+    does it run on?
+  passes: Its last known good set, the newest one it served on for a few minutes, from its local disk;
+    else a recent packaged copy; else it refuses to start.
+  steps:
+  - store-down
+  hints:
+  - The process ran on some set before it restarted.
+  - Defaults in code drift from production.
+  - Write each proven set to disk; at start ask briefly, then disk, then package, else refuse.
+- id: valid-wrong
+  case: A valid timeout breaks checkout on a slow day. How many requests fail before anyone acts?
+  passes: 'Only the first wave''s share: at worst {{failed_wave}}, not {{failed_all}}, because changes
+    go out in waves.'
+  steps:
+  - slow-provider
+  hints:
+  - Can any rule know the provider is slow today?
+  - How long until a person acts?
+  - Release to a small first wave from every zone, watch it, then widen.
+- id: bad-afternoon
+  case: Errors rise on every instance during a rollout, because the provider is slow. Does your rollout
+    halt?
+  passes: Only if the wave is worse than the rest at the same moment; a fixed limit or timer isn't used.
+  steps:
+  - slow-day
+  hints:
+  - Which instances share the slow provider but not the change?
+  - Before and after both changed.
+  - Compare the wave with the rest, by version, at the same moment.
+- id: wave-back
+  case: The first wave runs v75 and fails payment calls. How long until it's back on v74?
+  passes: Seconds. The rollout's row is pointed back at the stable version in one write, with no waves.
+  steps:
+  - undo-now
+  hints:
+  - Is v74 new to checkout?
+  - The rollout already names its stable version.
+  - Point the wave back at the stable version; it skips the waves.
+- id: later-fault
+  case: v76 breaks checkout at the evening peak, and v77 has been released since. How do you undo only
+    v76?
+  passes: 'A revert: v78, built from v77 with only v76''s settings set back, checked, and on a fast path
+    in an incident.'
+  steps:
+  - evening-peak
+  hints:
+  - What does going back to v74 lose?
+  - Build on the newest version instead.
+  - Make a new version from v77 with only v76's settings set back.
+- id: crash-loop
+  case: v75 crashes the process within a minute. It restarts. Does it crash again?
+  passes: Once, not forever. The disk shows v75 never served a few minutes, so after a second crash the
+    agent marks v75 bad. It names v75 when it asks, gets the stable version, and refuses v75 from any source.
+  steps:
+  - crash-loop
+  hints:
+  - What's on disk when it restarts?
+  - The distribution service would send v75 again. What could the agent tell it?
+  - Mark a version proven only after a few minutes; an unproven one on disk at start may have crashed it.
+- id: node-dies
+  case: A distribution node dies, and every stream on it drops. What do those agents do, and what do
+    they download?
+  passes: They keep serving from memory, wait a random few seconds, reconnect elsewhere with the version
+    they hold, and get only what changed.
+  steps:
+  - node-dies
+  hints:
+  - Do the processes need the node to serve?
+  - If they all reconnect at once, what happens?
+  - Wait a random few seconds, name the version you hold, and get only the changes.
+self_check:
+  mid:
+  - I asked how often settings are read and changed, and what happens when this system is down.
+  - I kept settings outside the code, per service.
+  - I read settings from each process's memory.
+  - I pushed changes to running processes.
+  senior:
+  - I worked out reads per change, and moved every read into memory.
+  - I swapped a whole new set so a request never sees half a change.
+  - I kept every version whole, and checked the whole version before saving.
+  - I started from a local copy when the store was down, and refused rather than guess.
+  - I released in waves, and undid a wave by pointing it at the stable version.
+  staff:
+  - I compared the wave with the rest at the same moment.
+  - I undid one later version with a revert, and said when it may skip the waves.
+  - I handled a version that crashes the process.
+  - I said which settings need new connections or a restart.
+  - I covered distribution nodes dying, and code and settings out of step.
+variants:
+- id: regions
+  title: Several regions
+  change: Run the service in three regions, some settings differing per region. What changes, and how
+    does a rollout treat regions?
+- id: some-users
+  title: A switch for some users
+  change: Turn a feature on for a tenth of users, and measure it. What does that need beyond this design?
+- id: many-languages
+  title: Services in many languages
+  change: The company's services are written in eight languages. How does every process get its settings?
