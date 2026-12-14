@@ -1,0 +1,726 @@
+# Distributed Counter: the story's spine, written before any other file, from the question alone.
+# Every other file of the question names these step ids. A number is an id in
+# numbers.yaml; a picture is an id in figures.yaml (map:<step> is the growing map's
+# stage for that step; <figure>:<group> is a staged figure shown up to that group).
+# v2, 14 Dec 2026: the outline review folded in (a crash, not a deploy, loses sums;
+# outbox entries are never dropped; the app keeps the newest total; own like by the
+# row's position and "the larger of"; checker skips rows that moved; "aggregator").
+outline: 1
+question: hld-distributed-counter
+
+hard: >-
+  Two pulls in opposite directions. Speed wants a viral post's flood added up in
+  memory and spread over many places, not written one by one to one row. But every
+  accepted like must count exactly once, while servers crash halfway through adding
+  up and callers send the same like twice when an answer is lost.
+
+way_in:
+  main: grow-by-pressure
+  also: [break-every-step, follow-one-thing]
+  why: >-
+    A counter looks like the easiest thing there is, one row and add one, and a
+    newcomer follows that in the first minute. So we start there, and let the
+    question's numbers break it: a viral post sends far more changes than one row
+    takes, then far more than one log partition takes. Each fix for speed opens a
+    way to lose or double a like, so the middle of the story breaks each step on
+    purpose: a writer's machine dies mid-second, an aggregator crashes before saving
+    where it got to, a service crashes between saving a like and sending it, an
+    answer is lost. We follow Noor's one like through all of it. The problem set in
+    the question, a like sent twice, is paid off in step 7, once the log, the shards
+    and the outbox are there to explain why the fix must live in the aggregator.
+
+example:
+  story: >-
+    Noor likes Kiko's photo of a fox. We follow her one like from her tap to the
+    number under the photo. The photo goes viral that evening, and the like count
+    and the view count are hit hardest just when the most people are watching.
+    Along the way a writer's machine dies, an aggregator crashes, and the answer to
+    Noor's like is lost, so it is sent twice.
+  small: >-
+    Shard 3 of the fox photo's likes holds 40, up to event 200 of its partition.
+    The aggregator adds events 201, 202 and 203, one like each, and writes 43. It
+    crashes before it saves its read point, which still says 200. The next
+    aggregator reads events 201 to 205 again. Adding them all gives 48; the right
+    total is 45. Skipping what the row already holds, 201 to 203, and adding 204
+    and 205 gives 45.
+  values:
+    person: Noor
+    author: Kiko
+    post: "Kiko's fox photo"
+    shard: 3
+    row_total: 40
+    row_position: 200
+
+scope:
+  asks:
+    - you: How many changes, and how many reads?
+      them: '{{avg_updates}} over a day and {{peak_updates}} at the evening peak. Every post shown shows its counts, so reads reach {{peak_reads}}.'
+    - you: How hot can one counter get?
+      them: 'A viral post or video can take {{viral_updates}} on its own, and be read {{viral_reads}}.'
+    - you: How exact must a count be?
+      them: Every accepted like must be counted exactly once in the end. A count that drops or doubles is a visible bug.
+    - you: How fresh?
+      them: A few seconds behind is fine for everyone else. The person who liked must see their own like at once.
+    - you: Who decides whether someone has already liked a post?
+      them: A likes service keeps who likes what, in its own database. Views have no such list.
+    - you: Can a caller send the same change twice?
+      them: 'Yes. A caller that gets no answer sends again, for up to {{retry_s}}.'
+    - you: Do counts go down?
+      them: Likes do, when someone unlikes. Views only go up. Nothing here must stop at zero, like seats; those have their own service.
+    - you: One region or several?
+      them: Start with one, and say what you would change for several.
+  must:
+    - Take an increase or a decrease for a named counter, and say yes only once it is safe.
+    - Return one counter's total, or the totals of a page of posts in one call.
+    - Count a change sent twice only once, and lose none through a restart.
+    - Take a viral counter's flood without slowing every other counter.
+  well:
+    - '{{peak_updates}} changes and {{peak_reads}} reads at peak, {{viral_updates}} on one viral counter.'
+    - A page of counts in a few milliseconds.
+    - A count a couple of seconds behind at most in normal running, and the person who liked sees their own like at once.
+  not_now:
+    - Who liked what. The likes service owns that, and decides whether a like is allowed.
+    - Unique viewers, counts over a time range, and trending lists. They come back as variants for practice.
+    - Telling bots from people.
+    - Anything that must never go below zero, like seats or stock.
+
+steps:
+  - id: one-row
+    title: Keep a running total for every post
+    reason:
+      kind: requirement
+      says: 'Each post shows how many people like it. A like adds one, an unlike takes one away.'
+    idea: >-
+      One row per counter in a database, keyed by the counter's id. A change is one
+      statement that adds its delta to the row in place, so the database reads and
+      writes the row as one step under the row's lock. A read is one row. It is exact
+      and it is simple.
+    moves: [simplest-design, real-sql, wrong-answer-failing]
+    cost: >-
+      Every change to a row takes the row's lock, and the next waits. One row takes
+      about {{row_writes}} that way.
+    leaves_open: Fine for a quiet post. That evening the fox photo goes viral.
+    numbers: [row_writes]
+    term: row-lock
+    pictures: [map:one-row, count-table, row-race]
+    ask: What's the simplest way to keep a like count for every post?
+    wrong:
+      - says: 'Read the count, add one in the app, and write it back'
+        breaks: 'Noor and another person like at once: both read 41, both write 42, and one like is gone'
+    exit: Why must adding one be a single statement on the database, not a read and then a write?
+
+  - id: add-up-first
+    title: Take a viral post's flood of likes
+    reason:
+      kind: number
+      n: viral_updates
+      against: row_writes
+      says: 'The fox photo gets {{viral_updates}}, {{viral_over_row}} what its row takes. The queue for the row grows every second, and the requests time out.'
+    idea: >-
+      Add up before writing. Each count writer, a server that takes changes from
+      callers, keeps a running sum per counter in memory and writes each sum to its
+      row once a second. The fox photo's row then sees one write a second from each
+      writer, {{batched_row_writes}} in all, however many likes arrive.
+    moves: [breaking-number, options-with-verdicts]
+    options:
+      - try: 'A bigger database'
+        verdict: breaks
+        why: 'every change still waits for the one row''s lock'
+      - try: 'Split the counter into many rows, each change writing one of them'
+        verdict: 'works at a cost'
+        why: 'it needs more than {{rows_needed}} to keep up, and every read adds them all up'
+      - try: 'Add up in the writers'' memory, write once a second'
+        verdict: 'our pick'
+    cost: >-
+      A writer says yes to a change that lives only in its memory until the next
+      write. A planned restart stops taking changes and writes its sums first, but a
+      machine that dies loses up to {{lost_buffered}} it already said yes to.
+    leaves_open: A count that silently loses likes it accepted. That is the visible bug we were asked to avoid.
+    numbers: [viral_updates, row_writes, viral_over_row, rows_needed, batched_row_writes, lost_buffered]
+    term: write-batching
+    pictures: ['load:row', batch, map:add-up-first]
+    ask: The fox photo gets {{viral_updates}}, and its row takes {{row_writes}}. What now?
+    wrong:
+      - says: 'A bigger database'
+        breaks: 'every change still waits for the same row lock'
+      - says: 'Split the counter into many rows'
+        works_at_a_cost: 'each change still writes, so it needs more than {{rows_needed}}, and every read adds them all up'
+    exit: How many times a second is the fox photo's row written now, and why doesn't it grow with its likes?
+
+  - id: log-first
+    title: Keep every change the writer said yes to
+    reason:
+      kind: example
+      says: >-
+        At the evening peak a writer's machine dies just before its write. It
+        had said yes to {{lost_buffered}}, Noor's like among them. They were only
+        in its memory, and now they are gone.
+    idea: >-
+      Write first, add up later. The writer appends each change to a log, such as
+      Kafka, a list that is only ever added to and is copied to three machines. It
+      says yes once two of the three have it, and a machine that takes over must
+      hold every change said yes to. The adding up moves out of the writer: the
+      log is split into {{partitions}}, a counter's changes go to the partition its
+      id hashes to, and one aggregator per partition keeps a second's sums and
+      writes them to the rows. An aggregator that crashes loses nothing, because the
+      log still holds every change it hadn't written. It may add some twice, though;
+      we fix that in step 5: an aggregator can write its sums, then crash before
+      noting how far it read.
+    moves: [wrong-answer-failing, options-with-verdicts]
+    options:
+      - try: 'An in-memory store, such as Redis, written to the database behind'
+        verdict: 'works at a cost'
+        why: 'it says yes before its copies have the change, so a failover loses the last writes'
+      - try: 'Write each change to disk on the writer first'
+        verdict: 'works at a cost'
+        why: 'a writer whose disk dies takes its changes with it, and writers can no longer be swapped freely'
+      - try: 'Append to a copied log, and add up in aggregators that read it'
+        verdict: 'our pick'
+    cost: >-
+      A log to run, and counts about a second behind, the time an aggregator holds
+      its sums. Each partition gets about {{partition_peak}} at peak.
+    leaves_open: Every change to the fox photo lands on one partition, next to its share of every other counter.
+    numbers: [lost_buffered, partitions, partition_peak]
+    term: log
+    pictures: [writer-crash, log-yes, map:log-first]
+    ask: Where does Noor's like live between the writer's yes and the row?
+    wrong:
+      - says: 'Write the sums more often, every tenth of a second'
+        breaks: 'a crash still loses whatever was said yes to since the last write'
+      - says: 'Insert each change as its own row before saying yes'
+        works_at_a_cost: 'an insert for every change, {{peak_updates}}, and something must still add them up and remember how far it got: a log built by hand'
+    exit: Why can an aggregator crash without losing a like, when a writer couldn't?
+
+  - id: shard-rows
+    title: Spread one counter over many partitions
+    reason:
+      kind: number
+      n: hot_partition
+      against: partition_rate
+      says: >-
+        The fox photo's partition takes {{hot_partition}}, {{hot_over_partition}}
+        the most one partition takes. Its one aggregator falls behind, every other
+        counter on it falls behind too, and when that aggregator restarts, the whole
+        count stops.
+    idea: >-
+      Split each counter into {{shards}} shard rows, whose sum is the total. Each
+      change picks one shard, and shard 0 goes to the counter's home partition,
+      shard 1 to the next, and so on, wrapping round. So one counter's shards always
+      sit on different partitions, and each aggregator adds up a second of its own
+      shard and writes once. The rows of one counter sit together in the store,
+      keyed by the counter's id, so a read adds them up in one call. A row exists
+      only once a change lands on it, so a small counter has only a few.
+    moves: [breaking-number, options-with-verdicts]
+    options:
+      - try: 'More partitions'
+        verdict: breaks
+        why: 'the fox photo still hashes to one of them'
+      - try: 'Shard rows, each change written straight to its row'
+        verdict: 'works at a cost'
+        why: 'it needs more than {{rows_needed}} to keep up, and a store write for every change'
+      - try: 'Shard rows on their own partitions, each added up by its aggregator'
+        verdict: 'our pick'
+    cost: >-
+      A read adds up to {{shards}} rows instead of one. One counter tops out at
+      {{counter_max}}, since each shard needs room on a partition that also carries
+      everything else.
+    leaves_open: >-
+      An aggregator that crashes starts again from the last read point it saved,
+      and reads changes again. Some of them may already be in the rows.
+    numbers: [hot_partition, partition_rate, hot_over_partition, shards, viral_per_shard, counter_max]
+    term: sharded-counter
+    pictures: ['load:spread', shard-layout, 'rows:shard-rows', map:shard-rows]
+    ask: The fox photo's partition takes {{hot_over_partition}} what one partition can. How do we spread one counter?
+    wrong:
+      - says: 'Add partitions'
+        breaks: 'the fox photo still hashes to one'
+      - says: 'Give the fox photo a partition of its own'
+        breaks: 'one partition still takes only {{partition_rate}}, and we can''t know ahead which post goes viral'
+    exit: Why does each shard of a counter go to a different partition?
+
+  - id: restart
+    title: Restart an aggregator without counting twice
+    reason:
+      kind: example
+      says: >-
+        Shard 3 of the fox photo holds 40, up to event 200. The aggregator adds
+        events 201 to 203, writes 43, and crashes before it saves its read point.
+        The next aggregator starts at 200 again and adds 201 to 205: 48, where the
+        truth is 45.
+    idea: >-
+      Write with each row's total the position of the last event added into it, in
+      the same write. A restarted aggregator reads a row the first time it touches
+      it, and adds only events after that position. The write is refused unless the
+      stored position is lower, so an aggregator that was only paused, not dead, can
+      never move a row backwards. A row write counts only once most of the store's
+      copies have it, and the read point is saved only after every row of that
+      second is written. The read point is now only a hint about where to start;
+      the rows decide what is in.
+    moves: [tiny-example, options-with-verdicts]
+    worked: >-
+      Row: 40 at 200. The aggregator adds 201 to 203 and writes 43 at 203, then
+      crashes. The new aggregator starts at 200, reads the row, sees 203, skips 201
+      to 203, adds 204 and 205 and writes 45 at 205. A paused old aggregator wakes
+      and writes 43 at 203: refused, since 203 is lower than 205.
+    options:
+      - try: 'Add the events again from the saved read point'
+        verdict: breaks
+        why: 'events already in the row are added twice'
+      - try: 'Save the read point and the rows in one transaction'
+        verdict: 'works at a cost'
+        why: 'a second''s rows sit on many store nodes, so every second needs a transaction across them'
+      - try: 'Keep each row''s last position in the row'
+        verdict: 'our pick'
+    cost: A few more bytes a row, and one read of each row before a restarted aggregator's first write.
+    leaves_open: >-
+      From the writer's yes on, nothing is lost or doubled. But Noor's like starts
+      earlier, in the likes service, which saves the like and then calls us.
+    numbers: []
+    term: offset
+    pictures: [replay, 'rows:restart', late-write, map:restart]
+    ask: An aggregator writes its rows, then crashes before saving how far it read. What do the rows say after it restarts?
+    wrong:
+      - says: 'Save the read point first, then write the rows'
+        breaks: 'a crash between the two loses the changes the read point skipped'
+      - says: 'Save the read point and the rows in one transaction'
+        works_at_a_cost: 'the rows sit on many store nodes, so that is a transaction across them every second'
+    exit: What does each row hold besides its total, and what does that let a restarted aggregator skip?
+
+  - id: outbox
+    title: Never lose a like between two services
+    reason:
+      kind: example
+      says: >-
+        The likes service saves Noor's like, then crashes before it calls the
+        counter. Her like is in the likes database and never reaches the count.
+    idea: >-
+      The likes service writes the change into an outbox table, in the same
+      transaction as the like. Both are saved or neither is. Right after the commit
+      it sends the entry to a writer itself, and a sender job sends any entry still
+      waiting, again and again until a writer says yes. Only then is the entry
+      deleted. A view has no likes database, so the app sends views to a writer
+      itself.
+    moves: [wrong-answer-failing]
+    cost: >-
+      The sender may send a change more than once: whenever it gets no answer, it
+      can't tell a lost change from a lost reply.
+    leaves_open: The problem from the start. The writer stores Noor's like, its answer is lost, and the outbox sends the like again.
+    numbers: []
+    term: transactional-outbox
+    pictures: ['outbox:crash', 'outbox:together', map:outbox]
+    ask: The likes service saves the like, then calls the counter. What if it crashes in between?
+    wrong:
+      - says: 'Call the counter first, then save the like'
+        breaks: 'a crash in between counts a like that doesn''t exist'
+      - says: 'Retry the call a few times'
+        breaks: 'the retries die with the process that held them'
+    exit: Why are the like and its outbox entry written in one transaction?
+
+  - id: drop-repeats
+    title: Count a resent like once
+    reason:
+      kind: example
+      says: 'The problem: the writer stored Noor''s like, its answer was lost, and the outbox sent it again. The log now holds her like twice.'
+    idea: >-
+      Give every change an id, made by its caller from the change itself: for a
+      like, the person, the post and the version of the like record (an unlike keeps
+      the record, marked, and raises its version), so a like, an unlike and a like
+      again are three ids, and a resend is the same one. A view
+      gets its id from one playback in the app. The shard now comes from a hash of
+      the person and the post, not at random, so both copies land on the same
+      partition, in front of the same aggregator. That aggregator keeps the ids it
+      has added for {{keep_s}}, by the time the log stamps on each change, and skips
+      any it has seen. The sender stamps an entry's time in the likes database before
+      its first send, and resends only within {{retry_s}} of that stamp; past that it
+      sets the entry aside for good, and the nightly check repairs the count, then
+      deletes the entry. If every send so far was refused, nothing reached the log,
+      so the sender clears the stamp and the entry can go again at any time.
+    moves: [options-with-verdicts, tiny-example]
+    options:
+      - try: 'A log that delivers each message once'
+        verdict: breaks
+        why: 'a resend is a second message, and it is delivered once too'
+      - try: 'The writer checks a list of ids before appending'
+        verdict: 'works at a cost'
+        why: 'a store call for every change, and a crash between marking and appending loses the change'
+      - try: 'The aggregator drops ids it has seen'
+        verdict: 'our pick'
+    cost: >-
+      {{dedupe_bytes}} of ids across all aggregators. A restarted aggregator
+      rebuilds its ids by reading the last {{keep_s}} of its partition again, about
+      {{restart_s}}, before it adds anything; changes are still accepted meanwhile.
+    leaves_open: Writes are safe. Now the reads, {{peak_reads}} at peak, many of them for the fox photo.
+    numbers: [retry_s, keep_s, dedupe_bytes, restart_s]
+    term: idempotency-key
+    pictures: ['lost-answer:caught', event-fields, map:drop-repeats]
+    ask: Noor's like is in the log twice. What tells the two copies apart from two real likes?
+    wrong:
+      - says: 'Use a queue that delivers each message once'
+        breaks: 'the resend is a second message, so it is delivered too'
+      - says: 'Make the id the person and the post'
+        breaks: 'a like, an unlike and a like again within {{retry_s}} drops the second like as a repeat'
+      - says: 'Let the database refuse a repeated id'
+        works_at_a_cost: 'a row for every change, {{peak_updates}}, kept as long as a resend may come'
+    exit: Why must the shard come from the person and the post rather than be picked at random?
+
+  - id: hot-reads
+    title: Serve a viral post's reads
+    reason:
+      kind: number
+      n: viral_reads
+      against: node_ops
+      says: 'The fox photo is read {{viral_reads}}, and its rows sit together on one store node, which serves {{node_ops}}.'
+    idea: >-
+      Reads get servers of their own. Each read server keeps every total it adds up
+      for {{near_ttl_s}}. When many requests miss the same counter at once, it sends
+      one store read and the others wait for it. With {{read_servers}}, the fox photo
+      costs the store {{viral_store_reads}}. Each total comes back with a version,
+      the sum of its rows' positions, which only grows, since rows are read from
+      most of the store's copies; the app keeps the highest
+      version it has shown and ignores an older answer.
+    moves: [breaking-number, options-with-verdicts]
+    options:
+      - try: 'Read the shard rows from the store on every request'
+        verdict: breaks
+        why: 'every read of the fox photo lands on one node'
+      - try: 'Read from the store''s copies too'
+        verdict: breaks
+        why: 'three copies still take only three nodes'' worth'
+      - try: 'A shared cache in front of the store'
+        verdict: breaks
+        why: 'the fox photo is one key on one cache node, which takes {{cache_ops}}'
+      - try: 'Hold totals a second on each read server'
+        verdict: 'our pick'
+    cost: >-
+      A count can be about {{lag_s}} behind: a second in the aggregator, a second on
+      the read server.
+    leaves_open: Noor taps like and still sees the old count for a couple of seconds. To her, the like didn't work.
+    numbers: [viral_reads, node_ops, cache_ops, near_ttl_s, read_servers, viral_store_reads, lag_s]
+    term: near-cache
+    pictures: ['reads:node', read-servers, 'reads:held', map:hot-reads]
+    ask: Everyone is reading the fox photo at once. Which machine answers?
+    wrong:
+      - says: 'Read every shard row on every request'
+        breaks: '{{viral_reads}} land on the one node holding its rows'
+      - says: 'Put a shared cache in front of the store'
+        breaks: 'the fox photo is one key on one cache node, which takes {{cache_ops}}'
+      - says: 'Keep totals for a minute'
+        works_at_a_cost: 'counts a minute behind, when a few seconds were asked for'
+    exit: How many store reads does the fox photo cost now, and what does that cost the people reading it?
+
+  - id: own-like
+    title: Let Noor see her own like at once
+    reason:
+      kind: example
+      says: 'Noor taps like on a count of 41. For about {{lag_s}} the page still reads 41.'
+    idea: >-
+      The writer's yes carries where the change landed: its shard, and its position
+      in the partition. The likes service waits up to {{send_wait_ms}} for that yes
+      and hands both to Noor's app. Each read returns, with the total, the position
+      of her shard's row. Until that position reaches her like's, the app shows the
+      larger of the total and the count she saw plus one, never the total plus one,
+      since after a resend the total may already hold her like. An unlike shows the
+      smaller of the total and the count she saw minus one. Whenever a yes arrives,
+      even late from the sender job, the likes service saves its shard and position
+      on her like record and returns them with each page of posts, so a reload or
+      another phone knows them; until any yes has come, the app keeps showing her like.
+    moves: [wrong-answer-failing]
+    cost: >-
+      A few more bytes on each answer, and work only for the person who liked. Other
+      people still see the count a couple of seconds behind, as agreed.
+    leaves_open: A count that disagrees with the likes, from a loss no step catches, like a partition's three machines lost together.
+    numbers: [lag_s, send_wait_ms]
+    term: read-your-writes
+    pictures: ['own-count:plus-one', 'own-count:larger', map:own-like]
+    ask: How does Noor see her own like the moment she taps, without the app guessing?
+    wrong:
+      - says: 'Add one in the app for a few seconds'
+        breaks: 'an aggregator restarting takes about {{restart_s}}, and her like vanishes, then comes back'
+      - says: 'Add one to every total until her like is in'
+        breaks: 'after a resend the total may already hold her like, so she sees it twice'
+      - says: 'Skip the read server''s held total for her'
+        breaks: 'the aggregator still holds her like for a second before writing it'
+    exit: When does the app stop adding Noor's like itself, and why does it take the larger number instead of adding one?
+
+  - id: checker
+    title: Catch a count that drifts from the likes
+    reason:
+      kind: example
+      says: >-
+        One evening a partition's three log machines fail together. Likes not yet
+        added are gone, and the fox photo shows two fewer likes than the people who
+        like it.
+    idea: >-
+      The likes service stays the truth; the counter is a sum of what it is sent.
+      Each night a checker counts a copy of the likes per post, and notes where each
+      partition ended when the copy was taken. It compares a post only once every
+      aggregator is past that point and no outbox entry from before the copy still
+      waits (one set aside doesn't count), and only if the post had no like or
+      unlike from a minute before the copy until its rows are read. By night the
+      fox photo's flood is over. A gap goes in as an ordinary change through the
+      log, with an id made from the counter and the copy's moment, and a shard from
+      a hash of that id. A rerun before the correction is added sends the same id,
+      which is dropped; one after finds no gap. Nobody edits a row.
+    moves: [wrong-answer-failing]
+    cost: >-
+      A copy of the likes each night, and one count per changed counter. Views
+      can't be checked this way: there is no list of views. A rebuilt partition
+      numbers from zero again, so its positions get a new layout number in front,
+      and a total's version compares its rows' layout numbers, summed, before their
+      positions.
+    leaves_open: Nothing. This is the final design.
+    numbers: []
+    term: reconciliation
+    pictures: ['nightly-check:copy', 'nightly-check:fix', map:checker]
+    ask: The fox photo's count no longer matches the people who like it. How would you know, and what do you do?
+    wrong:
+      - says: 'Set the row to the right number'
+        breaks: 'the row''s aggregator overwrites it at its next write, and a like still in flight is counted twice'
+      - says: 'Check every counter every few minutes'
+        works_at_a_cost: '{{counters}}, nearly all unchanged, and busy ones never hold still long enough to compare'
+    exit: Why does a correction go through the log instead of into the row?
+
+final:
+  picture: map:final
+  flows:
+    - id: flow-like
+      title: One like, from the tap to the row
+      lines:
+        - Noor taps like. The likes service saves her like and an outbox entry in one transaction.
+        - It sends the change, with its id and a delta of one, to a count writer.
+        - The writer works out the shard from Noor and the post, appends the change to that shard's partition, and says yes once two of its three machines have it.
+        - The yes carries the shard and the position. The likes service deletes the outbox entry and tells Noor's app it worked.
+        - The partition's aggregator checks the id against the ones it has seen, and adds the change to its sum for shard 3.
+        - At the end of the second it writes the row's new total with its last position, and the write goes through because the position is higher.
+    - id: flow-read
+      title: A page of counts
+      lines:
+        - Noor's feed asks for the counts of the posts on screen in one call.
+        - The read server answers the fox photo from a total it added up less than a second ago.
+        - For a counter it doesn't hold, it reads the counter's shard rows in one store call and adds them up.
+        - Each total comes back with its version and the position of the row Noor's like went to.
+        - The app shows the larger of the total and the count she saw plus one, until that position reaches her like's.
+  stored: stores
+
+recap:
+  picture: map:final
+  check_yourself: from-exits      # one question per step, from each step's exit
+
+go_deeper:
+  - id: more-partitions
+    title: 'Adding partitions while counting'
+    covers: 'why positions of new partitions can''t be compared with old ones, a layout number in front of the position, draining the old partitions once every writer has switched, and handing over recent ids'
+    pictures: [layout-change]
+  - id: backwards
+    title: 'A count that goes backwards'
+    covers: 'two read servers holding totals of different ages, the version the app keeps, and why a like and its unlike stay in order: one partition, and the outbox sends only the oldest waiting entry for a person and post'
+  - id: restore
+    title: 'Restoring the store from last night'
+    covers: 'noting each partition''s read point before a backup, replaying from there against each row''s position, so nothing is added twice, and why the log keeps a week, {{log_bytes}} with copies'
+  - id: partition-down
+    title: 'A partition that refuses writes'
+    covers: 'likes wait in the outbox and Noor still sees hers, views wait in the app, the count grows a little slower until the partition is back, and a like whose send went unanswered is set aside for the nightly check'
+    pictures: [outage]
+  - id: past-ceiling
+    title: 'A counter past what its shards take'
+    covers: 'a live stream''s views above {{counter_max}}: writers add up a tenth of a second of that counter''s views before appending, why a resend can then count twice, and why likes never do this'
+  - id: never-quiet
+    title: 'Checking a counter that is never quiet'
+    covers: 'treating only a gap bigger than its rate over {{lag_s}}, seen twice a minute apart, as real; a smaller gap stays until the counter quietens'
+  - id: sizing
+    title: 'Sizing the log and the store'
+    covers: 'partitions with room to spare, the store at {{store_nodes}} against {{store_nodes_cold}} with no totals held, and which counters a read server''s held totals really cover'
+  - id: regions
+    title: 'Several regions'
+    covers: 'each region with its own log and rows, a read adding up region rows, and a like decided once, in the region that owns the person'
+    pictures: [regions]
+
+pictures:
+  - id: question
+    shows: 'The counter service: likes and views in, counts out'
+    kind: 'question picture'
+    look: sketch
+    where: question
+  - id: lost-answer
+    shows: 'Noor''s like: stored, its answer lost, sent again, then caught'
+    kind: 'sequence, three stages'
+    look: sketch
+    where: [question, drop-repeats]
+    stages: [sent, twice, caught]
+    note: 'question shows up to twice; drop-repeats adds caught, where both copies meet one aggregator'
+  - id: map
+    shows: 'The system, a stage per step'
+    kind: 'growing system map'
+    look: sketch
+    where: 'every step'
+    stages: [one-row, add-up-first, log-first, shard-rows, restart, outbox, drop-repeats, hot-reads, own-like, checker]
+    note: 'the writers stop writing rows at log-first; restart and own-like change words only'
+  - id: count-table
+    shows: 'The counts table, a row per counter'
+    kind: table
+    look: clean
+    where: one-row
+  - id: row-race
+    shows: 'Two likes that read the same count and write the same total'
+    kind: 'sequence of two requests'
+    look: sketch
+    where: one-row
+  - id: load
+    shows: 'One counter''s changes against what a row and a partition take, to scale'
+    kind: 'bar chart to scale'
+    look: clean
+    where: [add-up-first, shard-rows]
+    stages: [row, partition, spread]
+    note: 'add-up-first shows row; shard-rows shows partition then spread'
+  - id: batch
+    shows: 'A second of likes in one writer''s memory becomes one write'
+    kind: 'hand-made drawing, staged'
+    look: sketch
+    where: add-up-first
+  - id: writer-crash
+    shows: 'A writer''s machine dying mid-second, with its sums in memory'
+    kind: sequence
+    look: sketch
+    where: log-first
+  - id: log-yes
+    shows: 'When the writer says yes: appended, copied to three machines'
+    kind: sequence
+    look: sketch
+    where: log-first
+  - id: shard-layout
+    shows: 'One counter''s shards placed on partitions, wrapping round'
+    kind: table
+    look: clean
+    where: shard-rows
+  - id: rows
+    shows: 'The fox photo''s shard rows in the store'
+    kind: table
+    look: clean
+    where: [shard-rows, restart]
+    stages: [shard-rows, restart]
+    note: 'restart adds the position column'
+  - id: replay
+    shows: 'Shard 3 after a crash: adding again, against skipping what''s in'
+    kind: strips
+    look: sketch
+    where: restart
+  - id: late-write
+    shows: 'A paused aggregator''s late write against the row''s position'
+    kind: 'sequence of two aggregators'
+    look: sketch
+    where: restart
+  - id: outbox
+    shows: 'Saving a like and sending its change: two writes, then one transaction'
+    kind: 'sequence, two stages'
+    look: sketch
+    where: outbox
+  - id: event-fields
+    shows: 'What a change carries through the log'
+    kind: strip
+    look: clean
+    where: drop-repeats
+  - id: reads
+    shows: 'Reads of the fox photo against one store node, to scale'
+    kind: 'bar chart to scale'
+    look: clean
+    where: hot-reads
+    stages: [node, held]
+  - id: read-servers
+    shows: 'Many requests for one counter, one store read'
+    kind: 'hand-made drawing, staged'
+    look: sketch
+    where: hot-reads
+  - id: own-count
+    shows: 'Noor''s like through a resend: total plus one against the larger'
+    kind: table
+    look: clean
+    where: own-like
+    stages: [plus-one, larger]
+  - id: nightly-check
+    shows: 'The night''s copy of the likes, the counter, and a correction'
+    kind: sequence
+    look: sketch
+    where: checker
+    stages: [copy, fix]
+  - id: flow-like
+    shows: 'One like, from the tap to the row'
+    kind: 'numbered flow'
+    look: sketch
+    where: final
+  - id: flow-read
+    shows: 'A page of counts'
+    kind: 'numbered flow'
+    look: sketch
+    where: final
+  - id: stores
+    shows: 'What''s stored where'
+    kind: tables
+    look: clean
+    where: final
+  - id: layout-change
+    shows: 'Old partitions draining into a new layout'
+    kind: 'hand-made drawing, staged'
+    look: sketch
+    where: 'go deeper'
+  - id: outage
+    shows: 'A like whose partition refuses it, and what Noor sees'
+    kind: sequence
+    look: sketch
+    where: 'go deeper'
+  - id: regions
+    shows: 'Two regions, each with its own log and rows'
+    kind: 'hand-made drawing'
+    look: sketch
+    where: 'go deeper'
+
+# numbers_draft: every number the story shows, with a formula sketch. Givens first,
+# from the old solution.yaml unless marked new. Values were run by python.
+# Givens:
+#   avg_updates     changes a second over a day, 40,000 (scope only)
+#   peak_updates    changes a second at the evening peak, 200,000
+#   peak_reads      count reads a second at peak, 500,000
+#   viral_updates   changes a second to one viral counter, 50,000
+#   viral_reads     reads a second of one viral counter, 200,000
+#   counters        counters that exist, 500 million
+#   row_writes      changes a second one row takes when each locks it, 1,000
+#   writers         count writers at peak, 20 (new)
+#   flush_s         how often an aggregator (or, in step 2, a writer) writes its sums, 1 second
+#   partition_rate  the most changes a second one partition and its aggregator take, 20,000
+#   headroom        fleet size over peak, 2
+#   shards          shard rows per counter, 16
+#   copies          copies the log and the store keep, 3
+#   retry_s         how long a caller may resend, 300 seconds
+#   margin_s        how much longer an aggregator keeps ids, 60 seconds (new)
+#   id_bytes        memory per remembered id, 48 bytes
+#   replay_rate     changes a second an aggregator re-reads when rebuilding ids, 200,000
+#   near_ttl_s      how long a read server holds a total, 1 second
+#   near_hit        share of reads a read server answers from held totals, 80% (aside)
+#   server_reads    reads a second one read server serves, 50,000
+#   node_ops        reads and writes a second one store node serves, 25,000
+#   cache_ops       reads a second one shared cache node serves, 100,000 (new)
+#   send_wait_ms    how long the likes service waits for the writer's yes, 200 ms (new)
+#   changed_share   share of counters that change in a day, 10% (aside)
+#   event_bytes, log_days, counter_bytes: go deeper and asides only
+# Formulas:
+#   viral_over_row     = viral_updates / row_writes                       (50 times)
+#   batched_row_writes = writers / flush_s                                (20 writes a second)
+#   lost_buffered      = peak_updates * flush_s / writers                 (10,000 changes)
+#   partitions         = ceil(peak_updates * headroom / partition_rate)   (20)
+#   partition_peak     = peak_updates / partitions                        (10,000 a second)
+#   hot_partition      = partition_peak + viral_updates                   (60,000 a second)
+#   hot_over_partition = hot_partition / partition_rate                   (3 times)
+#   viral_per_shard    = viral_updates / shards                           (3,125 a second)
+#   busiest_partition  = partition_peak + viral_per_shard                 (13,125; picture only)
+#   counter_max        = shards * (partition_rate - partition_peak)       (160,000 a second)
+#   keep_s             = retry_s + margin_s                               (360 seconds)
+#   dedupe_bytes       = peak_updates * keep_s * id_bytes                 (3.46 GB)
+#   restart_s          = partition_peak * keep_s / replay_rate            (18 seconds)
+#   read_servers       = ceil(peak_reads * headroom / server_reads)       (20)
+#   viral_store_reads  = read_servers / near_ttl_s                        (20 a second)
+#   lag_s              = flush_s + near_ttl_s                             (2 seconds)
+#   store_nodes        = ceil((peak_updates + store_reads) * headroom / node_ops)  (24)
+#   store_nodes_cold   = ceil((peak_updates + peak_reads) * headroom / node_ops)   (56)
+#   asides: shard_over_row, shard_share, viral_writes, store_reads, changed_daily,
+#   check_rate, log_bytes, store_bytes
+# Tiny example (checked by python): row 40 at 200; 201-203 added, 43 written;
+#   replay by adding 201-205 gives 48; skipping to 204 gives 45.
