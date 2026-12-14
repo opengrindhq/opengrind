@@ -1,0 +1,192 @@
+# Practice on your own: the plan, and the checkpoints a design must pass, three hints each.
+brief: Design a key-value store that many services share, such as a cart service and a login service.
+  It runs in three data centres, keeps working when machines fail or a data centre is cut off, and lets
+  the next reader find a write. It holds {{keys}}, and takes {{peak_reads}} and {{peak_writes}} at peak.
+plan:
+- part: 'Scope: what''s stored, the data centres, what a cut must allow'
+  minutes: 5
+- part: Spread the keys and copy them
+  minutes: 8
+- part: How many copies answer, and a cut
+  minutes: 12
+- part: Two versions of one cart
+  minutes: 8
+- part: Inside a node
+  minutes: 8
+- part: Coming back after a failure, and deletes
+  minutes: 9
+checkpoints:
+- id: add-node
+  case: You add one node to a store of many. How many keys move?
+  passes: Only the keys on the arcs the new node takes, a small share, since keys and nodes sit on one
+    ring.
+  steps:
+  - spread-keys
+  hints:
+  - What happens to a key's remainder when the divisor changes?
+  - Put keys and nodes on one ring of hash values.
+  - A key goes to the first node clockwise; a new node takes only the arcs before its points.
+- id: node-count
+  case: How many nodes does the store need, and what sets that number?
+  passes: 'Disk sets it: each data centre holds a whole copy, {{dc_nodes_disk}}, plus a spare, {{nodes}}
+    in all. Traffic needs fewer.'
+  steps:
+  - three-copies
+  - overlap
+  hints:
+  - How much does one copy of everything take, against one node?
+  - Each data centre keeps a whole copy.
+  - Compare nodes for disk with nodes for traffic, and take the larger, plus a spare.
+- id: east-power
+  case: East loses power. Is any key now unreadable?
+  passes: No. Every key has a copy in West and in Central, so two of three still answer.
+  steps:
+  - three-copies
+  hints:
+  - Where are a key's copies?
+  - Could two copies share one building?
+  - Take the first node of each data centre clockwise, so one building holds one copy.
+- id: read-after-write
+  case: Maya's laptop adds a lamp, and her phone reads the cart straight away through Central, whose copy
+    is behind. Does she see the lamp?
+  passes: Yes. The write was confirmed by two copies and the read asks two, so they share a copy that
+    has the lamp.
+  steps:
+  - overlap
+  hints:
+  - How many copies confirmed the write?
+  - How many copies does the read ask?
+  - Two plus two is more than three, so the two groups always share a copy.
+- id: central-cut
+  case: Central is cut off, and Maya's phone adds a rug there. Is the rug confirmed, and on how many disks?
+  passes: Yes, for carts. It's on Central's copy and on a stand-in in Central, with a note for East and
+    West, and is handed over when the link is back.
+  steps:
+  - cut
+  hints:
+  - How many copies can Central reach?
+  - Another Central node could hold the write for the copies it can't reach.
+  - Use a stand-in that keeps the write with a note, and hands it over later.
+- id: settings-cut
+  case: During the cut, a service changes a setting through Central. What happens?
+  passes: It's refused. Settings would rather fail than be wrong, so they refuse reads and writes on the
+    cut-off side and never use stand-ins.
+  steps:
+  - cut
+  hints:
+  - What did the owners of settings ask for?
+  - Not every kind of data wants the same rule.
+  - 'Each kind chooses: carts accept, settings refuse.'
+- id: two-carts
+  case: During the cut, the laptop added a lamp through East and the phone a rug through Central. After
+    the link is back, what does a read of her cart return?
+  passes: Both versions, since neither writer had seen the other's mark. The cart service merges them
+    into kettle, lamp and rug.
+  steps:
+  - versions
+  hints:
+  - What did each device read before it wrote?
+  - What if each version listed the versions its writer had seen?
+  - A version replaces another only if it had seen it; otherwise both are kept for a merge.
+- id: power-cut
+  case: Central loses power a second after confirming the rug. Is the rug still there when power returns?
+  passes: Yes. It was appended to a log and synced before the confirm, and the log is replayed after the
+    restart.
+  steps:
+  - log-first
+  hints:
+  - Where do bytes go when a program writes to a file?
+  - The disk must hold it before the confirm.
+  - Append to a log and sync, sharing one sync across many writes.
+- id: late-handback
+  case: A stand-in hands an older write of a key to a node after a newer one. Which does a read return?
+  passes: The newer, by its marks. A read gathers every version from memory and all files, not just the
+    newest file's.
+  steps:
+  - sorted-files
+  hints:
+  - Which file does the late write land in?
+  - File order isn't version order.
+  - Gather every version of the key and let the marks decide.
+- id: merge-room
+  case: Each node holds {{node_data}} on a disk of {{disk_bytes}}. Which way of merging files fits?
+  passes: Merging into levels, since each merge is small. One big merge of files of a size could need
+    {{node_data}} free, and a node has {{node_free}}.
+  steps:
+  - merge-files
+  hints:
+  - How much free disk does a merge need?
+  - A big merge can need as much room as the data it merges.
+  - Merge into levels, a few files at a time.
+- id: lost-notes
+  case: A node was away for {{outage_min}}, and the stand-in keeping its writes died. Nobody reads those
+    keys. How does it catch up?
+  passes: Copies compare trees of hashes per range in the background, down to the leaves that differ,
+    then swap a hash per key there and send only the keys that differ, within {{repair_days}}.
+  steps:
+  - catch-up
+  hints:
+  - Copying the whole node is {{node_data}}.
+  - A hash of a slice changes when anything in it changes.
+  - Compare a tree of hashes per range, down to the leaves that differ.
+- id: deleted-session
+  case: A session is deleted while one copy is away, and the note for it is lost. Does the session come
+    back?
+  passes: No. A merge drops the deleted row only once both other copies have compared that range since
+    the delete, so the copy that missed it learns of the delete first.
+  steps:
+  - deletes
+  hints:
+  - What does a comparison see if one copy has the session and the other has nothing?
+  - The deleted row must outlive something.
+  - Drop it only once every other copy has compared that range since the delete.
+- id: long-away
+  case: A node comes back after two weeks away. What happens to it?
+  passes: It comes back as it was, and its ranges are compared within {{repair_days}}. The other copies
+    kept every tombstone it missed, since none could go before it compared, so no delete comes back.
+  steps:
+  - deletes
+  hints:
+  - Could a tombstone it missed have gone while it was away?
+  - A tombstone goes only once every other copy has compared that range since the delete.
+  - So it rejoins as it was, and the comparisons bring it every delete it missed.
+- id: timeout
+  case: A write times out and the caller retries it. Does the cart end up with two versions?
+  passes: Not for long. The caller gives each write an id. Two versions with one id become one whose
+    marks combine both.
+  steps:
+  - retries
+  hints:
+  - Was the first write saved or not?
+  - A timeout means unknown.
+  - Retry with the same context and a write id, and treat one id as one write.
+self_check:
+  mid:
+  - I asked what's stored, how many data centres, and what must work in a cut.
+  - I spread keys on a ring, not modulo the node count.
+  - I kept three copies and confirmed on two of three, reading two.
+  - I synced a log before saying saved.
+  senior:
+  - I put one copy in each data centre, and said why.
+  - I kept writing on both sides of a cut with stand-ins.
+  - I kept both versions made in a cut with marks per node.
+  - I laid data out as sorted files merged into levels.
+  - I caught nodes up with trees of hashes.
+  staff:
+  - I sized nodes from disk and checked traffic.
+  - I said what a reader sees during a cut and just after it.
+  - I picked a way of merging on free disk.
+  - I kept deleted rows until every copy had compared since the delete.
+  - I covered retries and two writes through one node.
+variants:
+- id: strong-settings
+  title: Settings that must never be stale
+  change: Settings must always return the last confirmed write, even during a cut, and may refuse. What
+    changes for them?
+- id: two-regions
+  title: A second region
+  change: Add a region on another continent, a hundred milliseconds away. Which parts stay, and what changes
+    about confirming writes?
+- id: big-values
+  title: Large values
+  change: Some values are now a few megabytes, such as images. What breaks, and where would you keep them?
