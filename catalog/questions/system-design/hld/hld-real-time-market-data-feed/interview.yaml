@@ -1,0 +1,266 @@
+# The interviewer's notes for the market data feed, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: Let's design a market data feed. Exchanges send live prices and trades, and traders' screens
+  show them. Take Mia, a trader at a small firm who watches a hundred stocks, ACME among them. How would
+  you get prices to her, and to everyone else?
+clarifications:
+- ask: How many stocks are on the feed?
+  answer: About {{instruments}}.
+- ask: How many updates a second?
+  answer: About {{avg_msgs_s}} on an ordinary day. At the open, or when news breaks, it runs {{burst_factor}}
+    that, so {{peak_msgs}}.
+  shows: question
+- ask: How many traders, and how many stocks does each watch?
+  answer: '{{subscribers}} connected at once, each watching about {{instr_per_sub}}.'
+- ask: What kinds of update are there?
+  answer: Quotes, the best price on offer now, and trades, deals that happened. A newer quote replaces
+    an older one. A trade must never be lost.
+  shows: quote-trade
+- ask: What order do we promise?
+  answer: Order within each stock. Nothing across stocks.
+- ask: How late may a price be?
+  answer: Tens of milliseconds inside our system.
+- ask: What if a trader is slow, or drops off?
+  answer: The others are never held back. The slow one must still end up correct.
+- ask: Where do prices come from?
+  answer: Several exchanges, each with its own format and its own numbering. A stock may trade on more
+    than one. Each exchange can resend a short stretch of what it sent.
+- ask: Do we need to place orders or keep price history?
+  answer: No. Only the live feed.
+path:
+- phase: Scope, and what comes in against what goes out
+  minutes: 5
+  steps: []
+- phase: 'A first design: one server, only what''s watched, many gateways'
+  minutes: 8
+  steps:
+  - one-server
+  - only-watched
+  - many-gateways
+- phase: 'Order and holes: a count per stock, partitions, feeding the gateways'
+  minutes: 12
+  steps:
+  - count-each
+  - split-log
+  - feed-gateways
+- phase: 'Repair: filling a hole, the last update, a new trader'
+  minutes: 10
+  steps:
+  - fill-hole
+  - last-update
+  - start-price
+- phase: The slow trader
+  minutes: 7
+  steps:
+  - own-queue
+  - trim-queue
+- phase: A sequencer that stops
+  minutes: 4
+  steps:
+  - new-owner
+probes:
+- step: one-server
+  first: How does a price get from an exchange to Mia's screen?
+  push:
+  - Does her app ask for prices, or are they sent?
+  good: Collectors turn each exchange's format into one, and a server pushes each update over an open
+    connection as it comes, rather than waiting to be asked.
+- step: only-watched
+  first: Mia watches a hundred stocks. What is she sent at the open?
+  push:
+  - Who decides what reaches her?
+  good: Sees that sending everything means each app is sent {{peak_msgs}} to keep {{sub_peak_msgs}}. The
+    server keeps a table from each stock to the connections that watch it, and sends only to those.
+- step: many-gateways
+  first: How many updates go out at the open?
+  push:
+  - Which number decides how many machines you need?
+  - How do all those servers get every update?
+  good: Each stock has about {{subs_per_instr}}, so the open sends {{peak_deliveries}}, against {{gateway_cap}}
+    for one server. Spreads traders over {{gateways}}, planned at {{target_util}} with a spare, fed from
+    a log each reads at its own pace.
+- step: count-each
+  first: Mia's line drops for a moment and her app reconnects. She sees ACME at 50.10, then 50.15. Could
+    anything be missing?
+  push:
+  - How would her app know, without asking anyone?
+  - Why not use the time on each update?
+  - What if one exchange's update never reached your system at all?
+  good: A count per stock from one sequencer, so the app expects one more and a jump is a hole in that
+    stock alone. Rejects timestamps and one counter for the whole feed. The collector keeps an update
+    until the sequencer confirms, sends in the exchange's order and resends from the first unconfirmed
+    one; the sequencer drops exchange numbers it has already passed. The exchange's own numbers catch
+    what the collector missed.
+- step: split-log
+  first: One log can't take {{peak_msgs}}. How do you split it?
+  push:
+  - Does ACME stay in order?
+  - What about a stock that's very busy?
+  good: Partitions chosen by the stock's name, one sequencer each, so a stock's updates stay in one place
+    in order. Sees that ACME at {{hot_instr_peak}} takes its partition to {{partition_with_hot}}, over
+    the plan of {{partition_usable}}, and gives known busy stocks their own partitions.
+- step: feed-gateways
+  first: Every gateway reads every partition. What does the log send?
+  push:
+  - How would you cut that?
+  good: Each gateway reads {{ingest_bw}}, so the log sends {{log_read_bw}}, against {{log_send_cap}} its
+    machines can send. Adds relays that read once and copy to {{relay_fanout}} gateways each, or the network's
+    own copying where it has it.
+- step: fill-hole
+  first: Mia's app sees ACME jump from 41 to 43. Now what?
+  push:
+  - Where does 42 come from?
+  - Why not ask the exchange?
+  good: Marks ACME as uncertain, and asks a service that keeps the last {{replay_window_s}} indexed by
+    stock and count for ACME 42. Live updates keep flowing meanwhile. Retries with a growing wait.
+- step: last-update
+  first: DUNE trades once at 11:02, then goes quiet for a long while, and that trade never reached Mia. How
+    does she find out?
+  push:
+  - How does her app tell a quiet stock from a dead line?
+  good: A message every second carrying every watched stock's latest count. A count above what she holds
+    is a hole. Two seconds with nothing at all means a dead line, so the app marks stocks stale and reconnects.
+- step: start-price
+  first: Mia opens her app before the open. What does she see first?
+  push:
+  - In what order do you add her and send her the price?
+  - What about a hole older than you keep?
+  good: A store of each stock's latest state with its count. Adds her first and holds live updates, then
+    sends the state and releases updates above its count. A hole too old to fill gets the latest state
+    and a note of which stocks lost updates.
+- step: own-queue
+  first: Ravi's line takes half of what you send him. What happens to the others on his server?
+  push:
+  - Where does Ravi's backlog live?
+  - How long until his queue fills?
+  good: A bounded queue per connection, each drained by its own writer, so Ravi's backlog never reaches
+    Mia. Works out that he's sent {{sub_peak_msgs}}, takes {{slow_drain}}, and his {{buffer_bytes}} fill
+    in {{slow_fill_s}}, growing by {{slow_backlog_bytes}}. Once full, it stays full.
+- step: trim-queue
+  first: Ravi's queue keeps growing. What do you do?
+  push:
+  - What can he do without?
+  - How does his app tell a skipped update from a lost one?
+  - What if he can't keep up even then?
+  good: Once about a second's worth waits, keeps the latest quote of each stock on each exchange and every
+    trade, since a newer quote replaces an older one. Trades alone are {{trade_rate}}, under his line, so
+    he stays within about a second. Each update says which count it follows, and a trim hands a dropped
+    quote's on to the next kept update. A waiting heartbeat is dropped and a fresh one queued. A line
+    slower than {{trade_rate}} can't be saved; it is cut off and recovers through the replay service.
+- step: new-owner
+  first: The machine numbering a partition freezes, and another takes over. Then the first one wakes up.
+    What can go wrong?
+  push:
+  - How do you stop the old one?
+  - Where does the new one get each stock's last count?
+  good: Leases plus a number that grows with each new owner, written to the partition first, so the log
+    refuses the old one. The new owner loads last counts from the latest-state store, since a quiet stock
+    may have no recent entry, and drops resends it already counted. Pause of {{lease_s}} plus the takeover,
+    shown as stale through ticks the heartbeat reports.
+- step: many-return
+  first: A network fault drops thousands of traders for {{outage_s}}. What happens when they come back?
+  good: Works out {{storm_bytes}} of replay, {{storm_s}} at the replay cap. Random waits before reconnecting,
+    small holes first, the latest state for holes too old.
+- step: busy-stock
+  first: A stock nobody expected gets busy, on a partition with another busy one. What do you do?
+  good: Two busy stocks make {{two_hot_load}}, over the limit. Moves one to a spare partition with a last
+    entry that marks the move; collectors switch only after it, and gateways hold the new partition's
+    updates for that stock until they've read it. The count runs on.
+- step: multicast
+  first: Why not let the network copy each update to every trader?
+  good: Inside our own network it can replace the relays, sent by a reader of the log once most copies
+    hold each write, with lost packets filled like any hole. Traders
+    reach us over networks that don't carry it, and each needs their own pace.
+wrong_roads:
+- says: Send everything to every app and let it filter
+  exposes: Each app is sent {{peak_msgs}} at the open to keep {{sub_peak_msgs}}.
+  shows: sent-and-used
+- says: Size the system by what comes in
+  exposes: What goes out is about {{subs_per_instr}} times bigger, and decides the machines.
+  shows: in-out
+- says: Order and spot gaps by timestamp
+  exposes: Two trades can share a stamp, clocks differ between exchanges, and a quiet stock has gaps in
+    time anyway.
+- says: One counter for the whole feed
+  exposes: Every trader sees jumps from stocks they don't watch, so a jump says nothing.
+  shows: two-counters
+- says: Spread updates over partitions in turn
+  exposes: A stock's updates land on two partitions and can be read out of order.
+  shows: split-ways@turns
+- says: One loop that writes to each trader in turn
+  exposes: One slow line holds up everyone on the gateway.
+  shows: one-loop@waiting
+- says: Drop whatever doesn't fit a slow trader's queue
+  exposes: A dropped trade is gone, and the trader never knows.
+- says: The old owner checks its lease before writing
+  exposes: It can freeze between the check and the write. Only the log, refusing an older number, is safe.
+levels:
+  mid: Pushes updates over open connections, filters at the server, and spreads traders over gateways
+    behind a log. Adds a count per stock once shown a missing update, and a queue per trader once shown
+    a slow one.
+  senior: Sees unprompted that sending, not taking in, is the heavy part, and sizes it. Partitions by
+    stock with one sequencer each, fills holes from a replay service, starts a trader from the latest
+    state with its count, and trims a slow trader to the latest quote and every trade.
+  staff: Catches the lost last update with heartbeats, and orders the subscribe so no update falls between.
+    Sees the log's read load and adds relays. Handles a sequencer that freezes with leases and an epoch
+    the log checks, loading counts from the latest-state store. Covers reconnect storms and moving a busy
+    stock.
+rubric:
+- dimension: requirements
+  strong: Asks how many stocks and traders, how fast at the open, quotes against trades, what order, how
+    late, and what happens to a slow trader.
+  weak: Designs a pipe for prices without asking what may be skipped or what order is promised.
+  level:
+    mid: Asks the sizes and the order once the opening is given.
+    senior: Asks which updates may be replaced and which never lost.
+    staff: Also asks whether stocks trade on several exchanges and what an exchange can resend.
+- dimension: estimation
+  strong: Works out what comes in and what goes out separately, and sees the sending is many times bigger.
+    Sizes a slow trader's queue.
+  weak: Sizes only the incoming updates, or the average day instead of the open.
+  level:
+    mid: Works out updates sent at the open once asked.
+    senior: Sizes gateways and partitions from the open unprompted.
+    staff: Also works out what the log sends to the gateways, and a slow trader's queue.
+- dimension: architecture
+  strong: Collectors, sequencers per partition, a log split by stock, relays, gateways with a registry
+    and a queue per trader, a replay service and a latest-state store.
+  weak: One server that sends everything to everyone, or a database written once per update.
+  level:
+    mid: Reaches gateways behind a log, with help on partitions.
+    senior: Partitions by stock with one sequencer each, adds replay and latest state.
+    staff: Adds relays, heartbeats and fencing, each tied to a need.
+- dimension: deepDive
+  strong: Explains why a count per stock finds a hole, and why the last update needs a heartbeat. Gets
+    the subscribe order right.
+  weak: Assumes the network never loses an update, or detects gaps with timestamps.
+  level:
+    mid: Adds a count per stock once shown a missing update.
+    senior: Fills holes and starts traders from the latest state with its count.
+    staff: Handles the lost last update, the subscribe race and a frozen sequencer.
+- dimension: tradeoffs
+  strong: 'Says what each choice costs: a lookup per update, a hop for relays, memory for replay, skipped
+    quotes for a slow trader, a pause when a sequencer fails.'
+  weak: Presents every choice as free, or drops trades to keep a slow trader up.
+  level:
+    mid: Names the cost of a queue per trader once asked.
+    senior: Weighs trimming quotes against cutting a trader off.
+    staff: Names a cost for every choice unasked, and says when the network's own copying would beat relays.
+- dimension: communication
+  strong: Starts simple, and names the number or example that breaks each step before fixing it. Follows
+    one stock's updates through.
+  weak: Draws the final system first, and can't say why each part is there.
+  level:
+    mid: Explains each part when asked why it's there.
+    senior: Leads the design, naming what breaks before each change.
+    staff: Keeps time across phases, and steers toward holes and the slow trader.
+notes: 'Never hand over a fix. When a candidate is stuck, ask a smaller question, such as what goes up
+  by one for ACME alone. The good answers above are for judging, not for saying. Let the candidate''s
+  own sizing show that sending outweighs taking in; don''t state it. Listen for how gaps are found: many
+  candidates reach for timestamps or one counter for the whole feed. Push on the lost last update only
+  once holes are filled. A candidate who cuts a slow trader off at once has a working design at a cost;
+  ask what he could do without. Asking for the latest count when a stock goes quiet is a working road
+  at a cost, not a wrong one. Letting the network copy updates to the gateways is a fine answer to the
+  log''s read load, where the network supports it; to traders it is a wrong road. Judge by what the candidate
+  reached alone: a step reached only after a nudge counts a level lower. Keep to the phase minutes, and
+  move on when a phase runs out.'
