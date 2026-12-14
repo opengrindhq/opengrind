@@ -1,0 +1,420 @@
+# Sam's lesson for Payment System: one entry per outline step, in its order, written ahead for speech.
+# Numbers are {{id}} from numbers.yaml; a board is a figure, figure@group, or map@step.
+steps:
+- step: charge-in-request
+  frame: We're building the payments behind a marketplace. Noor buys a teapot and two cups from a seller
+    called Kestrel Pottery, for 40.00. Let's start with the simplest thing that works.
+  ask: Noor taps Pay. What's the least the API has to do?
+  answers:
+    right:
+    - Ask the card processor to charge her saved card, wait, save the result, and tell the order service.
+    - Charge her card through the processor, record succeeded or failed, and tell her and the order service.
+    wrong:
+    - says: Store her card number so we can charge it again next time
+      breaks: Card numbers must never touch our systems. The processor keeps the card, and gives us a
+        token that only it can turn back into the card.
+    - says: Put the charge on a queue and answer right away
+      breaks: That comes later, when an outage forces it. Right now nothing fails, and a queue adds parts
+        we don't need yet. We'll come back to it at the outage.
+    - says: Give each payment a key, so a repeat is safe
+      breaks: Good instinct, and it's the very next step. Nobody has tapped twice yet, so let's see the
+        plain design first.
+  hint: Who actually holds Noor's card, and who is allowed to charge it?
+  beats:
+  - say: The card processor is the outside company that charges cards. Noor saved her card with it on
+      an earlier visit. Its number went straight to the processor, never through us.
+    board: question
+  - say: 'The processor gave us a token: a stand-in that only it can turn back into her card. That swap
+      is called tokenisation. We store the token, never the number.'
+    note: 'tokenisation: a token, not the card'
+  - say: Our API server is the server that takes requests from the shop's pages. When Noor taps Pay, the
+      page sends the order's id and her token. The API reads 40.00 from the order itself, so no page can
+      set its own price. It asks the processor to charge the token, and waits.
+    board: happy-path
+  - say: On a yes, it saves a payment row as succeeded in our database, and tells the order service. That's
+      another team's service, which ships orders. On a no, it saves failed, and tells Noor.
+    board: map@charge-in-request
+  - say: 'How big is this? We get {{payments_per_day}}, which is {{payment_qps}} on average. A sale day
+      peaks at {{peak_factor}} that: {{peak_payment_qps}}.'
+    board: load
+  - say: Each payment writes to the database a few times as it moves along. Each saved write is a commit,
+      about {{commits_per_payment}} a payment. So the peak is {{peak_commits}}, and one ordinary database
+      takes about {{db_commits}}.
+  - say: History is bigger. Records stay {{retention_years}}, so {{payments_per_day}} add up to {{payments_kept}},
+      and {{entries_kept}} in the record of money. Closed months move to cheap archive storage. So scale
+      isn't the hard part; failure is.
+  - say: Here's a problem to keep in mind. The processor charges Noor, but its answer never reaches us.
+      Was she charged? We'll come back to it.
+    board: lost-answer@lost
+  - say: But first, a smaller failure. The page spins for a moment, and Noor taps Pay again.
+  term: tokenisation
+- step: idempotency-key
+  frame: Noor taps Pay twice. A load balancer, which spreads requests over our API servers, sends the
+    two taps to two different servers. Each one calls the processor.
+  ask: The second tap is the same payment. How can the second request know that?
+  answers:
+    right:
+    - The page makes one key per checkout and sends it with every try. We save the key with the payment
+      under a unique constraint, so a second insert fails.
+    - Give the checkout a unique id, and let the database refuse a second payment with that id.
+    wrong:
+    - says: Grey out the button after one tap
+      breaks: A reload, or a retry after a dropped connection, sends Pay again anyway. The button can't
+        stop that.
+      shows: double-tap@two-taps
+    - says: Look for a payment with this key, and insert one if there's none
+      breaks: Two taps at once both look, both find nothing, and both insert. A read then a write isn't
+        one step. Let the insert itself be the check.
+    - says: Make the second request wait until the first one finishes
+      breaks: If the first server died, the second waits for ever. Instead it reads the row and answers
+        with its state at once.
+    - says: Give the processor a key too
+      breaks: We'll need that in the next step. But a second tap is cheaper to stop at our own database,
+        before anyone calls the processor.
+  hint: What does a database do with a second row whose unique column repeats?
+  beats:
+  - say: Here's what happens now. Two taps, two requests, two calls, and Noor is charged twice.
+    board: double-tap@two-taps
+  - say: The fix is a key. When Noor opens checkout, the page makes one random key, and sends it with
+      every try of Pay. A repeat carries the same key.
+  - say: 'That''s an idempotency key: a key sent with every try of one request, so a repeat is known and
+      does nothing new.'
+    note: 'idempotency key: one per checkout'
+  - say: The API saves the payment row and the key first, in one insert, before calling anyone. The key's
+      column has a unique constraint, a rule that no two rows share a value. So the database refuses a
+      second row with the same key.
+    board: payments-table
+  - say: 'Of two inserts at once, one wins. The other fails, reads the row, and answers at once: processing,
+      or the result. It never waits for the winner, which might have died.'
+    board: double-tap@second-tap
+  - say: The insert is the check. If we read for the key first and then wrote, both taps could find nothing
+      in between.
+  - say: Two more guards. The same key on a different order is refused, since that's a bug. And a reload
+      or a second tab makes a new key, so we also allow one payment per order that hasn't failed.
+  - say: In a second tab, the insert fails on that rule, so it reads the order's live payment and answers with
+      that. After a decline, Noor tries again with a new key.
+    board: map@idempotency-key
+    note: one open payment per order
+  - say: 'The cost: keys are stored, and a payment row now exists before the charge, in a state called
+      started.'
+  term: idempotency-key
+- step: processor-key
+  frame: The API server saves Noor's payment as started, and calls the processor. The processor charges
+    her 40.00. Then the server dies, before it saves the answer.
+  ask: Noor's card was charged, and nothing on our side remembers it. How do we make the retry safe?
+  answers:
+    right:
+    - Send the processor a key too, our payment id. A repeat with the same key gets the first answer back,
+      and charges nothing new.
+    - Make the charge itself safe to repeat, with our payment id as the processor's key.
+    wrong:
+    - says: Wrap the call in a database transaction, and commit when the processor answers
+      breaks: A transaction is a group of writes saved together or not at all. The crash undoes our row,
+        but Noor's card stays charged. And the transaction holds locks for seconds.
+    - says: Ask the processor whether it charged, and charge if not
+      breaks: The first call may still be on its way. The ask says no, the retry charges, and then the
+        first call lands too.
+    - says: The checkout key already covers this
+      breaks: It stops a second payment row, not a second charge. The retry finds the row at started,
+        and can't tell whether the processor charged.
+      shows: crash@crash
+  hint: What if the processor could tell, from the call itself, that it had seen this payment before?
+  beats:
+  - say: Her browser hears nothing, and retries with the same checkout key. The insert fails, and the
+      row says started.
+    board: crash@crash
+  - say: If the retry calls the processor plainly, the processor can't tell it's a repeat. It charges
+      Noor a second time.
+  - say: 'So give the processor a key as well: our payment id, P7, which never changes for this payment.'
+    note: 'our payment id: the processor''s key'
+  - say: The processor remembers each key with the answer it gave. A repeat with the same key gets the
+      first answer back, and charges nothing new.
+    board: crash@safe-retry
+  - say: So a retry that finds the row at started, with no result after a few seconds, calls again with
+      the same key. It needn't know whether the first server died or is only slow.
+  - say: If the first call is still running, the processor replies that a call with this key is in progress.
+      The retry counts that as no answer yet.
+  - say: Keys at both ends. The checkout key stops a second payment. Our payment id stops a second charge.
+    board: map@processor-key
+  - say: 'The cost: the processor remembers a key for about a day, not for ever. We''ll come back to that.'
+- step: unknown-state
+  frame: Now the problem from the start. The processor charged Noor, but its answer was lost. The API
+    gave up after {{call_timeout_s}}, inside the few seconds she'll wait.
+  ask: The call timed out. Was Noor charged, and what do we write down?
+  answers:
+    right:
+    - We don't know. Write it down as unknown, and find out from the processor before telling anyone it
+      worked or failed.
+    - A state of its own, unknown, and a job that asks the processor until it learns the answer.
+    wrong:
+    - says: Mark it failed and let her try again
+      breaks: If it went through, she pays twice.
+      shows: lost-answer@noted
+    - says: Mark it succeeded and ship
+      breaks: If it didn't go through, we ship a teapot nobody paid for.
+    - says: Keep Noor waiting and retry the charge until one call answers
+      breaks: It's safe with our key. But it holds her page and a server on a processor that may be down.
+        A job in the background does the same work while she doesn't wait.
+  hint: Is there an honest answer between yes and no?
+  beats:
+  - say: This isn't rare. About one call in a thousand ends with no answer. Of {{payments_per_day}}, that's
+      {{timeouts_per_day}}. Too many for a person to sort out.
+  - say: 'We don''t know, so we write that down: unknown.'
+    board: lost-answer@noted
+  - say: 'A payment gets five states, in this order. Started: saved, with nobody called yet. Charging:
+      a call may be out. Unknown: a call ended with no answer, before succeeded or failed, the processor''s
+      yes or no.'
+    board: payment-life
+  - say: 'That''s a state machine: a fixed set of states and the moves allowed between them.'
+    note: 'state machine: states and allowed moves'
+  - say: A payment only moves down that list, never back. Each move is one conditional update, a change
+      that works only from an earlier state. So two parts racing on one payment can't both move it.
+  - say: A small job we call the checker looks for unknown payments, and for ones left at charging over
+      a minute, which a server that died left behind. It asks the processor about each by our payment
+      id. Asking never charges.
+    board: map@unknown-state
+  - say: A yes or a no moves the payment on. Hearing no such charge proves nothing yet, because the first
+      call may still be on its way. So for the first few hours, while the processor surely remembers the
+      key, the checker resends with the same key, which can't charge twice.
+  - say: If the processor doesn't answer, the checker waits a little longer each time. Here, two tries
+      with no answer, then a yes.
+    board: noor-waits
+  - say: Meanwhile Noor sees processing, and an email follows. The teapot waits. If a payment is still
+      unknown after an hour, a person is alerted, and the checker keeps going.
+  term: state-machine
+- step: background
+  frame: At 8 pm on the sale day, the processor stops answering for twenty minutes. Every checkout holds
+    an API server for the whole timeout. And one server dies just after saving a payment, before calling,
+    so that payment sits at started for ever.
+  ask: The processor is down for twenty minutes on the sale day. Does checkout have to wait for it?
+  answers:
+    right:
+    - No. Save the payment and the charge still owed in one transaction, answer processing, and charge
+      in the background.
+    - Accept the payment, then charge from a queue with workers, writing the work into the database in
+      the same transaction as the payment.
+    wrong:
+    - says: Retry inside the request until the processor is back
+      breaks: Noor waits minutes, and every waiting request holds a server.
+    - says: Save the payment, then put the command on a queue
+      breaks: Two writes to two places. A crash between them leaves a payment nobody will charge.
+    - says: A job that scans for payments still at started
+      breaks: It works, at a cost. Every scan reads the table, and each charge waits for the next scan.
+    - says: Tell the order service right after the commit
+      breaks: That's two writes again. A crash between the commit and the call loses the notice, and the
+        teapot never ships.
+  hint: Could the work still to be done be saved in the same place, in the same step, as the payment?
+  beats:
+  - say: Checkout can save the payment, answer processing, and charge later. The hard part is handing
+      the work over without losing it.
+  - say: A queue is a list of messages that waits for a worker to take each one. But saving to the database
+      and sending to a queue are two writes. A crash between them loses one.
+  - say: So the API also saves an outbox row, a note of the charge still owed, in the same transaction
+      as the payment and its key. A transaction is a group of writes saved together or not at all, so
+      all three are saved, or none is. Then it answers processing.
+    board: accept
+  - say: 'That''s a transactional outbox: a row saved with the change, and sent on by a relay later.'
+    note: 'outbox: saved with the payment'
+  - say: A relay, a small process, reads new outbox rows, puts each on the queue, and marks it sent. A
+      worker takes the command, claims the payment from started to charging, and charges with our payment
+      id as the key.
+    board: charge
+  - say: 'On a yes or a no, one transaction moves the payment and adds another outbox row: a notice for
+      the order service. A worker retries on its own only a call that surely never left, like a refused
+      connection. On a timeout, it writes unknown, and the checker takes over.'
+    board: map@background
+  - say: When the processor is down, a circuit breaker, a switch that stops calls to a part that keeps
+      failing, opens once most of the recent calls fail. While it's open, workers take no commands, and
+      the charges wait on the queue. After half a minute it lets one trial call through.
+  - say: Every step can now run twice. The relay can send a command again, and a dead worker's command
+      comes back. Each repeat is harmless.
+    board: repeats
+  - say: One gap is left. If the queue loses a command after the relay marked it sent, the payment sits
+      at started. So the checker also takes payments at started for over a few minutes, and queues their
+      charge again. A command that keeps failing goes to a person.
+  - say: 'The cost: Noor sees processing for a second or two. At {{peak_payment_qps}}, with each call
+      taking {{psp_seconds}}, the workers hold about {{in_flight}} open at once.'
+  term: outbox
+- step: old-commands
+  frame: A worker claims Noor's payment and sends the charge. The processor charges her, then goes down
+    for two days, and the worker dies before it hears back. Her command comes back to the queue, but the
+    breaker is open, so it waits there, uncalled.
+  ask: The worker picks up a two-day-old command. The processor forgot its key. What does it send?
+  answers:
+    right:
+    - It asks the processor first, by our payment id, and charges only if there's no record.
+    - Resend with the key only while the processor still remembers it. After that, ask before charging.
+    wrong:
+    - says: Send the charge with the same key
+      breaks: The processor remembers a key for only {{key_memory_hours}}. It forgot this one, so if the
+        first call went through, Noor pays twice.
+      shows: old-command@outage
+    - says: Drop commands older than a day
+      breaks: Payments that were never charged are lost, and their orders never ship.
+    - says: Mark it failed and ask Noor to pay again
+      breaks: The first call went through, so she'd pay twice unless we ask.
+  hint: What does the processor keep for good, even after it forgets the key?
+  beats:
+  - say: The processor remembers a key for {{key_memory_hours}}. After two days, it has forgotten P7,
+      so a plain retry charges Noor again.
+    board: old-command@outage
+  - say: So the row keeps when its first call went out, by the database's clock. Within {{resend_hours}}
+      of that, well inside the key's memory, a worker resends with the key, as before.
+    note: resend only while the key lives
+  - say: After that, it asks first, by our payment id, which the processor keeps on the charge for good.
+      If the processor has the charge, its answer moves the payment on.
+    board: old-command@ask
+  - say: If there's no record, the worker charges, with the same key. Hours after the first call, no call
+      can still be on its way, so no record means never charged.
+  - say: Two workers with the same old command may both hear no record, and both charge with key P7. The
+      processor forgot P7 long ago, so it takes the first as new and remembers P7 again. The second gets
+      the first one's answer.
+  - say: A pending payment also needs an end. A day after checkout, no record no longer leads to a charge.
+      The payment moves to failed, and Noor is told, so she isn't charged days later.
+  - say: The checker follows the same rule as the workers. Resend with the key early, ask first later.
+      An old command costs one extra call.
+    board: map@old-commands
+  - say: So far we find things out by asking. But the processor also calls us, sometimes days later.
+- step: callbacks
+  frame: The processor calls us back as a payment moves. Its callbacks come late, twice, or out of order.
+  ask: Noor's callbacks arrive as succeeded, then processing. What does her payment end as?
+  answers:
+    right:
+    - Succeeded. Each callback moves the payment only forward, so the late processing changes nothing.
+    - Succeeded. Save each event once by its id, and only ever move a payment to a later state.
+    wrong:
+    - says: Apply each callback as it arrives
+      breaks: The late processing overwrites succeeded, and sets her payment back.
+      shows: out-of-order@arrive
+    - says: Rely on callbacks and stop asking
+      breaks: A callback can be lost. Asking stays as the other way in.
+    - says: Keep the callback with the newest timestamp
+      breaks: Their clocks and ours differ. The order of the states is what we trust.
+  hint: Which states can come after succeeded?
+  beats:
+  - say: Here's Noor's pair. Succeeded arrives, then a processing that was sent a minute earlier.
+    board: out-of-order@arrive
+  - say: 'A call like this is a webhook: a call another company makes to an address of ours when something
+      changes.'
+    note: 'webhook: they call us'
+  - say: Our callback receiver takes them in. Each is signed. It carries a code worked out from the message
+      and a secret only the processor and we hold, so nobody else can send one.
+    board: map@callbacks
+  - say: 'Each event maps to one of our states: their processing is our charging. In one transaction,
+      the receiver saves the event''s id under a unique constraint, makes the same forward-only move as
+      the checker, and adds the notice if the payment moved.'
+  - say: A repeat is refused by its id. The late processing can only move a payment on from started, and
+      Noor's is past that, so nothing changes.
+    board: out-of-order@applied
+  - say: A success for a payment we marked failed doesn't move it either. It goes to a person, since money
+      was taken.
+  - say: The receiver answers only after the commit, so a crash means the processor sends it again. And
+      whichever of the worker, the checker and the receiver comes second changes nothing.
+  term: webhook
+- step: ledger
+  frame: 'A week later Noor returns the cups, and gets 15.00 back. Say Kestrel has a balance column: we
+    subtract its share, and overwrite the old value.'
+  ask: Noor gets 15.00 back. How do we write that down so an auditor can follow it years later?
+  answers:
+    right:
+    - As new entries, never an edit. Each movement of money is entries between accounts that sum to zero,
+      only ever added.
+    - The refund is new entries that undo part of the charge, and a balance is the sum of an account's
+      entries.
+    wrong:
+    - says: Subtract it from Kestrel's balance column
+      breaks: Nobody can later see why the balance changed. A month on, Kestrel asks, and the row can't
+        say.
+      shows: entries@column
+    - says: Edit the payment's amount to 25.00
+      breaks: The 40.00 that was charged is gone from the record.
+    - says: Store the amounts as decimals in floats
+      breaks: Floats, the computer's inexact decimals, can't hold 0.10 exactly, and the sums drift. Use
+        whole cents.
+  hint: If money is only ever moved, never made, what must every movement add up to?
+  beats:
+  - say: A month on, Kestrel asks why its balance dropped, and the column can't say. An audit asks the
+      same, for {{retention_years}}.
+    board: entries@column
+  - say: 'Money is never made or lost in our record, only moved between accounts. Here there are three:
+      the processor''s, which holds money for us, Kestrel''s, and the platform''s fee. Money the processor
+      holds for us is a plus. A minus says whose it is: Kestrel''s share, owed to it, or the fee, earned
+      by the platform.'
+  - say: 'So Noor''s charge is three entries, in cents: processor plus 4000, Kestrel minus 3600, fee minus
+      400. They sum to zero.'
+    board: entries@charge
+  - say: 'That''s a double-entry ledger: each movement of money is entries that sum to zero, only ever
+      added.'
+    note: 'double entry: sums to zero, only added'
+  - say: The entries go in the same database transaction as the move to succeeded, whoever makes it. Each
+      carries a transaction id, like P7's charge. The id and the account are unique together, so a second
+      posting is refused.
+    board: map@ledger
+  - say: 'A refund runs on the same machinery. It has its own row and key, states, outbox and checker. Saving it
+      is one transaction. The refund row goes in under its unique key, and P7''s refunded total grows,
+      only if P7 succeeded and the total stays within 40.00.'
+  - say: A repeated request fails on the refund's key, and both writes roll back. If the processor refuses
+      the refund, its move to failed takes the amount back off the total, once.
+  - say: 'When it succeeds, three more entries: processor minus 1500, Kestrel plus 1350, and fee plus
+      150, the platform''s tenth back. Again they sum to zero.'
+    board: entries@refund
+  - say: 'Kestrel''s balance is the sum of its entries: minus 3600, plus 1350, so minus 2250. We owe it
+      22.50. Nothing earlier was changed.'
+  - say: Each account keeps a snapshot now and then, a saved copy of its balance. So a balance is a snapshot
+      plus the entries since.
+      At {{entries_per_payment}} a payment and {{peak_payment_qps}}, that's {{ledger_rows}} at peak. They're
+      rows inside commits we already make.
+  term: double-entry
+- step: reconcile
+  frame: Noor's refund call timed out, so her refund is unknown. Its callback is lost, and the checker's
+    questions keep failing on the processor's bad day. Meanwhile the processor paid it.
+  ask: Our records say Noor's refund is unknown. The processor paid it. How would we ever find out?
+  answers:
+    right:
+    - Match our ledger against the processor's daily file of what it settled, by our own id and the amount.
+    - Compare our records with the processor's every day, and fix each difference with new entries.
+    wrong:
+    - says: Ask the processor about every payment, every night
+      breaks: 'It works, at a cost: millions of calls against its limits. And it still can''t catch a
+        payment we never recorded.'
+    - says: Edit the payment to match the file
+      breaks: The record loses what we believed and when. Post a correcting transaction instead.
+    - says: Match by the processor's own reference
+      breaks: A call that never answered never gave us that reference. Our own id is on every line.
+    - says: Just trust the processor's file
+      breaks: It can't show our bugs, and gives us no trail of our own.
+  hint: Who else keeps a record of every charge, and sends it to us each day?
+  beats:
+  - say: Nothing inside our system can see this, or catch our own bugs. Every part checks against our
+      own record.
+  - say: So match two records kept apart. Each day the processor sends a file of everything it settled,
+      the money it really moved. Each line carries our payment or refund id, which we attach to every call.
+    board: match@lines
+  - say: 'A daily job matches the file against our ledger, by our id and the amount. That''s reconciliation:
+      matching our records with someone else''s, one line at a time.'
+    note: 'reconciliation: match line by line'
+  - say: A match is fine. A line in their file with no entries in ours, like Noor's unknown refund, is
+      usually a lost callback. The job makes the same forward move, and posts the entries under the same
+      transaction id.
+    board: match@outcomes
+  - say: Only in ours may settle tomorrow, so it waits a few days, then goes to a person. Amounts that
+      differ go to a person at once.
+    board: map@reconcile
+  - say: 'A fix is always new entries. A late file is a gap, not a list of mismatches. The cost: a mismatch
+      can last up to a day.'
+  term: reconciliation
+recap:
+- say: Here's the whole system. We started with one call while Noor waited, and broke it at every arrow.
+  board: map
+- say: A second tap gave us a checkout key. A crash gave us our payment id as the processor's key. A lost
+    answer gave us an unknown state and a checker.
+  board: flow-pay
+- say: An outage gave us an outbox, a relay, a queue and workers. A long outage taught us to ask first,
+    once a key may be forgotten.
+  board: flow-charge
+- say: Callbacks are saved once, and only move a payment forward. Every movement of money is entries that
+    sum to zero.
+  board: flow-refund
+- say: And a daily match finds where we and the processor disagree.
+- say: If you remember one thing, make it this. Every outside call can fail halfway, so every step must
+    be safe to repeat, and unknown is an honest answer.
