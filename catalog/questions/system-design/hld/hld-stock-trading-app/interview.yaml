@@ -1,0 +1,288 @@
+# The interviewer's notes for Stock Trading App, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: Let's design a stock trading app for a retail broker. Take Nadia, a customer with $2,000. From
+  her phone, she buys 100 shares of Kestrel, a listed company, at no more than $15 each. How would you
+  get her order to the exchange and keep her cash and shares exact?
+clarifications:
+- ask: Do we match orders ourselves?
+  answer: No. One outside exchange matches them. We reach it over sessions, connections that number every
+    message. One session takes about {{exchange_session_s}}.
+- ask: Which orders do we take?
+  answer: Market and limit, buy and sell, whole shares, and a customer may cancel. No margin, options
+    or short selling.
+- ask: How many orders?
+  answer: About {{orders_per_day}}, nearly all inside the trading day. The open is {{peak_factor}} the
+    average.
+  shows: question
+- ask: What does in the order received mean?
+  answer: One customer's orders reach the exchange in the order she placed them. The exchange decides
+    between customers.
+- ask: How exact must money be?
+  answer: Exact to the cent. Nobody spends cash or sells shares they don't have, even with two orders
+    sent at once.
+- ask: How does an order fill?
+  answer: It may wait in the book, then fill in pieces. The exchange tells us it has it, each fill with
+    its own id, then that it's done.
+  shows: order-book@book
+- ask: How live must prices be?
+  answer: About {{viewers}} watch at peak, {{watched}} each. A price a second old is fine. Never flood
+    a phone.
+- ask: What do regulators need?
+  answer: Every order, fill and balance change, kept {{retention_years}}, and any balance rebuilt from
+    it.
+- ask: Deposits, sign-up, charts?
+  answer: Not now. Assume the money is in the account.
+path:
+- phase: Scope, and how an order trades
+  minutes: 5
+  steps:
+  - whole-trade
+- phase: 'A first design: check the cash, then send'
+  minutes: 4
+  steps:
+  - check-and-send
+- phase: Open orders and two orders at once
+  minutes: 10
+  steps:
+  - hold-cash
+  - one-statement
+- phase: Sending in turn, and resends
+  minutes: 10
+  steps:
+  - log-then-send
+  - same-id
+- phase: Fills and cancels
+  minutes: 8
+  steps:
+  - book-fills
+  - cancel
+- phase: The trail and the scale
+  minutes: 8
+  steps:
+  - ledger
+  - split-by-account
+- phase: Live prices
+  minutes: 5
+  steps:
+  - prices
+probes:
+- step: whole-trade
+  first: Nadia's order reaches the exchange. What comes back, and when?
+  push:
+  - Nobody sells at $15 right now. What happens to her order?
+  good: Knows the exchange keeps a book of waiting orders, that a limit order may wait for hours and fill
+    in pieces, each fill with the exchange's own id, and that the order ends filled, cancelled or expired.
+    Knows a cancel only stops the shares still waiting.
+- step: hold-cash
+  first: Kestrel is still waiting. Nadia now buys 40 Larch at $25. What does your check see?
+  push:
+  - Both orders fill. How much has she spent?
+  - What happens to the money when Kestrel fills in part?
+  good: Sets cash aside when the order is accepted and checks against free cash, so Larch's $1,000 is
+    refused against $500 free. A fill takes from the hold and the cash; the rest goes back when the order
+    is done. Holds shares for a sell. For a market buy, holds the last price plus a collar and sends it
+    to fill what it can at once, the rest cancelled; gives a market sell a floor; refuses market orders
+    when the last price is older than {{price_max_age_s}}.
+- step: one-statement
+  first: Nadia places two orders at the same instant, from her phone and her laptop. They reach two servers.
+    Walk me through it.
+  push:
+  - Both servers read $2,000. Then what?
+  - Where would you put the lock?
+  good: Sees both reads pass. Makes the check and the hold one statement on the account's row, adding
+    the hold only if free cash covers it, and reads the rows changed. Or locks the row and reads in one
+    transaction, and says it holds the lock longer. Rejects a lock in one server's memory.
+- step: log-then-send
+  first: At the open, orders come at {{order_msgs_s}}. One session takes {{exchange_session_s}}. Nadia
+    sends an order, then a cancel from her laptop. How does the exchange see them in order?
+  push:
+  - Her order queued on a busy session, and the cancel left on an idle one. What now?
+  - A server holds her cash, then dies before sending. What happens?
+  good: Accepts in the database, writing the order, the hold and a to-send record with a per-account sequence
+    number in one transaction; a refused order keeps its row, marked refused. A relay copies those to a log split by account; one sender per session
+    sends each partition in sequence. Sizes the sessions with a spare. Says accepted no longer means the
+    exchange has it.
+- step: same-id
+  first: The router sends Nadia's order and hears nothing back for {{ack_wait_s}}. What does it do?
+  push:
+  - What if only the reply was lost?
+  - Her phone lost the answer too and taps again. What happens?
+  - The session numbers its messages. Why not resend by number?
+  good: Gives the order one id from the app, kept at every hop and unique in the orders table; a phone
+    retry inserts nothing and gets the stored status, with no second check. Sends that id to the exchange,
+    assumed to refuse an id it has seen that day on any session. On a live session, lets the session's
+    numbering resend a missing message in its place, before any later one. If the session dies, holds
+    each account's later rows, asks the status of unanswered orders oldest first, and resends only the
+    unknown ones with the same id.
+- step: book-fills
+  first: A session reconnects and the exchange replays its last messages. Nadia's fill of 60 arrives twice.
+    What happens to her cash?
+  push:
+  - Why not dedupe on the order id?
+  - What if the processor crashes between booking the fill and moving the cash?
+  good: Inserts each fill unique on the exchange's execution id, in the same transaction that moves the
+    cash, the hold and the shares, so a repeat changes nothing. Books an account's reports in order, one
+    reader per partition. Says whether a sale's cash is free before the trade settles; here it is, once
+    the fill is booked.
+- step: cancel
+  first: Nadia has 85 filled and $225 held. She cancels. How much comes back, and when?
+  push:
+  - 10 more fill while the cancel travels. Now what?
+  - What if the exchange refuses the cancel?
+  good: Keeps the hold until the exchange says the order is done. Books the crossing fill of 10 first,
+    because reports are applied in the session's order, then releases the remaining $75 in the same transaction
+    as done, once the booked fills match the total the done message gives. A refused cancel releases nothing.
+- step: ledger
+  first: A regulator asks why Nadia's cash reads $575. What can you show?
+  push:
+  - What about an order you refused?
+  good: Keeps a ledger of entries that's only added to, written in the same transaction as the balance,
+    so the entries sum to the balance. Keeps every request and exchange message as well, in write-once
+    storage for {{retention_years}}. Fixes mistakes with new entries. Stamps rows with the shard's own
+    clock, and keeps the price a market order was shown.
+- step: split-by-account
+  first: At the open, the ledger takes {{ledger_rows_s}}. One database writes {{ledger_shard_s}}. What
+    do you do?
+  push:
+  - Why not split by symbol?
+  - A database's machine dies mid-morning. What does Nadia see?
+  good: Splits by account, so every transaction stays on one database, and puts the log partitions on
+    the same key. Names the account in a field the exchange repeats on each report, so a report finds
+    its shard. Sizes the databases. Gives each a copy written before commit, so failover loses no fill,
+    and refuses that account's orders while it fails over.
+- step: prices
+  first: The feed sends {{feed_msgs_s}}. How do prices reach {{viewers}}?
+  push:
+  - A phone sits in a tunnel for a minute. What does it get after?
+  - Would you send prices over the same path as orders?
+  - How does Nadia's screen learn that her order filled?
+  good: Keeps only the newest price per symbol, and pushes each phone one message a second over an open
+    connection, skipping a phone that hasn't drained. Works out every tick to every watcher against one
+    message a second, and sizes the gateways. Keeps prices off the order path; the order service only
+    reads a newest price for a market order's collar. The fill processor tells her gateway after each
+    booking, and a reconnecting phone reads its orders from its shard.
+- step: session-drop
+  first: A session skips from report 41 to 43, then drops. What do you do?
+  good: Spots the gap by the session's numbers, holds 43, and asks for a replay from 42, since a done booked
+    before a missing fill would release cash that fill needs. Writes a report to the log before counting
+    it seen. Moves the partitions to the spare session, which asks for the day's executions and every order's
+    state, books fills by execution id before any done, and releases only when booked fills match the
+    done's total. Then resends unknown orders with the same ids, oldest first, paced under the cap. A new
+    router's logon cuts off the old one.
+- step: books-check
+  first: How do you know your books match the exchange's?
+  good: Compares every execution id and order state each evening against the exchange's lists. A difference
+    is a break, looked at by a person. A missed fill is booked through the normal fill transaction by its
+    execution id, so a later replay inserts nothing; any other fix is a new entry, never an edit.
+- step: shard-down
+  first: One account database's machine dies at the open. Walk me through the next minute.
+  good: The copy, written before commit, has every committed row and takes over. Meanwhile new orders
+    for those accounts are refused with try again, and fill reports wait in the report log.
+- step: gateway-down
+  first: A price gateway dies with a tenth of the phones on it. What happens?
+  push:
+  - And if the conflator dies?
+  good: Phones reconnect to the others after a random wait, so they don't arrive at once, and get the
+    newest prices first. A stale price shows its age. A standby conflator reads the same feed and takes
+    over; meanwhile phones see their prices age.
+- step: the-open
+  first: What happens in the first second of the open?
+  good: Orders placed before the bell are already accepted and held. The routers send them paced under
+    each session's cap, so each shows accepted until its turn. A capped market order fills what it can
+    and the rest is cancelled, with its hold given back.
+wrong_roads:
+- says: Our system matches buyers and sellers
+  exposes: A broker sends orders to an exchange. Matching is the exchange's job, and it answers later,
+    in pieces.
+- says: Check her cash, and take it only when a fill comes back
+  exposes: A second order while the first waits sees the same cash. Nadia spends $500 she never had.
+  shows: two-orders@hold
+- says: Read free cash, then write the hold
+  exposes: Two servers both read $2,000 before either writes.
+  shows: two-taps@read-then-write
+- says: Call the exchange from whichever server took the request
+  exposes: A cancel can leave on another session and arrive before its order.
+  shows: cancel-overtakes
+- says: Resend a lost order with a new id
+  exposes: If only the reply was lost, she buys 200 shares.
+  shows: lost-reply@new-id
+- says: Release the hold when she taps cancel
+  exposes: Shares that fill while the cancel travels are paid with cash she already got back.
+  shows: cancel-crossing
+- says: Split the data by symbol
+  exposes: One account's cash backs orders on several databases, so one hold spans two.
+  shows: accounts-spread@by-symbol
+- says: Push every tick to every phone
+  exposes: '{{naive_out_s}}, and a slow phone builds a backlog it never clears.'
+  shows: push-load
+levels:
+  mid: Checks cash before sending, and holds it for open orders once a second order is shown. Puts the
+    check and the hold in one statement, or one locked transaction, with a push. Dedupes fills by their
+    id, and keeps the hold until the exchange says done. Keeps a ledger.
+  senior: Finds the two-taps race and the crossing cancel alone. Accepts in the database and sends through
+    a log split by account, in sequence, with one id kept at every hop. Books fills once by execution
+    id, in order per account. Splits by account and says why not by symbol. Keeps prices to the newest,
+    once a second.
+  staff: 'Designs every failure end to end: a lost reply, a replayed session, a dead router, a failing
+    shard, the open. Keeps the full trail, refused requests included, and checks the books against the
+    exchange. Sizes sessions, shards and gateways, and names a cost for each choice.'
+rubric:
+- dimension: requirements
+  strong: Asks who matches orders, which orders, how exact, how live, and what regulators need. Separates
+    the money path from the price path.
+  weak: Designs a matching engine, or never asks how exact money must be.
+  level:
+    mid: Asks about order types and exactness once the opening is given.
+    senior: Asks who matches and how the exchange answers, before designing.
+    staff: Also asks what in order means, and what the trail must hold.
+- dimension: estimation
+  strong: 'Gives the sizes up front, then does each sum where it decides something: the open against one
+    session, the ledger rows against one database, every tick against one message a second.'
+  weak: Opens with long arithmetic that decides nothing, or never sizes the open.
+  level:
+    mid: Works out the orders a second at the open.
+    senior: Sizes the sessions and the databases from the open.
+    staff: Sizes the price fan-out, and says which number decides each split.
+- dimension: architecture
+  strong: An order service, account databases split by account, a to-send record and relay, a log split
+    by account, a router per session, a report log and fill processors, an archive, and a separate price
+    path.
+  weak: One service that calls the exchange and updates balances in memory.
+  level:
+    mid: Reaches a database with holds, and a queue to the exchange, with help.
+    senior: Places the log and the router, and keeps prices off the order path.
+    staff: Ties each part to the failure it handles.
+- dimension: deepDive
+  strong: Shows the two-taps race and fixes it in one statement. Shows the crossing cancel and why the
+    release waits for done. Books a replayed fill once.
+  weak: Names locks and ids without showing the case that needs them.
+  level:
+    mid: Fixes the race once shown it.
+    senior: Finds the race and the crossing cancel alone.
+    staff: Also walks a replayed session and a failing database end to end.
+- dimension: tradeoffs
+  strong: 'Says what each choice costs: a held surplus on market buys, accepted before sent, cash back
+    only on confirm, reports by account, stale prices.'
+  weak: Presents every choice as free.
+  level:
+    mid: Names the cost of the hold once asked.
+    senior: Weighs a row lock against a conditional statement, and symbol against account.
+    staff: Names a cost for every choice unasked, and says when they'd choose differently.
+- dimension: communication
+  strong: Follows one order through the system, and names what breaks before each change.
+  weak: Draws the final system first, and can't say why each part is there.
+  level:
+    mid: Explains each part when asked why it's there.
+    senior: Leads with Nadia's order, naming what breaks before each change.
+    staff: Keeps time across phases, and steers toward the money's hardest case.
+notes: 'Never hand over a fix. When a candidate is stuck, ask a smaller question about Nadia''s order,
+  such as what her second order''s check reads. The good answers above are for judging, not for saying.
+  Let the candidate''s own design show each flaw: don''t say there''s a race, ask what two servers read.
+  Listen for the hold. Many candidates take cash only on a fill, or release it on cancel. A row lock with
+  a read inside one transaction is a fine answer to the race; a lock in one server''s memory is not. Counting
+  locally while a database fails over is wrong here: the right answer refuses orders until the copy takes
+  over. On a live session, the session''s numbering resends a lost message in place; asking an order''s
+  status before a resend is for a dead session. Both are part of the good answer, not separate roads. Push
+  on sessions, replays and the open only once the core works. Judge by what the candidate reached alone:
+  a step reached only after a nudge counts a level lower. Keep to the phase minutes, and move on when
+  a phase runs out.'

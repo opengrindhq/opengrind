@@ -1,0 +1,202 @@
+# Practice on your own: the plan, and the checkpoints a design must pass, three hints each.
+brief: Design a retail trading app. Customers buy and sell shares from phones and browsers, and one outside
+  exchange matches orders. Cash and shares must stay exact through partial fills and cancels, each customer's
+  orders must reach the exchange in the order placed, prices must stay live, and regulators want a full
+  trail. About {{orders_per_day}}, with the open at {{peak_factor}} the average.
+plan:
+- part: 'Scope: who matches, which orders, how exact'
+  minutes: 5
+- part: 'A first design: check, then send'
+  minutes: 5
+- part: Open orders and two at once
+  minutes: 10
+- part: Sending in turn, resends, fills and cancels
+  minutes: 15
+- part: The trail, the scale and prices
+  minutes: 10
+checkpoints:
+- id: what-comes-back
+  case: Nadia buys 100 Kestrel at up to $15, and nobody sells at $15 yet. What does your design expect
+    back from the exchange?
+  passes: It expects an answer that it has the order or rejects it, fills later and in pieces, each with
+    its own id, and a done message.
+  steps:
+  - whole-trade
+  hints:
+  - Who matches buyers and sellers?
+  - A limit order can wait in the book for hours.
+  - 'Expect: has it or rejected, fills one by one, then done.'
+- id: second-order
+  case: Kestrel waits in the book. Nadia, with $2,000, buys 40 Larch at $25. Is it accepted?
+  passes: No. $1,500 is held for Kestrel, so only $500 is free, and Larch's $1,000 is refused.
+  steps:
+  - hold-cash
+  hints:
+  - When does Kestrel's cash stop being hers to spend?
+  - Set cash aside when an order is accepted.
+  - Check new orders against cash minus what's held.
+- id: market-buy
+  case: Nadia places a market buy for 100 Kestrel. How much does your design hold?
+  passes: The last price plus a small collar. The order is sent capped there to fill what it can at once;
+    the rest is cancelled and its hold comes back. If the last price is too old, market orders are refused.
+  steps:
+  - hold-cash
+  - the-open
+  hints:
+  - A market order has no price of its own.
+  - The price can move before it fills.
+  - Hold the last price plus a collar, cap the order there, and cancel what can't fill at once.
+- id: two-taps
+  case: Phone and laptop send two buys in the same instant to two servers. Can both pass?
+  passes: No. The check and the hold are one statement on the account's row, so the second sees only what's
+    left.
+  steps:
+  - one-statement
+  hints:
+  - What does each server read?
+  - A read, then a write, leaves a gap.
+  - Add the hold only if free cash covers it, in one statement.
+- id: cancel-first
+  case: Nadia's order queues on a busy session; her cancel goes out on an idle one. What does the exchange
+    see?
+  passes: In your design that can't happen. Both go through her account's partition of a log, in sequence,
+    on one session.
+  steps:
+  - log-then-send
+  hints:
+  - Two servers, two sessions, no fixed order.
+  - Give her order and cancel a place in line before they leave.
+  - Write a to-send row with a sequence number in the hold's transaction, and send per account in order.
+- id: crash-after-hold
+  case: A server holds Nadia's cash and dies before sending the order. What happens to her $1,500?
+  passes: Nothing is lost or stuck. The to-send row was written in the same transaction, and the relay
+    sends it.
+  steps:
+  - log-then-send
+  hints:
+  - What did the server write before it died?
+  - The hold and the send must not be two separate steps.
+  - Write the to-send row in the same transaction; a relay copies it to the log.
+- id: lost-reply
+  case: The router hears nothing for {{ack_wait_s}} after sending Nadia's order. Does a resend risk 200
+    shares?
+  passes: No. On a live session, the session's numbering resends the lost message in its place. If the
+    session dies, the spare asks the order's status and resends only if the exchange doesn't know it,
+    with the same id, which the exchange refuses to take twice.
+  steps:
+  - same-id
+  hints:
+  - Maybe only the reply was lost.
+  - How would the exchange spot a repeat?
+  - Keep one id from the app to the exchange, and resend with it.
+- id: phone-retry
+  case: Nadia's phone never sees accepted and sends buy again. Does she get two orders?
+  passes: No. The orders table is unique on the app's id, and the insert skips an id it has. The retry
+    inserts nothing and gets the stored status back, with no second check.
+  steps:
+  - same-id
+  hints:
+  - Who makes the order's id?
+  - The retry carries the same id.
+  - Make the orders table unique on it, and return the stored status when the insert skips.
+- id: fill-twice
+  case: The fill of 60 at $15 arrives twice after a reconnect. What is Nadia's cash?
+  passes: $1,100. The second insert finds the execution id taken, and nothing moves.
+  steps:
+  - book-fills
+  hints:
+  - What id names one fill?
+  - 'Not the order id: one order has many fills.'
+  - Insert the fill unique on its execution id, in the transaction that moves the cash.
+- id: crossing
+  case: Nadia cancels with 85 filled and $225 held. 10 more fill on the way, and 5 are cancelled. What
+    comes back, and when?
+  passes: $75, only when the exchange says done. The fill of 10 is booked first, taking $150 from the
+    hold.
+  steps:
+  - cancel
+  hints:
+  - Can shares fill while the cancel travels?
+  - A cancel is a request, not a fact.
+  - Keep the hold until done, book fills in order, and release what's left.
+- id: why-575
+  case: A regulator asks how Nadia's cash came to be $575, and about an order you refused. What do you
+    show?
+  passes: The ledger entries that sum to $575, and the refused request, kept with every exchange message
+    in write-once storage.
+  steps:
+  - ledger
+  hints:
+  - A balance says where, not how.
+  - Every change is its own row, never edited.
+  - Keep entries with the balance, and every request and message beside them.
+- id: open-rows
+  case: At the open, the ledger takes {{ledger_rows_s}}. How is it split, and where do Nadia's rows live?
+  passes: By account, so all her rows are on one database and every transaction stays there.
+  steps:
+  - split-by-account
+  hints:
+  - One database writes about {{ledger_shard_s}}.
+  - Every transaction touches one account.
+  - Split by account, and her log partitions too.
+- id: gap-then-done
+  case: Report 41 arrives, then 43, which says the order is done. Report 42, a fill, is missing. What
+    do you book?
+  passes: Nothing from 43 yet. The router holds it and asks for 42, then the fill is booked before the
+    done, and the release waits until booked fills match the done's total.
+  steps:
+  - session-drop
+  hints:
+  - What could the missing report hold?
+  - A done booked too early releases cash a fill still needs.
+  - Hold later reports until the gap is filled, and book fills before any done.
+- id: shard-dies
+  case: Nadia's database's machine dies at the open. Is a fill lost? What does she see?
+  passes: 'No fill is lost: its copy was written before commit and takes over. Meanwhile her new orders
+    are refused with try again.'
+  steps:
+  - split-by-account
+  - shard-down
+  hints:
+  - When was the copy written?
+  - A copy written after commit loses the last fills.
+  - Copy before commit; refuse, never take unchecked, while it fails over.
+- id: tunnel
+  case: Nadia's phone is in a tunnel for a minute. What does it get when it comes out?
+  passes: The newest price of each symbol she watches, with its age. Never a backlog.
+  steps:
+  - prices
+  - gateway-down
+  hints:
+  - Does she want every missed tick?
+  - Keep only the newest price of each symbol.
+  - Push one message a second, skipping a phone that hasn't drained.
+self_check:
+  mid:
+  - I asked who matches orders, and how the exchange answers.
+  - I checked free cash, with a hold for open orders.
+  - I kept the hold until the exchange said done.
+  - I kept a ledger of every change.
+  senior:
+  - I made the check and the hold one statement.
+  - I sent each account's orders through a log, in sequence.
+  - I kept one id from the app to the exchange.
+  - I booked each fill once by its execution id.
+  - I split by account, and said why not by symbol.
+  staff:
+  - I kept every request and exchange message for the trail.
+  - I handled a replayed session, a dead router and a failing database.
+  - I sized the sessions, databases and price gateways.
+  - I checked our books against the exchange's each day.
+variants:
+- id: own-matching
+  title: Match orders ourselves
+  change: The broker now matches its own customers' orders before sending the rest to the exchange. What
+    must the matching keep, and in what order?
+- id: fractional
+  title: Fractional shares
+  change: Customers may buy $10 of Kestrel. The exchange trades whole shares only. What do you hold, and
+    who owns the part share?
+- id: crypto
+  title: Trading around the clock
+  change: The market never closes. What changes at the open, at the close, and in how orders expire?
