@@ -1,0 +1,266 @@
+# The pipeline's numbers. Each one shows only where it decides something; the outline names
+# which step shows which. Units are written as words, so prose reads them aloud well.
+given:
+  - id: uploads_per_hour
+    label: Uploads an hour on an ordinary day
+    value: 5000
+    unit: uploads an hour
+  - id: peak_factor
+    label: A spike's rate against an ordinary day's
+    value: 3
+    unit: times
+  - id: spike_len_min
+    label: How long a spike lasts
+    value: 60
+    unit: minutes
+  - id: video_min
+    label: Length of an average video
+    value: 8
+    unit: minutes
+  - id: raw_bytes
+    label: Size of an average raw upload
+    value: 500000000
+    unit: bytes
+  - id: renditions
+    label: Versions made of each video
+    value: 6
+    unit: versions
+  - id: segment_s
+    label: Length of one piece of video
+    value: 20
+    unit: seconds
+  - id: core_s_per_s
+    label: Core-seconds to encode one second of one version, on average
+    value: 1.5
+    unit: core-seconds
+  - id: encoder_max_cores
+    label: Most cores one encoder can keep busy
+    value: 4
+    unit: cores
+  - id: cores_per_machine
+    label: Cores in one machine
+    value: 32
+    unit: cores
+  - id: target_util
+    label: How busy we plan to keep the fleet on an ordinary day
+    value: 70
+    unit: '%'
+  - id: max_fleet_cores
+    label: Most cores the budget allows at once
+    value: 14000
+    unit: cores
+  - id: scale_lag_min
+    label: Time for a new machine to start taking work
+    value: 5
+    unit: minutes
+  - id: first_target_s
+    label: Longest a creator waits for a first version
+    value: 120
+    unit: seconds
+  - id: overhead_s
+    label: Time to cut, hand out tasks and publish
+    value: 30
+    unit: seconds
+  - id: task_fail_pct
+    label: Share of tasks whose machine is lost
+    value: 1
+    unit: '%'
+  - id: lease_s
+    label: Silence after which a worker loses its task
+    value: 20
+    unit: seconds
+  - id: renew_s
+    label: How often a worker says it's alive
+    value: 5
+    unit: seconds
+  - id: writes_per_task
+    label: Database writes for one task
+    value: 3
+    unit: writes
+  - id: raw_keep_days
+    label: Days a raw file is kept
+    value: 30
+    unit: days
+  - id: bulk_videos
+    label: Videos one studio uploads at once, in the worst case
+    value: 1000
+    unit: videos
+  - id: long_spike_h
+    label: How long a long spike lasts
+    value: 3
+    unit: hours
+
+sums:
+  - id: peak_uploads_s
+    label: Uploads a second in a spike
+    formula: uploads_per_hour / HOUR * peak_factor
+    unit: uploads a second
+  - id: video_core_s
+    label: Work to make every version of one video
+    formula: video_min * 60 * renditions * core_s_per_s
+    unit: core-seconds
+  - id: one_job_min
+    label: Time to make every version in one job on one core
+    formula: video_core_s / 60
+    unit: minutes
+  - id: first_core_s
+    label: Work to make the lowest version of one video, at most
+    formula: video_min * 60 * core_s_per_s
+    unit: core-seconds
+  - id: first_max_cores_s
+    label: Time for the lowest version with one encoder at its most cores
+    formula: first_core_s / encoder_max_cores
+    unit: seconds
+  - id: avg_cores
+    label: Cores kept busy on an ordinary day
+    formula: uploads_per_hour / HOUR * video_core_s
+    unit: cores
+  - id: peak_cores
+    label: Cores a spike asks for
+    formula: avg_cores * peak_factor
+    unit: cores
+  - id: baseline_machines
+    label: Machines we run on an ordinary day
+    formula: ceil(avg_cores / (target_util / 100) / cores_per_machine)
+    unit: machines
+  - id: baseline_cores
+    label: Cores in those machines
+    formula: baseline_machines * cores_per_machine
+    unit: cores
+  - id: gap_cores
+    label: Cores a spike asks for beyond the budget's cap
+    formula: peak_cores - max_fleet_cores
+    unit: cores
+  - id: fifo_backlog
+    label: Work waiting when new machines arrive
+    formula: (peak_cores - baseline_cores) * scale_lag_min * 60
+    unit: core-seconds
+  - id: fifo_wait_s
+    label: A new upload's wait for its first piece, in one line
+    formula: fifo_backlog / max_fleet_cores
+    unit: seconds
+  - id: chunks
+    label: Pieces in one video
+    formula: ceil(video_min * 60 / segment_s)
+    unit: pieces
+  - id: first_task_s
+    label: Time to encode one piece's lowest version
+    formula: segment_s * core_s_per_s
+    unit: seconds
+  - id: first_ready_s
+    label: When the first version plays, with no wait in line
+    formula: first_task_s + overhead_s
+    unit: seconds
+  - id: first_budget_s
+    label: What's left of the target for waiting in line
+    formula: first_target_s - first_ready_s
+    unit: seconds
+  - id: piece_tasks
+    label: Encoding tasks for one video, two a piece
+    formula: chunks * 2
+    unit: tasks
+  - id: any_fail_share
+    label: Videos that meet at least one lost machine
+    formula: 100 * (1 - (1 - task_fail_pct / 100) ** piece_tasks)
+    unit: '%'
+  - id: task_ok_share
+    label: Share of tasks that keep their machine
+    formula: 100 - task_fail_pct
+    unit: '%'
+    aside: true
+  - id: clean_share
+    label: Videos that meet no lost machine
+    formula: 100 * (1 - task_fail_pct / 100) ** piece_tasks
+    unit: '%'
+  - id: redo_extra_pct
+    label: Extra work, at most, if any loss restarts the video
+    formula: 100 * (1 / (1 - task_fail_pct / 100) ** piece_tasks - 1)
+    unit: '%'
+  - id: state_writes_s
+    label: Task table writes a second in a spike
+    formula: peak_uploads_s * piece_tasks * writes_per_task
+    unit: writes a second
+  - id: first_stage_fail_share
+    label: Videos that lose a first-stage piece
+    formula: 100 * (1 - (1 - task_fail_pct / 100) ** chunks)
+    unit: '%'
+  - id: retry_ready_s
+    label: First version's time after one lost piece, with no wait in line
+    formula: first_ready_s + lease_s + first_task_s
+    unit: seconds
+  - id: first_peak_cores
+    label: Cores the first stage asks for in a spike
+    formula: peak_uploads_s * first_core_s
+    unit: cores
+  - id: ladder_backlog
+    label: Ladder work waiting when the spike ends
+    formula: fifo_backlog + gap_cores * (spike_len_min - scale_lag_min) * 60
+    unit: core-seconds
+  - id: ladder_task_s
+    label: Time one ladder task holds its core
+    formula: segment_s * core_s_per_s * (renditions - 1)
+    unit: seconds
+  - id: cores_freed_s
+    label: Cores that come free each second, as ladder tasks end
+    formula: baseline_cores / ladder_task_s
+    unit: cores a second
+  - id: first_avg_cores
+    label: Cores the first stage keeps busy on an ordinary day
+    formula: uploads_per_hour / HOUR * first_core_s
+    unit: cores
+    aside: true
+  - id: ladder_wait_min
+    label: Wait for a ladder task queued as the spike ends
+    formula: ladder_backlog / (max_fleet_cores - first_avg_cores) / 60
+    unit: minutes
+  - id: bulk_wait_s
+    label: Wait behind one studio's bulk upload in the first queue
+    formula: bulk_videos * first_core_s / baseline_cores
+    unit: seconds
+    aside: true
+  - id: long_backlog
+    label: Ladder work waiting at the end of a long spike
+    formula: fifo_backlog + gap_cores * (long_spike_h * 60 - scale_lag_min) * 60
+    unit: core-seconds
+    aside: true
+  - id: long_wait_min
+    label: Wait for a ladder task queued as a long spike ends
+    formula: long_backlog / (max_fleet_cores - first_avg_cores) / 60
+    unit: minutes
+    aside: true
+  - id: drain_min
+    label: Time after the spike for the ladder to catch up
+    formula: ladder_backlog / (max_fleet_cores - avg_cores) / 60
+    unit: minutes
+  - id: raw_per_day
+    label: Raw files arriving in a day
+    formula: uploads_per_hour * 24 * raw_bytes
+    unit: bytes
+  - id: two_loss_share
+    label: Videos whose first stage loses the same piece twice
+    formula: 100 * (1 - (1 - (task_fail_pct / 100) ** 2) ** chunks)
+    unit: '%'
+  - id: two_loss_ready_s
+    label: First version's time after a piece is lost twice, with no wait in line
+    formula: retry_ready_s + lease_s + first_task_s
+    unit: seconds
+  - id: uploads_per_day
+    label: Uploads in a day
+    formula: uploads_per_hour * 24
+    unit: uploads
+    aside: true
+  - id: raw_store
+    label: Raw files kept
+    formula: raw_per_day * raw_keep_days
+    unit: bytes
+    aside: true
+  - id: ingest_bytes_s
+    label: Raw bytes arriving each second in a spike
+    formula: peak_uploads_s * raw_bytes
+    unit: bytes/s
+    aside: true
+  - id: caught_min
+    label: Minutes after the spike starts when the ladder has caught up
+    formula: spike_len_min + drain_min
+    unit: minutes
+    aside: true

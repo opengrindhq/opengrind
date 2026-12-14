@@ -1,0 +1,188 @@
+# Practice on your own: the plan, and the checkpoints a design must pass, three hints each.
+brief: Design the pipeline that turns a creator's raw upload into versions for phones, TVs and slow links.
+  About {{uploads_per_hour}} arrive on an ordinary day, and a spike brings {{peak_factor}} that. A first
+  version must play within {{first_target_s}} of the upload finishing. Machines get lost, and the creator
+  must be told.
+plan:
+- part: 'Scope: versions, the target, spikes, what fails'
+  minutes: 5
+- part: A first design, and the first version first
+  minutes: 5
+- part: Pieces, lost machines and pieces made twice
+  minutes: 15
+- part: The spike
+  minutes: 10
+- part: Publishing and the notice
+  minutes: 10
+checkpoints:
+- id: first-wait
+  case: Mira's upload finishes. With your design, how long until anything plays?
+  passes: 'Under {{first_target_s}}: the lowest version goes first, and its pieces are encoded at once.'
+  steps:
+  - first-version-first
+  - cut-into-pieces
+  hints:
+  - Does Mira need every version before she can watch?
+  - Which version plays on anything, and how long does it take as one job?
+  - Make the lowest version first, cut into pieces encoded at the same time.
+- id: more-cores
+  case: Why not give one encoding job a whole machine?
+  passes: An encoder uses at most {{encoder_max_cores}}, so one job still takes {{first_max_cores_s}}.
+  steps:
+  - cut-into-pieces
+  hints:
+  - How many cores can one encoder keep busy?
+  - Work out the lowest version on that many cores.
+  - One job can't go fast enough, so the video must become many jobs.
+- id: lost-piece
+  case: Piece 7's machine is reclaimed. What runs again?
+  passes: Only piece 7; the other pieces' rows already say done.
+  steps:
+  - save-each-piece
+  hints:
+  - Where is the record of which pieces are finished?
+  - It can't be on the machine that was lost.
+  - Keep a row per task, finished when its piece is saved, and rerun only rows not done.
+- id: silent
+  case: Piece 7's machine dies without a word. What brings the task back, and when?
+  passes: Its hold stops being renewed and runs out after {{lease_s}}; the queue delivers it again.
+  steps:
+  - notice-a-loss
+  hints:
+  - The dead machine can't report anything.
+  - What if a taken task came back unless its worker kept claiming it?
+  - A hold that the worker renews every {{renew_s}}, which runs out after {{lease_s}} of silence.
+- id: retry-clock
+  case: A first-stage piece is lost just before it finishes. Does the first version still make {{first_target_s}}?
+  passes: 'Yes: with no wait in line, it plays at {{retry_ready_s}} at worst.'
+  steps:
+  - notice-a-loss
+  hints:
+  - Add up the normal time, the silence and one more piece.
+  - That's {{first_ready_s}}, plus {{lease_s}}, plus {{first_task_s}}.
+  - It comes to {{retry_ready_s}}, inside the target.
+- id: slow-worker
+  case: Worker A pauses 40 seconds and finishes after Worker B. What happens to A's result?
+  passes: Its update changes no row, because the piece is already done, and that tells A it lost. Its file,
+    under a name of its own, is never named by the row, and the cleanup deletes it.
+  steps:
+  - run-twice
+  hints:
+  - Both workers wrote a file. Which one does a player get?
+  - What does the row say when A comes to finish it?
+  - 'Finish with one conditional update: done only where not done, so A''s changes nothing.'
+- id: check-then-write
+  case: Two workers read the row, both see waiting, and both write done. Can that happen in your design?
+  passes: No. Checking and writing are one conditional update, so nothing comes between them.
+  steps:
+  - run-twice
+  hints:
+  - What happens between a read and a write?
+  - Can the database do both in one statement?
+  - Use one update with the condition in it, and look at how many rows it changed.
+- id: cleanup
+  case: Your cleanup deletes files that no row names. Can it delete a file a worker is still writing?
+  passes: No. It only deletes files older than a day.
+  steps:
+  - run-twice
+  hints:
+  - A running try has no row naming its file yet.
+  - How old can a running try's file be?
+  - Only delete unnamed files older than a day.
+- id: spike-fleet
+  case: Uploads triple at 20:00. What does your fleet look like five minutes later, and is it enough?
+  passes: New machines arrive after {{scale_lag_min}}, up to {{max_fleet_cores}}. The spike asks for {{peak_cores}},
+    so work piles up.
+  steps:
+  - scale-up
+  hints:
+  - How long do new machines take?
+  - What does the budget allow, against what the spike asks?
+  - Grow on the backlog up to the cap, and accept that some work waits.
+- id: lantern-walk
+  case: Lantern Walk lands at 20:05, in the spike. When does its first version play?
+  passes: On time. First-stage tasks have their own queue, served first; only ladder work waits.
+  steps:
+  - first-in-line
+  hints:
+  - What stands ahead of it in one line?
+  - Is anyone watching for that work yet?
+  - Put first-stage tasks in a queue every worker checks first.
+- id: ladder-late
+  case: After the spike, how late are the full sets, and how would you know if the ladder were stuck?
+  passes: A ladder task queued at the end waits about {{ladder_wait_min}}, and the queue is empty about
+    {{drain_min}} after the spike ends. An alarm watches the age of the oldest ladder task.
+  steps:
+  - first-in-line
+  hints:
+  - How much ladder work piled up?
+  - How many spare cores clear it once uploads drop back?
+  - Watch the age of the oldest ladder task, not just the queue's length.
+- id: gap
+  case: Piece 7 is still running and piece 8 is done. Can a player reach piece 8?
+  passes: No. The version's list is written only when the count of pieces left reaches zero, and the
+    video's pointer moves to it after.
+  steps:
+  - publish-pieces
+  hints:
+  - What does a player read to find the pieces?
+  - Who writes that list, and when?
+  - Count pieces left in the same transaction as each update, and publish at zero.
+- id: made-twice-count
+  case: Piece 3 is finished twice. Does the count of pieces left drop twice?
+  passes: No. The count drops only when the piece's update changed a row, in the same transaction.
+  steps:
+  - publish-pieces
+  - run-twice
+  hints:
+  - What does the second finish change?
+  - Tie the count to the update that changed a row.
+  - Drop the count in the same transaction, only if one row changed.
+- id: notice-lost
+  case: The publishing machine is reclaimed before it sends the push. Does Mira hear?
+  passes: Yes. The event was written in the publish transaction, and the notifier sends it.
+  steps:
+  - tell-once
+  hints:
+  - What survives a crash right after the commit?
+  - Could the news be part of that commit?
+  - Write an event with the publish, and let a notifier send unsent events.
+- id: poison
+  case: One piece crashes the encoder on every try. Does it go round forever?
+  passes: No. After a few tries, by the delivery count, it's set aside for a person and the stage is marked
+    failed.
+  steps:
+  - poison-task
+  hints:
+  - How do you know how many times a task was tried?
+  - What should happen after a few failures?
+  - Move it to a dead letter queue, and mark the stage failed.
+self_check:
+  mid:
+  - I asked how soon a first version must play, and which versions.
+  - I uploaded in parts to an object store and queued the work.
+  - I made the lowest version first.
+  - I cut the video into pieces.
+  senior:
+  - I timed the first version against the target, with numbers.
+  - I recorded each piece in a table with one conditional update.
+  - I brought back silent tasks with a hold that runs out.
+  - I made a piece finished twice harmless.
+  - I saw autoscaling can't absorb the spike, and served first versions first.
+  staff:
+  - I worked the retry inside the target, and the catch-up after the spike.
+  - I published only from rows, counting pieces down in the same transaction.
+  - I wrote the notice with the publish, and dropped repeats.
+  - I covered a task that always fails, the planner stopping and fairness between creators.
+variants:
+- id: thumbnails
+  title: Thumbnails and captions too
+  change: Each video also needs thumbnails and machine captions, which take their own time. Where do they
+    fit, and which can the first version wait for?
+- id: replace-video
+  title: A creator replaces a video
+  change: Mira uploads a fixed cut of Night Market while its ladder is still running. What happens to
+    the old tasks, and what do players see?
+- id: short-clips
+  title: Short clips only
+  change: Every video is under a minute. Do you still cut it into pieces? What changes in the numbers?
