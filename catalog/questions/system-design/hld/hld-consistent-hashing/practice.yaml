@@ -1,0 +1,196 @@
+# Practice on your own: the plan, and the checkpoints a design must pass, three hints each.
+brief: Design the component that decides which cache server holds each key for Pennant, a big online shop.
+  Mira's cart lives under cart:mira. About {{lookups}} lookups come from {{clients}} at peak, across {{servers}}
+  that change every evening, and the database has only {{db_spare}} to spare.
+plan:
+- part: 'Scope: lookups, servers, how they change, the database'
+  minutes: 5
+- part: A first mapping, and what a join does to it
+  minutes: 10
+- part: Even shares, one list for everyone, a dead server
+  minutes: 12
+- part: Moving keys without misses or stale values
+  minutes: 12
+- part: A popular key, and tests across languages
+  minutes: 6
+checkpoints:
+- id: no-call
+  case: A caller needs cart:mira {{lookups}} times a second across the fleet. Does your lookup make a
+    network call?
+  passes: No. Each caller hashes the key and picks the server in its own memory.
+  steps:
+  - one-server
+  hints:
+  - How many lookups a second would a lookup service have to answer?
+  - Every caller can run the same code.
+  - Hash the key and pick the server inside each caller.
+- id: one-join
+  case: Elm joins as the fourth server. What share of keys change server in your design?
+  passes: 'About {{moved_ring}}: only the arc before Elm''s spots moves, not {{moved_mod}} as by remainder.'
+  steps:
+  - server-joins
+  hints:
+  - Try twelve keys by three, then by four.
+  - A key's server must not depend on the count.
+  - Put servers and keys on a ring; a key goes to the first server clockwise.
+- id: even-shares
+  case: Your four servers own 35, 27, 8 and 30 spots of a hundred. What does your design do about it?
+  passes: Each server takes many spots, {{points_per_server}}, so its share is a sum of many small arcs
+    and the busiest gets {{busiest_many}} a fair share.
+  steps:
+  - fair-share
+  - how-many-spots
+  hints:
+  - Is this bad luck, or what random arcs always do?
+  - A sum of many random parts stays near its average.
+  - Give each server many spots on the ring.
+- id: bigger-servers
+  case: Newer servers have twice the memory. How much of the ring do they get?
+  passes: Twice the spots, since they also serve twice the reads; a weight follows whatever runs out first.
+  steps:
+  - fair-share
+  hints:
+  - What does a share of keys bring with it besides memory?
+  - Reads follow keys too.
+  - Weight multiplies spots, set by whatever runs out first.
+- id: missed-change
+  case: A caller was paused during a change. When it wakes, how does it get the right list?
+  passes: It fetches the newest whole numbered list and swaps it in, because changes are never sent as
+    edits.
+  steps:
+  - same-list
+  hints:
+  - What if it missed one of two edits?
+  - A whole list can't be half applied.
+  - Publish whole numbered lists, and have callers fetch the newest.
+- id: dead-owner
+  case: Elm, the owner of cart:mira, dies. Where does the next read go, and what does the next list say?
+  passes: To the first copy, Birch, which already holds the cart; the next list makes Birch the owner.
+  steps:
+  - server-dies
+  hints:
+  - Who owns cart:mira once Elm leaves the ring?
+  - What if that server already had a copy?
+  - Copy to the next different servers clockwise; read the first copy on a timeout.
+- id: copy-on-owner
+  case: The spot after cart:mira's owner belongs to the same server. Where does your first copy go?
+  passes: To the next different server; the walk skips spots of a server already chosen.
+  steps:
+  - server-dies
+  hints:
+  - Is a copy on the same machine a copy?
+  - With many spots each, this happens to about {{same_server_pct}} of keys.
+  - Skip spots whose server is already chosen.
+- id: lost-delete
+  case: Mira changes the cart just as Elm stops answering. Can the old cart still be read anywhere?
+  passes: 'Not from the copies: the caller sends the delete to every server in the answer and retries
+    until each answers or a list drops it. If the caller crashes, a worker reading the database''s change
+    log sends the same deletes.'
+  steps:
+  - server-dies
+  hints:
+  - Who passes a delete on if the owner is dead?
+  - The caller knows every server in the answer.
+  - Send deletes to every server yourself, and retry.
+- id: cold-join
+  case: Elm joins empty at the busy hour. How many reads reach the database?
+  passes: 'Few: a miss on Elm reads the old owner, the first copy, then fills Elm; the database isn''t
+    asked for {{moved_reads}}.'
+  steps:
+  - cold-keys
+  hints:
+  - Where else is the value?
+  - Elm took its arc from the next server after it.
+  - On a miss, read the next server in the answer, then fill the owner.
+- id: batch-join
+  case: '{{batch}} servers join at once. Two land between cart:mira and its old owner. Where does the
+    first read go?'
+  passes: To the old owner, which the answer names on its own for {{window_min}}. Each list carries the
+    window's earlier lists, so every library can work it out.
+  steps:
+  - cold-keys
+  hints:
+  - Is the old owner still among the copies?
+  - Each list could carry the lists before it.
+  - Name the moved key's old owner in the answer for the window, and read it on a miss.
+- id: late-fill
+  case: A fill of the old cart reaches Elm just after Mira's delete. What does Elm hold?
+  passes: 'Nothing old: the delete left a marker with the change''s new version, and Elm refuses the older
+    fill in one step.'
+  steps:
+  - stale-write
+  hints:
+  - Is add-if-absent enough right after a delete?
+  - Every value can carry the database's version.
+  - A delete leaves a versioned marker; refuse older fills.
+- id: old-list-writer
+  case: A caller on the old list sends Mira's deletes. Do any reach Elm, and does it matter?
+  passes: 'It doesn''t matter: Elm is only read after every caller holds the joining list, which sends
+    deletes to Elm.'
+  steps:
+  - late-caller
+  hints:
+  - When does anyone first read from Elm?
+  - Could Elm get deletes before it gets reads?
+  - Join in two lists, and wait for every caller to report the first.
+- id: cut-off-caller
+  case: One caller can't reach the list store at all during a join. What stops it writing with an old
+    list?
+  passes: Cache servers put their list number on every reply. Seeing a newer one, the caller fetches it
+    and resends its deletes; if it can't, its service stops taking changes.
+  steps:
+  - late-caller
+  - membership-down
+  hints:
+  - Who else knows the current list number?
+  - Every answer could carry it.
+  - Put the list number on every reply; stop changes when behind and stuck.
+- id: flash-sale
+  case: item:lamp is read at {{popular_reads}}. What do its servers see?
+  passes: 'About {{hot_after_local}}: each caller keeps the lamp for {{local_s}}.'
+  steps:
+  - popular-key
+  hints:
+  - What can more spots do for one key?
+  - Every caller asks for the same value.
+  - Keep a hot key in each caller for a second.
+- id: two-languages
+  case: The checkout service hashes cart:mira as UTF-16. What catches it before production?
+  passes: The shared file of fixed keys and answers that every library must pass at build.
+  steps:
+  - every-language
+  hints:
+  - Would each library's own tests catch it?
+  - Both libraries need the same right answers.
+  - Pin the bytes and hash, and test every library against one shared file.
+self_check:
+  mid:
+  - I asked how many lookups, how servers change, and what a miss costs.
+  - I hashed in each caller, with no network call per lookup.
+  - I showed why remainder by the count breaks, and used a ring.
+  - I kept copies for a dead server.
+  senior:
+  - I gave each server many spots, and weights that follow whatever runs out first.
+  - I published whole numbered lists, swapped at once.
+  - I put copies on the next different servers, so the first copy is the next owner.
+  - I warmed a join from the old owner, and sized it against the database.
+  - I versioned values so a late fill can't bring back old data.
+  staff:
+  - I made joins two lists, with callers reporting their list numbers.
+  - I handled a caller that can't catch up without stopping everyone on a store outage.
+  - I kept a popular key in each caller, with extra copies as the fallback.
+  - I pinned bytes, hash and seed, and tested every language against one shared file.
+  - I covered racks, a returning server and a bad list.
+variants:
+- id: per-region
+  title: A ring per region
+  change: Pennant opens a second region with its own cache fleet. What changes, and what must stay shared
+    between regions?
+- id: storage-not-cache
+  title: A store, not a cache
+  change: The servers now hold the only copy of each value, with no database behind them. What changes
+    when a server joins or dies?
+- id: client-routing-proxy
+  title: A proxy in front of the cache
+  change: Callers can't run a library; every request goes through a routing proxy fleet. Where does the
+    ring live now, and what does that cost?
