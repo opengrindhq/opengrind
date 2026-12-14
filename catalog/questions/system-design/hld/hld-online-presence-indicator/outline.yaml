@@ -1,0 +1,620 @@
+# Online presence: the story's spine, written before any other file, from the question alone.
+# Every other file of the question names these step ids. A number is an id in
+# numbers.yaml; a picture is an id in figures.yaml (map:<step> is the growing map's
+# stage for that step; <figure>:<group> is a staged figure shown up to that group).
+outline: 1
+question: hld-online-presence-indicator
+
+hard: >-
+  A person who closes the app says goodbye, but a phone that dies or loses
+  signal says nothing, and the server's side of its connection stays open. So
+  the server must notice silence, which means hearing from every online person
+  every few seconds. And each change must reach every screen showing that name,
+  without millions of screens asking again and again.
+
+way_in:
+  main: follow-one-thing
+  also: [grow-by-pressure]
+  why: >-
+    Presence is the life of one green dot. It turns green, stays green, turns gray
+    when its owner leaves cleanly or goes silent, and has to reach whoever is
+    looking. So we follow Maya's dot on Leo's screen through one day. Each moment
+    of her day breaks the design so far, or a number does: her phone dying in a
+    tunnel brings heartbeats, the heartbeat load brings an in-memory store with
+    expiry, Leo's screen going stale brings push, and her laptop closing while her
+    phone is open brings devices. Step one is a table and the chat app's own open
+    connection, which a newcomer follows in the first minute. Two numbers decide
+    things on the way (the heartbeat load and the cost of asking again); the rest
+    is examples from Maya's day.
+
+example:
+  story: >-
+    Maya and Leo are friends, and Maya's name is in Leo's chat list. At 9:00 Maya
+    opens the app on her phone, and her dot on Leo's screen turns green. At 9:14
+    her phone dies in a tunnel. It never says goodbye. In the evening she chats
+    from her laptop and her phone at once, then closes the laptop.
+  small: >-
+    Maya's phone sends a heartbeat every {{beat_s}}: 9:13:40, 9:13:50, 9:14:00.
+    It dies at 9:14:05. Her deadline is {{timeout_s}} after the last heartbeat
+    heard, 9:14:30, so she turns gray at 9:14:30, or at the next sweep a second later.
+    The question sets it as a problem to keep in mind: Leo's dot for Maya was
+    turned green by a message; who tells Leo's screen she's gone? Step 2 notices
+    the silence; step 6 tells Leo.
+  values:
+    person: Maya
+    friend: Leo
+    dies_at: '9:14'
+    last_beat: '9:14:00'
+    deadline: '9:14:30'
+    devices: [phone, laptop]
+
+scope:
+  asks:
+    - you: What counts as online?
+      them: The app open in front, on any of the person's devices. In the background or closed is away.
+    - you: How fast should a change show?
+      them: Within a few seconds of opening or closing the app.
+    - you: And if the phone dies, or loses signal?
+      them: It never says goodbye. Turning gray within about half a minute is fine then. But it must turn gray.
+    - you: Who sees a person's dot?
+      them: Anyone whose screen shows the name, in a chat list, a chat or a group's members.
+    - you: How big is the app?
+      them: '{{daily_users}} a day, {{online_peak}} at the busiest time.'
+  must:
+    - Show a green dot next to a name while that person has the app open, and gray when not.
+    - Turn the dot gray when they close the app, and when their device goes silent.
+    - Change the dot on every screen showing the name, without the screen asking again.
+  well:
+    - '{{online_peak}} at the busiest time, each screen showing about {{names_on_screen}}.'
+    - A change shows within a few seconds; a silent device turns gray within about half a minute.
+    - Light on the servers. A screen that just sits there showing dots should cost nothing.
+  not_now:
+    - '"Last seen" times, and hiding your status. Both come back in Go deeper.'
+    - Typing indicators, and an "idle" color between green and gray.
+
+steps:
+  - id: connection-open
+    title: Show who has the app open
+    reason:
+      kind: requirement
+      says: 'Leo''s chat list shows a green dot next to Maya while she has the app open.'
+    idea: >-
+      A chat app already keeps a connection open to a connection server, so
+      messages arrive at once. That is a WebSocket. When Maya's connection opens,
+      the connection server writes "online" in her row of a presence table. When
+      it closes, it writes "away". The app also says goodbye when it moves to the
+      background, and hello when it comes back in front, since the background
+      counts as away. When Leo opens his chat list, his app asks for
+      the status of every name on it, in one request. For now, Leo sees the dots
+      as they were when he opened the screen.
+    moves: [simplest-design, real-sql]
+    options:
+      - try: 'Online from log-in to log-out'
+        verdict: breaks
+        why: 'people rarely log out, so Maya would be green for weeks'
+      - try: 'Online if she sent a message recently'
+        verdict: breaks
+        why: 'someone reading without typing looks away'
+      - try: 'Online while her connection is open'
+        verdict: 'our pick'
+    cost: The dot is only as right as the connection's close. A clean close comes when the app is closed.
+    leaves_open: A phone that dies or loses signal sends no close.
+    numbers: []
+    term: websocket
+    pictures: [map:connection-open, presence-table]
+    ask: What's the simplest way to know Maya has the app open right now?
+    wrong:
+      - says: 'Online from log-in to log-out'
+        breaks: 'people rarely log out, so Maya would stay green for weeks'
+      - says: 'Online if she sent a message recently'
+        breaks: 'someone reading without typing looks away'
+    exit: Why does the open connection tell us more than the log-in does?
+
+  - id: heartbeat
+    title: Notice a phone that goes silent
+    reason:
+      kind: example
+      says: >-
+        At 9:14 Maya's phone dies in a tunnel. It sends nothing. The connection
+        server's side of the connection stays open: it finds out only when a send
+        fails, which can take many minutes. Maya stays green.
+    idea: >-
+      Maya's app sends a tiny "still here" message every {{beat_s}}, a
+      heartbeat. The presence table keeps when she was last heard, by the
+      database's clock. Her deadline is {{timeout_s}} after that, {{timeout_beats}};
+      she is online while it's ahead. The server answers each heartbeat. One
+      missed or late beat is safe; losing {{lost_beats_ok}} in a row is touch and
+      go, since the next lands right on the deadline. A goodbye still turns her
+      gray at once. A short drop, a few seconds in a tunnel, delays a beat at
+      most, so her dot doesn't blink. The deadline covers a connection server that dies
+      too: none of its people beat, so all of them time out. The app beats only
+      while it is in front.
+    moves: [wrong-answer-failing, tiny-example]
+    options:
+      - try: 'Wait for the connection to close'
+        verdict: breaks
+        why: 'a dead phone sends no close, and the server''s side can stay open for many minutes'
+      - try: 'A heartbeat, with a deadline'
+        verdict: 'our pick'
+    why_enough: >-
+      One late or lost heartbeat must not turn Maya gray, so the deadline is
+      {{timeout_beats}}; losing {{lost_beats_ok}} in a row is touch and go. The worst case is honest:
+      a phone that dies just after a beat stays green for up to {{timeout_s}},
+      which is what was agreed.
+    cost: A heartbeat from every online person, every {{beat_s}}, each a write to the presence table.
+    leaves_open: That's {{beat_writes}}, all writes to one table.
+    numbers: [beat_s, timeout_s, timeout_beats, lost_beats_ok]
+    term: heartbeat
+    pictures: [map:heartbeat, half-open, beats, 'tunnel:deadline']
+    ask: Maya's phone dies without a word. How can the server tell she's gone?
+    wrong:
+      - says: 'Wait for the connection to close'
+        breaks: 'a dead phone sends no close, and the server''s side can stay open for many minutes'
+      - says: 'Ping the phone from the server instead'
+        works_at_a_cost: 'it works too, with the same goodbye; we pick the app''s beat, one timer in one place, and the server''s answer tells the app its server is alive'
+    exit: Why does the deadline allow more than one missed heartbeat?
+
+  - id: memory-ttl
+    title: Take a heartbeat from everyone online
+    reason:
+      kind: number
+      n: beat_writes
+      against: db_writes
+      says: '{{online_peak}}, one heartbeat each every {{beat_s}}, is {{beat_writes}}. One database writes about {{db_writes}}.'
+    idea: >-
+      Keep presence in memory, in a key-value store such as Redis. Maya has one
+      key. Each heartbeat writes it again with a time-to-live of {{timeout_s}}:
+      if no heartbeat comes, the store deletes the key by itself, by its own
+      clock. Online means the key exists. Keys are split over nodes by person
+      id. The nodes also answer the reads when screens open: {{screen_reads}},
+      one per name. One node takes about {{store_node_ops}}, so {{store_nodes}}
+      take both. Presence is short-lived: a node that restarts empty is filled
+      again by the next round of heartbeats.
+    moves: [breaking-number, options-with-verdicts]
+    options:
+      - try: 'Split the table over many databases'
+        verdict: 'works at a cost'
+        why: '{{db_count}} writing to disk, for a fact that is stale in seconds'
+      - try: 'Send heartbeats less often'
+        verdict: breaks
+        why: 'to fit one database, a phone would beat once every {{db_beat_min}}, and a dead phone would stay green that long'
+      - try: 'Keys in memory that expire by themselves'
+        verdict: 'our pick'
+    cost: >-
+      A node that restarts loses its keys. Its people look gray until their next
+      heartbeat, up to {{beat_s}}.
+    leaves_open: Leo's screen still shows the dots from when he opened it.
+    numbers: [beat_writes, db_writes, db_count, db_beat_min, screen_reads, store_node_ops, store_nodes]
+    term: ttl
+    pictures: [map:memory-ttl, write-load, ttl-key]
+    ask: '{{beat_writes}} land on the presence table. Where should they go?'
+    wrong:
+      - says: 'A bigger database'
+        breaks: 'one database takes about {{db_writes}}, far under {{beat_writes}}'
+      - says: 'Split the table over many databases'
+        works_at_a_cost: '{{db_count}} writing to disk, for a fact that is stale in seconds'
+      - says: 'Send heartbeats less often'
+        breaks: 'to fit one database, a phone would beat once every {{db_beat_min}}'
+    exit: Why is it fine to lose presence when a node restarts?
+
+  - id: push
+    title: Change a friend's dot without asking again
+    reason:
+      kind: number
+      n: poll_reads
+      against: push_msgs
+      says: >-
+        If every screen asked again every {{poll_s}}, that's {{poll_reads}}.
+        Nearly every answer is "no change": only {{change_rate}} happen.
+    idea: >-
+      Push. Leo's app already holds its connection. When it shows a screen, it
+      tells its connection server the names on it, and reads their statuses once,
+      as before: those {{screen_reads}} stay. The store's write says, in the same
+      step, whether the key was new. A heartbeat that makes a new key means Maya
+      just came online; a goodbye that deletes one means she left. The connection
+      server that saw it sends the change
+      to every connection server, and each passes it to the apps on it showing
+      Maya. Each change reaches about {{watchers}}, {{push_msgs}} in all. When
+      Leo's own connection drops and comes back, his app reads the screen again.
+      For now, a key that just expires sends nothing.
+    moves: [breaking-number, options-with-verdicts]
+    options:
+      - try: 'Ask again every few seconds'
+        verdict: 'works at a cost'
+        why: '{{poll_reads}}, nearly all answering "no change"'
+      - try: 'Watch every contact, not just the names on screen'
+        verdict: 'works at a cost'
+        why: 'most contacts aren''t on screen, and a group of thousands means thousands of names'
+      - try: 'Push changes for the names on screen'
+        verdict: 'our pick'
+    cost: >-
+      Every connection server gets every change, though few of them have a
+      screen showing that name.
+    leaves_open: That's {{broadcast_msgs}}, nearly all thrown away.
+    numbers: [poll_s, poll_reads, change_rate, watchers, push_msgs, poll_ratio, screen_reads]
+    term: server-push
+    pictures: [map:push, asks-and-changes, on-screen, 'one-change:everyone']
+    ask: Maya goes away. How does Leo's screen find out within seconds, without asking again and again?
+    wrong:
+      - says: 'Ask again every few seconds'
+        works_at_a_cost: '{{poll_reads}}, nearly all answering "no change"'
+      - says: 'Watch every contact'
+        works_at_a_cost: 'most contacts aren''t on screen, and a group of thousands means thousands of names'
+    exit: Why does pushing cost less than asking, when both show the same dots?
+
+  - id: pub-sub
+    title: Send each change only where it's watched
+    reason:
+      kind: number
+      n: broadcast_msgs
+      against: push_msgs
+      says: >-
+        {{change_rate}}, each sent to all {{conn_servers}}, is {{broadcast_msgs}}.
+        Each server reads all {{change_rate}}, and needs only {{per_server_pushes}}.
+    idea: >-
+      Publish and subscribe. Each person has a channel. A connection server
+      subscribes to Maya's channel when the first app on it shows Maya, and
+      leaves when the last one stops. A change is published to Maya's channel,
+      and goes only to the servers that subscribed. Each server now gets about
+      {{per_server_pushes}}. We put Maya's channel on the same store node as her
+      key (in a Redis cluster, that needs its sharded pub/sub), so one script on
+      that node changes her key and publishes, in one step.
+    moves: [breaking-number, options-with-verdicts]
+    options:
+      - try: 'Keep sending every change to every server'
+        verdict: 'works at a cost'
+        why: 'each server reads {{change_rate}} and drops nearly all of them'
+      - try: 'Look up which servers show Maya, then send to them'
+        verdict: 'works at a cost'
+        why: 'that table is what a channel keeps; building our own buys nothing'
+      - try: 'A channel per person'
+        verdict: 'our pick'
+    cost: >-
+      Scrolling changes the names on screen, so subscriptions come and go all the
+      time: up to {{join_ops}}, which takes the store from {{store_nodes}} to
+      {{all_nodes}}. A pub/sub message is sent once and not stored: a server whose link
+      drops subscribes again and has its apps read their screens again.
+    leaves_open: A heartbeat that stops still publishes nothing. Remember the problem from the start.
+    numbers: [conn_servers, broadcast_msgs, change_rate, per_server_pushes, join_ops, store_nodes, all_nodes]
+    term: pub-sub
+    pictures: ['one-change:channel', scroll, map:pub-sub]
+    ask: Each change goes to every connection server, though only a few show that name. How can it go only to those?
+    wrong:
+      - says: 'Send each change to every server'
+        works_at_a_cost: 'every server reads {{change_rate}} and drops nearly all of them'
+    exit: When does a connection server subscribe to Maya's channel, and when does it leave?
+
+  - id: silent-leave
+    title: Tell watchers when a heartbeat stops
+    reason:
+      kind: example
+      says: >-
+        Back to 9:14. Maya's phone dies. At 9:14:30 her key expires, quietly.
+        Nobody said goodbye, so nobody publishes. Leo's dot, turned green by a
+        push, stays green: the problem from the start.
+    idea: >-
+      Turn the silence into an event. Each store node keeps its deadlines in a
+      sorted set, ordered by when each person times out. A heartbeat moves Maya's
+      deadline to {{timeout_s}} from now, by the node's clock. Every second, a
+      small worker, with a standby, calls a script on each node that takes out
+      every deadline that has passed and publishes "away" for each, in one step.
+      Each run takes a capped batch, repeating until none are due. The set does the time-to-live's job now, so
+      the keys go: Maya is online while her deadline is ahead.
+    worked: >-
+      Maya's last heartbeat at 9:14:00 sets her deadline to 9:14:30. The sweep at
+      9:14:30 takes her out and publishes "away" to her channel. Leo's dot turns
+      gray. If a late heartbeat comes at 9:14:32, it finds no deadline, so it
+      publishes "online" again: a short gray, never a stuck green.
+    moves: [options-with-verdicts, tiny-example]
+    options:
+      - try: 'The store''s own expiry notices, such as Redis keyspace events'
+        verdict: 'works at a cost'
+        why: 'they can come late, and one sent while no listener is connected is lost, leaving Maya green'
+      - try: 'Leo''s app grays any dot nobody has refreshed'
+        verdict: 'works at a cost'
+        why: 'every heartbeat is pushed to every watcher: {{beat_pushes}}, against {{push_msgs}}'
+      - try: 'Deadlines in order, swept every second'
+        verdict: 'our pick'
+    cost: >-
+      A sweep every second on each node, and a silent phone turns gray up to
+      {{timeout_s}} after it dies, plus a second at most. And a node that restarts
+      now loses its deadlines and its channels: anyone who left in the gap is
+      never swept, and stays green. So a connection server that sees its link to
+      a node drop subscribes again, waits {{beat_s}} for the heartbeats to
+      refill the node, and has its apps read those names again.
+    leaves_open: Maya now uses two devices. Her laptop's goodbye removes her.
+    numbers: [timeout_s, beat_pushes, push_msgs, beat_s]
+    term: sorted-set
+    pictures: [sweep, 'tunnel:told', map:silent-leave]
+    ask: Maya's key expires with nobody watching. Who tells Leo's screen?
+    wrong:
+      - says: 'The store''s own expiry notices'
+        works_at_a_cost: 'they can come late, and one sent while no listener is connected is lost'
+      - says: 'Leo''s app grays dots nobody refreshed'
+        works_at_a_cost: 'every heartbeat reaches every watcher, {{beat_pushes}}'
+    exit: What happens if a heartbeat arrives just after the sweep took Maya out?
+
+  - id: devices
+    title: Keep a person online while any device is
+    reason:
+      kind: example
+      says: >-
+        In the evening Maya chats on her laptop and her phone. She closes the
+        laptop. Its goodbye takes out her one deadline and publishes "away". Her
+        phone's next heartbeat finds no deadline and publishes "online" again.
+        Leo sees a wrong gray blink, up to {{beat_s}} long.
+    idea: >-
+      One deadline per device. The sorted set's members become a person and a
+      device, such as Maya's phone, and each person gets a small set of her
+      devices online. Maya is online while that set isn't empty. A hello, a
+      goodbye and the sweep all run as one script on the store: it removes the
+      device, and publishes "away" only if it was her last. A heartbeat from a
+      device with no deadline counts as a hello. Checking and
+      removing in one step means no other command runs between them. Devices
+      are split by person id, so all of Maya's are on one node.
+    moves: [wrong-answer-failing, numbered-flow]
+    options:
+      - try: 'Count her devices in the connection server, then write'
+        verdict: breaks
+        why: 'two devices leaving at once each read "one left" and neither publishes'
+      - try: 'One script that checks and changes in one step'
+        verdict: 'our pick'
+    cost: A small set of devices per person, and a script for every change.
+    leaves_open: Leo's read and a push about Maya can cross.
+    numbers: [beat_s]
+    term: atomic-script
+    pictures: [two-devices, last-device, both-leave, map:devices]
+    ask: Maya closes her laptop but keeps chatting on her phone. What should Leo see, and what decides it?
+    wrong:
+      - says: 'Away, since a device said goodbye'
+        breaks: 'she''s still typing on her phone'
+      - says: 'Read her devices, then write the change'
+        breaks: 'two devices leaving at once each see the other and neither publishes'
+    exit: Why must the check for "last device" and the removal be one step?
+
+  - id: versions
+    title: Keep an old answer from undoing a push
+    reason:
+      kind: example
+      says: >-
+        Leo opens his chat list. His app reads Maya, "online", and then subscribes.
+        Maya closes the app in between, and her "away" goes out before Leo's
+        subscription is in place. Leo's dot stays green. Swap the order and it
+        still fails: Leo subscribes first, the "away" push lands, and then the
+        older "online" answer of his read arrives and turns her green again.
+    idea: >-
+      Subscribe, wait for the node to confirm, then read. Now a push can beat
+      the read's answer, and the older answer would undo it. So every status carries a version number: the
+      store node's clock time, in milliseconds, when its script changed the
+      status or read it. A script never stamps lower than the node's last stamp.
+      Leo's app keeps whichever it has seen with the highest, and on a tie the
+      push.
+    moves: [tiny-example, wrong-answer-failing]
+    options:
+      - try: 'Read first, then subscribe'
+        verdict: breaks
+        why: 'a change in between is missed until Leo opens the screen again'
+      - try: 'Subscribe first, and keep the newest version'
+        verdict: 'our pick'
+    cost: >-
+      A few bytes on every answer and push. Versions now trust one clock per
+      node, so a node that fails over must not hand Maya to a clock that runs
+      behind.
+    leaves_open: Nothing. This is the final design.
+    numbers: []
+    term: version-number
+    pictures: ['crossing:with-times', map:versions]
+    ask: Leo reads Maya's status and subscribes, and Maya leaves in between. How do we keep Leo's dot right?
+    wrong:
+      - says: 'Read first, then subscribe'
+        breaks: 'a change in between is missed until Leo opens the screen again'
+      - says: 'Subscribe first, show whatever arrives last'
+        breaks: 'the read''s older answer can arrive after the push and undo it'
+    exit: Why does the app need versions once it subscribes before reading?
+
+final:
+  picture: map:final
+  flows:
+    - id: flow-online
+      title: Maya opens the app, Leo's dot turns green
+      lines:
+        - Maya's phone opens a connection to a connection server and sends its first heartbeat.
+        - The server sends it to Maya's store node, picked by her person id.
+        - A script sets the phone's deadline {{timeout_s}} ahead, by the node's clock. Maya had no device online, so it publishes "online", stamped with the node's time.
+        - Her node sends it to each connection server subscribed to Maya's channel, Leo's among them.
+        - Leo's server pushes it to his app. It is newer than what the app holds, so Maya's dot turns green.
+        - Every {{beat_s}}, the phone's heartbeat moves its deadline on. Nothing is published.
+    - id: flow-close
+      title: Maya closes her laptop, then her phone
+      lines:
+        - Maya closes her laptop, and it says goodbye to its connection server.
+        - The script on her node removes it, finds the phone still there, and publishes nothing.
+        - Later she closes the app on her phone, and it says goodbye too.
+        - It was Maya's last device, so the script publishes "away", stamped with the node's time.
+        - Her node sends it to the servers subscribed to her channel.
+        - Leo's server pushes it to his app, and within a second her dot is gray.
+  stored: stores
+
+recap:
+  picture: map:final
+  check_yourself: from-exits      # one question per step, from each step's exit
+
+go_deeper:
+  - id: quiet-heartbeats
+    title: 'Heartbeats that stay on the connection server'
+    covers: 'the connection server keeps its own sockets'' deadlines and writes only changes, holding a lease for itself so its people go gray if it dies, and re-sending its lease and devices to a restarted node; store writes fall to about the change rate'
+    pictures: [server-lease]
+  - id: node-fails
+    title: 'A store node fails'
+    covers: 'a copy made asynchronously loses the last writes on failover: a lost heartbeat changes nothing, a lost hello leaves a device gray until its next beat; the copy''s clock must not run behind, or its versions lose to old ones'
+    pictures: [failover]
+  - id: server-dies
+    title: 'A connection server dies'
+    covers: 'apps notice their heartbeats go unanswered and reconnect elsewhere after a random wait, so the rush spreads out; only people not back by their deadline turn gray'
+  - id: blinking
+    title: 'A dot that blinks'
+    covers: 'switching apps for a few seconds sends a goodbye and a hello; holding an "away" for a few seconds before publishing it, and what that costs the agreed speed'
+  - id: big-groups
+    title: 'A group of thousands'
+    covers: 'why only names on screen are watched, one shared count per group instead of every dot, and a famous name on a million screens'
+  - id: last-seen
+    title: 'Last seen and invisible'
+    covers: 'saving "last seen" on each change to away through a list a worker writes in batches, one last away when hiding, and a block that acts at once'
+  - id: regions
+    title: 'Friends in another region'
+    covers: 'a store and pub/sub layer per region, and sending a change across regions only when someone there watches'
+
+pictures:
+  - id: question
+    shows: 'Leo''s chat list: green and gray dots next to names'
+    kind: 'mock screen'
+    look: sketch
+    where: question
+  - id: map
+    shows: 'The system, a stage per step'
+    kind: 'growing system map'
+    look: sketch
+    where: 'every step'
+    stages: [connection-open, heartbeat, memory-ttl, push, pub-sub, silent-leave, devices, versions]
+    note: 'the presence table leaves at memory-ttl; channels join the store nodes at pub-sub; the sorted set and its sweep replace the keys at silent-leave; versions changes the app''s note'
+  - id: tunnel
+    shows: 'Maya''s phone dies in a tunnel: her side, the server''s side, Leo''s screen'
+    kind: 'three lanes on a time axis, three stages'
+    look: sketch
+    where: [question, heartbeat, silent-leave]
+    stages: [dies, deadline, told]
+  - id: presence-table
+    shows: 'The presence table and Leo''s one read for his chat list'
+    kind: 'table and SQL'
+    look: clean
+    where: connection-open
+  - id: half-open
+    shows: 'One connection after the phone dies: what each end believes'
+    kind: 'hand-made drawing'
+    look: sketch
+    where: heartbeat
+  - id: beats
+    shows: 'Maya''s heartbeats: steady, one lost in a short drop, then none'
+    kind: 'timeline with a deadline marker'
+    look: clean
+    where: heartbeat
+  - id: write-load
+    shows: 'Heartbeats a second against one database and one memory node, to scale'
+    kind: 'bar chart to scale'
+    look: clean
+    where: memory-ttl
+  - id: ttl-key
+    shows: 'Maya''s key: each heartbeat winds its clock back up'
+    kind: 'countdown, animated'
+    look: sketch
+    where: memory-ttl
+  - id: asks-and-changes
+    shows: 'Asks a second against changes a second, to scale'
+    kind: 'bar chart to scale'
+    look: clean
+    where: push
+  - id: on-screen
+    shows: 'Leo''s screen tells its connection server the names it shows'
+    kind: 'mock screen with arrows'
+    look: sketch
+    where: push
+  - id: one-change
+    shows: 'One change of Maya''s: to every server, then only to her channel''s'
+    kind: 'fan-out drawing, two stages'
+    look: sketch
+    where: [push, pub-sub]
+    stages: [everyone, channel]
+  - id: scroll
+    shows: 'Leo scrolls: one server joins a channel and leaves another'
+    kind: 'step-through'
+    look: sketch
+    where: pub-sub
+  - id: sweep
+    shows: 'Deadlines in order on one node, and the sweep at 9:14:30'
+    kind: 'sorted list, step-through'
+    look: sketch
+    where: silent-leave
+  - id: two-devices
+    shows: 'Maya''s phone and laptop under one person, before and after the laptop closes'
+    kind: 'hand-made drawing, two stages'
+    look: sketch
+    where: devices
+  - id: last-device
+    shows: 'The script that removes a device'
+    kind: 'code trace'
+    look: clean
+    where: devices
+  - id: both-leave
+    shows: 'Two goodbyes at once, each reading Maya''s devices first'
+    kind: 'sequence, two stages'
+    look: sketch
+    where: devices
+  - id: crossing
+    shows: 'Leo''s read and Maya''s change crossing, then the same with versions'
+    kind: 'two lanes on a time axis, two stages'
+    look: clean
+    where: versions
+    stages: [late-answer, with-times]
+  - id: flow-online
+    shows: 'Maya opens the app, Leo''s dot turns green'
+    kind: 'numbered flow, animated'
+    look: sketch
+    where: final
+  - id: flow-close
+    shows: 'Maya closes her laptop, then her phone'
+    kind: 'numbered flow'
+    look: sketch
+    where: final
+  - id: stores
+    shows: 'What''s stored where'
+    kind: tables
+    look: clean
+    where: final
+  - id: server-lease
+    shows: 'A connection server''s lease, and its people going gray when it stops'
+    kind: timeline
+    look: clean
+    where: 'go deeper'
+  - id: failover
+    shows: 'A store node fails over: the writes its copy missed'
+    kind: step-through
+    look: sketch
+    where: 'go deeper'
+
+# numbers_draft: every number the story shows, with a formula sketch. Givens first.
+# All values below were run by a script (python), not worked by hand. numbers.yaml holds them.
+# Given:
+#   daily_users       people using the app a day, 100 million
+#   online_peak       people with the app open at the busiest time, 20 million
+#   names_on_screen   names one screen shows, 20
+#   beat_s            seconds between heartbeats, 10
+#   timeout_beats     heartbeat intervals from the last heartbeat to the deadline, 3
+#   db_writes         writes a second one database on disk takes, 10,000
+#   store_node_ops    operations a second one in-memory node takes with room to spare, 100,000
+#   poll_s            seconds between asks, if screens asked again, 5
+#   opens_per_day     times a person opens the app a day, 20
+#   peak_factor       busiest hour over the day's average, 2
+#   conns_per_server  open connections one connection server holds, 50,000
+# Formulas:
+#   timeout_s         = beat_s * timeout_beats                     (30 seconds)
+#   lost_beats_ok     = timeout_beats - 1                               (2 lost heartbeats)
+#   beat_writes  = online_peak / beat_s                       (2 million a second)
+#   db_count          = beat_writes / db_writes                    (200 databases)
+#   db_beat_min       = online_peak / db_writes / 60                    (33.3 minutes)
+#   app_opens         = daily_users * opens_per_day / DAY * peak_factor (46,300 a second; aside)
+#   screen_reads      = app_opens * names_on_screen                     (926,000 name reads a second)
+#   store_ops         = beat_writes + screen_reads                 (2.93 million; aside)
+#   store_nodes       = ceil(store_ops / store_node_ops)                 (30 nodes)
+#   poll_reads        = online_peak * names_on_screen / poll_s          (80 million a second)
+#   change_rate       = app_opens * 2                                   (92,600 changes a second)
+#   watchers          = online_peak * names_on_screen / daily_users     (4 screens a name)
+#   push_msgs         = change_rate * watchers                          (370,000 pushes a second)
+#   poll_ratio        = poll_reads / push_msgs                          (216 times)
+#   conn_servers      = online_peak / conns_per_server                  (400 servers)
+#   broadcast_msgs    = change_rate * conn_servers                      (37 million a second)
+#   per_server_pushes = push_msgs / conn_servers                        (926 a second)
+#   beat_pushes       = beat_writes * watchers                     (8 million a second)
+#   join_ops          = screen_reads * 2                                (1.85 million a second, at most)
+#   all_nodes         = ceil((store_ops + join_ops) / store_node_ops)   (48 nodes)
+# Tiny example (checked by script): beats 9:13:40, 9:13:50, 9:14:00; dies 9:14:05;
+#   deadline 9:14:00 + timeout_s = 9:14:30; worst case green for timeout_s after death, plus one sweep second.

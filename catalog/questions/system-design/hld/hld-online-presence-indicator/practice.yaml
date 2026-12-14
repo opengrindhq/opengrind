@@ -1,0 +1,184 @@
+# Practice on your own: the plan, and the checkpoints a design must pass, three hints each.
+brief: 'Design the green dot a chat app shows next to each name: green while that person has the app open,
+  gray when they''re away. A change shows within a few seconds, and a silent phone turns gray within about
+  half a minute. There are {{daily_users}}, {{online_peak}} at the busiest time, and each screen shows
+  about {{names_on_screen}}.'
+plan:
+- part: 'Scope: what counts as online, how fast, a dead phone'
+  minutes: 5
+- part: A first design, and noticing silence
+  minutes: 7
+- part: The load of hearing from everyone
+  minutes: 8
+- part: Getting each change to the right screens
+  minutes: 15
+- part: Several devices, and races
+  minutes: 10
+checkpoints:
+- id: app-open
+  case: Maya opens the app at 9:00. What in your design marks her online, and what marks her away when
+    she puts it in the background?
+  passes: Her open connection, or a hello, marks her online. A goodbye when the app leaves the front marks
+    her away.
+  steps:
+  - connection-open
+  hints:
+  - What does a chat app keep open the whole time?
+  - The background counts as away.
+  - Online while the connection is open and the app in front; the app says goodbye when it leaves.
+- id: dead-phone
+  case: Maya's phone dies in a tunnel at 9:14:05 without a word. When does your design turn her gray?
+  passes: By {{timeout_s}} after the last message it heard, 9:14:30 if the last was at 9:14:00.
+  steps:
+  - heartbeat
+  - silent-leave
+  hints:
+  - A dead phone sends no close.
+  - What could the phone keep sending while it's alive?
+  - A small message every few seconds, and a deadline after the last one.
+- id: lost-beat
+  case: One message from Maya's phone is lost in a short drop. Does her dot blink?
+  passes: No. The deadline is {{timeout_beats}}, so one late or lost message is safe. Losing {{lost_beats_ok}}
+    in a row is touch and go.
+  steps:
+  - heartbeat
+  hints:
+  - How far out is the deadline?
+  - What arrives after the lost one?
+  - Set the deadline a few intervals out, so one loss doesn't matter.
+- id: server-gone
+  case: A connection server dies with thousands of people on it. Do they stay green?
+  passes: No. Their messages go unanswered, so their apps reconnect elsewhere after a random wait. Anyone
+    not back by their deadline times out within {{timeout_s}}.
+  steps:
+  - heartbeat
+  - server-dies
+  hints:
+  - What stops arriving when the server dies?
+  - The deadline doesn't care why the messages stopped.
+  - Apps reconnect after a random wait; those not back in time are swept at their deadline.
+- id: write-load
+  case: '{{online_peak}} each send a message every {{beat_s}}. Where does each one go?'
+  passes: 'Into an in-memory store split by person, not a database: {{beat_writes}} against about {{db_writes}}
+    for one database.'
+  steps:
+  - memory-ttl
+  hints:
+  - How many writes a second is that?
+  - How long is each one true for?
+  - Keep presence in memory, with keys that expire by themselves.
+- id: node-restart
+  case: A store node restarts empty. What do its people look like, and for how long?
+  passes: Gray until their next message, up to {{beat_s}}; connection servers then subscribe again and
+    reread.
+  steps:
+  - memory-ttl
+  - silent-leave
+  hints:
+  - What comes in again every few seconds?
+  - Who else lost something on that node?
+  - Messages refill it; servers rejoin channels and reread after one interval.
+- id: stale-screen
+  case: Leo has had his chat list open for ten minutes. Maya just left. How does his screen know?
+  passes: The server pushes the change down Leo's open connection, because his app named Maya as on screen.
+  steps:
+  - push
+  hints:
+  - What would asking every few seconds cost?
+  - Leo's connection is open both ways.
+  - Name what's on screen once, then let the server push each change.
+- id: every-server
+  case: Maya's change goes out. How many connection servers read it?
+  passes: Only the ones with an app showing Maya, through her channel. Not all {{conn_servers}}.
+  steps:
+  - pub-sub
+  hints:
+  - How many changes does one server read if all go everywhere?
+  - A server knows which names its apps show.
+  - A channel per person, subscribed while that name is on screen.
+- id: scroll
+  case: Leo scrolls, and Ana comes onto his screen as Jon leaves. What does his server do?
+  passes: It joins Ana's channel and leaves Jon's, unless another app on it still needs them, and Leo's
+    app reads Ana once.
+  steps:
+  - pub-sub
+  hints:
+  - Which names does the server need changes for now?
+  - Others on the same server may show them too.
+  - Join and leave channels as names come and go, and read each new name once.
+- id: quiet-expiry
+  case: Maya's deadline passes at 9:14:30 and nobody said goodbye. What publishes her away?
+  passes: A sweep on her node, once a second, takes out every passed deadline and publishes away in the
+    same step.
+  steps:
+  - silent-leave
+  hints:
+  - Does an expiry tell anyone?
+  - Keep the deadlines in the order they run out.
+  - Sweep the passed ones every second, and publish for each.
+- id: late-beat
+  case: A late message from Maya's phone arrives at 9:14:32, after the sweep. What happens?
+  passes: 'It finds no deadline, so she just came online: it publishes online. A short gray, never a stuck
+    green.'
+  steps:
+  - silent-leave
+  hints:
+  - What does the store hold for Maya after the sweep?
+  - A message that finds nothing means a fresh arrival.
+  - Publish online again.
+- id: laptop-closes
+  case: Maya closes her laptop and keeps chatting on her phone. What does Leo see?
+  passes: Green. Each device has a deadline, and away is published only when her set of devices is empty.
+  steps:
+  - devices
+  hints:
+  - Is Maya still in the app?
+  - Keep track of each device, not just the person.
+  - Publish away only for the last device.
+- id: two-goodbyes
+  case: Maya's laptop and phone say goodbye at the same moment, on two servers. Is away published?
+  passes: Yes, once. Removing a device and checking for others is one step on her node, so the second
+    goodbye sees none left.
+  steps:
+  - devices
+  hints:
+  - What does each goodbye read if it reads first?
+  - No other command may run between the check and the removal.
+  - One script on her node removes and checks.
+- id: crossing
+  case: Leo opens his list just as Maya leaves. The away push reaches his app before his read's answer,
+    online. What does he see?
+  passes: Gray. Each answer carries the node's time, and the app keeps the newest; the read is older.
+  steps:
+  - versions
+  hints:
+  - Did Leo subscribe, and wait for the confirm, before reading?
+  - Which of the two answers is newer?
+  - Stamp each with the node's time, and keep the newest.
+self_check:
+  mid:
+  - I asked what counts as online and how fast a change must show.
+  - I noticed that a dead phone never says goodbye.
+  - I used regular messages with a deadline.
+  - I pushed changes instead of asking again.
+  senior:
+  - I sized the message load against one database, and counted the reads.
+  - I kept presence in memory, split by person.
+  - I sent each change only to the servers showing that name.
+  - I published away for a deadline that passed in silence.
+  staff:
+  - I kept a person online while any device is, with one step for the last one out.
+  - I stopped an old read from undoing a newer push.
+  - I covered node restarts, failover and a dead connection server.
+  - I said how to keep most messages off the store.
+variants:
+- id: last-seen
+  title: Last seen
+  change: Show "last seen at" for people who are away. What do you store, and how often do you write it?
+- id: idle
+  title: An idle color
+  change: Add a yellow dot for someone who has the app open but hasn't touched it for five minutes. What
+    changes?
+- id: typing
+  title: Typing indicators
+  change: Show "Maya is typing" in a chat. What's the same as presence, and what's different?
