@@ -1,0 +1,520 @@
+# Sam's lesson for Notification System: one entry per outline step, in its order, written ahead for speech.
+# Numbers are {{id}} from numbers.yaml; a board is a figure, figure@group, or map@step.
+steps:
+- step: send-in-call
+  frame: We're building the service other teams call to send notifications, by push, a message that pops
+    up on a phone, by email and by text. We'll
+    follow one person, Noor. It's 23:40 where she is, she's signing in, and the sign-in team asks us to
+    text her a code.
+  ask: What's the simplest way to get Noor her code?
+  answers:
+    right:
+    - Our API looks up her number, fills in the template, calls a text provider, and answers the team
+      when the provider says yes.
+    - Call the text provider straight from the request, and answer once it's sent.
+    wrong:
+    - says: Put it on a queue and let a worker send it
+      breaks: That's where we're going next, and you're right to think of it. With fast providers it only
+        adds a part, though. The next step shows the failure that makes it pay.
+    - says: Keep a record of every send first
+      breaks: Good instinct. We'll need records soon, once things start running twice. For now, start
+        with the smallest thing that sends one code.
+  hint: Forget every failure for a moment. What has to happen between the team's call and Noor's phone?
+  beats:
+  - say: 'Let''s start with the smallest thing that works. Teams call our API: a web address their services
+      can call with a request.'
+    board: question
+    note: 'an API: a web address teams call'
+  - say: The sign-in team sends Noor's id, a template, and the code. A template is a message's fixed wording
+      with a gap, like your code is blank. Our API looks up her number and fills the gap.
+  - say: Then it calls Provider A. A provider is an outside company that delivers messages for us, and
+      Provider A is one of our two for texts. When it says yes, the API answers the team.
+    board: map@send-in-call
+  - say: Pushes go the same way, through the push service each phone's maker runs, and emails through
+      an email provider.
+  - say: 'That''s one box and one call. It works while every provider is fast. But look at what the team
+      now waits for: the whole provider call.'
+    note: the team waits for the provider
+- step: accept-first
+  frame: Now one evening the email provider takes several seconds to answer, for a whole hour.
+  ask: The email provider is slow for an hour. What do the teams calling us see, and how do we stop that?
+  answers:
+    right:
+    - Every team's call waits as long as the provider. Store the request, put its id on a queue, answer
+      at once, and let workers call the providers.
+    - Answer the team as soon as the request is safely stored, and do the sending in the background from
+      a queue.
+    wrong:
+    - says: Give the provider call a short timeout
+      breaks: The team still waits up to the timeout. And a request that timed out may or may not have
+        gone out, so the team can't tell what happened.
+      shows: slow-email@waiting
+    - says: Retry the provider inside the call
+      breaks: The team waits even longer, and the provider is already the slow part.
+    - says: Answer first, then store the request
+      breaks: If our API crashes between the two, the team heard yes for a request we never kept. Store
+        first, then answer.
+    - says: Make sure the queue never hands out an id twice
+      breaks: We'll come back to that in a few steps. For now, assume the queue gives each id to one worker,
+        once.
+  hint: Does the team need the message sent before we answer, or only that we won't lose it?
+  beats:
+  - say: Here's a team's call while the provider is slow. The team waits for the whole provider call.
+    board: slow-email@waiting
+  - say: So write the request down first. Our API stores it in a request store, which is just a database.
+  - say: Then it puts the request's id on a message queue, a line of messages that workers take from
+      one at a time. Ready-made ones such as SQS or Kafka do this.
+    note: 'message queue: a line workers take from'
+  - say: Then the API answers the team with the id. It doesn't wait for a worker. A worker takes the id
+      later and calls the provider.
+    board: slow-email@stored
+  - say: If the API dies after storing but before queuing, a sweep catches it. That's a small job that
+      runs every minute and queues any stored request nobody handed on.
+    board: map@accept-first
+    note: a sweep re-queues stray requests
+  - say: The API also checks each team's own rate, so one team's bug can't flood the queue.
+  - say: For now, assume the queue gives each id to one worker, once. We'll drop that soon.
+  - say: 'The cost: the team no longer knows at once whether its message went out. It asks us later. And
+      our yes can still get lost on the way back.'
+  term: message-queue
+- step: team-key
+  frame: We stored Noor's code request and answered, but our answer was lost on the network. The sign-in
+    team's call timed out, so it called again.
+  ask: The sign-in team never got our yes, so it sends the same request again. How do we give Noor one
+    code?
+  answers:
+    right:
+    - The team sends its own key with each request, like the id of Noor's sign-in attempt. We keep one
+      row per team and key, and a repeat gets the first id back.
+    - Make the store refuse a second request with the same team and key, and return the first one's id.
+    wrong:
+    - says: We make an id, and the team sends it back when it retries
+      breaks: Our id was in the answer that was lost. The team never saw it.
+      shows: team-retry@twice
+    - says: Drop a request whose words match one from the last few minutes
+      breaks: It works at a cost. Two real reminders with the same words merge into one, and a retry after
+        those few minutes gets through.
+    - says: Check whether Noor already got a code before sending
+      breaks: 'That''s a later problem, for sends that run twice. Here the trouble starts earlier: we
+        now have two requests, and nothing says they''re the same.'
+  hint: Something has to be the same in both calls. Who can make it the same?
+  beats:
+  - say: Here's what happens now. Two calls, two requests, two codes for Noor.
+    board: team-retry@twice
+  - say: We can't fix it with our own id. Our id was in the answer that was lost.
+  - say: 'So the team sends its own key with each request, such as the id of Noor''s sign-in attempt.
+      That''s an idempotency key: a key that makes a repeat of the request do nothing new.'
+    note: 'idempotency key: the caller''s own key'
+  - say: The request store keeps one row per team and key. The insert does nothing when that pair is already
+      there, and the repeat gets the first id back.
+    board: team-retry@once
+  - say: The store also keeps a hash of the content, a short fingerprint of it. So the same key with different
+      content is refused, not merged.
+  - say: Each row also says when the request expires, set by its template. A code expires after a few
+      minutes, a sale when it ends. Nothing goes out after that.
+    board: request-rows
+    note: every request has an expiry
+  - say: 'A repeat also mends a crash: if the first request was stored but never queued, the repeat queues
+      it again.'
+  - say: 'The database''s own clock sets that time, so every server agrees. The cost is a unique index
+      on team and key: a lookup table that refuses a second row with the same pair.'
+    board: map@team-key
+  term: idempotency-key
+- step: plan-sends
+  frame: 'So far each request goes out on one fixed channel. But Noor chose her channels herself: codes
+    by text, order updates by push and by text, offers by push only.'
+  ask: Noor chose text for codes, push and text for orders, and push for offers. Who turns one request
+    into what is sent?
+  answers:
+    right:
+    - A planner reads her settings, picks the channels for the request's category, and makes one send
+      per channel and address.
+    - Something between the request and the senders that applies the person's choices and makes the individual
+      sends.
+    wrong:
+    - says: Let the team pick the channel
+      breaks: The team doesn't know Noor's choices, and every team would need its own copy of them.
+    - says: Give each send a random id
+      breaks: A planner that runs twice would make two sends nobody could tell apart.
+    - says: A separate queue for each channel
+      breaks: It helps later, when one channel mustn't hold up another. For now one queue carries every
+        send.
+  hint: Who knows Noor's choices? Not the team.
+  beats:
+  - say: A planner turns each request into sends. It reads the person's settings from a settings store,
+      and picks the channels allowed for the request's category.
+    board: map@plan-sends
+  - say: Then it makes one send for each channel and address. Turning one request into many sends is called
+      fan-out.
+    note: 'fan-out: one request, many sends'
+  - say: 'Noor''s parcel update becomes two sends: a push to her phone, and a text to her number.'
+    board: noor-choices
+  - say: Each send's id is the request's id plus the channel and the address. So a planner that runs twice
+      makes the same ids, not new ones.
+    note: 'send id: request + channel + address'
+  - say: The planner queues the sends and marks the request planned last. If it dies, the next planner
+      makes the same sends again.
+  - say: The template fixes the category, so a team can't send offers as order updates. Texts go only
+      where the person chose them, since each costs money.
+  - say: How much is this? Each request becomes about {{per_request}}. At peak that's {{deliv_peak}},
+      every one a provider call.
+    board: peak-load
+  - say: Texts are few, {{sms_peak}}, but they cost {{sms_spend}}. And each send now waits on a queue,
+      which may hand it to two senders.
+  term: fan-out
+- step: claim
+  frame: Now drop the promise from earlier. A queue keeps each message until a worker says it's done. The
+    first sender takes Noor's code and is slow to say so. The queue decides it's gone, and hands the same
+    send to the second sender.
+  ask: The queue hands Noor's code to two senders. What stops the second one?
+  answers:
+    right:
+    - 'A record per send, and a claim: one conditional write that succeeds only if the send is still queued.
+      The second sender''s claim fails.'
+    - Before calling the provider, each sender claims the send atomically in a shared log. Only one wins.
+    wrong:
+    - says: A queue that promises each message once
+      breaks: A sender that crashes before it says done still gets its send handed out again. The queue
+        can't know whether the call happened.
+    - says: Read the record, and send if it says queued
+      breaks: Both senders can read queued before either writes. It has to be one write, not a read then
+        a write.
+      shows: two-senders@twice
+    - says: Ask the provider before every send
+      breaks: 'It works at a cost: a lookup for every send. And both senders can still ask before either
+        sends.'
+    - says: Let the claim end after a while
+      breaks: We'll need that next, for a sender that dies. Here the first sender is alive, and the claim
+        alone stops the copy.
+  hint: Both senders must try something where only one can win. What kind of write lets only one in?
+  beats:
+  - say: Here's the failure. Both senders call Provider A, and Noor gets two texts, paid for twice.
+    board: two-senders@twice
+  - say: 'Queues work this way on purpose. They give at-least-once delivery: each message is handed out
+      once or more, never zero times.'
+    note: 'at-least-once: once or more'
+  - say: So keep one record per send in a delivery log, a database that finds each record by the send's id. The planner
+      writes it as queued, with an insert that does nothing if it's already there.
+    board: map@claim
+  - say: A rerun of the planner queues every send whose record isn't finished. So a crash between writing
+      and queuing loses nothing.
+  - say: 'Before calling a provider, a sender claims the send with one conditional write: set it to claimed,
+      only where it''s still queued. One write, so only one sender wins.'
+    board: two-senders@claimed
+    note: 'claim: one conditional write'
+  - say: A copy that finds the send finished is dropped. One that finds it claimed goes back on the queue
+      with a delay.
+  - say: The sender records sent before it tells the queue it's done. The team's status call reads these
+      records.
+    board: send-row
+  - say: The cost is writes. A send writes its record about {{writes_per_delivery}}, so {{log_writes}}
+      at peak. It's our busiest store, so we split it across machines.
+  - say: The request part of the send id picks the machine. So a team's status call for one request reads
+      one machine.
+  term: at-least-once-delivery
+- step: lost-answer
+  frame: Here's the problem from the start. The first sender claims Noor's parcel text, calls Provider
+    A, and crashes before the answer comes. Provider A had sent it.
+  ask: The first sender crashed mid-call with Noor's parcel text, and its claim still stands. What has
+    to happen next?
+  answers:
+    right:
+    - The claim has to end on its own after a while. Then the next sender asks Provider A whether it got
+      the send, by its id, and resends only if not.
+    - Give claims an expiry longer than the call timeout. Whoever picks it up next checks with the provider
+      before resending.
+    wrong:
+    - says: Send it again
+      breaks: Provider A had sent it, so Noor gets two texts, and we pay twice.
+      shows: timed-out@lost
+    - says: Mark it failed
+      breaks: If Provider A never got it, Noor never gets her text.
+    - says: Send it again, since a second copy is harmless
+      breaks: That's true for a code, and it's why codes simply go again. A second parcel text is paid
+        for twice, and it's confusing.
+    - says: Make the claim end as soon as the call times out
+      breaks: Then another sender could claim while the first is still mid-call, and both send. The claim
+        must outlast the call's timeout.
+  hint: Two questions. How does the stuck claim go away? And how does the next sender learn what Provider
+    A did?
+  beats:
+  - say: First, the claim must end on its own. A claim that ends after a set time is a lease. Ours lasts
+      {{claim_s}}, timed by the database's clock.
+    board: timed-out@lost
+    note: 'lease: a claim that ends on its own'
+  - say: The claim now writes its end time, and adds one to the send's attempt count. A new claim may take
+      a send that's queued, or one whose lease has ended. The queue hands the send out again after the
+      same time.
+  - say: A provider call gives up after {{call_timeout}}. A sender calls only while its lease has at least
+      that much left, so a live sender always gives up before its lease ends.
+  - say: A live sender whose call timed out asks the provider itself. Before any resend, it renews its
+      lease with a conditional write that names its attempt. If someone else has claimed, that fails,
+      and it drops the send.
+  - say: The next sender's claim comes back as a later attempt with no outcome. So it asks Provider A about
+      the send, by the send's id, which we gave as the reference.
+    board: timed-out@asked
+  - say: That lookup takes about {{lookup_s}}. Provider A says sent, so nothing goes out. The text is settled
+      about {{settle_s}} after the first try, the lease plus the lookup, well inside an order update's minute.
+    board: lost-timing
+    note: ask before you resend
+  - say: Why bother? Up to {{unknown_day}} end with no answer, and up to {{sms_unknown_day}} of those
+      are texts. Resending blind would double every one Provider A did get.
+  - say: 'One catch: our timeout ends our wait, not Provider A''s work. Say the first call sits in its backlog.
+      The lookup finds nothing yet, we resend, and then the first one goes out too. So a rare double remains.'
+  - say: Codes skip the lookup. A second code is harmless, and Noor has only {{code_deadline}}, so a code
+      with no answer goes again at once, through Provider B.
+  - say: Push services can't be asked, so a push with no answer is sent again. It carries the send's id
+      as a replace key. If the first copy is still waiting or on screen, the phone shows just one.
+    board: map@lost-answer
+  term: lease
+- step: codes-first
+  frame: 'Now the Spring Sale goes out: {{campaign_sends}}, after people''s choices. Noor''s code is queued
+    a moment later, behind them.'
+  ask: The Spring Sale is queued a moment before Noor's code. When does her code go out?
+  answers:
+    right:
+    - After the whole sale, way past its deadline. Give each class its own line, with codes on their own
+      queues and their own senders.
+    - Separate the urgent messages from bulk ones all the way through, so codes never wait behind marketing.
+    wrong:
+    - says: Add a priority field to the queue
+      breaks: The code jumps the line, but still waits for a free sender. When the email provider is slow,
+        every sender is stuck on sale emails.
+      shows: sale-and-code@one-line
+    - says: Let teams mark their own messages urgent
+      breaks: Every team thinks its messages are urgent, so marketing ends up in the fast line. The template
+        fixes the class instead.
+    - says: A queue for each channel
+      breaks: A code sent by email still waits behind the sale on the email queue.
+  hint: How fast does one line drain, and how much is in front of the code?
+  beats:
+  - say: An account is our paid line with a provider, with its own rate. We hold {{email_accounts}} with
+      each of the two email providers, so together they take {{all_email_rate}}.
+    board: sale-and-code@arrive
+    note: email accounts take {{all_email_rate}}
+  - say: 'In one line, Noor''s code waits for every email ahead of it. That''s {{campaign_sends}} at {{all_email_rate}}:
+      {{hol_wait}}, nearly half an hour.'
+    board: sale-and-code@one-line
+  - say: She has {{code_deadline}}. Here are the two to scale.
+    board: code-wait
+  - say: A slow item at the front holding up everything behind it is head-of-line blocking.
+    note: head-of-line blocking
+  - say: 'So give each class its own line. A class says how fast a message must go: codes, everyday
+      messages such as order updates, and marketing.'
+  - say: Each category, like orders or offers, belongs to one class, and the template fixes both. So no
+      team can mark its own messages urgent.
+  - say: Requests get a queue per class, with planners for codes alone. Sends get a queue per channel
+      and class.
+    board: sale-and-code@own-queues
+  - say: Codes get senders of their own that never touch anything else. And the sweep looks for unqueued
+      codes every couple of seconds, not every minute.
+  - say: Codes run at only {{codes_peak}}, so that's a few processes, idle most of the time.
+    board: map@codes-first
+  - say: The cost is more queues to run and watch. And codes and the sale still call the same provider
+      accounts.
+  term: head-of-line-blocking
+- step: pace
+  frame: Our senders together can make {{send_capacity}}. Both providers' email accounts take {{all_email_rate}}.
+    When the sale starts, its senders call as fast as they can.
+  ask: Our senders can call far faster than the provider accounts accept. What keeps them under each account's
+    rate?
+  answers:
+    right:
+    - A shared bucket of tokens for each account that refills at the account's rate. Every sender takes
+      a token before each call.
+    - A rate limiter per provider account, shared by all senders, with part of it kept for codes.
+    wrong:
+    - says: Send as fast as we can, and retry what's refused
+      breaks: Refusals come in bursts, and retries add to them. An account that keeps going over gets
+        throttled, slowed on purpose by the provider, or suspended.
+      shows: calls-vs-limit
+    - says: Each sender paces itself to an even share
+      breaks: It works at a cost. An idle sender wastes its share, and adding a sender changes everyone's
+        share.
+    - says: Have fewer senders
+      breaks: Then a slow hour starves every channel, and the code senders and everyday senders would
+        still share the account with marketing.
+  hint: The limit belongs to the account, not to any one sender. Where would you keep a count every sender
+    shares?
+  beats:
+  - say: Here are the two, to scale. Our senders can make far more calls than the accounts take.
+    board: calls-vs-limit
+  - say: 'So keep a token bucket for each provider account: a bucket of tokens that refills at a steady
+      pace. It refills at the account''s rate, {{email_account_rate}} for an email account.'
+    board: account-rate
+    note: 'token bucket: refills at the account''s rate'
+  - say: Every sender using the account takes one token before each call, and waits when the bucket is
+      empty.
+  - say: The buckets live in a shared in-memory store, such as Redis. Taking a token runs as one small
+      script inside the store, and nothing else runs in the middle of it.
+  - say: So two senders can't both take the last token. And the store's clock times the refill.
+  - say: A sender takes its token before it claims the send. Otherwise its lease could run out while it
+      waits for a token.
+  - say: The bucket also sets who goes first. Codes may take any token. Everyday sends stop when only
+      the codes' part is left, {{code_floor}} of the bucket.
+    board: one-account
+    note: 'codes'' part: {{code_floor}}'
+  - say: Marketing also needs a token from a second bucket, refilled at {{bulk_cap}} of the account's rate,
+      so it can't use more. And senders serve everyday sends first.
+    note: 'marketing: at most {{bulk_cap}}'
+  - say: Each provider has {{email_accounts}}, enough to carry the peak alone. With both up, marketing
+      gets at most {{bulk_email_rate}}, so the Spring Sale takes {{campaign_min}}.
+    board: map@pace
+  - say: The cost is one call to the store before every provider call, {{deliv_peak}} at peak. If the
+      store is down, each sender falls back to an even share.
+  term: token-bucket
+- step: campaign
+  frame: The planner still expands the Spring Sale in one long job, walking {{campaign_users}} on one
+    machine. Partway through, it dies.
+  ask: The campaign job dies partway through the audience. What happens when it starts again, and how
+    do we stop that?
+  answers:
+    right:
+    - Restarted, it reads everything again or loses its place. Freeze the audience, cut it into pages,
+      and queue each page as a task that any planner can take.
+    - Split the campaign into small pages on a queue, and only plan a new page when the marketing queue
+      is short.
+    wrong:
+    - says: It sends everyone twice
+      breaks: 'Not quite: the fixed ids and claims stop the copies. The waste is reading every setting
+        again, and finishing late.'
+      shows: big-audience@one-job
+    - says: Plan the whole audience as fast as possible
+      breaks: The queue fills with an hour of sale. An unsubscribe comes too late, and a cancel leaves
+        millions waiting.
+    - says: Save the job's place every so often
+      breaks: It works at a cost. One machine still reads every setting, and a crash repeats everything
+        since the last save.
+  hint: What if the work were many small pieces, and any machine could take the next one?
+  beats:
+  - say: Here's the one job. Restarted, it either reads every setting it already read, so the sale finishes
+      late, or it has lost its place.
+    board: big-audience@one-job
+  - say: And it queues sends far faster than they leave. So someone who unsubscribes is already queued,
+      and a cancel leaves millions of emails waiting.
+  - say: So freeze the audience into a list when the campaign starts, and cut it into {{campaign_pages}}
+      of {{page_size}}. Each page is a task on a page queue.
+    board: big-audience@pages
+    note: pages of the audience
+  - say: A planner takes a page and reads its people's settings in one batch. It skips anyone who hasn't
+      agreed to offers, and queues the rest with ids built from the campaign, the page, the channel and
+      the address.
+    board: map@campaign
+  - say: A page run twice queues the same ids, and the claims stop the copies.
+  - say: A planner takes a new page only while the marketing queue is short, a few minutes of sending.
+      A full later stage slowing the one that feeds it is backpressure.
+    note: 'backpressure: plan as fast as sends leave'
+  - say: Before each marketing send, the sender checks the campaign is still live and the person still
+      agrees. That's up to {{bulk_email_rate}} checks, too many for the settings store.
+  - say: So senders read a cache, a copy kept in fast memory, of recent unsubscribes and cancels. Each
+      one updates it as it's written.
+  - say: So a cancel is cheap. Planning stops, and the few minutes already queued are dropped at the sender.
+    board: sale-cancel
+  term: backpressure
+- step: failures
+  frame: 'Everything so far assumes the providers work. At the evening peak, Provider A starts refusing
+    and timing out on most calls. And a push to Noor''s old phone comes back: that phone no longer has
+    the app.'
+  ask: Provider A starts failing most calls at the peak, and Noor's old phone no longer has the app. What
+    does each sender do?
+  answers:
+    right:
+    - Read what each failure says. Retry a refusal later with backoff, mark a dead address dead and skip
+      it, and when a provider keeps failing, switch to the other one.
+    - 'Different failures, different handling: temporary ones retry with a delay, permanent ones stop,
+      and a failing provider gets cut off for a while.'
+    wrong:
+    - says: Retry everything with backoff
+      breaks: The dead token fails on every try, Provider A keeps taking calls it fails, and a code waits
+        past its deadline.
+    - says: Send everything through both providers
+      breaks: Every message arrives twice.
+    - says: Send the order update by email instead
+      breaks: Noor never chose email for orders. Her text already went, so nothing more is needed.
+      shows: old-phone
+  hint: Not all failures mean the same thing. Which ones could ever succeed if you tried again?
+  beats:
+  - say: 'Start with a refusal for now, like too many calls. It goes back on its queue with a growing
+      delay: each wait doubles, plus a random part, so refused sends don''t all return together.'
+    note: 'backoff: each wait doubles, plus jitter'
+  - say: A code never waits like that. A code that fails or is refused goes at once through Provider B,
+      since Noor has only {{code_deadline}}.
+  - say: A permanent failure isn't retried. A push can name a dead device token, the address of the app
+      on one phone. An email can bounce, sent back as undeliverable.
+  - say: Noor's old phone is gone, so the sender marks that token dead in the settings store, and later
+      sends skip it.
+    board: old-phone
+  - say: 'Providers also report outcomes later, by calling our API back. The part that takes these reports,
+      the receipt handler, records them: delivered, bounced, or a reply of stop.'
+  - say: 'When a provider keeps failing, each account gets a circuit breaker: a switch that stops calls
+      to a part that keeps failing.'
+    board: provider-down
+    note: 'circuit breaker: stop calling it'
+  - say: It opens when more than half the calls of the last ten seconds fail, and senders send new texts
+      through Provider B. After thirty seconds it lets a few through, and closes when they succeed.
+  - say: Provider B has {{sms_accounts}}, enough for all {{sms_peak}} alone. Each provider is paid for
+      that, so one can carry the peak.
+    board: map@failures
+  - say: While one carries everything, campaigns on that channel pause. And sends with no answer wait
+      for Provider A to be asked, except codes.
+    board: send-life
+  term: circuit-breaker
+- step: quiet-hours
+  frame: 'Everything now reaches Noor, at any hour. At 23:40 in her night, three arrive at once: her code,
+    her parcel update, and the Spring Sale.'
+  ask: At 23:40 Noor gets her code, a parcel update and the Spring Sale at once. What happens to each?
+  answers:
+    right:
+    - The code goes now. The parcel push goes now with no sound, and its text waits for morning. The sale's
+      push is held until morning.
+    - 'A rule for each class and channel: urgent always, everyday silently or in the morning, marketing
+      held.'
+    wrong:
+    - says: Hold everything until morning
+      breaks: That holds her code, and she can't sign in.
+      shows: three-at-night@arrive
+    - says: Drop everything at night
+      breaks: That loses her parcel update.
+    - says: Let everything held out the moment the night ends
+      breaks: The text accounts are full for {{held_drain_s}}, and a new order text waits behind the held
+        ones.
+  hint: Which of the three is she waiting for right now, and which would only wake her?
+  beats:
+  - say: Noor's quiet hours are the stretch of night when she doesn't want to be woken. One rule for all
+      won't do.
+    board: three-at-night@arrive
+    note: 'quiet hours: a rule per class and channel'
+  - say: A code goes now, since she's awake and waiting for it. An everyday push goes now, with no sound.
+      An everyday text waits for the morning, if its template allows.
+    board: three-at-night@decided
+  - say: A marketing email goes now, since email makes no noise. A marketing push or text is held.
+    board: night-rules
+  - say: A timer holds each held send until the night ends in her time zone, the one her phone last reported.
+      Then it queues it, or drops it if it has expired. Held sends are kept in a store, so a restart loses
+      none.
+    board: map@quiet-hours
+  - say: The same timer holds a send a team scheduled for later.
+  - say: Now the morning. In the time zone with the most people, {{held_zone}} wait overnight. Most are
+      marketing, which leaves through its own paced queue.
+  - say: But {{held_texts}} are everyday texts. Both providers' text accounts take {{all_sms_rate}}, so
+      let out at once they'd fill them for {{held_drain_s}}.
+    board: morning-wave
+  - say: A new order text would wait behind them, past its minute. So held sends are let out over {{release_min}},
+      soonest to expire first, and the texts go at {{release_rate}}.
+  - say: 'Held marketing has its own paced queue anyway, so for it the spread is a courtesy: phones don''t
+      all buzz at once.'
+  term: quiet-hours
+recap:
+- say: Here's the whole system. We started with one call to a provider, and let each failure break it.
+  board: map
+- say: A slow provider gave us a stored request and a queue. A lost answer gave us the team's own key.
+    Noor's choices gave us a planner with fixed send ids.
+  board: flow-code
+- say: Sends handed out twice gave us a claim in the delivery log. A sender that died gave us a claim
+    that ends, and a lookup before any resend.
+- say: A sale ahead of a code gave us a line per class. Senders too fast gave us a shared bucket per account.
+    A huge campaign gave us pages, planned only as fast as they leave.
+  board: flow-sale
+- say: A failing provider gave us reading each failure and a breaker. And the night gave us one rule per
+    class and channel, with a timer.
+- say: 'If you remember one thing: every step can run twice, so every step is made safe to run twice.'
