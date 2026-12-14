@@ -1,0 +1,200 @@
+# Practice on your own: the plan, and the checkpoints a design must pass, three hints each.
+brief: Design a web crawler. It keeps {{pages_kept}} fresh, each visited every {{revisit_days}} on average,
+  and finds {{new_pages_day}} new ones. It must be polite to every site, never fetch a page twice by accident, store pages
+  for an indexing team, never get stuck in a site with no end, and carry on when a machine dies.
+plan:
+- part: 'Scope: how many pages, how fresh, what polite means'
+  minutes: 5
+- part: The loop, and fetching at pace
+  minutes: 5
+- part: Politeness, pace per site and order
+  minutes: 15
+- part: Sharing the frontier, addresses seen and copies
+  minutes: 10
+- part: Freshness, endless sites and a machine dying
+  minutes: 10
+checkpoints:
+- id: twice
+  case: Marlow's home page and its menu both link to Rye Loaf. Does your crawler fetch Rye Loaf twice?
+  passes: No. A set of seen addresses keeps it out of the queue the second time.
+  steps:
+  - one-loop
+  hints:
+  - Where does an address go when it's found?
+  - What do you check before adding it?
+  - Keep a set of seen addresses beside the queue, and add only new ones.
+- id: pace
+  case: Work out your fetch rate. How many fetch machines do you need?
+  passes: '{{fetch_qps}}, steady all day. Each fetcher keeps hundreds of fetches open, so about {{fetchers}}
+    with a spare.'
+  steps:
+  - many-fetchers
+  hints:
+  - Pages kept, over the days between visits, plus the new ones.
+  - One machine fetches about {{node_fetches}}.
+  - Run many fetchers, each with one thread waiting on hundreds of fetches.
+- id: forty-at-once
+  case: Forty of Marlow's links reach the head of your queue together. How many requests does Marlow's
+    server get in the next second?
+  passes: At most one. Marlow's links wait in Marlow's own queue, and one fetcher holds Marlow at a time,
+    with a gap after each answer.
+  steps:
+  - host-queues
+  hints:
+  - Which fetchers take those forty addresses?
+  - What if all of Marlow's addresses waited together?
+  - Keep a queue per host, and lease a whole host to one fetcher at a time.
+- id: hosts-in-turn
+  case: How many sites must be in turn at once to keep your pace?
+  passes: About {{active_hosts}}. Each site gives one answer every few seconds, so many must be in turn
+    together.
+  steps:
+  - host-queues
+  hints:
+  - How often does one site give you a page?
+  - An answer, then a gap.
+  - Your fetch rate times the answer and the gap together.
+- id: atlas-month
+  case: Atlas has {{big_host_pages}}. How long is one visit of all of it, and what happens on its busy
+    day?
+  passes: At the default pace it's {{big_host_days_polite}}. A learned gap per host brings it to {{big_host_days_fast}},
+    and the gap grows as soon as Atlas slows.
+  steps:
+  - host-pace
+  hints:
+  - Pages times the answer plus the gap.
+  - What do fast answers, and slow ones, tell you?
+  - 'Learn a gap per host: shorter while answers are fast, longer when they slow, doubled when asked.'
+- id: forum-or-thousand
+  case: 'Two new addresses arrive together: one linked from a thousand sites, one from a forum page. Which
+    does your crawler fetch first?'
+  passes: The one a thousand sites link to. Addresses carry a score, and lanes by score feed the host
+    queues.
+  steps:
+  - priority
+  hints:
+  - Can you fetch everything you know about?
+  - Who vouches for an address?
+  - Score by links from other sites, and keep lanes by score that feed each host's queue.
+- id: two-owners
+  case: Could two of your frontier machines ever lease Marlow at the same moment?
+  passes: No. One machine owns Marlow's domain, and on a takeover the new owner waits out the old leases
+    first.
+  steps:
+  - split-by-domain
+  - failover
+  hints:
+  - How do Marlow's addresses reach a frontier machine?
+  - What if they were split by the whole address?
+  - Split by a hash of the domain, so one machine owns all of Marlow.
+- id: four-spellings
+  case: Four links reach Marlow's menu, each written differently. How many times is it fetched?
+  passes: Once. Addresses are cleaned to one form before the seen check.
+  steps:
+  - clean-urls
+  hints:
+  - What differs between the four?
+  - Does any of it change which page you get?
+  - Lower-case the host, drop the piece after a hash mark, resolve dots, drop session parameters.
+- id: filter-loss
+  case: You swap your seen set for a smaller one that is sometimes wrong. What happens, and who notices?
+  passes: It calls about {{bloom_lost}} known, so they are never fetched, and nobody notices. Exact short
+    hashes avoid it.
+  steps:
+  - clean-urls
+  hints:
+  - When it's wrong, which way is it wrong?
+  - A new page called known is never fetched.
+  - Keep exact short hashes in memory on each frontier machine.
+- id: printer-menu
+  case: Marlow's printer menu is the menu plus one line. Does your crawler see that it's a copy?
+  passes: Yes. A word summary of the two is a bit or so apart, so it's a near copy, kept and marked with
+    its main page.
+  steps:
+  - copied-pages
+  hints:
+  - What does one line do to a hash of the whole text?
+  - Could each word vote on a short summary?
+  - 'Keep a word summary: pages a few bits apart are near copies.'
+- id: front-page
+  case: Atlas's front page changes every hour or so, and Marlow's menu twice a year. Which gets more visits,
+    and why not just the busiest?
+  passes: Visits go where they buy the most freshness, weighted by importance. A page that changes far
+    faster than we can visit gets fewer visits, since each buys little.
+  steps:
+  - revisit
+  hints:
+  - How fresh is a page visited once a day, if it changes hourly?
+  - What does one more visit buy each page?
+  - Learn each page's change rate, and spend visits where they buy the most freshness.
+- id: rye-price
+  case: Rye Loaf's price changes, and a date line changes on every visit. Does the indexing team hear
+    the right thing?
+  passes: Yes. Known noise like dates is stripped, and the exact text hash changes only with the price.
+  steps:
+  - revisit
+  hints:
+  - What changes on every visit, whatever happens to the page?
+  - Would the word summary notice a new price?
+  - Strip known noise, then compare the exact text hash with the last one.
+- id: calendar
+  case: Marlow's calendar links to next month on every page, for ever. When does your crawler stop?
+  passes: When Marlow's budget of rows is full. A new month gets in only in place of a lower score, and
+    the empty months cut the budget.
+  steps:
+  - traps
+  hints:
+  - Does the seen check stop it?
+  - What does every trap have to grow?
+  - Cap the rows each host and domain may hold, and cut the cap for hosts of near copies.
+- id: power-loss
+  case: The frontier machine that owns Marlow loses power. What is lost?
+  passes: No address. A standby applied every change, and links not yet read wait on the link log. A
+    give-back in the last moment may be lost, so a few pages are fetched again.
+  steps:
+  - failover
+  hints:
+  - What does only the frontier hold?
+  - Who could already have a copy of every change?
+  - Keep a standby that applies a change log, and mark the link log only once it has each change.
+- id: late-fetcher
+  case: A fetcher that held Marlow wakes after a long pause. What stops it asking Marlow alongside the
+    new one?
+  passes: It stops itself before its lease ends, and its late give-back carries an old lease number, so
+    it's refused.
+  steps:
+  - failover
+  hints:
+  - Does Marlow's server know about your leases?
+  - Who can stop the fetcher, then?
+  - The fetcher stops before its lease ends, and numbered host leases refuse a late give-back.
+self_check:
+  mid:
+  - I asked how many pages, how fresh, and what polite means.
+  - I ran the loop with a frontier and a seen set.
+  - I worked out the fetch rate and ran many fetchers.
+  - I kept a queue per site, with a gap after each request.
+  senior:
+  - I leased a whole host to one fetcher, and worked out the hosts in turn.
+  - I split the frontier by domain, and said why.
+  - I learned a gap per host from its answers.
+  - I ordered addresses by score without bringing back the burst at one site.
+  - I cleaned addresses and kept exact hashes, and said what a filter would lose.
+  - I found near copies with a word summary.
+  staff:
+  - I spent a fixed number of revisits where they buy the most freshness.
+  - I stopped sites with no end with a budget of rows.
+  - I designed failover with a standby, leases that run out and numbered host leases.
+  - I covered slow sites, shared servers and a huge domain.
+variants:
+- id: news-crawl
+  title: A news crawl within minutes
+  change: Find new articles on news sites within minutes of being posted. What changes in how you find
+    and order pages?
+- id: one-site
+  title: Crawl one big site
+  change: Crawl one shop's site of millions of pages for its own search. Politeness is now one site. What
+    changes?
+- id: render-pages
+  title: Pages built by scripts
+  change: Some pages show nothing until their scripts run. Add rendering without slowing the whole crawl.

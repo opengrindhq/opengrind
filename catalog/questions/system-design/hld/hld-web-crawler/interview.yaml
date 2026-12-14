@@ -1,0 +1,296 @@
+# The interviewer's notes for Web Crawler, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: Let's design a web crawler. It fetches billions of pages from the public web, keeps them for
+  an indexing team, and follows their links to find new ones. Take Marlow Bakery, a small site on one
+  small server, as one of the sites it meets. How would you build it?
+clarifications:
+- ask: How many pages, and how fresh?
+  answer: Keep about {{pages_kept}}, each visited every {{revisit_days}} on average. Find about {{new_pages_day}}
+    new ones. Dead and less useful pages drop out.
+  shows: question
+- ask: What does polite mean here?
+  answer: Obey each site's robots rules. One request at a time to an ordinary site, with a wait of about
+    {{polite_gap_s}} after each. A large fast site can take more, but must never feel us as a load.
+- ask: What happens to a fetched page?
+  answer: It's stored for the indexing team. They want the latest version of every page, to hear when
+    one changes, and no pile of copies of one text.
+- ask: Do we run the scripts in pages?
+  answer: No. Only the HTML for now.
+- ask: How many links does a page have?
+  answer: About {{links_per_page}}, most to pages you already know.
+- ask: How many addresses do we know of?
+  answer: About {{urls_known}}, most never fetched.
+- ask: How fast can one machine fetch?
+  answer: About {{node_fetches}}, with room to spare.
+- ask: Can one page turn up under different addresses?
+  answer: Often. Links are written many ways, and sites copy each other's text.
+- ask: Are there sites with no end?
+  answer: Yes. Calendars, links that add a folder each time, shops with endless filters.
+- ask: Are there very big sites?
+  answer: Yes. Atlas News has {{big_host_pages}} on fast servers. Most sites are small, like Marlow.
+- ask: One region or several?
+  answer: One, for now.
+path:
+- phase: Scope, and the pace
+  minutes: 5
+  steps: []
+- phase: 'A first design: the loop and many fetchers'
+  minutes: 5
+  steps:
+  - one-loop
+  - many-fetchers
+- phase: Politeness, pace and order
+  minutes: 13
+  steps:
+  - host-queues
+  - host-pace
+  - priority
+- phase: Sharing the frontier, and addresses seen
+  minutes: 10
+  steps:
+  - split-by-domain
+  - clean-urls
+- phase: Copies, freshness and sites with no end
+  minutes: 10
+  steps:
+  - copied-pages
+  - revisit
+  - traps
+- phase: A machine dies
+  minutes: 5
+  steps:
+  - failover
+probes:
+- step: one-loop
+  first: Walk me through the simplest crawler, on one machine.
+  push:
+  - What stops it fetching a page twice?
+  - Why a queue, rather than following each link the moment you find it?
+  good: A queue of addresses seeded with known sites, a set of seen addresses, then fetch, store, pull
+    out links and queue the unseen ones. Knows that following each link at once stays deep in one site
+    while the others wait.
+- step: many-fetchers
+  first: We keep {{pages_kept}}, each visited every {{revisit_days}}, and find {{new_pages_day}} new.
+    What fetch rate is that, and what does it take?
+  push:
+  - One machine fetches about {{node_fetches}}. Now what?
+  - Most of a fetch is waiting. What does that let one machine do?
+  good: Works out {{fetch_qps}}, steady all day, and runs about {{fetchers}} with a spare. Each keeps
+    hundreds of fetches open, about {{open_per_fetcher}}, without a thread each. At about {{page_bytes}}
+    a page, the fetchers download {{download_rate}} a second together, which a few fast links carry.
+    Moves parsing behind a log, and sets a time limit on every fetch, {{fetch_limit_s}} or so.
+- step: host-queues
+  first: Marlow's home page brings forty links, and they sit together in your queue. What happens to Marlow's
+    server?
+  push:
+  - How do you stop two fetchers asking Marlow at once?
+  - How many sites must be in turn at once to keep your pace?
+  good: Keeps a queue per host, hosts in line by when each may next be asked, and leases a host to one
+    fetcher with a small batch, for up to {{host_lease_s}}. Waits about {{polite_gap_s}} after each answer.
+    The frontier keeps each host's robots rules, refreshed daily, and sends them with the lease. Addresses
+    the fetcher didn't reach go back with the host. Works out that about {{active_hosts}} must be in turn
+    at once.
+- step: host-pace
+  first: Atlas News has {{big_host_pages}} on fast servers, answering in {{big_host_fetch_s}}. How long
+    is one visit of all of it at your pace?
+  push:
+  - What if Atlas slows down on a busy day?
+  - Can all its pages be visited every {{revisit_days}}?
+  good: 'At a gap of {{polite_gap_s}} it''s about {{big_host_days_polite}}. Learns a gap per host from
+    its answers: shorter, with a few connections, for a fast big site, up to about {{big_host_rate}};
+    longer on slow answers; doubled on ''too many requests''; never under the robots delay. Notes Atlas
+    still takes about {{big_host_days_fast}}, so some of its pages are visited less.'
+- step: priority
+  first: You know {{urls_known}}, and keep {{pages_kept}}. Which go first?
+  push:
+  - 'Two new addresses arrive: one linked from a thousand sites, one from a forum page. Which first?'
+  - If you sort one queue by importance, what's at its head?
+  good: Scores addresses by the other domains linking to each, every domain counted once, so repeat
+    links change nothing; plus host importance, distance from the home page and the site's sitemap. Keeps
+    a few lanes by score that a router drains by weight into the host queues, so one site still goes one
+    at a time. Only hosts in line have a queue in memory; when one is full, the rest stay in a table on
+    disk with a row for every address. The kept set stays near {{pages_kept}} as dead and low pages drop
+    out.
+- step: split-by-domain
+  first: Every page brings about {{links_per_page}}. Can one frontier machine keep up?
+  push:
+  - How do you split the frontier across machines?
+  - Two machines both hold some of Marlow's addresses. What goes wrong?
+  good: Works out {{link_qps}} against about {{frontier_rate}} for one machine, so about {{frontier_nodes}}.
+    Splits by a hash of the domain, so one machine owns every host and address of a site and alone keeps
+    its pace, with a limit across the domain's hosts. Sends links to their owner through a log split the
+    same way. Treats platform domains, where each blog is its own host, as exceptions with limits per host.
+- step: clean-urls
+  first: Four links reach Marlow's menu, each written differently. How many times do you fetch it?
+  push:
+  - How do you know an address you've seen, across billions?
+  - Would a smaller set that is sometimes wrong do?
+  good: 'Cleans addresses by fixed rules: host case, the piece after a hash mark, dots, default port,
+    session parameters. A redirect to another host goes back as a link, never followed. Then keeps exact
+    short hashes in memory, about {{fp_per_node}} per frontier machine. Rejects a set that is sometimes
+    wrong, since it silently skips about {{bloom_lost}} of the pages it would fetch; as a filter in front
+    of the disk it saves little, since most links are known.'
+- step: copied-pages
+  first: Marlow's printer menu is the menu plus one line, at a new address. What do you store?
+  push:
+  - How would you find pages that are nearly the same, among billions?
+  - About {{dup_share}} of pages copy another exactly. What do you do with those?
+  good: Strips the menus a site repeats, hashes the text for exact copies in one atomic look-up-or-insert,
+    and doesn't count a revisit of the same address as a copy. Keeps a word summary where
+    similar pages differ in a few bits, {{max_distance}} at most for a near copy. Keeps the near copy
+    marked with its main page, still sends its links at a low score, and tells the indexing team.
+- step: revisit
+  first: You can afford {{revisits_day}}. Atlas's front page changes every hour or so, Marlow's menu twice
+    a year. How do you spend them?
+  push:
+  - Should the busiest page get the most visits?
+  - How do you know a page really changed?
+  good: Learns each page's change rate from past visits, and spends visits where they buy the most freshness,
+    weighted by importance, keeping a share for new pages. An important hourly page like Atlas's front
+    page still gets hourly visits, which cost almost nothing. Compares an exact text hash, kept by address
+    in the content index, after stripping noise; uses 'not modified' answers; sends results back to the
+    owning frontier machine.
+- step: traps
+  first: Marlow's events page links to next month, and so does every month's page. What does your crawler
+    do?
+  push:
+  - Does anything you've built so far stop it?
+  - What if nobody has seen this kind of site before?
+  good: Caps the rows each host and domain may hold, about {{host_budget}} for a host of low importance
+    and more for well-linked ones, and a full host swaps out only a lower score. Adds cheap rules for
+    long or repeating addresses, and cuts the budget when new pages are mostly near copies, dropping the
+    lowest rows first. A dropped row's seen hash goes too, so it must win again to come back. Distance
+    from the home page and the sitemap rank a new real page above the months.
+- step: failover
+  first: The frontier machine that owns Marlow loses power. What's lost?
+  push:
+  - Who takes over, and when?
+  - A fetcher that held Marlow wakes after a long pause. What stops it?
+  good: Says the other stores keep copies, a dead fetcher's lease runs out, and a parser's replacement
+    reads on from its mark. Keeps a standby in step through a change log,
+    and marks the link log only once the standby has each change. Takes over only after the old owner's
+    lease of {{owner_lease_s}} runs out, then waits out one host lease and each host's own next time. Fetchers
+    stop themselves before their lease ends, numbered host leases refuse late give-backs, and the change
+    log refuses an old term. Up to about {{takeover_s}} of pause; no address lost, a few pages fetched
+    again.
+- step: slow-sites
+  first: A site sends one byte a second. What happens to your fetcher?
+  good: 'Puts three limits on every fetch: a few seconds to connect, a few between pieces, {{fetch_limit_s}}
+    in all, plus a size cap. Counts a hit limit as a slow answer, so the gap grows. Looks names up once
+    per lease, through its own resolver, ahead of the host''s turn.'
+- step: near-lookup
+  first: How do you find a page's near copies among billions, without comparing them all?
+  good: Cuts the summary into blocks. Pages within {{max_distance}} agree exactly on at least half the
+    blocks, so one table per choice of half the blocks finds the few pages worth checking.
+- step: change-rate
+  first: How do you learn how often a page changes?
+  good: Halves the wait on a change and grows it on none, caps the longest wait, sends the version tag
+    for 'not modified' answers, and uses sitemaps and feeds.
+- step: page-store
+  first: Where do the pages live, and how big is that?
+  good: Large files only added to, with an index from address to latest record, rewritten in the background
+    to keep the latest version and drop exact copies. About {{latest_store}} compressed. Notices carry
+    the address and fetch time, so a repeat changes nothing.
+- step: shared-servers
+  first: Thousands of small sites share one server. Is a pace per host still enough?
+  good: Adds a limit per server address, kept in a small shared store and taken in one atomic step per
+    batch, since those hosts may live on different frontier machines.
+- step: hot-domain
+  first: One domain is far bigger than the rest. Does its frontier machine cope?
+  good: Compares its share of the links with what one machine takes, gives it a machine of its own if
+    needed, and moves domains with a handover that works like a takeover.
+wrong_roads:
+- says: Spread addresses over machines by a hash of the whole address
+  exposes: Each machine keeps its own pace for Marlow, so several fetchers ask it at once.
+  shows: marlow-spread@by-address
+- says: Let each fetcher sleep between requests to a site
+  exposes: Other fetchers still take that site's links, and a sleeping fetcher idles while other sites
+    are ready.
+  shows: forty-links@burst
+- says: One queue sorted by importance
+  exposes: Its head is a run of one big site's pages, the burst at one site again.
+- says: A Bloom filter for the addresses seen
+  exposes: It silently skips about {{bloom_lost}}, and nothing shows the loss.
+  shows: seen-memory
+- says: Exact text hashes alone for copies
+  exposes: One extra line hides a near copy.
+  shows: printer-version@hashes
+- says: Visit each page as often as it changes
+  exposes: The busiest pages eat the budget, and are still stale between visits.
+- says: Rely on the seen set, or on near copies, to stop endless sites
+  exposes: Every month of a calendar is a new address, and a month with one event is new text.
+  shows: marlow-calendar@months
+- says: Promote the standby the moment the owner stops answering
+  exposes: A paused owner wakes and leases Marlow too, so two fetchers ask it at once.
+levels:
+  mid: Runs the loop with a frontier and a seen set, many fetchers that each hold many fetches open, and
+    parsers behind a log. Keeps a queue per host with a gap after each request once pushed, and splits
+    the frontier across machines, with help on the key.
+  senior: Leases a host to one fetcher and works out how many hosts must be in turn. Splits the frontier
+    by domain without a push, and says why. Learns a gap per host, orders addresses by score in lanes
+    that feed the host queues, cleans addresses and keeps exact hashes, and finds near copies with a word
+    summary.
+  staff: 'Spends a fixed number of revisits where they buy the most freshness, and sends results back
+    to the owning machine. Stops sites with no end by a budget of rows per host and domain. Designs failover
+    end to end: a standby in step, leases that run out, fetchers that stop themselves and numbered host
+    leases. Covers slow sites, shared servers and a huge domain.'
+rubric:
+- dimension: requirements
+  strong: Asks how many pages, how fresh, what polite means, what happens to a page, and whether scripts
+    run. Separates finding new pages from keeping old ones fresh.
+  weak: Starts drawing fetchers without asking about pace, politeness or freshness.
+  level:
+    mid: Asks about size and freshness once the opening is given.
+    senior: Asks what polite means, and what the indexing team needs.
+    staff: Also asks about copies, endless sites and very big sites before designing.
+- dimension: estimation
+  strong: Works out the fetch rate, the fetchers, the hosts in turn, Atlas's visit at the default pace
+    and the links a second, each where it decides something.
+  weak: Opens with long arithmetic that decides nothing, or never works out the pace.
+  level:
+    mid: Works out the fetch rate and the fetchers.
+    senior: Works out the hosts in turn and the links a second against one machine.
+    staff: Uses Atlas's month and the revisit budget to decide where visits go.
+- dimension: architecture
+  strong: A frontier split by domain, with host queues fed by lanes and a table on disk; fetchers that
+    lease hosts; parsers behind logs; a page store and a content index; a standby per frontier machine.
+  weak: Machines that each pull addresses from one shared queue, with no notion of a site.
+  level:
+    mid: Reaches fetchers, parsers, a page store and a frontier, with help on politeness.
+    senior: Adds host queues, leases and the split by domain unprompted.
+    staff: Adds lanes by score, the content index, the scheduler and the standby, each tied to a need.
+- dimension: deepDive
+  strong: Explains why two machines must never hold one site, how a word summary finds near copies, and
+    what stops a paused owner or fetcher from asking a site twice.
+  weak: Names a dedupe structure without saying what it loses or how it works.
+  level:
+    mid: Sees the burst at one site once shown forty links.
+    senior: Works the word summary, and says what a sometimes-wrong set loses.
+    staff: Designs leases that run out, self-stopping fetchers and numbered host leases.
+- dimension: tradeoffs
+  strong: 'Says what each choice costs: slow pace for small sites, rough order, memory for exact hashes,
+    a content index, visits a busy page doesn''t get, a budget a big site can hit, a pause on failover.'
+  weak: Presents every choice as free.
+  level:
+    mid: Names a cost once asked.
+    senior: Weighs exact hashes against a filter, with sizes, and picks one.
+    staff: Names a cost for every choice unasked, and says when they'd choose differently.
+- dimension: communication
+  strong: Starts from the loop, and names the number or site that breaks each step before fixing it.
+  weak: Draws the final system first, and can't say why each part is there.
+  level:
+    mid: Explains each part when asked why it's there.
+    senior: Leads the design, naming what breaks before each change.
+    staff: Keeps time across phases, and steers toward the hardest open problem.
+notes: 'Never hand over a fix. When a candidate is stuck, ask a smaller question about the case, such
+  as what Marlow''s server sees in the next second. Don''t describe a mechanism or give its sizes; the
+  good answers above are for judging, not for saying. Listen for politeness. Most candidates spread addresses
+  over machines by a hash of the address and never notice two machines asking one site; let Marlow''s
+  forty links show it. Splitting by host is close but weaker than by domain, since a site''s hosts often
+  share servers. Don''t name the word summary or the budget for them. A candidate who keeps a sometimes-wrong
+  set for seen addresses and says what it loses has made a trade, not an error; ask what it skips. A depth
+  limit alone stops the calendar but also cuts deep real pages; a budget of rows is the better answer.
+  On failover, a fetcher that counts its own lease time and stops before it ends is part of the good answer;
+  promoting the standby at once is the wrong road. Judge by what the candidate reached alone: a step reached
+  only after a nudge counts a level lower. Keep to the phase minutes, and move on when a phase runs out,
+  so every phase gets asked.'
