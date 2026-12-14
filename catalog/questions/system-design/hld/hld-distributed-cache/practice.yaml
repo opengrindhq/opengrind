@@ -1,0 +1,194 @@
+# Practice on your own: the plan, and the checkpoints a design must pass, three hints each.
+brief: Design a cache for Larkspur, an online shop, across many machines. Its services read prices and
+  pages at {{peak_reads}} at peak, and the database is sized for a hit rate of {{hit_rate}}. A confirmed
+  price change must show at once, and no machine failure, report or viral page may flood the database.
+plan:
+- part: 'Scope: reads, hit rate, staleness by kind'
+  minutes: 5
+- part: One cache, then a fleet sized by reads
+  minutes: 6
+- part: Placing keys and losing a machine
+  minutes: 12
+- part: Full memory and the nightly report
+  minutes: 7
+- part: Fresh prices and the slow reader
+  minutes: 10
+- part: Popular and viral keys
+  minutes: 5
+checkpoints:
+- id: first-read
+  case: Priya's page reads the Otter lamp's price, and the cache doesn't have it. Who reads the database,
+    and what happens next?
+  passes: The calling service reads the database, sets the value in the cache with a time to live, and
+    answers.
+  steps:
+  - one-cache
+  hints:
+  - Who already knows how the price is built?
+  - The cache never reads the database itself.
+  - On a miss, the service reads the row and fills the cache.
+- id: fleet-count
+  case: One machine serves {{node_reads}}, and holds {{node_memory}}. How many machines does your design
+    run for {{peak_reads}}?
+  passes: Enough for the reads, not just the memory, with a spare.
+  steps:
+  - split-keys
+  - many-places
+  hints:
+  - Work out the count two ways.
+  - Memory fits on a few machines.
+  - 'Reads decide: divide the peak by what one serves, and add a spare.'
+- id: find-owner
+  case: A read for one key arrives. How does it reach the machine that holds the key, and how many hops
+    does it take?
+  passes: 'A library in the caller picks the owner from a list it holds in memory: one hop.'
+  steps:
+  - split-keys
+  hints:
+  - Who could know where each key lives?
+  - Every caller can hold the list of machines.
+  - Hash the key in a library inside each caller.
+- id: add-machine
+  case: You add one machine at the evening peak. How many keys change machine?
+  passes: Only the new machine's share, about {{moved_ring}}, not {{moved_mod}}.
+  steps:
+  - ring
+  hints:
+  - Try twelve keys by remainder of three, then four.
+  - Remainders move nearly everything.
+  - Place nodes and keys on a circle; a key goes to the first node clockwise.
+- id: busiest-node
+  case: Is your busiest machine under {{node_reads}} at peak?
+  passes: Yes. Each node takes many places on the circle, so the busiest is close to its share, and the
+    fleet is sized for it.
+  steps:
+  - many-places
+  hints:
+  - With one random place each, how uneven are the arcs?
+  - Many small arcs average out.
+  - Give each node many places, and size for the busiest.
+- id: node-dies
+  case: One machine dies at the evening peak. What does the database see?
+  passes: Little change. Every key has a copy on the next different node, and the dead node's arcs spread
+    over many nodes. The node's lease runs out before its keys pass on, so it has stopped serving.
+  steps:
+  - copy
+  hints:
+  - Without copies, what happens to the dead node's hits?
+  - Where could those keys already be?
+  - Keep one copy on the next place that belongs to another node.
+- id: slow-owner
+  case: The owner of a key stops answering mid-read. How long does Priya wait?
+  passes: About {{owner_timeout_ms}}, then the library asks the copy holder, inside the budget. If the
+    holder misses too, the service reads the database under its cap.
+  steps:
+  - copy
+  hints:
+  - What's the read's time budget?
+  - There's a second copy.
+  - Time out quickly and ask the copy holder.
+- id: full-node
+  case: A machine is full and a large value arrives. What goes?
+  passes: Values read longest ago, counted in bytes, until the new one fits.
+  steps:
+  - full-memory
+  hints:
+  - How do you know it's full?
+  - Count bytes, not entries.
+  - Drop the least recently used until it fits.
+- id: report-night
+  case: The nightly report reads {{scan_keys}} once each. Is the hit rate the same the next morning?
+  passes: Nearly. New keys sit in a trial area until a second read, so the report's keys never reach
+    the main area, and the tail survives.
+  steps:
+  - scan
+  hints:
+  - How often is each of the report's keys read?
+  - Recency alone can't tell once from often.
+  - Make new keys earn a place with a second read.
+- id: noor-saves
+  case: Noor lowers the Otter lamp's price, is told it's saved, and reloads at once. What does Noor see?
+  passes: The new price. The key was deleted on both copies before the save was confirmed.
+  steps:
+  - delete-on-write
+  hints:
+  - What must happen before the confirmation?
+  - Setting the new value can land out of order.
+  - Delete on the owner and the copy holder, wait for both, then confirm.
+- id: two-saves
+  case: Noor saves 35, then 36 a moment later. Can the cache end up holding 35?
+  passes: No. Writes delete the key instead of setting it, so order doesn't matter.
+  steps:
+  - delete-on-write
+  hints:
+  - What if two sets arrive in the wrong order?
+  - Two deletes can't conflict.
+  - Delete on write; let the next read load the new price.
+- id: slow-fill
+  case: Priya's read loads 40, pauses, and fills after Noor's delete. Does 40 come back?
+  passes: No. The delete left a marker at the new version, and the older fill is refused.
+  steps:
+  - slow-reader
+  hints:
+  - What orders changes to one row?
+  - Each row has a version.
+  - Leave a marker of the deleted version, and refuse older sets.
+- id: popular-expires
+  case: The price key, read {{key_reads}}, expires. How many reads of its row reach the database?
+  passes: One. The first miss loads it, and the others wait for that value.
+  steps:
+  - one-loader
+  hints:
+  - How many misses come in one reload?
+  - They all want the same row.
+  - Give one miss the job, and make the rest wait briefly.
+- id: viral-page
+  case: The Otter lamp's page takes {{viral_reads}}. What does its owner see?
+  passes: 'About {{viral_after_near}}: each caller keeps the page for {{near_s}}, without the price. The
+    price is split into {{price_parts}} on different nodes.'
+  steps:
+  - viral-key
+  hints:
+  - Compare it with what one node serves.
+  - A copy only halves it.
+  - Keep very hot pages in each caller for a second.
+- id: crash-after-commit
+  case: Noor's service crashes right after its commit, before its delete. How long is 40 shown?
+  passes: Seconds. A worker reading the database's log deletes the key again, and keeps a value already
+    at the new version.
+  steps:
+  - change-log
+  hints:
+  - Who else knows the row changed?
+  - The database keeps a log of commits.
+  - Read the log and delete each changed key again.
+self_check:
+  mid:
+  - I asked the read rate, the hit rate and how stale each kind may be.
+  - I put a cache beside the database, filled by the caller on a miss.
+  - I split keys so each has one owner.
+  - I counted memory in bytes and dropped the least recently used.
+  senior:
+  - I sized the fleet by reads, not just memory.
+  - I placed keys on a circle with many places per node.
+  - I kept a copy of every key and worked out a dead node's cost.
+  - I deleted on both copies before confirming a change.
+  - I kept the nightly report from pushing out the tail.
+  staff:
+  - I closed the slow-reader race with versions and markers.
+  - I bounded fills by the node's own clock.
+  - I let one caller reload a popular key.
+  - I kept viral pages in callers, never prices.
+  - I covered a crash between commit and delete, and nodes that return.
+variants:
+- id: sessions
+  title: A cache for login sessions
+  change: Cache login sessions instead of prices. A lost session logs a user out. What changes about copies
+    and eviction?
+- id: two-regions
+  title: Two regions
+  change: The shop runs in two regions, each with its own cache. How does Noor's change reach both?
+- id: counters
+  title: Counters in the cache
+  change: Services want to count page views in the cache. What changes when the cache holds the only copy
+    of a value?

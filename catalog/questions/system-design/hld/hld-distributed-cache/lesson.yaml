@@ -1,0 +1,458 @@
+# Sam's lesson for Distributed Cache: one entry per outline step, in its order, written ahead for speech.
+# Numbers are {{id}} from numbers.yaml; a board is a figure, figure@group, or map@step.
+steps:
+- step: one-cache
+  frame: We're building a cache for Larkspur, an online shop. A cache is a fast store in memory that keeps
+    copies of popular values. Its services read prices and pages far more often than its database can
+    answer.
+  ask: What's the simplest way to stop Priya's page reading the database every time?
+  answers:
+    right:
+    - Put a cache server beside the database. Read it first, and on a miss read the database and fill
+      the cache.
+    - Keep popular values in memory by key, with a time to live, and fall back to the database on a miss.
+    wrong:
+    - says: Let the cache read the database itself on a miss
+      breaks: It works, at a cost. The cache would need every team's database credentials, and know how
+        each value is built. The calling service already knows both.
+    - says: Copy the database to more servers
+      breaks: Each copy still reads from disk and answers far fewer reads than memory. And it doesn't
+        stop each read reaching a database.
+  hint: Most reads ask for the same few prices. Where could those live so a read is quick?
+  beats:
+  - say: Priya is a shopper looking at the Otter lamp. Priya's page needs the Otter lamp's price, stored
+      under its own key. A key is just the name a value is stored under.
+    board: question
+  - say: Put one cache server beside the database. It holds values in memory, in a hash table, which finds
+      a value by its key in one step.
+    board: map@one-cache
+    note: one cache server
+  - say: A read the cache can answer is a hit. It comes straight back, in well under a millisecond.
+    board: hit-and-miss@hit
+  - say: A read it can't answer is a miss. Then the service reads the database itself, hands the value
+      to the cache with a time to live, and answers Priya.
+    board: hit-and-miss@miss
+    note: 'miss: service reads, then fills'
+  - say: A time to live is how long the cache may keep a value. The pattern, where the caller fills the
+      cache on a miss, is called cache-aside.
+    note: cache-aside
+  - say: The cache never holds anything the database doesn't. So losing it costs speed, never data.
+  - say: Now the cost. One server answers about {{node_reads}}. At the evening peak, the busiest hour,
+      we get {{peak_reads}}.
+  term: cache-aside
+- step: split-keys
+  frame: One server answers {{node_reads}}. At the evening peak we get {{peak_reads}}.
+  ask: One server answers {{node_reads}}, and we get {{peak_reads}}. How do many servers share the keys?
+  answers:
+    right:
+    - Split the keys so each server owns some of them. A library in each caller hashes the key to pick
+      the owner.
+    - Shard the keys across nodes, each the only owner of its keys, sized by reads rather than memory.
+    wrong:
+    - says: Copy every key to every server, and read from any
+      breaks: Each server would need all the hot keys, {{data_bytes}}, more than its {{node_memory}}.
+    - says: Size the fleet by memory
+      breaks: Memory fits on {{nodes_for_memory_one}}, but those can't serve the reads. Reads need {{nodes_for_reads}}.
+      shows: fleet-size
+    - says: Put the keys on a circle so few move when we add a server
+      breaks: Good instinct, and we'll get there next step. First we need many servers and a way to pick
+        one.
+  hint: 'Size it two ways: by memory and by reads. Then ask how a caller would know which server has a
+    key.'
+  beats:
+  - say: Size it two ways, by memory and by reads. A tenth of the day's keys, {{hot_keys}}, get nearly all
+      reads. At {{entry_bytes}} each, one copy takes {{data_bytes}}, so it fits on {{nodes_for_memory_one}}.
+  - say: 'But reads need {{peak_reads}} divided by {{node_reads}}: {{nodes_for_reads}}. So reads decide.'
+    board: fleet-size
+    note: reads decide the fleet
+  - say: So we split the keys over many servers. Each is a node, one cache server of the fleet. Each key
+      has exactly one owner. That's sharding.
+    note: 'sharding: one owner per key'
+  - say: Who picks the owner? A small library, code inside each calling service. It hashes the key, which
+      turns it into a big number that looks random. Then it divides by the number of nodes and keeps the
+      remainder.
+  - say: A tier of proxies, servers in front that pass each read on, would work. But it's a second fleet,
+      and an extra network trip on every read. Our library costs no extra trip.
+  - say: A membership service keeps the list of nodes. Every library holds a copy in memory, so finding
+      a node costs no network call.
+    board: map@split-keys
+  - say: 'We add one spare so the peak still fits with a node down: {{nodes_even}} in all.'
+  - say: 'The cost: every library must agree on the number of nodes. What happens when that number changes?'
+  term: sharding
+- step: ring
+  frame: The shop grows, and we add one node to {{nodes_even}}, at the evening peak.
+  ask: We add one node to {{nodes_even}} at the evening peak. Which keys should move?
+  answers:
+    right:
+    - Only the new node's own keys. Put nodes and keys on a circle, and give each key to the first node
+      clockwise.
+    - Use consistent hashing, so a new node takes keys from its neighbour and the rest stay put.
+    wrong:
+    - says: Keep the remainder, but warm the new node first
+      breaks: Nearly every key moves, not just the new node's. So every node would need warming.
+      shows: remainder-moves@kept
+    - says: Never resize at peak
+      breaks: A node dying is a resize too, and it doesn't wait for a quiet hour.
+  hint: Divide twelve keys by three, then by four, and keep the remainders. How many keep their owner?
+  beats:
+  - say: Try a small case. Twelve keys go to three nodes by their remainder after dividing by three. Then
+      they go to four nodes, by their remainder after dividing by four. Only 3 keep their owner.
+    board: remainder-moves@kept
+  - say: At our size, one more node gives {{moved_mod}} of keys a new owner. Each one is a miss, so the
+      database's load climbs toward the whole {{peak_reads}}.
+    note: remainders move nearly every key
+  - say: Here's the fix. Number a circle of positions, 0 to 99. Hash each node onto it, and each key too.
+      A key belongs to the first node clockwise from it.
+    board: circle-of-keys@keys
+  - say: A sits at 10, B at 45, C at 80. Keys at 22 and 38 go to B. Keys from 51 to 74 go to C. Keys at
+      5 and 93 go to A, since 93 wraps past 99.
+    board: circle-of-keys@owners
+  - say: Now D joins at 60. The keys at 51 and 57 meet D first. The other six don't move.
+    board: circle-of-keys@new-node
+    note: a new node takes one arc
+  - say: This is consistent hashing. Each node owns an arc, the stretch of circle just before it. With
+      {{nodes_even}}, a new node takes about {{moved_ring}} of keys.
+    board: map@ring
+  - say: A moved key still misses once on the new node. So for its first few minutes, the library sends
+      those misses to the key's old owner before the database. Deletes go to both owners for that window.
+  - say: When the window closes, the old owner drops the keys it handed over.
+  - say: One problem stays. Positions come from a hash, so the arcs are uneven.
+  term: consistent-hashing
+- step: many-places
+  frame: Positions come from a hash, so arcs fall where they fall. On an unlucky ring, A at 10, B at 20
+    and C at 80, C owns 60 of the 100 positions and B only 10.
+  ask: With one place per node, C owns six times B's share. What does the busiest node feel?
+  answers:
+    right:
+    - Far more than its share of reads. Give each node many places on the circle so the arcs average out.
+    - Use many virtual nodes per node, so each owns many small arcs, and size the fleet for the busiest.
+    wrong:
+    - says: Place nodes evenly round the circle
+      breaks: The next node to join has no even place. It splits only one arc.
+    - says: Add more nodes until it fits
+      breaks: Each new node lands at one random place too, so the busiest still owns several times its
+        share.
+  hint: One big arc can be lucky or unlucky. What happens if a node's share is many small arcs?
+  beats:
+  - say: Here's that unlucky ring. C owns 60 positions, A 30 and B 10.
+    board: arc-shares@one-place
+  - say: It isn't just a tiny ring. With {{nodes_even}} at one place each, the busiest owns about {{one_place_max}}
+      its fair share, so it gets {{busiest_reads}}. One node serves {{node_reads}}.
+  - say: So give each node many places on the circle, {{places}}. Each place is a virtual node. A node's
+      keys are then many small arcs, and small arcs average out.
+    note: 'virtual nodes: many places each'
+  - say: 'On the tiny ring, three places each: A at 10, 44 and 90, B at 20, 38 and 63, C at 29, 51 and
+      80. Now A owns 36, B 31 and C 33.'
+    board: arc-shares@three-places
+  - say: 'At our size, the busiest owns about {{many_place_max}} its share. So we size for that busiest
+      node, with a spare: {{nodes}}.'
+    board: map@many-places
+    note: size for the busiest
+  - say: 'Each library keeps a sorted list of every place, {{nodes}} times {{places}}: {{ring_points}},
+      a few hundred kilobytes. A bigger machine just takes more places.'
+  - say: Each key still has one owner, though. When that node dies, all its hits become misses at once.
+  term: virtual-node
+- step: copy
+  frame: One node dies at the evening peak. Every hit it held becomes a miss.
+  ask: One node dies at peak. What does the database feel, and how do we keep it small?
+  answers:
+    right:
+    - It nearly doubles. Keep a second copy of each key on the next node clockwise, and fall back to it.
+    - Keep a replica of every key on a different node, so a dead node's keys are already elsewhere.
+    wrong:
+    - says: Nothing, the database has everything
+      breaks: The database load nearly doubles, from {{db_reads}} to {{db_reads_node_lost}}.
+      shows: database-load@lost
+    - says: Read from the copy all the time, to share the load
+      breaks: It works, at a cost. A copy filled without waiting misses more often, and it only halves
+        one key's load. We come back to very popular keys at the end.
+    - says: Put each node's copies on one partner node
+      breaks: That partner inherits a whole node's reads when its partner dies.
+      shows: neighbours@arcs
+    - says: A copy on every node
+      breaks: Each node would need {{data_bytes}}, more than its {{node_memory}}.
+  hint: Where would the dead node's keys need to be already, so the database never sees them?
+  beats:
+  - say: Each of the {{nodes}} holds a share of the hits. Until the dead node's keys refill, the database
+      goes from {{db_reads}} to {{db_reads_node_lost}}. Nearly double.
+    board: database-load@lost
+  - say: 'So keep a second copy of every key: a replica. It goes on the next place clockwise that belongs
+      to a different node, the copy holder.'
+    board: map@copy
+    note: replica on the next other node
+  - say: Reads go to the owner. If it doesn't answer within {{owner_timeout_ms}}, the library asks the
+      copy holder. That still fits the 5 millisecond budget. If the holder misses too, the service reads
+      the database under its cap, and the holder takes no fill until it becomes the owner.
+    board: owner-down@after
+  - say: The membership service decides who's dead, using leases. A lease is a right to serve for {{lease_s}},
+      renewed every second.
+  - say: A node that can't renew stops serving when its lease runs out. Only then is it marked dead, and
+      every library gets the new list. So a cut-off node goes quiet before anyone takes its keys.
+  - say: Each of the dead node's arcs passes to exactly the node holding its copies. With many places,
+      that's many different nodes, and each already holds the keys.
+    board: neighbours@arcs
+    note: load spreads over many
+  - say: A list change also moves some copies to new holders. A node drops each key it no longer owns
+      or copies, so it never keeps a value that deletes stopped reaching.
+  - say: The owner copies each value without waiting, so reads aren't slowed. Normal reads never touch
+      a copy, so the owner tells the holder in batches which keys are still read.
+  - say: Two copies of the hot keys take {{fleet_bytes}}, which fits on {{nodes_for_memory}}. So reads
+      still decide the fleet.
+  - say: A copy sent without waiting can be lost if the owner dies. That costs only a miss.
+  term: replica
+- step: full-memory
+  frame: We give values a time to live of hours, since a price is kept fresh another way, which we'll build soon. Two copies
+    of every key read in a day take {{day_bytes}}. The fleet holds {{fleet_memory}}.
+  ask: Every node is full all day. When a new value arrives, what goes?
+  answers:
+    right:
+    - Count memory in bytes, and drop the least recently used values until the new one fits.
+    - LRU eviction against a byte budget per node.
+    wrong:
+    - says: Just let values expire
+      breaks: The node fills long before they do. Values live for hours.
+    - says: Cap entries per node
+      breaks: Values range from hundreds of bytes to kilobytes. If the average value doubles, the same
+        count needs twice the memory.
+    - says: Drop a value at random
+      breaks: It works, at a cost. A hot key is as likely to go as a cold one.
+  hint: 'Which values matter least: the ones read a second ago, or the ones nobody has read for an hour?'
+  beats:
+  - say: 'The fleet holds {{fleet_memory}} of the {{day_bytes}} a day of keys would need: only {{held_share}}.
+      So every node is full all day.'
+  - say: Look at one node. The hot keys take only {{hot_per_node}} of its {{node_memory}}. The rest holds
+      the long tail, keys read now and then.
+    board: node-memory@full-memory
+  - say: That tail is what lifts the hit rate to {{hit_rate}}. So what we drop matters.
+  - say: Count memory in bytes, not entries. A value that would pass the node's budget pushes out the
+      values read longest ago. That's LRU, least recently used.
+    board: map@full-memory
+    note: LRU, counted in bytes
+  - say: Keeping exact order means moving a key in a list on every read. So nodes sample a few keys and
+      drop the oldest of those.
+  - say: One thing recency can't see. A key read once looks just as fresh as one read every second.
+  term: lru
+- step: scan
+  frame: Each night, the stock report reads a great many keys once each. Each one becomes the most recent
+    value on its node.
+  ask: The nightly report reads {{scan_keys}} once each. What's left on each node the next morning?
+  answers:
+    right:
+    - The hot keys survive, but the report's keys push out much of the tail. Make new keys wait in a trial
+      area, and move up only on a second read.
+    - Use a segmented LRU, so a key read once never reaches the main area.
+    wrong:
+    - says: Nothing goes wrong, the hot keys are read all the time
+      breaks: The hot keys survive. But up to {{scan_share}} of each node is pushed out, and the hit rate
+        dips until the tail refills.
+      shows: node-memory@scan
+    - says: Ask the report to skip the cache
+      breaks: It works, at a cost. It rests on every team remembering a flag, and one forgotten report
+        does the damage.
+    - says: Drop the least often used instead
+      breaks: It works, at a cost. Counts cost memory, and yesterday's favourite lingers for days.
+  hint: What's different about the report's keys? How many times is each one read?
+  beats:
+  - say: The report's keys, two copies each, push out up to {{scan_share}} of every node. Those were tail
+      keys that would have been read again.
+    board: node-memory@scan
+  - say: 'Small case: a node of eight slots, and the report reads R1 to R6 once each. With plain recency
+      they fill six of the eight.'
+    board: report-scan@next-morning
+    note: a one-off read pushes out the tail
+  - say: 'The fix: a new key starts in a small trial area. It moves to the main area only when it''s read
+      a second time.'
+  - say: The report's keys are read once, so they churn through two trial slots. The six main slots keep
+      the Otter lamp and the keys read every minute.
+    board: report-scan@kept
+    note: second read to move up
+  - say: Memory split this way, each part in recency order, is a segmented LRU. A copy counts the owner's
+      batched notes as reads, so hot copies move up too.
+    board: map@scan
+  - say: 'Costs: a new key needs a second read to reach the main area. And the report''s own misses still
+      reach the database, so it runs at a capped pace, a set number of reads a second.'
+  - say: Memory is safe. But a value can still be stale until its time to live runs out. And Noor's price
+      is.
+  term: segmented-lru
+- step: delete-on-write
+  frame: Here's the problem from the start. Noor lowers the Otter lamp from 40 to 35. The
+    change is committed, which means the database has saved it for good. The page says saved, but Noor
+    reloads and sees 40.
+  ask: Noor's change is committed. What must happen before Noor is told it's saved?
+  answers:
+    right:
+    - Delete the key on the owner and the copy holder, and wait for both, then confirm.
+    - Write the database, invalidate both cached copies, then tell Noor it's saved.
+    wrong:
+    - says: Shorten the time to live
+      breaks: It's still stale for up to that time, and every shorter life costs misses.
+    - says: Write the new price into the cache
+      breaks: Two writes can commit in one order and land in the other. Then the older price stays.
+      shows: two-writers
+    - says: Delete only on the owner
+      breaks: If the owner dies a moment later, the copy holder takes over with 40 still in it.
+    - says: Confirm first, delete after
+      breaks: Noor can reload between the two, and see 40.
+  hint: 'Which is safer when two changes cross: setting the new value, or removing the old one?'
+  beats:
+  - say: Noor saves, reloads, and sees the old price.
+    board: noor-reload@reload
+  - say: Writing the new price in looks natural. But say Noor saves 35, then fixes it to 36. The cache
+      can get 36 first and 35 last.
+    board: two-writers
+    note: set can land out of order
+  - say: Two deletes can't land in a wrong order. Either way, the key is gone.
+  - say: So the service writes the database first, since it's the truth. Then it deletes the key on the
+      owner and the copy holder, and waits for both before it confirms.
+    board: noor-reload@fixed
+    note: write, delete both, then confirm
+  - say: The next read reloads from the database's main server, the one that takes writes. A database copy
+      that lags behind could still hand back 40.
+  - say: Removing a cached value when its data changes is cache invalidation. Both copies, since a read
+      falls back to the holder.
+    board: map@delete-on-write
+  - say: The cost is one miss after each write. The hit rate of {{hit_rate}} the database is sized for
+      already counts them.
+  - say: If a node can't be reached, the save keeps trying. Within {{lease_s}} its lease runs out, and
+      its keys pass to nodes the delete can reach.
+  - say: Past {{save_deadline}}, Noor sees not confirmed yet, never a false saved.
+  - say: 'A service that crashes after its commit, before its delete, needs a second delete from the database''s
+      log. That''s a deep dive. One race is left: a slow reader.'
+  term: cache-invalidation
+- step: slow-reader
+  frame: Priya's read misses, and loads 40. Then Priya's service pauses. Noor's change commits and deletes
+    the key. Then Priya's fill, the set that follows a miss, arrives and puts 40 back.
+  ask: Priya's read loaded 40, then paused. Meanwhile Noor's delete landed. What stops Priya's fill?
+  answers:
+    right:
+    - Versions. The delete leaves a marker of its version, and the node refuses a set with an older version.
+    - A tombstone with the row's version, and fills that must arrive within a bound.
+    wrong:
+    - says: Delete the key twice, a moment apart
+      breaks: 'It works, at a cost. It narrows the race but never closes it: a pause longer than the gap
+        still wins.'
+    - says: Lock the key while a write is in progress
+      breaks: Priya's fill arrives after the lock is released, and lands.
+    - says: Compare the times the reads happened
+      breaks: Callers' clocks differ, so their times can't order the fill against the delete. The row's
+        version can.
+  hint: What does the database already know about the order of changes to one row?
+  beats:
+  - say: 'This is a race: two actions whose result depends on which lands first.'
+    board: slow-read@race
+  - say: Every row gets a version that goes up on each change. Every cached value carries the version
+      it was read at.
+  - say: A delete leaves a small marker of the version it deleted at, on both copies. That's a tombstone.
+      A node refuses a set whose version is below it.
+    note: 'tombstone: refuse older sets'
+  - say: Priya read 40 at version 7. Noor committed 35 at version 8, and the delete left a marker at 8.
+      Priya's set says 7, so it's refused.
+    board: slow-read@outcome
+  - say: A marker can't live forever. So a miss hands out a claim, a ticket that lets that caller set the
+      value. It's stamped with the node's own clock, and a set must come within {{read_bound}} of it.
+  - say: A marker lives {{marker_s}}, twice that, so it outlives any fill that began before its delete.
+      Only the node's clock decides.
+    board: map@slow-reader
+    note: claims expire, markers outlive them
+  - say: The copy holder checks forwarded copies by the same rule. And the owner drops any copy it hasn't
+      sent within {{read_bound}}.
+  - say: A node that restarts has lost its markers. So it rejoins only after {{marker_s}}, while the nodes
+      that took over keep its keys.
+  term: tombstone
+- step: one-loader
+  frame: The Otter lamp's price key is read {{key_reads}}. It expires, or Noor's change deletes it.
+  ask: The price key, read {{key_reads}}, expires. What happens to the database in the next {{reload_ms}}?
+  answers:
+    right:
+    - Thousands of misses all read the same row. Let one caller load it while the others wait for its
+      value.
+    - Give the first miss a claim to load it, and make the rest wait briefly instead of reading the database.
+    wrong:
+    - says: It's a hot key, add nodes
+      breaks: At {{key_reads}}, one node serves it easily. The trouble is the misses, not the reads.
+    - says: Let a waiter that times out read the database
+      breaks: When the database is slow, every waiter times out together, and the flood comes back.
+    - says: Never let popular keys expire
+      breaks: It works, at a cost. Only deletes keep them fresh, so one lost delete leaves them stale
+        for good.
+    - says: Keep the page in each caller's memory
+      breaks: That's for a key one node can't serve at all, our last step. Here one node is fine; the
+        misses are the trouble.
+  hint: How many of those misses need to read the database?
+  beats:
+  - say: One reload takes {{reload_ms}}. At {{key_reads}}, that's {{stampede}} misses in that time, all
+      for one row.
+    board: popular-expiry@every-miss
+  - say: One node serves {{key_reads}} easily. The trouble is the misses. They all land on one row, on
+      top of the {{db_reads}} the database is sized for. The reload slows, and more misses pile up.
+    note: many misses, one row
+  - say: 'That''s a cache stampede: many misses for one key reaching the database at once.'
+  - say: The node gives the first miss the claim, as with the slow reader. The other misses, the waiters,
+      wait for that loader, up to {{wait_ms}}, and get its value.
+    board: popular-expiry@outcome
+    note: one loader, the rest wait
+  - say: A waiter that hears nothing doesn't read the database. It takes the expired value if its kind
+      allows, like a page, or a fast try again.
+  - say: After {{wait_ms}}, the next miss gets a new claim, so a dead loader can't hold the key up.
+    board: map@one-loader
+  - say: A delete voids the claim and the expired value. Its waiters get a fast try again, and the next
+      miss loads the new price.
+  - say: A claim lives only on the owner that issued it. So versions still matter, for the copy holder
+      and late copies.
+  term: cache-stampede
+- step: viral-key
+  frame: The Otter lamp's page goes viral. It takes {{viral_reads}}, and every read goes to its owner.
+  ask: The Otter lamp's page goes viral at {{viral_reads}}. Does the copy help?
+  answers:
+    right:
+    - Not enough. Keep the page in each caller's own memory for a second, so the owner sees one read per
+      caller.
+    - A near cache in each library for very hot keys, for kinds that allow a second of staleness.
+    wrong:
+    - says: Read from the copy as well
+      breaks: Two nodes still get {{viral_over_two}} what one serves.
+      shows: viral-load@rates
+    - says: Add nodes
+      breaks: The page still has one owner.
+    - says: Keep prices in callers too
+      breaks: A delete can't reach {{callers}} memories, so Noor could see the old price for a second.
+    - says: Split the key into several keys on several nodes
+      breaks: 'It works, at a cost: every delete must reach every part. For a page, a second of staleness
+        is cheaper. We do split prices, since they can''t be kept in callers.'
+  hint: Each caller asks for the same page many times a second. Does it need a fresh answer every time?
+  beats:
+  - say: The page takes {{viral_reads}}, {{viral_over_node}} what one node serves. The copy helps a dead
+      node, not a swamped live one.
+    board: viral-load@rates
+  - say: So each library keeps the hottest keys in its own service's memory, for {{near_s}}. That's a
+      near cache.
+    board: map@viral-key
+    note: 'near cache: a second in each caller'
+  - say: The first read in that second goes to the owner. The rest are answered from memory.
+    board: one-caller
+  - say: With {{callers}}, each asking once a second, the owner sees about {{viral_after_near}}, however
+      viral the page gets.
+    board: viral-load@kept
+  - say: The owner decides what's hot. It counts reads per key, and marks a key hot in its reply past {{hot_mark}}.
+  - say: But once callers keep it, the owner sees only {{viral_after_near}}, below the mark. So each library's
+      once-a-second read reports how many reads it answered from memory, and the owner counts those too.
+  - say: Only kinds that allow a second of staleness are kept this way, like product pages. Never a price.
+      So the kept page leaves the price out, and callers read the price key on its own.
+  - say: That makes the price as viral as the page. So a hot price is split into {{price_parts}} on different
+      nodes, each taking {{part_reads}}. A change deletes every part before it's confirmed.
+  term: near-cache
+recap:
+- say: Here's the whole system. We started with one cache server, and let each number break it.
+  board: map
+- say: Reads gave us many nodes and a library that finds the owner. Resizes gave us a circle, and uneven
+    arcs gave us many places each.
+- say: A dead node gave us a copy of every key, and leases that decide who's dead. Full memory gave us a byte budget, and the nightly report
+    a trial area.
+- say: Noor's price gave us a delete on both copies before confirming, and the slow reader gave us versions
+    and markers.
+  board: flow-write
+- say: A popular key expiring gave us one loader. A viral page gave us a second of it in each caller,
+    and its price split into parts.
+  board: flow-read
+- say: If you remember one thing, make it this. A cache is a promise to the database about how many reads
+    it will see. Every part keeps that promise.

@@ -1,0 +1,263 @@
+# The interviewer's notes for Distributed Cache, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: Let's design a cache for Larkspur, an online shop. Its services read prices and product pages,
+  and the database can't take every read. Take Noor, who sells an Otter lamp there, and Priya, a shopper
+  looking at it. How would you build a cache that runs on many machines?
+clarifications:
+- ask: How many reads do we get?
+  answer: About {{peak_reads}} at the evening peak.
+  shows: question
+- ask: How many of those should the cache answer?
+  answer: The database is sized for a hit rate of {{hit_rate}}, and no more misses than that.
+- ask: How stale may a value be?
+  answer: A product page can be a few minutes old. A price, like an account balance, must never be stale
+    once its change is confirmed.
+- ask: Is the cache the only copy of anything?
+  answer: No. Every value can be rebuilt from the database.
+- ask: How much data is read?
+  answer: '{{daily_keys}} in a day, and a tenth of them get nearly all the reads. An entry is about {{entry_bytes}},
+    though sizes vary a lot.'
+- ask: How often does the data change?
+  answer: '{{db_writes}} change a value someone may have cached.'
+- ask: Any unusual readers?
+  answer: A nightly report reads a great many keys once each. And a viral product page can take {{viral_reads}}.
+- ask: How fast must a hit be?
+  answer: A millisecond or two, and well under 5 milliseconds at the slowest.
+- ask: How much memory and speed does one machine have?
+  answer: About {{node_memory}} for the cache, and it serves about {{node_reads}} with room to spare.
+- ask: Do we need several regions?
+  answer: Not now. One region.
+path:
+- phase: 'Scope: reads, hit rate, staleness'
+  minutes: 5
+  steps: []
+- phase: A first design and the fleet's size
+  minutes: 6
+  steps:
+  - one-cache
+  - split-keys
+- phase: Placing keys, and losing a node
+  minutes: 12
+  steps:
+  - ring
+  - many-places
+  - copy
+- phase: Full memory and the nightly report
+  minutes: 7
+  steps:
+  - full-memory
+  - scan
+- phase: Keeping a price fresh
+  minutes: 10
+  steps:
+  - delete-on-write
+  - slow-reader
+- phase: Popular and viral keys
+  minutes: 5
+  steps:
+  - one-loader
+  - viral-key
+probes:
+- step: one-cache
+  first: Walk me through Priya's page reading the Otter lamp's price.
+  push:
+  - What happens on a miss, and who reads the database?
+  - What do you lose if the cache server dies?
+  good: Reads the cache first; on a miss the calling service reads the database and fills the cache with
+    a time to live. Says the cache holds nothing the database doesn't, so losing it costs speed, not data.
+- step: split-keys
+  first: How many machines do you need, and how does a read find the right one?
+  push:
+  - Is it memory or reads that decides the count?
+  - Who decides which machine a key lives on?
+  good: 'Sizes both ways: one copy of the hot keys is {{data_bytes}}, about {{nodes_for_memory_one}};
+    reads need {{nodes_for_reads}}. Splits keys so each has one owner, picked by a library in each caller
+    from a list it holds in memory, with a spare: {{nodes_even}}.'
+- step: ring
+  first: Traffic grows and you add one machine at the evening peak. What happens to the cache?
+  push:
+  - How many keys change machine?
+  - How would you make that number small?
+  good: Sees that remainder by node count moves nearly every key, {{moved_mod}}, so the database floods.
+    Places nodes and keys on a circle so a new node takes only about {{moved_ring}} of keys. For a new
+    node's first few minutes, sends its misses to the old owner first and deletes on both.
+- step: many-places
+  first: Are the machines evenly loaded?
+  push:
+  - How much more than its share does the busiest one get?
+  good: 'Sees that one random place each leaves the busiest with about {{one_place_max}} its share, {{busiest_reads}}.
+    Gives each node many places, {{places}}, so the busiest gets about {{many_place_max}} its share, and
+    sizes the fleet for it: {{nodes}}.'
+- step: copy
+  first: One machine dies at the evening peak. What does the database see?
+  push:
+  - How would you keep that small?
+  - Which machines take over its keys?
+  good: Works out the jump from {{db_reads}} to {{db_reads_node_lost}}. Keeps one copy on the next different
+    node, falls back after {{owner_timeout_ms}}, and sees that with many places a dead node's load spreads
+    over many nodes that already hold the keys. Has nodes serve under a lease of {{lease_s}} from the
+    membership service, so a cut-off node stops before its keys pass on, and has a node drop keys a
+    list change takes from it. Mentions that copies need the owner's batched notes to stay in memory.
+- step: full-memory
+  first: Every machine is full. A new value arrives. What happens?
+  push:
+  - How do you know a machine is full?
+  - Which values do you drop?
+  good: Counts memory in bytes, not entries, and drops the least recently used until the value fits. Knows
+    exact recency is costly and sampling comes close. Knows values live for hours, so expiry doesn't make
+    room.
+- step: scan
+  first: A nightly report reads a huge number of keys once each. What does that do to the cache?
+  push:
+  - What's on each machine the next morning?
+  good: Sees that plain recency lets the report push out up to {{scan_share}} of each node. Puts
+    new keys in a small trial area they leave only by a second read, and caps the report's pace for its
+    own misses.
+- step: delete-on-write
+  first: Noor lowers the Otter lamp's price, is told it's saved, and reloads. What does Noor see?
+  push:
+  - What must happen before Noor is told it's saved?
+  - Why not write the new price into the cache?
+  good: Writes the database, then deletes the key on the owner and the copy holder, and waits for both
+    before confirming. Explains that two writes of a value can land out of order, while deletes can't.
+    Reloads prices from the database's main server, not a lagging copy. Says a save to an unreachable
+    node waits until that node's lease runs out, and says not confirmed yet past {{save_deadline}}.
+- step: slow-reader
+  first: Priya's read missed and loaded the old price, then paused. Noor's delete landed meanwhile. What
+    happens when Priya's fill arrives?
+  push:
+  - How does a machine know that fill is old?
+  - How long must it remember the delete?
+  good: 'Uses the row''s version: the delete leaves a marker of its version, and a set with an older version
+    is refused. Bounds fills with a claim from the node''s own clock, {{read_bound}}, and keeps markers
+    {{marker_s}}. Applies the same rule to forwarded copies.'
+- step: one-loader
+  first: The Otter lamp's price is read {{key_reads}}. It expires. What happens in the next {{reload_ms}}?
+  push:
+  - How many of those reads reach the database?
+  - What if the caller doing the reload dies?
+  good: Counts about {{stampede}} misses for one row in one reload. Lets the first miss load while the
+    others wait up to {{wait_ms}}, serves an expired page or a fast retry rather than reading the database,
+    and hands out a new claim if the loader dies. A delete voids the claim, and its waiters get a fast
+    retry; versions still guard the copy holder.
+- step: viral-key
+  first: The Otter lamp's page goes viral at {{viral_reads}}. What breaks?
+  push:
+  - Does the second copy help?
+  - What could each calling service do itself?
+  good: Sees it's {{viral_over_node}} what one node serves, and the copy only halves it. Keeps very hot
+    pages in each caller for {{near_s}}, so the owner sees about {{viral_after_near}}, and has callers
+    report their local hits so the key stays marked hot. Never does this for prices. The page leaves
+    the price out, and a hot price is split into {{price_parts}} on different nodes, all deleted
+    before confirming.
+- step: list-change
+  first: Two callers briefly hold different lists of machines. What can go wrong?
+  good: A read and a delete reach different owners, so a stale value survives. Numbers each list, has
+    nodes refuse an older list, lets a new list take effect only once every node has acknowledged it or
+    its lease has run out, deletes on old and new owners while keys move, and has a node drop keys it
+    no longer owns or copies.
+- step: change-log
+  first: Noor's service crashes right after its commit, before its delete. Is the price stale for good?
+  good: Until it expires, unless a second path deletes it. Reads every committed change from the database's
+    log and deletes again, keeping the service's own delete on the confirm path. A late delete keeps
+    a value already at its version or newer.
+- step: node-returns
+  first: A dead machine comes back. What should it hold?
+  good: 'Nothing: its values may be stale and its markers are gone. It empties itself and rejoins only
+    after {{marker_s}}, and copies sit in different racks so two failures rarely lose both.'
+- step: misses-together
+  first: A batch job fills a million keys with the same time to live. What happens hours later?
+  good: They expire in the same second. Spreads times to live a little at random, and caps each caller's
+    database reads, at {{caller_cap}}, the database's most of {{db_max_reads}} shared over {{callers}},
+    so the database stays up even if the cache vanishes.
+wrong_roads:
+- says: Pick the machine by hash of the key modulo the number of machines, and leave it at that
+  exposes: Adding or losing one machine moves nearly every key, {{moved_mod}}, and floods the database.
+  shows: remainder-moves@kept
+- says: Size the fleet by memory
+  exposes: Memory fits on {{nodes_for_memory_one}}, but the reads need {{nodes_for_reads}}.
+  shows: fleet-size
+- says: 'No copies: the database has everything'
+  exposes: One dead node nearly doubles the database's load, to {{db_reads_node_lost}}.
+  shows: database-load@lost
+- says: Count entries to know when a machine is full
+  exposes: Values vary a lot in size, so a count says nothing about bytes.
+- says: Rely on a short time to live for prices
+  exposes: A price stays stale for up to that time after a confirmed change, and shorter lives cost misses.
+- says: On a write, set the new value in the cache
+  exposes: Two writes can land in the wrong order, and the older price stays.
+  shows: two-writers
+- says: Delete on write, and stop there
+  exposes: A slow reader that loaded the old value before the delete puts it back.
+  shows: slow-read@race
+- says: Keep prices in each caller's memory to absorb load
+  exposes: No delete can reach every caller, so a confirmed price can show stale.
+levels:
+  mid: Puts a cache beside the database, filled by the caller on a miss. Splits keys across nodes and
+    sizes the fleet by reads once asked. Deletes on write and picks least recently used, with help on
+    why bytes matter.
+  senior: Sizes by reads unprompted and places keys on a circle with many places each. Keeps a copy on
+    the next node and works out what a dead node costs the database. Deletes on both copies before confirming,
+    and handles the nightly report with a trial area.
+  staff: Closes the slow-reader race with versions, markers and bounded claims from the node's own clock.
+    Handles one loader per key with a voiding delete, a viral page in callers, a crash between commit
+    and delete with a log reader, and nodes that return or disagree on the list.
+rubric:
+- dimension: requirements
+  strong: Asks the read rate, the hit rate the database is sized for, how stale each kind of data may
+    be, and whether the cache is ever the only copy.
+  weak: Designs a cache without asking how fresh values must be or what the database can take.
+  level:
+    mid: Asks about the read rate and staleness once the opening is given.
+    senior: Separates kinds of data by how stale each may be.
+    staff: Also asks about unusual readers and viral keys before designing.
+- dimension: estimation
+  strong: Works out what five points of hit rate cost the database, sizes the fleet by reads and memory,
+    and works out a dead node's misses.
+  weak: Sizes only memory, or opens with arithmetic that decides nothing.
+  level:
+    mid: Compares reads with what one node serves.
+    senior: Sizes both ways, and works out a dead node's cost without being asked.
+    staff: Works out the busiest node's load with uneven arcs and sizes for it.
+- dimension: architecture
+  strong: A library in each caller, nodes on a circle with many places each, a copy on the next node,
+    a membership service, and a delete path that waits for both copies.
+  weak: One cache box with no word on where keys live.
+  level:
+    mid: Reaches many nodes and a way to find the owner, with help.
+    senior: Places keys on a circle with copies, unprompted.
+    staff: Adds versions and markers, one loader per key and a near cache, each tied to a need.
+- dimension: deepDive
+  strong: Explains why few keys move on a circle, why deletes beat sets, and how a version marker refuses
+    a slow fill.
+  weak: Names consistent hashing without saying what it fixes.
+  level:
+    mid: Sees that remainders move most keys once shown.
+    senior: Finds the out-of-order set problem alone.
+    staff: Closes the slow-reader race and bounds how long markers must live.
+- dimension: tradeoffs
+  strong: 'Says what each choice costs: a miss per write, staleness for the near cache, a second read
+    for new keys, memory for copies.'
+  weak: Presents every choice as free.
+  level:
+    mid: Names the cost of a time to live once asked.
+    senior: Weighs a copy against memory and reads, with numbers.
+    staff: Names a cost for every choice unasked, and says when they'd choose differently.
+- dimension: communication
+  strong: Starts simple, and names the number or case that breaks each step before fixing it.
+  weak: Draws the final system first, and can't say why each part is there.
+  level:
+    mid: Explains each part when asked why it's there.
+    senior: Leads the design, naming what breaks before each change.
+    staff: Keeps time across phases, and steers toward the hardest open problem.
+notes: 'Never hand over a fix. When a candidate is stuck, ask a smaller question about the case, such
+  as how many keys change machine when one is added. Don''t name a mechanism or give its sizes; the good
+  answers are for judging, not for saying. Let the candidate''s own numbers show what breaks: remainders
+  moving keys, a dead node''s misses, the report pushing out the tail. Listen for the write path. Most
+  candidates either set the new value, which can land out of order, or delete and stop, which misses the
+  slow reader. If they set the value, ask what happens when two changes cross. A candidate who keeps values
+  in callers for prices has missed that no delete reaches them; ask how a confirmed change gets there.
+  Reading from the copy to share load is a fair cost trade, not a wrong road; it only halves one key''s
+  load. For a viral price, splitting the key into parts on several nodes is the right answer; keeping
+  it in callers is the wrong road. Judge by what the candidate reached alone: a step reached only after a nudge counts a level lower.
+  Keep to the phase minutes, and move on when a phase runs out.'
