@@ -1,0 +1,275 @@
+# The interviewer's notes for Webhook Delivery Service, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: Let's design a webhook delivery service. Take Bramble, a small bookshop that takes payments through
+  Fernpay. When Ada buys a book, Fernpay posts us an event saying she paid, and we deliver it to the web
+  address Bramble registered. How would you build the service in between?
+clarifications:
+- ask: How many events come in, and how many addresses does each reach?
+  answer: About {{events_per_day}}, each matching {{subs_per_event}} on average. {{endpoints}} are registered.
+  shows: question
+- ask: How busy is the busiest hour?
+  answer: About {{peak_factor}} the average.
+- ask: What do once and quickly mean?
+  answer: Quickly means the first try goes out within seconds. On once, tell me what you can honestly
+    promise.
+- ask: What counts as delivered?
+  answer: Any success answer within {{timeout_s}}. Anything else is a failure, and we try again.
+- ask: How long do we keep trying a failing address?
+  answer: For {{retry_window_h}} from when the delivery was made. Then it is marked failed, and the customer can resend it by
+    hand.
+- ask: How does a customer know a request is ours?
+  answer: Each address gets its own secret when it's registered. Decide how it's used.
+- ask: How often do first tries fail, and how fast do addresses answer?
+  answer: '{{fail_pct}} of first tries fail. A try takes about {{avg_latency_s}} on average, slow answers
+    and timeouts included.'
+- ask: Are some customers much bigger, or slower, than others?
+  answer: Yes. A few customers own a large share of deliveries, and any address can be slow, down or hang.
+- ask: What do customers see?
+  answer: Every try at each delivery, and a way to resend one. Tries are kept {{attempt_keep_days}}.
+- ask: Does order matter?
+  answer: No, order isn't promised.
+- ask: What's out of scope?
+  answer: Changing events on the way, billing, and limits on how fast a sender may post.
+path:
+- phase: Scope, and the sizes
+  minutes: 5
+  steps: []
+- phase: 'Accept and fan out: store first, a log, a record and a job per address'
+  minutes: 8
+  steps:
+  - send-now
+  - accept
+  - match
+- phase: 'Workers and retries: connections, a retry store, growing waits'
+  minutes: 10
+  steps:
+  - workers
+  - failures
+  - down-hour
+- phase: One hanging customer
+  minutes: 10
+  steps:
+  - oxbow
+- phase: Repeats, strangers and copies
+  minutes: 8
+  steps:
+  - crash-after-yes
+  - stranger
+  - old-capture
+- phase: What customers see
+  minutes: 4
+  steps:
+  - history
+probes:
+- step: send-now
+  first: Fernpay posts one event for Bramble. Walk me through the simplest way it gets there.
+  push:
+  - Bramble's address takes {{timeout_s}} to answer. What does Fernpay see?
+  good: Keeps registrations in a table, looks them up and posts. Sees that posting before answering makes
+    Fernpay wait on the slowest address, and that a crash halfway leaves some addresses without the event.
+- step: accept
+  first: When do you tell Fernpay its event is safe?
+  push:
+  - Your server crashes right after it answers. Where is the event?
+  - Fernpay retries a post you did take. What happens?
+  good: Writes the body and adds the event id to a log, both copied to a second machine, before answering.
+    Makes the event id from the sender's id and the sender's key, so a retried post lands on the same
+    id. Sends later, from the log.
+- step: match
+  first: Ada's event is in the log, and three addresses want it. How does it become three sends?
+  push:
+  - Whatever reads the log crashes after making the jobs, and reads the event again. What happens?
+  good: Keeps the {{sub_bytes}} of subscriptions in memory. Writes a delivery record per address, only
+    if absent, with an id made from the event id and the address id, then queues a job. A second read
+    makes the same ids, so no second delivery.
+- step: workers
+  first: How many delivery workers do you need at the busiest hour?
+  push:
+  - What does a worker run out of first?
+  - What happens to that number if an address hangs?
+  good: 'Counts tries with retries, {{peak_attempt_qps}}, and multiplies by the {{avg_latency_s}} each
+    answer takes: {{slots_needed}} connections open. Sizes {{workers}}, holding {{fleet_slots}}, at {{target_util}}
+    use plus a spare. Sees a hang holds a connection for {{timeout_s}}.'
+- step: failures
+  first: Bramble's address is down. Where does a failed delivery wait for its next try?
+  push:
+  - You deploy, and every worker restarts. What happens to the waits?
+  - Two copies of your retry job see the same due delivery. What stops both sending it?
+  good: Writes a row with the delivery id, address id and due time to a store, so {{pending_retries}}
+    waits cost rows, not workers, and survive restarts. Splits the store by address id, since about {{peak_retry_qps}}
+    come due at the busiest hour. A scheduler claims due rows with a lease in one conditional write, by the store's
+    clock, queues the job, then deletes the row.
+- step: down-hour
+  first: Bramble is down from ten to eleven. How often do you try each of its deliveries?
+  push:
+  - Bramble comes back at eleven. What reaches it in the first minute?
+  - Two deliveries failed in the same second. When do they come back?
+  good: Doubles each wait from {{first_wait_s}} to a cap of {{wait_cap_h}}, so the hour gets about {{growing_tries_hour}}
+    tries, not {{fixed_tries_hour}}. Cuts each wait at random, so deliveries that failed together spread
+    apart. Says at least {{max_retries}} fit in the window, and that a long wait can delay a delivery after the
+    address is back.
+- step: oxbow
+  first: Take Oxbow, a big marketplace on the same service, with {{hog_share_pct}} of all deliveries across
+    {{hog_endpoints}}. At the busiest hour, every Oxbow address stops answering. What happens to Ada's
+    delivery to Bramble?
+  push:
+  - How many connections do Oxbow's requests want, against what the fleet holds?
+  - How would you keep Oxbow's trouble away from Bramble?
+  - What happens to Oxbow's own events while it hangs?
+  good: 'Works out that the hang wants {{hog_slots}}, {{shared_over}} the fleet with everyone else, so
+    every job''s wait grows: ten minutes in, {{shared_wait_s}}. Limits each address to {{endpoint_cap}}
+    open, counted by one owner per part of a queue split by address id, so Oxbow holds {{capped_slots}}
+    and the fleet runs at {{isolated_util}}. Parks a full lane''s jobs as due rows, not tries, with waits capped at {{park_cap_min}}.
+    Says Oxbow''s backlog grows by about {{hog_backlog_hour}} an hour, delayed, and failed only if the hang
+    outlasts the window, which runs from when each delivery was made.'
+- step: crash-after-yes
+  first: A worker posts Ada's event, Bramble says yes, and the worker dies before writing anything down.
+    What happens next?
+  push:
+  - Can you promise exactly once?
+  - What does Bramble need from you to spot a repeat?
+  good: Sees the job is sent again, since a crash after a yes looks like a lost reply. Promises delivery
+    at least once. Every request carries the event id and the delivery id; Bramble drops event ids it
+    has seen at that address, kept at least {{payload_retention_days}}, saved under a unique key in the same
+    transaction as the shipment.
+- step: stranger
+  first: Anyone can post to Bramble's address. How does Bramble know a request is ours?
+  push:
+  - A stranger changes the body of one of your real requests. What does Bramble see?
+  good: Posts only over https, and signs the ids and body with a secret per address, as an HMAC; Bramble works it out again and compares
+    in constant time. Rejects a fixed token, which one copy gives away. A changed body or id fails the check.
+- step: old-capture
+  first: Someone recorded one of your requests last month, and sends it to Bramble today. What stops it?
+  push:
+  - You retry a delivery six hours later. Is it refused for its age?
+  - The copy is sent again a minute after the original. What catches it?
+  good: Signs the ids, the timestamp and the body; Bramble refuses anything older than {{sign_tolerance_min}}.
+    Each try gets a fresh timestamp and signature. A copy inside the window is caught by its event id.
+    Notes that clocks must roughly agree.
+- step: history
+  first: Bramble asks what happened to Ada's payment, and wants to resend it. What do you keep?
+  push:
+  - Which store is your biggest?
+  - How does a resend reach Bramble?
+  good: An attempt log keyed by delivery id, read through a portal that lists delivery records by address
+    and time. A resend resets the record to waiting with a fresh window, then queues a new job through the same limit,
+    with the same event id, so Bramble drops a resend of one it already handled. Sizes the attempt
+    log at {{log_store}} for {{attempt_keep_days}}, and says resends reach back only {{payload_retention_days}},
+    as far as bodies are kept.
+- step: pause
+  first: An address has failed every try for an hour. Do you keep sending to it?
+  good: Pauses it after a run of failures, sends one probe after a wait, and on success finds its waiting
+    rows by the address index and makes them due now, so they go out at its limit.
+- step: half-done
+  first: A worker stalls for a minute instead of dying. Can an address see more than its limit?
+  good: 'Yes, normally up to twice its limit for a moment: the old owner''s open requests and the new
+    owner''s. Keeps the lease short, {{lease_s}}, renewed by a heartbeat, so a slow answer keeps it and a
+    stall loses it. A worker checks its lease before each request, but a stall between the check and the
+    send could add more, so twice isn''t a promise.'
+- step: inside-address
+  first: A customer registers an address that points at one of your own machines. What happens?
+  good: Looks up the name at send time, refuses private and internal addresses, connects to the address
+    it checked, and follows no redirects.
+- step: in-order
+  first: A customer needs its events in order. What changes?
+  good: An ordered list for each address, kept in a store and sent one at a time. Only the head is retried,
+    and nothing behind it is parked. Says one stuck event then holds up all behind it, for up to the retry window.
+wrong_roads:
+- says: Answer the sender as soon as the request arrives
+  exposes: A crash right after the answer loses an event the sender will never send again.
+  shows: answer-order@first
+- says: A worker sleeps through the wait, then retries
+  exposes: '{{pending_retries}} waits live in workers'' memory, and every deploy loses them.'
+- says: Retry every {{first_wait_s}}
+  exposes: A down address gets {{fixed_tries_hour}} tries an hour from each delivery, and the whole pile
+    returns within one wait.
+  shows: wait-times@fixed
+- says: One shared pool of workers for everyone
+  exposes: One hanging customer wants more connections than the fleet holds, and everyone's wait grows
+    for as long as it hangs.
+  shows: oxbow-case@shared
+- says: A pool, or a limit, for each customer
+  exposes: 'Both fail the same way: one hung address fills its customer''s share, and that customer''s
+    healthy addresses wait.'
+- says: Add workers, or scale up, for a hang
+  exposes: Holding the hang takes {{extra_workers}} more, idle on normal days. The workers are waiting,
+    not busy, so scaling on load never starts, and a second hanging customer breaks it.
+- says: Promise exactly once
+  exposes: A crash after the receiver's yes looks like a lost reply. We must send again, or risk losing
+    the event.
+  shows: lost-record@again
+- says: Sign the body only
+  exposes: A copied request stays valid for ever.
+levels:
+  mid: Stores the event before answering, fans out to a job per address, and retries from a store with
+    growing waits. Sizes workers by connections once pushed, and limits a hanging customer once shown
+    the numbers. Signs requests.
+  senior: Sizes the fleet by requests held open without a push, and shows with numbers that one hanging
+    customer swamps a shared pool. Limits each address, counted in one place, and gives fixed ids so repeats
+    are safe. Says delivery is at least once and the receiver drops repeats by event id. Signs a timestamp
+    with the body.
+  staff: 'Keeps every mechanism consistent: records written only if absent, write-then-finish order, leases
+    for the scheduler and the parts, parked jobs with capped waits. Weighs the cost to the hanging customer:
+    its backlog and how long it clears. Covers pausing an address, a stalled worker briefly doubling the
+    limit, addresses that point inside our network, secret rotation, and what to watch.'
+rubric:
+- dimension: requirements
+  strong: Asks how many events and addresses, what once and quickly mean, how long to retry, how a customer
+    trusts a request, and whether some customers are bigger or slower.
+  weak: Designs a queue and workers without asking what happens when the other end misbehaves.
+  level:
+    mid: Asks about scale and retries once the opening is given.
+    senior: Asks what once can honestly mean, and whether some customers are much bigger.
+    staff: Also asks what counts as delivered and what customers must see, before designing.
+- dimension: estimation
+  strong: Counts tries with retries, then connections held open as rate times time to answer, and the
+    hanging customer's connections against the fleet.
+  weak: Sizes workers by events a second, and never counts connections.
+  level:
+    mid: Works out tries a second at the busiest hour.
+    senior: Sizes the fleet by connections held open, unprompted.
+    staff: Shows a hang wants more than the fleet holds, and how long the backlog takes to clear.
+- dimension: architecture
+  strong: Ingest that stores before answering, a copied log, a matcher writing records and jobs, workers,
+    a retry store with a scheduler, a queue split by address with one owner per part, signing, and an
+    attempt log with a portal.
+  weak: One queue and one pool of workers, with retries as a sleep.
+  level:
+    mid: Reaches a log, a job queue, workers and a retry store, with help on the split.
+    senior: Splits the queue by address with one owner, unprompted.
+    staff: Ties each part to the failure it answers, and keeps the data flow consistent across them.
+- dimension: deepDive
+  strong: Shows why a crash after a yes means a repeat, and gives the receiver an id to drop it. Explains
+    leases, the write order, and why a signed timestamp makes a copy go stale.
+  weak: Names retries and signing, but stops when pushed on a crash or a copied request.
+  level:
+    mid: Sees the repeat once shown the crash.
+    senior: Finds the crash case alone, and signs the timestamp with the body.
+    staff: Covers a stalled worker, a scheduler dying halfway, and addresses inside our network.
+- dimension: tradeoffs
+  strong: 'Says what each choice costs: a store and a log to run, repeats the receiver must drop, the
+    hanging customer''s own delay, waits that can outlast an outage, clocks that must roughly agree.'
+  weak: Presents every choice as free.
+  level:
+    mid: Names a cost when asked.
+    senior: Weighs a limit per address against more workers and per-customer pools, with numbers.
+    staff: Names a cost for every choice unasked, and says what to watch.
+- dimension: communication
+  strong: Starts simple, and says what breaks before each change.
+  weak: Draws the final system first, and can't say why each part is there.
+  level:
+    mid: Explains each part when asked.
+    senior: Leads the design, naming the break before each fix.
+    staff: Keeps time across phases, and steers to the hanging customer and the crash after a yes.
+notes: 'Never hand over a fix. When a candidate is stuck, ask a smaller question, such as what a waiting
+  worker is holding. The good answers above are for judging, not for saying. Let the candidate''s own
+  numbers show the hang: ask for connections, not for a design, and don''t mention a limit for each address.
+  A candidate who says a sleeping worker wastes connections has the wrong reason: a sleeping timer holds
+  none, and the real break is that a restart loses the waits. Parking a full lane''s job as a due row
+  is part of the good design. It is not the wrong road of putting jobs back on the queue with a delay,
+  since parked rows wait in a store ordered by due time, with waits that grow to a short cap. A pool for each customer
+  and a limit for each customer fail the same way, so neither is a fix. Pausing an address after a run
+  of failures is a good addition, not a replacement for the limit. Don''t accept exactly once through
+  a transaction: the post leaves our database. Judge by what the candidate reached alone: a step reached
+  only after a nudge counts a level lower. Keep to the phase minutes, and move on when a phase runs out,
+  so every phase gets asked.'

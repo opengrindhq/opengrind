@@ -1,0 +1,194 @@
+# Practice on your own: the plan, and the checkpoints a design must pass, three hints each.
+brief: Design a service that delivers events from senders like Fernpay to the web addresses customers
+  like Bramble register. About {{events_per_day}} come in, each for {{subs_per_event}} on average. Addresses
+  may be slow, down or hang, and one big customer's addresses may all hang at once. Cover accepting, retrying,
+  signing, keeping one customer's trouble to itself, and what customers see.
+plan:
+- part: 'Scope: scale, what once means, how long to retry'
+  minutes: 5
+- part: Accept, store and fan out
+  minutes: 8
+- part: Workers, retries and waits
+  minutes: 10
+- part: One customer that hangs
+  minutes: 10
+- part: Repeats, strangers and copies
+  minutes: 8
+- part: What customers see
+  minutes: 4
+checkpoints:
+- id: crash-after-answer
+  case: Your server crashes a moment after telling Fernpay accepted. Where is Ada's event?
+  passes: Safe. Its body was stored and its id copied in the log before the answer went out.
+  steps:
+  - accept
+  hints:
+  - What was written before Fernpay heard accepted?
+  - Picture the crash a moment after the answer. Is anything only in memory?
+  - Store the body and add its id to a copied log, then answer.
+- id: posted-twice
+  case: Fernpay never heard your answer, so it posts the same event again. How many events do you now
+    hold?
+  passes: One. The event id comes from Fernpay's sender id and its key, so the second post lands on the same
+    id.
+  steps:
+  - accept
+  hints:
+  - What does Fernpay send again on a retry?
+  - Where could the event id come from, so both posts make the same one?
+  - Make the event id from the sender's id and its key.
+- id: matcher-again
+  case: The matcher crashes after making Ada's three jobs, and reads her event again. Does Bramble get
+    a second delivery?
+  passes: No new delivery. The delivery id comes from the event and the address, and the record already
+    exists.
+  steps:
+  - match
+  hints:
+  - What id does each job carry?
+  - Would a second read make the same id, or a new one?
+  - Make the delivery id from the event id and the address id, and write the record only if it's absent.
+- id: open-connections
+  case: How many connections are open at the busiest hour, and how many workers does that take?
+  passes: '{{slots_needed}}: {{peak_attempt_qps}} at {{avg_latency_s}} each. That''s {{workers}}, with
+    room and a spare.'
+  steps:
+  - workers
+  hints:
+  - What is a worker holding while it waits for an answer?
+  - Open at once equals the rate times how long each takes.
+  - Multiply tries a second by the time to answer, then divide by what one worker holds, used at {{target_util}}.
+- id: deploy
+  case: You ship new code, and every worker restarts while {{pending_retries}} deliveries are waiting.
+    How many waits are lost?
+  passes: None. Each wait is a row in the retry store, not something a worker holds.
+  steps:
+  - failures
+  hints:
+  - Where does a waiting delivery live in your design?
+  - What survives a restart?
+  - Keep each wait as a row with a due time, and let a scheduler put it back.
+- id: two-schedulers
+  case: Two schedulers see Ada's row come due in the same second. How many times is her job queued?
+  passes: Once, normally. One conditional write claims the row with a lease, and the other skips it. A
+    crash may queue it twice, which is harmless.
+  steps:
+  - failures
+  hints:
+  - What stops both taking the row?
+  - The check and the claim must be one step on the store.
+  - 'Claim the row with a lease in one conditional write: if nobody holds it, or the last lease ran out.'
+- id: back-at-eleven
+  case: Bramble comes back at 11:00 after an hour down. Do all its waiting deliveries arrive in the same
+    minute?
+  passes: No. Each wait doubled and was cut at random, so the tries are spread out.
+  steps:
+  - down-hour
+  hints:
+  - With the same wait every time, when does the whole pile return?
+  - What if each wait grew, and wasn't the same for everyone?
+  - Double each wait up to a cap, and cut it at random to between half and all of itself.
+- id: oxbow-hangs
+  case: Every Oxbow address hangs at the busiest hour. How long does Ada's delivery to Bramble wait?
+  passes: Seconds. Each address may have only {{endpoint_cap}} open, so Oxbow holds at most {{capped_slots}}.
+  steps:
+  - oxbow
+  hints:
+  - How many connections do Oxbow's hangs want, against the fleet?
+  - How many should any one address be allowed to hold?
+  - Give each address a small limit on open requests, counted in one place.
+- id: one-count
+  case: Two workers both send to the same Oxbow address. Does its limit hold?
+  passes: 'In your design that can''t happen: one worker owns the part that holds that address, so one
+    place counts its open requests.'
+  steps:
+  - oxbow
+  hints:
+  - Who counts an address's open requests?
+  - If two workers count, neither knows the total.
+  - Split the job queue by address id, and give each part one owner.
+- id: full-lane
+  case: One Oxbow address's lane is full. The next job in that part is for Oxbow, and the one after for
+    Bramble. What happens to each?
+  passes: The Oxbow job is parked as a due row, not counted as a try. The owner moves on, and Bramble's
+    job goes out.
+  steps:
+  - oxbow
+  hints:
+  - Can the owner wait for the Oxbow lane to drain?
+  - Where could the Oxbow job wait without blocking the part?
+  - Park it in the retry store with a due time a little later, and move on.
+- id: yes-then-crash
+  case: Bramble said yes, then your worker died before writing anything. Does Bramble ship twice?
+  passes: No. The job is sent again, but Bramble drops an event id it has already seen.
+  steps:
+  - crash-after-yes
+  hints:
+  - Can you tell this crash from a lost reply?
+  - What can Bramble use to spot a repeat?
+  - Send the event id on every try, and have the receiver drop ids it has seen.
+- id: forged
+  case: A stranger posts a fake payment to Bramble's address. What does Bramble see?
+  passes: A signature that doesn't match the body and Bramble's secret, so Bramble refuses it.
+  steps:
+  - stranger
+  hints:
+  - What does only Bramble and our service know?
+  - How could a request prove it was made with that?
+  - Sign the ids and body with the address's secret, and have Bramble check it.
+- id: month-old
+  case: A copy of last month's real request reaches Bramble. What stops it?
+  passes: Its signed timestamp is older than {{sign_tolerance_min}}, so Bramble refuses it.
+  steps:
+  - old-capture
+  hints:
+  - The signature is good. What else is in the request?
+  - What could make an old copy fail, that the copier can't change?
+  - Sign the timestamp with the ids and body, and refuse anything older than a few minutes.
+- id: late-retry
+  case: A retry goes out six hours after the first try. Does Bramble refuse it for its age?
+  passes: No. Every try gets a fresh timestamp and signature.
+  steps:
+  - old-capture
+  hints:
+  - Which timestamp does a retry carry?
+  - Is the signature made once, or on every try?
+  - Sign each try fresh, with its own timestamp.
+- id: resend-flood
+  case: Bramble resends a thousand failed deliveries at once. What reaches its address?
+  passes: Each resets its record to waiting, then goes through its part and its limit, a few at a time.
+  steps:
+  - history
+  hints:
+  - Does a resend skip anything a normal job goes through?
+  - What would happen if it posted straight to Bramble?
+  - Put each resend in the address's part as a new job, with the same event id.
+self_check:
+  mid:
+  - I asked about scale, what once means and how long to retry.
+  - I stored each event before answering the sender.
+  - I made a job for each address that wants an event.
+  - I kept retries as rows with due times, not sleeping workers.
+  senior:
+  - I sized workers by connections held open.
+  - I showed with numbers that one hanging customer swamps a shared pool.
+  - I limited each address, counted in one place.
+  - I said delivery is at least once, and gave the receiver an id to drop repeats.
+  - I signed a timestamp with the ids and the body.
+  staff:
+  - I gave the waits a cap and a random cut, and said how many fit in the window.
+  - I kept the write order and the leases consistent everywhere.
+  - I said what the hanging customer's own backlog costs, and how long it clears.
+  - I covered a stalled worker, a paused address and addresses inside our network.
+variants:
+- id: in-order
+  title: A customer who needs order
+  change: One customer needs its events in order. What changes for its addresses, and what does one stuck
+    event do?
+- id: bursts
+  title: Senders that burst
+  change: Senders post in large bursts, ten times the average for a minute. What absorbs them, and what
+    stays steady?
+- id: warn-first
+  title: Warn before a pause
+  change: Customers want to hear before an address is paused. What signal do you send, and when?

@@ -1,0 +1,767 @@
+# Webhook Delivery Service: the story's spine, written before any other file, from
+# the question alone. Every other file of the question names these step ids. A
+# number is an id in numbers.yaml; a picture is an id in figures.yaml (map:<step> is
+# the growing map's stage for that step; <figure>:<group> is a staged figure shown
+# up to that group).
+outline: 1
+question: hld-webhook-delivery-service
+
+hard: >-
+  The other end isn't ours. A customer's address may be slow, down, or hang
+  until we give up, and it may say yes just as our worker dies. So we must never
+  lose an event once the sender was told it's safe, let a failure wait for days
+  without holding a worker, keep one customer's hang from taking everyone's
+  connections, and give the receiver a way to spot a repeat and a forgery.
+
+way_in:
+  main: break-every-step
+  also: [follow-one-thing, grow-by-pressure]
+  why: >-
+    Every part of this design answers one thing the other end, or our own
+    machine, can do. So the story starts with the simplest loop: take an event,
+    post it, done. Then it breaks that loop one way at a time: Bramble is slow,
+    Bramble is down for an hour, Oxbow hangs, a worker dies after Bramble said
+    yes, a stranger posts a fake event, someone sends an old capture again. Each
+    break is shown on Ada's one payment before the fix is named, so a newcomer
+    always sees what went wrong first. Two numbers do real work on the way:
+    requests held open size the fleet, and the retries waiting at once rule out
+    a sleeping worker's memory. The problem from the question, Oxbow's hang, is
+    paid off in step 7, once the reader can count connections.
+
+example:
+  story: >-
+    Ada buys a book from Bramble, a small bookshop that takes payments through
+    Fernpay. Fernpay sends us a payment.succeeded event. Bramble registered an
+    address for exactly that event, and ships the book when it arrives. We follow
+    that one event from Fernpay to Bramble. On the way, Bramble's address goes
+    down for an hour, a worker dies just after Bramble says yes, and a stranger
+    posts a fake payment to Bramble. Meanwhile Oxbow, a big marketplace on the
+    same service, has every one of its addresses stop answering.
+  small: >-
+    The problem to keep in mind, set in the question. Oxbow owns {{hog_share_pct}}
+    of all deliveries, spread over {{hog_endpoints}}. At the busiest hour every one
+    of them stops answering, so each request to Oxbow holds its connection until
+    we give up after {{timeout_s}}. Bramble's address is healthy. Does Ada's
+    payment still reach Bramble within seconds? Step 7 pays it off: on one shared
+    pool it doesn't, and with a small limit for each address it does.
+  values:
+    buyer: Ada
+    sender: Fernpay
+    customer: Bramble
+    event_type: payment.succeeded
+    big_customer: Oxbow
+    outage: 'Bramble down from 10:00 to 11:00'
+
+scope:
+  asks:
+    - you: How many events come in, and how many addresses does each reach?
+      them: 'About {{events_per_day}}, each matching {{subs_per_event}} on average. {{endpoints}} are registered.'
+    - you: What does "once and quickly" mean?
+      them: Quickly means the first try goes out within seconds. On "once", tell us what you can honestly promise.
+    - you: What counts as delivered?
+      them: 'Any success code within {{timeout_s}}. Anything else is a failure, and we try again.'
+    - you: How long do we keep trying a failing address?
+      them: 'For {{retry_window_h}} from when the delivery was made. After that it is marked failed, and the customer can resend it by hand.'
+    - you: How does a customer know a request is ours?
+      them: Each address gets its own secret when it's registered, a random value only we and the customer know. Decide how it's used.
+    - you: Does order matter? And are some customers much bigger than others?
+      them: Order isn't promised. And yes, a few customers own a large share of deliveries, and any address can be slow, down or hanging.
+  must:
+    - Accept an event from a sending system, and answer only once it can't be lost.
+    - Let a customer register an address for the event types it wants, and send each event to every address registered for its type.
+    - Try a failed delivery again, with waits, for the whole retry window.
+    - Let a customer check that a request really came from us.
+    - Keep one customer's slow or hanging addresses from delaying anyone else.
+    - Show each customer every attempt, and let them resend a delivery.
+  well:
+    - '{{events_per_day}}, {{peak_factor}} times the average at the busiest hour.'
+    - A healthy address gets its first try within seconds, whatever other addresses do.
+    - '{{fail_pct}} of first tries fail. A try takes {{avg_latency_s}} on average, slow answers and timeouts included.'
+    - 'Attempts readable for {{attempt_keep_days}}.'
+  not_now:
+    - Delivery in order. It comes back in Go deeper.
+    - Changing an event's body on the way, and billing.
+    - Limiting how fast one sender may post to us. Go deeper.
+    - What a customer does with an event after it arrives.
+
+steps:
+  - id: send-now
+    title: Send each event to the addresses that want it
+    reason:
+      kind: requirement
+      says: 'Fernpay posts a payment.succeeded event. Bramble registered an address for it, and ships Ada''s book when it arrives.'
+    idea: >-
+      Two calls. Bramble registers an address for payment.succeeded, and we
+      keep it in a table of subscriptions: which address wants which event
+      type. Fernpay posts an event with its type and body. Our server looks up
+      every address that wants payment.succeeded, posts the event to each,
+      waits for the answers, then answers Fernpay.
+    moves: [simplest-design]
+    cost: Fernpay waits for the slowest customer. If Bramble takes {{timeout_s}} to give up, so does Fernpay.
+    leaves_open: >-
+      If Bramble is down, Fernpay's post fails though we got the event. And if our
+      server dies halfway through, some addresses got the event and some never will.
+    numbers: [timeout_s]
+    term: subscription
+    pictures: [map:send-now, inline-wait]
+    ask: Fernpay posts one event, and Bramble wants it. What's the simplest thing that gets it there?
+    wrong:
+      - says: 'Let Fernpay call Bramble itself'
+        breaks: 'then every sending system needs retries, secrets and a list of addresses, which is what we''re here to do'
+    exit: Why does Fernpay wait as long as the slowest customer here?
+
+  - id: accept
+    title: Keep every event the sender was told is safe
+    reason:
+      kind: example
+      says: >-
+        Bramble's address hangs while Fernpay waits. If we answer Fernpay first
+        and send after, a crash a moment after "accepted" loses Ada's payment,
+        and Fernpay will never send it again.
+    idea: >-
+      Store first, answer after, send later. Fernpay sends each event with a
+      key, a value it chooses for that event and sends again on a retry. Our
+      ingest server makes the event id from Fernpay's sender id and that key, writes
+      the event's body to a body store under it, then adds the id to a log, an
+      append-only list kept on disk and read in order. A write counts only
+      once a second machine holds a copy, in the log, the body store and every
+      store after, so losing one machine loses nothing. The log is split into
+      parts by event id, so many readers read it at once.
+      Only then does Fernpay hear "accepted". Sending happens later, from the
+      log, and Fernpay never waits for a customer.
+    moves: [options-with-verdicts, wrong-answer-failing]
+    options:
+      - try: 'Answer Fernpay at once, store after'
+        verdict: breaks
+        why: 'a crash between the answer and the write loses an event Fernpay thinks is safe'
+      - try: 'Send to every address, then answer'
+        verdict: breaks
+        why: 'Fernpay waits on the slowest customer, as in step 1'
+      - try: 'Store the body, add its id to a copied log, then answer'
+        verdict: 'our pick'
+    worked: >-
+      We crash after the log write but before the answer. Fernpay never heard
+      "accepted", so it posts again with the same key. The second post makes
+      the same event id, and writes the same body under it. The event exists
+      once.
+    cost: >-
+      One more store and a log to run. And if both of Fernpay's posts reached the
+      log, the id is in it twice; step 3 has to make that harmless.
+    leaves_open: The log holds Ada's event once. Bramble and two other addresses want it. Who makes the sends?
+    numbers: []
+    term: log
+    pictures: [map:accept, 'answer-order:first', 'answer-order:after']
+    ask: When can we tell Fernpay its event is safe?
+    wrong:
+      - says: 'As soon as the request arrives'
+        breaks: 'a crash right after loses an event Fernpay will never resend'
+      - says: 'Once every address has it'
+        breaks: 'Fernpay waits on the slowest customer, up to {{timeout_s}}'
+    exit: What has to be written, and copied, before Fernpay hears "accepted"?
+
+  - id: match
+    title: Turn one event into one job for each address
+    reason:
+      kind: requirement
+      says: 'Each event goes to every address registered for its type: {{subs_per_event}} on average, so {{peak_first_qps}} at the busiest hour.'
+    idea: >-
+      A matcher reads the log. For each event it looks up the subscriptions for
+      its type. All the subscriptions fit in {{sub_bytes}}, so the matcher keeps
+      them in memory and reloads changes. For each address it makes a delivery
+      id from the event id and the address's id. It writes a delivery record
+      under that id, only if none exists: event id, address id, created time,
+      status and tries, listed by address and time. Then it puts a job holding
+      the delivery id on a job queue. Retries, attempts, resends and the failed
+      state all hang off this record in later steps.
+    moves: [tiny-example]
+    worked: >-
+      Ada's event matches three subscriptions: Bramble's shop, Bramble's
+      accounts tool, and Larkpost, a shipping partner. The matcher writes three
+      records and three jobs. It dies before saving its place in the log, reads
+      the event again, and finds the three records already there. It queues the
+      three jobs again, with the same three delivery ids.
+    cost: >-
+      A repeated job can still be sent twice, if two workers take both copies
+      before either marks the record done. The customer sees one delivery, but
+      the second request is real. Step 8 deals with it.
+    leaves_open: '{{peak_first_qps}} jobs a second wait in the queue. How many workers do they need?'
+    numbers: [subs_per_event, peak_first_qps, sub_bytes]
+    term: fan-out
+    pictures: [map:match, 'one-to-many:jobs', 'one-to-many:again']
+    ask: Ada's event is in the log, and three addresses want it. How does it become three sends?
+    wrong:
+      - says: 'Look up the subscriptions in the database for every event'
+        works_at_a_cost: 'a read per event at the busiest hour, for a table that fits in memory'
+      - says: 'Give each job a fresh random id'
+        breaks: 'a matcher that reads the event again makes a second delivery, with its own record and its own tries'
+    exit: Why is a delivery id made from the event and the address, not drawn at random?
+
+  - id: workers
+    title: Size the workers by requests held open
+    reason:
+      kind: number
+      n: peak_attempt_qps
+      says: >-
+        {{peak_attempt_qps}} at the busiest hour, counting the retries the
+        failures will need. But a worker isn't busy per request: it's busy while
+        each request waits for an answer.
+    idea: >-
+      {{fail_pct}} of first tries fail, and each takes about
+      {{retries_per_failed}} more. A worker takes a job and reads its delivery record; if it's already done,
+      it drops the job. Otherwise it reads the body, posts it, and on success
+      marks the record done. The queue only lends a job: it leaves the queue
+      when the worker reports it finished, and if the worker goes quiet for a
+      set time, the queue gives it to another. What a worker runs out of is
+      open connections. Requests open at once equal the rate times how long
+      each waits. At {{avg_latency_s}} a try, timeouts included, that's {{slots_needed}}. With
+      room to spare and one spare worker, that's {{workers}}, holding
+      {{fleet_slots}}. A worker could wait on more than {{slots_per_worker}},
+      but each connection holds memory and an encrypted session, and a dying
+      worker drops them all, so we keep workers modest and add more.
+    moves: [breaking-number, tiny-example]
+    worked: >-
+      A busy address gets ten requests a second, and answers each in
+      {{avg_latency_s}}. So about four are open at once. If it hangs instead,
+      each stays open for {{timeout_s}}, and a hundred are open at once, for the
+      same ten a second.
+    cost: >-
+      The fleet is sized for answers that come in {{avg_latency_s}}. A request
+      that hangs holds its connection {{timeout_s}}, so hangs eat the headroom
+      fast. Keep that for step 7.
+    leaves_open: Bramble's address goes down, and its tries fail. Where does a failed delivery wait for its next try?
+    numbers: [peak_attempt_qps, slots_needed, fleet_slots]
+    term: littles-law
+    pictures: [map:workers, one-try, open-requests]
+    ask: Workers post jobs at {{peak_attempt_qps}}. What should we count to know how many workers we need?
+    wrong:
+      - says: 'Requests a second, divided by what one worker sends a second'
+        breaks: 'a worker''s limit is connections held open, and that depends on how long the other end takes'
+    exit: Why does the time an address takes to answer decide how many workers we need?
+
+  - id: failures
+    title: Let a failed delivery wait without a worker
+    reason:
+      kind: number
+      n: pending_retries
+      says: >-
+        {{failing_day}} fail their first try. Most get through in minutes, a few
+        wait out the whole window, so we size high on purpose: {{avg_pending_days}}
+        waiting in all for each, so {{pending_retries}} are waiting at any moment. If they wait inside the workers, a restart, and
+        every deploy is one, loses all of them.
+    idea: >-
+      A failed delivery becomes a row in a retry store: the delivery id, the
+      address id and a due time, indexed by due time and by address and due
+      time. The worker adds one to the record's tries,
+      writes the row, and only then reports the job finished. A scheduler reads
+      the rows that are due, by the store's clock; about {{peak_retry_qps}} come
+      due at the busiest hour, so the store is split into parts by address id
+      and several schedulers share them. It claims a row with a lease,
+      a claim that runs out by itself, in one conditional write on the store:
+      claim it if nobody holds it or the last lease ran out. It puts the job
+      back on the queue, then deletes the row. So two schedulers never take the
+      same row, and a dead one's rows come back. The queue's loan of a job from
+      the last step is a lease too. Once {{retry_window_h}} have passed since
+      the delivery was made, the record is marked failed.
+    moves: [breaking-number, options-with-verdicts]
+    options:
+      - try: 'The worker sleeps through the wait, then tries again'
+        verdict: breaks
+        why: 'the waits live in its memory, so a restart, and every deploy is one, loses every waiting retry'
+      - try: 'Put the job back on the queue with a delay'
+        verdict: 'works at a cost'
+        why: 'a job due in hours sits among jobs due now, so the queue blocks behind it or hands it round again and again'
+      - try: 'A row with a due time, and a scheduler'
+        verdict: 'our pick'
+    cost: >-
+      A store and schedulers to run. A dead scheduler delays retries by its
+      leases plus one pass over the due rows. A crash between two writes repeats a little work:
+      a job queued twice is the same delivery. The waiting rows take
+      {{pending_bytes}}, small for one store.
+    leaves_open: How long should each wait be?
+    numbers: [failing_day, avg_pending_days, pending_retries, peak_retry_qps, pending_bytes, retry_window_h]
+    term: lease
+    pictures: [map:failures, delivery-states, due-rows]
+    ask: Bramble's address fails. Ada's delivery must be tried again later, maybe hours later. Where does it wait?
+    wrong:
+      - says: 'The worker sleeps, then retries'
+        breaks: '{{pending_retries}} wait at once, all in workers'' memory, and a restart loses them'
+      - says: 'Retry at once, in a loop'
+        breaks: 'a down address is hit as fast as we can send, and the worker does nothing else'
+    exit: What does a waiting delivery cost while it waits, and what survives a restart?
+
+  - id: down-hour
+    title: Space out the tries at an address that's down
+    reason:
+      kind: example
+      says: >-
+        Bramble is down from 10:00 to 11:00, during a sale. With the same short
+        wait every time, each waiting delivery hits Bramble {{fixed_tries_hour}}
+        in that hour. Each delivery keeps its own beat, so the ones that failed
+        in the same second come back in the same second, every time. At 11:00,
+        the whole pile reaches Bramble within one {{first_wait_s}}.
+    idea: >-
+      Each wait is twice the last: {{first_wait_s}} first, growing by a factor
+      of {{wait_factor}}, up to {{wait_cap_h}}. A short blip costs a short
+      delay; a long outage gets fewer and fewer tries: about {{growing_tries_hour}} in
+      the hour. And each wait is cut at random to between half and all of
+      itself, so deliveries that failed in the same second spread apart.
+      At least {{max_retries}} fit in the window, more when the cuts run deep.
+    moves: [tiny-example, wrong-answer-failing]
+    worked: >-
+      Ada's delivery fails at 10:00. It waits {{first_wait_s}}, then twice that,
+      then twice again, each cut a little at random. The try after 11:00 finds
+      Bramble up, and Ada's book ships. Theo's delivery, which failed in the same
+      second, comes back seconds or minutes apart from hers.
+    cost: >-
+      Once waits reach the cap, a delivery can sit up to {{wait_cap_h}} after
+      its address is back. Go deeper shows how a paused address pulls its waiting
+      retries forward when it returns.
+    leaves_open: Bramble failed fast. Oxbow doesn't fail at all. Its addresses just never answer.
+    numbers: [fixed_tries_hour, first_wait_s, growing_tries_hour, wait_cap_h, max_retries]
+    term: exponential-backoff
+    pictures: ['wait-times:fixed', 'wait-times:growing', 'wait-times:spread']
+    ask: Bramble is down for an hour. How often should we try each of its deliveries?
+    wrong:
+      - says: 'Every {{first_wait_s}}, until it works'
+        breaks: 'a down address is hit again and again, and at recovery the whole pile returns within one wait'
+      - says: 'Double the wait, the same for everyone'
+        breaks: 'deliveries that failed together still come back together'
+    exit: What does the random shift fix that doubling alone doesn't?
+
+  - id: oxbow
+    title: Keep one customer's hang to itself
+    reason:
+      kind: number
+      n: hog_slots
+      against: fleet_slots
+      says: >-
+        The problem from the question. Every Oxbow address hangs for
+        {{timeout_s}}. Its first tries alone want {{hog_slots}} open, and with
+        the {{others_slots}} everyone else needs, that's {{shared_over}} what the
+        fleet holds. The extra piles up in the queue every second, so ten
+        minutes in, Ada's job waits {{shared_wait_s}} behind that extra share of
+        ten minutes' work.
+    idea: >-
+      Give each address a small limit of {{endpoint_cap}} open requests. The
+      limit holds only if one place counts each address's open requests. So the
+      job queue is split into parts by address id, many more parts than
+      workers: every job for one address lands in the same part. One worker owns
+      each part, under a lease that now covers the whole part, granted by a
+      small lease store copied to a few machines. The owner reads
+      its part in order and keeps a lane for each address: a short list of its
+      jobs, in the owner's memory. It starts a job only while the address is
+      under its limit. When a lane is full, the job is parked: written to the
+      retry store with a due time a little later, and the owner moves on. A
+      park isn't a try: the record counts parks apart from tries. Oxbow can then hold at most {{capped_slots}}, and the
+      fleet runs at {{isolated_util}}. Ada's delivery to Bramble goes out at once.
+    moves: [breaking-number, options-with-verdicts]
+    options:
+      - try: 'One shared pool, first come first served'
+        verdict: breaks
+        why: 'demand above what the fleet holds, so the queue grows for as long as Oxbow hangs, and Bramble waits behind Oxbow'
+      - try: 'Add workers for the worst hang'
+        verdict: 'works at a cost'
+        why: '{{extra_workers}} more, idle on every normal day, and two hanging customers break it'
+      - try: 'Cut the time limit to a second'
+        verdict: breaks
+        why: 'customers were promised {{timeout_s}}, so an honest slow address would fail every try'
+      - try: 'Move slow addresses to a slow pool'
+        verdict: 'works at a cost'
+        why: 'an address shows it''s slow only after hanging a while, and Oxbow then starves every other slow address'
+      - try: 'A part for each set of addresses, one owner, a small limit for each address'
+        verdict: 'our pick'
+    cost: >-
+      Oxbow's own events wait. Its lanes drain far slower than they fill, so
+      about {{hog_backlog_hour}} are parked in an hour of hang. Parked jobs come
+      round again, each trip a write and a read on the retry store, so each
+      time a job is parked again its wait doubles, up to {{park_cap_min}}. The
+      retry window still runs from when the delivery was made, so a job is
+      marked failed only if Oxbow's hang outlasts it. The owner saves its place in the part only up to
+      the oldest job not yet done or parked, so after a crash the next owner
+      reads a little again, and the records drop what's done.
+    leaves_open: >-
+      A dead owner's part goes to another worker, which reads from the saved
+      place. What if the dead one had just heard Bramble say yes?
+    numbers: [hog_slots, others_slots, shared_over, shared_wait_s, endpoint_cap, capped_slots, isolated_util, hog_backlog_hour]
+    term: bulkhead
+    pictures: ['oxbow-case:shared', 'oxbow-bars:shared', lane-check, 'oxbow-bars:capped', 'oxbow-case:capped', map:oxbow]
+    ask: Every Oxbow address hangs, at the busiest hour. What happens to Ada's delivery to Bramble, and how do we stop it?
+    wrong:
+      - says: 'Add workers, or scale up when it happens'
+        works_at_a_cost: 'capacity for the worst hang sits idle every other day, and Oxbow takes whatever is added'
+      - says: 'A separate pool for each customer'
+        works_at_a_cost: 'idle pools everywhere, and one hung Oxbow address still starves Oxbow''s healthy ones'
+      - says: 'Limit each customer, not each address'
+        breaks: 'one hung address fills its customer''s limit, and that customer''s healthy addresses wait'
+      - says: 'A shared count for each address, in a store every worker checks'
+        works_at_a_cost: 'two store trips per request, and a worker that dies holding a count leaves it stuck until something expires it'
+    exit: Why must every request to one address leave from one worker?
+
+  - id: crash-after-yes
+    title: Survive a crash after the customer said yes
+    reason:
+      kind: example
+      says: >-
+        A worker posts Ada's event. Bramble answers with success and ships the
+        book. The worker dies before marking the record done. Its part's lease
+        runs out, the next owner sends the job again, and Bramble ships a second
+        book.
+    idea: >-
+      From our side, a crash after a yes looks exactly like a lost reply. So we
+      can't promise exactly once. We promise at least once: we keep trying each
+      delivery until it succeeds or its window ends, and some may arrive twice.
+      Then we make a repeat easy to spot. Every request carries the event id and the delivery id,
+      which never change across tries. Bramble keeps the event ids each of its
+      addresses has handled, for at least {{payload_retention_days}}, since a
+      resend can come that late, and drops a request whose event id it has seen
+      there. It saves the id under a unique key in the same transaction that
+      books the shipment, so two copies arriving together can't both pass. The
+      delivery id is for support: it names the record in our history.
+    moves: [wrong-answer-failing]
+    cost: The receiver has to check. A receiver that doesn't acts twice, and we can't make it check.
+    leaves_open: Anyone can post to Bramble's address. How does Bramble know a request came from us?
+    numbers: [payload_retention_days]
+    term: at-least-once
+    pictures: ['lost-record:crash', 'lost-record:again', 'lost-record:dropped']
+    ask: The worker dies right after Bramble said yes. What happens next, and how does Bramble avoid shipping twice?
+    wrong:
+      - says: 'Mark the delivery done before sending'
+        breaks: 'a crash after the mark and before the send loses Ada''s event for good'
+      - says: 'Promise exactly once'
+        breaks: 'we can''t tell a crash after a yes from a lost reply, so either we resend or we risk losing'
+    exit: Why can only the receiver make an event take effect once?
+
+  - id: stranger
+    title: Prove a request came from us
+    reason:
+      kind: example
+      says: 'A stranger posts a payment.succeeded to Bramble''s address, for an order nobody paid for. It looks just like ours, so Bramble ships the book.'
+    idea: >-
+      Each address gets its own secret when it's registered; only we and the
+      customer know it. We post only to https addresses, which hides a request
+      on the way but proves nothing about who sent it. We sign each request with
+      an HMAC: a short code worked out from the secret, the request's ids and its
+      body. Bramble works out the same code from what it got and compares, in
+      constant time. A stranger without the secret can't make a code that
+      matches, and a changed body or id fails too. The secret
+      itself is never sent.
+    moves: [options-with-verdicts]
+    options:
+      - try: 'A fixed token in a header'
+        verdict: breaks
+        why: 'one copied request gives it away, and it says nothing about the body'
+      - try: 'A signature over the request, made with the secret'
+        verdict: 'our pick'
+    cost: Signing costs a little work per request, and the secrets need a store of their own.
+    leaves_open: >-
+      A real request can leak from a log or a proxy, and a copy still carries a
+      good signature. Sent
+      again next month, it passes.
+    numbers: []
+    term: hmac
+    pictures: ['signed-request:signed', 'signed-request:forged']
+    ask: Anyone can post to Bramble's address. How can Bramble tell our requests from a stranger's?
+    wrong:
+      - says: 'Send a fixed token Bramble can check'
+        breaks: 'one copied request gives the token away, and with it any body'
+      - says: 'Only send from our own network addresses'
+        works_at_a_cost: 'it helps, but proves nothing about the body, and our addresses change'
+    exit: Why can't a stranger make a signature that Bramble accepts?
+
+  - id: old-capture
+    title: Make a copied request go stale
+    reason:
+      kind: example
+      says: >-
+        Someone copied our request for Ada's payment last month, and sends it to
+        Bramble today. The signature is good. Bramble kept the event ids for only
+        {{payload_retention_days}}, so the id looks new. Bramble ships again.
+    idea: >-
+      Sign the time too. Each request carries a timestamp, and the signature
+      covers the event id, the delivery id, the timestamp and the body. Bramble
+      checks the signature,
+      then refuses anything older than {{sign_tolerance_min}}. Changing the time
+      breaks the signature, so an old copy can't be made young, and the same
+      goes for a changed event id. Every try gets a
+      fresh timestamp and signature, so a retry hours later isn't refused for
+      its age. A copy sent again within {{sign_tolerance_min}} is caught by its
+      event id, since Bramble keeps ids far longer than that.
+    moves: [tiny-example]
+    worked: >-
+      Three requests reach Bramble. Ours, signed a second ago: accepted. A
+      stranger's, with a made-up signature: refused. Last month's copy, signed
+      long ago: refused for its age. A copy sent again a minute later: the
+      signature and age pass, and the event id catches it.
+    cost: >-
+      Clocks must roughly agree. A receiver whose clock is far off refuses every
+      request. We record each refusal as a failed try, and step 11 shows where
+      the customer sees it.
+    leaves_open: Bramble asks what happened to its deliveries yesterday. Where can it look?
+    numbers: [payload_retention_days, sign_tolerance_min]
+    term: replay-attack
+    pictures: ['signed-request:stale', capture-age]
+    ask: A copied request is sent again a month later. Its signature is good. What stops it?
+    wrong:
+      - says: 'Bramble keeps every event id for ever'
+        works_at_a_cost: 'a list that grows for ever on every customer''s side'
+      - says: 'Put a timestamp in a header, outside the signature'
+        breaks: 'the copier changes the timestamp, and the signature still passes'
+    exit: Why must the timestamp be inside the signature, and why does each try get a new one?
+
+  - id: history
+    title: Show customers what was delivered and what failed
+    reason:
+      kind: requirement
+      says: 'Bramble wants to see every attempt for Ada''s payment: the answer, how long it took, when the next try is due. And to resend one that failed.'
+    idea: >-
+      Every attempt becomes a row in an attempt log, stored by delivery id: the
+      answer, the time taken, and when. A worker that dies mid-try writes no
+      row, so that try never shows. A portal lists Bramble's delivery
+      records by address and time, and shows each one's attempts. A delivery
+      past its retry window sits there as failed, kept to be seen and resent.
+      A resend first sets the record back to waiting, with a fresh window, then
+      puts a new job in the address's part, with the same event id,
+      so it goes through the same limit as any other job and Bramble can still
+      drop a repeat. Bramble drops a resend of an event it already handled, so
+      resends are for deliveries that failed.
+    moves: [deciding-number]
+    why_enough: >-
+      Every try is a row, so the attempt log is the biggest store: {{log_store}}
+      for {{attempt_keep_days}}, against {{payload_store}} of bodies kept
+      {{payload_retention_days}}. A resend needs the body, so it reaches back
+      {{payload_retention_days}}, not {{attempt_keep_days}}.
+    cost: The biggest store we run. Attempts older than {{attempt_keep_days}} are gone.
+    leaves_open: Nothing. This is the final design.
+    numbers: [log_store, attempt_keep_days, payload_store, payload_retention_days]
+    term: dead-letter
+    pictures: [map:history, attempt-list, store-sizes, 'delivery-states:resend']
+    ask: Bramble wants to know what happened to Ada's payment, and to resend it. What do we keep, and where?
+    wrong:
+      - says: 'Keep attempts in the worker''s memory, or in its own log files'
+        breaks: 'a restart wipes them, and Bramble can''t read them'
+      - says: 'A resend posts straight to Bramble'
+        breaks: 'it skips the limit, so a customer resending thousands can flood its own address'
+    exit: Why does a resend reach back only as far as the bodies are kept?
+
+final:
+  picture: map:final
+  flows:
+    - id: flow-event
+      title: Ada's payment, end to end
+      lines:
+        - Fernpay posts a payment.succeeded event with its own key.
+        - The ingest server writes the body under the event id, adds the id to the log, waits for the copy, then answers "accepted".
+        - The matcher reads the id, finds Bramble's subscription, writes the delivery record, and puts a job in the part for Bramble's address.
+        - The worker that owns that part checks the record, sees room under Bramble's limit, and reads the body.
+        - It signs the ids, the timestamp and the body, and posts.
+        - Bramble checks the signature, the age and the event id, ships the book and answers with success.
+        - The worker writes the attempt, marks the record done, and moves its place in the part on.
+    - id: flow-retry
+      title: Bramble is down, then back
+      lines:
+        - The post to Bramble fails. The worker writes the attempt and adds one to the record's tries.
+        - It writes a row to the retry store, with a due time doubled and cut at random.
+        - When the row is due, a scheduler claims it with a lease, puts the job back in the part for Bramble's address, and deletes the row.
+        - The try goes out with a fresh timestamp and signature, and succeeds.
+        - Had the window run out, the record would sit as failed in Bramble's portal, ready to resend.
+  stored: stores
+
+recap:
+  picture: map:final
+  check_yourself: from-exits      # one question per step, from each step's exit
+
+go_deeper:
+  - id: pause
+    title: 'Pausing an address that keeps failing'
+    covers: 'a pause after a run of failures, one probe to resume, failing fast against hanging, and pulling an address''s waiting retries forward by the address index when it returns, so they go out at the limit'
+    pictures: [pause-resume]
+  - id: lane-limits
+    title: 'Setting each address''s limit'
+    covers: 'a busy healthy address near its limit, a limit from its own rate and time to answer, a cap on a customer''s total split into a share for each owner, how long Oxbow''s backlog takes to clear with parked waits capped, and what that cap costs the retry store'
+  - id: half-done
+    title: 'A worker or scheduler that stops halfway'
+    covers: 'a worker that stalls instead of dying, a short lease renewed by a heartbeat and how long a dead owner''s addresses wait, why an address can briefly see twice its limit, normally no more, and a scheduler that dies after queueing jobs and before deleting their rows'
+    pictures: [stalled-worker]
+  - id: rotate-secret
+    title: 'Rotating a secret'
+    covers: 'two secrets valid at once, a signature for each, a leaked secret, and where secrets are kept'
+  - id: inside-address
+    title: 'An address that points inside our network'
+    covers: 'a customer registers an address that leads to one of our own machines; resolve the name at send time, refuse private ranges, connect to the checked address, and follow no redirects'
+  - id: old-resend
+    title: 'Resending an event whose body is gone'
+    covers: 'a resend older than the bodies are kept, what the portal says, and what a customer who needs longer can do'
+  - id: in-order
+    title: 'A customer who needs events in order'
+    covers: 'an ordered list for each address in a store, sent one at a time with only the head retried and nothing parked, and what a stuck event then does to the ones behind it'
+  - id: breaks-first
+    title: 'What breaks first, and a sender that floods us'
+    covers: 'many addresses slowing at once, one customer''s backlog, the scheduler falling behind, the attempt log''s growth, receivers that don''t drop repeats, and a limit on how fast each sender may post'
+
+pictures:
+  - id: question
+    shows: 'Senders post events in; customers'' addresses get them; Oxbow''s addresses hang'
+    kind: 'question picture'
+    look: sketch
+    where: question
+  - id: map
+    shows: 'The system, a stage per step'
+    kind: 'growing system map'
+    look: sketch
+    where: 'every step'
+    stages: [send-now, accept, match, workers, failures, oxbow, stranger, history]
+    note: 'the inline send leaves at accept; down-hour, crash-after-yes and old-capture show the stage before; delivery records come at match; the secret store at stranger; the attempt log and portal at history'
+  - id: oxbow-case
+    shows: 'Oxbow hangs at the busiest hour: what Bramble''s job waits behind, on one pool and with a limit for each address'
+    kind: 'queue drawing, three stages'
+    look: sketch
+    where: [question, oxbow]
+    stages: [crowd, shared, capped]
+  - id: inline-wait
+    shows: 'Fernpay''s post waiting on Bramble''s answer'
+    kind: timeline
+    look: clean
+    where: send-now
+  - id: answer-order
+    shows: 'Where a crash lands: answer first, or store first'
+    kind: 'two timelines with a crash point'
+    look: sketch
+    where: accept
+    stages: [first, after]
+  - id: one-to-many
+    shows: 'One event becomes three records and jobs, then the matcher reads it again'
+    kind: 'rows of cells, three stages'
+    look: sketch
+    where: match
+    stages: [event, jobs, again]
+  - id: one-try
+    shows: 'One job: take it, check the record, read the body, post, mark done'
+    kind: 'numbered flow'
+    look: sketch
+    where: workers
+  - id: open-requests
+    shows: 'Requests open at once: quick answers against hanging ones'
+    kind: 'overlapping bars'
+    look: sketch
+    where: workers
+  - id: delivery-states
+    shows: 'A delivery''s life: queued, sending, waiting, delivered, failed, and a resend'
+    kind: 'state drawing'
+    look: sketch
+    where: [failures, history]
+    stages: [life, resend]
+  - id: due-rows
+    shows: 'A scheduler claiming due rows, and a second one skipping them'
+    kind: 'table, step-through'
+    look: clean
+    where: failures
+  - id: wait-times
+    shows: 'Tries at Bramble from ten to eleven: same wait, growing, cut at random'
+    kind: 'dots on a time axis, four stages'
+    look: clean
+    where: down-hour
+    stages: [down, fixed, growing, spread]
+  - id: oxbow-bars
+    shows: 'Open requests wanted against what the fleet holds, to scale'
+    kind: 'bar chart to scale, two stages'
+    look: clean
+    where: oxbow
+    stages: [shared, capped]
+  - id: lane-check
+    shows: 'The owner''s choice for each job: send, wait in the lane, or park'
+    kind: 'decision drawing'
+    look: sketch
+    where: oxbow
+  - id: lost-record
+    shows: 'A worker dies after Bramble''s yes; the job comes back; Bramble drops it'
+    kind: 'step-through'
+    look: sketch
+    where: crash-after-yes
+    stages: [crash, again, dropped]
+  - id: signed-request
+    shows: 'Requests reaching Bramble and what it checks on each'
+    kind: 'rows of checks, staged'
+    look: sketch
+    where: [stranger, old-capture]
+    stages: [signed, forged, stale]
+  - id: capture-age
+    shows: 'When a copied request is caught: by its age, or by its id'
+    kind: 'bands on a time axis'
+    look: clean
+    where: old-capture
+  - id: attempt-list
+    shows: 'Bramble''s attempt list for Ada''s payment'
+    kind: 'table'
+    look: clean
+    where: history
+  - id: store-sizes
+    shows: 'The stores by size: attempts, bodies, records, waiting retries, subscriptions'
+    kind: 'bar chart, log scale'
+    look: clean
+    where: history
+  - id: flow-event
+    shows: 'Ada''s payment, end to end'
+    kind: 'numbered flow, animated'
+    look: sketch
+    where: final
+  - id: flow-retry
+    shows: 'Bramble is down, then back'
+    kind: 'numbered flow'
+    look: sketch
+    where: final
+  - id: stores
+    shows: 'What''s stored where'
+    kind: tables
+    look: clean
+    where: final
+  - id: pause-resume
+    shows: 'An address paused, probed, and back, with its retries pulled forward'
+    kind: 'state drawing'
+    look: sketch
+    where: 'go deeper'
+  - id: stalled-worker
+    shows: 'A stalled worker losing its part to another'
+    kind: step-through
+    look: sketch
+    where: 'go deeper'
+
+# numbers_draft: ids for numbers.yaml, with a formula sketch. Givens first.
+#   givens: events_per_day, subs_per_event, peak_factor, endpoints, fail_pct,
+#     retries_per_failed, avg_latency_s, timeout_s, slots_per_worker, target_util,
+#     spare_workers, hog_share_pct, hog_endpoints, endpoint_cap, event_bytes,
+#     attempt_log_bytes, delivery_row_bytes, payload_retention_days, attempt_keep_days,
+#     sub_row_bytes, avg_pending_days, pending_row_bytes, first_wait_s, wait_factor,
+#     wait_cap_h, retry_window_h, sign_tolerance_min, park_cap_min, lease_s, hang_check_min
+#   deliveries_day    = events_per_day * subs_per_event
+#   peak_first_qps    = deliveries_day / DAY * peak_factor              (match)
+#   sub_bytes         = endpoints * sub_row_bytes                       (match: fits in memory)
+#   failing_day       = deliveries_day * fail_pct / 100
+#   attempts_day      = deliveries_day + failing_day * retries_per_failed
+#   peak_attempt_qps  = attempts_day / DAY * peak_factor                (workers)
+#   slots_needed      = peak_attempt_qps * avg_latency_s                (workers)
+#   workers           = ceil(slots_needed / (slots_per_worker * target_util/100)) + spare_workers
+#   fleet_slots       = workers * slots_per_worker
+#   pending_retries   = failing_day * avg_pending_days                  (failures)
+#   pending_bytes     = pending_retries * pending_row_bytes
+#   fixed_tries_hour  = HOUR / first_wait_s                           (down-hour: same wait every time)
+#   growing_tries_hour = floor(log2(HOUR / first_wait_s + 1))         (down-hour: doubling)
+#   cap_steps         = ceil(log2(wait_cap_h*HOUR / first_wait_s)) (aside)
+#   to_cap_s          = first_wait_s * (wait_factor ** cap_steps - 1)   (aside)
+#   max_retries       = cap_steps + floor((retry_window_h*HOUR - to_cap_s) / (wait_cap_h*HOUR))
+#   hog_slots         = peak_first_qps * hog_share_pct/100 * timeout_s  (oxbow)
+#   peak_retry_qps    = failing_day * retries_per_failed / DAY * peak_factor   (failures: schedulers)
+#   others_slots      = slots_needed * (100 - hog_share_pct) / 100      (oxbow: everyone but Oxbow)
+#   shared_demand     = others_slots + hog_slots                        (figure)
+#   shared_over       = shared_demand / fleet_slots
+#   shared_wait_s     = (shared_over - 1) * hang_check_min * 60         (oxbow: the wait grows with the hang)
+#   extra_workers     = ceil(hog_slots / (slots_per_worker * target_util/100))
+#   capped_slots      = hog_endpoints * endpoint_cap
+#   isolated_util     = 100 * (others_slots + capped_slots) / fleet_slots
+#   hog_arrival       = peak_first_qps * hog_share_pct / 100
+#   hog_drain         = capped_slots / timeout_s
+#   hog_backlog_hour  = (hog_arrival - hog_drain) * HOUR
+#   hog_catchup_h     = hog_backlog_hour / (capped_slots / avg_latency_s - hog_arrival) / HOUR   (go deeper)
+#   park_writes       = hog_backlog_hour / (park_cap_min * 60)          (go deeper: the cap's cost)
+#   payload_store     = events_per_day * event_bytes * payload_retention_days   (history)
+#   log_store         = attempts_day * attempt_log_bytes * attempt_keep_days   (history)
+#   delivery_store    = deliveries_day * delivery_row_bytes * attempt_keep_days (history)

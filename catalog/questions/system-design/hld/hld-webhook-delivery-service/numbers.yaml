@@ -1,0 +1,279 @@
+# Webhook Delivery Service's numbers. Each one shows only where it decides something; the
+# outline names which step shows which. Units are written as words, so prose reads them aloud well.
+given:
+  - id: events_per_day
+    label: Events senders post in a day
+    value: 500000000
+    unit: events a day
+  - id: subs_per_event
+    label: Addresses one event matches, on average
+    value: 1.5
+    unit: addresses
+  - id: peak_factor
+    label: The busiest hour against an average one
+    value: 4
+    unit: times
+  - id: endpoints
+    label: Addresses registered
+    value: 2000000
+    unit: addresses
+  - id: fail_pct
+    label: Share of first tries that fail
+    value: 5
+    unit: '%'
+  - id: retries_per_failed
+    label: Retries a failing delivery takes, on average
+    value: 6
+    unit: retries
+  - id: avg_latency_s
+    label: How long a try takes, on average, timeouts included
+    value: 0.4
+    unit: seconds
+  - id: timeout_s
+    label: Longest we wait for an answer
+    value: 10
+    unit: seconds
+  - id: slots_per_worker
+    label: Connections one worker holds open
+    value: 500
+    unit: connections
+  - id: target_util
+    label: Share of connections we plan to use
+    value: 60
+    unit: '%'
+  - id: spare_workers
+    label: Spare workers, so one can fail
+    value: 1
+    unit: workers
+  - id: hog_share_pct
+    label: "Oxbow's share of all deliveries"
+    value: 5
+    unit: '%'
+  - id: hog_endpoints
+    label: Addresses Oxbow has
+    value: 200
+    unit: addresses
+  - id: endpoint_cap
+    label: Most requests open to one address at once
+    value: 5
+    unit: requests
+  - id: event_bytes
+    label: Bytes of one event body
+    value: 2000
+    unit: bytes
+  - id: attempt_log_bytes
+    label: Bytes of one attempt row
+    value: 300
+    unit: bytes
+  - id: delivery_row_bytes
+    label: Bytes of one delivery record
+    value: 200
+    unit: bytes
+  - id: payload_retention_days
+    label: Days event bodies are kept
+    value: 7
+    unit: days
+  - id: attempt_keep_days
+    label: Days attempts and delivery records are kept
+    value: 30
+    unit: days
+  - id: sub_row_bytes
+    label: Bytes of one subscription
+    value: 500
+    unit: bytes
+  - id: avg_pending_days
+    label: Days a failing delivery spends waiting in all, set high on purpose
+    value: 1
+    unit: days
+  - id: pending_row_bytes
+    label: Bytes of one waiting row in the retry store
+    value: 120
+    unit: bytes
+  - id: first_wait_s
+    label: Wait before the first retry
+    value: 30
+    unit: seconds
+  - id: wait_factor
+    label: How much each wait grows
+    value: 2
+    unit: times
+  - id: wait_cap_h
+    label: Longest wait between tries
+    value: 6
+    unit: hours
+  - id: retry_window_h
+    label: How long we keep trying
+    value: 72
+    unit: hours
+  - id: sign_tolerance_min
+    label: Oldest signed request a receiver accepts
+    value: 5
+    unit: minutes
+  - id: park_cap_min
+    label: Longest wait for a parked job
+    value: 5
+    unit: minutes
+  - id: lease_s
+    label: How long a part's lease lasts unless renewed
+    value: 5
+    unit: seconds
+  - id: hang_check_min
+    label: How long Oxbow has hung when we look at Ada's wait
+    value: 10
+    unit: minutes
+
+sums:
+  - id: deliveries_day
+    label: Deliveries a day
+    formula: events_per_day * subs_per_event
+    unit: deliveries a day
+  - id: peak_first_qps
+    label: First tries a second at the busiest hour
+    formula: deliveries_day / DAY * peak_factor
+    unit: first tries a second
+  - id: sub_bytes
+    label: Every subscription, in memory
+    formula: endpoints * sub_row_bytes
+    unit: bytes
+  - id: failing_day
+    label: Deliveries a day whose first try fails
+    formula: deliveries_day * fail_pct / 100
+    unit: deliveries a day
+  - id: attempts_day
+    label: Tries a day, retries included
+    formula: deliveries_day + failing_day * retries_per_failed
+    unit: tries a day
+  - id: peak_attempt_qps
+    label: Tries a second at the busiest hour, retries included
+    formula: attempts_day / DAY * peak_factor
+    unit: tries a second
+  - id: slots_needed
+    label: Requests open at once at the busiest hour
+    formula: peak_attempt_qps * avg_latency_s
+    unit: connections
+  - id: peak_retry_qps
+    label: Retries a second at the busiest hour
+    formula: failing_day * retries_per_failed / DAY * peak_factor
+    unit: retries a second
+  - id: workers
+    label: Workers, with room to spare and one spare
+    formula: ceil(slots_needed / (slots_per_worker * target_util / 100)) + spare_workers
+    unit: workers
+  - id: fleet_slots
+    label: Connections the whole fleet holds
+    formula: workers * slots_per_worker
+    unit: connections
+  - id: pending_retries
+    label: Deliveries waiting for a retry at any moment
+    formula: failing_day * avg_pending_days
+    unit: deliveries
+  - id: pending_bytes
+    label: The waiting rows in the retry store
+    formula: pending_retries * pending_row_bytes
+    unit: bytes
+  - id: fixed_tries_hour
+    label: Tries at a down address in an hour, with the same wait every time
+    formula: HOUR / first_wait_s
+    unit: tries
+  - id: growing_tries_hour
+    label: Tries at a down address in an hour, each wait twice the last
+    formula: floor(log2(HOUR / first_wait_s + 1))
+    unit: tries
+  - id: cap_steps
+    label: Retries before the wait reaches its cap
+    formula: ceil(log2(wait_cap_h * HOUR / first_wait_s))
+    unit: retries
+    aside: true
+  - id: to_cap_s
+    label: Time the waits take to reach the cap
+    formula: first_wait_s * (wait_factor ** cap_steps - 1)
+    unit: seconds
+    aside: true
+  - id: max_retries
+    label: Most retries that fit in the window
+    formula: cap_steps + floor((retry_window_h * HOUR - to_cap_s) / (wait_cap_h * HOUR))
+    unit: retries
+  - id: hog_slots
+    label: "Requests Oxbow holds open when every address hangs"
+    formula: peak_first_qps * hog_share_pct / 100 * timeout_s
+    unit: connections
+  - id: others_slots
+    label: Requests everyone but Oxbow holds open at the busiest hour
+    formula: slots_needed * (100 - hog_share_pct) / 100
+    unit: connections
+  - id: shared_demand
+    label: Requests wanted open on one shared pool while Oxbow hangs
+    formula: others_slots + hog_slots
+    unit: connections
+    aside: true
+  - id: shared_over
+    label: Everything wanted on one shared pool, against what the fleet holds
+    formula: shared_demand / fleet_slots
+    unit: times
+  - id: shared_wait_s
+    label: "Ada's wait in a shared queue, ten minutes into Oxbow's hang"
+    formula: (shared_over - 1) * hang_check_min * 60
+    unit: seconds
+  - id: extra_workers
+    label: Workers it would take to hold Oxbow's hang as well
+    formula: ceil(hog_slots / (slots_per_worker * target_util / 100))
+    unit: workers
+  - id: capped_slots
+    label: Most requests Oxbow can hold open with a limit for each address
+    formula: hog_endpoints * endpoint_cap
+    unit: connections
+  - id: isolated_util
+    label: Share of the fleet in use, with Oxbow limited
+    formula: 100 * (others_slots + capped_slots) / fleet_slots
+    unit: '%'
+  - id: hog_arrival
+    label: "Oxbow's first tries a second at the busiest hour"
+    formula: peak_first_qps * hog_share_pct / 100
+    unit: jobs a second
+    aside: true
+  - id: hog_drain
+    label: "Oxbow's jobs a second its limits let through while it hangs"
+    formula: capped_slots / timeout_s
+    unit: jobs a second
+    aside: true
+  - id: hog_backlog_hour
+    label: "Oxbow's jobs parked in an hour of hang"
+    formula: (hog_arrival - hog_drain) * HOUR
+    unit: jobs
+  - id: payload_store
+    label: Event bodies, kept a week
+    formula: events_per_day * event_bytes * payload_retention_days
+    unit: bytes
+  - id: log_store
+    label: The attempt log
+    formula: attempts_day * attempt_log_bytes * attempt_keep_days
+    unit: bytes
+  - id: delivery_store
+    label: The delivery records
+    formula: deliveries_day * delivery_row_bytes * attempt_keep_days
+    unit: bytes
+  - id: capped_demand
+    label: Requests wanted open with Oxbow limited
+    formula: others_slots + capped_slots
+    unit: connections
+    aside: true
+  - id: hog_catchup_h
+    label: "Time to clear Oxbow's hour of backlog once it answers again"
+    formula: hog_backlog_hour / (capped_slots / avg_latency_s - hog_arrival) / HOUR
+    unit: hours
+    aside: true
+  - id: park_writes
+    label: "Writes a second on the retry store from re-parking Oxbow's jobs, an hour in"
+    formula: hog_backlog_hour / (park_cap_min * 60)
+    unit: writes a second
+    aside: true
+  - id: endpoint_max_rate
+    label: Requests a second one address gets at its limit, answering at the average
+    formula: endpoint_cap / avg_latency_s
+    unit: requests a second
+    aside: true
+  - id: hog_endpoint_rate
+    label: "Requests a second one Oxbow address gets at the busiest hour"
+    formula: hog_arrival / hog_endpoints
+    unit: requests a second
+    aside: true
