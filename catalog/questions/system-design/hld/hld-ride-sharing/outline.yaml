@@ -1,0 +1,724 @@
+# Ride Sharing: the story's spine, written before any other file, from the question alone.
+# Every other file of the question names these step ids. A number is an id in
+# numbers.yaml; a picture is an id in figures.yaml (map:<step> is the growing map's
+# stage for that step; <figure>:<group> is a staged figure shown up to that group).
+# v2, 14 Dec 2026: the outline review folded in (many cities, Lena inside Nadia's
+# square, a region is a whole metro area with one database, the index's state hint,
+# one ride server until the claim, decline and the end time on both records,
+# synchronous copies, the quote as the term, the charge's two failures, routing's
+# timeout, three more pushes).
+outline: 1
+question: hld-ride-sharing
+
+hard: >-
+  It is two systems in one. Phones send a flood of positions all day, where a
+  lost one costs nothing because the next comes seconds later. Next to it runs a
+  slow, careful path where one mistake puts a driver on two rides, or charges a
+  rider more than the price they were shown. The design works once the two are
+  kept apart, and each is built for what it is.
+
+way_in:
+  main: follow-one-thing
+  also: [grow-by-pressure, two-people-one-thing]
+  why: >-
+    A ride has a clear order that anyone has lived through: see a price, ask,
+    get a car, watch it come, ride, pay. So we follow one ride, Nadia's, from
+    her tap to her charge, and each moment of it asks for one idea. It starts
+    from one database and one server, which a newcomer follows in the first
+    minute. Then the position rate breaks it, and the story splits into the fast
+    path for positions and the careful path for rides. The careful path's hard
+    moment, two riders wanting one driver, is set in the question as a problem
+    to keep in mind and paid off at the claim. The price promise comes late,
+    though the rider sees a price first, because it only bites at the end of
+    the ride, and it needs the store and the index built by then.
+
+example:
+  story: >-
+    Nadia stands outside the station on Quay Street at 18:02 and asks for a ride
+    home. Her app shows 14 dollars. Lena is the closest driver in a straight
+    line, inside Nadia's square of the map, but across the river. Omar is a
+    little further, just over the edge of her square, and much sooner by road.
+    Omar takes her, drives through the harbour tunnel on the way, and at the end
+    the charge gets no answer.
+  small: >-
+    The problem to keep in mind, set in the question. At 18:02, Nadia and Theo
+    ask for a ride a street apart, and two of our servers each pick Omar, the
+    best free driver for both. Each reads Omar as free, and each is about to
+    send him an offer. Who gets Omar, and who decides? The claim step pays it
+    off: one record per driver, changed only if it still says free, so the
+    database takes the two claims in turn, and Theo's server finds Omar taken
+    and offers Theo the next driver.
+  values:
+    rider: Nadia
+    second_rider: Theo
+    driver: Omar
+    other_driver: Lena
+    pickup: 'the station on Quay Street'
+    time: '18:02'
+    price_shown: '{{price_shown}}'
+    price_at_end: '{{price_at_end}}'
+
+scope:
+  asks:
+    - you: How many drivers and rides?
+      them: At peak {{online_drivers}} are online, and there are {{rides_per_day}} a day.
+    - you: One city, or many?
+      them: Many cities. Those numbers are totals. Build one service, then say how it splits by region.
+    - you: How often does a driver's phone send its position?
+      them: Every {{location_interval}}, while the driver's app is on.
+    - you: Do we need road-accurate arrival times?
+      them: Yes, from a routing service you can call.
+    - you: Is the price fixed?
+      them: No. Busy places cost more. But the price is shown before the rider asks, and what they were shown is what they pay, unless they change the destination.
+    - you: Can a driver turn a ride down?
+      them: Yes. An offer the driver doesn't answer lapses after a short time.
+    - you: How good is the drivers' signal?
+      them: Poor in places. Phones drop out in tunnels and parking garages, and positions must keep flowing when they come back.
+  must:
+    - Let a rider see a price, ask for a ride, get a nearby driver, and watch the car arrive.
+    - Give a nearby driver an offer to accept or turn down.
+    - Track the trip to the destination, and charge the price the rider was shown.
+    - Never put one driver on two rides, or give one ride two drivers.
+  well:
+    - '{{online_drivers}} online at peak, each sending a position every {{location_interval}}.'
+    - '{{rides_per_day}} a day, and a rider matched within seconds.'
+    - Positions keep flowing from phones that drop in and out.
+    - One busy city never slows the others.
+  not_now:
+    - Shared rides, and rides booked for later. Both come back as variants for practice.
+    - Signing up drivers.
+    - The payment processor itself. We call it as a service.
+
+numbers_that_matter:
+  - n: location_qps
+    decides: 'Positions can''t go through a database. They need a path of their own.'
+  - n: peak_ride_qps
+    decides: 'Rides are few. One careful, consistent database takes every claim.'
+  - n: index_size
+    decides: 'The newest position of every driver fits in one machine''s memory, so nearby search runs in memory.'
+
+steps:
+  - id: one-database
+    title: Find a driver for one rider
+    reason:
+      kind: requirement
+      says: 'Nadia asks for a ride from the station. Someone near her has to get the offer.'
+    idea: >-
+      One database with two tables, and one ride server. Each driver's phone
+      updates its row in drivers with where it is now. The app shows Nadia an
+      estimate, the distance home times the price per mile now. Her request
+      saves a trip row first, so a restarted server picks it up. Then a query picks the
+      nearest free driver in a straight line, marks him offered, and sends him
+      the offer. For now the one server handles one request at a time. At the
+      end, the fare is the miles driven times the price per mile then.
+    moves: [simplest-design, real-sql]
+    cost: Every position is a write to the same table, with a location index, that the trips depend on.
+    leaves_open: Fine for a small town. At our size the positions alone swamp the database.
+    numbers: [price_shown]
+    term: geospatial-index
+    pictures: [map:one-database, first-tables]
+    ask: What's the simplest way to find Nadia a driver?
+    wrong:
+      - says: 'Send the request to every driver in the city'
+        breaks: 'thousands of offers for one ride, and drivers miles away get them'
+    exit: Why does the trip row get saved before anyone looks for a driver?
+
+  - id: positions-in-memory
+    title: Take in a flood of positions
+    reason:
+      kind: number
+      n: location_qps
+      against: db_writes
+      says: 'Every phone writes every few seconds. That is far more indexed writes than one database takes, and the trips wait behind them.'
+    idea: >-
+      Split the two. Trips and drivers' states stay in the database. Positions
+      go to a location service, which keeps only each driver's newest one, in
+      memory: a new position overwrites the old. All of them together come to
+      {{index_size}}, so they fit in one machine's memory. The phone doesn't
+      wait for an answer, and a lost position costs nothing yet, since the next
+      comes seconds later.
+    moves: [breaking-number, options-with-verdicts]
+    options:
+      - try: 'A bigger database'
+        verdict: breaks
+        why: 'no single database takes {{location_qps}} indexed writes, all day'
+      - try: 'Positions split over many databases'
+        verdict: 'works at a cost'
+        why: 'it takes {{db_count}}, with a disk write and an index update per position, to keep data that is old in seconds'
+      - try: 'Keep only the newest position per driver, in memory'
+        verdict: 'our pick'
+    cost: >-
+      The positions live only in memory, so a restart loses them. Each phone
+      sends again within {{location_interval}}, so the index is full again by
+      then. Trips never lived there, so nothing that matters is lost.
+    leaves_open: Finding Nadia's nearest driver still means checking every driver.
+    numbers: [location_qps, db_writes, index_size, db_count]
+    term: soft-state
+    pictures: [map:positions-in-memory, two-rates, live-positions]
+    ask: Positions arrive at {{location_qps}}. One database takes about {{db_writes}}. Where do they go?
+    wrong:
+      - says: 'Keep every position in a database'
+        breaks: 'that is {{location_per_day}} a day, and an indexed write each, for data that is old in seconds'
+      - says: 'Write positions in batches to the same database'
+        works_at_a_cost: 'fewer writes, but the trips still share a store with the flood, and positions arrive late'
+    exit: Why is it fine to lose a position, but not a trip?
+
+  - id: nearby-cells
+    title: Look only near the rider
+    reason:
+      kind: number
+      n: scan_checks
+      against: scan_cores
+      says: >-
+        Each request measures the distance to all {{online_drivers}}. At peak
+        that is {{scan_checks}}, about {{scan_cores}} kept busy. It fits, but
+        nearly all of it is drivers in other cities.
+    idea: >-
+      Draw squares on the map, and keep a list of the drivers in each. A
+      position moves a driver from one list to another only when he crosses an
+      edge. To find drivers near Nadia, look in her square and the eight around
+      it, since the nearest driver may be just across an edge. Squares also let
+      a few index machines each hold some areas; a search near an area's edge
+      asks both. Each entry also carries the driver's state as a hint, written
+      by the ride server after each change, so the search passes over busy
+      drivers. The database still decides.
+    moves: [tiny-example, options-with-verdicts]
+    worked: >-
+      Nadia stands near the east edge of her square. Lena is inside it, a
+      little closer in a straight line. Omar is just over the east edge, a
+      little further. Looking only in her own square finds Lena and misses
+      Omar, who could as easily have been the closest. The nine squares find
+      both.
+    options:
+      - try: 'Check every driver'
+        verdict: 'works at a cost'
+        why: 'a distance to every online driver per request, nearly all of them miles away'
+      - try: 'A geospatial database'
+        verdict: 'works at a cost'
+        why: 'answers the question well, but every position is an indexed write again'
+      - try: 'Squares in memory, the rider''s and the eight around it'
+        verdict: 'our pick'
+    cost: >-
+      A square's size must suit both the busy centre and the empty edges. A
+      square too big holds too many drivers; one too small means more squares
+      to look in.
+    leaves_open: The nearest driver in a straight line may not be the nearest by road.
+    numbers: [scan_checks, scan_cores]
+    term: grid-cell
+    pictures: [map:nearby-cells, 'nadia-edge:her-square', 'nadia-edge:wider-look']
+    ask: How do you find the drivers near Nadia without looking at every driver?
+    wrong:
+      - says: 'Look only in Nadia''s own square'
+        breaks: 'Omar is just across the edge, and is missed'
+    exit: Why look in the eight squares around the rider, not just hers?
+
+  - id: road-time
+    title: Choose by time on the road
+    reason:
+      kind: example
+      says: 'Lena is closer to Nadia in a straight line, but across the river. By road, Omar gets there much sooner.'
+    idea: >-
+      Narrow cheaply first, then ask the costly question of a few. Sort the
+      drivers in the nine squares by straight distance, and keep the closest
+      {{eta_candidates}}. Ask the routing service for each one's time by road,
+      and offer the ride to the quickest. A routing call that takes longer than
+      {{routing_timeout}} is dropped. Drivers with a time rank first; any
+      without one follow in straight-line order, since a time and a distance
+      can't be ranked together.
+    moves: [tiny-example, deciding-number]
+    why_enough: >-
+      A driver far down the straight-line list is very rarely the quickest by
+      road, and each routing call costs time. A few is enough to step around a
+      river or a highway. At peak that is {{routing_qps}} routing calls, a
+      load the routing service is built for.
+    cost: A routing call per candidate, on the path that has to answer within seconds.
+    leaves_open: Two riders near each other may choose the same driver at the same moment.
+    numbers: [eta_candidates, routing_timeout, routing_qps]
+    term: eta
+    pictures: [map:road-time, river, whole-city-to-one]
+    ask: Lena is the closest driver in a straight line. Should she get Nadia's ride?
+    wrong:
+      - says: 'Yes, the closest driver gets it'
+        breaks: 'Lena is across the river, a long way from the nearest bridge'
+      - says: 'Ask routing for every driver in the nine squares'
+        works_at_a_cost: 'dozens of routing calls for one ride, nearly all wasted'
+    exit: Why narrow by straight distance before asking for times by road?
+
+  - id: claim
+    title: Never give one driver two rides
+    reason:
+      kind: example
+      says: 'One ride server can''t take the peak, and if it dies no ride starts, so we run several. Then Nadia and Theo ask at 18:02, a street apart, and two servers each read Omar as free.'
+    idea: >-
+      Each driver has one record in the database, with a few states: free,
+      offered, on a trip. A change is one write that lands only if the record
+      still says what the server read. The claim changes two records in one
+      transaction: Omar from free to offered for Nadia's trip, and the trip
+      from waiting to offered to Omar. The database takes the two claims in
+      turn. The first lands; the second finds Omar offered, writes nothing, and
+      tries Theo's next driver. The app gives each tap a request id, unique in
+      trips, so a resent request finds the trip it made; the check on the trip
+      stops two servers working on that one trip both landing a claim.
+    moves: [tiny-example, options-with-verdicts]
+    options:
+      - try: 'Offer to every nearby driver, first to accept wins'
+        verdict: 'works at a cost'
+        why: 'safe with one checked write on the trip, but every nearby driver is interrupted, and those who lose the race stop accepting'
+      - try: 'Lock Omar in the ride server''s memory'
+        verdict: breaks
+        why: 'the other ride server can''t see that lock, and it dies with the server'
+      - try: 'One record per driver, changed by a write that checks it first'
+        verdict: 'our pick'
+    cost: >-
+      One offer at a time, so a ride is slower to fill when drivers say no. The
+      load is small: about {{writes_per_ride}} a ride, {{ride_db_writes}} at
+      peak, well within one database. Its copy is written before a claim is
+      confirmed, since a copy that lags can lose the last claim on failover and
+      give Omar to two riders. With the database down, no new ride starts, and
+      the app says so. A stale hint that says free costs one failed claim; one
+      that says busy would hide a driver, so hints expire and no hint counts as
+      free.
+    leaves_open: Omar may never answer, or the server that made the offer may die. Then Omar and the trip are both stuck at offered.
+    numbers: [peak_ride_qps, writes_per_ride, ride_db_writes]
+    term: compare-and-set
+    pictures: [map:claim, 'omar-record:claim', two-servers]
+    ask: Two ride servers pick Omar at the same instant. What stops both offers going out?
+    wrong:
+      - says: 'Read Omar''s state, and if free, write offered'
+        breaks: 'both servers read free before either writes, so both write offered'
+      - says: 'Lock Omar in the ride server''s memory'
+        breaks: 'the other server can''t see that lock'
+      - says: 'Claim Omar but not the trip'
+        breaks: 'Nadia''s resent request reaches a second server while the first is still matching, and her one trip gets two drivers'
+    exit: Why does the claim change the driver and the trip in one transaction?
+
+  - id: offer-expiry
+    title: Let an unanswered offer lapse
+    reason:
+      kind: example
+      says: 'Omar''s phone shows the offer, but he doesn''t tap. Or he taps after it ended. Or the ride server dies while it waits.'
+    idea: >-
+      The claim writes the offer's end into both records, {{offer_seconds}} on,
+      by the database's clock. An accept is the same kind of write: it lands
+      only if this offer is still Omar's and still open, judged by that clock,
+      never the phone's, and moves the trip to driving to pickup; a repeated
+      accept finds the trip already his and says yes. A decline is one too: Omar
+      back to free, the trip back to waiting, Omar skipped, and the ride server
+      that took it goes on. A claim takes a driver who is free or whose offer
+      has ended. A sweeper looks every few seconds for trips at offered past the
+      end, or left waiting too long, and hands them back to a ride server. Every
+      write that touches a driver checks he still holds this trip.
+    moves: [wrong-answer-failing, numbered-flow]
+    cost: >-
+      Nadia waits up to {{offer_seconds}}, plus up to one sweep, for each driver
+      who doesn't answer. A late tap gets "this offer has ended", and the search
+      has moved on.
+    leaves_open: Omar accepts. Now Nadia wants to watch his car come.
+    numbers: [offer_seconds]
+    term: lease
+    pictures: [map:offer-expiry, 'omar-record:offer-expiry', late-tap]
+    ask: The server that sent Omar the offer dies before he answers. What frees Omar and the trip?
+    wrong:
+      - says: 'The driver''s app decides when the offer has ended'
+        breaks: 'a phone''s clock can be wrong or changed, so a late tap passes as on time'
+      - says: 'The ride server frees Omar when the time runs out'
+        breaks: 'a dead server frees no one, and Omar is stuck at offered'
+    exit: Whose clock decides that an offer has ended, and why?
+
+  - id: watch-the-car
+    title: Show the rider her car coming
+    reason:
+      kind: requirement
+      says: >-
+        Nadia watches Omar's car on her map, and so does every rider whose ride
+        is under way: {{concurrent_trips}} at once at peak. The same positions
+        must also be saved as each trip's route.
+    idea: >-
+      Phones keep a connection open to a location server, and a registry says
+      which server holds each phone. The location service writes each position
+      once to a stream, a log of positions in order, split by driver. Every
+      reader keeps its own place in it: the index, and a trip tracker. When Omar
+      accepts, the ride server tells the tracker he is Nadia's driver. The
+      tracker sends each of his positions on to Nadia's app, and adds them in
+      batches to a route store split by trip, reading the stream again from its
+      last saved place after a crash. A slow reader holds up nobody else.
+    moves: [options-with-verdicts]
+    options:
+      - try: 'The rider''s phone asks for the car''s position every second'
+        verdict: 'works at a cost'
+        why: 'a request a second from every waiting rider, mostly answered with the same point'
+      - try: 'The index sends positions to the riders'
+        verdict: 'works at a cost'
+        why: 'every new reader slows the index that the search depends on'
+      - try: 'Write once to a stream, each reader at its own pace'
+        verdict: 'our pick'
+    cost: A stream to run, and a step between a phone and the index. If a reader falls behind, its riders see the car a little late.
+    leaves_open: Omar drives into the harbour tunnel, and his phone goes quiet.
+    numbers: [concurrent_trips, trip_push_qps]
+    term: stream
+    pictures: [map:watch-the-car, one-update-many-readers]
+    ask: Nadia wants to see Omar's car move on her map. How do his positions reach her phone?
+    wrong:
+      - says: 'Nadia''s phone asks the server every second'
+        works_at_a_cost: 'a request a second from every waiting rider'
+      - says: 'Omar''s phone sends to Nadia''s directly'
+        breaks: 'phones can''t reach each other reliably, and nothing records the route'
+    exit: Why does each reader keep its own place in the stream?
+
+  - id: tunnel
+    title: Keep going through a tunnel
+    reason:
+      kind: example
+      says: 'Omar drives into the harbour tunnel with Nadia. For two minutes his phone sends nothing, then it comes out with a burst of old points.'
+    idea: >-
+      While nothing comes, Nadia's map holds Omar's last point and marks it old.
+      The location service now answers once a point is in the stream, and the
+      phone keeps every point with no answer yet. Each point carries a number,
+      one higher than the last. The route takes them all, in number order, so
+      it has no gap. The index and Nadia's map take a point only if its number
+      is higher than the one they hold; a number, unlike the phone's clock,
+      can't be set back. A free driver whose phone stays quiet past
+      {{entry_ttl}}, by the server's clock, drops out of the index, so the
+      search never offers a ride to a dead phone.
+    moves: [tiny-example, wrong-answer-failing]
+    cost: >-
+      For a while, the map shows where Omar was, not where he is, and says so.
+      A driver who drops out for a moment misses offers until his next position.
+    leaves_open: Omar drops Nadia at home. What does she pay?
+    numbers: [entry_ttl]
+    term: heartbeat
+    pictures: [map:tunnel, tunnel]
+    ask: Omar's phone comes out of the tunnel with two minutes of old points. What do the index and the route do with them?
+    wrong:
+      - says: 'Apply the points in the order they arrive'
+        breaks: 'the burst can land after a newer point, and Nadia sees the car jump backwards'
+      - says: 'Drop the old points'
+        breaks: 'the route has a two-minute hole, and the trip''s record is wrong'
+    exit: Why does the route keep the old points, while the index ignores them?
+
+  - id: quote
+    title: Charge the price the rider saw
+    reason:
+      kind: example
+      says: 'Nadia saw {{price_shown}}. While she rides, a concert ends nearby and prices jump. At the end, the miles times the price per mile then comes to {{price_at_end}}.'
+    idea: >-
+      A pricing service sets the price per square from how many riders ask
+      there and how many free drivers the index holds there. When Nadia looks
+      at a price, pricing saves it as a quote, with an end a few minutes on,
+      and returns its id. Her request carries the quote's id, the trip copies
+      its price, and the charge uses it. Quotes that end unused are deleted.
+      Each quote id can start one trip only, so it serves as the request id.
+    moves: [wrong-answer-failing, options-with-verdicts]
+    options:
+      - try: 'Work out the fare at the end'
+        verdict: breaks
+        why: 'Nadia pays {{price_at_end}} after being shown {{price_shown}}'
+      - try: 'Show a range'
+        verdict: 'works at a cost'
+        why: 'a weaker promise than the one asked for'
+      - try: 'Save the price as a quote, and charge the quote'
+        verdict: 'our pick'
+    cost: >-
+      The company takes the risk of a long detour or a slow route. A changed
+      destination is a new quote that Nadia accepts, recorded on the trip,
+      never a silent new price.
+    leaves_open: The trip ends, and the charge has to go through exactly once, even when its answer is lost.
+    numbers: [price_shown, price_at_end, quote_minutes]
+    term: quote
+    pictures: [map:quote, busy-evening, nadia-price]
+    ask: Nadia saw {{price_shown}}, then prices jumped during her ride. What does she pay, and how does the system know?
+    wrong:
+      - says: 'Work out the fare at the end from the distance'
+        breaks: 'prices moved during the ride, so she pays more than she was shown'
+      - says: 'The phone sends back the price it showed'
+        breaks: 'a phone can send any price it likes'
+    exit: What stops a rider keeping an old cheap quote for later?
+
+  - id: charge-once
+    title: Charge once, even when the answer is lost
+    reason:
+      kind: example
+      says: 'Omar ends the trip. We ask the payment service for {{price_shown}}, and the answer never comes. Did it go through?'
+    idea: >-
+      Ending the trip writes a charge still to be sent, in the same transaction
+      as the trip's new state, so a crash can't end the trip and forget the
+      charge. The end is a checked write too, so a resent "end trip" writes
+      nothing more. A worker sends every pending charge, with the trip's id as
+      an idempotency key, a name the payment service uses to spot a repeat.
+      With no answer, the worker sends it again with the same key, waiting
+      longer each time, until the payment service answers. A repeat with a key
+      it has seen is answered, not charged. The key is the trip's id plus an
+      attempt number. A refused card is an answer: the worker stops and marks
+      the charge unpaid, and a new card is the next attempt.
+    moves: [wrong-answer-failing, numbered-flow]
+    cost: >-
+      A charge may land a little after the trip ends. If the card is refused,
+      the trip is still done and Omar is still paid; Nadia is asked for another
+      card, and can't book again until it is settled.
+    leaves_open: Everything so far runs as one system for every city. One city's busy night reaches all the others.
+    numbers: [price_shown]
+    term: idempotency-key
+    pictures: [map:charge-once, lost-answer]
+    ask: The charge gets no answer. Do we send it again, and how do we know Nadia pays once?
+    wrong:
+      - says: 'Don''t retry, in case it went through'
+        breaks: 'if it didn''t, Nadia rode free and nobody finds out'
+      - says: 'Retry with a new request'
+        breaks: 'if the first went through, she pays twice'
+    exit: Why is the charge written in the same transaction that ends the trip?
+
+  - id: by-region
+    title: Keep one city's rush from the others
+    reason:
+      kind: requirement
+      says: >-
+        A concert ends near Quay Street, and thousands ask at once. Everything
+        is shared, so riders in every other city could wait behind them. And a
+        failed database stops every city.
+    idea: >-
+      Split by region, a whole metro area. Each region gets its own index, its
+      own part of the stream, its own ride servers and its own database, which
+      holds its drivers, trips and quotes. A rider's or free driver's position
+      picks the region; on a trip, positions go to the trip's region. Borders
+      run through empty country, so a rider's nearby drivers are in her own
+      region. The busiest regions get more machines. The split buys failure
+      isolation, not room.
+    moves: [options-with-verdicts]
+    options:
+      - try: 'One index and one database for every city'
+        verdict: 'works at a cost'
+        why: 'they fit, but one city''s rush could slow them all, and one failure stops them all'
+      - try: 'Split by driver id'
+        verdict: 'works at a cost'
+        why: 'spreads the load, but every search asks every machine'
+      - try: 'Split by region'
+        verdict: 'our pick'
+    cost: >-
+      A whole region down stops its rides until it is back; its positions come
+      again from the phones. Every other city carries on.
+    leaves_open: Nothing. This is the final design.
+    numbers: [index_size]
+    term: sharding
+    pictures: [concert-night, map:by-region]
+    ask: A concert ends near Quay Street. How do we keep that rush from slowing riders in other cities?
+    wrong:
+      - says: 'Split drivers across machines by driver id'
+        works_at_a_cost: 'a search near Nadia has to ask every machine'
+    exit: Why split by region rather than by driver?
+
+final:
+  picture: map:final
+  flows:
+    - id: flow-request
+      title: Nadia asks for a ride
+      lines:
+        - Pricing has saved Nadia's quote. She asks for the ride with its id.
+        - The ride server checks the quote and saves the trip.
+        - It asks her region's index for free drivers in her square and the eight around it.
+        - It keeps the closest {{eta_candidates}} and asks routing for each one's time by road.
+        - It claims Omar and the trip in one checked write, with the offer's end by the database's clock.
+        - Omar taps accept in time, and the write moves him and the trip on.
+    - id: flow-position
+      title: Omar's position, in and out
+      lines:
+        - Omar's phone sends a position down its open connection.
+        - The location service writes it once to its region's stream.
+        - The index overwrites Omar's entry, moving him between squares if he crossed an edge.
+        - The trip tracker sends it to Nadia's map and adds it to the route.
+    - id: flow-end
+      title: The trip ends and is charged
+      lines:
+        - Omar ends the trip. One transaction marks it done, frees Omar and writes a pending charge.
+        - A worker sends the charge for the quoted price, with the trip's id and attempt number as its key.
+        - The payment service confirms, and the worker marks the charge sent.
+  stored: stores
+
+recap:
+  picture: map:final
+  check_yourself: from-exits      # one question per step, from each step's exit
+
+go_deeper:
+  - id: stadium
+    title: 'A stadium empties'
+    covers: 'thousands of drivers and riders in a few squares: splitting busy squares smaller, capping candidates, and what pricing does there'
+    pictures: [stadium]
+  - id: lost-node
+    title: 'An index machine lags or is lost'
+    covers: 'a reader that falls behind the stream, and a lost index machine refilling from the next round of positions or a standby; what the search does meanwhile'
+    pictures: [lost-node]
+  - id: cell-shapes
+    title: 'Squares, hexagons and codes for the map'
+    covers: 'square grids, hexagons, a code for each patch of the map, a map split into smaller and smaller squares, and picking a size'
+    pictures: [cell-shapes]
+  - id: cancel
+    title: 'A rider cancels'
+    covers: 'a cancel is one more checked write on the trip; what happens to an offer in flight and to a driver already on the way; a driver who cancels or goes quiet'
+  - id: batch-matching
+    title: 'Matching nearby riders together'
+    covers: 'holding requests for a moment and pairing several riders with several drivers at once, against one at a time'
+  - id: crossing-regions
+    title: 'A driver crosses into another region'
+    covers: 'a driver on a trip sends to the region where it began; a free driver moves, marked gone in the old database before the new one adds him'
+  - id: pricing-down
+    title: 'When pricing is down'
+    covers: 'falling back to the last published price per square, with a limit on the rise, rather than refusing rides'
+  - id: other-ways
+    title: 'Other ways and next steps'
+    covers: 'shared rides, rides booked for later, holding the money first, drivers faking their position, and what we would watch'
+
+pictures:
+  - id: question
+    shows: 'A rider, nearby cars, a price shown first, and a car arriving'
+    kind: 'question picture'
+    look: sketch
+    where: question
+  - id: map
+    shows: 'The system, a stage per step'
+    kind: 'growing system map'
+    look: sketch
+    where: 'every step'
+    stages: [one-database, positions-in-memory, nearby-cells, road-time, claim, offer-expiry, watch-the-car, quote, charge-once, by-region]
+    note: 'positions leave the database at positions-in-memory; the index becomes squares at nearby-cells; routing at road-time; several ride servers at claim; the sweeper at offer-expiry; the stream and tracker at watch-the-car; tunnel shows the stage before; pricing at quote; the charge worker and payment service at charge-once; regions at by-region'
+  - id: first-tables
+    shows: 'The drivers and trips tables, and the nearest-driver query'
+    kind: 'table and SQL'
+    look: clean
+    where: one-database
+  - id: two-rates
+    shows: 'Positions a second, ride requests a second, and one database''s writes, to scale'
+    kind: 'bar chart to scale'
+    look: clean
+    where: positions-in-memory
+  - id: live-positions
+    shows: 'Every driver''s newest position against a day of every position, to scale'
+    kind: 'bar chart to scale'
+    look: clean
+    where: positions-in-memory
+  - id: nadia-edge
+    shows: 'Nadia near a square''s edge: her square, then the nine around her'
+    kind: 'grid on a map, two stages'
+    look: sketch
+    where: nearby-cells
+    stages: [her-square, wider-look]
+  - id: river
+    shows: 'Lena across the river and Omar by road, with their times'
+    kind: 'hand-made map'
+    look: sketch
+    where: road-time
+  - id: whole-city-to-one
+    shows: 'Every driver, then the nine squares, the closest few, times by road, one offer'
+    kind: 'narrowing funnel'
+    look: clean
+    where: road-time
+  - id: omar-record
+    shows: 'Omar''s record: free, offered, on a trip, and the writes between them'
+    kind: 'state diagram, staged'
+    look: sketch
+    where: [claim, offer-expiry]
+    stages: [claim, offer-expiry]
+  - id: two-servers
+    shows: 'Two ride servers claim Omar at the same instant'
+    kind: 'sequence diagram'
+    look: clean
+    where: claim
+  - id: late-tap
+    shows: 'An offer ending, a late tap, and the sweeper handing the trip back'
+    kind: timeline
+    look: clean
+    where: offer-expiry
+  - id: one-update-many-readers
+    shows: 'One position written once, read by the index and the trip tracker'
+    kind: 'hand-made drawing'
+    look: sketch
+    where: watch-the-car
+  - id: tunnel
+    shows: 'Omar in the tunnel: the quiet, the old point on the map, the burst out'
+    kind: 'timeline'
+    look: clean
+    where: tunnel
+  - id: busy-evening
+    shows: 'The price shown at the start against the fare worked out at the end'
+    kind: 'bar chart'
+    look: clean
+    where: quote
+  - id: nadia-price
+    shows: 'Nadia''s quote: saved, carried by the request, used by the charge'
+    kind: 'sequence diagram'
+    look: sketch
+    where: quote
+  - id: lost-answer
+    shows: 'The end of the trip, a charge with no answer, and the same key sent again'
+    kind: step-through
+    look: sketch
+    where: charge-once
+  - id: concert-night
+    shows: 'Regions on the map, and a rush in one of them'
+    kind: 'hand-made map'
+    look: sketch
+    where: by-region
+  - id: flow-request
+    shows: 'Nadia asks for a ride'
+    kind: 'numbered flow'
+    look: sketch
+    where: final
+  - id: flow-position
+    shows: 'Omar''s position, in and out'
+    kind: 'numbered flow'
+    look: sketch
+    where: final
+  - id: flow-end
+    shows: 'The trip ends and is charged'
+    kind: 'numbered flow'
+    look: sketch
+    where: final
+  - id: stores
+    shows: 'What''s stored where'
+    kind: tables
+    look: clean
+    where: final
+  - id: stadium
+    shows: 'A busy square split into smaller ones as drivers crowd in'
+    kind: 'grid on a map'
+    look: sketch
+    where: 'go deeper'
+  - id: lost-node
+    shows: 'A new index machine filling up from the next round of positions'
+    kind: timeline
+    look: clean
+    where: 'go deeper'
+  - id: cell-shapes
+    shows: 'Squares, hexagons and nested squares over the same streets'
+    kind: 'side by side drawings'
+    look: sketch
+    where: 'go deeper'
+
+# numbers_draft: each number the steps and scope show, with its formula sketch.
+# Given (from the question's old solution.yaml unless marked new):
+#   online_drivers      drivers online at peak, 2,000,000
+#   location_interval   seconds between position updates, 4
+#   rides_per_day       rides a day, 25,000,000
+#   peak_factor         peak over average, 3
+#   trip_seconds        average trip, 1,200 seconds (aside; feeds concurrent_trips)
+#   location_bytes      bytes per position update, 50 (aside; feeds location_per_day)
+#   index_entry_bytes   bytes per driver in the live index, 100
+#   db_writes           indexed writes a second one database takes, 20,000 (new)
+#   core_checks         distance checks a second one core does, 100 million (new)
+#   eta_candidates      closest drivers sent to routing, 10 (new)
+#   routing_timeout     longest a routing call may take, 300 milliseconds (new)
+#   offer_seconds       how long an offer stays open, 15 seconds (new)
+#   entry_ttl           a quiet free driver leaves the index after, 30 seconds (new)
+#   quote_minutes       how long a quote stays good, 5 minutes (new)
+#   price_shown, price_at_end   Nadia's estimate and the fare worked out at the end (new)
+# Formulas:
+#   ride_qps          = rides_per_day / DAY                       (aside)
+#   peak_ride_qps     = ride_qps * peak_factor
+#   location_qps      = online_drivers / location_interval
+#   db_count          = location_qps / db_writes
+#   location_per_day  = location_qps * DAY * location_bytes
+#   index_size        = online_drivers * index_entry_bytes
+#   scan_checks       = peak_ride_qps * online_drivers
+#   scan_cores        = scan_checks / core_checks
+#   routing_qps       = peak_ride_qps * eta_candidates
+#   concurrent_trips  = peak_ride_qps * trip_seconds              (trips under way at peak)
+#   ride_db_writes    = peak_ride_qps * writes_per_ride           (writes_per_ride, 12, new)
+#   trip_push_qps     = concurrent_trips / location_interval

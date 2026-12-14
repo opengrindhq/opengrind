@@ -1,0 +1,201 @@
+# Practice on your own: the plan, and the checkpoints a design must pass, three hints each.
+brief: Design a ride sharing service. A rider sees a price, asks for a car, a nearby driver accepts, and
+  she watches the car come and pays the price she saw. At peak {{online_drivers}} are online, each phone
+  sending a position every {{location_interval}}, and there are {{rides_per_day}} a day, in many cities.
+  One driver must never get two rides.
+plan:
+- part: 'Scope: cities, positions, the price promise, declines'
+  minutes: 5
+- part: A first design that works for a small town
+  minutes: 5
+- part: 'Positions: where they live and how you search them'
+  minutes: 12
+- part: The claim and the offer's end
+  minutes: 10
+- part: Tracking, the price and the charge
+  minutes: 10
+- part: Splitting by region
+  minutes: 3
+checkpoints:
+- id: trip-first
+  case: Nadia taps to ask, and your server crashes right after it finds a driver. Is her request still
+    known?
+  passes: Yes. The trip was saved as waiting before the search began, so it survives the crash.
+  steps:
+  - one-database
+  hints:
+  - What did the server write before it searched?
+  - A request that lives only in a server's memory dies with it.
+  - Save the trip first, then look for a driver.
+- id: position-flood
+  case: '{{location_qps}} arrive. Where does each one go, and what writes it?'
+  passes: Into an in-memory index that keeps only each driver's newest position. No database takes a write
+    per position.
+  steps:
+  - positions-in-memory
+  hints:
+  - How many writes a second does one database take?
+  - How long is a position useful?
+  - Keep only the newest position per driver, in memory, and let a lost one go.
+- id: index-restart
+  case: The index machine restarts and comes back empty. What's lost, and how long until it's full?
+  passes: Nothing that matters. Every phone sends again within {{location_interval}}, and no trip lived
+    in the index.
+  steps:
+  - positions-in-memory
+  - lost-node
+  hints:
+  - What does the index hold that isn't somewhere else?
+  - How often does each phone send?
+  - It refills from the next round of positions; trips live in the database.
+- id: edge
+  case: Nadia stands at the east edge of her square. Omar is just over it. Does your search find him?
+  passes: Yes. It searches her square and the eight around it.
+  steps:
+  - nearby-cells
+  hints:
+  - Where exactly is Omar?
+  - The nearest driver can be in the next square.
+  - Look in the rider's square and every square around it.
+- id: river
+  case: Lena is closest in a straight line, across the river. Omar is further, on Nadia's side. Who gets
+    the offer?
+  passes: Omar, because he's quicker by road. The search keeps the closest few by straight line and asks
+    routing for their times.
+  steps:
+  - road-time
+  hints:
+  - What does Nadia actually wait for?
+  - Straight distance ignores the river.
+  - Ask routing for the closest {{eta_candidates}}, and offer the quickest.
+- id: routing-slow
+  case: The routing service is slow tonight. What does your search do?
+  passes: Each call has a timeout of about {{routing_timeout}}; a slow call is dropped and that driver
+    keeps his straight-line place. Nadia may wait a little longer.
+  steps:
+  - road-time
+  hints:
+  - How long can a match wait?
+  - A call needs a limit.
+  - Time out the call and fall back to straight-line order.
+- id: two-riders
+  case: Nadia and Theo ask at 18:02, and two servers pick Omar at once. Who gets him?
+  passes: Whichever claim lands first. Each is one write that changes Omar only if he's still free, so
+    the second finds him taken and moves on.
+  steps:
+  - claim
+  hints:
+  - What does each server read before it writes?
+  - The gap between the read and the write is the trouble.
+  - Make the claim one write that checks Omar is still free.
+- id: resent-request
+  case: Nadia's answer is lost and her app sends the request again, to a different server. Can her trip
+    get two drivers?
+  passes: No. The app sends the same request id on every try, and trips keep it unique, so the resend
+    finds the same trip. The claim also checks the trip is still waiting, so only one claim on it lands.
+  steps:
+  - claim
+  - quote
+  hints:
+  - How does the second server know it's the same tap?
+  - The trip has a state too.
+  - Give each tap a request id, and claim the driver and the trip in one transaction, each only if unchanged.
+- id: failover
+  case: The database dies right after confirming Omar's claim, and its copy takes over. Is the claim still
+    there?
+  passes: Yes. A claim is confirmed only once the copy has it.
+  steps:
+  - claim
+  hints:
+  - When does the copy get the write?
+  - A copy that lags loses the last writes.
+  - Confirm a claim only after the copy has it.
+- id: dead-server
+  case: The server that sent Omar's offer dies, and Omar never taps. What frees him?
+  passes: The offer's end is in the database. A claim treats a lapsed offer as free, and a sweeper hands
+    the trip back, freeing Omar only if he still holds that trip.
+  steps:
+  - offer-expiry
+  hints:
+  - Who else knows when the offer ends?
+  - A dead server can't free anyone.
+  - Write the end into the records by the database's clock, and sweep lapsed offers.
+- id: late-tap
+  case: Omar's phone clock is slow, and he taps accept two seconds after the offer ended. Does he get
+    the ride?
+  passes: No. The accept is a write checked against the offer's end by the database's clock, so it changes
+    nothing.
+  steps:
+  - offer-expiry
+  hints:
+  - Whose clock decides?
+  - A phone's clock can be wrong.
+  - The accept checks the end inside the write, by the database's clock.
+- id: tunnel-burst
+  case: Omar's phone comes out of a tunnel with two minutes of points, just after a newer one. What does
+    Nadia's map show?
+  passes: The newest point. Each point carries a number from the phone; the map and index take only a
+    higher number, and the route keeps them all.
+  steps:
+  - tunnel
+  hints:
+  - What order were the points taken in?
+  - The route and the map want different things.
+  - 'Number each point on the phone: keep all for the route, only higher numbers for the map.'
+- id: price-jump
+  case: Nadia saw {{price_shown}}. Prices jump during the ride. What does she pay?
+  passes: '{{price_shown}}. The price she saw was saved as a quote, and the charge uses it.'
+  steps:
+  - quote
+  hints:
+  - Where is the price she saw kept?
+  - A price worked out at the end has moved.
+  - Save it as a quote with an id; the trip and the charge use it.
+- id: lost-charge
+  case: The charge for Nadia's trip gets no answer. Do you send it again? Could she pay twice?
+  passes: Yes, with the same key, the trip's id and attempt number, so the payment service charges once.
+    Only a clear refusal moves to a new attempt.
+  steps:
+  - charge-once
+  hints:
+  - What if the first one landed?
+  - The payment service needs to spot a repeat.
+  - Retry with the trip's id and attempt number as an idempotency key.
+- id: concert
+  case: A concert ends in one city. Do riders in another city wait longer?
+  passes: No. Each region has its own index, stream, servers and database.
+  steps:
+  - by-region
+  hints:
+  - What do the two cities share?
+  - Riders never need drivers in another city.
+  - Split everything by region.
+self_check:
+  mid:
+  - I asked about cities, the position rate and the price promise.
+  - I kept positions out of the database, newest only, in memory.
+  - I searched nearby cells, not every driver.
+  - I saved the price shown and charged it.
+  senior:
+  - I found the two-server race myself, and claimed the driver and the trip in one checked write.
+  - I gave each offer an end by the database's clock, and handled declines and a dead server.
+  - I picked by time on the road from a short list.
+  - I made the charge happen once with a key.
+  staff:
+  - I sized positions, the index's memory and the claims, each where it decided something.
+  - I covered failover of the copy, the tunnel's burst and a refused card.
+  - I split by region, keeping each claim in one database.
+  - I said what the rider sees when each part fails.
+variants:
+- id: shared-rides
+  title: Shared rides
+  change: Two riders who are going the same way share one car. What changes in the claim, the quote and
+    the route?
+- id: booked-later
+  title: Rides booked for later
+  change: A rider books a car for 7:00 tomorrow. Where does the request wait, and when does the search
+    start?
+- id: food-delivery
+  title: Food delivery
+  change: A courier picks up from a restaurant, then drives to the customer. What changes when the pickup
+    is a place that has to get ready first?

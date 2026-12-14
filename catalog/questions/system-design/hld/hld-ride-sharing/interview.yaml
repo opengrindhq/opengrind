@@ -1,0 +1,260 @@
+# The interviewer's notes for Ride Sharing, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: Let's design a ride sharing service. Take Nadia, standing outside a station at 18:02. She sees
+  a price, asks for a ride home, a nearby driver accepts, and she watches the car come. At the end she
+  pays the price she saw. Drivers' phones send where they are all day. How would you build it?
+clarifications:
+- ask: How many drivers and rides?
+  answer: At peak {{online_drivers}} are online, and there are {{rides_per_day}} a day.
+  shows: question
+- ask: One city, or many?
+  answer: Many cities. Those numbers are totals. Build one service, then say how it splits.
+- ask: How often does a driver's phone send its position?
+  answer: Every {{location_interval}}, while the driver's app is on.
+- ask: Do we need arrival times by road?
+  answer: Yes. There's a routing service you can call.
+- ask: Is the price fixed?
+  answer: No, busy places cost more. But the rider sees the price before asking, and pays what she saw
+    unless she changes the destination.
+- ask: Can a driver turn a ride down?
+  answer: Yes. And an offer the driver doesn't answer lapses after a short time.
+- ask: How good is the drivers' signal?
+  answer: Poor in places. Phones drop out in tunnels and parking garages, and positions must keep flowing when
+    they're back.
+- ask: Do we handle shared rides or rides booked for later?
+  answer: Not now.
+- ask: Do we build the payment processing?
+  answer: No. There's a payment service you call.
+path:
+- phase: Scope, and the totals
+  minutes: 5
+  steps: []
+- phase: 'A first design: one database and one server'
+  minutes: 5
+  steps:
+  - one-database
+- phase: 'Positions: memory, nearby search, time by road'
+  minutes: 12
+  steps:
+  - positions-in-memory
+  - nearby-cells
+  - road-time
+- phase: The claim and the offer's end
+  minutes: 10
+  steps:
+  - claim
+  - offer-expiry
+- phase: 'Tracking: watching the car, and a tunnel'
+  minutes: 6
+  steps:
+  - watch-the-car
+  - tunnel
+- phase: Price, charge and regions
+  minutes: 7
+  steps:
+  - quote
+  - charge-once
+  - by-region
+probes:
+- step: one-database
+  first: Walk me through the simplest version. Nadia taps. What gets saved, and in what order?
+  push:
+  - The server crashes right after it finds a driver. What does Nadia's request look like now?
+  good: Saves the trip first, then finds the nearest free driver and marks him offered. Knows a saved
+    trip survives a crash.
+- step: positions-in-memory
+  first: What does one database do with every driver's position?
+  push:
+  - Where would you put them instead?
+  - That machine restarts. What's lost?
+  good: Works out {{location_qps}} against about {{db_writes}} for one database, and keeps only the newest
+    position per driver in memory, {{index_size}} in all. Knows a restart refills from the next round
+    of positions within {{location_interval}}, and no trip lived there.
+- step: nearby-cells
+  first: How do you find the drivers near Nadia?
+  push:
+  - Nadia stands right at the edge of her area. Does your search still find a driver just across it?
+  - How big should one area be?
+  good: Cuts the map into cells with a list of drivers each, and searches the rider's cell and its neighbours.
+    Sees that checking every driver is {{scan_checks}}, which fits but is mostly waste. Talks about cell
+    size for busy and empty places.
+- step: road-time
+  first: Lena is the closest driver in a straight line, but she's across a river from Nadia. Who gets
+    the ride?
+  push:
+  - Would you ask the routing service about every nearby driver?
+  - Routing is slow today. What happens?
+  good: Picks by time on the road. Keeps the closest {{eta_candidates}} by straight line and asks routing
+    for those, with a timeout of about {{routing_timeout}}, falling back to straight-line order.
+- step: claim
+  first: Nadia and Theo ask at the same moment, a street apart. Omar, a free driver, is the best for both,
+    and two of your servers pick him. What happens?
+  push:
+  - Walk me through both servers, one write at a time.
+  - Nadia's request is sent twice and lands on two servers. Can her trip get two drivers?
+  - The database fails over to its copy. Could a claim be lost?
+  good: A single write that changes Omar only if he's still free, and the trip only if it's still waiting,
+    in one transaction. The second claim changes nothing and tries the next driver. A request id per tap,
+    unique in trips, makes a resent request find its trip; the trip check stops two servers matching it
+    both landing. Copies are written before a claim is confirmed. Counts about {{writes_per_ride}} a ride,
+    {{ride_db_writes}} at peak, well within one database's {{db_writes}}.
+- step: offer-expiry
+  first: Omar gets the offer and never answers. What happens to him and to Nadia's trip?
+  push:
+  - The server that sent the offer dies. Who frees them?
+  - Omar taps accept a few seconds late. What decides that it's late?
+  good: The offer's end is written with the claim, {{offer_seconds}} on, by the database's clock. A claim
+    takes a driver who is free or whose offer has ended. Accept and decline are checked writes against
+    it, and touch the driver only if he still holds this trip; a repeated accept gets a yes. A sweeper
+    hands back lapsed trips and trips left waiting. Never trusts the phone's clock.
+- step: watch-the-car
+  first: Nadia wants to watch Omar's car come on her map. How do his positions reach her?
+  push:
+  - How many of those are there at peak?
+  - Both the index and the riders' maps need every position. How do they share it?
+  good: Keeps connections open, with a registry of which server holds each phone, and writes each position
+    once to a log or stream split by driver, with the index and a trip tracker as separate readers. The
+    tracker pushes to the rider and writes the route in batches, not one row per point. Knows about {{concurrent_trips}}
+    are under way at peak.
+- step: tunnel
+  first: Omar drives through a tunnel for two minutes, then his phone sends everything at once. What does
+    your system do?
+  push:
+  - Which clock orders those points?
+  - A free driver's phone dies for good. When do you stop offering him rides?
+  good: The map shows the last point marked old. The phone keeps points until the location service answers
+    that they're in the stream. Each point carries a number from the phone, so a clock set back can't
+    freeze the map. The route keeps every point in number order; the index and map take only newer points.
+    A quiet free driver leaves the index after about {{entry_ttl}}, by the server's clock.
+- step: quote
+  first: Nadia saw {{price_shown}}. Prices jump while she rides. What does she pay, and how does the system
+    know?
+  push:
+  - What stops her keeping an old cheap price for later?
+  - Her request is sent twice. Does she get two trips?
+  good: Saves the price as a quote with an id and an end time; the request carries the id, the trip copies
+    the price, the charge uses it. One trip per quote id. Unused quotes are deleted once they end.
+- step: charge-once
+  first: Omar ends the trip, you ask the payment service for the money, and the answer never comes. What
+    now?
+  push:
+  - Your service crashes right after the trip ends. Is the charge lost?
+  - The card is refused. Then what?
+  good: Writes a pending charge in the same transaction as the trip's end. Retries with a key of the trip's
+    id and an attempt number, so the payment service charges once, waiting longer between tries. A refused
+    card stops the retries and marks the charge unpaid; a new card is the next attempt, with a new key.
+- step: by-region
+  first: A concert ends in one city, and thousands ask at once. What do riders in other cities see?
+  push:
+  - How would you split the system?
+  - Why not split drivers by their id?
+  good: Splits by region, a whole metro area, each with its own index, stream, servers and database, so
+    a claim stays in one database. Sees that splitting by driver id makes every search ask every machine.
+- step: stadium
+  first: A stadium empties. Thousands of riders and drivers in a few squares. What strains?
+  good: Splits busy cells smaller, still caps the routing calls at a few candidates, and lets the price
+    rise there.
+- step: lost-node
+  first: The machine holding a city's index dies. What does the search do?
+  good: A standby takes over; failing that, a new machine refills from the next round of positions within
+    {{location_interval}}. The search widens or waits meanwhile, and no trip is lost.
+- step: cancel
+  first: Nadia cancels just as Omar taps accept. What happens?
+  good: Both are checked writes on the trip, so the database takes them in turn and only one lands. If
+    the driver cancels or goes quiet on the way, the trip goes back to waiting.
+- step: crossing-regions
+  first: Omar drives a rider into the next region. Where does he belong now?
+  good: His positions go to the region where the trip began until it ends. When free, the old database
+    marks him gone first, then the new one adds him, so he is never free in both.
+wrong_roads:
+- says: Store every position in the database, and query it for nearby drivers
+  exposes: '{{location_qps}} indexed writes, against about {{db_writes}} one database takes, and the trips
+    wait behind them.'
+  shows: two-rates
+- says: Read the driver's state, and if he's free, write offered
+  exposes: Two servers both read free before either writes, so one driver gets two offers.
+  shows: two-servers@claims
+- says: Lock the driver in the ride server's memory
+  exposes: Other servers can't see the lock, and it dies with the server.
+- says: Pick the closest driver in a straight line
+  exposes: A driver across a river can be closest in a line and far by road.
+  shows: river@roads
+- says: Let the driver's app decide when the offer has ended
+  exposes: A phone's clock can be wrong or changed.
+- says: Work out the fare at the end of the trip
+  exposes: Prices move during the ride, so the rider pays more than she was shown.
+  shows: busy-evening@worked
+- says: Retry a lost charge as a new request
+  exposes: If the first went through, the rider pays twice.
+- says: Split drivers across machines by driver id
+  exposes: Every nearby search has to ask every machine.
+levels:
+  mid: Separates positions from trips, keeps the newest positions in memory and searches nearby cells.
+    Claims a driver with a write that checks his state, once pushed on two servers picking him. Saves
+    the price shown and charges it.
+  senior: Finds the double booking unprompted and claims the driver and the trip in one checked write.
+    Gives the offer an end by the database's clock, handles declines and a dead server, and picks by time
+    on the road from a short list. Makes the charge happen once with a key, and splits by region.
+  staff: 'Sizes each choice: positions against one database, the index''s memory, claims against one database.
+    Covers copies that could lose a claim, a phone''s clock against the server''s, the tunnel''s burst,
+    a refused card, stale state hints and a lost index, and says what the rider sees each time.'
+rubric:
+- dimension: requirements
+  strong: Asks about cities, the position rate, the price promise, declines and poor signal, and names
+    never double-booking as a must.
+  weak: Designs matching only, and never asks how the price or a declined offer works.
+  level:
+    mid: Asks about scale and the price once the opening is given.
+    senior: Asks about declines, lapsed offers and poor signal before designing.
+    staff: Also asks whether the numbers are per city or total, and how regions should split.
+- dimension: estimation
+  strong: 'Gives the totals up front, then does each sum where it decides something: positions against
+    one database, the index''s memory, claims against one database.'
+  weak: Opens with long arithmetic that decides nothing, or never compares positions with rides.
+  level:
+    mid: Compares the position rate with what one database writes.
+    senior: Sizes the index's memory and shows it fits one machine.
+    staff: Shows the claim rate fits one database, and sizes the live tracking load.
+- dimension: architecture
+  strong: A location service and an in-memory index of cells for positions; a ride service and a consistent
+    database for trips and drivers; routing, a stream with a trip tracker, pricing with quotes, a charge
+    worker, all split by region.
+  weak: One database for positions and trips, and a single global search.
+  level:
+    mid: Reaches a separate position path and a nearby search.
+    senior: Adds the stream and tracker, quotes and the charge worker, each tied to a need.
+    staff: Splits by region and keeps every claim inside one database.
+- dimension: deepDive
+  strong: Shows the race between two servers and closes it with one checked write on the driver and the
+    trip. Gives the offer an end by one clock, and orders tunnel points by the phone's time.
+  weak: Says 'use a lock' or 'use a transaction' without showing what stops two offers.
+  level:
+    mid: Sees the race once two servers are pointed out.
+    senior: Finds the race alone, and handles a lapsed offer and a dead server.
+    staff: Covers a resent request, failover of the copy, and stale state in the index.
+- dimension: tradeoffs
+  strong: 'Says what each choice costs: a lost position, one offer at a time, waits on routing, a stream
+    to run, the company''s risk on a quote, a charge that lands late.'
+  weak: Presents every choice as free.
+  level:
+    mid: Names the cost of keeping positions only in memory.
+    senior: Weighs first-to-accept against one offer at a time, and a few routing calls against many.
+    staff: Names a cost for every choice unasked, and says what the rider sees when each part fails.
+- dimension: communication
+  strong: Follows one ride in order, and names what breaks before each change.
+  weak: Draws the final system first, and can't say why each part is there.
+  level:
+    mid: Explains each part when asked why it's there.
+    senior: Leads the design, naming what breaks before each change.
+    staff: Keeps time across phases, and steers toward the claim and the failures.
+notes: 'Never hand over a fix. When a candidate is stuck, ask a smaller question about the case, such
+  as what each server reads before it writes. Don''t describe a mechanism or give its sizes; the good
+  answers above are for judging, not for saying. Listen for the race. Most candidates find the nearest
+  driver and send an offer, and never ask what a second server does at the same moment. Let their own
+  walk through two servers show it; don''t say there''s a race. Lena across the river is the way to test
+  straight-line search: show the map only after they pick by distance. Push on the offer''s end and the
+  tunnel only once the claim works. A candidate who offers to many drivers with first-to-accept is fine
+  if the accept is a checked write on the trip; ask what it costs the drivers. A ride server that keeps
+  working while the database is down is a wrong road, since only the database decides a claim. Judge by
+  what the candidate reached alone: a step reached only after a nudge counts a level lower. Keep to the
+  phase minutes, and move on when a phase runs out, so every phase gets asked.'
