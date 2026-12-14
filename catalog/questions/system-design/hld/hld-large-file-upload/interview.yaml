@@ -1,0 +1,249 @@
+# The interviewer's notes for Large File Upload, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: Let's design an upload service for very large files. Take Noor, a film editor. She uploads Harbour,
+  a video of {{max_file}}, from a laptop on a train. How would you get it into storage?
+clarifications:
+- ask: How many uploads, and how big are the files?
+  answer: About {{uploads_per_day}}, {{avg_file}} on average, up to {{max_file}}.
+  shows: question
+- ask: What kind of network?
+  answer: Laptops and phones on slow links, about {{client_mb_s}}. A poor link drops about every {{drop_every_min}}.
+- ask: Must an upload survive an app restart, or a restart of our servers?
+  answer: Both.
+- ask: How long may a paused upload wait?
+  answer: '{{ttl_days}} after its last part. No upload lives past {{max_life_days}}.'
+- ask: What does complete and unchanged mean?
+  answer: Any flipped or missing byte is caught before the file is announced.
+- ask: How fast must finishing be?
+  answer: Quick. The finish call never waits on reading the file.
+- ask: What happens to uploads people never finish?
+  answer: They must not fill storage. About one in twenty is abandoned.
+- ask: Do we scan, share or deduplicate files?
+  answer: No. Leave those out, and quotas. People already sign in, so each upload has an owner.
+- ask: Is there a limit on how many pieces storage will join?
+  answer: Yes, {{max_parts}} into one file.
+path:
+- phase: 'Scope: sizes, the network, what must survive'
+  minutes: 5
+  steps: []
+- phase: 'A first design: one request, then parts and their size'
+  minutes: 8
+  steps:
+  - one-request
+  - parts
+  - part-size
+- phase: 'Resuming: the session, bytes straight to storage, storage as the truth'
+  minutes: 12
+  steps:
+  - record
+  - direct
+  - crash-gap
+- phase: 'Proving the file: part checks, the whole file, finishing once'
+  minutes: 12
+  steps:
+  - part-checks
+  - whole-check
+  - finish-once
+- phase: Cleaning up abandoned uploads
+  minutes: 8
+  steps:
+  - lease
+  - backstop
+probes:
+- step: parts
+  first: Harbour takes {{max_upload_h}} to send, and the link drops about every {{drop_every_min}}. Does
+    your design finish?
+  push:
+  - What does one drop cost you now?
+  - What happens on our side when a piece arrives?
+  good: Works out about {{drops_max}} on the way, so one request almost never finishes. Cuts the file
+    into numbered parts sent as separate requests, kept as they land, and joined in order by storage at
+    the end through start, part and finish calls.
+- step: part-size
+  first: How big is a piece, and why not much smaller?
+  push:
+  - Storage joins at most {{max_parts}} into one file. Does your size fit the largest file?
+  good: Finds the floor, the largest file over the part limit, which is {{part_floor}}, and picks a size
+    above it, such as {{part_size}}, giving {{parts_max}} for the largest file. Fixes the size per upload
+    so part numbers always cover the same bytes.
+- step: record
+  first: The server holding Noor's upload restarts. Where does she resume from?
+  push:
+  - Another server gets her next request. What does it know?
+  - Noor closes the app and opens it tomorrow. How does the laptop find the upload?
+  good: Keeps the upload and its arrived parts in a database, so servers hold nothing and any can answer
+    a status call. The laptop saves the upload id with the file's path, size and last-changed time, and
+    starts over if the file changed.
+- step: direct
+  first: At peak, {{peak_ingest}} arrive. Who carries those bytes?
+  push:
+  - How many servers would carry them?
+  - How does the laptop write to storage without our key?
+  good: Sizes about {{proxy_servers}} to carry the bytes, run at half with a spare, against {{api_servers}}
+    for the calls. Sends bytes straight to storage with short-lived signed URLs, each for one part number
+    of one upload with its length, good for about {{url_ttl_min}}, and signed only for the parts the file
+    needs. Our servers keep only the session.
+- step: crash-gap
+  first: A part lands in storage, and the app closes before the laptop reports it. What does the next
+    status call say?
+  push:
+  - Is resending that part a problem?
+  - The database fails over and loses its newest rows. Now what?
+  good: Sees that resending a part with the same bytes is harmless, so trusting the session only wastes
+    parts. Has the status call list storage's parts and fill in missing rows, so storage is the truth
+    and the database an index. Makes writes to the upload's own row wait for the replica, since storage
+    can't rebuild its state; only part rows may lag.
+- step: part-checks
+  first: A byte of one part flips on the way. Who notices?
+  push:
+  - What exactly is sent again?
+  - The connection is encrypted. Isn't that check enough?
+  good: Has the laptop work out each part's checksum and send a batch's checksums when it asks for URLs,
+    so each is signed into its URL. Storage checks as it writes and refuses a mismatch, so only that part
+    is resent. Knows HTTPS guards the wire, not a bad read or bad memory before encryption or after decryption.
+- step: whole-check
+  first: Every part passed its own check. How do you know the whole file is right, without reading it?
+  push:
+  - Reading Harbour back takes {{verify_s_max}}. What else could you compare?
+  - Noor's desktop sent an older part 3. Does your design catch it?
+  - Noor edits Harbour while it is still going up. What then?
+  good: Compares the laptop's list of part checksums with storage's, part by part, names any part that
+    differs, and checks that every part up to the last is there, sizes adding up to the file's size. Joins
+    with exactly those checksums so a part changed since is refused. Has the laptop recheck the file's
+    size, last-changed time and part checksums before finish, starting over if it changed. Builds the
+    file's checksum from the part checksums in order, never reading a byte.
+- step: finish-once
+  first: The reply to finish is lost and the laptop sends it again. What happens?
+  push:
+  - Two finish calls arrive at the same moment. Walk me through it.
+  - The server dies halfway through joining. Who finishes the job?
+  good: Moves the upload from uploading to finishing in one conditional update, saving the checked list
+    in the same write, so only the first call wins. Queues a job that a worker runs to join from that
+    list, write one file row per upload and mark it done. A repeat finish answers with the state and queues
+    the job again; the worker finds a join already made by its name. Makes start safe with a client key,
+    unique per owner.
+- step: lease
+  first: One upload in twenty is never finished. What happens to its parts?
+  push:
+  - How do you know an upload is dead, and not just slow?
+  - Noor's finish arrives just as your cleanup reaches her upload. Who wins?
+  good: Gives each upload a time limit that each part pushes forward, capped at a maximum life. A sweeper
+    marks uploads gone in one conditional write, only if still uploading and past the limit by the database's
+    clock, then frees parts and records when storage confirms, so a run that dies midway is finished by
+    the next. Part reports and finish also require the limit still running, so the same clock settles
+    a race with finish.
+- step: backstop
+  first: Your cleanup job stops for three days and nobody notices. What then?
+  push:
+  - Could that backup ever free a live upload?
+  good: Adds a rule in storage that frees any unfinished upload a fixed time after it started, longer
+    than any upload may live, plus an alarm on past-due cleanups. Bounds the dead bytes even if the sweeper
+    never returns.
+- step: finish-crash
+  first: The server marks finishing, then dies before anything else happens. Is the upload stuck?
+  good: No. The laptop's retried finish finds finishing and queues the job again, and the sweeper re-queues
+    anything stuck in finishing for more than a few minutes. A second join gets "no such upload", so the
+    finalizer looks for the joined file by the upload's id and its checksum; if it is missing, the upload
+    is marked failed instead of looping. A duplicate job is harmless.
+- step: two-devices
+  first: Noor resumes from her desktop and her laptop at once. What can go wrong?
+  good: Two writes of the same part with the same bytes are harmless. A different part is caught when
+    the checksum lists are compared, and the join names each checksum so a later swap is refused; the
+    upload then goes back to uploading with a fresh time limit. Only the owner gets status or URLs.
+- step: side-by-side
+  first: Can the laptop send several pieces at once?
+  good: Yes, a few at a time, since one connection often can't fill a lossy link. Order doesn't matter,
+    since storage joins by number.
+wrong_roads:
+- says: Send the whole file in one request, and retry on failure
+  exposes: With about {{drops_max}} on the way, the largest file almost never finishes.
+  shows: drop-loss
+- says: Make the pieces as small as possible
+  exposes: The largest file passes the {{max_parts}} the store will join.
+  shows: parts-limit
+- says: Keep upload progress in the server's memory, with sticky routing
+  exposes: A restart forgets every upload that server held.
+  shows: restart@memory
+- says: Stream every byte through our own servers
+  exposes: That takes {{proxy_servers}} just to move bytes, every byte crossing our network twice.
+  shows: servers
+- says: Verify the file by reading it back at finish
+  exposes: That takes {{verify_s_max}} for the largest file, longer than {{request_timeout_s}}.
+- says: Read the state, then write it, to finish once
+  exposes: Two finish calls both read uploading before either writes, and both go on.
+  shows: retry-finish
+- says: Rely on the client to cancel abandoned uploads
+  exposes: A client that vanishes never calls.
+- says: Free the parts first, then mark the upload gone
+  exposes: A finish in between joins a file with parts missing.
+levels:
+  mid: Cuts the file into numbered parts, keeps the upload's progress in a database so any server can
+    resume it, and adds a checksum per part. Sends bytes straight to storage once pushed on the bytes
+    at peak, and adds a cleanup job for abandoned uploads.
+  senior: Sizes parts against storage's part limit and fixes the size per upload. Sends bytes straight
+    to storage without a push, with short-lived URLs bound to one part. Makes storage the truth on resume,
+    compares part checksums to prove the whole file, and finishes once with a conditional write and a
+    queued join. Frees abandoned uploads with a time limit each part renews.
+  staff: 'Settles every race in one conditional write: finish against finish, finish against the sweep,
+    a part report after the sweep. Covers crashes mid-finish, a second device''s stale part, the sweeper
+    stopping with a backup rule in storage that can never free a live upload, and what breaks first at
+    peak.'
+rubric:
+- dimension: requirements
+  strong: Asks about file sizes, the network, what must survive a restart, how long a pause may last,
+    and what unchanged means.
+  weak: Designs an upload form, and never asks about drops, restarts or abandoned uploads.
+  level:
+    mid: Asks about sizes and the network once the opening is given.
+    senior: Asks what must survive and how long a paused upload may wait.
+    staff: Also asks how fast finish must be and what happens to uploads nobody finishes, before designing.
+- dimension: estimation
+  strong: 'Does each sum where it decides something: the drops on the largest file, the part limit, the
+    bytes at peak, the bytes left behind.'
+  weak: Opens with arithmetic that decides nothing, or never counts the bytes at peak.
+  level:
+    mid: Works out that the largest file meets many drops.
+    senior: Sizes parts against the part limit, and the servers needed to carry the bytes.
+    staff: Counts what abandoned uploads leave a year, and bounds it with the cleanup's timings.
+- dimension: architecture
+  strong: Upload servers that keep nothing, a database of sessions, storage taking bytes straight from
+    the laptop, a queue and finalizer, a sweeper and storage's own cleanup rule.
+  weak: One server that streams files into storage and keeps progress in memory.
+  level:
+    mid: Reaches parts, a database of progress and checksums, with help on sending direct.
+    senior: Sends bytes direct unprompted, and adds a queue for the join.
+    staff: Adds the backup cleanup rule and an alarm, each tied to a failure.
+- dimension: deepDive
+  strong: Proves the whole file from part checksums without reading it, and makes finish and cleanup safe
+    against every race with one conditional write each.
+  weak: Says the file is checked without saying how, or checks then writes.
+  level:
+    mid: Adds a checksum per part and resends only the bad part.
+    senior: Compares checksum lists to prove the whole file, and makes finish happen once.
+    staff: Walks the races between finish, the sweep and a part report, and crashes mid-finish.
+- dimension: tradeoffs
+  strong: 'Says what each choice costs: drops against part count, a database write per part, URLs that
+    expire, finishing in two moments, dead bytes waiting out a time limit.'
+  weak: Presents every choice as free.
+  level:
+    mid: Names the cost of small against large parts once asked.
+    senior: Weighs carrying bytes against direct upload, with sizes, and picks one.
+    staff: Names a cost for every choice unasked, and says when they'd choose differently.
+- dimension: communication
+  strong: Starts simple, follows one file, and names what goes wrong before each change.
+  weak: Draws the final system first, and can't say why each part is there.
+  level:
+    mid: Explains each part when asked why it's there.
+    senior: Leads the design, naming what breaks before each change.
+    staff: Keeps time across phases, and steers toward the races and the cleanup.
+notes: 'Never hand over a fix. When a candidate is stuck, ask a smaller question about Noor''s file, such
+  as what a drop costs or which place actually holds a part. Don''t describe a mechanism or give its sizes;
+  the good answers above are for judging, not for saying. Let the candidate''s own numbers show that one
+  request can''t finish; don''t say it for them. Listen for finishing: most candidates read the state,
+  then write it, so ask what two finish calls at the same moment do. Retrying a report from the laptop
+  is fine as far as it goes, but it doesn''t cover a closed app or a failover; only asking storage does.
+  Storage''s own cleanup rule is a backup, not the main way out: a rule counted from the start can''t
+  tell a slow upload from a dead one, so a candidate who offers only that has a gap. A candidate who streams
+  bytes through their servers and sizes the fleet is fine; ask what those servers do besides copying.
+  Judge by what the candidate reached alone: a step reached only after a nudge counts a level lower. Keep
+  to the phase minutes, and move on when a phase runs out, so every phase gets asked.'
