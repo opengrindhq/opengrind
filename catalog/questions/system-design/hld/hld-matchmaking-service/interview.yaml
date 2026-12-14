@@ -1,0 +1,267 @@
+# The interviewer's notes for Matchmaking, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: Let's design matchmaking for an online game. Take Noor, who plays Ranked in Europe. She presses
+  Play, and should land in a fair match of ten. Players can also leave, or give up waiting. How would
+  you build it?
+clarifications:
+- ask: How many players wait at once?
+  answer: About {{peak_waiters}} in the busiest hour, and a player waits {{mean_wait_s}} on average.
+  shows: question
+- ask: How many players in a match?
+  answer: '{{match_size}}, as two teams. Parties are out of scope.'
+- ask: Is there a limit to the wait?
+  answer: Yes, {{max_wait_s}} at most. After that the player is told no match was found.
+- ask: How fair must a match be?
+  answer: Close in rating, closer in a busy hour. A player in a quiet hour should still get a match where
+    one is possible.
+- ask: Can a player leave?
+  answer: At any time, even at the moment a match forms. That has to resolve cleanly.
+- ask: How does a player learn the outcome?
+  answer: Within about a second. An app that reconnects can ask for its state.
+- ask: Can a player be in two queues, or two matches?
+  answer: No. One place in the queue and one match at most.
+- ask: Is a player's region fixed?
+  answer: Yes, by their account.
+- ask: Do we pick the game server?
+  answer: Not now. Once the ten are chosen, the match is final.
+- ask: What if the worker that ends stale waits is down?
+  answer: A player must still never wait past the limit.
+path:
+- phase: Scope, and the two sizes
+  minutes: 5
+  steps: []
+- phase: A first design, and a quiet hour
+  minutes: 8
+  steps:
+  - one-queue
+  - widen
+- phase: Ending waits, and sharing the search
+  minutes: 8
+  steps:
+  - deadline
+  - buckets
+- phase: Two matchers, and a leave against a match
+  minutes: 12
+  steps:
+  - claim
+  - leave-race
+- phase: Telling players, and the store at scale
+  minutes: 12
+  steps:
+  - push
+  - outbox
+  - split-store
+probes:
+- step: one-queue
+  first: Noor presses Play. Walk me through how you find her nine players.
+  push:
+  - Where does her rating come from?
+  - What stops a player holding two places in the queue?
+  good: A table of waiting players, one row per player, with an index on mode, region and rating, so a
+    lookup reads only the players near her. Our server looks up the rating, never the app. A second join
+    finds the same row.
+- step: widen
+  first: It's 4:00 in the morning. Theo is rated at the very top, and nobody near him is waiting. What
+    happens to him?
+  push:
+  - Nobody new joins for minutes. When does your search run?
+  - How uneven can a match get?
+  good: Lets the rating window grow with waiting, from {{initial_window}} by {{widen_step}} every {{widen_every_s}}
+    to a cap of {{max_window}}, reached after {{cap_reached_s}}. Moves the search to a matcher on a one-second
+    tick, oldest player first as the anchor, since time alone can now make a match. Says a late match
+    can hold players up to {{max_spread}} apart, and that a stricter rule is fairer but matches less often.
+    Waiting time comes from the store's clock.
+- step: deadline
+  first: The worker that ends old waits crashes. What happens to players who've waited {{max_wait_s}}?
+  push:
+  - Why not a timer for each player?
+  - What does the player see while that worker is down?
+  good: 'Writes a deadline into each entry from the store''s clock, and has every reader treat an entry
+    past it as over: the matcher skips it, a state check says timed out. A sweeper only tidies, and only
+    expires entries still waiting. Knows a timer in memory is lost on restart. With the sweeper down for
+    {{sweeper_outage_s}}, {{stuck_entries}} sit past their deadline, none matched.'
+- step: buckets
+  first: At the peak, how much work is one matching pass, and can one machine do it?
+  push:
+  - How do you split the work across machines?
+  - Why not split by rating too?
+  - A machine dies. What happens to its players?
+  good: Works out {{scan_per_s}} against one matcher's {{scan_rate}}, reading each row once a tick and
+    sorting by rating in memory. Splits by mode and region, one owner each, handed out by load by a coordinator
+    that watches heartbeats; {{matchers_total}} with a spare. Not by rating band, since a growing window
+    crosses bands. A dead matcher's buckets move after about five seconds.
+- step: claim
+  first: One matcher pauses for a few seconds, and another takes over its players. Both then try to match
+    Noor. What happens?
+  push:
+  - Where exactly is it decided?
+  - Could the two deadlock?
+  good: Takes all ten in one transaction, naming entries by entry id, not player, since Noor could leave
+    and rejoin another mode in the same row. Locks the rows in entry id order and keeps only entries still
+    waiting and at least a second before their deadline, since now() is when the transaction began; commits
+    only with all ten, else rolls back and builds another set.
+    Sees that ownership alone can't stop a paused matcher's late write. Splits ten into two teams in the
+    match row. The sweeper uses the same rule.
+- step: leave-race
+  first: Noor presses Leave at the instant her match forms. What is she told?
+  push:
+  - Could she end up both cancelled and matched?
+  - She presses Leave twice. What then?
+  good: 'Makes a leave the same kind of write: cancel only an entry, named by its id, that is still waiting
+    and before its deadline. The row lock orders the leave and the claim; she''s told the state it ends
+    in, matched with the match id or cancelled. A second press gets the same answer. Players leave at
+    {{cancel_rate}} at the peak, so some leaves land as a match forms.'
+- step: push
+  first: How does Noor's phone learn she's been matched?
+  push:
+  - How do you find which server holds her connection?
+  - A push is lost. What does her app see?
+  good: Sees that asking every second costs {{poll_reads}} for answers that are nearly all still waiting.
+    Keeps an open connection to a connection node; outcome events go to a log, and a notifier looks up
+    the player's node in a registry written on connect, which expires unless refreshed. A lost push is
+    covered by a backstop state check every {{backstop_every_s}}, {{backstop_reads}} at the peak; the
+    app also asks at once on reconnect, and every second from its deadline until the wait has ended.
+    Plans {{gateway_total}} at half load with a spare.
+- step: outbox
+  first: The matcher commits the match, then crashes before it tells anyone. What does Noor see?
+  push:
+  - Why not send the news before committing?
+  - Could a player hear the same news twice?
+  good: Writes the outcome as a row in the same transaction as the match, and has a relay send new rows
+    to the log every {{relay_every_ms}} and mark them sent, with a spare relay. A relay may send a row
+    more than once, so events carry ids; the log is split by player, so the notifier drops repeats. Sent
+    rows are deleted after a day, and old matches archived.
+- step: split-store
+  first: Count the store writes at the peak. Does one store node cope?
+  push:
+  - How would you split it?
+  - Is every region the same size?
+  good: Works out {{join_rate}} times {{writes_per_join}}, {{store_write_rate}}, against {{store_cap}}
+    for one node. Splits by region, since a match never crosses regions and a player's region is fixed,
+    so a claim stays one transaction. Sees the busiest region at {{hot_region_util}} of a node, above
+    the half planned, so Europe's node is the biggest we run. Rejects a split by player id. Counts the
+    matchers' reads too, {{row_reads}}.
+- step: join-twice
+  first: Noor's app sends its join, loses the reply, and sends it again. What happens?
+  good: A key from the app for each press of Play, kept in the entry, so a retry gets the same entry back
+    even if it has ended. A new key starts a new wait, with a new entry id, only after a cancel, an expiry
+    or the game reporting the match over; matched alone isn't an ending. A join for another mode while
+    waiting is refused until the app leaves.
+- step: server-first
+  first: Say a match isn't final until a game server is found, which takes seconds. What changes?
+  good: Claims the ten with a claim id and a time limit, then confirms only if the claim is still its
+    own and in time. A dead matcher's claims run out, and every reader, the sweeper included, treats a
+    lapsed claim as waiting; a slow one's late confirm is refused. A leave cancels a claimed entry too,
+    so the confirm finds nine and releases the rest. The deadline still counts.
+- step: store-fails
+  first: Europe's store node dies a moment after a match commits. Is the match lost?
+  good: Only if the copy is updated after the answer. Keeps two copies and answers a write once either
+    has it, so every match a player heard of survives. Fences the old node before a copy takes over, so
+    a node that was only slow can't take writes. Matching in that region pauses until the copy is up.
+- step: pool-in-memory
+  first: Why not keep the waiting players in memory, sorted by rating, instead of reading the store each
+    tick?
+  good: Sees the reads it saves, {{row_reads}} at the peak, {{hot_region_reads}} on Europe's node. Keeps
+    each bucket in memory as a copy, refreshed from rows changed since the last tick, rebuilt with one
+    read on restart or handover. The store stays the truth, since the claim checks every row; a stale
+    copy costs a rolled-back claim, never a second match.
+- step: clocks
+  first: Whose clock decides that a wait is over?
+  good: 'The store node''s alone: deadlines and waiting times use its clock, never a server''s. A matcher
+    with a fast clock changes nothing. The app''s countdown is only for show.'
+wrong_roads:
+- says: One global queue, read oldest first
+  exposes: A queue gives the oldest player, not the closest in rating, and every join scans the whole
+    crowd.
+- says: A fixed rating window
+  exposes: Top players at night never see nine near them, so they time out though a match was possible.
+  shows: theo-window@line
+- says: A timer in memory for each waiting player
+  exposes: A restart loses every timer, and those players wait for ever.
+- says: Read the ten players, then mark them matched
+  exposes: Two matchers both read Noor as waiting, and both mark her. She's in two matches.
+  shows: two-matchers@pause
+- says: A lock per player in a shared cache
+  exposes: A cache failover can lose a lock, and the cache and the store can disagree. The store must
+    decide.
+- says: A leave that always answers cancelled
+  exposes: If the claim took her first, she's cancelled and in a match at once.
+  shows: leave-moment@arrive
+- says: Send the outcome event after commit, with retries
+  exposes: A crash between commit and send loses the news. The player hears only at the next backstop
+    check, seconds late.
+- says: Split the store by player id
+  exposes: A match's ten players land on different nodes, and one transaction can't take them.
+levels:
+  mid: A table of waiting players with an index, a matcher on a tick, and a deadline in each entry. Grows
+    the window once pushed on the quiet hour, and takes ten players in one transaction once shown two
+    matchers racing.
+  senior: Grows the window unprompted and says what it costs in fairness. Splits by mode and region with
+    one owner each, sized against one matcher. Takes ten in one transaction that keeps only waiting entries,
+    and resolves a leave against a match with the same rule. Pushes outcomes over open connections.
+  staff: 'Sees that a paused matcher''s late write must be refused by the store, and locks rows in a fixed
+    order. Never loses the news of a match: the outcome in the same transaction, sent by a relay, with
+    repeats dropped. Finds the player''s connection through a registry, splits the store by region with
+    a fixed region per account, and names what breaks first.'
+rubric:
+- dimension: requirements
+  strong: Asks the sizes, the wait limit, how fair a match must be, whether a player can leave mid-match,
+    and how players hear. Separates the quiet hour from the peak.
+  weak: Designs one queue and never asks about quiet hours, leaving, or the limit.
+  level:
+    mid: Asks the sizes and the wait limit once the opening is given.
+    senior: Asks how fair a match must be in a quiet hour, and what a leave at the last moment means.
+    staff: Also asks whether a region is fixed and whether a server must be found first, before designing.
+- dimension: estimation
+  strong: 'Gives the two sizes, then does each sum where it decides something: players looked at each
+    tick against one matcher, and store writes against one node.'
+  weak: Opens with long arithmetic that decides nothing, or never sizes the matching pass.
+  level:
+    mid: Works out joins a second from waiters and wait time.
+    senior: Sizes the matching pass against one matcher, and plans for half load with a spare.
+    staff: Counts every write a join causes, and sees the busiest region is over the planned load.
+- dimension: architecture
+  strong: A queue service and one table of entries, matchers on a tick owning mode-and-region buckets,
+    a coordinator, a sweeper, an outbox and relay, a log, a notifier, a registry and connection nodes,
+    and the store split by region.
+  weak: One queue on one server, searched on each join, with apps asking for their state.
+  level:
+    mid: Reaches a table, a matcher on a tick and a deadline, with help on the split.
+    senior: Splits by mode and region unprompted and pushes outcomes over open connections.
+    staff: Adds the outbox, the registry and the split by region, each tied to a need.
+- dimension: deepDive
+  strong: Takes ten players in one transaction that keeps only waiting entries, and resolves a leave against
+    a match by the same rule, with the player told the state the entry ends in.
+  weak: Reads players, then marks them, in two separate calls, and never says what a player hears when
+    a leave and a match collide.
+  level:
+    mid: Sees two matchers can take one player once shown the case.
+    senior: Finds the race alone, and makes the claim refuse a taken entry.
+    staff: Handles the paused matcher, lock order, a late leave after the deadline, and a repeated leave.
+- dimension: tradeoffs
+  strong: 'Says what each choice costs: fairness for the growing window, untidy rows for lazy expiry,
+    a wasted tick for a lost race, extra writes for the outbox, a node per region.'
+  weak: Presents every choice as free.
+  level:
+    mid: Names the fairness cost of a growing window once asked.
+    senior: Weighs polling against push with the read count, and picks one.
+    staff: Names a cost for every choice unasked, and says when they'd choose differently.
+- dimension: communication
+  strong: Starts simple, and names the case that breaks each step before fixing it.
+  weak: Draws the final system first, and can't say why each part is there.
+  level:
+    mid: Explains each part when asked why it's there.
+    senior: Leads the design, naming what breaks before each change.
+    staff: Keeps time across phases, and steers toward the races.
+notes: 'Never hand over a fix. When a candidate is stuck, ask a smaller question, such as who else could
+  change Noor''s row at that moment. Don''t name the mechanisms; the good answers are for judging, not
+  for saying. Let the candidate''s own design meet each case: Theo at 4:00, two matchers after a pause,
+  a leave as a match forms, a crash after commit. Don''t say what''s wrong with their design before they
+  find it. A matcher that owns a bucket is good, but it isn''t enough on its own: a paused matcher still
+  writes late, so only a store that refuses taken entries settles it. A lock per player in a cache and
+  a read followed by a write both fail; neither is a fair alternative to the claim in one transaction.
+  Counting on the sweeper alone also fails: the deadline in the entry is what ends a wait. A candidate
+  who keeps apps asking every second has a working design; ask what it costs at the peak, and whether
+  they''d trade it. Push on the outbox and the store split only once the claim works. Judge by what the
+  candidate reached alone: a step reached only after a nudge counts a level lower. Keep to the phase minutes,
+  and move on when a phase runs out, so every phase gets asked.'
