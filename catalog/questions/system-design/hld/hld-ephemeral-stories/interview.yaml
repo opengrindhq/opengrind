@@ -1,0 +1,255 @@
+# The interviewer's notes for Ephemeral Stories, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: 'Let''s design stories for a social app: photos and short videos that vanish a day after they''re
+  posted. Friends see a tray of rings, one per friend with a live story, and tapping one plays that friend''s
+  stories in order. Take Ines, who posts a video from a train, and her friend Dev, who opens his tray.
+  How would you build it?'
+clarifications:
+- ask: How many people use it?
+  answer: About {{dau}}. {{posters_pct}} of them post, about {{stories_per_poster}} each. Each person
+    opens the tray about {{tray_opens}} and watches about {{watch_per_user}} a day.
+  shows: question
+- ask: How many friends does a person have?
+  answer: About {{friends}}, and about {{active_pct}} of them have a live story at any moment. A friend
+    is anyone you follow. A few accounts, like Kai, a singer, have {{celebrity_followers}}.
+- ask: When exactly does a story end?
+  answer: '{{story_hours}} after it was posted. It must never play after that, even from a copy near the
+    viewer. Freeing the space can come a little later.'
+- ask: How fresh must the tray be?
+  answer: A friend's new story should show within a minute or so. Your own shows at once.
+- ask: Who sees the views, and how exact must they be?
+  answer: Only the owner, as a list and a count, while the story lives. They may lag by seconds, but nobody
+    is listed twice.
+- ask: What about bad connections?
+  answer: Uploads must survive a dropped signal, and a retry must never post twice.
+- ask: How big is the media?
+  answer: '{{photo_pct}} of stories are photos of about {{photo_bytes}}. The rest are short videos of
+    about {{video_bytes}}.'
+- ask: Do I design the friend graph?
+  answer: No. Ask it for a person's friends, and take the answer.
+- ask: Are replies, close friends or highlights in scope?
+  answer: Not now. Ads and moderation are out too.
+path:
+- phase: Scope, and the sizes
+  minutes: 5
+  steps: []
+- phase: 'A first design: the row, safe retries, a tray at open'
+  minutes: 8
+  steps:
+  - one-story
+  - retry-upload
+  - build-on-open
+- phase: Building the tray cheaply
+  minutes: 12
+  steps:
+  - live-friends
+  - tray-cache
+- phase: The media, and its end
+  minutes: 12
+  steps:
+  - from-the-edge
+  - end-everywhere
+  - free-space
+- phase: Views, and a big account
+  minutes: 8
+  steps:
+  - who-watched
+  - kai-crowd
+probes:
+- step: one-story
+  first: Ines posts a video that must vanish after a day. What do you store, and what decides when it
+    ends?
+  push:
+  - What if whatever removes it runs late?
+  - Whose clock sets the end?
+  good: Stores the bytes in an object store and a row with an end time set by the database's clock, and
+    has every read skip rows whose end has passed, so a late cleanup only holds space.
+- step: retry-upload
+  first: Ines is on a train, and her upload drops halfway. What happens?
+  push:
+  - The bytes are in, but the reply to her post is lost, and the phone sends it again. What now?
+  good: Uploads in parts and resumes with the missing ones. The post carries an id the phone picks once,
+    held under a unique constraint on owner and that id, so a retry gets back the first story.
+- step: build-on-open
+  first: Dev opens the app. How do you work out his tray?
+  push:
+  - How many reads is one open?
+  good: Gets Dev's friends from the friend graph and reads each one's live stories, one read per friend
+    since the table is split by owner. Counts the cost of one open as {{friends}} reads.
+- step: live-friends
+  first: At peak, the tray is opened {{peak_tray_qps}}. What does that do to your reads?
+  push:
+  - Most friends have no story right now. Can you use that?
+  - Why not write each story into every friend's tray when it's posted?
+  - What does Kai's post cost that way?
+  good: 'Multiplies to {{naive_head_reads}} against a node''s {{head_node_reads}}. Keeps an in-memory
+    set of users with a live story and their end, fed by the table''s changes, and reads only those friends:
+    {{live_head_reads}}. Weighs pushing into stored trays: {{write_fanout_peak}} writes, fewer, but a
+    stored tray per person, and {{celeb_push_s}} for one of Kai''s posts even at {{tray_write_rate}} for
+    that post alone. Reads for one open go out together, and a slow friend is dropped after about a tenth
+    of a second. Either way is fine with numbers.'
+- step: tray-cache
+  first: Dev opens his tray four times in a minute. What does each open cost?
+  push:
+  - How stale can the tray be, and what must a stale tray never show?
+  good: Caches each viewer's tray for about a minute, never past its earliest story's end, and drops ended
+    stories on a hit. At a {{tray_miss_pct}} miss rate, reads fall to {{head_reads_peak}}. Says the miss
+    rate is an assumption to measure, and that with every open missing, {{live_head_nodes}} still works.
+- step: from-the-edge
+  first: Dev taps Ines's ring. Where do the bytes come from?
+  push:
+  - How many bytes a second is that at peak?
+  good: Works out {{peak_egress}} at peak, from {{peak_view_qps}} at about {{avg_media_bytes}} each, and
+    serves media from servers near viewers that keep copies. The object store answers only their misses,
+    about {{origin_egress}}.
+- step: end-everywhere
+  first: Ines's story ends at 18:00. The server near Dev copied it at 17:59, and Dev taps at 18:01. What
+    stops it playing?
+  push:
+  - What if the job that deletes it runs late?
+  - What if Dev's phone already has the bytes?
+  good: Puts the end time in the link with a signature over name and end, checked by the edge on every
+    request before it looks up its copy, and refuses at 18:00:00 or later. Keeps the object store private
+    to the edges, and has the app check the end on the server's time. Names clock drift as what's left.
+- step: free-space
+  first: Ended stories can't play. Do you still delete them?
+  push:
+  - What if the cleanup stops for a day?
+  good: A background job reads ended stories by end time and deletes the media, then the row, keeping
+    pace with posts over a day. A late job only holds space. A storage rule drops media older than two
+    days, for uploads that never got a row.
+- step: who-watched
+  first: Ines wants to see who watched her story. How?
+  push:
+  - What if the same report arrives twice?
+  - What if the view store is slow?
+  good: The phone reports a view, the report goes on a queue, and a worker writes a row keyed by story
+    and viewer, which refuses a repeat. The count sits in the same partition, added in the same transaction
+    only for a new row. Reports wait in the queue through an outage.
+- step: kai-crowd
+  first: Kai's story gets {{hot_view_qps}} in its first minutes. What happens to your view writes?
+  push:
+  - Does adding partitions help?
+  - How does Kai see his count?
+  good: Sees all of one story's rows on one partition, which records {{partition_writes}}, each a row
+    and its count. Splits the viewer
+    list into buckets by a hash of the viewer, about {{hot_buckets}} for Kai, keyed story, bucket and
+    viewer, and splits the queue the same way. Kai adds up the bucket counts. Checks that the tray side,
+    {{celeb_head_reads}}, fits one node.
+- step: cold-start
+  first: A tray server restarts at the busiest hour. What do its trays look like?
+  good: Its set is empty, so every tray would be empty. It copies the set from another tray server with
+    that server's place in the stream, and takes no opens until it has caught up. If all restart, each
+    rebuilds from the table's index on the end time. Alerts when a server lags the stream. The load balancer
+    sends one viewer's opens to one server, so one build answers a burst of opens.
+- step: view-outage
+  first: The view store is down for twenty minutes. What's lost?
+  good: Nothing. Reports wait in the queue, which keeps them for days. Recorders sized at half load take
+    twice the normal rate, so they catch up in about {{drain_min}}. A phone that couldn't report sends later,
+    and the key makes that safe. Each partition is kept on other nodes, so one node dying only pauses it
+    for seconds.
+- step: delete-early
+  first: Ines deletes a story an hour after posting. How soon is it gone everywhere?
+  good: Puts the delete on a queue that retries until the row, the bytes and the edges' copies are all
+    gone. Reads skip it once the row is gone, cached trays age out within a minute, and an edge may send
+    its copy for the seconds to minutes a purge takes. A phone that fetched it ahead plays it until its
+    next tray, or the story's end. Shorter links shrink the window, after a block too.
+- step: clocks
+  first: Whose clock decides when a story ends?
+  good: The database's, once, at posting. Edges compare with their own clocks, kept in sync with an alert
+    on drift. The app uses the server's time from the tray, never its own.
+wrong_roads:
+- says: Delete expired stories with a job, and rely on that
+  exposes: Stories play for as long as the job is late, and copies near viewers aren't touched.
+  shows: late-tap@the-tap
+- says: Push every story into every follower's tray, big accounts too
+  exposes: One of Kai's posts takes {{celeb_push_s}}, even at {{tray_write_rate}} for that post alone,
+    and every person keeps a stored tray.
+- says: Read every friend's stories on every open, with no filter or cache
+  exposes: That's {{naive_head_reads}} at peak, against {{head_node_reads}} per node.
+  shows: dev-opens@friends
+- says: Play the media through the application servers
+  exposes: '{{peak_egress}} at peak would pass through our servers twice.'
+- says: Write the view row inside the report call
+  exposes: The call waits on the view store, so when it's slow or down every report fails, and phones
+    retry at once.
+- says: One counter row per story
+  exposes: It can't say who watched, and Kai's story would put {{hot_view_qps}} on one row.
+- says: Let the edge copy expire at the story's end
+  exposes: An edge may keep it past expiry, a refetch plays it again, and nothing checks the end on each
+    request.
+- says: Let the phone send the end time
+  exposes: Phone clocks are wrong, and a phone could send any time it likes.
+levels:
+  mid: Stores the bytes and a row with an end, builds the tray at open and caches it, and serves media
+    from servers near viewers. Reaches a time check on every read and a queue for views once pushed.
+  senior: Uses the numbers to skip friends with no live story, and weighs pushing against reading with
+    sizes. Puts the end time in a signed link checked at the edge, makes uploads and posts safe to retry,
+    and records each viewer once with a unique key.
+  staff: 'Closes every copy of an ended story: the edge, the store, cached trays and the phone, and names
+    clock drift as what''s left. Splits a big story''s viewers by a hash of the viewer with the queue
+    split to match, checks the tray side isn''t hot, and covers a cold tray server, a view store outage
+    and an early delete.'
+rubric:
+- dimension: requirements
+  strong: Asks how many post and watch, how many friends have a story, exactly when a story ends, how
+    fresh the tray is, and who sees views. Separates playing from freeing space.
+  weak: Designs a feed of posts, and never asks when a story ends or what may still hold a copy.
+  level:
+    mid: Asks about the end and the sizes once the opening is given.
+    senior: Asks whether an ended story may play from a copy near the viewer.
+    staff: Also asks about retries on bad signals and whether a viewer can be listed twice, before designing.
+- dimension: estimation
+  strong: 'Does each sum where it decides something: reads per open against one node, media at peak, and
+    Kai''s rush against one partition.'
+  weak: Opens with long arithmetic that decides nothing, or never counts reads per open.
+  level:
+    mid: Counts reads per open once asked.
+    senior: Works out reads at peak against one node unasked, and the media at peak.
+    staff: Compares pushing with reading in numbers, and checks Kai's tray reads against one node.
+- dimension: architecture
+  strong: A story server with an object store and a table split by owner, tray servers with a live set
+    fed by the table's changes, a tray cache, edges with signed links, a sweeper, and a view queue with
+    recorders.
+  weak: Media through the application servers, a job as the only end, and a view row written inside
+    the report call.
+  level:
+    mid: Reaches the stores, a tray built at open, a cache and edges, with help on the end.
+    senior: Adds the live set and signed links unprompted.
+    staff: Adds the sweeper's backstop, the view queue split by viewer, and the app's own check, each
+      tied to a need.
+- dimension: deepDive
+  strong: Walks the late tap at 18:01 and shows every copy refuses. Shows why a repeated view report can't
+    list a viewer twice, before and after buckets.
+  weak: Says the copy near the viewer expires, without saying what checks it on each request.
+  level:
+    mid: Sees the late tap plays once shown the timeline.
+    senior: Finds the late tap alone, and closes it with a link that carries the end.
+    staff: Closes the phone's own copy and clock too, and keeps the buckets safe against repeats.
+- dimension: tradeoffs
+  strong: 'Says what each choice costs: a minute of stale tray, reading more than pushing would write,
+    clock drift at the edge, counts that lag.'
+  weak: Presents every choice as free, or calls pushing simply wrong.
+  level:
+    mid: Names the cache's staleness once asked.
+    senior: Weighs pushing against reading with sizes, and picks one.
+    staff: Names a cost for every choice unasked, and says when they'd choose differently, such as pushing
+      for small accounts.
+- dimension: communication
+  strong: Starts simple, follows Ines's story through, and names what breaks before each change.
+  weak: Draws the final system first, and can't say why each part is there.
+  level:
+    mid: Explains each part when asked why it's there.
+    senior: Leads the design, naming what breaks before each change.
+    staff: Keeps time across phases, and steers toward the late tap and Kai's crowd.
+notes: 'Never hand over a fix. When a candidate is stuck, ask a smaller question, such as what a request
+  to the server near Dev carries with it. Don''t describe a mechanism or give its sizes; the good answers
+  are for judging, not for saying. Let the candidate''s own timeline show the late tap: ask what happens
+  at 18:01, and let them find that the nearby server never asks us. Pushing stories into stored trays
+  for most accounts is fine if the candidate sizes it; ask what Kai''s post costs and what each person
+  stores. Pushing Kai''s posts too is the wrong road. A cache that serves ended stories is the common
+  slip: ask what a hit shows at 18:00:30. A phone that keeps a view report and sends it later, when the
+  story server can''t be reached, is a fallback, not the wrong road of writing the row inside the report call.
+  Push on views and Kai only once the tray and the end work. Judge by what the candidate reached alone:
+  a step reached only after a nudge counts a level lower. Keep to the phase minutes, and move on when
+  a phase runs out, so every phase gets asked.'
