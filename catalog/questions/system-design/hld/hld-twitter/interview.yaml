@@ -1,0 +1,259 @@
+# The interviewer's notes for this question, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: 'Let''s design a short-message app. People post short texts, follow each other, and read a timeline
+  of everyone they follow. Take Rosa: she follows a few hundred accounts, among them her friend Dev and
+  a news account, Meridian, with {{celeb_followers}}. How would you get posts into Rosa''s timeline?'
+clarifications:
+- ask: How many people read, and how often?
+  answer: '{{dau}} read their timeline each day, about {{reads_per_user}} each, counting every refresh
+    and scroll. The evening peak is {{peak_factor}} the average.'
+  shows: question
+- ask: How many posts are written?
+  answer: About {{posts_per_day}}. An average post goes into about {{avg_pushed}} of people who read regularly.
+- ask: How big do accounts get?
+  answer: The biggest has {{celeb_followers}}. About {{big_accounts}} have more than {{push_limit}}, and
+    a reader follows about {{big_followed}} of those.
+- ask: How many accounts does a person follow?
+  answer: About {{avg_follows}} on average.
+- ask: What order is the timeline in?
+  answer: Newest first, with no ranking for now.
+- ask: How fresh must it be?
+  answer: A post reaches followers within {{deliver_s}}, and its author sees it at once. A refresh must
+    never miss a post.
+- ask: How fast must a page load?
+  answer: Within {{page_ms}}, even at peak.
+- ask: How many people are active at all?
+  answer: About {{timeline_users}} used the app in the last month.
+- ask: What do replies, reshares and mentions need?
+  answer: A reply links to the post it answers, and you can open the whole thread. A reshare shows the
+    original. A mention puts the post on that person's mentions tab.
+- ask: Are like counts shown, and how exact?
+  answer: Every post shows its likes. A second or two behind is fine, but a like never counts twice. A
+    popular post can get {{viral_likes}}.
+- ask: What happens in a major news event?
+  answer: Posts come in at {{event_factor}} the usual rate for about {{event_minutes}}, and pages at {{event_read_factor}}
+    the evening peak. Reading must keep working, and people following the news get posts on time.
+- ask: Can posts be deleted, and is search in scope?
+  answer: Deleted, yes, and they leave timelines within seconds. No editing. Search, media, direct messages
+    and notifications are out.
+path:
+- phase: Scope, and the sizes
+  minutes: 5
+  steps: []
+- phase: 'A first design: two tables, a page built on open, the links'
+  minutes: 6
+  steps:
+  - build-on-read
+  - links
+- phase: Ready timelines, and a refresh that misses nothing
+  minutes: 10
+  steps:
+  - ready-timelines
+  - refresh
+- phase: Big accounts and memory
+  minutes: 12
+  steps:
+  - big-accounts
+  - merge-on-node
+  - memory
+- phase: 'The cup final: one hot post, likes, a burst, catching up'
+  minutes: 12
+  steps:
+  - hot-post
+  - likes
+  - news-event
+  - catch-up
+probes:
+- step: build-on-read
+  first: What do you store, and how is Rosa's page built?
+  push:
+  - How many lookups does one page make?
+  good: 'Two tables, posts by author and follows indexed both ways. A page reads whom she follows, their
+    newest posts, and merges them: about {{avg_follows}} lookups a page.'
+- step: links
+  first: How does a reply point at its post, and how do you load a whole thread?
+  push:
+  - Rosa follows both the author and someone who reshared the post. What does she see?
+  good: Reply-to, a thread id copied from the parent so a thread is one indexed read, reshare-of with
+    no copied text, a mentions table by person. The merge drops a second entry with the same original.
+- step: ready-timelines
+  first: At peak, how much work does building pages on open take?
+  push:
+  - What would you do instead?
+  - What does the author wait for when posting?
+  good: Counts {{pull_all_lookups}} at peak against {{peak_inserts}} if each post is pushed, and calls
+    it a trade. Keeps a list of small entries per reader in a cache, filled by workers from a log; the
+    post and its event are saved together. The author's own entry is written before the answer.
+- step: refresh
+  first: Two posts land in Rosa's list out of order, and she refreshed between them. What does her next
+    refresh ask for?
+  push:
+  - Why isn't 'everything newer than what I have' enough?
+  - What if a worker stalls?
+  good: Sees that a late post can land below the newest shown. Refreshes from the earlier of the newest
+    id and a mark of the oldest post not yet in every list, outbox included, less a second or two for
+    clocks; pages down if more than a page sits above it, and drops repeats. A fixed look-back misses
+    a post behind a stalled worker.
+- step: big-accounts
+  first: Meridian has {{celeb_followers}}. Walk me through one of its posts.
+  push:
+  - How long does that take your fleet of {{fanout_capacity}}?
+  - Would more workers fix it?
+  good: Works out {{celeb_push_s}} of the whole fleet against a promise of {{deliver_s}}, with every other
+    post waiting. Marks accounts over a line as big, keeps their newest ids in a list, and merges those
+    lists into each page when it's read. More workers would need {{celeb_need}}, idle between big posts.
+- step: merge-on-node
+  first: Every page now merges about {{big_followed}} big lists. Where do those lists live?
+  push:
+  - How big are they all together?
+  good: All big lists take {{big_lists_bytes}}, so a copy sits on every timeline cache node, written once
+    per node per big post. A script on the reader's node merges in one step, with no lookups on other
+    machines.
+- step: memory
+  first: How much memory do the ready lists take?
+  push:
+  - Who gets a list?
+  - What happens when someone comes back after months away?
+  good: 'Uncapped they grow {{list_growth_day}} a day. Caps each list at {{timeline_len}}, keeps lists
+    for people active in the last month, two copies: {{fleet_bytes}} on {{cache_nodes}}. Rebuilds a missing
+    list on the first page: an empty building list first, then the read merged in, so workers adding
+    meanwhile lose nothing. Workers never create lists.'
+- step: hot-post
+  first: After the final, {{hot_share}} of all body lookups are for one post. What happens?
+  push:
+  - Would more cache nodes help?
+  good: Sees {{hot_post_reads}} reaching one node that serves {{cache_node_reads}}, after checking the
+    rest of the read path holds. Keeps hot posts in each timeline server's memory for {{hot_ttl_s}}, so
+    the node sees {{hot_after}}; accepts a second or two of staleness.
+- step: likes
+  first: That post gets {{viral_likes}}. How do you count them?
+  push:
+  - What if Rosa taps twice, or her phone retries?
+  - What if the counting server restarts?
+  good: Likes as a state per person and post; only changes go on a log split by post; a counter adds up
+    in memory and writes once every {{flush_s}}. Each count row keeps the log place of its last change,
+    so a replay skips what's counted. Each change carries an id (person, post, version), so a change a
+    restarted relay sends twice is skipped.
+- step: news-event
+  first: Posts come in at {{event_factor}} the usual rate for {{event_minutes}}. What happens to timelines?
+  push:
+  - Who notices a late post?
+  - What happens to inserts you put off?
+  good: Works out {{event_inserts}} against {{fanout_capacity}} and posts {{event_lag_min}} late. Sends
+    inserts for active readers first, {{event_online_inserts}}, and puts the rest on a slow queue, one
+    item per post, without touching their nodes. The slow queue has its own mark, and catches up about
+    {{drain_min}} after the burst, with posts still at the evening peak.
+- step: catch-up
+  first: Someone who wasn't reading opens the app while the slow queue is behind. What do they see?
+  push:
+  - How do you stop that from flooding the database?
+  good: Pulls the gap after the slow mark once, saves it, marks them active, and uses the slow mark for
+    their refreshes until it passes their return plus the seconds the active set takes to reach the workers.
+    Caps pulls at {{pull_cap}}; over the cap, shows the list with 'more coming'.
+- step: the-line
+  first: Why put the line at {{push_limit}}?
+  good: The spare fleet at peak pushes {{line_pushes}} from accounts at the line within {{deliver_s}}.
+    Uses two limits so an account doesn't flip back and forth. A job adds a newly big account to every
+    follower's big list before pushing stops.
+- step: delete
+  first: Dev deletes a post that's already in millions of lists. What happens?
+  good: Marks it deleted in Posts with an event in the same transaction; a worker writes the mark into
+    the post cache, retrying until it's written, and nothing overwrites it. Every body load sees the mark
+    and drops the post; server copies expire within a second or two. Entries age out.
+- step: node-down
+  first: A timeline cache node dies during the final. What do readers see?
+  good: Reads and inserts move to the second copy, active readers first. The replacement copies at a capped
+    rate and serves once it has the big lists and has caught up.
+wrong_roads:
+- says: Build every page from the follow graph when it's opened
+  exposes: 'Each page makes about {{avg_follows}} lookups at the busiest rate in the system: {{pull_all_lookups}}
+    at peak.'
+  shows: work-chart
+- says: Push every post to every follower, big accounts included
+  exposes: One post from the biggest account takes the whole fleet {{celeb_push_s}}, and everything waits
+    behind it.
+  shows: fleet-time
+- says: Refresh by asking for ids above the newest one shown
+  exposes: A post that lands late with a smaller id is skipped.
+  shows: two-posts@first
+- says: Copy whole posts into every list
+  exposes: A copy of the text per follower, and a delete must find every copy.
+- says: Keep a list for every account, with every entry
+  exposes: The lists grow {{list_growth_day}} a day and never stop.
+  shows: memory-bars@growth
+- says: Add one to a count row on every like
+  exposes: '{{viral_likes}} against about {{row_updates}} for one row, and a retried tap counts twice.'
+  shows: like-burst@burst
+- says: Let the fan-out fall behind in a news event
+  exposes: Posts end up {{event_lag_min}} late for the people following the news.
+  shows: final-whistle@one-queue
+levels:
+  mid: Builds pages on open first, then moves the work to write time with ready lists filled from a log.
+    Reaches pulling big accounts once pushed, and caps the lists when asked about memory.
+  senior: Counts lookups against inserts and calls the move a trade. Works out what one big post costs
+    the fleet and splits push from pull unprompted, sizes the lists' memory, and handles the refresh that
+    could miss a late post. Handles a viral like count with likes as a state and counts added up in memory.
+  staff: Places every big list on every cache node and merges there. Checks the whole read path in a news
+    event before fixing the one hot post. Serves active readers first in a burst without touching other
+    readers' nodes, and catches returning readers up with one pull and the slow mark. Covers deletes,
+    a dead node and where the line goes.
+rubric:
+- dimension: requirements
+  strong: Asks how many read and post, how big accounts get, how fresh, whether a refresh may miss a post,
+    how exact likes are, and what a news event does.
+  weak: Draws a feed without asking about the biggest account, freshness or news events.
+  level:
+    mid: Asks about readers, posts and freshness once the opening is given.
+    senior: Asks about the biggest account and like counts before designing.
+    staff: Also asks what a news event does to posts and reads, and what a refresh must never miss.
+- dimension: estimation
+  strong: 'Does each sum where it decides something: lookups against inserts, one big post against the
+    fleet, the lists'' memory, the hot post against one node, the burst against the fleet.'
+  weak: Opens with long arithmetic that decides nothing, or never sizes the lists.
+  level:
+    mid: Compares pages a second with posts a second.
+    senior: Works out one big post's fleet time and the lists' memory unprompted.
+    staff: Sizes the burst and the hot post, and says what each does to the design.
+- dimension: architecture
+  strong: Post service, log and fan-out workers, a timeline cache with every big list on every node, a
+    post cache, a like counter, and a slow queue.
+  weak: A database queried for every page, or pushing every post to everyone.
+  level:
+    mid: Reaches ready lists filled by workers from a log.
+    senior: Adds pulling big accounts and capped lists for active readers.
+    staff: Adds the merge on the node, hot copies on servers, and readers first in a burst.
+- dimension: deepDive
+  strong: Explains why a refresh can miss a late post and how a mark fixes it, how likes count once through
+    a restart, and how returning readers catch up.
+  weak: Names push and pull without working any case through.
+  level:
+    mid: Explains push against pull with an example.
+    senior: Finds the late-post refresh problem and the double-counted like alone.
+    staff: Designs the burst and the catch-up end to end.
+- dimension: tradeoffs
+  strong: 'Says what each choice costs: inserts per follower, freshness within seconds, two paths, slow
+    first pages for returning readers, counts a second behind.'
+  weak: Presents every choice as free.
+  level:
+    mid: Names the cost of pushing once asked.
+    senior: Weighs push against pull with numbers, and picks the line.
+    staff: Names a cost for every choice unasked, and says what a reader sees when it bites.
+- dimension: communication
+  strong: Starts simple, and names the number that breaks each step before fixing it.
+  weak: Draws the final system first, and can't say why each part is there.
+  level:
+    mid: Explains each part when asked why it's there.
+    senior: Leads the design, naming what breaks before each change.
+    staff: Keeps time across phases, and steers to the cup final's problems.
+notes: 'Never hand over a fix. When a candidate is stuck, ask a smaller question about the case, such
+  as how long one of Meridian''s posts takes the fleet. Don''t describe a mechanism or give its sizes;
+  the good answers are for judging, not saying. Most candidates know push and pull, so move quickly to
+  the extremes. Listen for the refresh: put up two posts landing out of order and let the candidate''s
+  own answer show the skipped post. Pushing ordinary accounts and pulling big ones is the expected answer;
+  dedicated workers for big accounts are a weaker road, since they need several times the fleet. Keeping
+  every big list on every node is not the same as replicating the post cache: the first copies a small
+  set of lists everywhere, the second copies every key. In the burst, putting inserts off for people not
+  reading is right; marking each of their lists incomplete is a wrong road, since it costs a node write
+  per follower. Showing a returning reader''s list as it is with ''more coming'' is the fallback over
+  the pull cap, not the main answer. Judge by what the candidate reached alone: a step reached only after
+  a nudge counts a level lower. Keep to the phase minutes, and move on when a phase runs out.'
