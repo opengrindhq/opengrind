@@ -1,0 +1,844 @@
+# Gaming Leaderboard: the story's spine, written before any other file, from the question alone.
+# Every other file of the question names these step ids. A number is an id in
+# numbers.yaml; a picture is an id in figures.yaml (map:<step> is the growing map's
+# stage for that step; <figure>:<group> is a staged figure shown up to that group).
+# v2, 14 Dec 2026: the outline review folded in (only solo results are held and played
+# again, the held path written out, a step for regions, the top list as a trade, day
+# totals carried end to end, "reached at" defined, "rank" as the one word).
+# v3: the facts review folded in (global-day, region-day and season totals; the phone
+# carries its new score to the first view; the closer closes in the database and ranks
+# from it; closed marks on dropped boards; the top list kept during a rebuild; a
+# standby before the answer; the build and a cap on tickets; the version rule).
+outline: 1
+question: hld-gaming-leaderboard
+
+hard: >-
+  A player's rank is a count of everyone above them. The top ten is easy, but
+  a player in the middle of tens of millions needs that count in milliseconds,
+  fresh after every match. And everything between a match and the board can
+  happen twice, two players can share a total, every day ends at midnight, and
+  the one number a cheater controls is the score.
+
+way_in:
+  main: grow-by-requirement
+  also: [grow-by-pressure, follow-one-thing]
+  why: >-
+    The question lists what the board must do: rank, show your own rank and
+    the top, record once, catch cheats, split by period and region, rebuild.
+    Each of those is a requirement a simpler design misses, so the story meets
+    them one at a time. It starts from a table of totals and one SQL count,
+    which a newcomer follows in the first minute. Then a number breaks it: the
+    count for a player in the middle is far too slow. That is the one hard
+    idea, an index whose links know how many players they pass, taught on eight
+    players. After that we follow one player's match result, sent twice, lost
+    in a crash, tied, wanted on a regional board, late at midnight, and faked,
+    and each failure adds one part.
+
+example:
+  story: >-
+    Mira plays Driftline, a racing game, in Europe. At 20:14 she finishes a
+    ranked match worth 380 points, which takes her season total from 3,820 to
+    4,200. We follow that result from the game server to her screen. Its first
+    send times out, so it is sent twice. Theo, also in Europe, reaches 4,200
+    too, at 20:31. A later match of Mira's ends at 23:59:40 and its result
+    arrives after midnight. And Dax, a cheater, sends a score no one could play.
+  small: >-
+    The problem to keep in mind: Mira sits near the middle of the season board,
+    with about {{median_count}} above her. The top ten is easy to find. How do
+    we tell Mira her rank in a few milliseconds? Step 2 pays it off on eight
+    players, A to F, Mira and G, in score order. The index keeps three lanes,
+    and each link says how many players it passes. The top lane goes from the
+    start to C, passing 3. The next top link would pass Mira, so we drop a
+    lane: C to E passes 2, E to Mira passes 2. Three hops, 3 + 2 + 2: Mira is
+    seventh.
+  values:
+    game: Driftline
+    player: Mira
+    region: Europe
+    rival: Theo
+    cheater: Dax
+    match_points: 380
+    total_before: 3820
+    total_after: 4200
+    mira_reached: '20:14'
+    theo_reached: '20:31'
+    late_match_ends: '23:59:40'
+    late_match_arrives: '00:00:05'
+
+scope:
+  asks:
+    - you: How many players, and how often do they play?
+      them: About {{season_players}} have a score this season. On a given day {{daily_players}} play, and each finishes about {{matches_per_day}}.
+    - you: What does a player see on the board?
+      them: The top {{top_k}}, their own rank, and the {{neighbours}} on each side. Most views are the screen right after a match, about {{opens_per_day}} a day for each player.
+    - you: Is the score the best match, or points added up?
+      them: Points added up. Every match earns points, and the board ranks the total for the period.
+    - you: Which boards are there?
+      them: A day board and a season board of {{season_days}}, each global and for the player's region. There are {{regions}}. The global day ends at midnight UTC, and each region's day at midnight in its one fixed time zone.
+    - you: How fresh, and how exact?
+      them: A result should show within {{freshness_s}}. Ranks must be exact, because rewards at the end of a season go by rank.
+    - you: What if two players have the same total?
+      them: We need a rule players accept as fair, the same everywhere a rank is shown.
+    - you: Who decides a match's result?
+      them: Ranked matches run on our game servers. Some solo modes run on the phone. Cheating is a real problem.
+    - you: Can a result be sent more than once?
+      them: Yes. Game servers retry when they hear nothing back, and players retry on bad networks.
+  must:
+    - Show the top {{top_k}}, the player's own rank, and the {{neighbours}} on each side.
+    - Record each match result once, however many times it is sent.
+    - Keep a day board and a season board, each global and for every region.
+    - Keep results that couldn't have been played off the board.
+    - Rebuild a board that is lost, and start a fresh one each period.
+  well:
+    - '{{results_peak}} and {{opens_peak}} at peak.'
+    - A result on the board within {{freshness_s}}, and the new rank on the screen after the match.
+    - A rank is the true count of players above, not an estimate.
+    - Opening a board takes tens of milliseconds, wherever you are on it.
+  not_now:
+    - Matchmaking, the rewards themselves, and payments.
+    - Friends' boards and tournaments. Both come back in Go deeper.
+    - A board too big for one machine. Go deeper works out when that happens.
+
+steps:
+  - id: one-table
+    title: Rank players by their total
+    reason:
+      kind: requirement
+      says: 'A player opens the board and sees the top players and their own rank.'
+    idea: >-
+      A table of totals, one row per player for the season, with an index on
+      the total. When a match ends, the score service adds its points to the
+      player's row. Rank servers answer the views: the top list reads the
+      first rows of the index. A player's rank is one plus the number of rows
+      with a higher total, and the players around them are the rows just above
+      and below.
+    moves: [simplest-design, real-sql]
+    cost: The top list reads a few rows. A rank counts every row above the player.
+    leaves_open: Fine for a player near the top. Mira is in the middle.
+    numbers: []
+    term: index
+    pictures: [map:one-table, rank-query]
+    ask: What's the simplest way to show the top players and Mira's own rank?
+    wrong:
+      - says: 'Work out every rank in a job each night'
+        breaks: 'Mira finishes a match and her rank doesn''t move until tomorrow'
+    exit: How does the table find Mira's rank, and why is the top list cheap?
+
+  - id: ranked-index
+    title: Find a rank in the middle
+    reason:
+      kind: number
+      n: count_s
+      against: opens_peak
+      says: >-
+        The problem: Mira has about {{median_count}} above her. Even with the
+        index, counting them takes {{count_s}}, for each of {{opens_peak}}.
+    idea: >-
+      An index that knows counts. Players sit in score order in a bottom lane,
+      and a few sit in higher lanes too, so a search can skip ahead. Each link
+      also says how many players it passes. To rank Mira, look up her score in
+      a map from player to score, then walk from the top lane down, adding up
+      the links you take while you stay above her. This is a skip list with
+      counts, which a sorted set, such as Redis's, keeps in memory beside the
+      map. A rank takes about {{index_steps}}, and a new total moves one entry.
+      The season board takes {{board_bytes}}, a small part of one node's
+      {{node_memory}}, so it lives in memory beside the database. For now, the
+      score service adds a match's points to both.
+    moves: [one-hard-idea, tiny-example, options-with-verdicts]
+    worked: >-
+      Eight players, A to F, Mira and G, in score order. The top lane links the
+      start, C and G. The middle lane links the start, C, E, Mira and G. Each
+      link says how many players it passes, counting the one it lands on. Walk the top lane: start to C
+      passes 3. C to G would pass Mira, so drop a lane. C to E passes 2, E to
+      Mira passes 2. Three hops add up to 7: Mira is seventh. Counting would
+      have walked six rows here and {{median_count}} on the real board.
+    options:
+      - try: 'Store each player''s rank in a column'
+        verdict: breaks
+        why: 'Mira climbs past thousands of players, and each of them moves down one, so one match rewrites thousands of rows'
+      - try: 'Keep a count of players at each total'
+        verdict: 'works at a cost'
+        why: 'a rank is a sum of counts, which needs a tree of score ranges kept in step with the totals table'
+      - try: 'An ordered index in memory whose links know how many they pass'
+        verdict: 'our pick'
+    cost: >-
+      A second copy of the totals, in memory, that must follow the database.
+      The score service writes both, one after the other.
+    leaves_open: Every view also reads the same top list from the board.
+    numbers: [median_count, count_s, opens_peak, index_steps, board_bytes, node_memory]
+    term: skip-list
+    pictures: ['middle:ranked-index', walk, climb, map:ranked-index]
+    ask: Mira has about {{median_count}} above her. How do we find her rank without counting them?
+    wrong:
+      - says: 'Count the rows above her, with a good index'
+        breaks: 'the index keeps them in order but still walks every one, {{count_s}} a view'
+      - says: 'Store each player''s rank'
+        breaks: 'one climb moves everyone passed down one place, so it rewrites thousands of rows'
+      - says: 'Split the board over many machines'
+        breaks: 'the whole board is {{board_bytes}}, which one node holds; splitting only makes a rank harder to count'
+    exit: Why does a link that knows how many players it passes make a rank cheap?
+
+  - id: top-list
+    title: Serve the same top list to everyone
+    reason:
+      kind: number
+      n: top_rows
+      says: >-
+        Every view reads the same top {{top_k}} from the board: {{top_rows}}.
+        The board can take it, but it is most of what the board sends, and
+        every copy is the same.
+    idea: >-
+      The top list is the same for everyone and changes a few times a second.
+      So each rank server reads it from the board once every {{top_refresh_s}},
+      and keeps it in memory, in a cache. A view takes the top list from the
+      cache, and asks the board only for Mira's rank and the rows around her.
+      One rank server answers {{view_rate}}, so the peak needs {{rank_servers}},
+      with a spare, and the board sends {{cached_rows}} of top list instead,
+      for one board. The board's share counts requests, and a top-list read
+      sends far more than a rank read.
+    moves: [options-with-verdicts]
+    options:
+      - try: 'Read the top list from the board on every view'
+        verdict: 'works at a cost'
+        why: 'the board takes {{board_ops}}, {{board_share}} of a node, but most rows it sends are the same list again'
+      - try: 'Copies of the board, each serving its share of the top-list reads'
+        verdict: 'works at a cost'
+        why: 'more nodes, all reading out one list that is the same for everyone'
+      - try: 'Each rank server reads the top list once a second'
+        verdict: 'our pick'
+    cost: >-
+      The top list can be up to {{top_refresh_s}} old. The page puts Mira's own
+      row in at her fresh rank, so she never sees herself behind.
+    leaves_open: >-
+      The score service still adds points to the database and the board. A
+      game server that hears nothing back sends the same result again.
+    numbers: [top_rows, board_ops, board_share, top_refresh_s, view_rate, rank_servers, cached_rows]
+    term: cache
+    pictures: [top-load, view, map:top-list]
+    ask: Thousands of views a second each read the same top list. Where should it come from?
+    wrong:
+      - says: 'Read it from the board on every view'
+        works_at_a_cost: 'the board takes it, but sends {{top_rows}} that are all the same list'
+    exit: What does each part of the page Mira opens come from?
+
+  - id: record-once
+    title: Record a retried result once
+    reason:
+      kind: example
+      says: >-
+        Mira's match ends at 20:14. The game server sends her 380 points, hears
+        nothing back, and sends them again. Her total goes from 3,820 to 4,580
+        instead of 4,200.
+    idea: >-
+      Keep every result in its own table, keyed by its match and its player.
+      The score service inserts the result and changes the totals in one
+      transaction. A second send finds the row already there, changes
+      nothing, and answers with Mira's current totals. The key is an
+      idempotency key, a key that makes a repeat harmless. The database copies
+      each commit to a standby before it answers, so a failed database loses
+      no confirmed result.
+    moves: [tiny-example, real-sql]
+    cost: >-
+      One transaction a result, {{results_peak}} at peak, each waiting for the
+      standby, and every result kept: {{stored_season}} over a season. One
+      database holds that.
+    leaves_open: >-
+      The board is still written after the commit. If the score service
+      crashes between the two, the retry finds the row and stops, so the board
+      never gets Mira's points.
+    numbers: [results_peak, stored_season]
+    term: idempotency-key
+    pictures: [retry, tables, map:record-once]
+    ask: The same result arrives twice. How does the database count it once?
+    wrong:
+      - says: 'Remember recent results in memory and skip repeats'
+        breaks: 'a restart forgets them, and a retry can reach another server'
+      - says: 'Check whether the row exists, then insert it'
+        breaks: 'two sends at once both find nothing; the key must decide in one step'
+    exit: Why are the result and the new totals written in one transaction?
+
+  - id: board-from-log
+    title: Keep the board in step with the database
+    reason:
+      kind: example
+      says: >-
+        The score service commits Mira's result and crashes before it reaches
+        the board. The game server retries, finds the result recorded, and the
+        board never hears of it.
+    idea: >-
+      The transaction also writes a row for the board in an outbox table, a
+      list of changes saved with the data. A relay reads each commit and
+      publishes its changes on a log, such as Kafka, split by player so each
+      player's changes stay in order. A board updater reads the log and writes
+      the board. The score service never touches the board; it answers at the
+      commit, with the new totals.
+    moves: [wrong-answer-failing, numbered-flow]
+    options:
+      - try: 'The score service writes the board after the commit'
+        verdict: breaks
+        why: 'a crash between the two loses the board write for good'
+      - try: 'The database transaction also writes the change, and a relay publishes it'
+        verdict: 'our pick'
+    cost: >-
+      The board is a moment behind the database, well inside {{freshness_s}}.
+      The game server hands Mira's new total to her phone with the match
+      result, and the phone sends it with her first view. The rank server
+      counts the scores above it and adds one, and reads her neighbours around
+      it, skipping her old row. A made-up total fools only its own screen.
+    leaves_open: >-
+      The log delivers each change at least once. An updater that restarts
+      after adding Mira's points, before it says so, gets them again.
+    numbers: [freshness_s]
+    term: outbox
+    pictures: [crash, handoff, freshness, map:board-from-log]
+    ask: The service commits and crashes before touching the board. When does the board find out?
+    wrong:
+      - says: 'Retry the board write until it works'
+        breaks: 'the crash takes the retry with it'
+      - says: 'Write the board first, then the database'
+        breaks: 'a crash between them leaves points on the board that were never recorded'
+    exit: Why can the score service answer before the board is written?
+
+  - id: set-total
+    title: Make a repeated change harmless
+    reason:
+      kind: example
+      says: >-
+        The updater adds Mira's 380 points, restarts before it marks the change
+        done, and is given it again. The board shows 4,580.
+    idea: >-
+      Each change carries the player's new total from the database, not the
+      points. The updater sets that total on the board, and only if it is
+      higher than what the board holds, in one atomic step, a small script on
+      the board's store. A repeat sets the same value. An older, lower total
+      changes nothing, since in play a total only grows. The log keeps each
+      player's changes in order, so an older total comes only from reading
+      the log again, or from a rebuild.
+    moves: [wrong-answer-failing, tiny-example]
+    worked: >-
+      The board holds Mira at 3,820. The change says 4,200. Adding 380 twice
+      gives 4,580. Setting 4,200 twice gives 4,200. Then the updater restarts
+      and reads the log again from an earlier place, so the change that set
+      3,820 comes again: it is lower, so it is dropped.
+    cost: A total that must go down, when a match is voided, needs its own path. Go deeper takes that up.
+    leaves_open: The board is now a copy the database can always produce again. So what happens when it's lost?
+    numbers: []
+    term: at-least-once
+    pictures: [repeat]
+    ask: The same change reaches the updater twice. What must the board do?
+    wrong:
+      - says: 'Add the points, and remember which changes were applied'
+        works_at_a_cost: 'the memory must survive restarts and be written with the board in one step, which setting the total gives for free'
+      - says: 'Set the total, whatever the board holds'
+        breaks: 'reading the log again puts an older, lower total back for a while'
+    exit: Why does setting the total, keeping the higher, make a repeat and an older change harmless?
+
+  - id: rebuild
+    title: Rebuild a lost board
+    reason:
+      kind: example
+      says: >-
+        The node holding the board fails. Its replica, a copy kept on a second
+        node, takes over. But it was a moment behind, and Mira's last change
+        never reached it.
+    idea: >-
+      The replica is copied without waiting, so a failover loses the last
+      writes. The updater reads the log again from a little before the
+      failover. If the node and its replica are both lost, the updater loads
+      the season's totals from the database while the log keeps delivering.
+      Both only set higher, so they can overlap in any order. The season
+      board loads in about {{rebuild_s}}.
+    moves: [tiny-example]
+    worked: >-
+      The load reads Mira's 3,820 just before her match commits. The log's
+      change to 4,200 lands first. The load's 3,820 then arrives, is lower, and
+      is dropped. The board ends on 4,200.
+    cost: >-
+      During a full rebuild, ranks and the top list are wrong, since most
+      players aren't back. The updater marks the board as loading; rank
+      servers keep their last good top list, marked as old, and Mira sees it
+      and her total, with her rank shown as updating, for about {{rebuild_s}}.
+      Results are still recorded.
+    leaves_open: Mira and Theo both have 4,200. Who is ahead?
+    numbers: [rebuild_s]
+    term: replica
+    pictures: [failover, reload, map:rebuild]
+    ask: The board's node and its replica are both lost. What do we lose, and how do we get the board back?
+    wrong:
+      - says: 'Save the board to disk every few minutes, and reload that'
+        works_at_a_cost: 'it still misses the minutes since the save, which only the database and the log hold'
+    exit: Why can the rebuild and live changes overlap without a lock?
+
+  - id: ties
+    title: Break a tie by who got there first
+    reason:
+      kind: example
+      says: >-
+        Mira reaches 4,200 at 20:14 and Theo at 20:31. The board orders equal
+        scores by player id, which has nothing to do with play, so Theo shows
+        ahead.
+    idea: >-
+      Whoever reached the total first ranks higher. The board keeps one number
+      per player, so the time goes inside it: the total in the high bits, the
+      seconds left in the season in the low bits. Mira got there earlier, with
+      more seconds left, so her number is bigger. It must fit the
+      {{double_bits}} a double holds exactly. The total needs {{total_bits}}
+      and the second {{time_bits}}, {{key_bits}} together. The time is when
+      the total last grew, the end of the latest match that added points, so
+      a match worth no points leaves it alone and it never goes back.
+    moves: [tiny-example, deciding-number]
+    why_enough: >-
+      Seconds fit, with room. Milliseconds would need {{key_bits_ms}}, more
+      than a double holds, so near scores would round into each other. Two
+      players reaching one total in the same second fall back to player id.
+    cost: >-
+      The database keeps when each total was reached, and each change carries
+      the packed number, so a repeat or a rebuild packs the same one. The
+      score service returns it too, and the phone carries it to her first
+      view. The set script now compares packed numbers, and a higher total
+      still makes a higher number.
+    leaves_open: Mira wants to see where she stands in Europe.
+    numbers: [double_bits, total_bits, time_bits, key_bits, key_bits_ms]
+    term: composite-score
+    pictures: [same-total, bits]
+    ask: Mira and Theo both have 4,200. Who is ahead, and where does the board keep that?
+    wrong:
+      - says: 'Look up when each reached it, after reading the board'
+        works_at_a_cost: 'a second lookup for every row, and the board''s order and the page''s order disagree'
+      - says: 'Pack the total and the milliseconds'
+        breaks: 'that needs {{key_bits_ms}}, more than a double holds exactly'
+    exit: Why does the total go in the high bits and the time in the low bits?
+
+  - id: regions
+    title: Give each region its own board
+    reason:
+      kind: requirement
+      says: >-
+        Mira wants Europe's board. On the global board, the players above her
+        come from every region, so counting only Europeans means walking past
+        all {{median_count}}.
+    idea: >-
+      One board per region, beside the global one. A player's region is fixed
+      for the season and kept on their totals row, and each change carries
+      it. The updater sets two boards for each change: the global board and
+      the player's region's. Mira's rank in Europe is the same walk on
+      Europe's board.
+    moves: [wrong-answer-failing, tiny-example]
+    worked: >-
+      The eight players come from four regions. B, D, Mira and G are in
+      Europe. Filtering the global board to Europe walks all six players above
+      Mira to find two. Europe's own board holds B, D, Mira and G, and the
+      walk finds her third.
+    cost: >-
+      Twice the board memory, since every player is on two boards, and two
+      writes for each change. Both still fit one node.
+    leaves_open: Every day ends at midnight, and so does the season.
+    numbers: [median_count]
+    term: null
+    pictures: [europe, map:regions]
+    ask: Mira wants her rank among European players only. How does the board answer?
+    wrong:
+      - says: 'Filter the global board to Europe'
+        breaks: 'the index counts everyone; counting only Europeans walks every player above her'
+      - says: 'Let each player change region whenever they like'
+        breaks: 'a move would take a total off one board and onto another; we fix the region for the season'
+    exit: Why can't the global board give Mira her rank in Europe?
+
+  - id: periods
+    title: Start a new board each day and season
+    reason:
+      kind: example
+      says: >-
+        A match of Mira's ends at 23:59:40, and its result arrives at 00:00:05.
+        Clearing Europe's day board at midnight would put that match on the
+        wrong day.
+    idea: >-
+      Each board is named by its period and scope, such as Europe's board for
+      one day. The global day and a region's day end at different midnights,
+      so the transaction keeps three totals, global day, region day and
+      season, each with its own time reached. Each change carries all three
+      and the region, so the updater sets {{boards_per_result}}. A ranked result counts in the period its match
+      ended in, by our game server's clock. A solo result counts at the moment
+      it first reaches us, kept with its key. Midnight needs no work: the
+      first result of the new day makes the new board. The old one takes late
+      results for {{late_min}}. Then a closer marks the day closed in the
+      database; every result transaction checks the mark and leaves a closed
+      day's total alone, so a later result counts in the season only. The
+      closer works out the standings from the database's totals and times,
+      not the lagging board, and drops the board. The store keeps a closed
+      mark for each dropped board, longer than the log keeps changes, and the
+      set script refuses a marked board, so a log read again can't bring it
+      back.
+    moves: [wrong-answer-failing, options-with-verdicts]
+    options:
+      - try: 'Clear the board at midnight'
+        verdict: breaks
+        why: 'deleting millions of entries stalls the node, and Mira''s late result lands on the wrong day'
+      - try: 'Set every score to zero'
+        verdict: breaks
+        why: 'a write for every player at one moment, and the late result still lands on the wrong day'
+      - try: 'A new board for each period'
+        verdict: 'our pick'
+    cost: >-
+      More boards: {{write_ops}} between them, and {{all_bytes}} of memory,
+      {{memory_share}} of one node. Every board still fits on one. A rebuild
+      now loads every open board, {{rebuild_all_s}} in all, and each rank
+      server keeps a top list for every open board.
+    leaves_open: >-
+      Every result so far is taken at its word. A result that could not have
+      been played would sit at the top of every board.
+    numbers: [boards_per_result, write_ops, all_bytes, memory_share, late_min, rebuild_all_s]
+    term: period-key
+    pictures: [midnight, boards, 'close:periods', map:periods]
+    ask: The day ends while Mira's match is still being recorded. What happens to the board, and to her result?
+    wrong:
+      - says: 'Count it in the day it arrived'
+        breaks: 'Mira''s match ended on Monday, so Tuesday would get it'
+      - says: 'Keep one board and subtract each day at midnight'
+        breaks: 'a write for every player at once, and late results still miss their day'
+      - says: 'Trust the time the phone reports'
+        breaks: 'the phone is in the player''s hands, so its clock says whatever they like'
+    exit: Why is midnight a change of name, and what does the old board do afterwards?
+
+  - id: signed-results
+    title: Decide who reports a score
+    reason:
+      kind: example
+      says: 'Dax changes the app to send a ranked score ten times the best ever played.'
+    idea: >-
+      A ranked match runs on our game server, so the server sends the result,
+      signed, and the phone never sends a ranked score. A solo match starts
+      with a ticket from us: a match id, the player, the game's build, a seed
+      for the game's random parts and an expiry, signed by us, with the id
+      and the seed from a secure random source. The game is deterministic, so
+      the same build, seed and inputs play out the same way. The phone sends
+      its inputs back with the result, and we keep them in a file store by
+      match id. The ticket's match id is the result's key, so a ticket is
+      used once, and a player holds only a few open tickets at a time.
+    moves: [wrong-answer-failing, options-with-verdicts]
+    options:
+      - try: 'Take the score the phone sends'
+        verdict: breaks
+        why: 'the phone is in the player''s hands, so it sends any number'
+      - try: 'Sign results in the app'
+        verdict: breaks
+        why: 'the key ships in the app, so it can be pulled out'
+      - try: 'Our servers report ranked results; solo results come with our ticket and the inputs'
+        verdict: 'our pick'
+    cost: >-
+      A solo match needs a ticket before it starts, and a ticket lasts
+      {{ticket_hours}}, so play offline for longer doesn't count on a board.
+    leaves_open: >-
+      Dax can still send a ticketed solo result with made-up inputs. Nothing
+      yet checks that the inputs give those points.
+    numbers: [ticket_hours]
+    term: server-authoritative
+    pictures: [sources, map:signed-results]
+    ask: Dax's app sends a huge ranked score. What stops it reaching the board?
+    wrong:
+      - says: 'Refuse scores above a limit'
+        breaks: 'Dax sends one just under it'
+    exit: Why does the phone never send a ranked score?
+
+  - id: held-results
+    title: Hold a doubtful score for a check
+    reason:
+      kind: number
+      n: replay_all_cores
+      says: >-
+        Dax sends a solo result with made-up inputs. Playing every solo match
+        again would catch it, but takes {{replay_all_cores}}.
+    idea: >-
+      Cheap checks run on every result: a valid signature or ticket, no more
+      points than the mode gives, a time the match could take, and a sane
+      number of matches in the last hour. The impossible is refused. A solo
+      result that is possible but odd, far above the player's usual or high
+      enough to reach the top, is inserted as held. Its totals and the board
+      stay as they were; the outbox asks for a check instead. A match checker
+      plays it again on the ticket's build, from its seed and stored inputs.
+      If the points match, one
+      transaction flips it from held to counted, only if it is still held,
+      adds its points and writes the board's change. If not, it is marked
+      refused. About {{flagged_pct}} of solo results are held, {{held_peak}},
+      so the checker needs about {{replay_cores}} with every core busy; we run
+      several times that, or held results queue at peak. A replay can't catch
+      a bot, whose inputs play a real match.
+    moves: [breaking-number, options-with-verdicts]
+    options:
+      - try: 'Trust results and clean up later'
+        verdict: breaks
+        why: 'a cheater sits at the top, seen by everyone, until someone notices'
+      - try: 'Play every solo match again'
+        verdict: 'works at a cost'
+        why: '{{replay_all_cores}}, and every result waits'
+      - try: 'Cheap checks on all, play again only the odd ones'
+        verdict: 'our pick'
+    cost: >-
+      An honest great match waits a few minutes, and Mira's screen says it is
+      being checked. Ordinary results still stop counting in a day
+      {{late_min}} after its midnight, but a released result counts in the
+      period its match ended in, so the closer waits for a day's held
+      results, at most {{held_wait_min}}. One released later counts in the
+      season only.
+    leaves_open: Nothing in the core. A cheat found after it counted, and a slow, careful cheat, are in Go deeper.
+    numbers: [replay_all_cores, flagged_pct, held_peak, replay_cores, held_wait_min]
+    term: replay-check
+    pictures: [checks, replay-cost, 'close:held-results', map:held-results]
+    ask: A ticketed solo result could still be made up. Which results do we check, and how?
+    wrong:
+      - says: 'Play every solo match again'
+        works_at_a_cost: '{{replay_all_cores}}, and every honest result waits'
+      - says: 'Count it now, and void it if the check fails'
+        breaks: 'it sits at the top until then, and lowering a total needs its own path'
+    exit: Why is a held result recorded, but on no board?
+
+final:
+  picture: map:final
+  flows:
+    - id: flow-result
+      title: One result, end to end
+      lines:
+        - Mira's ranked match ends at 20:14. The game server signs her 380 points and sends them with the match id.
+        - The score service checks the signature and the limits. The result is possible and usual, so it counts.
+        - One transaction inserts the result, raises her season total from 3,820 to 4,200 and both her day totals, and writes the change to the outbox.
+        - The score service answers with her packed score, and the game server passes it to her phone. Her first view sends it, and the rank server counts the scores above it, plus one.
+        - The relay publishes the change on the log, in Mira's order.
+        - The updater sets her packed score on her day and season boards, global and Europe's, keeping the higher.
+    - id: flow-view
+      title: Mira opens the season board
+      lines:
+        - Her rank server already holds the top list, read from the board under {{top_refresh_s}} ago.
+        - It asks the board for Mira's rank, then for the rows around it.
+        - Names and pictures come from a profile cache; the board holds only ids and scores.
+        - The page shows the top list, with Mira's own row at her fresh rank.
+  stored: stores
+
+recap:
+  picture: map:final
+  check_yourself: from-exits      # one question per step, from each step's exit
+
+go_deeper:
+  - id: one-board-too-big
+    title: 'When one board no longer fits'
+    covers: 'ten times the players: when the boards need more than one node, splitting by player and adding each part''s count, neighbours merged from each part, splitting by score range, a slow part and its last count, and why moving the day boards is not enough'
+    pictures: [shards]
+  - id: total-goes-down
+    title: 'A total that goes down'
+    covers: 'voiding a cheater''s matches, a correction with a version through the same log in player order, a higher version winning and the higher score on one version, an old higher change that arrives after it, and a marker for a banned player'
+    pictures: [correction]
+  - id: live-board
+    title: 'An open board that moves'
+    covers: 'asking again every few seconds against pushing changes to an open screen, and who needs a push'
+  - id: lagging-replica
+    title: 'Reading ranks from a replica'
+    covers: 'moving reads to replicas, a replica a second behind showing a worse rank, and the phone sending the total it was last given'
+  - id: season-end
+    title: 'The end of a season'
+    covers: 'matches still running at the close, a longer late window, the season closed in the database, rewards paid from its standings after a review window'
+  - id: careful-cheat
+    title: 'A slow, careful cheat'
+    covers: 'results just under every limit, looking across a player''s history, checking every result that reaches the top ranks, and bots'
+  - id: other-boards
+    title: 'Other boards'
+    covers: 'friends'' boards read from the season board, joint ranks, a share such as the top tenth for the long tail, an all-time board, tournaments, and a best-match board'
+
+pictures:
+  - id: question
+    shows: 'Driftline: match results in; the top list, Mira''s rank and her neighbours out'
+    kind: 'question picture'
+    look: sketch
+    where: question
+  - id: map
+    shows: 'The system, a stage per step'
+    kind: 'growing system map'
+    look: sketch
+    where: 'every step'
+    stages: [one-table, ranked-index, top-list, record-once, board-from-log, rebuild, regions, periods, signed-results, held-results]
+    note: >-
+      the board comes at ranked-index; the score service stops writing it at
+      board-from-log; the replica comes at rebuild; set-total and ties show the
+      stage before; the board becomes boards by region at regions and by period
+      at periods, with the closer, which closes periods in the database; the
+      match checker comes at held-results
+  - id: middle
+    shows: 'A season board with the top lit and Mira in the middle, then the walk against the count'
+    kind: 'tall list, two stages'
+    look: sketch
+    where: [question, ranked-index]
+    stages: [question, ranked-index]
+  - id: rank-query
+    shows: 'The totals table and the rows a rank counts'
+    kind: 'table and SQL'
+    look: clean
+    where: one-table
+  - id: walk
+    shows: 'Eight players in three lanes, and the walk to Mira'
+    kind: 'lanes with counted links, step-through'
+    look: sketch
+    where: ranked-index
+  - id: climb
+    shows: 'Mira climbs, and every player she passes moves down one'
+    kind: 'hand-made drawing, animated'
+    look: sketch
+    where: ranked-index
+  - id: top-load
+    shows: 'Top-list rows a second, from the board and from the rank servers'' copies'
+    kind: 'bar chart to scale'
+    look: clean
+    where: top-list
+  - id: view
+    shows: 'The page Mira opens, and where each part comes from'
+    kind: 'table'
+    look: clean
+    where: top-list
+  - id: retry
+    shows: 'One result sent twice, before and after the result''s key'
+    kind: 'timeline, two stages'
+    look: clean
+    where: record-once
+    stages: [sent-twice, recorded]
+  - id: tables
+    shows: 'The results and totals tables, and their keys'
+    kind: tables
+    look: clean
+    where: record-once
+  - id: crash
+    shows: 'A commit, a crash, and a board that never hears'
+    kind: timeline
+    look: clean
+    where: board-from-log
+  - id: handoff
+    shows: 'One transaction writes the result, the totals and the outbox; the relay and the updater take it on'
+    kind: 'numbered flow, animated'
+    look: sketch
+    where: board-from-log
+  - id: freshness
+    shows: 'From a match''s end to the board, against the freshness promise'
+    kind: 'bands on a time axis'
+    look: clean
+    where: board-from-log
+  - id: repeat
+    shows: 'One change delivered twice, then an older change, added against set'
+    kind: 'side-by-side boards, four stages'
+    look: sketch
+    where: set-total
+    stages: [twice, adding, setting, older]
+  - id: failover
+    shows: 'A replica takes over without the last writes, and the log fills them in'
+    kind: timeline
+    look: clean
+    where: rebuild
+  - id: reload
+    shows: 'A rebuild and a live change racing for Mira''s total'
+    kind: step-through
+    look: sketch
+    where: rebuild
+  - id: same-total
+    shows: 'Mira and Theo on one total, before and after the time goes in'
+    kind: 'two rows, two stages'
+    look: sketch
+    where: ties
+    stages: [by-id, packed]
+  - id: bits
+    shows: 'Bits for the total and the time, against what a double holds'
+    kind: 'bar chart to scale'
+    look: clean
+    where: ties
+  - id: europe
+    shows: 'The eight players by region: the global board filtered, against Europe''s own board'
+    kind: 'side-by-side lists, three stages'
+    look: sketch
+    where: regions
+  - id: midnight
+    shows: 'Mira''s match ends before midnight and arrives after'
+    kind: 'bands on a time axis'
+    look: clean
+    where: periods
+  - id: boards
+    shows: 'The boards one result changes: day and season, global and Europe'
+    kind: grid
+    look: clean
+    where: periods
+  - id: close
+    shows: 'A day''s board closing: late results, held results, close, rank, drop'
+    kind: timeline
+    look: clean
+    where: [periods, held-results]
+    stages: [periods, held-results]
+  - id: sources
+    shows: 'Where a ranked result and a solo result come from'
+    kind: 'hand-made drawing'
+    look: sketch
+    where: signed-results
+  - id: checks
+    shows: 'Every result through the cheap checks: refused, held or counted'
+    kind: 'funnel, step-through'
+    look: sketch
+    where: held-results
+  - id: replay-cost
+    shows: 'Cores to play every solo match again, against only the held ones'
+    kind: 'bar chart to scale'
+    look: clean
+    where: held-results
+  - id: flow-result
+    shows: 'One result, end to end'
+    kind: 'numbered flow, animated'
+    look: sketch
+    where: final
+  - id: flow-view
+    shows: 'Mira opens the season board'
+    kind: 'numbered flow'
+    look: sketch
+    where: final
+  - id: stores
+    shows: 'What''s stored where'
+    kind: tables
+    look: clean
+    where: final
+  - id: shards
+    shows: 'A board split by player, and Mira''s rank added up from each part'
+    kind: 'hand-made drawing'
+    look: sketch
+    where: 'go deeper'
+  - id: correction
+    shows: 'A lowered total, and an old higher change dropped by its version'
+    kind: step-through
+    look: sketch
+    where: 'go deeper'
+
+# numbers_draft (ids for numbers.yaml; givens first, then formulas)
+#   givens: season_players 50M, daily_players 20M, matches_per_day 6, peak_factor 4,
+#     opens_per_day 8, ops_per_open 3, scopes 2, periods 2, regions 12, top_k 100,
+#     neighbours 5, entry_bytes 120, node_memory 64 GB, node_ops 100k ops/s,
+#     scan_rate 10M rows/s, view_rate 1,000 views/s, top_refresh_s 1, freshness_s 5,
+#     record_bytes 200, season_days 28, max_total 4M points, double_bits 53,
+#     solo_pct 30, flagged_pct 1, replay_cpu_s 2, rebuild_rate 500k players/s,
+#     late_min 5, held_wait_min 30, ticket_hours 2, scale_up 10
+#   results_day      = daily_players * matches_per_day
+#   results_peak     = results_day / DAY * peak_factor
+#   opens_peak       = daily_players * opens_per_day / DAY * peak_factor
+#   median_count     = season_players / 2
+#   count_s          = median_count / scan_rate
+#   index_steps      = ceil(log2(season_players))
+#   board_bytes      = season_players * entry_bytes
+#   board_ops        = results_peak + opens_peak * ops_per_open
+#   board_share      = 100 * board_ops / node_ops
+#   top_rows         = opens_peak * top_k
+#   rank_servers     = ceil(opens_peak / view_rate) + 1
+#   cached_rows      = rank_servers * top_k / top_refresh_s
+#   stored_season    = results_day * record_bytes * season_days
+#   boards_per_result= scopes * periods
+#   write_ops        = results_peak * boards_per_result
+#   all_bytes        = (season_players + daily_players) * scopes * entry_bytes
+#   memory_share     = 100 * all_bytes / node_memory
+#   total_bits       = ceil(log2(max_total))
+#   time_bits        = ceil(log2(season_days * DAY))
+#   key_bits         = total_bits + time_bits
+#   key_bits_ms      = total_bits + ceil(log2(season_days * DAY * 1000))
+#   solo_peak        = results_peak * solo_pct / 100
+#   replay_all_cores = solo_peak * replay_cpu_s
+#   held_peak        = solo_peak * flagged_pct / 100
+#   replay_cores     = held_peak * replay_cpu_s
+#   rebuild_s        = season_players / rebuild_rate
+#   rebuild_all_s    = (season_players + daily_players) * scopes / rebuild_rate
+#   go deeper only: big_bytes, big_writes

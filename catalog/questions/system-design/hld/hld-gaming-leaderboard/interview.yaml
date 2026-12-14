@@ -1,0 +1,268 @@
+# The interviewer's notes for Gaming Leaderboard, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: Let's design the leaderboard for Driftline, a mobile racing game. Take Mira, a player in Europe,
+  who just finished a match. She wants to see the top players, her own rank and the players around her.
+  How would you build it?
+clarifications:
+- ask: How many players are there?
+  answer: About {{season_players}} have a score this season. On a given day, {{daily_players}} play, and
+    each finishes about {{matches_per_day}}.
+  shows: question
+- ask: What does a player see on the board?
+  answer: The top {{top_k}}, their own rank, and the {{neighbours}} on each side. Most views are the screen
+    right after a match, about {{opens_per_day}} a day for each player.
+- ask: Is the score the best match, or points added up?
+  answer: Points added up. Every match earns points, and the board ranks the total for the period.
+- ask: Which boards are there?
+  answer: A day board and a season board of {{season_days}}, each global and for the player's region.
+    There are {{regions}}. The global day ends at midnight UTC, each region's at midnight in its own fixed
+    time zone.
+- ask: How fresh, and how exact?
+  answer: A result should show within {{freshness_s}}. Ranks must be exact, because season rewards go
+    by rank.
+- ask: What if two players have the same total?
+  answer: We need a rule players accept as fair, the same everywhere a rank is shown.
+- ask: Who decides a match's result?
+  answer: Ranked matches run on our game servers. Some solo modes run on the phone. Cheating is a real
+    problem.
+- ask: Can a result be sent more than once?
+  answer: Yes. Game servers retry when they hear nothing back, and players retry on bad networks.
+- ask: How many results and views at peak?
+  answer: About {{results_peak}}, and {{opens_peak}}.
+path:
+- phase: Scope, and the sizes
+  minutes: 5
+  steps: []
+- phase: 'A first design: a table, then a rank in the middle, then the top list'
+  minutes: 12
+  steps:
+  - one-table
+  - ranked-index
+  - top-list
+- phase: Recording once, and keeping the board in step
+  minutes: 13
+  steps:
+  - record-once
+  - board-from-log
+  - set-total
+  - rebuild
+- phase: Ties, regions, days and seasons
+  minutes: 8
+  steps:
+  - ties
+  - regions
+  - periods
+- phase: Cheating
+  minutes: 7
+  steps:
+  - signed-results
+  - held-results
+probes:
+- step: one-table
+  first: Where do the totals live, and how do you find Mira's rank?
+  push:
+  - What does that query do for a player in the middle of the board?
+  good: Keeps a table of totals with an index on the total, reads the top list from its first rows, and
+    ranks a player as one plus the count of higher totals. Sees that the count walks every row above.
+- step: ranked-index
+  first: Mira has about {{median_count}} above her. How long does her rank take?
+  push:
+  - How would you find her rank without counting them?
+  - Why not store each player's rank in a column?
+  - Why not keep counts inside the database's own index?
+  good: Works out that a count takes {{count_s}} at about {{scan_rate}}, far too slow for {{opens_peak}}.
+    Keeps the board in memory in an ordered structure whose links know how many they pass, so a rank takes
+    about {{index_steps}}. Says a stored rank column rewrites thousands of rows per climb. A database
+    index that keeps counts would work, but most don't, and a tree of score ranges must be kept in step
+    by hand. Sizes the season board at {{board_bytes}}, which one node holds.
+- step: top-list
+  first: Every view reads the top list. What does that cost, and would you change it?
+  push:
+  - Can the board take it?
+  good: Sees the board can take it, {{board_ops}}, about {{board_share}} of a node, but that most of what
+    it sends is the same list, {{top_rows}}. Keeps a copy on each rank server, read every {{top_refresh_s}},
+    and puts the player's own row in fresh.
+- step: record-once
+  first: The game server sends Mira's result, hears nothing, and sends it again. What happens to her total?
+  push:
+  - How does the database know it's a repeat?
+  - What if the two sends arrive at the same moment?
+  - What if the database fails right after it answers?
+  good: Keys each result by match and player, and inserts it with the total update in one transaction,
+    so a repeat changes nothing. Copies each commit to a standby before answering, so a failed database
+    loses no confirmed result. Rejects check-then-insert, since two sends race, and memory, since a restart
+    forgets.
+- step: board-from-log
+  first: The service commits the result and crashes before writing the board. What does the board show?
+  push:
+  - How does the board find out about every committed result?
+  - Can the player see the new rank before the board has it?
+  good: Writes the board's change in the same transaction, to a table the relay publishes from, onto a
+    log split by player, read by a board updater. Answers at the commit. The game server hands the new
+    total to the phone, whose first view sends it; the rank server counts the scores above it, plus one,
+    and reads neighbours around it, skipping the old row. A made-up total fools only that screen.
+- step: set-total
+  first: The updater restarts and gets the same change again. What does the board show?
+  push:
+  - What if it reads an older change after a newer one?
+  good: Carries the new total, not the points, and sets it only if higher, in one atomic step on the store.
+    Knows the log keeps a player's order, so an older total comes only from reading the log again or a
+    rebuild.
+- step: rebuild
+  first: The board's node fails. What's lost, and how does it come back?
+  push:
+  - What if its copy is lost too?
+  - Do you need to lock the board while it loads?
+  good: 'Says an asynchronous copy loses the last writes and the log fills them in. Loads the totals from
+    the database while the log runs, with no lock, since both only set higher. Gives the load time, about
+    {{rebuild_s}}, and what Mira sees meanwhile: her total, her rank as updating, and the last good top
+    list marked as old, since a half-loaded board''s top list is wrong too.'
+- step: ties
+  first: Mira and Theo both have 4,200. Who's ahead?
+  push:
+  - Where does the board keep that?
+  - Why not milliseconds?
+  good: 'Ranks whoever got there first, and packs the time into the one number the board sorts: the total
+    high, the seconds left in the season low. Checks it fits a double: {{total_bits}} and {{time_bits}},
+    {{key_bits}} of {{double_bits}}, while milliseconds need {{key_bits_ms}}. The time moves only when
+    points are added, and the set script compares packed numbers.'
+- step: regions
+  first: Mira wants her rank in Europe. How?
+  push:
+  - Can the global board answer that?
+  good: Sees the global board's links count every region, so a filter walks everyone above her. Keeps
+    a board per region, with the region fixed for the season and carried on each change.
+- step: periods
+  first: Mira's match ends at 23:59:40 and its result arrives at 00:00:05. What happens at midnight?
+  push:
+  - Which clock decides the day?
+  - When is the old day's board done?
+  good: Never clears a board. Names each by period and scope, counts a result by when the match ended
+    on our server, or when a solo result first reaches us, and lets the old board take late results for
+    {{late_min}}. Keeps global-day, region-day and season totals, since the midnights differ. A closer
+    then marks the day closed in the database, which every result transaction checks, works out standings
+    from the database, not the lagging board, and drops the board, leaving a closed mark so a log read
+    again can't bring it back.
+- step: signed-results
+  first: A player changes the app to send a huge ranked score. What stops it?
+  push:
+  - What about modes that run on the phone?
+  good: 'Never takes a ranked score from the phone: our game server ran the match and sends it signed.
+    Solo matches start with a signed ticket holding the game build and a random id and seed, used once,
+    with a cap on open tickets; the phone sends its inputs back, kept in a file store.'
+- step: held-results
+  first: A solo result has a valid ticket but made-up inputs. How do you catch it?
+  push:
+  - Would you play every match again?
+  - What happens to the result while it's checked?
+  good: Plays held matches again on the ticket's build from seed and inputs rather than every one, {{replay_cores}}
+    against {{replay_all_cores}}. Runs cheap checks on all, holds the possible but odd with no effect
+    on totals or boards, and releases it in one transaction only if still held. Says the closer waits
+    for held results, at most {{held_wait_min}}. Runs spare checker cores beyond {{replay_cores}}, and
+    knows a replay can't catch a bot.
+- step: one-board-too-big
+  first: Driftline grows ten times. What breaks first?
+  good: Works out that the boards need {{big_bytes}} and {{big_writes}}, past one node. Splits each board
+    by player, adds each part's count above Mira and merges each part's nearest rows for neighbours. A
+    slow part times out and its last count stands in, with the rank marked as about.
+- step: total-goes-down
+  first: A cheater's matches are voided after they counted. How does the total go down?
+  good: Sends a correction with a version through the same log in player order, A higher version wins,
+    and on one version the higher score, so an older change read again is dropped. A banned player removed
+    from the board leaves a version marker.
+- step: live-board
+  first: Mira leaves the board open. Does it update by itself?
+  good: Starts by asking again every few seconds, which is cheap with the top list cached. Pushes over
+    an open connection only when open screens are many, and at most every few seconds.
+wrong_roads:
+- says: Count the rows above the player on every view
+  exposes: For a player in the middle, that's {{median_count}} rows, {{count_s}} a view.
+  shows: middle@question
+- says: Store each player's rank and update it
+  exposes: One climb moves everyone passed down one, so a match rewrites thousands of rows.
+- says: Write the database, then the board, from the score service
+  exposes: A crash between the two loses the board write for good, and the retry stops at the key.
+- says: Add the match's points on the board for each change
+  exposes: A change delivered twice adds twice.
+- says: Reset the board at midnight
+  exposes: It stalls the node, and a late result lands on the wrong day.
+- says: Trust the score or the time the phone sends
+  exposes: The phone is in the player's hands. It sends any number, and any time.
+  shows: sources@dax
+- says: Split the board over many machines from the start
+  exposes: The season board is {{board_bytes}} and fits one node; splitting makes every rank a sum over
+    parts.
+levels:
+  mid: Keeps totals in a table, and moves the board into an ordered structure in memory once the count
+    in the middle is shown to be slow. Records a result once with a key in one transaction. Packs a tie-break
+    into the score once pushed.
+  senior: Finds the count in the middle too slow unprompted and uses an index that counts. Keeps the board
+    in step through an outbox and a log, sets the higher total so repeats are harmless, and rebuilds from
+    the database and the log. Names boards by period and region, and keeps ranked scores on the server.
+  staff: 'Sizes every choice: the count, the board''s memory, the bits of the packed score, the cost of
+    playing matches again. Handles late results at midnight with a clock we own, held results that wait
+    for a check, and a closer that waits for them. Covers corrections with versions, a board too big for
+    one node, and a live board.'
+rubric:
+- dimension: requirements
+  strong: Asks how many players, what a player sees, how fresh and exact, how ties break, which boards
+    and periods, who reports a score, and whether results repeat.
+  weak: Designs a top ten and never asks about a player's own rank, repeats or cheating.
+  level:
+    mid: Asks about the boards and freshness once the opening is given.
+    senior: Asks how ties break and who reports a score, before designing.
+    staff: Also asks whose midnight ends a day and whether a result can be sent twice.
+- dimension: estimation
+  strong: 'Gives the sizes up front, then does each sum where it decides something: the count in the middle,
+    the board''s memory, the packed score''s bits, the cost of playing matches again.'
+  weak: Opens with long arithmetic that decides nothing, or never sizes the board.
+  level:
+    mid: Works out how long a count takes in the middle.
+    senior: Sizes the board's memory and checks it fits one node.
+    staff: Checks the packed score fits a double, and sizes the match checker.
+- dimension: architecture
+  strong: A score service, a database with results, totals and an outbox, a relay and a log split by player,
+    a board updater, boards by period and region in memory, rank servers with the top list, a closer and
+    a match checker.
+  weak: One database queried for every view and written by every match.
+  level:
+    mid: Reaches a database and a board in memory, with help on keeping them in step.
+    senior: Adds the outbox, the log and the updater unprompted.
+    staff: Adds the closer, held results and the checker, each tied to a need.
+- dimension: deepDive
+  strong: Explains how links that count make a rank a few steps. Shows why setting the higher total makes
+    repeats, replays and rebuilds safe, and why the packed score never inverts two totals.
+  weak: Names a sorted structure without saying how it finds a rank.
+  level:
+    mid: Explains the index that counts once it's on the board.
+    senior: Shows why a repeat, a replay and a rebuild all end on the right total.
+    staff: Handles corrections with versions, and late and held results at the close.
+- dimension: tradeoffs
+  strong: 'Says what each choice costs: a stale top list, a board a moment behind, ranks wrong during
+    a rebuild, honest great matches that wait, offline play that doesn''t count.'
+  weak: Presents every choice as free.
+  level:
+    mid: Names the cost of the board copy once asked.
+    senior: Weighs copying the top list against reading it, with the board's load.
+    staff: Names a cost for every choice unasked, and says what the player sees in each.
+- dimension: communication
+  strong: Starts simple, follows one player's result through each failure, and names what breaks before
+    each change.
+  weak: Draws the final system first, and can't say why each part is there.
+  level:
+    mid: Explains each part when asked why it's there.
+    senior: Leads the design, naming what breaks before each change.
+    staff: Keeps time across phases, and steers toward the hardest open problem.
+notes: 'Never hand over a fix. When a candidate is stuck, ask a smaller question, such as what the query
+  does for a player in the middle. Don''t describe a mechanism or give its sizes; the good answers above
+  are for judging, not for saying. Listen first for the rank in the middle: most candidates show the top
+  ten and stop. Let their own count show the problem. Don''t name the structure for them. The top list
+  is a trade, not a failure: a candidate who reads it from the board on every view and says the board
+  can take it is right; ask what most of those reads send. Keeping the board in step is where seniors
+  separate: let the candidate''s own crash between commit and board show the gap. A candidate who adds
+  points on the board has not handled repeats yet; one who sets the total whatever it is has not handled
+  reading the log again. These are different gaps. Playing every solo match again works but is costly;
+  counting a result and voiding it later leaves a cheater on top. Both are weaker than holding the odd
+  ones, and neither is a fine answer alone. Judge by what the candidate reached alone: a step reached
+  only after a nudge counts a level lower. Keep to the phase minutes, and move on when a phase runs out,
+  so every phase gets asked.'

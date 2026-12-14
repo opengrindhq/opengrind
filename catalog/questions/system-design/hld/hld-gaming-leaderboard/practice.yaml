@@ -1,0 +1,197 @@
+# Practice on your own: the plan, and the checkpoints a design must pass, three hints each.
+brief: Design the leaderboard for a mobile racing game. It ranks players by the points they earn, for
+  each day and each season, globally and by region. A player sees the top players, their own rank and
+  their neighbours, within seconds of a match. About {{season_players}} play this season, with {{results_peak}}
+  and {{opens_peak}} at peak. Each result counts once, and cheats stay off the board.
+plan:
+- part: 'Scope: the boards, freshness, ties, who reports a score'
+  minutes: 5
+- part: A first design, then a rank in the middle
+  minutes: 10
+- part: Recording once, and keeping the board in step
+  minutes: 15
+- part: Ties, regions, days and seasons
+  minutes: 8
+- part: Cheating
+  minutes: 7
+checkpoints:
+- id: middle-rank
+  case: Mira has about {{median_count}} above her. How many steps does your design take to tell her her
+    rank?
+  passes: 'A few dozen at most: an index whose links know how many players they pass, not a count of every
+    row above.'
+  steps:
+  - one-table
+  - ranked-index
+  hints:
+  - How long does counting {{median_count}} rows take?
+  - A sorted list could skip ahead, if each link knew how many it skipped.
+  - Keep the board in memory as a skip list with a count on each link, and walk it from the top.
+- id: climb
+  case: Mira's match moves her past thousands of players. How many entries does your design rewrite?
+  passes: 'One: her own. No one''s rank is stored, so the players she passes need no write.'
+  steps:
+  - ranked-index
+  hints:
+  - What happens to the rank of each player she passes?
+  - If ranks are stored, they all change.
+  - Store totals in an ordered structure, and work out ranks when asked.
+- id: top-list
+  case: '{{opens_peak}} each want the same top list. Where does each get it from?'
+  passes: From a copy on its rank server, read from the board every {{top_refresh_s}}, with the player's
+    own row put in fresh.
+  steps:
+  - top-list
+  hints:
+  - Is the top list different for each player?
+  - How often does it change?
+  - Keep it in memory on each rank server, and read it again every second.
+- id: sent-twice
+  case: The game server sends Mira's 380 points twice. What's her total?
+  passes: 4,200. The result is keyed by match and player, and inserted with the total in one transaction,
+    so the second send changes nothing.
+  steps:
+  - record-once
+  hints:
+  - What makes one result different from every other?
+  - The insert and the total update must succeed or fail together.
+  - Key results by match and player, in one transaction with the total.
+- id: two-at-once
+  case: Both sends arrive at the same moment, on two score servers. Does your design still count it once?
+  passes: Yes. The database's key decides in one step; neither server checks first and then inserts.
+  steps:
+  - record-once
+  hints:
+  - What if both look before either writes?
+  - A check and an insert are two steps.
+  - Let the unique key decide, inside the database.
+- id: crash-after-commit
+  case: The score service commits Mira's result and crashes. Does the board ever get it?
+  passes: Yes. The commit wrote a change to an outbox, a relay publishes it on a log, and an updater writes
+    the board.
+  steps:
+  - board-from-log
+  hints:
+  - What survives the crash?
+  - Could the commit itself carry the board's change?
+  - Write the change to an outbox in the same transaction, and let a relay and an updater take it on.
+- id: fresh-rank
+  case: Mira's screen asks for her rank a moment after the match, before the board has her result. What
+    does she see?
+  passes: Her new rank. The game server hands her new score to her phone, and her first view sends it.
+    The rank server counts the scores above it, plus one.
+  steps:
+  - board-from-log
+  hints:
+  - What does the score service know at the commit?
+  - A rank is a count of scores above a number.
+  - The game server passes the new total to the phone; count the scores above it, plus one.
+- id: change-twice
+  case: The board updater restarts and gets Mira's change again. What does the board show?
+  passes: 4,200. The change carries the total, and the updater sets it only if it's higher, in one step
+    on the store.
+  steps:
+  - set-total
+  hints:
+  - What if the change carried the answer, not the points?
+  - What about an older change met when the log is read again?
+  - Set the total, keeping the higher, with a script on the store.
+- id: both-lost
+  case: The board's node and its copy are both lost. How long until ranks are right, and what does Mira
+    see meanwhile?
+  passes: About {{rebuild_s}}. The updater loads totals from the database while the log runs. Mira sees
+    the last good top list, marked as old, and her total, with her rank shown as updating.
+  steps:
+  - rebuild
+  hints:
+  - Where else does every total live?
+  - Can the load and live changes overlap?
+  - Load from the database while the log runs; both set the higher total.
+- id: tie
+  case: Mira reaches 4,200 at 20:14 and Theo at 20:31. Who's ahead on your board, and how does the board
+    know?
+  passes: Mira. The packed score holds the total high and the seconds left in the season low, and fits
+    a double.
+  steps:
+  - ties
+  hints:
+  - The board orders by one number.
+  - How could one number hold a total and a time?
+  - Total in the high bits, seconds left in the season in the low bits. Check it fits {{double_bits}}.
+- id: europe
+  case: Mira asks for her rank in Europe. What does your design walk?
+  passes: Europe's own board, with the same walk. The global board would walk every player above her.
+  steps:
+  - regions
+  hints:
+  - What do the links on the global board count?
+  - A filter can't use counts that include everyone.
+  - Keep a board for each region, fixed for the season.
+- id: midnight
+  case: Mira's match ends at 23:59:40 and arrives at 00:00:05. Which day's board does it reach, and is
+    that board still open?
+  passes: Monday's, by our game server's clock. Monday's board takes late results for {{late_min}} before
+    the closer marks the day closed in the database.
+  steps:
+  - periods
+  hints:
+  - Whose clock says when the match ended?
+  - Does midnight have to change any board?
+  - Name boards by period, count by match end, and close the old one a few minutes later.
+- id: fake-ranked
+  case: Dax's app sends a ranked score of ten times the best ever. Does it reach a board?
+  passes: No. Ranked results come only from our game servers, signed.
+  steps:
+  - signed-results
+  hints:
+  - Who saw the match being played?
+  - Anything inside the app can be changed.
+  - Take ranked results only from our servers, signed.
+- id: fake-solo
+  case: Dax sends a solo result with a real ticket and made-up inputs. Does it count?
+  passes: No. It's odd, so it's held, and the checker plays it again from the seed and inputs. The points
+    don't match, so it's refused.
+  steps:
+  - held-results
+  hints:
+  - What could we do with the seed and the inputs?
+  - Playing every match again is costly.
+  - Hold the odd ones, play them again, and count only those that match.
+- id: voided
+  case: Dax's matches are found out a day after they counted. How does his total go down?
+  passes: A correction with a newer version goes through the log, and the updater keeps the higher version,
+    then on one version the higher score.
+  steps:
+  - total-goes-down
+  hints:
+  - Keeping the higher refuses a lower total.
+  - What else could tell new from old?
+  - Carry a version with each change, and keep the newer.
+self_check:
+  mid:
+  - I asked how many players, what a player sees, and how fresh.
+  - I kept totals in a table, then moved ranks to an index that counts.
+  - I recorded each result once with a key, in one transaction.
+  - I copied the top list onto the rank servers.
+  senior:
+  - I worked out how slow a count in the middle is.
+  - I kept the board in step with an outbox, a log and an updater.
+  - I set the higher total, so repeats and replays are harmless.
+  - I rebuilt the board from the database and the log, with no lock.
+  - I broke ties by packing the time into the score.
+  staff:
+  - I checked the packed score fits a double.
+  - I gave each region and period its own board, counted by a clock we own.
+  - I kept ranked scores on our servers, and held odd solo scores for a replay.
+  - I covered voided matches with versions, and a board too big for one node.
+variants:
+- id: best-match
+  title: Best match, not points added up
+  change: Rank players by their single best match of the season. What changes, and what gets simpler?
+- id: friends
+  title: A friends' board
+  change: Show each player their rank among their friends. Does it need its own board?
+- id: tournament
+  title: A one-hour tournament
+  change: Run a tournament of a hundred thousand players that lasts one hour, with prizes by rank. What
+    changes at the start and the end?
