@@ -1,0 +1,423 @@
+# Sam's lesson for Ad Click Aggregator: one entry per outline step, in its order, written ahead for speech.
+# Numbers are {{id}} from numbers.yaml; a board is a figure, figure@group, or map@step.
+steps:
+- step: count-row
+  frame: We're building the click counting behind an ad network. Advertisers pay for each click, and want
+    to see clicks per campaign per hour. A campaign is one set of ads an advertiser runs, like Fernway's
+    Spring Sale.
+  ask: What's the simplest way to show Fernway its clicks per campaign per hour?
+  answers:
+    right:
+    - A table with a row per campaign per hour. Each click adds one to its row.
+    - Keep a count per campaign and hour, and add one on each click.
+    wrong:
+    - says: Save every click, and count them when the dashboard opens
+      breaks: That works, at a cost. Every load counts a day of clicks again. A count kept per hour reads
+        one row.
+    - says: Read the row, add one, and write it back
+      breaks: Two clicks at once would both read 3 and both write 4, so one is lost. The add happens inside
+        the database, in one statement.
+      shows: count-table@rows
+    - says: Put the clicks on a queue first
+      breaks: We'll get there, once a number forces it. For a small ad network, one table is enough, and
+        it's the simplest thing that works.
+  hint: The dashboard asks for one number per campaign per hour. What if that number were always kept
+    ready?
+  beats:
+  - say: Keep a table with one row per campaign per hour. When the ad server accepts a click, it adds
+      one to that row.
+    board: count-table@rows
+    note: a row per campaign per hour
+  - say: The ad server is the server that shows the ad and takes the click. Say Mira clicks Fernway's
+      Spring Sale ad at 10:59:30. Spring Sale's 10:00 row goes up by one.
+    board: count-table@mira
+  - say: The add happens inside the database, in one statement. So two clicks at once can't both read
+      3 and both write 4.
+  - say: Fernway's dashboard reads its rows. A bill adds up a month of an advertiser's rows.
+  - say: A count kept ready per group, like this, is a rollup.
+    note: 'rollup: a count kept ready'
+  - say: In Spring Sale's hour from 10:00 to 11:00, four clicks come, and Mira's is the last. The row
+      reads 4, and the bill says 4.
+    board: map@count-row
+  - say: That's fine for a small ad network. But every click is a database write, and the ad server waits
+      for it before it sends Mira on to Fernway's site.
+  term: rollup
+- step: log
+  frame: On a sale day, clicks come in a burst. Each one is still a database write, and the ad server
+    waits on it.
+  ask: At peak we get {{peak_clicks}}, and one database writes about {{db_writes}}. What now?
+  answers:
+    right:
+    - Put the clicks on a log, count them behind it in memory, and write the counts out now and then.
+    - Queue the clicks, and have workers add them up and write batches to the table.
+    wrong:
+    - says: A bigger database
+      breaks: None comes near {{peak_clicks}}.
+      shows: burst@gap
+    - says: Split the table over many databases
+      breaks: That works, at a cost. It takes {{db_split}}, and every click still waits on a database
+        write, so a slow one slows the ads.
+    - says: Add up clicks in the ad server's memory, and write every second
+      breaks: An ad server that stops loses the clicks it had already accepted. Those are clicks Fernway
+        should pay for.
+    - says: Add one per click in an in-memory store, such as Redis
+      breaks: Not on its own. That's still a network write in every click's path, and a crash can lose
+        what it holds.
+  hint: Does the ad server need the count changed before it sends Mira on? Or only to know her click is
+    safe?
+  beats:
+  - say: Here are the two, to scale. No single database comes near.
+    board: burst@gap
+  - say: Splitting the table over many databases works, at a cost. It takes {{db_split}}, and every click
+      still waits on a write.
+  - say: Instead, the ad server sends each click to a collector, a server whose only job is to take clicks
+      in.
+    board: map@log
+  - say: The collector appends it to a log, such as Kafka. A log is a list of messages that only grows.
+      Readers work through it at their own pace, and can read it again.
+    note: 'log: a list that only grows'
+  - say: 'An append is fast and cheap, so the log takes the burst. The log is cut into partitions: slices
+      that one reader works through in order. A click''s campaign picks its partition. We make many more
+      partitions than readers, so each reader takes several.'
+  - say: The readers are workers. Each adds up counts per campaign and hour, in memory. Every {{flush_s}},
+      it adds each batch, the clicks since its last write, to its row. Then it saves its place in the
+      log, meaning how far it has read.
+  - say: One worker takes about {{worker_rate}}. We run each at half that, so a burst has room. So the
+      peak needs {{workers}}.
+  - say: The table takes one write per row that changed. In a busy {{flush_s}}, about {{busy_campaigns}}
+      get a click, so that's {{row_writes}}. We run its databases at half too, so we split it over {{count_dbs}}.
+      No click waits on them.
+    board: burst@behind
+  - say: Two costs. Counts run seconds behind. And a worker can stop between adding a batch and saving
+      its place; another worker then takes over from that place, and adds the batch twice. We'll fix that
+      in two steps.
+  - say: First, a nearer problem. The ad server sends Mira's click to a collector, and the answer can
+      be lost.
+  term: log
+- step: click-id
+  frame: Here's the problem from the start. Mira's click reached the log, but the collector's answer was
+    lost. The ad server can't tell 'never arrived' from 'arrived, answer lost'.
+  ask: The reply to Mira's click never came. Should the ad server send it again?
+  answers:
+    right:
+    - Yes. Give the click an id when it's accepted, send until confirmed, and drop repeats by id where
+      it's counted.
+    - Send again with the same id, and let the worker ignore an id it has already seen.
+    wrong:
+    - says: No, it probably arrived
+      breaks: If it didn't, the click is lost, and Fernway is never billed for it.
+      shows: resend@reply-lost
+    - says: Keep the seen ids in the worker's memory
+      breaks: 'They don''t fit: {{seen_per_worker}} on each worker, against {{worker_memory}} of memory.
+        And a restart would forget them.'
+    - says: One shared store of ids that every worker checks
+      breaks: That's a network call for every click. And the check isn't part of the same write as the
+        count, so a stop between them breaks it.
+    - says: A Bloom filter of seen ids
+      breaks: On its own, no. A Bloom filter, a small structure for sets, sometimes says 'seen' for an
+        id it never saw. That drops a click Fernway should pay for. In front of the disk store it's fine,
+        since a 'seen' then gets checked on disk.
+  hint: If the ad server sends it again, what would let someone later tell that the two copies are one
+    click?
+  beats:
+  - say: It must send again. If the click never arrived, Fernway would never be billed. But if it did
+      arrive, the log now holds it twice.
+    board: resend@sent-again
+  - say: 'So the id has to exist before the first send. When the ad server accepts Mira''s click, it gives
+      it an id. The collector can''t do it: it would give the two copies two ids.'
+  - say: The ad server saves the click in its outbox, a list of clicks not yet confirmed. The outbox keeps
+      a copy on a second machine nearby, so losing one machine loses no click.
+    board: outbox
+    note: 'outbox: on two machines'
+  - say: If the second machine is down, the ad server pairs with another before it accepts more clicks.
+      If the ad server dies, the second machine sends its clicks.
+  - say: Mira's redirect to Fernway's site waits about a millisecond for that copy, and no longer for
+      the append. In the background, the ad server sends the click again and again, with the same id,
+      until the collector says yes. The yes comes only once the log holds the click on three machines,
+      so no accepted click is lost.
+  - say: Both copies are Spring Sale's, so they reach the same worker. The worker keeps the ids it has
+      seen. The second copy finds its id, and changes nothing.
+    board: resend@same-id
+  - say: An id kept on every resend, so a repeat can be spotted, is an idempotency key.
+    note: 'idempotency key: same id every send'
+  - say: How long to keep ids? A copy can come up to {{late_hours}} after its hour, so we keep them {{seen_days}}.
+      That's {{seen_bytes}} in all, or {{seen_per_worker}} on each of our {{workers}}.
+    board: worker-store@click-id
+  - say: A worker has {{worker_memory}} of memory, so the ids live on its disk. They go in a key-value
+      store such as RocksDB, which finds a value by its key, here the click id.
+    board: map@click-id
+  - say: 'The cost is a disk lookup per click. And now the worker writes three things at different times:
+      the id, the count and its place in the log.'
+  term: idempotency-key
+- step: one-write
+  frame: Say Spring Sale's worker counts Mira's click and writes the count out. Then it stops, before
+    it saves her id and its place in the log.
+  ask: A worker writes Mira's count, then stops before saving anything else. What does its replacement
+    do?
+  answers:
+    right:
+    - It reads Mira's click again, finds no id, and counts it twice. So save the id, the count and the
+      place in one transaction.
+    - Keep ids, counts and the log place in one store, and change all three together.
+    wrong:
+    - says: Save the place in the log after every click
+      breaks: The count and the place are still two writes. Stopping between them repeats or loses the
+        click.
+    - says: Save the id first, then the count
+      breaks: 'Stopping between them loses Mira''s click: the id says counted, and the count says not.'
+    - says: Use a log that hands each message to a worker only once
+      breaks: The worker can still stop after counting and before saving its place. Then it reads the
+        click again.
+    - says: Send the count table 'add one' for each click
+      breaks: A replay adds again. A total sent twice says the same thing.
+  hint: Any order of the three writes leaves a gap. What if there were only one write?
+  beats:
+  - say: Its replacement reads Mira's click again, finds no id, and counts it twice.
+    board: stops-midway@three-writes
+  - say: Any order has a gap. Save the id first, and a stop loses the click. Save the count first, and
+      a stop counts it twice.
+  - say: 'So keep all three in one store on the worker. Its key-value store saves a batch of writes in
+      one transaction: all of it lands, or none does.'
+    board: stops-midway@one-write
+    note: 'ids, counts, place: one transaction'
+  - say: But a stopped worker's disk may be gone with it. So the store is copied to object storage, such
+      as S3. That's cheap storage for big files.
+  - say: At {{seen_per_worker}}, the store is too big to copy whole. But it writes files it never changes
+      afterwards. So every {{checkpoint_s}}, the worker copies only the files new since its last copy.
+  - say: Those files, with the place they had reached, are a checkpoint. Each worker has a standby, a
+      spare machine that keeps loading them. When the worker stops, the standby replaces it, and reads
+      the log from the checkpoint's place.
+    board: worker-store@one-write
+    note: 'checkpoint: a copy with its place'
+  - say: Its ids, counts and place are all from the same moment. So every click after that place counts
+      once, and none before it counts again. The worker now sends totals, never 'add three'.
+  - say: Each total carries its place in the log as a version, a number that tells newer from older. The table keeps a total only if it's newer than
+      the one it has.
+  - say: So a total sent twice is harmless. And a replacement's older totals never replace the newer ones
+      the stopped worker sent.
+    board: map@one-write
+  - say: The cost is a spare machine per worker, and time. A standby takes over within {{pause_s}}, then
+      replays up to {{checkpoint_s}} of clicks. At half load, a worker clears that pile as fast as it built
+      up. So it's back up to date within
+      {{lag_min}}, and the dashboard shows the lag.
+  term: checkpoint
+- step: event-time
+  frame: Mira clicked at 10:59:30. Then her ad server lost its link to the collectors, and her click waited
+    in the outbox. It reached the log at 11:20.
+  ask: Mira clicked at 10:59:30, and her click reached us at 11:20. Which hour should it count in?
+  answers:
+    right:
+    - 10:00, the hour it happened, by the time the ad server stamped on it.
+    - The hour of the click's own time stamp, not when it arrived.
+    wrong:
+    - says: The hour it arrived
+      breaks: Spring Sale's 10:00 would read 3, and 11:00 would read 1, though nobody clicked at 11:00.
+        A click at 23:59 on the last day would land on next month's bill.
+      shows: late-click@arrived
+    - says: The hour on the worker's clock when it counts
+      breaks: A replacement replaying clicks would put them all in the replay's hour.
+    - says: Close 10:00 at 11:00 and bill it then
+      breaks: That's the next question. For now, 10:00 has to stay open, or Mira's click is lost.
+  hint: Which clock tells you when Mira actually clicked?
+  beats:
+  - say: It counts in 10:00, the hour it happened. Here's her click on two clocks.
+    board: late-click@arrived
+  - say: So the ad server stamps the time it accepted the click. Every resend carries the same stamp,
+      and the worker counts the click in the stamp's hour.
+  - say: When a click happened, as opposed to when it arrived, is its event time.
+    note: 'event time: when it happened'
+  - say: An ad server with a wrong clock could stamp a click in the future. So the collector adds its
+      own arrival time, and sets aside any click stamped more than {{clock_skew_min}} after it.
+  - say: It appends such a click to a separate review log, then says yes. That click never reaches a
+      count.
+  - say: Now Spring Sale's 10:00 reads 4, and its 11:00 reads 0.
+  - say: A click for any of the last {{late_hours}} may still come. So a worker keeps an open count, one
+      for an hour that still takes clicks, for each of those hours.
+    board: hour-bands@event-time
+  - say: 'The cost: an hour''s number can change for {{late_hours}}. The dashboard shows it as still counting.
+      But a bill can''t keep changing.'
+    board: map@event-time
+  term: event-time
+- step: seal-hour
+  frame: A bill, once sent, never changes. But a click for 10:00 can still arrive two days after the hour
+    ends.
+  ask: A click for 10:00 can come for two days, and a sent bill can't change. When does 10:00 stop changing?
+  answers:
+    right:
+    - '{{late_hours}} after it ends. A marker then closes it in every partition, and its total is sealed
+      once all have reported.'
+    - At a fixed deadline set by one clock, with a mark in each partition. Bills read only sealed totals.
+    wrong:
+    - says: At 11:00
+      breaks: Mira's click arrives at 11:20, and would never be billed.
+    - says: Bill now, and change the bill when late clicks come
+      breaks: A sent bill must never change.
+    - says: Each worker closes when its own clock passes the deadline
+      breaks: A click appended just before the deadline, but read just after, is left out, and a replay
+        might include it. The total depends on how fast the worker ran.
+    - says: Seal once most partitions have reported
+      breaks: The stalled partition's clicks would be missing from a total that can't change.
+      shows: close-marker@stalled
+  hint: Workers' clocks disagree. What could every worker see at the same point in its own partition?
+  beats:
+  - say: The hour from 10:00 closes {{late_hours}} after it ends, at 11:00 two days later.
+  - say: Workers' clocks disagree about that moment. So one clock picks it, the close job's. At the deadline,
+      the job appends a close marker for 10:00 to every partition.
+    board: close-marker@markers
+    note: close marker in every partition
+  - say: The marker's place decides, not a clock. A click for 10:00 before the marker counts. One after
+      it doesn't.
+  - say: Each worker reads in order. At the marker, it freezes its 10:00 counts and reports them to the
+      close job.
+  - say: A marker like this, saying no more clicks for an hour will count, is a watermark.
+    note: 'watermark: no more for this hour'
+  - say: When every partition has reported, the close job writes each campaign's 10:00 total once, as
+      sealed. Bills read only sealed totals.
+    board: map@seal-hour
+  - say: The close job saves its progress. A restarted job may append a second marker. Only the first
+      marker for an hour in each partition counts.
+  - say: If one partition stalls, the whole hour waits. We never close around it.
+    board: close-marker@stalled
+  - say: A click for 10:00 after the marker goes to review, and a fix is an adjustment on a later bill.
+      A resend of a counted click still finds its id, since ids are kept {{seen_days}}.
+    board: hour-bands@seal-hour
+  - say: 'The cost: Fernway''s bill for 10:00 waits two days. The dashboard has the number long before,
+      marked as still counting.'
+  term: watermark
+- step: hot-campaign
+  frame: On sale day, Spring Sale becomes the biggest campaign there is. It gets {{hot_campaign_clicks}},
+    and every one goes to one partition and one worker.
+  ask: Spring Sale gets {{hot_campaign_clicks}}, and one worker handles about {{worker_rate}}. What do
+    we do?
+  answers:
+    right:
+    - Split the big campaign into stripes, picked from the click id, so a resend keeps its stripe.
+    - Spread the campaign over several partitions by a hash of the click id, and add the stripes up.
+    wrong:
+    - says: Add more workers
+      breaks: One partition is read by one worker, so Spring Sale still lands on one.
+    - says: Send each click to a random partition
+      breaks: Mira's two copies would reach two workers, so neither sees the repeat, and both count it.
+    - says: Add up clicks at the ad server before sending
+      breaks: Not here. An ad server holding clicks to add them up loses them if it stops. And a sum has
+        no ids left to catch a repeat.
+    - says: Give Spring Sale a bigger machine
+      breaks: It's {{hot_over}} what one worker takes, and the next sale may be bigger still.
+  hint: Copies of one click must still meet at one worker. What do both copies share, besides the campaign?
+  beats:
+  - say: That's {{hot_over}} what one worker takes. Here it is to scale.
+    board: hot-load@rates
+  - say: 'Spring Sale is a hot key: one key that sends its machine more than it can take.'
+    note: 'hot key: one too-busy key'
+  - say: Split Spring Sale into {{stripes}}, slices of its clicks that different workers count. Only campaigns
+      too big for one worker get stripes. They go on a list before the sale, and every ad server gets
+      it.
+  - say: When the ad server makes a Spring Sale click's id, it hashes the id, turning it into a number,
+      and picks a stripe from that number. It saves the stripe in the outbox with the click.
+    board: stripes
+  - say: A resend has the same id and the same stripe. Both copies of Mira's click still meet at one
+      worker, and its ids catch the repeat.
+  - say: A partition, remember, is a slice of the log that one worker reads. Each stripe gets a partition
+      of its own, and we put those on different workers on purpose. A plain hash might put two on one.
+    board: map@hot-campaign
+  - say: Close markers still go into every partition. An hour's total is the sum of its stripes' sealed
+      counts.
+  - say: Is it enough? Each stripe gets {{stripe_clicks}}, resends included. A worker with one Spring
+      Sale stripe, plus its share of everything else, takes {{busiest_worker}}. That's under {{worker_rate}}.
+    board: hot-load@striped
+  - say: Each worker's share of the other campaigns already fills a good part of it. So {{min_stripes}}
+      would only just fit. With {{stripes}}, each stripe is a small part of a worker's load, so a bigger
+      sale fits too.
+  - say: 'The cost: Spring Sale has up to {{stripes}} rows an hour instead of one, and readers have to
+      add them up. Only a few listed campaigns are split, so the table''s writes barely move.'
+  term: hot-key
+- step: dashboards
+  frame: Fernway opens a dashboard of its {{dashboard_campaigns}} for the last day. Each campaign has a
+    row an hour. Spring Sale has one per stripe, so its day is {{query_rows}}. One load adds up to {{dashboard_rows}}.
+  ask: Fernway opens a dashboard of all its campaigns for the last day. Where does that read come from?
+  answers:
+    right:
+    - A separate store built for adding up rows, fed by the workers. Dashboards never touch the counting.
+    - Copy the totals into a column store, and serve dashboards only from there.
+    wrong:
+    - says: From the workers that hold the counts
+      breaks: A busy dashboard would compete with counting on the same machines.
+    - says: From the count databases, with more copies
+      breaks: That works, at a cost. Each copy still takes every write, and adds up row by row. A month's
+        view reads a month of hours.
+    - says: Cache each dashboard
+      breaks: That helps a page opened twice. But counts change every few seconds, and each advertiser's
+        page is different, so most loads still add up rows.
+  hint: Adding up many rows of a few columns is a job some databases are built for. Which kind?
+  beats:
+  - say: Across all advertisers, dashboards load {{dashboard_qps}}. At up to {{dashboard_rows}} each,
+      that's {{dashboard_scan}} to add up.
+  - say: One database adds up about {{db_scan}}, so that's the work of {{dashboard_dbs}}. Our {{count_dbs}}
+      could share it beside their writes. So this step is a trade, not a must.
+  - say: But a month's view reads a month of hours, and a burst of loads would compete with the writes.
+      So workers send their totals to a separate read store, which replaces the count databases.
+  - say: A column store keeps the values of each column together on disk. A sum of clicks reads only the
+      clicks, so it adds up millions of rows a second. ClickHouse is one.
+    board: map@dashboards
+    note: 'column store: fast sums'
+  - say: It can't cheaply refuse an older total. So it keeps each total as a row with its version, and
+      a reader takes the newest version of each row before adding. Dashboards read only there, so counting
+      never waits on them.
+  - say: 'It holds two tables: open counts by stripe, from the workers, and the close job''s sealed totals.'
+  - say: One 'sealed up to' hour decides which a reader uses. Up to it, a reader takes the sealed row.
+      After it, it adds the stripes. It never adds both for one hour.
+    board: dashboard-rows
+  - say: The last day is still open, so a view of it always reads stripes. A view of last month reads
+      mostly sealed rows.
+  - say: The cost is a few seconds of lag, and a new kind of store to run. But a sealed total is only
+      as right as the workers that made it.
+  term: olap-store
+- step: recount
+  frame: A bill is money. A bug in a worker, or a lost store copy, and Fernway pays for the wrong count.
+    Nothing so far would catch it.
+  ask: The close job sealed Spring Sale's 10:00 total. How do we know it's right before Fernway pays it?
+  answers:
+    right:
+    - Recount the hour a second way, from the raw clicks, and compare before the bill goes out.
+    - Keep every click in files, recount each sealed hour with a batch job, and hold the bill if the totals
+      differ.
+    wrong:
+    - says: Trust the sealed total
+      breaks: Nothing would catch a bug before the money moves.
+    - says: Bill from the batch count alone
+      breaks: Just as exact. But the dashboard still needs live counts, so we'd keep both paths anyway.
+    - says: Recount from the workers' stores
+      breaks: They're the thing being checked. A bug there would agree with itself.
+  hint: Where could you find every click again, untouched by the workers' code?
+  beats:
+  - say: Count the hour a second way, from the clicks themselves, and compare.
+  - say: A copier reads the log beside the workers, and writes every click to files in object storage.
+      It files each click under its stamp's hour, with its partition and place.
+    board: map@recount
+  - say: Before a sealed hour goes on a bill, a batch job checks that the copier has passed every marker
+      for that hour.
+  - say: Then it recounts from the files. It keeps the clicks before the first marker in their partition,
+      and the first copy of each id.
+    board: recount-check
+  - say: The files start at the log, so one more check covers the hop before it. Each ad server reports
+      how many clicks it accepted each hour, and the job compares that with the ids in the files.
+  - say: The same total, and the bill goes out. A different one, and the bill waits while a person looks.
+      A fix is a new revision, never an edit to a sent bill.
+  - say: Counting a second way and comparing before money moves is reconciliation.
+    note: 'reconciliation: count twice, compare'
+  - say: The files are kept {{raw_days}}, so a disputed bill can be recounted. At {{click_bytes}} a click,
+      that's {{raw_bytes}}, in cheap storage.
+  term: reconciliation
+recap:
+- say: Here's the whole system. We followed Mira's click, and let each hop break once.
+  board: map
+- say: A sale's burst gave us a log and workers. A lost answer gave us the ad server's id, a copied outbox,
+    and repeats dropped by id.
+  board: flow-click
+- say: A worker that stops gave us one transaction, checkpoints and versioned totals. A late click gave
+    us the click's own time.
+- say: A bill that can't change gave us close markers and sealed hours.
+  board: flow-bill
+- say: A hot campaign gave us stripes, the dashboards a column store of their own, and the bill a recount.
+- say: If you remember one thing, make it this. An id from the ad server, saved with the count in one
+    write, is what makes each click count once.
