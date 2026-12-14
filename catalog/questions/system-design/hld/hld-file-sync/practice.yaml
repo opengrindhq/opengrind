@@ -1,0 +1,200 @@
+# Practice on your own: the plan, and the checkpoints a design must pass, three hints each.
+brief: Design a service that keeps a person's folders the same on their laptop, phone and the cloud. People
+  edit offline, two devices may change one file before they sync, folders can be shared, and a new device
+  must be usable at once. About {{daily_users}} use it each day, with {{devices}} each.
+plan:
+- part: 'Scope: sizes, offline edits, conflicts, sharing'
+  minutes: 5
+- part: A first design, and its flaws
+  minutes: 5
+- part: Sending little, safely
+  minutes: 11
+- part: Catching up and hearing of changes
+  minutes: 10
+- part: Conflicts, sharing, new devices and cleanup
+  minutes: 14
+checkpoints:
+- id: flaws
+  case: Your first design uploads each saved file and lets the phone check a list. Name what it gets wrong.
+  passes: Whole files on every save, a device's clock deciding what's newer, the phone asking all day,
+    and the later of two uploads winning.
+  steps:
+  - one-copy
+  hints:
+  - Think about a big file, a phone that was off, and two devices.
+  - What decides that one copy is newer than another?
+  - Whole files, device clocks, constant asking, and the last upload winning.
+- id: one-line
+  case: Asha fixes one line in a file of {{big_file_bytes}}. How many bytes does your design send?
+  passes: About one block. Files are cut into blocks named by their hash, and only the blocks the server
+    lacks are sent.
+  steps:
+  - blocks
+  hints:
+  - Most of the file didn't change.
+  - How could the server tell which pieces it already has?
+  - Cut files into blocks, name each by the hash of its bytes, and send only the missing ones.
+- id: insert
+  case: Asha inserts a paragraph halfway into that file. Which blocks does your design send?
+  passes: Only the block the paragraph lands in, or about one more, because cuts are chosen by the content.
+  steps:
+  - cut-by-content
+  hints:
+  - With fixed cuts, where does every later cut go?
+  - A cut could depend on the bytes around it instead.
+  - Cut where a hash over a sliding window ends in zeros, with a smallest and largest size.
+- id: kai
+  case: Kai has the hashes of a private file of Asha's. He commits them in his own folder. What does your
+    server answer?
+  passes: It asks him to send every block, the same as for a new file, and refuses the commit without
+    them. He learns nothing and gets nothing.
+  steps:
+  - skip-own
+  hints:
+  - What does 'nothing missing' tell him?
+  - Whose blocks may a client skip?
+  - Skip only blocks the account already has; check commits and fetches against what the user may read.
+- id: week-off
+  case: Asha's phone was off for a week, and its clock runs a minute fast. The laptop saved Harbor just
+    after the phone's last look. Does the phone get it?
+  passes: Yes. The phone asks for journal entries after the last number it applied, so no clock is involved.
+  steps:
+  - journal
+  hints:
+  - What does the phone remember about where it got to?
+  - Any clock can put a change on the wrong side of a line.
+  - Number every change on the server, and have the phone ask for what's after its number.
+- id: crash-apply
+  case: The phone crashes after applying an entry, before saving its number. What happens when it restarts?
+  passes: It asks again from its saved number and applies that entry a second time, which changes nothing,
+    because each entry says what a file is now.
+  steps:
+  - journal
+  hints:
+  - Which is saved first, the change or the number?
+  - Could applying an entry twice do harm?
+  - Save the number only after applying; make each entry a statement of the file's new state.
+- id: metadata-size
+  case: The file tables come to {{meta_bytes}}. Where do they live, and who numbers each folder's changes?
+  passes: On shards split by folder, so one leader numbers each folder's entries inside the commit's transaction.
+    Bytes set how many shards; commits are well within each.
+  steps:
+  - shard-by-folder
+  hints:
+  - One database holds about {{shard_bytes}}.
+  - A folder's numbers must come from one place.
+  - Split by folder; check commits per shard against what one leader takes.
+- id: failover
+  case: A shard's leader confirms Asha's save, then dies. Is her save still there?
+  passes: Yes. The leader answers only once one of its two followers has the commit. The follower furthest
+    ahead takes over, and the old leader is fenced off.
+  steps:
+  - shard-by-folder
+  hints:
+  - Where else is the commit when the answer goes out?
+  - A copy made after the answer can be lost.
+  - Wait for one of two followers before answering.
+- id: seconds
+  case: The laptop saves Harbor. How long until the phone, online, knows, and how many requests does that
+    cost across all devices?
+  passes: 'A second or two: a held connection carries a ping, and the phone reads the journal. No device
+    asks on a timer, except a check every {{floor_min}}.'
+  steps:
+  - ping
+  hints:
+  - Work out {{online_devices}} asking every {{poll_s}}.
+  - The server could speak first.
+  - Hold a quiet connection, ping devices watching the folder, and let them read from their number.
+- id: lost-ping
+  case: The ping to the phone is lost. Does the phone miss Harbor's change?
+  passes: No. The ping only says to look; the phone reads the journal on its next check or reconnect,
+    so the change is late, never lost.
+  steps:
+  - ping
+  hints:
+  - What does the ping carry?
+  - Where is the truth about what changed?
+  - Pings are hints; the journal and the device's number decide.
+- id: plane
+  case: Both devices edited Harbor from entry 41 on a plane. The laptop's edit is saved as 42. What happens
+    to the phone's?
+  passes: Its parent, 41, no longer matches Harbor's content, now at 42, so it's saved as a separate copy
+    named for the phone. Both edits survive.
+  steps:
+  - conflicts
+  hints:
+  - What number did each edit start from?
+  - Compare that with where Harbor's content is now.
+  - Each commit carries its parent; a mismatch becomes a conflicted copy.
+- id: retry
+  case: The laptop's commit is saved, but the answer is lost. Then another device commits. The laptop
+    retries. Does it get a copy of its own edit?
+  passes: No. The commit carries an id the device made, so the server returns the first answer.
+  steps:
+  - retry
+  - conflicts
+  hints:
+  - What does the retry's parent look like now?
+  - The server needs to know it's the same commit.
+  - Give each commit an id, and return the stored answer for a repeat.
+- id: studio
+  case: Asha shares Studio with Ben. Ben fixes one line in a big file of Asha's there. How many entries
+    are written, and how many blocks does Ben send?
+  passes: One entry in Studio's own journal, and one block, since a commit may skip blocks a kept version
+    names in any folder the committer may read.
+  steps:
+  - shared-folder
+  hints:
+  - Where does Studio's list of changes live?
+  - Ben's account never sent that file's blocks.
+  - Give Studio its own journal; let a commit skip blocks named in any folder the committer may read.
+- id: new-laptop
+  case: Ben signs in on a new laptop with an account of {{big_account_bytes}}. What can he open after
+    one minute?
+  passes: He sees every file, since the file table loads in seconds; recent files are there, and the rest
+    download when opened.
+  steps:
+  - new-device
+  hints:
+  - How big is the file table alone?
+  - He needs names before bytes.
+  - Load the file table at a journal number, replay from there, and fetch bytes as needed.
+- id: cleanup-race
+  case: A block's count reaches zero, and at that moment Ben's commit names it. Does your cleaner delete
+    it?
+  passes: No. It waits a grace period, then marks the block going only if the count is still zero, in
+    one atomic step; Ben's commit raised the count first.
+  steps:
+  - cleanup
+  hints:
+  - What if the cleaner deleted at once?
+  - Check and mark have to be one step.
+  - Count references, wait at zero, then compare-and-set.
+self_check:
+  mid:
+  - I asked about sizes, offline edits and what happens to two edits.
+  - I sent only changed blocks, named by their hash.
+  - Devices read a numbered list of changes from their last number.
+  - I kept both of two offline edits.
+  senior:
+  - I cut blocks by content, so an insert sends little.
+  - I skipped only the account's own blocks, and said why.
+  - I split the metadata by folder and sized it.
+  - I pinged devices over a held connection, with the journal as the truth.
+  - I gave a shared folder its own journal.
+  staff:
+  - I saved a device's number only after applying.
+  - I made retries safe with a commit id.
+  - I loaded a new device from the file table at a number.
+  - My cleanup can't delete a block a commit just named.
+variants:
+- id: private-keys
+  title: Only the user's devices hold the keys
+  change: The server must store files it can't read. What happens to skipping blocks, previews and sharing?
+- id: photos
+  title: A photo library
+  change: Most files are new photos that never change. What matters now, and what stops mattering?
+- id: selective
+  title: Keep only some folders on a laptop
+  change: A laptop has little space and keeps only chosen folders. What changes on the client and the
+    server?

@@ -1,0 +1,270 @@
+# The interviewer's notes for File Sync, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: Let's design a file sync service. Take Asha, who has a laptop and a phone. A file she saves on
+  one should show up on the other and in the cloud. How would you build it?
+clarifications:
+- ask: How many users and devices?
+  answer: About {{accounts}}, most rarely used. On a given day {{daily_users}} use it, with about {{devices}}
+    each.
+  shows: question
+- ask: How big are files, and how do they change?
+  answer: An average account holds {{files_per_account}} of about {{file_bytes}}. A daily user adds or
+    edits about {{changes_per_user}} a day. Some big files, like a project file of {{big_file_bytes}}, are saved
+    again and again, and many edits insert bytes in the middle.
+- ask: What if two devices change the same file before they sync?
+  answer: Never lose either version. The user can sort it out, as long as both are still there.
+- ask: How fast should a change show up?
+  answer: Within a few seconds when both devices are online. A device that was offline catches up as soon
+    as it's back, however long it was away.
+- ask: Can folders be shared?
+  answer: Yes, with people who may view or edit. The largest company folder has about {{team_members}}.
+- ask: May one user learn what another stores?
+  answer: Never the content, and not even whether they hold a file.
+- ask: How long is history kept?
+  answer: Old versions and deleted files can be restored for {{keep_days}}.
+- ask: Do several people type in one document at once?
+  answer: Not here. Apps that do live co-editing handle it themselves.
+- ask: Do we build the storage for the bytes?
+  answer: No. Use a store that keeps a blob of bytes safely under a name.
+path:
+- phase: Scope, and the people and file sizes
+  minutes: 5
+  steps: []
+- phase: A first design, and what it gets wrong
+  minutes: 5
+  steps:
+  - one-copy
+- phase: 'Sending little: blocks, cuts and safe skipping'
+  minutes: 11
+  steps:
+  - blocks
+  - cut-by-content
+  - skip-own
+- phase: 'Catching up: the journal, its shards and pings'
+  minutes: 10
+  steps:
+  - journal
+  - shard-by-folder
+  - ping
+- phase: Two edits on a plane
+  minutes: 8
+  steps:
+  - conflicts
+- phase: Sharing, a new device and cleanup
+  minutes: 6
+  steps:
+  - shared-folder
+  - new-device
+  - cleanup
+probes:
+- step: one-copy
+  first: Walk me through the simplest version. Asha saves a file on her laptop. How does it reach her
+    phone?
+  push:
+  - How does the app know a file changed?
+  - What would you say is wrong with that design?
+  good: 'An app on each device that hears change events, waits for the file to settle and scans on start.
+    Uploads to a store in the cloud with a list on the server, and the phone checks it. Names the flaws:
+    whole files, device clocks, constant asking, and the later upload winning.'
+- step: blocks
+  first: Asha fixes one line in a project file of {{big_file_bytes}}. What crosses the network?
+  push:
+  - How does the laptop know which parts the server already has?
+  - How much does that save across all users?
+  good: Cuts files into blocks of about {{chunk_bytes}}, names each by a hash of its bytes, and sends
+    only blocks the server lacks before committing the new list. Knows a whole-file design sends {{whole_day}}
+    a day and blocks bring it to {{blocks_day}}.
+- step: cut-by-content
+  first: Now she inserts a paragraph halfway into that file. What happens to your blocks?
+  push:
+  - How would you stop an insert from changing every later block?
+  - What stops a cut from making tiny or huge blocks?
+  good: Sees that fixed cuts all shift after an insert, sending {{fixed_resent}}. Picks cuts from the
+    content with a hash over a sliding window, so only the block with the insert changes, about {{cdc_resent}}.
+    Adds a smallest and largest block size.
+- step: skip-own
+  first: Your server already has a block, from another user. Does Asha's laptop still send it?
+  push:
+  - Kai is someone who has the hashes of a private file of Asha's, and nothing else. What can he learn
+    or get?
+  - How do you store each block once without that risk?
+  good: 'Skips only blocks the uploader''s own account has, stores each block once anyway, answers the
+    same whether a block was new, accepts a commit only if every hash is the account''s, and serves blocks
+    only by a file the user may read. Says the price: {{sent_day}} sent a day against {{stored_day}}.'
+- step: journal
+  first: Asha's phone was off for a week. What exactly does it ask the server when it's back?
+  push:
+  - How does the phone know the answer is complete?
+  - What if the phone crashes halfway through applying changes?
+  good: A per-folder list of changes numbered by the server with no gaps. The phone keeps its last applied
+    number, asks for what's after it, and saves the number only after applying. Entries say what a file
+    is now, so applying one twice is safe. Explains why a time, by any clock, can miss a change.
+- step: shard-by-folder
+  first: The file tables come to {{meta_bytes}}. How do you store them, and who hands out the numbers?
+  push:
+  - Why not split by file?
+  - What happens to a confirmed save if a database's main copy dies?
+  good: 'Splits by folder so one leader numbers each folder in the commit''s transaction. Sizes by bytes,
+    {{meta_shards}} half full, and checks commits: {{shard_load}} a shard against {{shard_commits}}. Waits
+    for one of two followers before answering. If the leader dies, the follower furthest ahead takes over
+    and the old leader is fenced off, so no confirmed save is lost; saves wait on the device for the seconds
+    the switch takes.'
+- step: ping
+  first: How does the phone hear about the laptop's save within seconds?
+  push:
+  - What does asking every few seconds cost?
+  - What if a notice is lost?
+  - A device checks in every few minutes anyway. Who answers that?
+  good: Shows that asking every {{poll_s}} is {{poll_qps}}. Holds a quiet connection per device, pings
+    devices watching the folder through a change feed and a routing table, and lets the device read the
+    journal from its number. Each held request carries the device's numbers, so nothing slips between
+    requests. A lost ping only delays; a check every {{floor_min}} is the floor, answered by the notification
+    server from the numbers it reads off a change feed kept on disk, asking a follower when it has none.
+    Runs {{notify_servers}}.
+- step: conflicts
+  first: Asha edits the same file on her laptop and phone on a plane. The laptop lands first. What happens
+    to the phone's edit?
+  push:
+  - How does the server tell one edit after another from two made apart?
+  - What does Asha see?
+  good: Each commit carries the version it edited from; the server checks it against the file's last content
+    change in the commit's transaction. A mismatch saves the second edit as a separate copy, named by
+    the server, beside the first. A rename doesn't count as a content change. The device never overwrites
+    unsent edits.
+- step: shared-folder
+  first: Asha shares a folder called Studio with Ben, who may edit. How does that work?
+  push:
+  - How many writes does one change make in a folder of {{team_members}}?
+  - Where do you check who may do what?
+  good: Gives the shared folder its own journal and members, mounted in each member's tree, so one change
+    is one entry, in one order for every member. Checks access on listing, commits and block fetches. Lets
+    a commit skip blocks a kept version names in any folder the committer may read.
+- step: new-device
+  first: Ben signs in on a new laptop. His account is {{big_account_bytes}}. What does he see in the first
+    minute?
+  push:
+  - Why not replay the history from the start?
+  - What about changes made while the laptop is loading?
+  good: Notes the folder's number, loads the file table in pages, then replays from that number. Shows
+    every file in seconds, since the table is {{snapshot_bytes}}, and fetches bytes later, recent first,
+    the rest on open. Knows old history is compacted after {{keep_days}}.
+- step: cleanup
+  first: Old versions are kept for {{keep_days}}. After that, how do you free their blocks?
+  push:
+  - What if a new commit names a block just as it's being deleted?
+  - Asha restores a version that was replaced three weeks ago. Where is its block list?
+  - What if a crash leaves a count wrong?
+  good: 'Writes each replaced version to a versions table, {{versions_bytes}}, since the journal drops
+    entries by age; a restore commits that list. Counts kept versions per block, waits a day at zero, marks
+    it going by compare-and-set, deletes the bytes, then the record only if still going. A commit naming
+    a going block resends it under a new name. A crash leaves counts high, and a recount fixes them. Count
+    changes put the block index on {{count_shards}}.'
+- step: retry
+  first: A commit's answer is lost and the laptop retries. What happens?
+  good: A commit id the device makes, kept with the entry, so the retry gets the first answer back instead
+    of becoming a copy of its own edit.
+- step: other-conflicts
+  first: One device deletes a file while another edits it offline. What should win?
+  good: 'The edit: the file comes back with it. A delete made without seeing an edit is refused. Edits
+    follow renames by file id.'
+- step: block-size
+  first: How did you pick the block size?
+  good: Smaller blocks nearly halve the bytes sent, {{small_sent_day}} a day against {{sent_day}}. The
+    price is a block index of {{small_index_bytes}} instead of {{block_index_bytes}}, many more count changes
+    a save, and many times as many objects, each its own request.
+wrong_roads:
+- says: Compare timestamps to decide what changed or which edit wins
+  exposes: Device clocks disagree, and even the server's order of stamps isn't the order commits finish.
+    A change is missed, or an edit is lost.
+  shows: clock-miss
+- says: Upload the whole file on every save
+  exposes: A one-line fix sends {{big_file_bytes}}; across users, {{whole_day}} a day.
+  shows: upload-bytes
+- says: Cut files into fixed-size blocks and stop there
+  exposes: An insert shifts every later block, so half a big file goes again.
+  shows: chunks@inserted
+- says: Skip any block any account already has
+  exposes: Someone with a file's hashes learns that it exists and can add it to their folder.
+  shows: kai-hashes@any-account
+- says: Have every device poll every few seconds
+  exposes: '{{poll_qps}}, nearly all empty.'
+- says: Let the last upload win
+  exposes: One of two offline edits is silently lost.
+- says: Lock a file while it's being edited
+  exposes: A device on a plane can't take or release a lock.
+- says: Copy a shared folder into each member's account
+  exposes: The copies change apart, and edits never meet.
+  shows: ben-and-asha@apart
+levels:
+  mid: Uploads changed blocks named by their hash, keeps a numbered list of changes that devices read
+    from their last number, and notices a conflict from the version an edit started from. Reaches cutting
+    by content and pings once pushed.
+  senior: Cuts by content without a push, and skips only the account's own blocks, saying why. Shards
+    the metadata by folder so one place numbers each folder, sizes it, and keeps confirmed saves through
+    a failover. Pings through a held connection with the journal as the truth. Keeps both offline edits
+    as a copy, and gives shared folders their own journal.
+  staff: 'Covers the details that lose data: saving a device''s number only after applying, retries with
+    a commit id, a client that never overwrites unsent edits, deletes against edits, and cleanup that
+    races with commits. Loads a new device from the file table at a number. Names the price of each choice:
+    bytes for privacy, a few milliseconds for followers, minutes of delay for a lost ping.'
+rubric:
+- dimension: requirements
+  strong: Asks about devices, file sizes, offline edits, what happens to two edits, sharing, privacy and
+    history before designing.
+  weak: Designs an upload and a download, and never asks about offline edits or conflicts.
+  level:
+    mid: Asks about sizes and offline edits once the opening is given.
+    senior: Asks what must happen to two edits, and whether users may learn what others store.
+    staff: Also asks about shared folders, history and how fast a returning device must catch up.
+- dimension: estimation
+  strong: 'Gives the people and file sizes up front, then does each sum where it picks a part: bytes sent
+    a day, the size of the file tables, the connections held.'
+  weak: Opens with arithmetic that decides nothing, or never sizes the metadata.
+  level:
+    mid: Works out bytes a day for whole files against blocks.
+    senior: Sizes the file tables and the commits a shard takes, and shows bytes decide the shards.
+    staff: Sizes polling against pings and the price of privacy in bytes, unasked.
+- dimension: architecture
+  strong: Sync clients, a metadata service on shards split by folder with a journal and file table, a
+    block service with an index, an object store, notification servers fed by a change feed, and a block
+    cleaner.
+  weak: One server that stores whole files and a list devices poll.
+  level:
+    mid: Reaches blocks, a metadata store and a block store, with help on notifications.
+    senior: Adds the journal, shards by folder, and pings with the journal as the truth.
+    staff: Adds shared folders as their own journals, new-device loading and cleanup, each tied to a need.
+- dimension: deepDive
+  strong: Explains why cutting by content survives an insert, why a number beats any clock, how the parent
+    check keeps both edits, and why skipping any account's blocks leaks.
+  weak: Names chunks and a log without saying what goes wrong without them.
+  level:
+    mid: Explains the parent check once shown the plane.
+    senior: Finds the insert problem and the leak alone, and fixes both.
+    staff: 'Handles crashes, retries and races end to end: applying twice, commit ids, and cleanup''s
+      compare-and-set.'
+- dimension: tradeoffs
+  strong: 'Says what each choice costs: bytes sent for privacy, two round trips a save, a few milliseconds
+    for followers, delay when a ping is lost, merging a copy by hand.'
+  weak: Presents every choice as free.
+  level:
+    mid: Names the cost of the conflicted copy once asked.
+    senior: Weighs skipping own blocks against all blocks with numbers.
+    staff: Names a cost for every choice unasked, and says when they'd choose differently.
+- dimension: communication
+  strong: Starts simple, names each flaw of the first design, and fixes them one at a time.
+  weak: Draws the final system first, and can't say why each part is there.
+  level:
+    mid: Explains each part when asked why it's there.
+    senior: Leads the design, naming what breaks before each change.
+    staff: Keeps time across phases, and steers toward the parts that lose data.
+notes: 'Never hand over a fix. When a candidate is stuck, ask a smaller question about the case: what
+  each device''s edit started from, or what the server''s answer tells someone with only hashes. Don''t
+  describe a mechanism or give its sizes; the good answers are for judging, not for saying. Listen for
+  timestamps. Most candidates compare times somewhere, to find changes or to pick a winner; let their
+  own walk through the week-off phone or the plane show it fails, and don''t say that clocks are the problem.
+  Push on the leak only after they skip blocks the server has; introduce Kai there, not before. A candidate
+  who polls with a held connection and reads from a number is fine whatever they call it. A counter for
+  each device also keeps both edits; it''s a heavier answer here, since each folder already has one place
+  that orders it, so ask what it buys. Judge by what the candidate reached alone: a step reached only
+  after a nudge counts a level lower. Keep to the phase minutes, and move on when a phase runs out, so
+  every phase gets asked.'
