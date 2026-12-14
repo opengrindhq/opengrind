@@ -1,0 +1,247 @@
+# The interviewer's notes for the distributed file system, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: Let's design a distributed file system for batch jobs. Take Ines, who runs a nightly sales job
+  of {{job_tasks}}. Each task writes its own output file, and all of them append rows to one shared file.
+  The files are big, the machines are ordinary, and machines fail. How would you build it?
+clarifications:
+- ask: How much data, in how many files?
+  answer: About {{data_bytes}} in {{files}}. Each day adds {{growth_bytes_day}} and {{growth_files_day}}.
+    Most files are hundreds of megabytes or more.
+  shows: question
+- ask: Can a file be changed in place?
+  answer: No. A task writes a file once, start to end, then closes it.
+- ask: Do several tasks write to one file?
+  answer: Yes. Up to {{job_tasks}} append records to one shared file. The order between tasks doesn't
+    matter.
+- ask: What does saved mean?
+  answer: Once a close or an append returns, those bytes survive any machine dying. A reader never gets
+    a half-written file, or part of a record.
+- ask: How busy is it at peak?
+  answer: About {{tasks}} run at once. Each reads {{task_read_mb}}, and together they write {{peak_write_gb}}.
+- ask: What are the machines like?
+  answer: Ordinary machines with {{disks_per_machine}} each, filled up to {{disk_bytes}} a disk, in racks
+    of a few dozen. Disks and machines die every week, and now and then a whole rack goes dark.
+- ask: Do jobs rely on renames?
+  answer: Yes. A job writes under a temporary name and renames it into place. A slow task is sometimes
+    run twice.
+- ask: How fast must one read be?
+  answer: Bytes per second across the cluster matter, not how fast one small read returns.
+- ask: Do we need permissions or fast tiny files?
+  answer: Not now. Big files, read and written in bulk.
+path:
+- phase: Scope, and the sizes
+  minutes: 5
+  steps: []
+- phase: Chunks, a metadata server, and copies
+  minutes: 10
+  steps:
+  - one-server
+  - many-machines
+  - machine-dies
+- phase: Memory, the tree and the log
+  minutes: 12
+  steps:
+  - chunk-size
+  - publish
+  - server-crash
+- phase: Many writers, and failures mid-write
+  minutes: 15
+  steps:
+  - two-writers
+  - quiet-primary
+  - sent-twice
+- phase: Repair, and names past one machine
+  minutes: 8
+  steps:
+  - dead-machine
+  - names-grow
+probes:
+- step: many-machines
+  first: '{{tasks}} read at {{task_read_mb}} each. Where do the bytes live, and how does a task find them?'
+  push:
+  - Does any byte pass through the server that knows the names?
+  - What does a task keep between calls?
+  good: Splits files into fixed-size chunks on many machines, keeps names and places on one metadata server,
+    and has tasks read chunks straight from the machines. Shows that one network card carries {{nic_bytes}}
+    against {{read_tb}} of reads, and that tasks cache places.
+- step: machine-dies
+  first: A machine dies every week. When do you tell a task its file is saved?
+  push:
+  - Where do the copies go?
+  - A machine in the middle of the write dies. What does the task do?
+  good: Three copies on two racks, pushed along a chain, and the close returns only when all three have
+    the bytes on disk. A broken chain means writing that chunk again to three new machines from the task's
+    own buffer.
+- step: chunk-size
+  first: How much memory does the server that knows the names need?
+  push:
+  - What if each piece were a megabyte?
+  - How many calls a second does it answer at peak?
+  good: Large chunks of {{chunk_bytes}}, so every name and chunk fits in {{meta_bytes}}, {{meta_fill}}
+    of one machine. Pieces of a megabyte would need {{meta_small}}. Finding chunks costs {{lookups}} with
+    batched, cached requests, and the whole load is {{master_busy}} of one server.
+- step: publish
+  first: The job's output must appear all at once, never half. How?
+  push:
+  - How do you store the tree so renaming a directory is cheap?
+  - A slow task runs twice. What stops two outputs?
+  good: Writes under a temporary directory and renames it once. Entries keyed by parent id and name, with
+    a fixed id for every file and directory, so the rename is one entry out and one in. A rename onto
+    an existing name fails, so the second attempt of a task loses.
+- step: server-crash
+  first: The server that knows the names crashes a second after a rename returns. What survives?
+  push:
+  - Where is the change written, and on how many machines?
+  - Do you write down where each chunk's copies are?
+  good: A record of each change written before answering, on a majority of three machines, with snapshots
+    to keep it short and a follower that takes over in about {{takeover_s}}. Places of copies come from
+    the chunkservers' reports, not that record.
+- step: two-writers
+  first: Two tasks append to the same shared file at the same moment. What keeps the copies identical?
+  push:
+  - Why not have the server that knows the names order every write?
+  - When can a reader see a record?
+  good: One copy per chunk orders its writes for {{lease_s}}, granted by the metadata server and renewed
+    with heartbeats. Tasks push to all copies, that copy picks offsets, and a record is readable only
+    once every copy has it on disk. Knows the metadata server could order one job's {{append_calls}}, but every appending job adds to the one server all calls need.
+- step: quiet-primary
+  first: A task can't reach the copy that orders a chunk, but another task still can. What now?
+  push:
+  - Why not just pick another copy to order it?
+  - In what order do you take those steps?
+  good: Doesn't name a second orderer. Writes a higher version for the chunk to the log, gives it to the
+    reachable copies so they refuse the old one, then seals at the shortest length and goes on in a new
+    chunk. Explains why the version comes before asking lengths, and what the time limit still does.
+- step: sent-twice
+  first: A record reached two of three copies, the third machine died, and the writer never heard back.
+    What does the file hold?
+  push:
+  - What does the writer do next?
+  - How does a reader cope with that?
+  good: The seal keeps the record, since both live copies hold it. The writer resends, so the file holds
+    it twice. Records carry a task id and a sequence number, the same across reruns, and readers drop
+    repeats.
+- step: dead-machine
+  first: A machine with {{machine_bytes}} dies. How long until its chunks have three copies again?
+  push:
+  - What if it only rebooted?
+  - Which chunks go first?
+  good: Spreads the copying over every machine, done in {{spread_min}}, not {{one_target_h}} onto one
+    machine. Waits {{dead_after_min}} before calling it dead, and repairs chunks with one copy left first.
+    Checksums catch a disk that goes bad quietly.
+- step: names-grow
+  first: The names grow by {{growth_meta_day}} a day. What happens in a few months?
+  push:
+  - How would you split them?
+  - What do you give up?
+  good: Sees one machine fills in {{full_days}}. Splits the names by top directory into namespaces, each
+    with its own metadata server, a map in every client, and shared chunkservers. Accepts that renames
+    between namespaces are refused.
+- step: new-machines
+  first: A rack of empty machines joins. Where do new chunks go?
+  good: Not by free space alone, or the new rack takes every new chunk. Caps new chunks per machine, and
+    fills new machines slowly with a balancer that copies before it deletes.
+- step: deletes
+  first: How do you delete a directory of a million files safely?
+  good: Renames it into a trash directory in one log record, so it can come back for a few days. Frees
+    the chunks later, through heartbeat replies naming chunks no file uses.
+- step: loss-odds
+  first: How often is a chunk lost?
+  good: Works out the chance both other holders die within the repair window, {{lost_chunks_year}}, and
+    says failures that come together, not this sum, are the real risk.
+wrong_roads:
+- says: Send the bytes through the server that knows the names
+  exposes: One network card carries {{nic_bytes}}, and the reads come to {{read_tb}}.
+  shows: one-card
+- says: Use small pieces of about a megabyte
+  exposes: The names would need {{meta_small}} of memory, against the {{master_ram}} one machine gives.
+  shows: leader-memory@small
+- says: Store the tree as a table of whole paths
+  exposes: Renaming a directory rewrites every path under it while other calls wait.
+  shows: output-rename@paths
+- says: Let each task write each copy itself
+  exposes: The copies hold records in different orders.
+  shows: two-orders@apart
+- says: Name a new orderer when the old one goes quiet
+  exposes: The old one may still be ordering writes from tasks that reach it, so two copies order at once.
+  shows: cut-off@both-sides
+- says: Rely on the time limit alone to stop the old orderer
+  exposes: Safe only if two clocks run at nearly the same speed, and the chunk stalls meanwhile. A version
+    the copies check needs no clock.
+- says: Copy a dead machine onto one new machine
+  exposes: That takes {{one_target_h}}, with each of its chunks a copy short.
+  shows: repair-time@one
+- says: Hash every path across many metadata servers
+  exposes: A directory rename moves its entries between machines, and a listing asks all of them.
+levels:
+  mid: Splits files into chunks on many machines, with a metadata server that never carries a byte, and
+    keeps three copies. Sees why chunks are large once asked about memory, and publishes output with one
+    rename once pushed.
+  senior: Sizes the metadata server's memory and picks the chunk size from it. Stores the tree by parent
+    id so a rename is one change, keeps the log on a majority, and orders appends through one copy for
+    a short time. Reaches a version number to stop a quiet orderer, with some help.
+  staff: 'Designs failures mid-write end to end: the version in the log before the seal, lengths asked
+    after, the record kept or cut, and ids that readers drop. Spreads repair over every machine with numbers,
+    and plans namespaces from the growth rate.'
+rubric:
+- dimension: requirements
+  strong: Asks how big files are, who writes them, whether many tasks share a file, what saved means,
+    and whether jobs rename. Separates bulk throughput from the speed of one read.
+  weak: Designs a general file store without asking how files are written or what saved means.
+  level:
+    mid: Asks about sizes and failures once the opening is given.
+    senior: Asks what saved means and whether many tasks write one file.
+    staff: Also asks about renames and slow tasks run twice, before designing.
+- dimension: estimation
+  strong: 'Does each sum where it decides something: the bytes against one machine, the metadata server''s
+    memory by chunk size, and the time to repair a dead machine.'
+  weak: Opens with long arithmetic that decides nothing, or never sizes the metadata server's memory.
+  level:
+    mid: Shows the bytes need many machines.
+    senior: Sizes the metadata memory and picks the chunk size from it.
+    staff: Also works the repair time and when one metadata machine fills.
+- dimension: architecture
+  strong: Chunks on chunkservers, a metadata server in memory with a log on three machines, a primary
+    per chunk, and namespaces.
+  weak: Sends bytes through the metadata server, or keeps names on disk.
+  level:
+    mid: Reaches chunks, a metadata server and three copies, with help on the log.
+    senior: Adds the log on a majority and a primary per chunk unprompted.
+    staff: Adds namespaces and spread repair, each tied to a number.
+- dimension: deepDive
+  strong: 'Explains a quiet primary: the version written to the log, given to reachable copies, then the
+    seal. Says what happens to a record only some copies took.'
+  weak: Says three copies and stops, with no word on failures in the middle of a write.
+  level:
+    mid: Sees copies can diverge once shown two appends.
+    senior: Fences a quiet primary with a version once nudged.
+    staff: Designs the seal and duplicate records end to end, and explains the order of the steps.
+- dimension: tradeoffs
+  strong: 'Says what each choice costs: big chunks for tiny files, the leader''s log for write delay,
+    unordered appends and repeats for many writers, refused renames for namespaces.'
+  weak: Presents every choice as free.
+  level:
+    mid: Names a cost of big chunks once asked.
+    senior: Weighs a file lock against a primary, with rates.
+    staff: Names a cost for every choice unasked, and when they'd choose differently.
+- dimension: communication
+  strong: Starts with one server, and names the number or failure that breaks each step before fixing
+    it.
+  weak: Draws the final system first, and can't say why each part is there.
+  level:
+    mid: Explains each part when asked why it's there.
+    senior: Leads the design, naming what breaks before each change.
+    staff: Keeps time across phases, and steers toward failures mid-write.
+notes: 'Never hand over a fix. When a candidate is stuck, ask a smaller question about the case at hand,
+  such as what Birch sees. The good answers above are for judging, not for saying. Listen first for bytes
+  going through the metadata server; most candidates who start there fix it once asked about one network
+  card. Most candidates say three copies and stop. Ask when a close returns, and what happens if a machine
+  dies mid-write. For two writers, let the candidate''s own example show the copies diverging; don''t
+  say ordering is the issue. A file lock and the metadata server ordering every write both fail on rate,
+  so either is a wrong road, not a fallback. For a quiet primary, don''t mention versions; ask how Birch
+  could tell an old order from a new one. Waiting out the lease is a fair answer at senior if the candidate
+  says it trusts clocks; staff reaches a number the copies check. A marker file in place of a rename works
+  at a cost, since half-written files stay openable. One database of entries split over machines also
+  works at a cost, against namespaces. Judge by what the candidate reached alone: a step reached only
+  after a nudge counts a level lower. Keep to the phase minutes, and move on when a phase runs out, so
+  every phase gets asked.'
