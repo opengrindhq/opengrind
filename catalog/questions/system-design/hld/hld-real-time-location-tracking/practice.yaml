@@ -1,0 +1,193 @@
+# Practice on your own: the plan, and the checkpoints a design must pass, three hints each.
+brief: Design live tracking for Larkline's fleet. {{devices}} report every {{ping_s}} while connected,
+  and often lose signal. {{dispatchers}} watch boards of about {{board_devices}}, refreshed every {{map_refresh_s}}.
+  Mark quiet trucks, alert on lost ones, and keep every route for a year.
+plan:
+- part: 'Scope: the fleet, freshness, offline devices, silence'
+  minutes: 5
+- part: A first design, then the boards and the view
+  minutes: 10
+- part: The flood after an outage
+  minutes: 8
+- part: Late and repeated batches
+  minutes: 10
+- part: History, silence and our own failures
+  minutes: 12
+checkpoints:
+- id: replay-tuesday
+  case: A manager asks for Mira's Tuesday. Where does your design read it from?
+  passes: Every position is kept by device and time, so one truck's day is one read.
+  steps:
+  - one-table
+  - route-review
+  hints:
+  - What would you need to keep to draw a whole day?
+  - The board wants the newest point; the replay wants all of them.
+  - Store every position by device and time, and read one device's day.
+- id: board-reads
+  case: '{{dispatchers}} boards refresh every {{map_refresh_s}}, each with {{board_devices}}. Where do
+    those reads land?'
+  passes: On a small store in memory of each truck's newest position, with a few copies, not on the history
+    table.
+  steps:
+  - board-reads
+  hints:
+  - Work out the reads a second.
+  - The board only wants one small thing per truck.
+  - Keep each truck's newest position in a cache, apart from history.
+- id: zoom-in
+  case: Tomas zooms into the harbour. How many trucks does one refresh read?
+  passes: Only those listed in the squares in view, not the whole fleet.
+  steps:
+  - zoom
+  hints:
+  - Reading every truck and filtering is a lot of waste.
+  - What if the map were cut into pieces that never move?
+  - Keep fixed squares, each listing its trucks, and read the squares in view.
+- id: zoom-out
+  case: Tomas zooms all the way out. What does the board draw?
+  passes: A count per square once too many trucks are in view, kept beside the squares' lists.
+  steps:
+  - zoom
+  hints:
+  - The whole map holds the whole fleet.
+  - A dot per truck is too many to send or see.
+  - Past a limit, draw a count per square instead.
+- id: depot-outage
+  case: A depot outage ends, and {{reconnect_share}} of the fleet sends its backlog inside {{catchup_window_s}}.
+    What waits on what?
+  passes: The device waits only for a durable log; the cache and history read it at their own pace.
+  steps:
+  - reconnect-surge
+  hints:
+  - Work out the rate, and compare it with one table.
+  - A slow answer makes a device send again.
+  - Append to a log, answer once it's stored, and let the stores catch up.
+- id: crash-before-answer
+  case: An ingest server crashes after taking Mira's batch but before answering. Is anything lost?
+  passes: No. The device keeps the batch until it hears back, and sends it again.
+  steps:
+  - reconnect-surge
+  - sent-twice
+  hints:
+  - When does the device drop its points?
+  - Only after the answer.
+  - Answer once the log holds the batch on more than one machine; until then the device keeps it.
+- id: newest-first
+  case: Mira leaves the tunnel. Her device sends point 101, then 100 down to 41. Where is she on the board
+    at the end?
+  passes: At 101. An entry is replaced only by a newer point.
+  steps:
+  - out-of-tunnel
+  hints:
+  - Apply them in arrival order. Where does she end?
+  - The device knows the order it took them in.
+  - Give each point a count and a boot id, and replace only with a newer one.
+- id: bad-clock
+  case: Mira's device restarts before its clock is set, and stamps the wrong day. Does she jump on the
+    board?
+  passes: No. Order comes from the boot id and count, not the clock.
+  steps:
+  - out-of-tunnel
+  - reboot
+  hints:
+  - What decides which point is newer?
+  - A clock can be wrong; a count can't go backwards.
+  - Order by boot id, then count.
+- id: two-updaters
+  case: After a restart, two updaters briefly read Mira's partition. Can a late write undo a newer one?
+  passes: No. Compare and replace run as one step inside the cache.
+  steps:
+  - out-of-tunnel
+  hints:
+  - What if each reads the entry, then writes?
+  - The read and the write can't be apart.
+  - Run the compare and the replace as one script in the cache.
+- id: resend
+  case: The answer to Mira's batch is lost, and her device sends it again. How many copies of point 41
+    does history hold?
+  passes: One. Each row is keyed by device, boot id and count, and a repeat inserts nothing.
+  steps:
+  - sent-twice
+  hints:
+  - What do the two copies have in common?
+  - The same device, boot id and count.
+  - Make those the key, and insert only if it's new.
+- id: thin-a-day
+  case: Tuesday turns a month old tonight. What does your design do to it?
+  passes: A day later, it writes one point a minute per truck to a thinned copy, then drops the full day
+    whole.
+  steps:
+  - route-review
+  hints:
+  - Most of the day's rows must go.
+  - Deleting row by row is slow.
+  - 'Keep days as pieces: copy the thinned day, then drop the full one.'
+- id: cutting
+  case: Mira goes quiet in a cutting for two minutes. What does Tomas see, and who is alerted?
+  passes: She turns grey after {{silent_after_s}}; nobody is alerted, since the alert waits {{lost_after_min}}.
+  steps:
+  - gone-quiet
+  hints:
+  - Are short gaps normal?
+  - Grey is not an alert.
+  - 'Two limits on last contact: stale soon, lost much later.'
+- id: wrong-clock-quiet
+  case: A device's clock runs an hour slow. Does it look quiet while it drives?
+  passes: No. Last contact is the time the log stored its batch, by our clock.
+  steps:
+  - gone-quiet
+  hints:
+  - Whose clock decides last contact?
+  - Ours can be trusted; the device's can't.
+  - Use the time the log stamped on the latest batch.
+- id: broken-link
+  case: At 7:00 the link to the log breaks, and every connected truck goes quiet. How many alerts go out?
+  passes: One pipeline alert within a minute, kept until most trucks are heard again; truck alerts are
+    held, and the board shows them grey under a banner.
+  steps:
+  - all-quiet
+  hints:
+  - Is it likely every truck failed at once?
+  - The updater's lag stays at zero here. What else can you count?
+  - Of the trucks in contact a minute ago, count the share now stale; past a line, raise one pipeline
+    alert and keep it until they return.
+- id: every-copy-lost
+  case: Every copy of the latest positions is lost. How does the board come back?
+  passes: The updater loads the cache's last snapshot, watch and lost lists included, then reads the log
+    again from a few minutes back, keeping only newer points. Alerts wait for the rebuild.
+  steps:
+  - restart
+  hints:
+  - What still holds the recent positions?
+  - Reading old points again is harmless here.
+  - Load a recent snapshot, then replay the log's last few minutes; newer wins.
+self_check:
+  mid:
+  - I asked how many devices, how often, and what a device does offline.
+  - I served the board from each truck's newest position, not from history.
+  - I kept every position for replay.
+  - I marked a quiet truck before alerting on it.
+  senior:
+  - I worked out the boards' reads and the surge after an outage.
+  - I put a durable log in front and answered once it was stored.
+  - I replaced a truck's position only with a newer point, in one atomic step.
+  - I made a resent batch harmless with a key on each row.
+  - I used our own clock for last contact.
+  staff:
+  - I found trucks in view with fixed squares and handled a crossing.
+  - I thinned old days by copy and drop.
+  - I told a broken pipeline from a quiet fleet.
+  - I covered restarts, wrong clocks and more traffic than planned.
+variants:
+- id: riders
+  title: Ride drivers for riders
+  change: Riders watch one driver approach, not a fleet. Who reads which positions now, and how fresh
+    must they be?
+- id: geofence
+  title: Alerts when a truck leaves its zone
+  change: Raise an alert when a truck leaves its assigned area. Where does the check run, and what about
+    late points?
+- id: ten-times
+  title: Ten times the fleet
+  change: Grow to ten times the devices. What grows with the fleet, and what with the dispatchers?

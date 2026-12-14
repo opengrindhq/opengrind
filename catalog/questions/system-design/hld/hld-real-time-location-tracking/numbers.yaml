@@ -1,0 +1,252 @@
+# Real-Time Location Tracking's numbers. Each one shows only where it decides something; the outline names
+# which step shows which. Units are written as words, so prose reads them aloud well.
+given:
+  - id: devices
+    label: Trucks and staff carrying a device
+    value: 20000
+    unit: devices
+  - id: active_share
+    label: Share of devices connected at any time
+    value: 70
+    unit: '%'
+  - id: ping_s
+    label: Time between positions while connected
+    value: 5
+    unit: seconds
+  - id: bytes_per_point
+    label: Bytes of one stored position
+    value: 50
+    unit: bytes
+  - id: peak_factor
+    label: Positions at a shift start against the average
+    value: 2
+    unit: times
+  - id: offline_min
+    label: Longest stretch of positions a device keeps while offline
+    value: 10
+    unit: minutes
+  - id: reconnect_share
+    label: Share of the fleet back inside one window after a depot outage
+    value: 30
+    unit: '%'
+  - id: catchup_window_s
+    label: Time in which those devices send their backlogs
+    value: 60
+    unit: seconds
+  - id: server_qps
+    label: Positions a second one ingest server takes
+    value: 2000
+    unit: positions a second
+  - id: target_util
+    label: Share of a machine's capacity we plan to use
+    value: 60
+    unit: '%'
+  - id: db_reads
+    label: Rows a second one database reads by key
+    value: 20000
+    unit: rows a second
+  - id: db_writes
+    label: Rows a second one database writes
+    value: 10000
+    unit: rows a second
+  - id: dispatchers
+    label: Dispatchers watching boards at once
+    value: 200
+    unit: dispatchers
+  - id: board_devices
+    label: Trucks on one dispatcher's board
+    value: 2000
+    unit: trucks
+  - id: map_refresh_s
+    label: Time between board refreshes
+    value: 3
+    unit: seconds
+  - id: entry_bytes
+    label: Bytes of one truck's newest-position entry
+    value: 150
+    unit: bytes
+  - id: cache_ops
+    label: Entries a second one cache node reads
+    value: 100000
+    unit: entries a second
+  - id: pipeline_s
+    label: Time a position spends between the ingest server and the board's store
+    value: 1
+    unit: seconds
+  - id: resend_after_s
+    label: Time a device waits for an answer before it sends again
+    value: 10
+    unit: seconds
+  - id: silent_after_s
+    label: Time without contact before a truck is drawn stale
+    value: 30
+    unit: seconds
+  - id: lost_after_min
+    label: Time without contact before a truck raises an alert
+    value: 15
+    unit: minutes
+  - id: mass_silent_share
+    label: Share of trucks quiet together that points at our own side
+    value: 20
+    unit: '%'
+  - id: gaps_per_device_day
+    label: Signal gaps a device has in a day
+    value: 4
+    unit: gaps
+  - id: hot_days
+    label: Days every position is kept
+    value: 30
+    unit: days
+  - id: retention_days
+    label: Days history is kept in all
+    value: 365
+    unit: days
+  - id: cold_interval_s
+    label: Time between kept positions after the first month
+    value: 60
+    unit: seconds
+  - id: queue_retention_h
+    label: How long the log keeps positions
+    value: 24
+    unit: hours
+  - id: parked_min
+    label: Time between positions while a truck is parked
+    value: 5
+    unit: minutes
+
+sums:
+  - id: active_devices
+    label: Devices connected at a time
+    formula: devices * active_share / 100
+    unit: devices
+  - id: ingest_qps
+    label: Positions a second on average
+    formula: active_devices / ping_s
+    unit: positions a second
+  - id: peak_ingest_qps
+    label: Positions a second at a shift start
+    formula: ingest_qps * peak_factor
+    unit: positions a second
+  - id: buffered_pings
+    label: Positions one device keeps while offline, at most
+    formula: offline_min * 60 / ping_s
+    unit: positions
+  - id: catchup_qps
+    label: Backlog positions a second after a depot outage
+    formula: devices * reconnect_share / 100 * buffered_pings / catchup_window_s
+    unit: positions a second
+  - id: surge_over_steady
+    label: That surge against the average rate
+    formula: catchup_qps / ingest_qps
+    unit: times
+  - id: worst_qps
+    label: A shift start and a surge together
+    formula: peak_ingest_qps + catchup_qps
+    unit: positions a second
+  - id: ingest_servers
+    label: Ingest servers for the worst case, with one spare
+    formula: ceil(worst_qps / (server_qps * target_util / 100)) + 1
+    unit: servers
+  - id: drain_min
+    label: How long the history writer takes to catch up after a surge
+    formula: devices * reconnect_share / 100 * buffered_pings / (db_writes - peak_ingest_qps) / 60
+    unit: minutes
+  - id: worst_lag_s
+    label: From the road to the board, at worst
+    formula: ping_s + pipeline_s + map_refresh_s
+    unit: seconds
+  - id: entry_reads
+    label: Trucks read a second by every board
+    formula: dispatchers / map_refresh_s * board_devices
+    unit: entries a second
+  - id: db_for_reads
+    label: Databases it takes to serve those reads
+    formula: ceil(entry_reads / db_reads)
+    unit: databases
+  - id: all_reads
+    label: Entries read a second if every refresh reads the whole fleet
+    formula: dispatchers / map_refresh_s * devices
+    unit: entries a second
+  - id: cache_bytes
+    label: Every truck's newest position
+    formula: devices * entry_bytes
+    unit: bytes
+  - id: read_nodes
+    label: Cache copies, a main one for writes, the board copies and one spare
+    formula: ceil(entry_reads / (cache_ops * target_util / 100 - worst_qps)) + 2
+    unit: copies
+  - id: points_day
+    label: Positions stored a day
+    formula: ingest_qps * DAY
+    unit: positions
+  - id: deletes_night
+    label: Rows a nightly delete would remove from one old day
+    formula: points_day - active_devices * DAY / cold_interval_s
+    unit: deletes
+  - id: history_bytes_day
+    label: A day of every position
+    formula: points_day * bytes_per_point
+    unit: bytes
+  - id: full_year_bytes
+    label: A year of every position
+    formula: history_bytes_day * retention_days
+    unit: bytes
+  - id: history_total
+    label: A month of every position, then one a minute, for the year
+    formula: history_bytes_day * hot_days + active_devices * DAY / cold_interval_s * (retention_days - hot_days) * bytes_per_point
+    unit: bytes
+  - id: route_bytes_day
+    label: One truck's day, read for a replay
+    formula: DAY / ping_s * active_share / 100 * bytes_per_point
+    unit: bytes
+  - id: stale_per_min
+    label: Trucks across the fleet that go quiet in a normal minute
+    formula: devices * gaps_per_device_day / (DAY / 60)
+    unit: trucks a minute
+  - id: mass_silent_devices
+    label: At a busy hour, trucks quiet together that point at our own side
+    formula: active_devices * mass_silent_share / 100
+    unit: trucks
+  - id: replay_points
+    label: Positions in the log's last few minutes, to refill an empty cache
+    formula: ingest_qps * offline_min * 60
+    unit: positions
+  - id: return_min
+    label: How long the whole connected fleet takes to send its backlogs
+    formula: active_devices * buffered_pings / ((ingest_servers - 1) * server_qps * target_util / 100 - ingest_qps) / 60
+    unit: minutes
+  - id: sent_piped_s
+    label: Time until a position leaves the pipeline, at worst
+    formula: ping_s + pipeline_s
+    unit: seconds
+    aside: true
+  - id: map_reads
+    label: Board refreshes a second
+    formula: dispatchers / map_refresh_s
+    unit: refreshes a second
+    aside: true
+  - id: hot_bytes
+    label: A month of every position
+    formula: history_bytes_day * hot_days
+    unit: bytes
+    aside: true
+  - id: changed_share
+    label: Share of a board that moves between two refreshes
+    formula: 100 * min(1, map_refresh_s / ping_s)
+    unit: '%'
+    aside: true
+  - id: parked_per_hour
+    label: Positions an hour from a parked truck
+    formula: 60 / parked_min
+    unit: positions
+    aside: true
+  - id: moving_per_hour
+    label: Positions an hour from a moving truck
+    formula: HOUR / ping_s
+    unit: positions
+    aside: true
+  - id: board_bytes
+    label: Bytes one full board refresh carries
+    formula: board_devices * entry_bytes
+    unit: bytes
+    aside: true

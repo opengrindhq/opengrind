@@ -1,0 +1,421 @@
+# Sam's lesson for Real-Time Location Tracking: one entry per outline step, in its order, written ahead for speech.
+# Numbers are {{id}} from numbers.yaml; a board is a figure, figure@group, or map@step.
+steps:
+- step: one-table
+  frame: Larkline is a logistics company. Its trucks carry devices that send their position every few
+    seconds. Mira drives one of them, and Tomas, a dispatcher, watches her on a big map he calls his board.
+    Let's start with the simplest thing that works.
+  ask: What's the simplest way to show where Mira's truck is now, and replay her day later?
+  answers:
+    right:
+    - One table of every position. The board reads each truck's newest row, and a replay reads one truck's
+      rows for a day.
+    - Insert every position as a row with device, time and place, and query the newest per truck.
+    wrong:
+    - says: Keep only each truck's newest position
+      breaks: That can't replay her day. A manager asking for Tuesday would find one point.
+    - says: Put a cache in front for the board
+      breaks: Not yet. Nothing has shown we need a second copy to keep right. We'll come back to it in
+        the next step, once we have the number.
+    - says: Send positions through a queue first
+      breaks: Not yet. One server writing one table keeps up with a small fleet. We'll come back to it
+        when an outage brings a flood.
+  hint: The board wants each truck's latest point. The replay wants all of one truck's points for a day.
+    Could one table give both?
+  beats:
+  - say: Mira's device sends each position to an ingest server. That's just a server whose job is to take
+      positions in.
+    board: map@one-table
+    note: 'ingest server: takes positions in'
+  - say: 'It inserts one row into a positions table: the device, the time, the latitude and the longitude.'
+    board: position-table@rows
+  - say: Every {{map_refresh_s}}, Tomas's board asks a map service, the server that answers boards, for
+      the newest row of each truck on it.
+    board: position-table@newest
+  - say: Newest means the latest time the device wrote on the position when it took it. An index on device
+      and time, a sorted list the database keeps beside the table, makes that one quick lookup per truck.
+  - say: A replay reads one device's rows for one day, in time order. So one table answers both.
+  - say: 'Positions are time-series data: values stamped with a time and added in time order. Reads ask
+      for the newest, or for a stretch of time.'
+    note: time-series data
+  - say: That's fine for a small fleet. But every refresh hunts the newest row of every truck on the board,
+      in a table that only grows. We'll see what that costs at our size.
+  term: time-series
+- step: board-reads
+  frame: Now the boards. {{dispatchers}} watch at once, each board with {{board_devices}}, and each refreshes
+    every {{map_refresh_s}}.
+  ask: Boards need {{entry_reads}}. Should they come from the table that holds every position?
+  answers:
+    right:
+    - No. Keep each truck's newest position in a small cache in memory, and let the boards read that.
+    - Keep a separate store of just the latest position per truck, in memory, set on every report.
+    wrong:
+    - says: Add copies of the table
+      breaks: Not on its own. It takes {{db_for_reads}}, each holding all of history, just to answer from
+        a few megabytes.
+    - says: A second table with one row per truck, replaced at each report
+      breaks: Close, but it's still a database. It needs {{db_for_reads}} of reads, beside the writes.
+        Keep the same idea in memory instead.
+    - says: Push each new position to every dispatcher
+      breaks: Not first. It's a connection per dispatcher, and the board still waits for the truck's next
+        report. The reading's Go deeper weighs it.
+    - says: Put a log in front of the table
+      breaks: Not for this. A log helps writes that come in floods. The problem here is reads, and they'd
+        still hit the table.
+  hint: 'The board only wants one small thing per truck: where it is now. How big is that for the whole
+    fleet?'
+  beats:
+  - say: Work it out. {{dispatchers}}, each refreshing every {{map_refresh_s}}, is {{map_reads}}. Each
+      refresh reads {{board_devices}}. That's {{entry_reads}}.
+  - say: One database reads about {{db_reads}}, each a lookup of one truck by its id. And this one also
+      takes {{ingest_qps}} of new rows, with all of history behind it.
+    board: read-load@boards
+  - say: 'The board only wants one small thing per truck. So keep it apart, in a cache: a fast store in
+      memory that keeps answers ready, such as Redis.'
+    note: 'cache: answers kept ready, in memory'
+  - say: One entry per truck, its newest position. At {{entry_bytes}} each, the whole fleet is {{cache_bytes}}.
+    board: map@board-reads
+  - say: 'The ingest server now does two writes: it inserts the row, and sets the truck''s entry. The
+      board reads entries, never the table.'
+  - say: One cache node, meaning one server running the cache, reads about {{cache_ops}}. We plan to use
+      {{target_util}} of it, which leaves room for a busy minute or a lost node.
+    board: read-load@cache
+  - say: Each copy holds every entry, so any copy can answer any board. For now, a board shows a fixed
+      team of trucks, read by their ids.
+  - say: One copy, the main one, takes every write. The others serve boards and replay those writes, so
+      we size them on what's left after the busiest writes. That's {{read_nodes}} in all, with a spare.
+  - say: 'In return, each truck''s newest position is kept in two places. And the board copies trail the
+      main one by a moment. One that takes over after a crash may miss the last few positions, until each
+      truck''s next report, {{ping_s}} later.'
+  term: cache
+- step: zoom
+  frame: Dispatchers don't watch a fixed team. Tomas zooms into the harbour, and the board must show whatever
+    trucks are in view. The cache knows trucks only by id.
+  ask: Tomas zooms into the harbour. How does the map service find the trucks in view without reading
+    them all?
+  answers:
+    right:
+    - Cut the map into fixed squares. Keep, for each square, the set of trucks in it, and read only the
+      squares in view.
+    - 'Index the cache by area: a grid of cells, each listing its trucks, updated when a truck moves cell.'
+    wrong:
+    - says: Read every entry and filter
+      breaks: That's {{all_reads}}, for a board that shows a small part of the fleet. Nearly all of it
+        is thrown away.
+      shows: viewport@fleet
+    - says: Ask the table for rows inside the view
+      breaks: That puts the boards back on the table we just moved them off.
+    - says: A tree that splits crowded areas
+      breaks: It works, at a cost. It reshapes as trucks move, at every report. Fixed squares are simpler,
+        and a crowded square can be cut finer.
+    - says: Add her to the new square, then remove her from the old one
+      breaks: Close, but not as separate writes. If the updater dies between them, the old square keeps
+        her, and her repeated point isn't newer, so nothing ever cleans it. All the changes go in one script.
+  hint: What if the map were cut into squares that never move, and each square knew which trucks are in
+    it?
+  beats:
+  - say: 'The plain way reads all {{devices}} on every refresh. That''s {{map_reads}} times {{devices}}:
+      {{all_reads}}, against {{cache_ops}} for one cache node.'
+    board: viewport@fleet
+  - say: 'So cut the map into fixed squares. Each square is named by a geohash: a short code for a square
+      of the map. A longer code names a smaller square.'
+    note: 'geohash: a code for a square'
+  - say: The cache keeps two things now. Each truck's entry names its square. And each square keeps the
+      set of truck ids in it.
+    board: viewport@squares
+  - say: A refresh reads the few squares in view, then the entries of the trucks listed, all in one request
+      to the cache.
+    board: map@zoom
+  - say: 'When Mira drives into a new square, three things change: her entry, the new square and the old
+      one. The cache runs all three as one script, a short program it runs with nothing else in between.'
+  - say: So a reader always finds her in exactly one square, never two and never none.
+  - say: A board follows about {{board_devices}} trucks. Zoomed far out, a view can hold the whole fleet.
+      So past {{board_devices}} in view, the board draws a count per square instead of dots.
+  - say: 'Crossing an edge now costs two more writes, inside that script. And every position is still
+      written straight to two stores before the device hears back.'
+  term: geohash
+- step: reconnect-surge
+  frame: Every position is still written straight to two stores before the device hears back. Now a depot's
+    network fails for {{offline_min}}. When it returns, every device there sends its backlog at once.
+  ask: '{{catchup_qps}} arrive after an outage. What should the ingest server do with them before it answers?'
+  answers:
+    right:
+    - Put them on a log that keeps them safely, answer the device, and let the stores read the log at
+      their own pace.
+    - Append each batch to a durable queue keyed by device, answer once it's stored, and have separate
+      readers update the cache and the table.
+    wrong:
+    - says: Bigger stores
+      breaks: That doesn't fix it. The answer still waits on the slower of two stores, and a slow answer
+        makes devices send again.
+    - says: Drop positions when busy
+      breaks: No. Mira's route gets a hole the device could have filled. The device still has those points.
+    - says: Answer first, write from memory after
+      breaks: No. A server that crashes loses positions it already told the device were safe, and the
+        device has dropped them.
+    - says: Give each position a count, so the order is right
+      breaks: Hold that thought. It's the right tool for a problem we'll meet in the next step. Here the
+        trouble is the volume.
+  hint: What if something durable stood between the ingest server and the stores, so the device's answer
+    didn't wait on them?
+  beats:
+  - say: Work out the flood. {{reconnect_share}} of the fleet comes back inside {{catchup_window_s}},
+      each with up to {{buffered_pings}}. That's {{catchup_qps}}, {{surge_over_steady}} the steady {{ingest_qps}}.
+  - say: A shift start already doubles the steady rate, to {{peak_ingest_qps}}. Together that's {{worst_qps}},
+      and one table writes about {{db_writes}}.
+    board: surge@flood
+  - say: Today the answer waits for both stores. A slow table slows every answer, and a device that hears
+      nothing sends again. The flood grows.
+    board: slow-store@again
+  - say: So the ingest server appends each batch to a log, such as Kafka. A log is a list of messages
+      that only grows. Each reader works through it at its own pace, and can read it again.
+    board: map@reconnect-surge
+    note: 'log: a list that only grows'
+  - say: The log is split into partitions, slices that each keep their own order. Each batch carries its
+      device id as a key, and the key picks the partition. So all of Mira's positions sit in one partition,
+      in arrival order.
+  - say: The ingest server answers once the log holds the batch on more than one machine. Only then does
+      the device drop it from its buffer. A crash before that, and the device sends again.
+  - say: Two readers take it from there. The latest updater, a job reading the log, keeps the cache and
+      its squares. The history writer keeps the table, and catches up after this surge in {{drain_min}}.
+  - say: One ingest server takes {{server_qps}}, and we use {{target_util}} of it. For {{worst_qps}},
+      that's {{ingest_servers}}, one of them spare. Past that, a server says try later, and the device
+      waits a random spread before sending.
+  - say: A log is one more thing to run, and the board trails it. A position waits up to {{ping_s}} to
+      be sent, about {{pipeline_s}} through the log and updater, and up to {{map_refresh_s}} for a refresh.
+    board: road-to-screen@poll
+  - say: That's {{worst_lag_s}} at worst, about half that for a typical position. The typical case fits
+      a few seconds; the worst is a stretch, so we'd confirm it with Larkline.
+  term: log
+- step: out-of-tunnel
+  frame: Here's the problem from the start. At 9:00 Mira drove into the harbour tunnel, and her device
+    kept points 41 to 100. At 9:05:05 she comes out.
+  ask: Mira's device sends point 101, then 100 down to 41. What should the board show when the last one
+    lands?
+  answers:
+    right:
+    - Point 101, where she is. The updater should replace her entry only with a point that's newer.
+    - 101. Each point carries a count from the device, and an older count never overwrites a newer one.
+    wrong:
+    - says: The last one that arrived
+      breaks: No. That's point 41. She'd sit at the tunnel entrance, five minutes back, until her next
+        report. If she lost signal again, or switched off, she'd stay there.
+      shows: backlog@newest
+    - says: Sort by the device's time stamp
+      breaks: It works while the clock is right. A device that starts before its clock is set stamps the
+        wrong day, and the truck jumps into the past or the future.
+    - says: Read the updater's entry, compare, then write
+      breaks: Close, but not as two steps. Two updaters overlapping after a restart could each read, then
+        a late write undoes a newer one. Compare and replace in one step.
+  hint: The device knows the order it took its points in. What could it put on each one?
+  beats:
+  - say: 'Mira''s device sends 101 first, then the batch: 100, 99, down to 41.'
+    board: backlog@arrival
+  - say: 'Step 1''s query got this right: it picked the newest row by time. The cache broke it. The updater
+      sets each entry as points arrive, so the last to arrive wins.'
+  - say: So the device numbers its own points. Each carries a sequence number, a count one higher than
+      the last.
+    note: 'sequence number: a count per point'
+  - say: It also carries a boot id, which goes up each time the device starts, since a restart sets the
+      count back to one. Newer means a higher boot id, or the same with a higher count.
+  - say: 'The updater replaces an entry only if the point is newer. Two updaters can overlap after a restart,
+      so a read then a write could undo a newer one. The compare goes into step 3''s script, one step.'
+  - say: Her entry holds 40. Point 101 beats 40, so it goes in. Point 100 doesn't beat 101, so it's skipped,
+      and so is every point down to 41.
+    board: three-arrivals
+  - say: Her entry ends at 101. The same script moves her between squares, so only a newer point can move
+      her.
+    board: backlog@newest
+  - say: The old points aren't thrown away. The history writer keeps them all, so her replay still shows
+      the tunnel.
+    board: map@out-of-tunnel
+  term: sequence-number
+- step: sent-twice
+  frame: At the tunnel mouth, there's a second problem. The log stores Mira's batch, but the answer is
+    lost under a bridge. After {{resend_after_s}} with no answer, her device sends the same batch again.
+  ask: The log stored Mira's batch, but her device never heard back and sent it again. What keeps her
+    route from holding it twice?
+  answers:
+    right:
+    - Key each history row by device, boot id and count, and insert only if the key isn't there. The second
+      copy changes nothing.
+    - A unique key on the position's own identity, so the history writer's insert of a repeat does nothing.
+    wrong:
+    - says: The device never sends again
+      breaks: No. Then a lost answer loses the batch.
+    - says: Remember recent batches at the ingest server
+      breaks: 'It works, at a cost. That memory is shared across servers and lost on restart. And it misses
+        the other repeat: the log hands the writer a batch again after the writer restarts.'
+    - says: Answer only once both stores have it
+      breaks: No. That's back to slow answers in a surge. And a lost answer still means a resend.
+  hint: A repeat of point 41 carries the same device, boot id and count as the first copy. What if the
+    table refused a second row with those?
+  beats:
+  - say: The log takes the second copy, and the history writer inserts it. The table now holds points
+      41 to 100 twice.
+    board: resend@doubled
+  - say: A report of her time on the road would count the tunnel twice.
+  - say: So key each history row by device, boot id and sequence number. Those three name one position,
+      and a repeat carries the same ones.
+    board: history-rows
+  - say: The writer inserts a row only if its key isn't there yet, in one statement. The second copy adds
+      nothing.
+    board: resend@keyed
+  - say: 'A write like this is idempotent: done twice, it leaves things as done once.'
+    note: 'idempotent: twice = once'
+  - say: The same key covers the writer's own repeats. It notes how far it has read only now and then,
+      so after a restart it reads some batches again.
+  - say: The latest view needs nothing new. A repeat is never newer than the entry, so the updater's script
+      skips it.
+    board: map@sent-twice
+  - say: The cost is one index lookup per insert. And the table still grows by {{history_bytes_day}},
+      a day of every position.
+  term: idempotent
+- step: route-review
+  frame: 'A manager wants to replay Mira''s Tuesday. History is kept for {{retention_days}}: every position
+    for {{hot_days}}, then one a minute.'
+  ask: A manager replays Mira's Tuesday, and history is kept for a year, at full detail for a month. How
+    do we store it?
+  answers:
+    right:
+    - Split history by day. Each night, write a thinned copy of a day just past a month old, then drop
+      the full day whole.
+    - Store days as separate partitions sorted by device, so a replay is one range read and old days can
+      be thinned by copy and drop.
+    wrong:
+    - says: Keep the whole year at full detail
+      breaks: That's {{full_year_bytes}}, when the interviewer asked for one a minute after a month.
+      shows: history-size@full
+    - says: Thin positions as they arrive
+      breaks: No. Then the month of full detail is gone.
+    - says: Delete the extra rows from each old day
+      breaks: 'It works, at a cost: hundreds of millions of deletes a night, while the store takes every
+        new write.'
+  hint: Deleting rows one by one is slow. What if a whole day were one piece you could drop at once?
+  beats:
+  - say: 'A year of every position is {{history_bytes_day}} a day times {{retention_days}}: {{full_year_bytes}}.
+      Nobody reviews that detail after a month.'
+    board: history-size@full
+  - say: Keeping fewer points for old data is downsampling. Here, one point a minute per truck after {{hot_days}}.
+    note: 'downsampling: fewer points for old days'
+  - say: The hard part is the thinning. Each old day holds {{points_day}}, and all but one a minute per
+      truck must go. Deleting row by row is {{deletes_night}} a night.
+  - say: So shape the store around days. A time-series store, split by day, each day sorted by device,
+      boot id and count.
+    board: map@route-review
+  - say: The day comes from the point's own time, so a resent point lands in the same day. The key gains
+      the day.
+  - say: A replay of one truck's day is now one range read, a single read of rows stored side by side,
+      about {{route_bytes_day}}.
+  - say: Each night a job takes the day that turned {{hot_days}} old the night before, so most late points
+      have landed. It writes one point a minute per truck into a thinned copy, keyed by day, device and
+      minute. Then it drops the full day whole.
+    board: route-detail
+  - say: A point for a day already thinned goes into the thinned copy under its minute, and the first
+      point in a minute stays. Days past {{retention_days}} are dropped whole too.
+  - say: 'A year is now {{history_total}}. The cost: a corner taken between two kept points is cut.'
+    board: history-size
+  term: downsampling
+- step: gone-quiet
+  frame: At 11:20 Mira drives through a cutting, a road sunk below the land, with no signal for two minutes.
+    Then she's back.
+  ask: Mira's device has said nothing for two minutes. What should Tomas see, and should anyone be alerted?
+  answers:
+    right:
+    - Grey her out soon, but don't alert. Alert only after a much longer silence, judged by when we last
+      heard from her.
+    - 'Two limits on last contact: stale after {{silent_after_s}}, shown on the board, and lost after
+      {{lost_after_min}}, which alerts.'
+    wrong:
+    - says: Alert at the first missed report
+      breaks: 'No. Gaps like hers are normal: about {{stale_per_min}} across the fleet. The alerts would
+        ring all day, and dispatchers would ignore them.'
+    - says: Use the time stamp of the device's last point
+      breaks: No. A device with a wrong clock would look lost while it drives. Use our own clock.
+    - says: A timer per device, reset at every report
+      breaks: 'It works, at a cost: a reset at every report, and a restart forgets every timer.'
+  hint: Short gaps are normal, long ones aren't. And whose clock should say when we last heard from her?
+  beats:
+  - say: Gaps like hers are normal. A device has about {{gaps_per_device_day}} a day. Across {{devices}}
+      that's {{stale_per_min}}.
+  - say: 'So two limits. After {{silent_after_s}} with no contact, the truck is stale: drawn grey, no
+      alert. After {{lost_after_min}}, it''s lost, and that raises one alert.'
+    board: quiet-minutes
+    note: 'stale: grey. lost: alert'
+  - say: 'Every position doubles as a heartbeat: a regular message that shows the device is alive.'
+    note: heartbeat
+  - say: When the log stores a batch, it stamps it with its own time. Last contact is that stamp on the
+      device's latest batch, never the device's own clock.
+  - say: The updater writes it into the entry with every batch, old points too, in the same script, and
+      only if it's later. So two updaters can't move it backwards.
+  - say: A watcher, a small job with a spare, keeps every device in a list ordered by last contact. Redis
+      calls such a list a sorted set.
+  - say: Each second it reads from the oldest end, and stops at the first truck that isn't lost yet. So
+      it reads only the lost ones.
+    board: watch-list@read
+  - say: A truck it alerts on moves to a lost list, so it isn't read again. Its next report brings it
+      back.
+    board: map@gone-quiet
+  - say: A driver signing off at the end of a shift takes the device off the list, so parked trucks don't
+      alert every night.
+  term: heartbeat
+- step: all-quiet
+  frame: At 7:00 the link from the ingest servers to the log fails, for twenty minutes. Devices hear try
+    later and keep buffering, but only their newest {{offline_min}}.
+  ask: Every connected truck goes quiet at 7:00. What should the watcher tell Tomas?
+  answers:
+    right:
+    - 'That it''s us, not the trucks: one pipeline alert, and no alert per truck while it lasts.'
+    - Check our own side first, the updater's lag and how many trucks went quiet together, then raise
+      one alert for the pipeline.
+    wrong:
+    - says: An alert for each truck, as before
+      breaks: No. That's {{active_devices}} alerts, and the real cause is in none of them.
+    - says: Only check the updater's lag
+      breaks: Not enough. A broken link leaves the updater with nothing to read, so its lag stays at zero.
+    - says: Check that the ingest servers are up
+      breaks: Not enough. They are up. It catches a server that's down, not a broken link or a slow updater.
+  hint: On a normal minute, a handful of trucks go quiet. What does it mean when thousands do at once?
+  beats:
+  - say: To the watcher, all {{active_devices}} connected trucks have gone quiet. After {{lost_after_min}},
+      step 8 would raise that many alerts.
+  - say: 'So before blaming trucks, it asks whether it''s us. First check: how far the updater trails
+      the log, partition by partition. A partition over {{silent_after_s}} behind gets none of its trucks
+      marked lost.'
+    board: watcher-checks@lag
+  - say: Lag alone misses this one. The link is broken before the log, so the updater has nothing to read,
+      and its lag is zero.
+  - say: 'Second check: each second, take the trucks in contact a minute ago, leaving out parked ones,
+      and ask what share is stale now. Normally that''s about {{stale_per_min}}, a tiny share.'
+    board: outage@broken
+  - say: '{{mass_silent_share}} of {{active_devices}} is {{mass_silent_devices}}. Past that, it''s us.
+      One pipeline alert goes out within a minute, and the truck alerts are held. A share still works at
+      night, when few trucks are on.'
+    board: watcher-checks@share
+  - say: The alert stays raised until most of the trucks that dropped are heard again. Otherwise, a minute
+      in, nobody was in contact a minute ago, the share falls to zero, and every truck would alert later.
+  - say: Tomas sees every truck grey under a banner that says positions are delayed.
+    board: map@all-quiet
+  - say: 'Too many alerts lead to alert fatigue: people ignoring alerts because most don''t matter.'
+    note: alert fatigue
+  - say: When the link returns, the whole connected fleet sends at once, and try later spreads it over
+      about {{return_min}}.
+  - say: 'A smaller outage still slips through: a depot with a tenth of the fleet stays under the line.
+      Its trucks go lost one by one, so the watcher groups them by square into one alert.'
+    board: watcher-checks
+  term: alert-fatigue
+recap:
+- say: Here's the whole system. We started with one table, and let each number and each bad day break
+    it.
+  board: map
+- say: The boards' reads gave us a cache, and the view gave us squares. The flood after an outage gave
+    us a log, with an updater and a history writer behind it.
+  board: flow-report
+- say: Mira's backlog gave us counts, so only a newer point moves her. Her resent batch gave us a key
+    on every history row.
+- say: A year of routes gave us days, thinned by copy and drop. A quiet truck gave us last contact by
+    our own clock, stale soon and lost much later.
+  board: flow-board
+- say: 'And a quiet fleet gave us one more habit: check our own side before blaming any truck.'
+- say: If you remember one thing, make it this. Positions come late, twice and all at once, and every
+    part is there for one of those.
