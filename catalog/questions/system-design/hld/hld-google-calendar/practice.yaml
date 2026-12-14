@@ -1,0 +1,197 @@
+# Practice on your own: the plan, and the checkpoints a design must pass, three hints each.
+brief: Design a shared calendar. People make events, invite others and answer yes, no or maybe. Events repeat,
+  some for ever, and each invitee sees the right local time, even across a clock change. Colleagues see
+  only when you're busy. Every device stays in step, even a phone away for {{offline_days}}. There are
+  {{active_users}} a day, and {{peak_view_qps}} at peak.
+plan:
+- part: 'Scope: repeats, zones, privacy, devices away'
+  minutes: 5
+- part: Events, series and time zones
+  minutes: 12
+- part: Invites that survive crashes and repeats
+  minutes: 14
+- part: Devices in step, and a phone away for weeks
+  minutes: 10
+- part: Free/busy with no details
+  minutes: 5
+checkpoints:
+- id: week-read
+  case: Priya's calendar holds years of events. How much does opening one week read?
+  passes: A short slice of an index on calendar and start, bounded because this query reads only events
+    up to {{longest_event_days}} long. Series, and longer one-offs, come through their own index, on last
+    end.
+  steps:
+  - one-table
+  - rule
+  hints:
+  - Which rows could possibly touch the week?
+  - Starts before the week ends reaches back for ever, unless something bounds it.
+  - Read only events up to a length here, and read series and longer events by their last end.
+- id: endless
+  case: Planning repeats every Monday, with no end. What does your design store, and what does Dev's week
+    of 26 Oct read?
+  passes: One row with a rule and a last end far ahead. The week reads series still running, and works
+    out 26 Oct.
+  steps:
+  - rule
+  hints:
+  - How many Mondays does Planning have?
+  - A rule can stand for all of them.
+  - Store one row with the rule, and work out the Mondays when a week is opened.
+- id: clocks
+  case: London's clocks go back on 25 Oct. When is Planning on 26 Oct in London, and for Dev in New York?
+  passes: Two in London, ten in New York. It's stored as 14:00 with the zone Europe/London.
+  steps:
+  - clock-change
+  hints:
+  - Which clock did Priya mean?
+  - One fixed UTC time drifts an hour in London.
+  - Store the wall time and the zone id, and work out each Monday in that zone.
+- id: one-monday
+  case: Priya moves only 2 Nov to three. Does Dev's week show Planning once, at the right time?
+  passes: Yes. A row keyed by 2 Nov at two, the rule's time, replaces that Monday.
+  steps:
+  - one-occurrence
+  hints:
+  - What does the rule still make on 2 Nov?
+  - The change must say which Monday it replaces.
+  - Key the changed Monday by the time the rule would have given it.
+- id: dev-week
+  case: Dev opens a week. How many machines does that read touch?
+  passes: One. Dev's calendar holds its own copy of Planning, on Dev's machine.
+  steps:
+  - invite
+  hints:
+  - Where does Planning live?
+  - Following a pointer means reading another machine.
+  - Keep a copy of the event in each invitee's calendar.
+- id: dev-answer
+  case: Dev says yes, and at the same moment Priya renames Planning. Then Dev changes it to no, and the
+    no reaches Priya first. Which answer does Priya see?
+  passes: No. Answers live in their own table, which a copy from Priya never writes, and each reaches
+    Priya's event by a task of its own. Each carries a number from Dev's calendar, so the older yes is
+    ignored.
+  steps:
+  - invite
+  - outbox
+  hints:
+  - Who owns which part of Dev's copy?
+  - A copy from Priya carries the event, not Dev's answer.
+  - Keep answers in their own table with a number from the invitee's calendar, and send each back with its own task.
+- id: crash
+  case: The server dies after Priya's event and two of the copies. Do Tom and Lin ever get Planning?
+  passes: Yes. A task saved in the same transaction as the event is picked up by a worker, again if needed.
+  steps:
+  - outbox
+  hints:
+  - What records that the copying isn't finished?
+  - It must be saved at the same moment as the event.
+  - Save a task with the event in one transaction, and let workers finish it.
+- id: big-invite
+  case: Priya invites {{all_hands}}. How long does Priya's save take?
+  passes: Under {{save_wait_s}}. The save writes the event and a task. Workers copy in the background,
+    about {{fanout_s}} on one lane.
+  steps:
+  - outbox
+  - company-meeting
+  hints:
+  - How fast does one worker write copies?
+  - No one should wait for every copy.
+  - Answer once the event and task are saved, and copy in the background.
+- id: out-of-order
+  case: Version 3 reaches Dev's copy before version 2. What does Dev see?
+  passes: Four o'clock. The copy keeps version 3, and version 2 does nothing.
+  steps:
+  - versions
+  hints:
+  - Who knows which save came last?
+  - Each copy can keep the version it holds.
+  - Write a copy only if its version is newer, in one statement.
+- id: late-delete
+  case: Priya deletes Planning. A slow worker then brings version 1 to Dev's calendar. Does Planning come
+    back?
+  passes: No. The deleted copy stays as a cancelled row with a newer version.
+  steps:
+  - versions
+  hints:
+  - What does the late version 1 find?
+  - If the row is gone, it looks brand new.
+  - Keep a deleted copy as a cancelled row, with its version.
+- id: lost-reply
+  case: The reply to Priya's create is lost, and the laptop sends it again. How many Plannings are there?
+  passes: One. The id the laptop picked is unique, so the retry gets the first Planning back.
+  steps:
+  - retry-create
+  hints:
+  - Can the server tell the two sends apart?
+  - The laptop could send something the same each time.
+  - Let the device pick the event's id, and refuse a second row with it.
+- id: missed-push
+  case: Dev's phone was out of signal when the hint went out. Does it ever learn that 2 Nov moved?
+  passes: Yes. The hint only says ask now. The phone's next ask, from its place in the list, returns the
+    change.
+  steps:
+  - sync
+  hints:
+  - Where does the change itself come from?
+  - The hint carries no data.
+  - Keep a place in the calendar's change list, and ask for what came after it.
+- id: drawer
+  case: Dev's phone wakes after {{offline_days}}. Does the Offsite go?
+  passes: Yes. Its place is below the list's trim mark, so it gets a reset, fetches the whole calendar
+    and replaces its copy.
+  steps:
+  - long-away
+  hints:
+  - How far back does the list go?
+  - A merge keeps what the phone already had.
+  - 'Reset: fetch the whole calendar, and replace.'
+- id: leak
+  case: Someone calls the free/busy service directly. Can they read a title?
+  passes: No. It reads only busy blocks, a start and an end, after a permission check.
+  steps:
+  - free-busy
+  hints:
+  - What does the service read?
+  - Hiding titles in the app is too late.
+  - Keep a table of busy blocks with no titles, and read only that.
+- id: stale-blocks
+  case: A slow worker applies an old change after a newer one. Can Priya's busy blocks go back?
+  passes: No. Blocks are rewritten in the same transaction as every write to the calendar, so they follow
+    the copy's version.
+  steps:
+  - free-busy
+  - versions
+  hints:
+  - When are the blocks written?
+  - The copy already refuses older changes.
+  - Rewrite the blocks in the same transaction as the copy, on the person's machine.
+self_check:
+  mid:
+  - I asked about repeats, zones, privacy and devices away.
+  - I stored a series as one rule, worked out on read.
+  - I copied the event to each invitee's calendar.
+  - I kept devices in step from a list of changes.
+  senior:
+  - I stored a wall time with a zone id, and worked the clock change through.
+  - I kept changed Mondays as rows keyed by the rule's time.
+  - I saved a task with each change, in one transaction.
+  - I applied copies only if newer, in one statement.
+  - I had the device pick the event's id.
+  staff:
+  - I kept deletes as cancelled rows.
+  - I never let a copy overwrite the invitee's answers, and kept answers off the event's version.
+  - I reset a device whose place was trimmed, and replaced rather than merged.
+  - I wrote busy blocks in the same transaction as the copy.
+  - I covered clock jumps, a Monday moved to another week, failover and the company-wide meeting.
+variants:
+- id: rooms
+  title: Rooms you can book
+  change: Add meeting rooms that can't be booked twice for the same hour. What changes?
+- id: working-hours
+  title: Working hours
+  change: Each person sets working hours in their own zone, and free/busy shows time outside them as busy.
+    Where does that live?
+- id: team-calendars
+  title: Team calendars
+  change: Invite a whole team, whose members change over time. Who gets a copy, and when?

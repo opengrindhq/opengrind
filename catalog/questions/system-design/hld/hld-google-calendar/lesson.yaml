@@ -1,0 +1,530 @@
+# Sam's lesson for Google Calendar: one entry per outline step, in its order, written ahead for speech.
+# Numbers are {{id}} from numbers.yaml; a board is a figure, figure@group, or map@step.
+steps:
+- step: one-table
+  frame: 'We''re building a shared calendar, and we''ll follow one meeting the whole way: Priya''s Planning.
+    Priya works in London. Start with the simplest thing: Priya makes a meeting for Monday 19 Oct at two,
+    and opens the week.'
+  ask: What's the least we need to store so Priya's week opens with the meeting in it?
+  answers:
+    right:
+    - 'A table of events: an id, the calendar, a title, a start and an end, with times in UTC. A week
+      is one range query on calendar and start.'
+    - A row per event, and a query for this calendar's events that overlap the week, with an index on
+      calendar and start.
+    wrong:
+    - says: Store the time in Priya's own zone
+      breaks: Dev in New York would have to know whose clock the number means, and London's offset changes
+        twice a year. Store one world clock, and convert for each viewer.
+    - says: Write a row for every Monday of Planning
+      breaks: 'Hold that thought: repeats are the very next step. For now, Planning happens once, on 19
+        Oct.'
+    - says: Keep the meeting at two London time, with its zone
+      breaks: That's where we'll end up, in step 3, once the clocks change. For one meeting on one day,
+        one world clock is enough, and keeps the query simple.
+  hint: What does opening a week ask the database for? Think of a start and an end.
+  beats:
+  - say: Start with one table of events. Each row has an id, the calendar it's in, a title, a start and
+      an end. A calendar is one person's set of events.
+    board: week-query@header
+    note: 'events: id, calendar, title, start, end'
+  - say: 'Every time is stored in UTC: one world clock that never changes for summer or winter. Two in
+      the afternoon in London on 19 Oct is 13:00 UTC. The app turns it back into each viewer''s own time.'
+    note: 'UTC: one world clock'
+  - say: 'Opening a week is one range query: this calendar''s events that start before the week ends,
+      and end after it starts. A meeting that ends at midnight, just as the week starts, is out.'
+    board: week-query@events
+  - say: The database keeps an index on calendar and start. An index is a sorted list the database can
+      jump into, so it reads only a slice.
+  - say: One catch. Starts before the week ends would reach back over every past event. So this query
+      reads only events up to {{longest_event_days}} long. Any of those that touches the week starts
+      no earlier than that before it.
+    board: week-query@week
+    note: this query reads events up to {{longest_event_days}}
+  - say: Longer events, such as a month away, are rare. The next step gives them an index of their own.
+  - say: Here, the Design summit started before the week, and still shows. The Budget review is in the
+      slice, but it ended before the week, so it drops out.
+  - say: That's one row per meeting, which is fine while every meeting happens once. But Planning is every
+      Monday.
+    board: map@one-table
+  term: utc
+- step: rule
+  frame: Planning repeats every Monday, and never ends. Step 1 wrote one row per meeting.
+  ask: Planning repeats every Monday and never ends. What do we store, and when do the Mondays get worked
+    out?
+  answers:
+    right:
+    - One row with a repeat rule and its first start, plus a last end far in the future. Work out the
+      Mondays when a week is opened.
+    - Store the rule, not the Mondays, and expand it when a week is read.
+    wrong:
+    - says: Write a row for every Monday
+      breaks: There's no last Monday. Even with an end, a weekly series kept {{retention_years}} is {{instances_per_series}}.
+        Across every event, that's {{eager_over_lazy}} the rows.
+      shows: row-count
+    - says: Write a year ahead, and top it up each night
+      breaks: 'It works, at a cost: one change to the series rewrites a year of rows.'
+    - says: Keep the series' start in UTC, like step 1
+      breaks: 'Good instinct to stay simple. Keep that thought: it''s exactly what the next step tests,
+        when the clocks change.'
+  hint: Planning has no last Monday. What could stand for all of them at once?
+  beats:
+  - say: A row for every Monday has no last row. Even with an end, a weekly series kept {{retention_years}}
+      is {{instances_per_series}}.
+  - say: Across every event we keep, that's {{eager_over_lazy}} the rows of one row per event. Here are
+      the two, to scale.
+    board: row-count
+  - say: 'So we store the series as one row with a recurrence rule: a rule, such as every Monday, that
+      says when a meeting repeats.'
+    board: one-week@the-rule
+    note: 'recurrence rule: when it repeats'
+  - say: The row also keeps a last end. When the series never ends, that's far in the future.
+  - say: A series can't fit step 1's bound on length, since it can run for ever. So series get their own
+      index, on calendar and last end. A week reads the series still running after it starts. One-offs
+      longer than {{longest_event_days}} live in this index too.
+  - say: Say Dev opens the week of 26 Oct. The server works out which Mondays fall inside it. Here that's
+      one, 26 Oct, and nothing is stored for it.
+    board: one-week@its-mondays
+  - say: That's work on every view. A week touches about {{series_per_view}}, and working out one series
+      takes about {{expand_us}}. So a view costs {{view_cpu_ms}}.
+  - say: A core is one processor, and we run each at half load, so bursts have room. At peak, the busiest
+      hour, views come at {{peak_view_qps}}. That needs {{view_cores}}, counting one spare. Cheap, for storage
+      that no longer grows with how long a series runs.
+    board: map@rule
+    note: '{{view_cores}} at peak'
+  - say: But the first start is still stored in UTC. Is every Monday at 13:00 UTC what Priya meant?
+  term: recurrence-rule
+- step: clock-change
+  frame: Priya made Planning on 19 Oct, when two in London was 13:00 UTC. London's clocks go back an hour
+    on Sunday 25 Oct.
+  ask: Planning is at two in London. The clocks go back next Sunday. What should change on Monday, and
+    what must not?
+  answers:
+    right:
+    - Store the wall-clock time, 14:00, with the zone id Europe/London. Work out each Monday in London,
+      then turn it into UTC.
+    - Keep two in London fixed. The UTC time moves with London's clocks, and Dev's time follows.
+    wrong:
+    - says: Store UTC, it never changes
+      breaks: That's the trouble. From 26 Oct, 13:00 UTC is one o'clock in London, so Planning moves for
+        everyone there.
+      shows: two-clocks@utc-row
+    - says: Store a fixed offset from UTC, such as +01:00
+      breaks: 14:00 at +01:00 is always 13:00 UTC. After 25 Oct, London is on UTC itself, so the meeting
+        lands at one o'clock there.
+    - says: Keep it at nine for Dev, too
+      breaks: The meeting is in London. Holding Dev's time would move it for the four people in London.
+  hint: Which clock did Priya mean by two o'clock?
+  beats:
+  - say: Kept as one UTC time, Planning drifts. From 26 Oct, 13:00 UTC is one o'clock in London. New York
+      changes a week later, on 1 Nov, so Dev's drifts to eight.
+    board: two-clocks@utc-row
+  - say: 'So store what Priya meant: a wall-clock start, the time London''s clocks show, 14:00. And a time
+      zone id, Europe/London.'
+    note: wall time + zone id
+  - say: A zone id names a region. When its clocks change, and by how much, is kept in a shared zone database
+      that every server and phone carries. The server works out each Monday at 14:00 in London, and only
+      then turns it into UTC.
+  - say: 'On 19 Oct, that''s 13:00 UTC: nine in New York. On 26 Oct, London has changed and New York hasn''t:
+      14:00 UTC, ten for Dev. On 2 Nov both have changed: nine again.'
+    board: two-clocks@london-row
+  - say: 'Dev sees it move for one week. That''s right: the meeting is in London, and London''s time is
+      the one Priya chose.'
+  - say: Every event is stored this way, one-offs too. If London changed its rules before the Offsite
+      on 14 Jan, a stored UTC time would be off. Step 1's UTC columns stay, worked out from the wall time,
+      for the indexes.
+    board: map@clock-change
+  - say: 'The cost: countries change their clock rules. When the zone database updates, every UTC time
+      worked out from it must be worked out again.'
+  term: time-zone-id
+- step: one-occurrence
+  frame: Priya moves just the 2 Nov Planning to three. Every other Monday stays at two. The rule has no
+    room for that.
+  ask: Priya moves one Monday to three. How does a view know that Monday changed, without touching the
+    others?
+  answers:
+    right:
+    - A separate row for the changed Monday, keyed by the series and the time the rule gave it, 2 Nov
+      at two. The view swaps it in.
+    - An exception row keyed by the original time, holding the new start.
+    wrong:
+    - says: Store the moved Monday at its new time
+      breaks: The rule still makes 2 Nov at two, and nothing says that Monday was replaced. So Planning
+        shows twice that day.
+    - says: Cut 2 Nov out and make it its own event
+      breaks: It works, at a cost. It no longer belongs to the series, so a later new title misses it.
+    - says: Copy every Monday into rows once one changes
+      breaks: That brings back the endless rows from step 2.
+    - says: When the whole series moves, drop the old overrides
+      breaks: That loses Priya's changes, and brings back Mondays Priya had cancelled. Rekey them to the
+        new time on the same date instead.
+  hint: When the view works out 2 Nov at two, how could it find out that Monday changed?
+  beats:
+  - say: 'A changed occurrence is a row of its own, an override. Its key, the values a view finds it by,
+      is the series and the time the rule would have given it: 2 Nov at 14:00 London.'
+    board: series-line@moved
+    note: 'override: keyed by the rule''s time'
+  - say: It holds what changed, here a start of 15:00. When a week is worked out, the rule makes 2 Nov
+      at two, finds the override with that key, and uses it instead.
+  - say: A cancelled Monday is an override that says cancelled.
+  - say: A Monday can also move to another week, say to Tuesday 10 Nov. The week of 9 Nov never works out
+      2 Nov, so overrides are indexed by their new time too. A week reads those whose old or new time
+      touches it.
+  - say: This and every later one is different. Say Priya moves every Monday from 16 Nov to three. One
+      save ends the old series on Sunday 15 Nov, and starts a new one on 16 Nov at three.
+    board: series-line@split
+  - say: The new rule makes three, not two, so the same save rekeys each later override to three on its
+      date, under the new series. The 2 Nov one stays with the old.
+  - say: Moving the whole series rekeys every override the same way. Dropping them would lose Priya's
+      changes, and bring back cancelled Mondays.
+    board: map@one-occurrence
+  - say: 'The cost: each view reads the overrides too, so a series with many changed Mondays gets slower.
+      And so far, all of this lives in Priya''s calendar only.'
+  term: override
+- step: invite
+  frame: Dev opens a week in New York. Planning must be there, and Dev must be able to say yes. But Planning
+    lives in Priya's calendar.
+  ask: Dev opens a week. Where does Planning come from, and how many machines does that read touch?
+  answers:
+    right:
+    - Give each invitee's calendar its own copy, on that calendar's machine. Dev's week is then one read
+      on one machine.
+    - Split calendars across machines by calendar id, and write a copy of the event into each invitee's
+      calendar.
+    wrong:
+    - says: Keep one event, and give Dev a pointer to it
+      breaks: It works, at a cost. Dev's week follows up to {{series_per_view}} pointers to other machines,
+        {{pointer_reads}} at peak, while copies cost {{peak_copy_qps}} written. Views far outnumber changes.
+    - says: Keep everything on one big database
+      breaks: The calendars of {{active_users}} don't fit on one machine. We have to split them, and then
+        Planning and Dev's calendar may live apart.
+    - says: Keep Dev's answer on Dev's copy of the event
+      breaks: The next copy from Priya would overwrite it. Priya owns the event, Dev owns Dev's answers,
+        so answers live in their own table, which a copy never writes.
+    - says: Raise the event's version when Dev answers
+      breaks: We'll meet versions in step 7. An answer that changed the event would clash with Priya's
+        own edits, so answers carry a number of their own instead.
+  hint: Dev's calendar lives on one machine, Priya's on another. Which machine should Dev's week read?
+  beats:
+  - say: 'The calendars of {{active_users}} don''t fit on one database. So we split them across many machines
+      by calendar id. Each machine is called a shard: one slice of the data.'
+    note: split by calendar id
+  - say: All of Dev's calendar lives on one shard. But Planning lives on Priya's.
+  - say: A pointer is a row in Dev's calendar that names Priya's event and its machine. Dev's week would
+      follow up to {{series_per_view}} pointers to other machines. At {{peak_view_qps}}, that's up to {{pointer_reads}}, and each view waits for its slowest
+      machine.
+  - say: With a copy in each calendar, a view stays one read. Changes cost {{peak_copy_qps}} at peak.
+      Views far outnumber changes, so we copy.
+  - say: Copies take room. Each event is kept once per person on it, so events come to {{copy_storage}}
+      over the years we keep them, spread across the shards.
+  - say: Writing a copy of one change into each invitee's calendar is called fan-out. Each copy holds
+      the rule, the zone and the overrides.
+    board: five-calendars@copies
+    note: 'fan-out: a copy each'
+  - say: A copy has two owners. Priya owns the event. Dev owns Dev's answers, yes, no or maybe, to the
+      series or one Monday. So answers live in a table of their own, which a copy never writes.
+  - say: Dev's yes is saved in Dev's table first, with a number Dev's calendar raises on each answer. Then
+      it's written to Priya's table, which keeps only a newer number, so a yes then a no can't land reversed.
+    board: five-calendars@answer
+  - say: Priya's machine passes the answer on to the other copies. For the company-wide meeting, others
+      read the guest list from Priya's machine instead, or each answer would mean {{all_hands}} writes.
+  - say: 'For now, saving Planning writes Priya''s event, then four copies, one after another, then answers
+      Priya. Each change is written once per invitee: {{attendees_per_event}} on average, {{all_hands}}
+      at most.'
+    board: map@invite
+  term: fan-out
+- step: outbox
+  frame: Priya saves Planning. The server writes Priya's event, Dev's copy and Ana's, then dies.
+  ask: The server dies after Priya's event and two of the four copies. Who has Planning, and what finishes
+    the job?
+  answers:
+    right:
+    - Save the event and a task, copy Planning to these four calendars, in one transaction on Priya's
+      machine. Workers take tasks and write the copies.
+    - Record the work still to do beside the event, in the same all-or-nothing write, and let background
+      workers finish it.
+    wrong:
+    - says: Retry the whole request
+      breaks: Priya's app may be closed or offline, and nothing on the server resumes the work.
+    - says: Save the event, then put a message on a queue
+      breaks: A crash between the two loses the message. A queue is a separate system, and nothing joins
+        the two writes.
+    - says: One transaction across all five machines
+      breaks: A transaction holds on one machine. Five calendars on five machines can't share one.
+  hint: What could be saved, at the same moment as the event, that says the copying isn't done yet?
+  beats:
+  - say: Here's the crash. Priya's invitee list still says who should have Planning. What's missing is
+      any record that the copying isn't finished.
+    board: crash@halfway
+  - say: Priya's app may be closed, or offline. And nothing on the server picks the work up. So Tom and
+      Lin never see Planning.
+  - say: A transaction is a group of writes on one database that all happen or none do, even if the machine
+      dies. It holds on one machine only.
+    note: 'transaction: all or none, one machine'
+  - say: 'So the transaction holds what lives with Priya''s calendar: the event, and a task that says
+      copy Planning to these four calendars. Then the server answers Priya.'
+    board: crash@task
+  - say: 'That''s a transactional outbox: a task saved in the same transaction as the change it must carry
+      on.'
+    note: 'outbox: the task saved with the change'
+  - say: Fan-out workers do the rest. Each calendar machine has workers that read its table of tasks.
+      A worker writes each copy, then marks the task done.
+  - say: 'Taking a task gives the worker a lease: a claim that runs out after half a minute, on the database''s
+      own clock. If the worker dies, another runs the task again. A task that keeps failing retries with
+      longer waits, and alerts the people who run the service.'
+    board: map@outbox
+  - say: 'Dev''s answer travels the same way: Dev''s yes and a task, saved together on Dev''s machine.'
+  - say: Workers also take big invites off the request. A lane is one worker writing copies one after another,
+      about {{apply_rate}}. So {{all_hands}} take one lane {{fanout_s}}, and a save should answer within
+      {{save_wait_s}}.
+    board: lane-time
+  - say: 'The cost: invitees see a change seconds later. And tasks rerun, so a copy may get a change twice,
+      or out of order.'
+  term: outbox
+- step: versions
+  frame: Planning is made at version 1. Priya moves 2 Nov to three, which is version 2, then to four,
+    version 3. One worker is slow.
+  ask: Version 3 reaches Dev's copy before version 2. What stops version 2 from winning?
+  answers:
+    right:
+    - Each copy keeps a version. A worker writes only if the copy's version is lower, in one statement
+      on Dev's machine.
+    - Number every save on Priya's machine, and apply a change only if it's newer than what the copy holds.
+    wrong:
+    - says: Apply each change as it arrives
+      breaks: Version 2 lands last, and Dev's Planning sits at three for good.
+      shows: two-moves@wrong
+    - says: Compare the servers' clocks
+      breaks: Two servers' clocks disagree. Only Priya's machine knows which save came last.
+    - says: Read the copy's version, then write if newer
+      breaks: Two workers can both read version 1, and the older write lands last. The check and the write
+        must be one step.
+    - says: Delete the copy's row when the event is deleted
+      breaks: A late version 1 finds no row, inserts it, and the meeting comes back. Keep the row, marked
+        cancelled.
+  hint: Who knows for sure which of Priya's saves came last?
+  beats:
+  - say: Here, version 3 reaches Dev's copy first, and version 2 lands after it. Applied as they arrive,
+      Dev's copy ends at three. Priya's says four.
+    board: two-moves@wrong
+  - say: Clocks won't settle it, since two servers' clocks disagree. So every save adds one to the event's
+      version, on Priya's machine, inside the save. The version is the order.
+  - say: Each copy keeps the version it holds. A task carries the whole event, its version, and the old
+      and new invitee lists.
+  - say: 'A worker writes Dev''s copy with a conditional write: a write that happens only if the stored
+      version is older than the one it brings.'
+    note: 'conditional write: only if newer'
+  - say: 'It''s one statement: insert the copy, or update it only where its version is lower. The database
+      checks and writes in one step.'
+    board: two-moves@right
+  - say: Version 2 after 3 does nothing. Version 3 twice does nothing. A missing copy gets inserted. And
+      Dev's answers sit in their own table, which the statement never touches.
+  - say: A delete keeps the row, marked cancelled, with its version, so a late version 1 can't bring the
+      meeting back. Someone taken off the invite gets a cancelled copy, from the old list.
+    board: map@versions
+  - say: The same number guards Priya's own edits. Priya's app sends the version it read. If Priya's phone
+      saved in between, the save is refused as a conflict, and the app shows the newer event. Answers
+      never touch the version, so Dev's yes can't cause that conflict.
+  - say: A cancelled row stays {{log_days}}, far longer than any task is retried, and is then removed.
+      We'll come back to that when a phone is away too long.
+  - say: The workers' repeats are safe now. But Priya's laptop can repeat too, and a brand new event has
+      no version yet.
+  term: version-check
+- step: retry-create
+  frame: Priya's laptop sends make Planning on train wifi. The save works, but the reply is lost, so the
+    laptop sends it again.
+  ask: The reply to Priya's save is lost and the laptop sends it again. How does the server know it's
+    the same meeting?
+  answers:
+    right:
+    - The laptop picks the event's id itself, at random, and sends it with every retry. The id is unique
+      in the database, so a retry finds the first Planning.
+    - The create carries an id from the device, kept unique, and a repeat gets the existing event back.
+    wrong:
+    - says: Look for an event with the same title and time
+      breaks: Two different meetings can share both.
+    - says: Use the version check from the last step
+      breaks: A new event has no row yet, so there's no version to compare.
+    - says: Check for the id, then insert
+      breaks: Two retries that arrive together both see nothing, and both insert. The database has to
+        refuse the second row itself.
+  hint: What could the laptop send, the same on every try, that the server can recognise?
+  beats:
+  - say: Here's the lost reply. Without help, the server sees two requests, and saves two Plannings.
+    board: lost-reply@twice
+  - say: So the laptop picks the new event's id itself, from a secure random source, one whose values no
+      one can guess. It sends the same id with every retry.
+  - say: 'An id like this is an idempotency key: an id sent with every retry of one request, so the server
+      can spot a repeat.'
+    note: 'idempotency key: same id every retry'
+  - say: 'The server stores it as the event''s id, under a unique constraint: a rule that the database
+      refuses a second row with the same id.'
+    board: lost-reply@once
+  - say: The retry's insert hits that rule, and the server returns Planning as it is now, as if it had
+      just saved it. Two retries at once can't both get in, because the database makes the check and the insert
+      one step.
+  - say: The id lives as long as the event. So a phone that queued a create offline, and sends it weeks
+      later, still can't make a second one.
+    board: map@retry-create
+  - say: An edit's reply can be lost too, and its retry may arrive after another save. So each edit carries
+      a request id of its own. The event keeps the ids of its last few edits, and a retry with one of them
+      is answered as saved.
+  - say: An id is unique only among one organizer's events. So a copy is keyed by calendar, organizer and
+      id. Someone who reuses Planning's id on their own event lands beside Dev's copy, never on it.
+  - say: The cost is small, a few request ids on each event.
+  term: idempotency-key
+- step: sync
+  frame: Every calendar now holds the right copy, once. But Dev's phone, laptop and the web each keep
+    their own copy of Dev's calendar. Each must learn what changed, deletes included.
+  ask: Dev has a phone, a laptop and the web. How does each one learn that 2 Nov moved, and what if one
+    misses the news?
+  answers:
+    right:
+    - Each calendar keeps a numbered list of its changes. Each device keeps its place, asks for what came
+      after it, and a push says when to ask.
+    - A change list per calendar, a place per device, and a push that only says something changed.
+    wrong:
+    - says: Push the changed event to the device
+      breaks: A phone out of signal misses the push, and never learns. A push can say when to ask, but
+        the data has to come from a list the device reads.
+    - says: Ask for changes since the device's last sync time
+      breaks: The device's clock and the server's disagree, and two changes can share a time.
+    - says: Send the whole calendar each time
+      breaks: 'It works, at a cost: {{resync_bytes}} to learn one Monday moved. We''ll need it once, for
+        a phone away too long, in the next step.'
+    - says: Have every device ask every minute
+      breaks: 'It works, at a cost: {{poll_qps}}, almost all answered nothing new.'
+      shows: poll-load@polls
+  hint: A device needs to know what it has already seen. What could it keep that the server understands?
+  beats:
+  - say: 'Each calendar keeps a change log: a numbered list of every change to it. Any write that changes
+      a calendar appends an entry, in the same transaction: Priya''s own save, Dev''s answer, a copy that
+      changed a row.'
+    note: 'change log: numbered, per calendar'
+  - say: The numbers must commit in order, or a device could read 43 before 42 lands and never see 42.
+      So a write takes the next number from the calendar's counter row, and holds it locked until it
+      commits. A delete is an entry too.
+  - say: 'Each device keeps a sync token: its place in that list. Dev''s laptop is up to 43. Dev''s phone
+      is at 41.'
+    board: dev-list@places
+    note: 'sync token: a device''s place'
+  - say: The phone asks for what came after 41. It gets 42 and 43, and a new token, 43. No clocks are
+      involved. If the reply is lost, it asks again from 41.
+    board: dev-list@pull
+  - say: That says what changed, not when to ask. If every device asked each minute, that's {{poll_qps}},
+      and a change would still wait up to a minute.
+    board: poll-load@polls
+  - say: 'So a push gateway sends each of the calendar''s devices a hint after any write: ask now. It
+      keeps an open line to each device, a connection held open so the server can speak first. At peak
+      that''s {{peak_push_qps}}.'
+    board: poll-load@hints
+  - say: The hint carries no data. A lost hint costs only time, and a repeat costs one extra ask. If the
+      gateway is down, devices learn at the next app open, or an hourly check.
+    board: map@sync
+  - say: 'The cost: each list is kept {{log_days}}, {{log_storage}} across every calendar. And Dev''s
+      phone is about to be away for longer than that.'
+  term: sync-token
+- step: long-away
+  frame: This is the problem from the start. Dev's phone showed the Offsite from 5 Nov, then slept in
+    a drawer from 9 Nov to 24 Dec, {{offline_days}}. Priya deleted the Offsite on 12 Nov.
+  ask: Dev's phone comes back after {{offline_days}}, and the list only goes back {{log_days}}. What does
+    the phone do, and does the Offsite go?
+  answers:
+    right:
+    - The server sees the token is older than the list goes back, and says reset. The phone fetches the
+      whole calendar and replaces its copy, so the Offsite goes.
+    - A full fetch that replaces what the phone holds, never merges. Edits made offline are sent again
+      afterwards.
+    wrong:
+    - says: Fetch everything and merge
+      breaks: Nothing in the fetch says the Offsite was deleted, so a merge keeps it.
+    - says: Keep the list for ever
+      breaks: It works, at a cost. It grows without end, for the rare phone away that long, and replaying
+        months of entries is slower than one fetch.
+    - says: Just ask for what came after the old token
+      breaks: The list was trimmed past it. The entries in between, the Offsite's delete among them, are
+        gone.
+      shows: drawer@outside
+  hint: The list can't answer. What could the phone fetch that is right today?
+  beats:
+  - say: A laptop away a few days is well inside the list.
+    board: drawer@inside
+  - say: The phone is away {{offline_days}}. On 24 Dec, the list only goes back {{log_days}}, to 24 Nov.
+      It's been trimmed past the delete, and past the phone's place.
+    board: drawer@outside
+  - say: Why trim at all? A device could ask for rows changed after its number, but only while every cancelled
+      row is kept. They go after {{log_days}}, and the list is trimmed with them.
+  - say: 'So each list records how far it''s been trimmed. The server checks a token against that mark,
+      since a calendar with no recent changes may have no entries left, and that would look like nothing changed. A token below it gets the
+      answer: reset.'
+    note: 'token below the trim mark: reset'
+  - say: 'The phone then does a full resync: it fetches the whole calendar, about {{resync_bytes}}, and
+      replaces what it holds.'
+    note: 'full resync: fetch and replace'
+  - say: The fetch comes with a new token, read at the same moment as the calendar, so nothing falls between
+      them.
+  - say: It doesn't merge, keeping whatever either side has. The Offsite isn't in the fetch, so it goes.
+      A merge would keep it.
+    board: map@long-away
+  - say: Edits the phone made while away wait aside, then go again. A new event carries the id the phone
+      picked, so it can't be made twice. A change carries the version it read, so a stale one comes back
+      as a conflict.
+  - say: 'The cost: {{resync_bytes}} now and then, paid only by the device that was away too long.'
+  term: full-resync
+- step: free-busy
+  frame: One ask is left. In late October, Mia, a colleague in London, looks for an hour on 2 Nov when
+    Priya and Dev are both free. Mia may see when they're busy, never what.
+  ask: Mia asks when Priya and Dev are free on 2 Nov. What do we read, and what can the answer never contain?
+  answers:
+    right:
+    - 'Check Mia''s permission for each person, then read a table of busy blocks: a person, a start and
+      an end, with no titles.'
+    - Keep busy times with no details, written with each copy, and answer from only those.
+    wrong:
+    - says: Return the events, and the app shows only the times
+      breaks: The titles are already on Mia's machine, and anyone calling the server directly reads them.
+      shows: two-answers@app
+    - says: Load isn't a problem, so work it out from events each time
+      breaks: True at {{lookup_qps}}, and even a group of {{big_group}} is only {{onfly_group_ms}} of
+        work, spread across machines. But every lookup reads titles it must not return, so one bug leaks
+        them.
+    - says: Keep busy blocks in their own service, written later
+      breaks: A slow worker could then write old blocks after new ones. Keep them on the person's own
+        machine, in the same transaction as the copy.
+  hint: What's the least the answer needs? Could we keep just that, and nothing else?
+  beats:
+  - say: 'The load is small: {{lookup_qps}}. So this choice is about privacy.'
+    board: two-answers@app
+  - say: First, check that Mia may see each person, and skip anyone Mia can't.
+  - say: 'Then read a busy index: a table of busy blocks, each a person, a start and an end in UTC, with
+      nothing else. There''s no title in it to leak.'
+    board: two-answers@table
+    note: 'busy index: start and end only'
+  - say: The blocks live on each person's own calendar machine. Any write that changes a calendar rewrites
+      that event's blocks for the next {{horizon_days}}, in the same transaction. So a slow worker can't
+      bring back old ones.
+  - say: A daily job adds the day that enters the window. A yes, a maybe or no answer yet all count as
+      busy, since the person may go. Only a no frees the hour.
+  - say: A lookup further ahead than {{horizon_days}} is rare. For it, the busy index also keeps each series'
+      rule, zone and times, with no title.
+  - say: On 2 Nov, London's clocks match UTC, so Planning at three is 15:00 UTC. Priya is busy from 15:00
+      to 16:00. Dev is busy from 14:00 to 15:00 at the dentist, then for Planning. Mia's app offers 16:00.
+    board: map@free-busy
+  - say: 'The cost is delay: blocks trail a change by seconds. Mia may see an hour free that was just taken.
+      The clash shows when both land, and each person''s answer settles it.'
+  term: busy-index
+recap:
+- say: Here's the whole system. We followed one meeting, and let each thing that went wrong with it change
+    the design.
+  board: map
+- say: A series is one rule, worked out in its own zone, with overrides for changed Mondays.
+  board: flow-week
+- say: Each invitee keeps a copy. A task saved with each change makes sure every copy is written, and
+    versions make late or repeated copies safe.
+  board: flow-move
+- say: An id the device picks makes a create safe to send twice. A change list and a token keep every
+    device in step, and a reset brings back a phone that was away too long.
+- say: Once it checks that Mia may look, a lookup reads busy blocks that hold no titles.
+  board: flow-lookup
+- say: 'If you remember one thing, make it this: store what people meant, and make every change safe to
+    apply twice.'
