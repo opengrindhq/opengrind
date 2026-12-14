@@ -1,0 +1,277 @@
+# The interviewer's notes for Netflix, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: 'Let''s design a video streaming service. Take Priya: her family shares one plan, and on Friday
+  night she presses play on a new series, Low Tide, on her living-room TV. Later she may finish it on
+  her phone in bed. How would you get the picture to her screens?'
+clarifications:
+- ask: How many subscribers, and how many watch at once?
+  answer: About {{subscribers}}, and at the evening peak about {{peak_share}} of them are watching.
+  shows: question
+- ask: Which devices, and how fast are their links?
+  answer: TVs, phones and laptops. A home link runs from {{slow_mbps}} to {{link_mbps}} and up. The best
+    picture needs {{top_mbps}}.
+- ask: How fast must a play start?
+  answer: The picture should appear within about a second on a typical link.
+- ask: How big is the library?
+  answer: About {{asset_count}}, an hour each on average.
+- ask: How many new titles come in, and how soon must they play?
+  answer: About {{new_assets_day}}, as master files from studios. Each must be ready within {{ready_h}}
+    of arriving.
+- ask: How exact must progress be?
+  answer: Exact for each profile, across devices. Losing up to a minute in a crash is fine. Going backwards,
+    or jumping to another device's old spot, is not.
+- ask: Is there a limit on screens?
+  answer: A plan allows {{max_screens}} at once. The limit must hold even when a device dies without saying
+    so.
+  shows: dead-phone@four-screens
+- ask: How are viewing rights decided?
+  answer: By plan, country and the title's window of dates, checked when a play starts. Studios also require
+    the video to be encrypted.
+- ask: Do we need search or recommendations?
+  answer: Not now. Nor billing, live events or downloads for offline viewing.
+path:
+- phase: Scope, and the evening peak
+  minutes: 5
+  steps: []
+- phase: 'A title on every link: one file, versions, pieces'
+  minutes: 8
+  steps:
+  - one-file
+  - renditions
+  - segments
+- phase: Preparing titles, and choosing the quality
+  minutes: 10
+  steps:
+  - prepare
+  - falling-link
+- phase: 'Sending it: near viewers, rights, locked video'
+  minutes: 12
+  steps:
+  - evening-peak
+  - rights
+  - keys
+- phase: Progress, screens and the newest play
+  minutes: 12
+  steps:
+  - resume
+  - screens
+  - two-saves
+probes:
+- step: one-file
+  first: Where does the video come from when Priya presses play?
+  good: Compresses the studio's master once into one file with a steady bit rate, keeps it in a store,
+    and plays it while it downloads a piece at a time. Says one file means one quality for every link.
+- step: renditions
+  first: The best picture needs {{top_mbps}}, and a phone on a weak link gets {{slow_mbps}}. What do you
+    store?
+  push:
+  - Why not encode a copy for each device when it asks?
+  good: Makes several versions of each title once, ahead of time, at different sizes and bit rates, and
+    lets the device pick one its link carries. Says encoding takes hours, so it can't happen at play.
+- step: segments
+  first: The link falls ten minutes into a play. What happens to the picture?
+  push:
+  - How would the player move to a smaller version without a jump?
+  - Why must every version be cut at the same moments?
+  good: Cuts every rendition into segments of a few seconds, at the same moments, each starting with a
+    full frame, and lists them in a manifest. Knows a decoder can only start at a full frame.
+- step: prepare
+  first: Making every version of one title is {{core_hours_asset}}, and it must be ready within {{ready_h}}.
+    How do you do it?
+  push:
+  - Would a bigger machine help?
+  - One piece of the work fails near the end. What's lost?
+  good: Sees one encode keeps only {{task_cores}} busy, so one encode takes {{serial_hours}}. Cuts the
+    title's time into chunks of {{chunk_min}} at segment boundaries, so {{tasks}} tasks of about {{task_min}}
+    on average run at once. An unfinished task returns to the queue after a time limit and reruns alone;
+    the prepare job counts finished tasks and marks the title ready last. Keeps the fleet half idle, about
+    twice the usual rate; a bigger burst queues, nearest launch first.
+- step: falling-link
+  first: The phone was on the top version when its link fell to {{slow_mbps}}. Who notices, and what happens
+    next?
+  push:
+  - Who should pick each piece's quality, a server or the device?
+  - What does a play start on, and why?
+  good: 'Lets the player pick each next segment from its speed and its buffer: drops straight to the best
+    rendition its measured speed carries as soon as the buffer falls, and climbs one rendition at a time
+    once the buffer has filled. Works out that a top segment takes {{top_fetch_s}} on that
+    link, so a {{buffer_s}} buffer empties in {{segments_to_stall}}. Starts low, so the first picture
+    comes in {{first_fetch_s}}.'
+- step: evening-peak
+  first: At the evening peak, {{peak_streams}} play at about {{avg_mbps}}. How do you send all that?
+  push:
+  - What answers a request near the viewer, and what if it doesn't have the piece?
+  - How much still reaches your own storage?
+  good: Works out {{peak_egress_gbps}} against {{appliance_gbps}} for one server. Puts caches inside viewers'
+    networks, with regional caches behind, because segment names never change. Says the edges answer {{edge_hit}},
+    the regional caches {{shield_hit}} of the rest, and only {{origin_gbps}} reaches the store. Runs each
+    edge at {{edge_util}}, so at least {{edge_servers}}. An edge holds what's popular, not the whole library.
+    The play answer lists a few nearby edges, so the player has another if one fails.
+- step: rights
+  first: How do you make sure only Priya's family can fetch Low Tide?
+  push:
+  - Pieces are requested at {{seg_rps}}. Do you check each one?
+  - How does a server near the viewer know a request is allowed, without asking anyone?
+  good: Checks plan, country and dates once at play, at {{start_rps}}, and hands back a token holding
+    title, account, play id and expiry, signed with a private key. Edges check it with the public key.
+    The token lasts {{token_min}}, no longer than a screen is kept, and is renewed every {{renew_s}}.
+- step: keys
+  first: A fetched file could be copied off the phone, and studios won't allow that. What do you do?
+  push:
+  - Can every viewer still get the same cached bytes?
+  - Who gives out the key, and what does it check?
+  good: Encrypts each segment once with a title key when the title is prepared, so edges keep one copy.
+    A license server checks rights again and sends the key locked to the device's secure hardware, good
+    for {{license_h}}. The device asks for it while the first segment downloads, so the start waits only
+    for the slower of the two.
+- step: resume
+  first: Priya stops on the TV and opens the phone in bed. Where does it start?
+  push:
+  - How often do you save the spot, and why not every second?
+  - Can one machine take those writes?
+  good: Saves the spot with the renewal every {{renew_s}}, and at once on pause, seek and exit, in a store
+    by profile and title. Works out {{renew_qps}} against {{node_writes}} for one node, so splits the
+    store by account, keeps {{replicas}} of each piece, and counts a write once two hold it.
+- step: screens
+  first: Priya's phone dies in the middle of a play, and the plan's {{max_screens}} are in use. She presses
+    play on the TV in her room. What happens?
+  push:
+  - When does the family get that screen back?
+  - Two devices press play at the same moment with one screen free. Who gets it?
+  good: Gives each play a row with an expiry, set by the store's clock to now plus {{lease_s}} on every
+    heartbeat, and counts only rows still live. Takes a screen in one transaction that locks the account's
+    row, and numbers the play there. Says the screen comes back within {{lease_s}} of the last report, {{lease_over_heartbeat}},
+    and at once if the phone returns. Keeps a token no longer than the screen, so a silent device can't
+    keep fetching. A live heartbeat that finds its row expired retakes a screen with its play number.
+- step: two-saves
+  first: The TV's pause report at 41:10 arrives late, after the phone has saved 52:00. What does your
+    store keep?
+  push:
+  - Could you compare the devices' clocks?
+  - What happens when Priya unpauses the TV?
+  good: Numbers each play from the account's counter when it takes its screen, and writes the spot only
+    from the newest play, or a higher report number within it, as one conditional write. A report saved
+    up offline only offers its spot. Unpausing calls play again for a new number, so a live play is never
+    locked out.
+- step: launch-night
+  first: A new series launches at 21:00, and millions press play in the same minute. What happens near
+    the viewers?
+  good: Pushes the first minutes of each episode out ahead of time, small versions first, and lets a regional
+    cache merge many misses for one segment into one fetch.
+- step: player-rules
+  first: How do you stop the player jumping up and down between qualities?
+  good: Steps down at once, climbs only once the buffer has filled and one rendition at a time, and
+    waits a few segments at a rendition. Tells the viewer clearly when even the smallest version won't play.
+- step: cancelled
+  first: A plan is cancelled halfway through a film. What still plays?
+  good: The next renewal is refused, and an honest app stops. A changed app plays until its last token
+    runs out, {{token_min}}, plus its buffer. Closing that gap would need a check on every segment.
+- step: when-parts-fail
+  first: A server near viewers, a store machine or the key server fails. What does a viewer see in each
+    case?
+  push:
+  - The whole progress store is out of reach for ten minutes. Do running plays stop?
+  - The key that signs tokens leaks. What do you do?
+  good: The player tries the next edge on the list it got at play, with at most a dip in quality; a copy
+    of the store piece takes over and a few saves are sent again. If the store is out of reach for longer
+    than a token, the playback service still renews running plays' tokens, with the screen limit loose
+    and spots unsaved, while new plays are asked to try again. New plays use another region's license
+    server while running plays carry on. A leaked signing key is replaced, and edges drop the old public
+    key at once, since a thief can sign any expiry; players with old tokens renew and may pause briefly.
+wrong_roads:
+- says: One file for everyone
+  exposes: 'One file is one quality: a weak link can''t keep up, and a big TV gets too little.'
+  shows: links@one-file
+- says: Encode for each device when it presses play
+  exposes: Encoding a title takes hours of computer time, and a play must start in a second.
+- says: Switch quality by jumping to the same second in another file
+  exposes: A decoder can only start at a full frame, and files made separately put them in different places.
+  shows: switch@jump
+- says: Let our servers pick each viewer's quality
+  exposes: 'It works, at a cost: a server can''t see the player''s buffer or this second''s link, so the
+    player picks better and for free.'
+- says: Send all the video from our own data centres
+  exposes: 'It works only at a huge cost: {{peak_egress_gbps}} over long paths from a few places.'
+  shows: egress@load
+- says: Check rights on every segment request
+  exposes: 'It works, at a cost: a lookup for each of {{seg_rps}}, and one slow answer stalls a picture.'
+  shows: rights-load@load
+- says: Count screens with a counter, or read the count and then add
+  exposes: Both fail the screen limit. A dead device never says stop, so the counter stays full; and two
+    devices that read at once both see room.
+  shows: dead-phone@counter
+- says: Keep the report that arrives last, or the one with the latest device clock
+  exposes: Both fail. A late report, or a fast clock, erases newer progress.
+  shows: two-devices@late-report
+levels:
+  mid: Makes versions of each title ahead of time, cuts them into pieces, serves them from caches near
+    viewers, and checks rights at play. Saves progress in a central store once pushed, and holds the screen
+    limit with help.
+  senior: Cuts every rendition at the same moments, and lets the player pick each segment from its buffer.
+    Splits encoding into chunks of time, with the numbers. Sizes the peak against one server, and checks
+    rights once with a signed token. Saves progress with heartbeats in a store split by account.
+  staff: Holds the screen limit with expiring rows taken in one transaction, and keeps the newest play's
+    place with play numbers, never clocks. Says what a viewer sees when each part fails, how launch night
+    is handled, and what a cancelled plan still plays. Ties every choice to a number or a case.
+rubric:
+- dimension: requirements
+  strong: Asks about the peak, the devices and their links, how fast a play starts, how exact progress
+    must be, the screen limit, and rights. Leaves search and recommendations out.
+  weak: Draws boxes for a video site without asking about links, progress or the screen limit.
+  level:
+    mid: Asks about the scale and devices once the opening is given.
+    senior: Asks how exact progress must be, and how the screen limit is held.
+    staff: Also asks what happens when a device dies, and how soon new titles must play, before designing.
+- dimension: estimation
+  strong: 'Does each sum where it decides something: the encoding hours against the deadline, the peak
+    against one server, segment requests against plays, heartbeats against one node.'
+  weak: Opens with long arithmetic that decides nothing, or never sizes the peak.
+  level:
+    mid: Sizes the peak against one server.
+    senior: Also sizes encoding and segment requests against plays, unasked.
+    staff: Also works the buffer on a falling link and the screen's expiry against heartbeats.
+- dimension: architecture
+  strong: An encoding queue and fleet, a video store, edges with regional caches, a playback service,
+    a license server and a session store split by account.
+  weak: One server that sends files from one place, with rights checked in the app.
+  level:
+    mid: Reaches renditions, edges and a check at play, with help on the segments.
+    senior: Cuts aligned segments, chunks the encoding, and adds a signed token and a license server unprompted.
+    staff: Adds heartbeats, expiring screens and play numbers, each tied to a case.
+- dimension: deepDive
+  strong: Explains why renditions must share their segment edges, why a dead device's screen comes back,
+    and why a late report can't erase newer progress.
+  weak: Names parts without saying why they work.
+  level:
+    mid: Sees why a counter fails once shown the dead phone.
+    senior: Finds the dead-phone and late-report cases alone.
+    staff: Designs the screen transaction and the conditional write, and says what each failure looks
+      like to a viewer.
+- dimension: tradeoffs
+  strong: 'Says what each choice costs: storage for renditions, a fleet for encoding, a few slower starts
+    at the edges, rights that last until a token runs out, a screen held for a short while after a death.'
+  weak: Presents every choice as free.
+  level:
+    mid: Names the cost of one or two choices once asked.
+    senior: Weighs the player picking against a server picking, and checks at play against checks per
+      segment.
+    staff: Names a cost for every choice unasked, and says when they'd choose differently.
+- dimension: communication
+  strong: Starts simple, and names the number or case that breaks each step before fixing it.
+  weak: Draws the final system first, and can't say why each part is there.
+  level:
+    mid: Explains each part when asked why it's there.
+    senior: Leads the design, naming what breaks before each change.
+    staff: Keeps time across phases, and steers toward the screen limit and the late report.
+notes: 'Never hand over a fix. When a candidate is stuck, ask a smaller question about the case, such
+  as where a decoder can start, or what the store stops getting from a dead phone. Don''t describe a mechanism
+  or give its sizes; the good answers above are for judging, not for saying. Let the candidate''s own
+  run show each flaw: if they count screens with a counter, ask what happens when Priya''s phone dies.
+  Don''t name the caches near viewers, the player''s choice, the expiring hold or the play number for
+  them. A server picking the quality and our own data centres sending the video both work, at a cost;
+  if asked, say so, and ask what each costs. A counter and read-then-add both fail the screen limit, and
+  arrival order and device clocks both fail the late report: never say either could work. After a leaked
+  signing key, accepting both keys for a while is wrong: the thief''s tokens can carry any expiry. Push on screens
+  and the late report only once the video path works. Judge by what the candidate reached alone: a step
+  reached only after a nudge counts a level lower. Keep to the phase minutes, and move on when a phase
+  runs out, so every phase gets asked.'
