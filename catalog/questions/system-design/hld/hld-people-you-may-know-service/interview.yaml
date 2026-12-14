@@ -1,0 +1,256 @@
+# The interviewer's notes for People You May Know, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: 'Let''s design the list of people you may know on a professional network. Take Ana, a member
+  with three contacts: Cara, Dan and Gus. How would you work out whom to suggest to her?'
+clarifications:
+- ask: How many members are there, and how many look at suggestions?
+  answer: About {{members}}. A share of {{active_share}} come in a day, and each opens the page about
+    {{views_per_active}}.
+  shows: question
+- ask: How many contacts does a member have?
+  answer: About {{avg_conn}} on average. About {{big_accounts}}, such as recruiters, have tens of thousands.
+- ask: How fast must a page come back?
+  answer: Well under a second on our side.
+- ask: How fresh must the suggestions be?
+  answer: A new connection should change the lists around it within minutes.
+- ask: Which signals count?
+  answer: Mutual contacts first, then shared workplace, school and activity. A new member with no contacts
+    still gets a list.
+- ask: What are the privacy rules?
+  answer: A blocked person never appears, in either direction. A member can hide from suggestions, a dismissed
+    person stays dismissed, and deleted accounts vanish.
+- ask: Is a missing suggestion as bad as a wrong one?
+  answer: No. A wrong one, such as a former partner, does real harm. A missing one costs almost nothing.
+- ask: Can a connection event arrive twice, or late?
+  answer: Yes, both can happen. Say what you do about it.
+- ask: How far behind can a copy of a store be?
+  answer: Up to {{replica_lag_s}}.
+- ask: What's left out?
+  answer: The invitation flow, messaging, training the ranking model, feed ranking and ads.
+path:
+- phase: 'Scope: signals, freshness, privacy'
+  minutes: 5
+  steps: []
+- phase: 'A first design: the walk, then lists counted ahead'
+  minutes: 8
+  steps:
+  - walk-live
+  - pool
+- phase: Big accounts, new members and ranking
+  minutes: 9
+  steps:
+  - big-accounts
+  - new-member
+  - rank
+- phase: 'Freshness: new connections, repeats and the nightly build'
+  minutes: 12
+  steps:
+  - one-edge
+  - repeats
+  - rebuild
+- phase: 'Privacy: blocks at read time, and copies'
+  minutes: 11
+  steps:
+  - read-checks
+  - copies
+probes:
+- step: walk-live
+  first: Walk me through finding people for Ana. What do you read, and what do you count?
+  push:
+  - Why does Eli come before Fay?
+  - How much does one page read?
+  good: Reads Ana's contacts, then each contact's list, and counts how many of her contacts lead to each
+    person, dropping Ana and her own contacts. Eli has three, Fay one. One page reads about {{avg_conn}}
+    lists and counts {{paths_per_member}}. Can write it as a self-join.
+- step: pool
+  first: At peak, {{peak_view_qps}} come in. What does that cost the graph?
+  push:
+  - Does it fit, or does it break?
+  - Each member opens the page a few times a day. Does each open need its own count?
+  - For which members would you do that work?
+  good: 'Works out {{online_list_reads}}, says it fits on enough machines but each page waits for its
+    slowest read and repeats the count. Counts ahead nightly into a short stored list per member, for
+    the members who came that day: {{paths_active_day}} against {{paths_all}} for everyone. Joins a copy
+    of the graph in files in bulk, rather than asking the store list by list. Says the cost is freshness.'
+- step: big-accounts
+  first: Rosa, a recruiter, has {{rosa_contacts}}. What does she cost when you count?
+  push:
+  - How many paths go through her as a middle?
+  - What do you lose if you skip her?
+  good: Sees that as a middle she pairs every two of her contacts, {{rosa_ratio}} an average member. Leaves
+    accounts over {{middle_cap}} out as middles, keeps her as a suggestion, and says mutual contacts through
+    her are lost.
+- step: new-member
+  first: Dev joined an hour ago and has no contacts. What does his page show?
+  push:
+  - Where would those people come from?
+  - When is that list made?
+  good: Builds a short list from workplace, school and years, and contacts he chose to import, written
+    when he joins or changes his profile. A page with no stored list reads it; otherwise it's merged in.
+- step: rank
+  first: Fay shares one contact with Ana but joined her team this week. Eli shares three. Who comes first,
+    and who decides?
+  push:
+  - When does the scoring happen?
+  - What if the scoring is slow?
+  good: Scores the short list when the page is read with a learned model, using stored signals and this
+    week's facts. About {{rank_scores_s}} at peak, {{rank_cores}}. Falls back to mutual count after {{rank_timeout_ms}}.
+- step: one-edge
+  first: Ana and Ben connect at 10:00. Whose lists change, and how soon?
+  push:
+  - Is it only Ana's and Ben's?
+  - Gus's list doesn't hold Ben. What's his count?
+  - Dev makes his first connection. What happens?
+  good: 'Puts an event on a log with the edge, and has workers change only lists on paths through it:
+    Ana''s, Ben''s, Gus''s and Hal''s here. Adds one if the person is listed, else counts the shared contacts
+    from two lists, and accepts that such a count can drift until a build. Builds a missing list at either
+    end with one walk. Up to {{incr_peak}} at peak, about {{incr_writes}} once one event''s changes to
+    a list go in one write. On a disconnect, writes a dismissal both ways.'
+- step: repeats
+  first: A worker crashes halfway through an event, and the event comes again. What happens to Gus's count?
+  push:
+  - Other workers write Gus's list too. Does that matter?
+  - Ana removes Ben at 10:02, and the connect arrives again after that. Now what?
+  - They reconnect next month. Does that connect count?
+  good: Records each event's id with the change in one atomic step on the store, so a retry adds nothing.
+    Orders events by a version per pair from the graph store, not by clocks, and ignores an event no newer
+    than the last applied, and keeps the version after a disconnect so a reconnect counts. Routes a pair's
+    events to one worker.
+- step: rebuild
+  first: The nightly build reads the graph at one and writes at four. Ana and Ben connected at two. What
+    does Gus's list hold at four?
+  push:
+  - Why not stop the updates while it runs?
+  - Why keep the nightly build at all?
+  good: Sees the build would overwrite the day's change. Builds from a copy of the graph at known log
+    positions, with each pair's version, into a second set. Replays the events after it, then switches
+    only the rebuilt members; other lists stay, kept fresh by the workers. Keeps events {{retention_h}}.
+- step: read-checks
+  first: Ana's list was built at four this morning. She blocks Cy at noon. What does her page show at
+    five past?
+  push:
+  - And Cy's page?
+  - What if the store that holds blocks doesn't answer?
+  good: Checks every page against the live block store, both directions, plus dismissals, hidden and deleted
+    members, and her current contacts, before ranking. Keeps the small set of flags on every copy. Shows
+    no suggestions after {{block_timeout_ms}} rather than an unchecked list.
+- step: copies
+  first: The block store has copies, up to {{replica_lag_s}} behind. Cy checks one a second after the
+    block. What does he see?
+  push:
+  - When is Ana told it's done?
+  - A copy is cut off and never answers. Then what?
+  - A copy is alive but slow. How long does Ana wait?
+  good: Confirms a block only once every copy that serves reads has both rows, and confirms dismissals and
+    flags the same way. Uses a short lease of {{lease_s}}; a copy that hasn't confirmed gets no new one,
+    so Ana waits at most that long. Only a copy holding a lease may become leader. Works out up to about
+    {{blocks_in_lag}} missing without it.
+- step: big-employer
+  first: An employer has {{cohort_size}}. Do you pair them all?
+  good: 'No: {{cohort_pairs}}. A shared employer adds weight to someone already listed, and the signals
+    list samples colleagues by team and years.'
+- step: workers-down
+  first: The refresh workers stop for {{outage_h}}. What do members see, and how do you recover?
+  good: Pages still load older lists, still checked for blocks. The log keeps {{retention_h}}, and the
+    workers catch up in about {{catch_up_h}} with the room kept for peak. A longer stop rebuilds every
+    stored list from a fresh snapshot, then replays.
+- step: never-lose
+  first: How do you make sure a connection's event is never lost?
+  good: Writes the event in the same transaction as the edge, into an outbox table, and a relay publishes
+    it at least once. Event ids and versions make the repeats safe.
+- step: harm
+  first: Nobody blocked anyone, but a suggestion still hurts. What can you do?
+  good: Never uses profile views or another member's imported contacts, shows reasons that reveal nothing
+    private, makes dismiss and hide easy, and admits what can't be detected.
+wrong_roads:
+- says: Walk the graph on every page and add machines
+  exposes: It fits, but each page waits for the slowest of hundreds of reads and repeats the same count.
+  shows: one-page@reads
+- says: Build every member's list every night
+  exposes: '{{paths_all}}, more than walking every page, mostly for members who won''t come.'
+  shows: day-work
+- says: Count every path, whoever is the middle
+  exposes: 'A recruiter''s list squared: {{rosa_ratio}} an average member.'
+  shows: rosa-pairs@rosa
+- says: Rebuild only Ana's and Ben's lists when they connect
+  exposes: Gus and Hal gain someone too, and each rebuild walks {{paths_per_member}}.
+  shows: ana-ben@gains
+- says: Add one each time an event arrives
+  exposes: A retried event counts twice.
+  shows: gus-count@again
+- says: Remove blocked people when lists are built
+  exposes: A block at noon is ignored until the next build.
+  shows: noon@morning
+- says: Show the stored list if the block check fails
+  exposes: An unchecked list can show a blocked person, and a wrong suggestion costs more than a missing
+    one.
+- says: Read blocks from any copy
+  exposes: A copy up to {{replica_lag_s}} behind misses recent blocks.
+  shows: two-copies@behind
+levels:
+  mid: Walks two steps and counts mutual contacts, then counts ahead into a stored list per member once
+    pushed on cost. Checks blocks somewhere, and orders the list with more than mutual count.
+  senior: Builds stored lists for members who came, leaves very large accounts out as middles with the
+    numbers, and gives new members a list from profile signals. Changes only the lists a connection touches,
+    and checks blocks both ways when the page is read, showing nothing if it can't.
+  staff: Makes repeated and late events safe with event ids, atomic writes and versions per pair. Keeps
+    the nightly build from undoing the day with a snapshot and a replay. Confirms blocks on every copy
+    with leases. Covers outages, regions, and harm that no block covers.
+rubric:
+- dimension: requirements
+  strong: Asks about scale, freshness, the privacy rules, and whether a wrong suggestion is worse than
+    a missing one. Asks about members with no contacts.
+  weak: Designs a ranking without asking about blocks, freshness or new members.
+  level:
+    mid: Asks about scale and the signals once the opening is given.
+    senior: Asks about blocks both ways and how fresh the lists must be.
+    staff: Also asks whether events can repeat or arrive late, and how far copies lag.
+- dimension: estimation
+  strong: 'Gives the members and the page rate, then works the sums that decide something: a page''s reads,
+    a big account''s paths, the night''s build, the blocks a copy can miss.'
+  weak: Opens with arithmetic that decides nothing, or never sizes the walk.
+  level:
+    mid: Works out what a page reads when it walks.
+    senior: Sizes a big account's paths as its list squared, and the night's build.
+    staff: Sizes the update rate from new connections and the blocks inside a copy's lag.
+- dimension: architecture
+  strong: A graph store, a nightly build into stored lists, a signals list, a ranker with fresh facts,
+    an event log with refresh workers, and a block store checked on every page.
+  weak: One graph query per page, with blocks applied when lists are built.
+  level:
+    mid: Reaches stored lists and a ranker, with help on freshness.
+    senior: Adds events and workers for new connections, and read-time checks.
+    staff: Adds the snapshot and replay, pair versions, and confirmed blocks on copies.
+- dimension: deepDive
+  strong: Says exactly which lists one connection changes, and how a count is found for someone not yet
+    listed. Makes repeats safe and blocks hold on every copy.
+  weak: Says lists are 'updated' without saying whose, or how a repeat is caught.
+  level:
+    mid: Sees that contacts of both ends gain someone once shown the small graph.
+    senior: Finds the four kinds of change alone, and handles a retried event.
+    staff: Handles late events by version, the build's overwrite, and a cut-off copy.
+- dimension: tradeoffs
+  strong: 'Says what each choice costs: freshness for stored lists, lost mutual contacts for skipping
+    big accounts, an empty card when blocks can''t be checked, slower blocks for confirming on every copy.'
+  weak: Presents every choice as free.
+  level:
+    mid: Names the freshness cost of stored lists.
+    senior: Weighs walking live against counting ahead as a trade, with numbers.
+    staff: Names a cost for every choice unasked, and says what users see when a part fails.
+- dimension: communication
+  strong: Starts with the walk, follows Ana through each change, and names what breaks before fixing it.
+  weak: Draws the final system first, and can't say why each part is there.
+  level:
+    mid: Explains each part when asked why it's there.
+    senior: Leads the design with the running example.
+    staff: Keeps time across phases, and steers to blocks and repeats unprompted.
+notes: 'Never hand over a fix. When a candidate is stuck, ask a smaller question about Ana, Rosa, Dev
+  or Cy, such as what Gus''s list holds after 10:00. Don''t describe a mechanism or give its sizes; the
+  good answers above are for judging, not for saying. Walking the graph live still fits at this size;
+  a candidate who says so and then trades it for stored lists is right, so don''t call the walk broken.
+  Two different ideas look alike: showing an older stored list while the refresh workers are behind is
+  fine, but showing an unchecked list when the block store is down is a wrong road. Let the candidate''s
+  own run of the small graph show that Gus and Hal change too. Push on repeats, the nightly build and
+  copies only once the core works. Judge by what the candidate reached alone: a step reached only after
+  a nudge counts a level lower. Keep to the phase minutes, and move on when a phase runs out, so every
+  phase gets asked.'

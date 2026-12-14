@@ -1,0 +1,194 @@
+# Practice on your own: the plan, and the checkpoints a design must pass, three hints each.
+brief: Design the service that suggests people a member may know on a professional network of {{members}}.
+  It uses mutual contacts, workplace, school and activity, follows new connections within minutes, never
+  shows a blocked person in either direction, and answers {{peak_view_qps}} at peak, well under a second
+  each.
+plan:
+- part: 'Scope: signals, freshness, privacy, wrong against missing'
+  minutes: 5
+- part: The walk, and counting ahead
+  minutes: 8
+- part: Big accounts, new members, ranking
+  minutes: 9
+- part: New connections, repeats and the nightly build
+  minutes: 12
+- part: Blocks and copies
+  minutes: 11
+checkpoints:
+- id: eli-first
+  case: Ana knows Cara, Dan and Gus. Who's on her list, and why does Eli come before Fay?
+  passes: Eli, Ben, Cy and Fay, counted by how many of Ana's contacts lead to each. Eli has three, Fay
+    one.
+  steps:
+  - walk-live
+  hints:
+  - Who are the people one step past Ana's contacts?
+  - Count how many of her contacts know each of them.
+  - Read her list, then each contact's list, and count each person, dropping Ana and her contacts.
+- id: page-reads
+  case: '{{peak_view_qps}} at peak. How many lists does your design read for them?'
+  passes: One stored row a page. The counting happens once a night, not on each open.
+  steps:
+  - pool
+  hints:
+  - How many lists does one walk read?
+  - A member opens the page a few times a day, and little changes between opens.
+  - Count ahead each night into a short stored list per member, and read one row a page.
+- id: who-to-build
+  case: 'Your nightly build: for which members does it count, and how long does it take?'
+  passes: 'Only members who came that day: {{paths_active_day}}, about {{batch_cores}} in the window.
+    Everyone would be {{paths_all}}.'
+  steps:
+  - pool
+  hints:
+  - Most members won't open the page tomorrow.
+  - Compare counting for everyone with counting for who came.
+  - Build for the members who came that day, and delete lists left unused.
+- id: rosa
+  case: Rosa has {{rosa_contacts}}. Does your build count paths through her?
+  passes: No. Accounts over {{middle_cap}} are never middles, since one costs {{rosa_ratio}} an average
+    member. Rosa can still be suggested.
+  steps:
+  - big-accounts
+  hints:
+  - Every two of Rosa's contacts are two steps apart through her.
+  - That grows with her list squared.
+  - Leave accounts over a limit out as middles, but keep them as suggestions.
+- id: dev-day-one
+  case: Dev joined an hour ago with no contacts. What does his page show?
+  passes: A signals list from his workplace, school and years, and contacts he imported, written when
+    he joined.
+  steps:
+  - new-member
+  hints:
+  - A walk from Dev finds nobody.
+  - What does his profile already say?
+  - Write a short list from workplace, school and imported contacts when he joins.
+- id: fay-this-week
+  case: Fay shares one contact with Ana but joined her team this week. Can she come before Ben?
+  passes: Yes. The pool is scored when the page is read, with fresh facts as well as the stored count.
+  steps:
+  - rank
+  hints:
+  - Sorting by count alone puts Fay last.
+  - Some facts are only days old.
+  - Score the short pool at read time, with a model and fresh facts.
+- id: gus-gains-ben
+  case: Ana and Ben connect at 10:00. Does Gus's page show Ben by 10:05?
+  passes: Yes. A worker takes the event and changes every pool on a path through the new edge, Gus's included,
+    counting Gus and Ben's shared contacts from their lists.
+  steps:
+  - one-edge
+  hints:
+  - Gus knows Ana, who now knows Ben.
+  - Which pools sit at the ends of paths through the new edge?
+  - Apply each new connection to the pools it touches, and count a newcomer from two lists.
+- id: dev-first-contact
+  case: Dev makes his first connection. When does he get a list built from contacts?
+  passes: Within minutes. The worker builds a missing pool at either end of a new edge with one walk.
+  steps:
+  - one-edge
+  - new-member
+  hints:
+  - Dev has no pool for the worker to change.
+  - His walk is tiny now.
+  - Build a missing pool at either end of the edge.
+- id: twice
+  case: The same connection event reaches a worker twice. What does Gus's count for Ben read?
+  passes: One. Each change carries the event's id, checked and recorded in one atomic step on the store.
+  steps:
+  - repeats
+  hints:
+  - What does the pool remember about changes it took?
+  - A read then a write can race with other workers.
+  - Record the event's id with the change, in one atomic script.
+- id: late-copy
+  case: Ana removes Ben at 10:02. The 10:00 connect arrives again at 10:03. Is Ben back in Gus's pool?
+  passes: No. Each event carries the pair's version from the graph store, and an event no newer than the
+    last applied is ignored.
+  steps:
+  - repeats
+  hints:
+  - Clocks on two servers can disagree.
+  - Who gives the pair one order?
+  - Version each pair in the graph store, and ignore events no newer than the last applied.
+- id: four-am
+  case: The build read the graph at one and writes Gus's pool at four. Ana and Ben connected at two. Does
+    Gus's pool hold Ben?
+  passes: Yes. The build writes a second set from a snapshot, and the events after it are replayed before
+    those members' pages switch. Other pools stay, kept fresh by the workers.
+  steps:
+  - rebuild
+  hints:
+  - What did the build read, and what came after?
+  - The log still holds the events after that moment.
+  - Build into a second set from a snapshot, replay the log from its position, then switch.
+- id: after-removal
+  case: Ana removes Ben. They still share Cara and Dan. Are they suggested to each other next week?
+  passes: No. A removal writes a dismissal both ways, and every page checks dismissals before ranking.
+  steps:
+  - one-edge
+  - read-checks
+  hints:
+  - Their mutual contacts haven't changed.
+  - Which check already keeps a person off for good?
+  - Write a dismissal both ways when two members disconnect.
+- id: noon-block
+  case: Ana blocks Cy at noon. Her pool was built at four. Is Cy on her page at five past? Is Ana on Cy's?
+  passes: Neither. Every page checks the live block store, both directions, before ranking.
+  steps:
+  - read-checks
+  hints:
+  - The pool is hours old.
+  - Where is the newest copy of a block?
+  - Check every page against the block store, with a row under each member.
+- id: store-down
+  case: The block store doesn't answer. What does Ana's page show?
+  passes: No suggestions, after {{block_timeout_ms}}. Never an unchecked list.
+  steps:
+  - read-checks
+  hints:
+  - 'Which costs more: a missing suggestion or a wrong one?'
+  - An unchecked list could show Cy.
+  - Time out the check and show an empty card.
+- id: behind-copy
+  case: Cy's lookup goes to a copy up to {{replica_lag_s}} behind, a second after the block. Does he see
+    Ana?
+  passes: No. Ana is told the block is done only once every copy that serves reads has it. A copy that
+    hasn't confirmed gets no new lease, so it stops serving within {{lease_s}}.
+  steps:
+  - copies
+  hints:
+  - When is Ana told the block is done?
+  - A copy that never answers can't hold everyone up.
+  - Confirm on every serving copy, and serve only while holding a lease.
+self_check:
+  mid:
+  - I asked about scale, freshness and the privacy rules.
+  - I counted mutual contacts by walking two steps.
+  - I counted ahead into a stored list per member.
+  - I ranked the list with more than the mutual count.
+  senior:
+  - I built only for members who came, and sized the night.
+  - I left very large accounts out as middles, with the numbers.
+  - I gave new members a list from their profile.
+  - I changed only the lists a connection touches, Gus and Hal included.
+  - I checked blocks both ways on every page, and showed nothing when I couldn't.
+  staff:
+  - I made repeated and late events safe with ids, atomic writes and versions.
+  - I kept the nightly build from undoing the day.
+  - I confirmed blocks on every copy, with leases.
+  - I covered outages, regions and harm that no block covers.
+variants:
+- id: companies
+  title: Companies to follow
+  change: Suggest companies a member may want to follow instead of people. What takes the place of mutual
+    contacts, and what stays the same?
+- id: three-steps
+  title: People three steps away
+  change: Suggest people three steps away for members with few contacts. What does that do to the counting,
+    and how would you bound it?
+- id: groups
+  title: Groups to join
+  change: Suggest groups a member may want to join, from the groups their contacts are in. What's the
+    middle now, and what's a very large one?

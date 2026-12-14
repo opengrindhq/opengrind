@@ -1,0 +1,720 @@
+# People You May Know: the story's spine, written before any other file, from the
+# question alone. Every other file of the question names these step ids. A number is
+# an id in numbers.yaml; a picture is an id in figures.yaml (map:<step> is the growing
+# map's stage for that step; <figure>:<group> is a staged figure shown up to that group).
+# v2: the outline review folded in (a pool's count for someone new comes from two lists,
+# the rebuild replays into a second set, page checks read flags and contacts, copies hold
+# leases, a new member's first connection builds a pool, harm without a block).
+outline: 1
+question: hld-people-you-may-know-service
+
+hard: >-
+  Finding people two steps from one member is easy; doing it for everyone is
+  not, and a few accounts with huge contact lists multiply the work by thousands.
+  The lists must be built ahead to be fast, yet a stored list is old: it must
+  still move within minutes of a new connection, count each connection once when
+  events repeat, and never show someone a member blocked a minute ago.
+
+way_in:
+  main: grow-by-pressure
+  also: [grow-by-requirement]
+  why: >-
+    People You May Know is a counting question about paths of two steps. Every
+    part of the final design is there because a number or a promise broke
+    something simpler. So it starts where a newcomer can follow in the first
+    minute: a graph of nine people, a self-join in SQL, and Ana's four
+    suggestions. Then the page rate makes the walk too costly to repeat, so we
+    build ahead; a recruiter's huge list makes the build blow up, so we leave such
+    accounts out as middles. The requirements come in where a stored list fails
+    them: a new member with nobody to walk from, an order that uses today's
+    activity, a connection that must show in minutes. Building ahead also makes
+    the problem in the question real (Ana blocks Cy at noon, on a list built at
+    two in the morning), and step 9 pays it off.
+
+example:
+  story: >-
+    Ana is a member with three contacts: Cara, Dan and Gus. We follow her page
+    from the first query to the final design. Rosa, a recruiter, has tens of
+    thousands of contacts. Dev joined an hour ago and has none. At 10:00 Ana
+    accepts Ben's invitation. At noon she blocks Cy, who is two steps from her
+    through Dan and Gus.
+  small: >-
+    Nine people. Ana knows Cara, Dan and Gus. Cara knows Ben and Eli. Dan knows
+    Ben, Cy and Eli. Gus knows Cy, Eli and Fay. Ben also knows Hal. Two steps
+    from Ana: Eli through 3 of her contacts, Ben through 2, Cy through 2, Fay
+    through 1. Fay joined Ana's team this week. When Ana and Ben connect, four
+    lists change: Ben leaves Ana's and Hal joins it with 1; Ana leaves Ben's and
+    Gus joins it with 1; Gus gains Ben with 1; Hal gains Ana with 1. Cara's and
+    Dan's lists don't change, since they already know both. The question sets
+    the problem to keep in mind: Ana blocks Cy at noon. At five past, Cy must be
+    on neither page.
+  values:
+    member: Ana
+    contacts: [Cara, Dan, Gus]
+    suggestions: ['Eli 3', 'Ben 2', 'Cy 2', 'Fay 1']
+    new_contact: Ben
+    blocked: Cy
+    recruiter: Rosa
+    new_member: Dev
+    connect_time: '10:00'
+    block_time: '12:00'
+
+scope:
+  asks:
+    - you: How many members are there, and how many look at suggestions?
+      them: 'About {{members}}. A share of {{active_share}} come in a day, and each opens the page about {{views_per_active}}.'
+    - you: How many connections does a member have?
+      them: 'About {{avg_conn}} on average. About {{big_accounts}}, such as recruiters, have tens of thousands.'
+    - you: How fast must a page come back, and how fresh must it be?
+      them: Well under a second on our side. A new connection should change the lists around it within minutes.
+    - you: Which signals count?
+      them: Mutual contacts first, then shared workplace, school and activity. A new member with no contacts still gets a list.
+    - you: What are the privacy rules?
+      them: A blocked person never appears, in either direction. A member can hide from suggestions, a dismissed person stays dismissed, and deleted accounts vanish.
+    - you: Is a missing suggestion as bad as a wrong one?
+      them: No. A bad suggestion, such as a former partner, does real harm. A missing one costs almost nothing.
+  must:
+    - Show each member a ranked list of people they may know, with a reason for each.
+    - Give a member with no contacts a list from workplace, school and contacts they chose to import.
+    - Change the lists around a new connection within minutes.
+    - Never show a blocked pair, a hidden member, a dismissed person or a deleted account.
+  well:
+    - '{{members}}, and {{peak_view_qps}} at peak.'
+    - Each page answered well under a second on our side.
+    - When we can't check, show less, never more.
+  not_now:
+    - The invitation flow itself, messaging, and training the ranking model.
+    - Feed ranking and ads.
+    - Suggesting companies to follow. It comes back as a variant for practice.
+
+numbers_that_matter:
+  - n: peak_view_qps
+    decides: 'Each page that walks the graph reads a list per contact, so the page rate decides that lists are built ahead.'
+  - n: paths_per_member
+    decides: 'The paths of two steps from one member, which sizes every build and every walk.'
+  - n: rosa_ratio
+    decides: 'One huge account as a middle costs thousands of members, so such accounts are left out as middles.'
+  - n: incr_peak
+    decides: 'The pool changes a second at peak from new connections, which the refresh workers and the candidate store must take.'
+  - n: block_writes_s
+    decides: 'Blocks are rare, so every copy of the block store can confirm one before Ana is told.'
+
+steps:
+  - id: walk-live
+    title: Find the people two steps from Ana
+    reason:
+      kind: requirement
+      says: 'The page shows people Ana may know, most mutual contacts first.'
+    idea: >-
+      Keep the graph as one list of contacts per member, each connection stored
+      in both directions, split across machines by member id. When Ana opens the
+      page, read her list, then each contact's list. Count how often each person
+      turns up, drop Ana and her own contacts, and sort. Eli comes three times, so
+      Eli comes first. In SQL it is a self-join of the connections table, grouped
+      by the person two steps away.
+    moves: [simplest-design, real-sql, tiny-example]
+    worked: >-
+      Ana's list is Cara, Dan, Gus. Cara's adds Ben and Eli; Dan's adds Ben, Cy
+      and Eli; Gus's adds Cy, Eli and Fay. The counts are Eli 3, Ben 2, Cy 2,
+      Fay 1.
+    cost: 'One page reads one list per contact: {{avg_conn}} lists, and {{paths_per_member}} to count.'
+    leaves_open: Fine for one page. At our page rate, the same counting is done again on every load.
+    numbers: [avg_conn, paths_per_member, graph_bytes]
+    term: adjacency-list
+    pictures: [map:walk-live, 'ana-graph:counts', 'contacts-table:join']
+    ask: Ana opens the page. What's the simplest way to find people she may know?
+    wrong:
+      - says: 'Suggest everyone at her workplace'
+        breaks: 'mutual contacts come first, and a large employer has far too many people to list'
+    exit: Why does Eli come before Fay on Ana's list?
+
+  - id: pool
+    title: Answer a page from one stored list
+    reason:
+      kind: number
+      n: online_list_reads
+      says: >-
+        The walk still works at our size, so this is a trade. At peak it is
+        {{online_list_reads}}, and each page waits for the slowest of its
+        {{avg_conn}} reads. A member opens the page about {{views_per_active}}
+        and each open redoes the same count. Counting once a night, off-peak,
+        and reading one row a page is cheaper and steadier.
+    idea: >-
+      Count ahead. A batch job reads the graph each night and, for every member
+      who came that day, writes a short candidate pool: the best
+      {{candidates_kept}} people two steps away, each with its mutual count and
+      shared workplace or school. The pools sit in a candidate store keyed by
+      member, so a page reads one row and never touches the graph. The build
+      joins a copy of the graph written out to files in bulk, rather than asking
+      the graph store list by list. A pool unused for {{pool_ttl_days}} is deleted.
+    moves: [breaking-number, options-with-verdicts]
+    options:
+      - try: 'Keep walking on each page'
+        verdict: 'works at a cost'
+        why: 'every open repeats the count, {{paths_walk_day}} a day, and the page waits for its slowest read'
+      - try: 'Build a pool for every member each night'
+        verdict: 'works at a cost'
+        why: '{{paths_all}}, more than walking every page, and most of it for members who will not come'
+      - try: 'Build each night for the members who came that day'
+        verdict: 'our pick'
+    cost: >-
+      {{batch_cores}} for the night's window, and {{pool_bytes}} of pools at most.
+      A pool is rebuilt only after a day its member came, so a member back after
+      a gap reads one built up to {{pool_ttl_days}} ago, and a member
+      who hasn't come for longer has none.
+    leaves_open: Some members turn one night's build into thousands of members' work.
+    numbers: [peak_view_qps, online_list_reads, paths_walk_day, paths_active_day, paths_all, batch_cores, pool_bytes, pool_ttl_days]
+    term: candidate-pool
+    pictures: [map:pool, one-page, day-work, ana-row]
+    ask: '{{peak_view_qps}} pages at peak, each reading {{avg_conn}} lists. Must every page do the counting?'
+    wrong:
+      - says: 'Cache each member''s walk'
+        works_at_a_cost: 'the first open of the day still walks and waits for the slowest read, and the cache holds what a stored pool would'
+      - says: 'Build for every member every night'
+        works_at_a_cost: '{{paths_all}}, mostly for members who will not open the page'
+    exit: What does a page read now, and what does it no longer touch?
+
+  - id: big-accounts
+    title: Keep a recruiter from swamping the build
+    reason:
+      kind: number
+      n: rosa_ratio
+      says: >-
+        Rosa has {{rosa_contacts}}. Every pair of her contacts is two steps apart
+        through her, so as a middle she makes pairs in proportion to her list
+        squared: {{rosa_ratio}} an average member. The {{big_accounts}} like
+        hers add {{big_paths_day}} to a night of {{paths_active_day}}.
+    idea: >-
+      Don't use an account with more than {{middle_cap}} as a middle. Ana still
+      counts paths through Cara, Dan and Gus, but not through Rosa. Sharing Rosa
+      says little anyway: tens of thousands of people share her. Rosa can still
+      be suggested, and her own pool is still built through her other contacts.
+    moves: [breaking-number, options-with-verdicts]
+    options:
+      - try: 'Count every path, whoever the middle is'
+        verdict: breaks
+        why: 'accounts like Rosa''s add {{big_paths_day}}, more than the whole night'
+      - try: 'Sample a big account''s list'
+        verdict: 'works at a cost'
+        why: 'counts become guesses for exactly the members near big accounts'
+      - try: 'Leave accounts over the limit out as middles'
+        verdict: 'our pick'
+    cost: >-
+      The largest middle we keep costs {{max_middle_ratio}} an average member,
+      which the window takes if few accounts sit near the limit; else lower it.
+      Mutual contacts through big accounts are lost.
+    leaves_open: 'Those lost people, and Dev, who joined an hour ago: he has no contacts, so no walk finds anyone for him.'
+    numbers: [rosa_contacts, big_accounts, rosa_ratio, big_paths_day, middle_cap, max_middle_ratio]
+    term: hub
+    pictures: ['rosa-pairs:limit', map:big-accounts]
+    ask: Rosa, a recruiter, has {{rosa_contacts}}. What does she cost tonight's build?
+    wrong:
+      - says: 'She''s one member, so she costs what one member costs'
+        breaks: 'as a middle she pairs every two of her contacts, {{rosa_ratio}} an average member'
+      - says: 'Leave Rosa out of the graph'
+        breaks: 'her own contacts are real, and she can still be a good suggestion'
+    exit: Why does a big account cost its list squared, and what do we lose by skipping it?
+
+  - id: new-member
+    title: Give a new member a list
+    reason:
+      kind: requirement
+      says: 'Dev joined an hour ago and has no contacts. A walk from Dev finds nobody, on the day a list matters most.'
+    idea: >-
+      A second source that needs no walk. From the profile store, take people at
+      Dev's workplace, from his school and years, and the contacts he chose to
+      import, and keep the best few as a short signals list. The profile service
+      writes it when a member joins or changes workplace or school, and the
+      nightly job refreshes it only for members who came. A page with no pool
+      reads it; for everyone else it is merged into the pool, which brings back
+      people lost through big accounts.
+    moves: [tiny-example, options-with-verdicts]
+    options:
+      - try: 'Show nothing until Dev connects'
+        verdict: breaks
+        why: 'an empty page on his first day'
+      - try: 'Show the most connected people on the network'
+        verdict: breaks
+        why: 'Dev knows none of them, and it suggests Rosa to everyone'
+      - try: 'A signals list from workplace, school and imported contacts'
+        verdict: 'our pick'
+    cost: 'A weaker list than mutual contacts give. A member back after a long gap reads it until that night''s build. Dev''s first contacts arrive in step six.'
+    leaves_open: 'A pool now mixes people with several signals. Which of them comes first on the page?'
+    numbers: []
+    term: cold-start
+    pictures: [dev-list, map:new-member]
+    ask: Dev joined an hour ago with no contacts. What does his page show?
+    wrong:
+      - says: 'Wait for tonight''s build'
+        breaks: 'the build walks from contacts, and Dev has none'
+      - says: 'Everyone at his employer'
+        breaks: 'a large employer has far more people than a page holds; the strongest signals pick a few'
+    exit: Where does Dev's first list come from, and when does he get a pool?
+
+  - id: rank
+    title: Put the list in order
+    reason:
+      kind: requirement
+      says: >-
+        Ana's pool holds Eli with 3 mutual contacts, and Fay with 1, who joined
+        Ana's team this week. Sorting by count alone puts Fay last every time,
+        whatever happened this week.
+    idea: >-
+      Rank when the page is read. The suggestion service sends the pool to a
+      ranker, which scores each candidate with a learned model from the stored
+      signals and fresh facts from a feature store, such as who joined a team this week.
+      It returns the best ten, each with its strongest reason ("3 mutual
+      contacts"). Activity counts too (the same event, replies to each other),
+      and people passed over on many visits sink. Scoring {{candidates_kept}} is cheap.
+    moves: [options-with-verdicts]
+    options:
+      - try: 'Sort by mutual count'
+        verdict: breaks
+        why: 'it ignores workplace, school and today''s activity'
+      - try: 'Score in the nightly build'
+        verdict: 'works at a cost'
+        why: 'the order can''t use today''s activity, and a new model waits a night'
+      - try: 'Score the pool when the page is read'
+        verdict: 'our pick'
+    cost: >-
+      {{rank_scores_s}} at peak, about {{rank_cores}}. If the ranker doesn't
+      answer within {{rank_timeout_ms}}, the page shows the pool by mutual count.
+    leaves_open: 'At 10:00 Ana accepts Ben''s invitation. Nobody''s pool shows it until tonight.'
+    numbers: [rank_scores_s, rank_cores, serve_servers, rank_timeout_ms]
+    term: feature-store
+    pictures: [ana-order, map:rank]
+    ask: Ana's pool has people with different signals. How do we order the page?
+    wrong:
+      - says: 'Score everyone two steps away, live'
+        breaks: 'that is the walk from step one again'
+    exit: Why score when the page is read rather than in the nightly build?
+
+  - id: one-edge
+    title: Change only what a new connection touches
+    reason:
+      kind: requirement
+      says: 'A new connection should change the lists around it within minutes. At 10:00 Ana and Ben connect; tonight''s build is hours away.'
+    idea: >-
+      The connection service writes the edge into both lists and an event saying
+      Ana and Ben connected, in one transaction across the two shards, so a crash
+      can't keep one without the other. A refresh worker reads the event and both
+      lists, and changes only the pools on paths through the new edge. Each
+      contact of Ana who doesn't know Ben yet gains Ben, and Ben gains each of
+      them; each contact of Ben who doesn't know Ana yet gains Ana, and Ana gains
+      each of them; Ana and Ben leave each other's pools. When the person gained
+      is already in a pool, its count goes up by one. When they aren't, the pool
+      doesn't know their count, so the worker reads that contact's list once and
+      counts the people both lists share, big accounts left out; the person
+      enters only if they beat the pool's lowest. Those lists are live, so a count
+      can drift until a later build; counts only set the order. A missing pool at
+      either end, like Dev's, is built with one walk, and a page that finds no
+      pool queues one. A disconnect lowers counts the same way and writes a
+      dismissal both ways, and the nightly build refills a pool that shrank. One
+      event's changes to one pool go in one write.
+    moves: [tiny-example, options-with-verdicts, know-first]
+    worked: >-
+      Ana and Ben connect. Ben leaves Ana's pool and Hal joins it with 1. Ana
+      leaves Ben's and Gus joins it with 1. Gus gains Ben with 1, Hal gains Ana
+      with 1. Cara and Dan already know both, so their pools don't change.
+    options:
+      - try: 'Wait for tonight''s build'
+        verdict: breaks
+        why: 'hours, not minutes'
+      - try: 'Rebuild Ana''s and Ben''s pools on each event'
+        verdict: breaks
+        why: 'Gus and Hal gain someone too and are missed, and each rebuild walks {{paths_per_member}}'
+      - try: 'Apply only what the edge changes'
+        verdict: 'our pick'
+    cost: >-
+      {{new_conn_per_day}} make up to {{incr_peak}} at peak, about
+      {{incr_writes}} once batched by pool, and up to
+      {{incr_list_reads}}, a list per contact at each end. That's off the page's
+      path. While the workers are behind, pages read older pools; they still load.
+    leaves_open: 'Events can arrive twice, and late.'
+    numbers: [new_conn_per_day, incr_peak, incr_writes, incr_list_reads, paths_per_member]
+    term: incremental-update
+    pictures: ['ana-ben:gains', map:one-edge]
+    ask: Ana and Ben connect at 10:00. Whose pools must change?
+    wrong:
+      - says: 'Only Ana''s and Ben''s'
+        breaks: 'Gus is now two steps from Ben, through Ana'
+      - says: 'Recompute everyone near them'
+        works_at_a_cost: 'a full walk per neighbour, for one edge'
+    exit: Which four kinds of pool change when two members connect?
+
+  - id: repeats
+    title: Count each connection once
+    reason:
+      kind: example
+      says: >-
+        A worker applies Ana and Ben's event to half its pools, then crashes; the
+        event comes again, and Gus's count for Ben reads 2. And when Ana removes
+        Ben at 10:02, the connect can arrive again after the disconnect, putting
+        Ben back in Gus's pool.
+    idea: >-
+      Remember what has been applied. Events are split by the pair, so every
+      event of Ana and Ben, repeats included, reaches the same worker. Each pool change
+      carries the event's id and is one atomic script on the candidate store:
+      check the id, change the count, record the id. Other pairs' workers write
+      Gus's pool too, so it can't be a read then a write. Each event carries the
+      edge's version from the graph store. A small row per pair keeps the last
+      version applied, and an event no newer is ignored; the version outlives a
+      disconnect. Once that row is written, a retry stops there, so the event's
+      ids in the pools can be cleared.
+    moves: [wrong-answer-failing, tiny-example]
+    cost: 'A row per recently changed pair, kept as long as events are kept, and a few ids per pool until each event is done.'
+    leaves_open: 'The nightly build still writes every pool from scratch.'
+    numbers: []
+    term: idempotency-key
+    pictures: ['gus-count:checked', late-connect]
+    ask: The same event reaches a worker twice. What does Gus's count for Ben read?
+    wrong:
+      - says: 'Add one each time an event arrives'
+        breaks: 'a retry counts twice, and nothing says which events were counted'
+      - says: 'Use the time each event was sent'
+        breaks: 'two servers'' clocks disagree; the graph store''s version is the one order'
+    exit: What stops a retried event from counting twice, and a late connect from undoing a disconnect?
+
+  - id: rebuild
+    title: Keep the nightly build from undoing the day
+    reason:
+      kind: example
+      says: >-
+        The build reads the graph at 01:00 and writes Gus's pool at 04:00. Ana
+        and Ben connected at 02:00, and the worker added Ben to Gus's old pool at
+        02:01. At 04:00 the new pool replaces it, without Ben.
+    idea: >-
+      Keep the build, since it fixes drift. But it reads the graph as of one
+      moment on every shard, a snapshot, with a log position per partition and
+      each pair's version, and writes the members it rebuilds into a second set,
+      not over the live pools. When it ends, a second group of refresh workers
+      reads the log from those positions and applies each event to every pool it
+      touches in the new set, its pair rows starting from the snapshot's
+      versions. Once it has caught up, those members switch to their new pools;
+      every other pool stays, kept fresh by the live workers.
+    moves: [wrong-answer-failing]
+    cost: 'Room for a second copy of tonight''s pools while the switch is made, and events kept longer than a build takes: {{retention_h}}.'
+    leaves_open: 'Ana blocks Cy at noon. Her pool and Cy''s were built at four this morning.'
+    numbers: [retention_h]
+    term: snapshot
+    pictures: ['night-build:after', map:rebuild]
+    ask: The build read the graph before Ana and Ben connected, and writes Gus's pool after. What does Gus's pool hold?
+    wrong:
+      - says: 'Stop the refresh while the build runs'
+        works_at_a_cost: 'lists freeze for hours every night'
+      - says: 'Drop the nightly build'
+        works_at_a_cost: 'drift is never fixed'
+    exit: Why does a built pool carry a position in the event log?
+
+  - id: read-checks
+    title: Keep a blocked person off the page
+    reason:
+      kind: example
+      says: 'The problem: Ana blocks Cy at noon. Cy is in Ana''s pool, and Ana in Cy''s, both built at four this morning. At five past noon, either page would show the other.'
+    idea: >-
+      Check when the page is read. A block goes straight into the block store as
+      two rows, one under each member, so one lookup by Ana's id finds both whom
+      she blocked and who blocked her, and the people she dismissed; a removal
+      writes a dismissal both ways. Hidden and deleted members are flags, a small
+      set held whole on every copy, so checking the pool's ids is a local lookup. The page also reads Ana's own list
+      of contacts, so Ben is dropped the moment they connect. All of this
+      happens before ranking. The build leaves them out too, but the read
+      decides. If the block store doesn't answer within {{block_timeout_ms}},
+      the page shows no suggestions, never an unchecked list.
+    moves: [wrong-answer-failing, options-with-verdicts]
+    options:
+      - try: 'Filter when the pool is built'
+        verdict: breaks
+        why: 'a block is ignored until the next build'
+      - try: 'Send the block as an event to fix the pools'
+        verdict: breaks
+        why: 'a block must not wait on events that lag or drop; Cy shows until the event lands'
+      - try: 'Check every page against the live block store'
+        verdict: 'our pick'
+    cost: >-
+      Three small reads a page, against {{block_bytes}} of blocks and
+      {{hidden_members}} who hide. When the block store is down, members see an
+      empty card until it's back.
+    leaves_open: 'The block store has copies, and a copy can be behind.'
+    numbers: [block_bytes, hidden_members, block_timeout_ms]
+    term: read-time-filter
+    pictures: ['noon:at-noon', page-checks, map:read-checks]
+    ask: Ana's pool was built this morning and she blocked Cy at noon. Who stops Cy showing at five past?
+    wrong:
+      - says: 'Remove Cy when the pool is rebuilt'
+        breaks: 'tonight is hours away'
+      - says: 'If the block store is down, show the stored list'
+        breaks: 'an unchecked list can show Cy, and a wrong suggestion costs more than a missing one'
+    exit: Why must the check happen when the page is read, and what does the page show if it can't?
+
+  - id: copies
+    title: Hold a block on every copy
+    reason:
+      kind: number
+      n: blocks_in_lag
+      against: replica_lag_s
+      says: >-
+        Cy opens the page a second after the block, and his lookup goes to a copy
+        up to {{replica_lag_s}} behind. New blocks come at {{block_writes_s}}, so
+        up to about {{blocks_in_lag}} can be missing from such a copy.
+    idea: >-
+      Tell Ana the block is done only once every copy that serves reads has it,
+      for both rows, which may sit on two shards. Blocks are few, so waiting on
+      every copy costs little. A copy serves reads only while it holds a lease,
+      a short permit of {{lease_s}} the leader renews. A copy that hasn't
+      confirmed the block gets no new lease, so within {{lease_s}} it stops
+      serving until it catches up. Dismissals and flags are confirmed the same
+      way. Now no read, by either side, can miss a confirmed block. Only a copy
+      holding a lease may become leader, so a failover can't lose one either.
+    moves: [breaking-number, options-with-verdicts]
+    options:
+      - try: 'Read blocks only from the leader'
+        verdict: 'works at a cost'
+        why: 'every lookup lands on leaders, and a failover to a copy that was behind still loses the newest blocks'
+      - try: 'Confirm a block once every read copy has it'
+        verdict: 'our pick'
+    cost: 'A block takes a little longer to confirm, up to {{lease_s}} when a copy is slow or cut off.'
+    leaves_open: Nothing. This is the final design.
+    numbers: [replica_lag_s, block_writes_s, blocks_in_lag, lease_s]
+    term: replica-lag
+    pictures: ['two-copies:told', map:copies]
+    ask: Cy's lookup goes to a copy that is behind. What does Cy see one second after Ana blocks him?
+    wrong:
+      - says: 'Copies catch up in seconds, so it''s fine'
+        breaks: 'a block must hold from the moment Ana sees it confirmed'
+    exit: When is a block confirmed, and why can no copy miss it after that?
+
+final:
+  picture: map:final
+  flows:
+    - id: flow-open
+      title: Ana opens the page
+      lines:
+        - At three in the afternoon, Ana's app asks the suggestion service for her page.
+        - It reads Ana's pool and signals list from the candidate store, and her own contacts from the graph store.
+        - It reads her row in the block store, and the flags of the pool's ids; Ben, now a contact, and Cy, blocked, are dropped.
+        - The ranker scores the rest with fresh facts from the feature store.
+        - The page shows the best ten, Eli first, each with a reason.
+    - id: flow-connect
+      title: Ana and Ben connect
+      lines:
+        - The connection service writes the edge into both lists, with a new version, and its event, in one transaction across the two shards.
+        - A relay publishes the event to the pair's partition of the log.
+        - A refresh worker reads Ana's and Ben's lists and changes the pools through the new edge, each change an atomic script carrying the event id.
+        - It records the pair's applied version.
+        - Within minutes, Gus's page can show Ben.
+    - id: flow-block
+      title: Ana blocks Cy
+      lines:
+        - The connection service writes two rows to the block store, one under Ana and one under Cy.
+        - Each row's leader waits until every copy holding a lease has it; a slow copy loses its lease instead.
+        - Only then is Ana told the block is done.
+        - From that moment every page check, Ana's or Cy's, drops the other.
+        - An event removes any connection between them and fixes the pools around it.
+  stored: stores
+
+recap:
+  picture: map:final
+  check_yourself: from-exits
+
+go_deeper:
+  - id: big-employer
+    title: 'A very large employer'
+    covers: 'why we never pair all {{cohort_size}} of one employer, and how a workplace signal adds weight or samples by team and school instead'
+    pictures: [big-employer]
+  - id: workers-down
+    title: 'The refresh workers stop for hours'
+    covers: 'what pages show, how long catching up takes with spare capacity, and rebuilding every stored pool from a fresh snapshot past the events kept'
+    pictures: [catch-up]
+  - id: never-lose
+    title: 'Never losing a connection event'
+    covers: 'the edge and its event in one transaction, a relay that publishes at least once, and why that needs the ids of step seven'
+  - id: reasons
+    title: 'Showing why someone is suggested'
+    covers: 'keeping a few mutual contacts'' ids and the shared workplace on each stored row, choosing the strongest to show, and leaving out a mutual contact who keeps contacts private, hides or has a block with the viewer'
+  - id: regions
+    title: 'Several regions'
+    covers: 'pools and block copies near members, one home for graph writes, events to every region, and blocks confirmed across regions'
+    pictures: [regions]
+  - id: breaks-first
+    title: 'What breaks first as the network grows'
+    covers: 'the batch window, refresh workers on a surge, block lookups, drift and ranking at peak, with a signal and a fix for each'
+  - id: harm
+    title: 'A bad suggestion without a block'
+    covers: 'harm a block cannot stop, such as a former partner or a competitor''s employee: signals never used or shown (profile views, another member''s imported contacts), reasons that reveal nothing private, dismiss and hide, and what we cannot detect'
+  - id: other-ways
+    title: 'Other ways'
+    covers: 'random walks from the member, learned graph embeddings, and a graph database''s two-step query'
+
+pictures:
+  - id: question
+    shows: 'Ana''s page: people two steps away in, a ranked list out'
+    kind: 'question picture'
+    look: sketch
+    where: question
+  - id: map
+    shows: 'The system, a stage per step'
+    kind: 'growing system map'
+    look: sketch
+    where: 'every step'
+    stages: [walk-live, pool, big-accounts, new-member, rank, one-edge, rebuild, read-checks, copies]
+    note: 'the page reads every contact''s list only at walk-live and its own list again from read-checks; repeats shows the stage before (the pair rows are named in its prose); copies adds the block store''s copies'
+  - id: ana-graph
+    shows: 'Ana, her three contacts, their contacts, and each person''s count'
+    kind: 'small graph, three stages'
+    look: sketch
+    where: [question, walk-live]
+    stages: [contacts, two-steps, counts]
+  - id: contacts-table
+    shows: 'The connections table, and the rows the self-join pairs for Ana'
+    kind: table
+    look: clean
+    where: walk-live
+    stages: [header, rows, join]
+  - id: one-page
+    shows: 'One page reading a list per contact across graph machines, against one stored row'
+    kind: 'fan-out drawing'
+    look: sketch
+    where: pool
+    stages: [reads, one-row]
+  - id: day-work
+    shows: 'Paths counted a day: on every page, every member nightly, members who came'
+    kind: 'bar chart to scale'
+    look: clean
+    where: pool
+    stages: [walk, nightly]
+  - id: ana-row
+    shows: 'Ana''s stored pool: Eli, Ben, Cy, Fay with their signals'
+    kind: table
+    look: clean
+    where: pool
+    stages: [header, rows]
+  - id: rosa-pairs
+    shows: 'Pairs made through Cara, through Rosa, and through the largest middle we keep, to scale'
+    kind: 'squares to scale, three stages'
+    look: clean
+    where: big-accounts
+    stages: [cara, rosa, limit]
+  - id: dev-list
+    shows: 'Dev''s list from his workplace, school and imported contacts'
+    kind: 'hand-made drawing'
+    look: sketch
+    where: new-member
+    stages: [dev, sources, list]
+  - id: ana-order
+    shows: 'Ana''s pool sorted by count, then scored with this week''s facts'
+    kind: 'two rows'
+    look: sketch
+    where: rank
+    stages: [by-count, scored]
+  - id: ana-ben
+    shows: 'Ana and Ben connect: which pools gain or lose whom'
+    kind: 'small graph, three stages'
+    look: sketch
+    where: one-edge
+    stages: [before, edge, gains]
+  - id: gus-count
+    shows: 'Gus''s count for Ben when one event arrives twice'
+    kind: step-through
+    look: sketch
+    where: repeats
+    stages: [first, again, checked]
+  - id: late-connect
+    shows: 'Connect, disconnect, and a late repeat of the connect, with versions'
+    kind: timeline
+    look: clean
+    where: repeats
+    stages: [sent, arrived, versions]
+  - id: night-build
+    shows: 'The build''s read and write against the day''s events'
+    kind: 'timeline, two stages'
+    look: clean
+    where: rebuild
+    stages: [lost, after]
+  - id: noon
+    shows: 'Ana''s pool from four this morning and her block at noon'
+    kind: 'timeline, two stages'
+    look: clean
+    where: [question, read-checks]
+    stages: [morning, at-noon]
+  - id: page-checks
+    shows: 'One page''s checks, and what it shows when the block store is down'
+    kind: 'decision flow'
+    look: sketch
+    where: read-checks
+    stages: [checks, down]
+  - id: two-copies
+    shows: 'Ana''s block and Cy''s lookup on two copies of the block store'
+    kind: 'timeline, two stages'
+    look: clean
+    where: copies
+    stages: [behind, told]
+  - id: flow-open
+    shows: 'Ana opens the page'
+    kind: 'numbered flow'
+    look: sketch
+    where: final
+  - id: flow-connect
+    shows: 'Ana and Ben connect'
+    kind: 'numbered flow'
+    look: sketch
+    where: final
+  - id: flow-block
+    shows: 'Ana blocks Cy'
+    kind: 'numbered flow'
+    look: sketch
+    where: final
+  - id: stores
+    shows: 'What''s stored where'
+    kind: tables
+    look: clean
+    where: final
+  - id: big-employer
+    shows: 'One large employer: every pair against a sample by team'
+    kind: 'bar chart to scale'
+    look: clean
+    where: 'go deeper'
+  - id: catch-up
+    shows: 'An outage of the workers, its catch-up, and the events kept'
+    kind: 'bar chart to scale'
+    look: clean
+    where: 'go deeper'
+  - id: regions
+    shows: 'Two regions: where pools, blocks and graph writes live'
+    kind: 'map of regions'
+    look: sketch
+    where: 'go deeper'
+
+# numbers_draft (formula sketches; numbers.yaml computes every value, none typed in prose):
+#   givens: members, active_share, views_per_active, peak_factor, avg_conn, id_bytes,
+#     rosa_contacts, middle_cap, big_accounts, candidates_kept, cand_bytes, paths_per_core_s,
+#     batch_window_h, batch_util, scores_per_core_s, serve_util, qps_per_server,
+#     rank_timeout_ms, pool_ttl_days, new_conn_per_day, blocks_per_member,
+#     block_row_bytes, blocks_per_day, replica_lag_s, hidden_share, block_timeout_ms,
+#     lease_s, retention_h, outage_h, cohort_size, sample_per_member
+#   active_members    = members * active_share / 100
+#   peak_view_qps     = active_members * views_per_active / DAY * peak_factor
+#   graph_bytes       = members * avg_conn * id_bytes
+#   paths_per_member  = avg_conn * avg_conn
+#   online_list_reads = peak_view_qps * avg_conn
+#   paths_walk_day    = active_members * views_per_active * paths_per_member
+#   paths_active_day  = active_members * paths_per_member
+#   paths_all         = members * paths_per_member
+#   batch_cores       = ceil(paths_active_day / paths_per_core_s / (batch_window_h * HOUR) / (batch_util / 100))
+#   pool_bytes        = members * candidates_kept * cand_bytes
+#   rosa_ratio    = (rosa_contacts / avg_conn) ** 2
+#   big_paths_day     = big_accounts * rosa_contacts * rosa_contacts * active_share / 100
+#   max_middle_ratio  = (middle_cap / avg_conn) ** 2
+#   rank_scores_s     = peak_view_qps * candidates_kept
+#   rank_cores        = ceil(rank_scores_s / (scores_per_core_s * serve_util / 100))
+#   serve_servers     = ceil(peak_view_qps / (qps_per_server * serve_util / 100)) + 1
+#   incr_peak         = new_conn_per_day * 4 * avg_conn / DAY * peak_factor
+#   incr_writes       = new_conn_per_day * 2 * avg_conn / DAY * peak_factor
+#   incr_list_reads   = new_conn_per_day * 2 * avg_conn / DAY * peak_factor
+#   block_bytes       = members * 2 * blocks_per_member * block_row_bytes
+#   hidden_members    = members * hidden_share / 100
+#   block_writes_s    = blocks_per_day / DAY
+#   blocks_in_lag     = block_writes_s * replica_lag_s
+#   catch_up_h        = outage_h / (peak_factor - 1)      (go deeper)
+#   cohort_pairs      = cohort_size * cohort_size         (go deeper)
+#   sampled_pairs     = cohort_size * sample_per_member   (go deeper)
