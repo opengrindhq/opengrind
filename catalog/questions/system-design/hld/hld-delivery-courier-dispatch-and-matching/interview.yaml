@@ -1,0 +1,278 @@
+# The interviewer's notes for courier dispatch, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: Let's design the dispatch part of a food delivery app. Take Mira, who orders noodles from Lotus
+  Noodles on a Friday evening. Several couriers are nearby, moving around. How does her order end up with
+  one of them?
+clarifications:
+- ask: How many jobs, and how many couriers?
+  answer: About {{jobs_per_day}} on an ordinary day, across one large country. The busiest hour is several
+    times the average. About {{couriers_online}} couriers are online at the peak.
+  shows: question
+- ask: How often does a courier's app report its position?
+  answer: Every {{ping_s}}, all day.
+- ask: What is one job?
+  answer: One pickup and one drop, for one courier. The order system says when the food will be ready.
+- ask: Can a courier carry two jobs at once?
+  answer: Not for now. One job per courier.
+- ask: Does a good match matter more than a fast one?
+  answer: A good match fast beats a perfect match late. A job should be offered within seconds.
+- ask: Can couriers say no?
+  answer: Yes, and they often do. Some don't answer at all. The job must move on either way.
+- ask: Do we compute routes and travel times?
+  answer: No. There's a route service you can call for driving times.
+- ask: Does it need to be fair to couriers?
+  answer: Yes. Nobody should go without offers for long, or be flooded with them.
+- ask: Are pricing and payments in scope?
+  answer: No. Nor is the customer's app.
+path:
+- phase: Scope, and the two rates
+  minutes: 5
+  steps: []
+- phase: A first design, and where positions live
+  minutes: 7
+  steps:
+  - nearest-query
+  - live-positions
+- phase: Finding nearby couriers at scale
+  minutes: 10
+  steps:
+  - map-cells
+  - split-by-area
+  - quiet-couriers
+- phase: Choosing well when jobs arrive together
+  minutes: 8
+  steps:
+  - batch
+- phase: Offers, and giving each job out once
+  minutes: 12
+  steps:
+  - one-offer
+  - claim
+  - late-answer
+- phase: Vanished couriers and fairness
+  minutes: 6
+  steps:
+  - take-back
+  - fair-share
+probes:
+- step: nearest-query
+  first: Walk me through the simplest version. Mira's order comes in. What happens?
+  push:
+  - What do you store first, and why?
+  good: A couriers table with position, free flag and last report, and a jobs table. The job is saved
+    as pending before anything else, so a crash only delays it. A dispatcher finds the nearest free courier
+    and pushes the job to their phone.
+- step: live-positions
+  first: Each of {{couriers_online}} reports every {{ping_s}}. What does that do to your database?
+  push:
+  - Does a position need to survive a restart?
+  - Where does the trail of positions go?
+  good: Works out {{ping_qps}} against about {{db_writes}} for one database. Keeps only the latest position
+    per courier in memory, overwritten, since it's stale in seconds and refills within {{ping_s}} after
+    a restart. Sends reports to a log for the trail, off the live path. The job store keeps jobs and who
+    holds which.
+- step: map-cells
+  first: How do you find the free couriers near Lotus Noodles without reading all {{couriers_online}}?
+  push:
+  - A courier is ten metres from the pickup, across a boundary. Do you find them?
+  - What does a report cost when a courier moves?
+  good: Indexes couriers by map cells, a grid or similar, and reads the pickup's cell and its neighbours.
+    Sees that most reports update in place, and only a crossing moves a courier between lists. With {{cell_m}}
+    cells and {{drift_ping_m}} between reports, only {{cell_moves_qps}} of reports move anyone.
+- step: split-by-area
+  first: One machine can't keep up with the reports. How do you split the view?
+  push:
+  - Why not split by courier id?
+  - A pickup sits where four of your pieces meet. What does it read?
+  good: 'A report is about {{ops_per_report}}, and one node applies about {{shard_ups}}, so {{ping_qps}}
+    needs several nodes: {{index_shards}} at half load with a spare. Splits by area so a ring asks one
+    node, two at an edge, four at a corner. Names the hot-area and failover costs.'
+- step: quiet-couriers
+  first: A courier's phone dies and they never log out. What does your system think about them?
+  push:
+  - How long before you stop offering to them?
+  - Whose clock decides?
+  good: Each entry carries the last report time by the server's clock, and drops out of searches after
+    several missed reports, {{silent_s}} or {{missed_pings}}. One lost report never drops anyone. Says
+    a dead phone can still get one offer in that time.
+- step: batch
+  first: Take two free couriers, Dev and Kai. Dev is 2 minutes from Lotus Noodles and 3 from Crumb Bakery.
+    Kai is 3 and 12. Mira's job arrives, then a Crumb Bakery job a second later. Who gets which?
+  push:
+  - Mira's food takes forty minutes to cook. When does her job enter a window?
+  - How much work is that at the peak?
+  - What if jobs outnumber couriers?
+  good: Sees nearest-first gives 14 minutes and the swap gives 6. Gathers a short window, {{batch_window_s}},
+    shortlists by straight line, asks the route service once per pickup, and scores food left waiting
+    and couriers left waiting. A job joins a window when its ready time, less a typical drive, comes round.
+    Counts jobs back after a no, so a window holds about {{batch_jobs}}. Leftover jobs wait, and each window
+    waited lowers a job's score.
+- step: one-offer
+  first: Kai is picked for Mira's job. How does he get it, and what if he ignores it?
+  push:
+  - Why not send it to everyone nearby?
+  - How long can a job wait, at worst?
+  - What if the server making the offer crashes?
+  good: Offers to one courier with a timeout, {{offer_timeout_s}}, timed by the store. A no or lapse returns
+    the job to pending for the next window, skipping those who passed. A sweeper expires offers so a crash
+    can't strand a job. At {{accept_pct}} accepting, about {{offers_per_job}} offers and {{seq_wait_s}};
+    at worst {{max_wait_s}} before the search widens.
+- step: claim
+  first: Two of your matchers, each side of an area's edge, pick the same courier, Dev, for different
+    jobs in the same millisecond. What happens?
+  push:
+  - Where exactly is that decided?
+  - What does the losing matcher do?
+  - What if the database fails over right after?
+  good: 'Makes the claim one transaction in the job store: set the courier''s job only if empty, move
+    the job only at the version read, insert the offer. The program checks each update changed one row,
+    else rolls back. The loser''s job waits for the next window. A busy mark in the view, apart from
+    reports and expiring after {{offer_timeout_s}}, stops other matchers picking Dev. Two writes per offer,
+    {{offer_writes}}, fits one database. A replica copied before answering keeps the offer on failover.'
+- step: late-answer
+  first: A courier's offer runs out, and the job goes to another courier, who accepts. Then the first
+    courier's yes arrives. What happens?
+  push:
+  - Whose clock says the offer ran out?
+  - A courier's yes goes through, but the reply is lost and the app sends it again. Then what?
+  good: The accept is a guarded transaction on the offer being open and unexpired by the store's clock, and
+    rolls back if an update changes no row, so Dev's fails and he's told at once. A repeated yes carries the same offer id and gets the same answer.
+- step: take-back
+  first: A courier, Kai, accepts Mira's job, walks into the restaurant and his reports stop. Now what?
+  push:
+  - How long do you wait?
+  - Kai comes back ten minutes later and taps picked up. What happens?
+  - What if he had already picked up the food?
+  good: Treats holding a job as a lease renewed by reports, with a longer timeout than for a free courier,
+    {{assigned_silent_s}}, since restaurants have weak signal. Keeps the lease clocks in a small store split
+    by courier id, not on the area nodes, so a holder who changes block isn't called silent. A guarded
+    write returns the job to pending and moves its version, so Kai's later tap fails; that refused tap
+    goes to support, who can hand the job back if the new courier hasn't collected it. A job already picked
+    up goes to a person, not to another courier.
+- step: fair-share
+  first: One courier parks outside a busy restaurant and wins every job there. Others nearby wait. Is
+    that a problem?
+  push:
+  - How would you change who wins?
+  good: 'Adds idle time to the score, weighed against distance: every {{idle_rate}} waited counts as a
+    minute less driving, capped at {{idle_cap}}, so a long wait never beats a long drive. Caps offers per
+    courier per hour, and doesn''t punish a no for later jobs. Notes that only the {{shortlist}} nearest
+    are scored. Names the cost: slightly longer drives.'
+- step: hot-cell
+  first: A stadium empties, and hundreds of couriers wait in one small area. What happens to your view?
+  good: A crowded cell makes long lists and a hot node. Splits crowded cells finer, keeps many small blocks
+    per node so a hot one can move, and may mention hexagons.
+- step: restart
+  first: One of your view's machines dies at the peak. What do the matchers see, and what about couriers
+    holding jobs?
+  good: A config service notices the failure, gives its blocks to a spare, and the spare fills from reports
+    within {{ping_s}} after that; matchers score what they find rather than wait. Held jobs are safe, since
+    their leases live in a lease store split by courier id. If a lease node restarts, it loads holders from
+    the couriers table and starts each clock at takeover, so nobody is taken back early.
+- step: nobody-near
+  first: Late at night, nobody free is near a pickup. Then what?
+  good: 'Widens the ring a step at a time up to a limit, then hands the job to a person who can raise
+    the pay or tell the customer. Knows roughly how often: {{escalated_pct}} of jobs reach a wider ring
+    at the peak.'
+- step: long-window
+  first: Rain starts and jobs triple. Scoring a window now takes longer than the window. What do you do?
+  good: Caps each window's jobs, longest-waiting first, carries the rest, falls back to taking the best pair first,
+    and gives route calls a short timeout with straight distance as the fallback.
+- step: small-pushes
+  first: Mira cancels while a courier's offer for her job is open. What happens?
+  good: One transaction of guarded writes moves the job to cancelled, closes the offer and clears the courier's
+    job. The courier's later yes finds the offer closed. Also knows that a repeated order is refused by
+    its order id, and a standby matcher or sweeper is safe because every write is guarded.
+wrong_roads:
+- says: Write every position report to the main database
+  exposes: '{{ping_qps}} against about {{db_writes}} for one database, and the jobs need it too.'
+  shows: rates
+- says: Scan every courier for each job
+  exposes: 'Each job reads the whole fleet to keep a handful: {{scan_reads}} at the peak.'
+- says: Split the live view by courier id
+  exposes: Every node holds couriers near every pickup, so every job asks every node.
+- says: Always give each job the nearest courier the moment it arrives
+  exposes: 'An early job takes the courier a later one needed more: 14 minutes of driving where 6 would
+    do.'
+  shows: pair-up@case
+- says: Offer the job to everyone nearby, first yes wins
+  exposes: Many yeses for one job, most couriers told it's gone, and the fastest phone wins.
+- says: Read that the courier is free, then mark them busy
+  exposes: Two matchers both read free before either writes, and one courier gets two jobs.
+- says: Accept any yes that arrives
+  exposes: A yes after the offer lapsed gives one job to two couriers.
+- says: Keep a courier in the view until they log out
+  exposes: A dead phone looks free for hours, and every offer to it lapses.
+levels:
+  mid: Moves positions out of the database into memory once the report rate is shown, finds nearby couriers
+    by map cells, and drops couriers who stop reporting. Offers one courier at a time with a timeout.
+    Reaches a single guarded write for the claim when shown two matchers racing.
+  senior: Works out the report rate against one database and one node unprompted, and splits the view
+    by area. Sees why nearest-first fails a burst and decides a short window together. Makes the claim
+    and the accept guarded writes in one store, refuses a late yes by the store's clock, and handles a
+    repeated yes by the offer id.
+  staff: 'Treats a held job as a lease with its own longer timeout, and keeps a node restart from taking
+    back held jobs. Prices every wait: the window, an offer''s timeout, the worst case before widening.
+    Covers a hot cell, a long window, a slow route service, fairness by idle time, and when one system
+    per city is the better call.'
+rubric:
+- dimension: requirements
+  strong: Asks how many jobs and couriers, how often positions come, whether couriers can refuse, what
+    one job is, and whether fairness matters. Separates the position stream from the jobs.
+  weak: Designs a matcher without asking how often couriers report or what happens when they refuse.
+  level:
+    mid: Asks about scale and refusals once the opening is given.
+    senior: Asks about report rate and food-ready time before designing.
+    staff: Also asks about fairness and what's out of scope, and states assumptions for the rest.
+- dimension: estimation
+  strong: 'Gives the two rates up front, then does each sum where it decides something: reports against
+    one database, reports against one node, a window''s size, a job''s wait.'
+  weak: Opens with long arithmetic that decides nothing, or never compares the report rate with what a
+    store takes.
+  level:
+    mid: Compares reports a second with one database.
+    senior: Sizes the nodes and a window without being asked.
+    staff: Prices a job's wait from accept rate and timeouts, and the worst case.
+- dimension: architecture
+  strong: A gateway, an in-memory view in map cells split by area, a report log, matchers per area, a
+    route service, an offer service with a sweeper, a lease store, and one transactional job store.
+  weak: One database holding positions and jobs, scanned for every job.
+  level:
+    mid: Reaches an in-memory view, matchers and a job store with help.
+    senior: Splits the view by area and keeps positions and jobs in different stores unprompted.
+    staff: Adds the sweeper, the replica and the restart handling, each tied to a failure.
+- dimension: deepDive
+  strong: Shows the claim as one transaction with the checks inside it, a late yes refused by the store's
+    clock, a repeated yes answered by its offer id, and a vanished courier's job taken back by version.
+  weak: Says 'use a lock' or 'check then write' without saying where or what happens on failure.
+  level:
+    mid: Finds the double claim once shown two matchers.
+    senior: Designs the claim and accept guards alone, with whose clock decides.
+    staff: Covers the lease, the restart, and what a picked-up job does differently.
+- dimension: tradeoffs
+  strong: 'Says what each choice costs: stale seconds for in-memory positions, a short wait for the window,
+    a slower fill for one offer at a time, longer drives for fairness.'
+  weak: Presents every choice as free.
+  level:
+    mid: Names a cost when asked.
+    senior: Weighs one at a time against a wave, and the window's length, with numbers.
+    staff: Names a cost for every choice unasked, and says when they'd pick differently.
+- dimension: communication
+  strong: Follows one order through the system, and names what breaks before each change.
+  weak: Draws the final system first and can't say why each part is there.
+  level:
+    mid: Explains each part when asked.
+    senior: Leads the design with a running example.
+    staff: Keeps time across phases and steers toward the hardest open problem.
+notes: 'Never hand over a fix. When a candidate is stuck, ask a smaller question about the case, such
+  as what each matcher read and when. Don''t describe a mechanism or give its sizes; the good answers
+  above are for judging, not for saying. Let the candidate''s own numbers break the first design: give
+  the report rate only when asked, or after they place positions in a database. In the batch probe, give
+  the four driving times and let them add up both pairings. Listen for the claim. Most candidates read
+  that a courier is free and then write busy; ask what two matchers see at the same moment, and let them
+  find the race. A lock with an expiry is an acceptable answer if they say what happens when its holder
+  crashes; a guarded write in the job store is better. Two answers that both fail: reading the view''s
+  free flag, and a check then a write; neither is safe. Hiding a quiet courier after a few missed reports
+  is the right road, while dropping them at the first miss is the wrong one. Judge by what the candidate
+  reached alone: a step reached only after a nudge counts a level lower. Keep to the phase minutes, and
+  move on when a phase runs out.'

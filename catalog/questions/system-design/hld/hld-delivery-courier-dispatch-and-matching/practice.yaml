@@ -1,0 +1,200 @@
+# Practice on your own: the plan, and the checkpoints a design must pass, three hints each.
+brief: Design the dispatcher of a food delivery app. It gives each job, one pickup and one drop, to a
+  courier who is near, free and able to get there about when the food is ready. At the peak, {{couriers_online}}
+  couriers report every {{ping_s}}, and {{peak_jobs_qps}} new jobs arrive. Couriers can say no, or nothing.
+plan:
+- part: 'Scope: jobs, couriers, report rate, refusals'
+  minutes: 5
+- part: A first design, then where positions live
+  minutes: 7
+- part: Finding nearby couriers at scale
+  minutes: 10
+- part: Choosing well in a burst
+  minutes: 8
+- part: Offers, the claim and late answers
+  minutes: 12
+- part: Vanished couriers and fairness
+  minutes: 6
+checkpoints:
+- id: crash-first
+  case: The server crashes a moment after Mira's order arrives. Is her job lost?
+  passes: No. The job is saved as pending before anything else happens, so a crash only delays it.
+  steps:
+  - nearest-query
+  hints:
+  - What is the first thing your design does with a new job?
+  - Anything held only in a program's memory is gone after a crash.
+  - Save the job as pending in the job store before you match it.
+- id: report-flood
+  case: '{{couriers_online}} couriers report every {{ping_s}}. Where does each report go?'
+  passes: Into an in-memory view that keeps each courier's latest report. No database takes a write per
+    report.
+  steps:
+  - live-positions
+  hints:
+  - How many reports a second is that, against one database?
+  - How long is a position worth anything?
+  - Keep only the latest report per courier, in memory, and overwrite it.
+- id: view-restart
+  case: The live view restarts at 19:03. What's lost, and for how long?
+  passes: Every position, but each courier reports again within {{ping_s}}, so the view fills itself.
+    For those seconds, searches find fewer couriers.
+  steps:
+  - live-positions
+  - restart
+  hints:
+  - What does an in-memory store hold after a restart?
+  - When does each courier next report?
+  - The next round of reports refills it within a few seconds.
+- id: across-edge
+  case: Kai is ten metres from Lotus Noodles, but across the edge of its map cell. Does Mira's search
+    find him?
+  passes: Yes. A pickup reads its own cell and the eight around it.
+  steps:
+  - map-cells
+  hints:
+  - Which cells does your search read?
+  - A cell's edge is a line on a map, not a wall.
+  - Read the pickup's cell and its ring of eight neighbours.
+- id: one-node
+  case: One node applies about {{shard_ups}}. Reports come at {{ping_qps}}. How does Mira's search still
+    ask few nodes?
+  passes: The view is split by area, so the ring around Lotus Noodles lives on one node, or up to four
+    at a corner.
+  steps:
+  - split-by-area
+  hints:
+  - Would splitting by courier id keep Mira's neighbours together?
+  - A job only cares about one small part of the map.
+  - Give each node a block of neighbouring cells.
+- id: dead-phone
+  case: Noor's phone dies at 19:00 and she never logs out. Mira orders at 19:02. Is Noor offered the job?
+  passes: No. With no report for {{silent_s}}, Noor dropped out of searches by 19:00:30.
+  steps:
+  - quiet-couriers
+  hints:
+  - What does your view know about when Noor last reported?
+  - One missed report is normal. Several in a row are not.
+  - Drop an entry from searches after a few missed reports, by the node's clock.
+- id: two-jobs
+  case: Dev is 2 minutes from Lotus Noodles and 3 from Crumb Bakery. Kai is 3 and 12. The jobs arrive
+    a second apart. Who drives where?
+  passes: 'Kai to Lotus Noodles and Dev to Crumb Bakery: 6 minutes in all, not 14.'
+  steps:
+  - batch
+  hints:
+  - Add up both ways of pairing them.
+  - The first job's nearest courier isn't always the best one for both jobs.
+  - Gather jobs for a short window and pick the pairs with the least driving in all.
+- id: too-many-jobs
+  case: It rains, and a window holds more jobs than free couriers. What happens to the jobs left over?
+  passes: They stay pending and join the next window. Each window waited lowers a job's score, so a far
+    job climbs until it wins and none waits for ever.
+  steps:
+  - batch
+  - nobody-near
+  hints:
+  - Can every job get a courier in this window?
+  - What stops a far job losing every window?
+  - Keep the rest pending, and let each window waited lower a job's score.
+- id: no-answer
+  case: Kai gets Mira's offer and says nothing. When does the job move on?
+  passes: After the offer's timeout, {{offer_timeout_s}}, the sweeper puts it back to pending and the
+    next window picks someone else.
+  steps:
+  - one-offer
+  hints:
+  - How long does your offer stay open?
+  - Who notices when it runs out, even if a server crashed?
+  - A timeout set by the store's clock, and a sweeper that returns lapsed offers.
+- id: double-pick
+  case: Two matchers pick Dev for different jobs in the same millisecond. Does Dev get two offers?
+  passes: No. The claim sets Dev's job only if it's empty, in one transaction that rolls back if an update
+    changes no row. The second matcher's claim rolls back, and its job waits for the next window.
+  steps:
+  - claim
+  hints:
+  - Where is it decided that Dev is taken?
+  - A check and then a write leaves a gap between them.
+  - One transaction in the job store that sets Dev's job only if he holds none.
+- id: late-yes
+  case: Dev's yes arrives four seconds after his offer lapsed, and Ana already holds the job. Who has
+    it?
+  passes: Ana. The accept only works if Dev's offer is still open and in time by the store's clock. Dev
+    is told at once.
+  steps:
+  - late-answer
+  hints:
+  - What should the accept check before it writes?
+  - Whose clock decides when an offer ran out?
+  - A guarded write on the offer being open and unexpired, by the job store's clock.
+- id: twice-yes
+  case: Kai's yes went through, but the reply was lost, and his app sends it again. What does he see?
+  passes: 'The same answer: the job is his. The second yes carries the same offer id, and finds that offer
+    already accepted by him.'
+  steps:
+  - late-answer
+  hints:
+  - What does the second yes carry that the first did too?
+  - The job store already knows what happened to that offer.
+  - Use the offer id to give a repeated yes the first one's answer.
+- id: kai-silent
+  case: Kai accepts Mira's job, then his reports stop inside the restaurant. When does the job move on,
+    and what if he comes back?
+  passes: After {{assigned_silent_s}} without a report, read from a lease store split by courier id, a
+    guarded write returns it to pending and moves its version, so Kai's later tap is refused and goes to
+    support.
+  steps:
+  - take-back
+  hints:
+  - Should he get the same time as a free courier?
+  - What stops his old 'picked up' from landing later?
+  - A longer lease renewed by reports, and a version that moves when the job is taken back.
+- id: picked-up-silent
+  case: Kai picked up the noodles, then went silent. Does the job go to another courier?
+  passes: No. The food is in his bag, so a person on the support team calls him instead.
+  steps:
+  - take-back
+  hints:
+  - What would another courier pick up?
+  - Only jobs not yet picked up can move.
+  - Send a picked-up job with a silent courier to a person, never back to the window.
+- id: parked-dev
+  case: Dev waits outside Lotus Noodles and wins every job there. Kai, two streets away, has waited half
+    an hour. Who gets the next one?
+  passes: Kai. Idle time in the score lifts a courier who has waited long over one who is slightly nearer.
+  steps:
+  - fair-share
+  hints:
+  - What do you know about Kai besides his distance?
+  - Distance alone always picks the parked courier.
+  - Count idle time against driving time in the score.
+self_check:
+  mid:
+  - I asked how often couriers report, and whether they can refuse.
+  - I kept positions in memory, not in the job database.
+  - I found nearby couriers by map cells, reading a ring.
+  - I offered one courier at a time with a timeout.
+  senior:
+  - I worked out the report rate against one database and one node.
+  - I split the view by area, and said what a corner reads.
+  - I decided a short window of jobs together, and said what it costs.
+  - I made the claim one transaction of guarded writes in the job store.
+  - I refused a late yes by the store's clock, and answered a repeated yes by its offer id.
+  staff:
+  - I gave a job holder a longer lease than a free courier, and handled a node restart.
+  - I worked out how long a job waits, and the worst case before the search widens.
+  - I covered a hot cell, a long window and a slow route service.
+  - I added idle time to the score, and said what fairness costs.
+variants:
+- id: two-jobs-per-courier
+  title: A courier carries two jobs
+  change: Let a courier pick up a second job on the way to the first drop. What changes in the score and
+    in the claim?
+- id: several-drops
+  title: One job, several drops
+  change: A grocery order goes to three homes. How does the job, and the offer, change?
+- id: rides
+  title: Rides instead of meals
+  change: The job is a person waiting at a corner, not food at a restaurant. What changes in the score
+    and the timeouts?
