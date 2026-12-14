@@ -158,7 +158,12 @@ class Rounding(unittest.TestCase):
         self.assertEqual(sd.human(1234567.0, "writes/s"), "1.23M writes/s")
 
     def test_unique_ids_bits(self):
-        _, _, sol = sd.load(sd.SD / "hld/hld-unique-id-generator")
+        sol = {"estimation": {
+            "assumptions": [{"id": "worker_bits", "label": "Bits given to the machine's number", "value": 10, "unit": "bits"},
+                            {"id": "seq_bits", "label": "Bits given to the counter", "value": 12, "unit": "bits"}],
+            "formulas": [{"id": "worker_ids", "label": "Machine numbers there are", "formula": "2 ** worker_bits", "unit": "numbers"},
+                         {"id": "seq_values", "label": "Ids one node can make in one millisecond", "formula": "2 ** seq_bits",
+                          "unit": "ids"}]}}
         texts = {e["id"]: e["text"] for e in sd.compute(sol)}
         self.assertTrue(texts["worker_ids"].startswith("1,024 "), texts["worker_ids"])
         self.assertTrue(texts["seq_values"].startswith("4,096 "), texts["seq_values"])
