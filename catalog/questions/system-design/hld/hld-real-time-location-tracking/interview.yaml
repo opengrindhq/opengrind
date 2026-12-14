@@ -1,0 +1,247 @@
+# The interviewer's notes for Real-Time Location Tracking, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: Let's design live tracking for Larkline, a logistics company. Its trucks and staff carry devices
+  that report their position, and dispatchers watch them on a map. Managers also replay old routes. How
+  would you build it?
+clarifications:
+- ask: How many devices, and how often do they report?
+  answer: About {{devices}}. Each sends a position every {{ping_s}} while connected. About {{active_share}}
+    are connected at a time.
+  shows: question
+- ask: How fresh must the map be?
+  answer: A few seconds behind the road. Work out what your design gives.
+- ask: What happens when a device loses signal?
+  answer: It keeps its newest {{offline_min}} of positions. When signal returns, it sends the newest first,
+    then the rest in one batch, newest first.
+- ask: Can many devices come back at once?
+  answer: Yes. After a depot outage, {{reconnect_share}} of the fleet can come back inside {{catchup_window_s}}.
+- ask: How many dispatchers, and what do they see?
+  answer: About {{dispatchers}}, each with a board of about {{board_devices}}, refreshed every {{map_refresh_s}}.
+    They pan and zoom.
+- ask: When is a device silent?
+  answer: No contact for {{silent_after_s}} is shown as stale. Gaps of minutes are normal. You decide
+    when it's worth an alert.
+- ask: How long is history kept?
+  answer: Every position for {{hot_days}}, then one a minute, for {{retention_days}} in all. Review is
+    by device and day.
+- ask: Do we need routing or arrival times?
+  answer: Not now. Positions, the live map, silence and history.
+path:
+- phase: Scope, and the fleet's size
+  minutes: 5
+  steps: []
+- phase: 'A first design: one table, then the boards and the view'
+  minutes: 10
+  steps:
+  - one-table
+  - board-reads
+  - zoom
+- phase: The flood after an outage
+  minutes: 8
+  steps:
+  - reconnect-surge
+- phase: Late and repeated positions
+  minutes: 10
+  steps:
+  - out-of-tunnel
+  - sent-twice
+- phase: A year of history
+  minutes: 5
+  steps:
+  - route-review
+- phase: Silence, ours and theirs
+  minutes: 7
+  steps:
+  - gone-quiet
+  - all-quiet
+probes:
+- step: one-table
+  first: Walk me through where a position goes, and how the map shows the newest one.
+  push:
+  - How does a replay of one truck's day read?
+  good: Stores each position as a row of device, time and place, with an index on device and time. The
+    map reads each truck's newest row; a replay reads one device's rows for a day.
+- step: board-reads
+  first: How many reads a second do the boards make, and where do they land?
+  push:
+  - Could copies of the table take them?
+  - How much memory would the newest position of every truck take?
+  good: 'Works out about {{entry_reads}} against about {{db_reads}} for one database, and keeps each truck''s
+    newest position in memory apart from history: {{cache_bytes}} for the fleet. A main copy takes the
+    writes and board copies serve reads, {{read_nodes}} in all with a spare.'
+- step: zoom
+  first: A dispatcher zooms into one area. How do you find the trucks on screen?
+  push:
+  - What happens when a truck moves from one area to the next?
+  - And when the dispatcher zooms all the way out?
+  good: Splits the map into fixed squares, each listing its trucks, and reads only the squares in view.
+    Moves a truck between squares in one atomic step with its entry, a script in the cache, so a reader
+    finds it in exactly one square. Draws counts when zoomed out past about {{board_devices}}.
+- step: reconnect-surge
+  first: A depot outage ends and its devices all send their backlog at once. What arrives, and what does
+    your design do?
+  push:
+  - When does the device get its answer?
+  - What if the ingest servers are full?
+  - How fresh is the board now, at worst?
+  good: Works out about {{catchup_qps}} on top of a shift start, against about {{db_writes}} for one table.
+    Puts a durable log in front, answers once it is stored, and lets the cache and history read it at
+    their own pace. Sizes the ingest servers and says try later beyond that, with a random wait. Gives
+    {{worst_lag_s}} at worst, about half that typically, and says the worst case needs checking with Larkline.
+- step: out-of-tunnel
+  first: Mira, one of the drivers, comes out of a tunnel. Her device sends its newest point, then the
+    five minutes it kept, newest first. Where does she end up on the map?
+  push:
+  - Why not order by the device's time?
+  - Two updaters overlap after a restart. Can they undo each other?
+  good: Sees that applying points as they arrive leaves her five minutes back. Gives each point a count
+    from the device plus a boot id, and replaces the latest only with a newer point, compare and replace
+    in one atomic step.
+- step: sent-twice
+  first: The answer to Mira's batch is lost, and her device sends it again. What happens to her history?
+  push:
+  - Could the reader of your queue also hand you a batch twice?
+  good: Keys each history row by device, boot id and count, and inserts only if the key is new, so a repeat
+    from the device or from a restarted writer changes nothing. Notes the latest view already skips it.
+- step: route-review
+  first: History is a year, at full detail for a month. How do you store it and thin it?
+  push:
+  - How do you remove most of a day's rows each night?
+  - A truck parked for weeks sends an old backlog. Where does it go?
+  good: Sizes a year at full detail near {{full_year_bytes}}, splits history by day, and sees that deleting
+    is hundreds of millions of deletes a night. Thins each day a day after it turns a month old, by writing
+    a copy keyed by day, device and minute and dropping the full day. A late point goes into the thinned
+    copy, first in its minute wins. A replay is one range read.
+- step: gone-quiet
+  first: Mira's device says nothing for two minutes. What does the dispatcher see, and does anyone get
+    an alert?
+  push:
+  - Whose clock decides when you last heard from her?
+  - How do you find the lost ones among thousands without reading them all?
+  good: Uses last contact by the log's own time stamp, written only if later, a stale mark after {{silent_after_s}}
+    and an alert after much longer. Keeps devices ordered by last contact and reads from the oldest end.
+    Takes signed-off devices off the watch.
+- step: all-quiet
+  first: At 7:00 every connected truck goes quiet at once. What should happen?
+  push:
+  - How do you know it's your side and not the trucks?
+  - A minute into the outage, nobody was in contact a minute ago. Does your alert clear?
+  - A depot with a tenth of the fleet goes dark. What then?
+  good: Checks the updater's lag per partition first, then the share of trucks in contact a minute ago,
+    parked ones left out, that are stale now. Raises one pipeline alert that stays until most dropped trucks
+    are heard again, holding truck alerts till then. Knows lag alone misses a break before the log, and
+    groups a smaller outage's alerts by area.
+- step: push-or-poll
+  first: Would you push changes to the board instead of having it ask?
+  good: Says push saves at most one refresh, not the wait for the next report, and costs a connection
+    per dispatcher. Notes about {{changed_share}} of a board changes between refreshes, so push skips less
+    than half of what polling sends, and a poll can ask only for changes. Picks either with a reason.
+- step: restart
+  first: The store of latest positions loses every copy. What now?
+  good: Loads a snapshot of the cache, watch, lost and signed-off lists included, then reads the log again
+    from about {{offline_min}} back, letting only newer points win. Holds alerts until the rebuild is done.
+- step: reboot
+  first: A device restarts, or its clock is a day out. What breaks?
+  good: The boot id keeps order across restarts; a reset device must be enrolled again. A wrong clock
+    files a point under the wrong day but never reorders it. Catches it by comparing the batch's send time
+    with the log's clock, and files a flagged device's points under the log's date.
+- step: parked
+  first: How does a device send its positions, and what does that cost its battery and data?
+  good: Weighs a new web request per batch against one connection held open, such as with MQTT. Picks
+    the held connection while moving, with answers on it and a small keep-alive, and a connection per
+    report while parked.
+wrong_roads:
+- says: Read the live map from the history table on every refresh
+  exposes: The boards' reads land on the store that holds every position and takes every write.
+  shows: read-load
+- says: Let the last point to arrive win
+  exposes: A backlog sent newest first leaves the truck where it entered the tunnel.
+  shows: backlog@newest
+- says: Order points by the device's clock
+  exposes: A device that starts before its clock is set jumps into the past or the future.
+- says: Write both stores before answering the device
+  exposes: A surge slows every answer, devices send again, and the flood grows.
+  shows: slow-store
+- says: Alert at the first missed report
+  exposes: Normal gaps ring alarms all day, and dispatchers learn to ignore them.
+- says: Decide silence by the device's own time stamp
+  exposes: A device with a wrong clock looks lost while it drives.
+- says: One alert per quiet truck, whatever the cause
+  exposes: A broken pipeline raises thousands of alerts, and none names the cause.
+  shows: outage
+- says: Remember recent batches at the ingest servers to drop repeats
+  exposes: Shared memory lost on restart, and it misses the history writer's own repeats. A key on the
+    row covers both.
+levels:
+  mid: Stores every position and serves the board from a small store of each truck's newest position.
+    Puts a queue in front once pushed on the surge, and ignores an old point once shown the tunnel. Alerts
+    on silence after a delay.
+  senior: Works out the board's reads and the surge, and puts a durable log in front unasked. Orders points
+    by a device count and a boot id, in one atomic step, and keys history rows so a resend changes nothing.
+    Uses our clock for last contact, with a stale mark and a later alert.
+  staff: Squares for the view, moved in one atomic step with the entry, thinning by copy and drop, and
+    late points kept first in their minute. Tells a broken pipeline from a quiet fleet, knowing lag alone misses a break before
+    the log. Covers restarts, clocks, backpressure and what grows with what.
+rubric:
+- dimension: requirements
+  strong: Asks how many devices and how often, how fresh, what a device does offline, and what silent
+    means. Separates the live map from history.
+  weak: Designs a map of dots without asking about offline devices or silence.
+  level:
+    mid: Asks about the fleet and freshness once the opening is given.
+    senior: Asks what a device does offline and how a batch comes back.
+    staff: Also asks what counts as silent and how long history is kept, before designing.
+- dimension: estimation
+  strong: 'Gives the fleet and report rate, then sizes what decides something: the boards'' reads, the
+    surge against one table, a year of history.'
+  weak: Long arithmetic up front that decides nothing, or the average rate taken as the load.
+  level:
+    mid: Works out the steady rate of positions.
+    senior: Works out the boards' reads and the surge after an outage unasked.
+    staff: Sizes the latest view in memory and a year of history, and uses each to choose.
+- dimension: architecture
+  strong: Ingest servers, a log keyed by device, an updater for a latest view in memory with squares,
+    a history writer, a store split by day, and a watcher.
+  weak: One database written per position and read per refresh.
+  level:
+    mid: Reaches a latest view and a history store, with a queue once pushed.
+    senior: Puts the log in front unasked, with two readers at their own pace.
+    staff: Adds squares, thinning and the watcher's own checks, each tied to a need.
+- dimension: deepDive
+  strong: Shows why a backlog moves a truck back and fixes it with a device count compared in one step.
+    Makes a resend harmless with a key.
+  weak: Trusts arrival order or the device clock, and never asks what a resend does.
+  level:
+    mid: Fixes the tunnel backlog once shown it.
+    senior: Finds the backlog and the resend unaided, with an atomic compare.
+    staff: Covers overlapping updaters, a crossing done in one step and a device reset.
+- dimension: tradeoffs
+  strong: 'Names each cost: a second copy for the board, a log to run and its lag, detail lost after a
+    month, a slower alert for a truly lost truck.'
+  weak: Presents every choice as free.
+  level:
+    mid: Names the cost of the latest view once asked.
+    senior: Weighs polling against pushing, and deleting against dropping a day.
+    staff: Names a cost for every choice unasked, and says when they'd choose differently.
+- dimension: communication
+  strong: Starts simple, follows one truck through each problem, and names what breaks before each change.
+  weak: Draws the final system first and can't say why each part is there.
+  level:
+    mid: Explains each part when asked why it's there.
+    senior: Leads the design, naming what breaks before each change.
+    staff: Keeps time across phases, and steers toward the hardest open problem.
+notes: 'Never hand over a fix. When a candidate is stuck, ask a smaller question about the case, such
+  as which point should win or whose clock to trust. Don''t describe a mechanism or give its sizes: the
+  good answers are for judging, not saying. Introduce Mira as one of Larkline''s drivers when you first
+  use her. Let the candidate''s own run show the tunnel: ask where she ends up, and let them find that
+  arrival order leaves her five minutes back. Don''t say the device clock is wrong before they pick it;
+  ask what happens when the device starts before its clock is set. Adding copies of the history table,
+  or a second table of latest rows, both work at a cost but still put the boards on a database; a store
+  in memory is the strong answer. Writing both stores before answering and answering from memory both
+  fail the surge: the first slows and floods, the second loses what it called safe. Checking that the
+  ingest servers are up and checking only the updater''s lag both miss a broken link before the log; a
+  strong answer checks the share of trucks gone quiet together too, and keeps the pipeline alert raised
+  until most trucks are back. Holding alerts during a pipeline alert
+  is not ignoring silence: trucks still show grey. Judge by what the candidate reached alone: a step reached
+  only after a nudge counts a level lower. Keep to the phase minutes, and move on when a phase runs out,
+  so every phase gets asked.'
