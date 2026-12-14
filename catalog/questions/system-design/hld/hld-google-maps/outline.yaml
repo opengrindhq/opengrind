@@ -1,0 +1,750 @@
+# Google Maps: the story's spine, written before any other file, from the question alone.
+# Every other file of the question names these step ids. A number is an id in
+# numbers.yaml; a picture is an id in figures.yaml (map:<step> is the growing map's
+# stage for that step; <figure>:<group> is a staged figure shown up to that group).
+# v1, 14 Dec 2026: first outline, from the old chapter's facts, not its order.
+# v2, 14 Dec 2026: the outline review folded in (a crash reaches routes within minutes,
+# unfinished crossings, one idea a step, the place index in the nightly build, a load
+# balancer in place of a gateway, failures in Go deeper).
+# v3, 14 Dec 2026: the two story reviews folded in (moving speed for phones still on a
+# segment, the traffic service's workers, a split graph works at a cost, the idle set
+# takes two minutes of changes, road shapes in memory, other routes by meeting points).
+outline: 1
+question: hld-google-maps
+
+hard: >-
+  Four systems share one copy of the world. The map must be drawn at every zoom
+  for billions of views a day, and pictures of all of it won't fit. A plain
+  search over every road takes seconds, so routes need work done ahead of time,
+  yet live traffic changes the cost of roads every minute. And an arrival time
+  needs the speed of each road when the car gets there, not now.
+
+way_in:
+  main: follow-one-thing
+  also: [grow-by-pressure, one-hard-idea]
+  why: >-
+    The question has four systems, and a newcomer gets lost when all four arrive
+    at once. One person's Friday drive meets them in the order a user does: she
+    looks at the map, types an address, asks for a route, drives into traffic, and
+    wants to know when she'll arrive. Each part of her trip is one requirement. Each
+    starts from the simplest thing that works, and a number from the question
+    breaks it: drawing on request, pictures of every zoom, a plain search across
+    the country. The one hard idea, splitting the graph into nested cells whose
+    crossing costs are worked out ahead, comes in step 6 on a single cell, and pays
+    off twice: in step 6 it makes a route take milliseconds, and in step 9 it lets
+    a crash reach routes within minutes. The crash is the problem set in the
+    question. Nightly edits come last, once every store they touch exists.
+
+example:
+  story: >-
+    Lena lives in Brindle. On a Friday she opens the map on Kestrel, a city about
+    two hours' drive away, and types her sister Mira's address, 12 Alder Road.
+    She leaves at 16:30. At 17:20 a crash blocks the highway ahead of her, a stretch
+    she would reach at 17:35. Her last leg, Kestrel's ring road, is clear at 16:30
+    but full by the time she gets there. That night, an editor adds a new road.
+  small: >-
+    Alder Road in Kestrel is one segment with no point for any house. Its even
+    side runs from number 2 to number 42, so number 12 sits a quarter of the way
+    along, on the even side. The problem kept in mind from the question: our fast
+    routes come from work done ahead of time, on the roads as they were. The crash
+    at 17:20 changes one highway's cost. Can Lena's route avoid it before she
+    gets there at 17:35? Step 9 pays it off.
+  values:
+    driver: Lena
+    sister: Mira
+    home: Brindle
+    city: Kestrel
+    address: '12 Alder Road'
+    leaves: '16:30'
+    crash: '17:20'
+    crash_reached: '17:35'
+
+scope:
+  asks:
+    - you: How many people, and doing what?
+      them: 'Phones fetch about {{daily_tiles}} a day; a screen of map is about a dozen squares. People ask for about {{route_requests}} a day, and {{nav_sessions}} are navigating at the evening peak.'
+    - you: Which ways of travelling?
+      them: Driving only. Walking, cycling and public transport can come later.
+    - you: How fast must a route come back?
+      them: Well under a second from tap to screen, so the server has a few hundred milliseconds at the slowest.
+    - you: Where does traffic come from?
+      them: 'From phones of people who agreed to share their position while navigating, about every {{ping_s}}.'
+    - you: How often does the map change?
+      them: Edits to roads, places and house numbers arrive all day. They must be on the map and in routes by the next morning. A road that closes suddenly must leave routes within minutes.
+    - you: How big is the road network?
+      them: 'About {{graph_edges}}, counting each direction of a two-way road on its own.'
+    - you: How good must the arrival time be?
+      them: On an hour's drive, most arrivals within a few minutes of what we said, including when traffic builds on the way.
+  must:
+    - Show the map anywhere on earth, from the whole world down to single streets, in any language and in a light or dark look.
+    - Find a place, a street or an address from typed words, and put a pin where it is.
+    - Return the fastest driving route between two points, with an arrival time that counts live traffic.
+    - Put each day's edits on the map and in routes by the next morning, and keep closed roads out of routes within minutes.
+  well:
+    - '{{tile_rps}} at peak, each answered in tens of milliseconds.'
+    - '{{all_route_qps}} at peak, each in a few hundred milliseconds at the slowest.'
+    - Traffic in routes within a few minutes.
+    - Most arrival times within a few minutes on an hour's drive.
+  not_now:
+    - Walking, cycling and public transport. They come back as a variant for practice.
+    - Offline maps, reviews and photos of places, and the tools editors use.
+    - Spoken turn-by-turn guidance, which the phone makes from the route we send.
+
+steps:
+  - id: draw-on-request
+    title: Show the map around Lena
+    reason:
+      kind: requirement
+      says: 'Lena opens the map on Kestrel. Her screen needs a picture of the streets there.'
+    idea: >-
+      Keep every road, area and place in one database. When a phone asks for a
+      view, a map server reads what lies inside it and draws a picture. Lena pans
+      or zooms, and the server draws again.
+    moves: [simplest-design]
+    cost: Every pan and every zoom by every person is a fresh drawing on our servers.
+    leaves_open: Fine for a city. Billions of views a day would need a drawing farm.
+    numbers: []
+    term: null
+    pictures: [map:draw-on-request, one-view]
+    ask: What's the simplest way to show Lena the streets of Kestrel?
+    wrong:
+      - says: 'Send the phone every road in the database'
+        breaks: 'the world''s roads are far too big for a phone to fetch'
+    exit: What does the server do each time Lena pans the map?
+
+  - id: tiles
+    title: Serve billions of map views a day
+    reason:
+      kind: number
+      n: draw_cores
+      against: tile_rps
+      says: 'A screen is about a dozen map squares. At {{tile_rps}}, drawing each square when it is asked for keeps {{draw_cores}} busy.'
+    idea: >-
+      Cut the world into fixed squares, called tiles. At the top zoom one tile
+      holds the world, and each zoom in cuts every tile into four. A tile is named
+      by its zoom, column and row, so a phone works out which tiles cover its
+      screen by arithmetic. The tile for Alder Road is the same for everyone who
+      looks at it, so it is made once, kept in a tile store, and copied into edge
+      caches, servers near people that keep tiles they have already sent. We assume
+      the edges answer {{cdn_hit}} of requests, so only {{origin_rps}} reach the
+      tile store.
+    moves: [breaking-number, options-with-verdicts]
+    options:
+      - try: 'More map servers drawing on request'
+        verdict: breaks
+        why: 'a farm of servers, and they draw the same busy streets again and again'
+      - try: 'Cache each drawn view'
+        verdict: breaks
+        why: 'no two people frame the screen alike, so a view is almost never asked for twice'
+      - try: 'Fixed squares, made once and kept near people'
+        verdict: 'our pick'
+    cost: A phone fetches about a dozen tiles per screen instead of one picture.
+    leaves_open: What goes inside a tile? Made ahead of time, a picture for every zoom gets very big.
+    numbers: [tile_rps, draw_cores, cdn_hit, origin_rps]
+    term: tile-pyramid
+    pictures: [map:tiles, zooming-in, tile-traffic]
+    ask: Phones ask for {{tile_rps}}. Drawing them on request keeps {{draw_cores}} busy. What can we do once instead of every time?
+    wrong:
+      - says: 'Cache each drawn view'
+        breaks: 'two people rarely frame the same view, so the cache almost never hits'
+    exit: Why does naming a tile by zoom, column and row let edge caches answer most requests?
+
+  - id: map-data
+    title: Fill each tile with data, not a picture
+    reason:
+      kind: number
+      n: raster_store
+      against: pyramid_bytes
+      says: >-
+        A picture blurs when it is enlarged, so street detail needs pictures down to
+        zoom {{raster_zoom}}. One per language, look and screen, that comes to
+        {{raster_store}}. And a new language or look means drawing it all again.
+    idea: >-
+      A tile holds map data: roads as lines, areas as shapes, labels as points with
+      their names. The phone draws it, in Lena's language and her dark look. Lines
+      stay sharp when enlarged, and by zoom {{max_zoom}} a tile holds every road
+      there is, so the store stops there, and the phone draws that tile larger for
+      deeper zooms. Open sea is one shared tile. That leaves {{stored_tiles}},
+      {{pyramid_bytes}} in all.
+    moves: [breaking-number, options-with-verdicts]
+    options:
+      - try: 'Pictures of every zoom, drawn ahead'
+        verdict: breaks
+        why: '{{raster_store}}, drawn again for every new language or look'
+      - try: 'Pictures drawn when first asked, then cached'
+        verdict: 'works at a cost'
+        why: 'the first view of a quiet place waits for drawing, and a new look starts every cache empty'
+      - try: 'Map data to zoom {{max_zoom}}, drawn by the phone'
+        verdict: 'our pick'
+    cost: >-
+      The phone draws every frame, so it needs a recent phone. Old phones get
+      pictures drawn when asked from the same tiles, cached at the edge.
+    leaves_open: Lena can see Kestrel. Now she types her sister's address.
+    numbers: [raster_zoom, raster_store, max_zoom, stored_tiles, pyramid_bytes]
+    term: vector-tile
+    pictures: [map:map-data, tile-sizes, two-looks, past-last-zoom]
+    ask: A picture of every tile in every language comes to {{raster_store}}. What could a tile hold instead?
+    wrong:
+      - says: 'Store pictures, but only in English'
+        breaks: 'the map must show every language people use, and a dark look'
+    exit: Why can the store stop at zoom {{max_zoom}} when people zoom deeper?
+
+  - id: find-address
+    title: Find the house Lena typed
+    reason:
+      kind: example
+      says: >-
+        Lena types 12 Alder Road. The map knows Alder Road, a segment with houses
+        2 to 42 on its even side, but no point for number 12.
+    idea: >-
+      Keep, for every street segment, the house numbers at each end and on each
+      side. Number 12 is placed along its segment by its number: a quarter of the
+      way from 2 to 42, on the even side, set back from the road.
+    moves: [tiny-example]
+    worked: >-
+      The even side runs 2 to 42. Number 12 is ten past the start, out of forty, so
+      it goes a quarter of the way along, on the even side of the road. The pin
+      lands beside the road, never on the road itself.
+    cost: >-
+      A pin by number can be a few houses off on a street with uneven plots. Words
+      are matched by their beginnings, or a letter off, and ranked by nearness to
+      the screen. The index of places is {{place_index_bytes}}, so it is split by
+      region; a town or postcode in the words picks that town's region.
+    leaves_open: Lena has a point to drive to. Now she needs the way there.
+    numbers: [place_index_bytes]
+    term: geocoding
+    pictures: [map:find-address, alder-road]
+    ask: Number 12 has no point of its own. Where does Lena's pin go?
+    wrong:
+      - says: 'Put the pin in the middle of the street'
+        breaks: 'on a long road it can be hundreds of metres from the house'
+      - says: 'Search only the words, like a text search'
+        breaks: 'it finds the street but never says where the house is'
+    exit: How does a number between two known end numbers become a point?
+
+  - id: road-graph
+    title: Find the fastest way there
+    reason:
+      kind: requirement
+      says: 'Lena asks for the fastest drive from Brindle to the pin on Alder Road.'
+    idea: >-
+      Treat the roads as a graph: junctions joined by one-way segments, each with a
+      cost in seconds, its length over its speed. The fastest route is the cheapest
+      path. A search grows out from the start, always settling the nearest unsettled
+      junction next, until it reaches the end.
+    moves: [tiny-example]
+    worked: >-
+      Five junctions: Home, A, B, C and Mira's. Home to A takes 60 seconds, Home to
+      B 120, A to B 30, A to C 300, B to C 90, C to Mira's 60. The search settles
+      Home at 0, A at 60, B at 90 through A, C at 180 through B, and Mira's at
+      240. The direct road from A to C is never used.
+    cost: >-
+      For a short trip, a few junctions. The search spreads in every direction, so
+      Lena's two hours settle millions, and a drive across a country settles
+      {{dijkstra_settled}}, which takes {{dijkstra_s}} on one core.
+    leaves_open: Seconds for one route, against a budget of a few hundred milliseconds.
+    numbers: [dijkstra_settled, dijkstra_s]
+    term: dijkstra
+    pictures: [map:road-graph, small-graph, long-drive]
+    ask: The roads are junctions joined by segments with a time each. How do you find the fastest path from Lena's home to Mira's?
+    wrong:
+      - says: 'Take the road that points most toward Kestrel at every junction'
+        breaks: 'a direct road can be slow, so it misses the faster way round'
+    exit: Why does the search settle the nearest junction first?
+
+  - id: cells
+    title: Answer a long drive in milliseconds
+    reason:
+      kind: number
+      n: dijkstra_s
+      says: >-
+        A long drive takes {{dijkstra_s}} of search, against a budget of a few
+        hundred milliseconds. And routes come at {{all_route_qps}}, counting the
+        other routes we offer and drivers checking for a better one.
+    idea: >-
+      Do most of the work before anyone asks. Split the graph into cells: small
+      cells inside town-sized cells inside country-sized ones, cut by the roads
+      alone. Each cell keeps the cost from every point where a road crosses its
+      border to every other, through the cell. Lena's search reads every street
+      only in the small cells round Brindle and round Alder Road, and in between it
+      reads only crossing costs, using the biggest cells in the middle. That is
+      about {{cell_settled}}, in {{cell_ms}}. The answer is a path through cells,
+      unpacked back into segments.
+    moves: [breaking-number, one-hard-idea, options-with-verdicts, tiny-example]
+    worked: >-
+      One cell with three border points, P, Q and R. Inside it are fifty streets,
+      but the cell keeps one number for each pair: P to Q 400 seconds, P to R 650, Q
+      to R 300. A search entering at P reads those three, never the fifty streets.
+    options:
+      - try: 'Search from both ends, leaning toward the goal'
+        verdict: breaks
+        why: 'a few times faster, still seconds a route'
+      - try: 'Rank junctions by importance and add shortcuts that skip the minor ones'
+        verdict: 'works at a cost'
+        why: 'faster than cells, under a millisecond, but its ranking is built from the costs; we come back to that when costs start to move'
+      - try: 'Nested cells with crossing costs worked out ahead'
+        verdict: 'our pick'
+    cost: >-
+      Cutting the cells takes hours, but only when roads change. Working out the
+      crossing costs takes seconds, and they take memory beside the graph.
+    leaves_open: Searches over cells still keep many cores busy at peak. How do many servers share one graph?
+    numbers: [dijkstra_s, all_route_qps, cell_settled, cell_ms]
+    term: graph-partitioning
+    pictures: [map:cells, lena-search, crossing-table]
+    ask: Seconds a route, against a few hundred milliseconds. What could be worked out before anyone asks?
+    wrong:
+      - says: 'Save every route anyone asked for'
+        breaks: 'there are too many pairs of points, and almost no one asks the same pair twice'
+      - says: 'Search from both ends at once'
+        works_at_a_cost: 'a few times fewer junctions, still seconds a route'
+      - says: 'Rank junctions by importance and add shortcuts'
+        works_at_a_cost: 'faster than cells, but the ranking is built from the costs, which traffic is about to move'
+    exit: What does a search read in the middle of a long drive, and what only near the ends?
+
+  - id: every-server
+    title: Share the graph across many servers
+    reason:
+      kind: number
+      n: busy_cores
+      says: 'Searches over cells keep {{busy_cores}} busy at peak. That is many servers, and each search needs the graph.'
+    idea: >-
+      Copy the whole graph, with its cells, to every route server. It takes
+      {{graph_bytes}}, {{graph_share}} of one server's memory. A load balancer
+      sends each request to any route server, and a search never leaves its
+      server's memory.
+    moves: [breaking-number, options-with-verdicts]
+    options:
+      - try: 'A server per region of the world'
+        verdict: 'works at a cost'
+        why: 'a drive across a border needs two servers, with their halves joined into one route, and one busy region can''t borrow another''s servers'
+      - try: 'One graph split across servers'
+        verdict: 'works at a cost'
+        why: 'a network hop each time a route crosses parts, and a harder search'
+      - try: 'The whole graph on every server'
+        verdict: 'our pick'
+    cost: >-
+      A new graph is loaded on every server. Each server also keeps road shapes
+      and a grid of which segments lie where, {{shapes_bytes}}, to snap points and
+      draw routes. A second set of costs and the speed curves to come must fit too.
+    leaves_open: The costs are speed limits. Lena's highway is about to jam, and nothing knows.
+    numbers: [busy_cores, graph_bytes, graph_share, shapes_bytes]
+    term: replication
+    pictures: [map:every-server, graph-placement]
+    ask: The search needs {{busy_cores}}. Do we split the graph across servers, or copy it?
+    wrong:
+      - says: 'Split the graph so no server holds it all'
+        works_at_a_cost: 'a network hop each time a route crosses parts, and a harder search; the whole graph fits, so a copy is simpler'
+    exit: Why can every route server hold the whole world?
+
+  - id: phone-speeds
+    title: Turn moving phones into road speeds
+    reason:
+      kind: requirement
+      says: >-
+        Routes must count live traffic, and so far every cost is a speed limit. A
+        jam on Lena's highway shows only in the phones of people driving it.
+    idea: >-
+      Match the whole run of one phone's reports at once, not each report on its
+      own: pick the segments near the reports that can really be driven between
+      them in the time between. That gives crossings: this phone crossed this
+      segment in so many seconds. For a phone still on a segment, the speed is the
+      metres it has moved over the seconds taken, so a crawling car shows within a
+      few reports. Each minute a segment's speed is the middle of its
+      crossings, mixed with its typical speed for that quarter hour of the week by
+      how many phones crossed it. The nightly build makes typical speeds from the
+      stored crossings.
+    moves: [tiny-example, options-with-verdicts]
+    worked: >-
+      One highway segment at 17:21. Five phones cross it in 42, 45, 47, 50 and 300
+      seconds. The 300 is a van stopped at the side. The average is about 97
+      seconds, which says the road is jammed. The middle is 47, which says it
+      isn't.
+    options:
+      - try: 'Put each report on the nearest road'
+        verdict: breaks
+        why: 'a car on the highway lands on the service road beside it'
+      - try: 'Average the crossings'
+        verdict: breaks
+        why: 'one stopped van drags the whole road down'
+      - try: 'Match the whole run, take the middle crossing, mix with typical'
+        verdict: 'our pick'
+    cost: >-
+      Across the network, a segment with data sees about {{phones_per_segment}} on
+      average, so quiet roads add up a few minutes of crossings, and no speed is made
+      from fewer than a few phones. Matching {{ping_rps}} keeps {{match_cores}}
+      busy, so the traffic service runs on many workers: reports go to a worker by
+      trip id, crossings by segment id. A dead worker's trips move, losing a few
+      reports.
+    leaves_open: At 17:22 the highway's speed has fallen. The cells' crossing costs still use the old one.
+    numbers: [ping_rps, phones_per_segment, match_cores]
+    term: map-matching
+    pictures: [map:phone-speeds, two-roads, one-minute]
+    ask: A report says where a phone is, not which road it is on. How do reports become a speed for Lena's highway?
+    wrong:
+      - says: 'Use the speed the phone reports'
+        breaks: 'it still has to say which road, and one slow car becomes the road''s speed'
+    exit: Why take the middle crossing, and why count phones still on the segment?
+
+  - id: recost
+    title: Route around a crash within minutes
+    reason:
+      kind: example
+      says: >-
+        The problem from the question. At 17:20 the crash makes one segment of the
+        highway ten times slower. Every crossing cost through that cell was worked out from
+        the old speed. Lena reaches it at 17:35.
+    idea: >-
+      The cells were cut by the roads alone, so the crash changes none of them.
+      Only crossing costs change. Each minute the traffic service sends every route
+      server the segments whose speed changed. The server writes this minute's and
+      last minute's changes into its idle second set of costs, works out again the crossing costs of the cells they touch,
+      smallest cells first, then switches to the new set in one step, so a search
+      never sees half of each. Even if every cell in the world changed, it takes
+      {{custom_s}}. Lena's phone checks every {{recheck_min}} and gets a route round
+      the crash. A closed road is the same: a cost too high to use, sent with the
+      next minute's costs.
+    moves: [tiny-example, options-with-verdicts]
+    worked: >-
+      The crash sits inside the cell from step 6. The segment's 50 seconds become
+      500, so P to Q goes from 400 seconds to 850. Say the only other way inside is
+      by R, 650 + 300 = 950, so the path inside stays. P to R and Q to R don't cross the segment and stay as they are. The cell
+      above it adds up its new numbers, and so on to the top. Speed falls by about
+      17:22, costs by 17:23, and Lena's phone has a new route by about 17:25.
+    options:
+      - try: 'Rebuild the importance ranking with the new costs'
+        verdict: breaks
+        why: 'a ranking built from the costs takes hours for the world, so the crash reaches routes hours late'
+      - try: 'Search the plain graph near the crash'
+        verdict: breaks
+        why: 'every larger cell above it keeps a stale crossing cost, and opening them street by street loses the speed-up'
+      - try: 'Keep the cells, work out their crossing costs again'
+        verdict: 'our pick'
+    cost: >-
+      Each server sets aside {{recost_cores}} for it, so the fleet is
+      {{route_servers}} with a spare; surviving a lost data centre takes more. Two servers can be a minute apart, so two
+      requests may get slightly different routes for a minute.
+    leaves_open: Lena's route is right. Her arrival time adds up today's speeds, for roads she reaches two hours from now.
+    numbers: [custom_s, recheck_min, recost_cores, route_servers]
+    term: re-costing
+    pictures: [map:recost, crash-table, crash-timeline]
+    ask: At 17:20 one segment of the highway gets ten times slower. What in the work done ahead has to change?
+    wrong:
+      - says: 'Rebuild the precomputation every minute'
+        breaks: 'cutting the graph again takes hours'
+      - says: 'Rank junctions by the new costs every minute'
+        breaks: 'a ranking built from costs takes hours for the world'
+      - says: 'Wait for the nightly build'
+        breaks: 'Lena drives into the crash'
+    exit: Why can a crash change routes within minutes without cutting the graph again?
+
+  - id: arrival-time
+    title: Say when Lena will arrive
+    reason:
+      kind: example
+      says: >-
+        At 16:30 Kestrel's ring road is clear. Lena reaches it at 18:15, in
+        the middle of its Friday rush, when it moves at half the speed.
+    idea: >-
+      Time the path segment by segment, in order, keeping a clock. Each segment
+      gets the speed expected when Lena reaches it: the live speed for about the
+      next fifteen minutes, then fading into its typical speed for that quarter
+      hour of the week.
+    moves: [tiny-example, deciding-number, options-with-verdicts]
+    worked: >-
+      Three legs. Brindle streets, 15 minutes at today's speed. The highway, 90
+      minutes clear. The ring road, 20 minutes now but 40 at 18:15, when she gets
+      there. Today's speeds say 18:35. The clock says 18:55.
+    options:
+      - try: 'Add up today''s speeds'
+        verdict: breaks
+        why: 'it misses the rush that builds while she drives'
+      - try: 'Typical speeds only'
+        verdict: breaks
+        why: 'it misses anything happening now'
+      - try: 'Live for the near part, typical later'
+        verdict: 'our pick'
+    cost: >-
+      The path is still chosen on this minute's costs; only the timing looks
+      ahead. Typical speeds for every segment would take {{profile_raw}}; most
+      roads follow one of a few thousand weekly shapes, so each segment names a
+      shape and a scale, and the curves take {{profile_small}}. With the graph,
+      road shapes and second set of costs, that is {{memory_share}} of a server.
+      A small model, a formula fitted to finished trips, corrects the sum.
+    leaves_open: Tonight an editor adds a new road. The tiles, the graph and the index were all built from yesterday's roads.
+    numbers: [profile_raw, profile_small, memory_share]
+    term: speed-profile
+    pictures: [map:arrival-time, three-legs, weekly-shapes]
+    ask: Lena reaches the ring road at 18:15. What speed should it get?
+    wrong:
+      - says: 'Today''s speed'
+        breaks: 'the ring road is clear now and full when she gets there'
+      - says: 'Find the path itself on the speeds of when each road is reached'
+        works_at_a_cost: 'better for long drives, but the cells hold one set of costs; a second set from an hour ahead is the cheap version'
+    exit: Why does an arrival time need the speed of each road when the car gets there?
+
+  - id: nightly-build
+    title: Put a day's edits on the map by morning
+    reason:
+      kind: requirement
+      says: 'An editor adds a road near Alder Road. By morning it must be on the map, in routes and in search.'
+    idea: >-
+      Each night the builder checks the day's edits, then rebuilds only what they
+      touch. A new road changes one or two tiles at zoom {{max_zoom}}, and the tile
+      above each at every zoom, built from its four children. Changed tiles keep
+      their addresses, and the tile store tells the edge caches which ones changed,
+      by area. Phones keep a tile a few hours, then ask whether it changed. The place index updates the streets and house numbers that changed.
+      The graph is cut again with its cells, and goes to one route server first,
+      which must route a set of test trips about as before. Each server loads the
+      new graph with the current live costs before it serves.
+    moves: [options-with-verdicts, numbered-flow]
+    options:
+      - try: 'Put the build number in every tile''s address'
+        verdict: breaks
+        why: 'every address changes each night, so the edge caches start empty and the morning rush hits the tile store'
+      - try: 'Rebuild every tile each night'
+        verdict: 'works at a cost'
+        why: 'all {{stored_tiles}} rebuilt and resent for a change to {{dirty_share}} of them'
+      - try: 'Rebuild the touched tiles at the same address, and tell the caches'
+        verdict: 'our pick'
+    cost: >-
+      A day's edits change {{dirty_tiles}}, which one server rebuilds in
+      {{dirty_build_min}}. An edge that never hears a tile changed serves the old
+      one until its copy expires, a few hours at most.
+    leaves_open: Nothing. This is the final design.
+    numbers: [dirty_share, dirty_tiles, dirty_build_min]
+    term: cache-invalidation
+    pictures: [map:nightly-build, one-edit, morning-load]
+    ask: A day's edits changed {{dirty_share}} of the tiles. How do the new tiles get to phones without emptying the caches?
+    wrong:
+      - says: 'A new address for every tile each build'
+        breaks: 'the caches start empty every morning'
+      - says: 'Let the caches expire tiles on their own'
+        works_at_a_cost: 'the new road shows up only when each copy expires, at a different time in each place'
+    exit: Why does a changed tile keep its address?
+
+final:
+  picture: map:final
+  flows:
+    - id: flow-route
+      title: Lena asks for a route
+      lines:
+        - Lena's phone sends Brindle and the pin on Alder Road to the load balancer, which picks any route server.
+        - The server snaps each end to its nearest segment.
+        - It searches streets near both ends and crossing costs in between, on this minute's set of costs.
+        - It unpacks the path through cells back into segments.
+        - It times each segment at the speed expected when Lena reaches it, and corrects the sum.
+        - The phone shows the route and its arrival time, and fetches tiles along it from the edge caches.
+    - id: flow-traffic
+      title: A crash reaches Lena's route
+      lines:
+        - Phones on the highway report their positions every {{ping_s}}.
+        - The traffic service matches each phone's run of reports to segments, and turns them into crossings.
+        - Each minute, it takes the middle crossing of each segment and mixes it with the typical speed.
+        - It sends the segments whose speed changed to every route server.
+        - Each server works out again the crossing costs those segments touch, and switches to the new set.
+        - Lena's phone checks for a better route, and gets one round the crash.
+  stored: stores
+
+recap:
+  picture: map:final
+  check_yourself: from-exits      # one question per step, from each step's exit
+
+go_deeper:
+  - id: turns-and-options
+    title: 'Turns, avoiding tolls, and leaving later'
+    covers: 'a turn''s own cost on a pair of segments, forbidden turns, turn tables that grow the search and memory, a set of costs for each avoid option re-costed every few minutes and left out of the fleet estimate, and typical-speed sets for a later departure'
+  - id: other-routes
+    title: 'Offering other routes'
+    covers: 'other meeting points of the search from both ends, keeping only routes that differ by about half and are not much slower, and each server counting the routes it sent down a road as a rough spread at the next re-cost'
+  - id: failures
+    title: 'A closed road, and parts that fail'
+    covers: 'why silence alone can''t close a road, where closures come from, the traffic service stopping (typical speeds), a route server dying (another answers), a data centre lost (spare in its neighbours), and a restarted server taking the current costs first'
+    pictures: [server-restart]
+  - id: graph-rollout
+    title: 'Rolling out tonight''s graph'
+    covers: 'checking edits, one server first with test trips, the old graph kept loaded, and segment ids kept across builds'
+  - id: missed-word
+    title: 'An edge that never hears a tile changed'
+    covers: 'expiry and asking the tile store again, dropping by area, neighbouring tiles from two builds, and a version in each changed tile''s address'
+    pictures: [missed-word]
+  - id: privacy
+    title: 'Keeping trips untraceable'
+    covers: 'trip ids that change every trip, each trip''s ends left out of the stored crossings, and never fewer than a few phones in a speed'
+  - id: checking-arrivals
+    title: 'Checking arrival times'
+    covers: 'finished trips as tests, by region and hour, and the second set of costs an hour ahead for long drives'
+  - id: other-ways
+    title: 'Other ways'
+    covers: 'ranking junctions by the roads alone and re-costing its shortcuts, offline maps, and public transport'
+
+pictures:
+  - id: question
+    shows: 'Lena''s Friday: the map, an address, a route, a crash, an arrival'
+    kind: 'question picture'
+    look: sketch
+    where: question
+  - id: map
+    shows: 'The system, a stage per step'
+    kind: 'growing system map'
+    look: sketch
+    where: 'every step'
+    stages: [draw-on-request, tiles, map-data, find-address, road-graph, cells, every-server, phone-speeds, recost, arrival-time, nightly-build]
+    note: 'the map server leaves at tiles; edge caches, the tile store and the builder come at tiles; search servers with the place index at find-address; route servers at road-graph, copied behind a load balancer at every-server; the traffic service and past crossings at phone-speeds, its arrow to route servers at recost; edits at nightly-build'
+  - id: one-view
+    shows: 'One view drawn by a server on request'
+    kind: 'hand-made drawing'
+    look: sketch
+    where: draw-on-request
+  - id: zooming-in
+    shows: 'One tile and its four children, named by zoom, column and row'
+    kind: 'nested squares, three stages'
+    look: sketch
+    where: tiles
+    stages: [top, one-down, two-down]
+  - id: tile-traffic
+    shows: 'Tile requests at peak, and the share that reaches the tile store'
+    kind: 'bar chart'
+    look: clean
+    where: tiles
+  - id: tile-sizes
+    shows: 'Pictures of every tile against map data to the last stored zoom'
+    kind: 'bar chart to scale'
+    look: clean
+    where: map-data
+  - id: two-looks
+    shows: 'One data tile drawn in two languages and two looks'
+    kind: 'side-by-side drawing'
+    look: sketch
+    where: map-data
+  - id: past-last-zoom
+    shows: 'Zooming past the last stored tile: the phone draws it larger'
+    kind: 'strip of zooms'
+    look: sketch
+    where: map-data
+  - id: alder-road
+    shows: 'Alder Road''s end numbers and where number twelve goes'
+    kind: 'one segment, step-through'
+    look: sketch
+    where: find-address
+    stages: [ends, pin]
+  - id: small-graph
+    shows: 'Five junctions settled one by one from Home'
+    kind: 'graph, step-through'
+    look: sketch
+    where: road-graph
+  - id: long-drive
+    shows: 'The search spreading in every direction on a long drive'
+    kind: 'hand-made drawing'
+    look: sketch
+    where: road-graph
+  - id: lena-search
+    shows: 'Lena''s search: streets near both ends, cells in between'
+    kind: 'nested regions, step-through'
+    look: sketch
+    where: cells
+    stages: [streets, small-cells, big-cells]
+  - id: crossing-table
+    shows: 'One cell''s border points and its costs across'
+    kind: 'table'
+    look: clean
+    where: [cells, recost]
+    stages: [cells, recost]
+  - id: graph-placement
+    shows: 'Three ways to place the graph on route servers'
+    kind: 'side-by-side drawings'
+    look: sketch
+    where: every-server
+  - id: two-roads
+    shows: 'A highway and its service road: nearest road against the whole run'
+    kind: 'map with points, two stages'
+    look: sketch
+    where: phone-speeds
+    stages: [nearest, whole-run]
+  - id: one-minute
+    shows: 'Five crossings of one segment: the average and the middle'
+    kind: 'bar chart'
+    look: clean
+    where: phone-speeds
+  - id: crash-table
+    shows: 'The crash changes one segment; one cell''s costs change, then the cells above'
+    kind: 'nested cells, step-through'
+    look: sketch
+    where: recost
+    stages: [crash, small-cell, upward, switch]
+  - id: crash-timeline
+    shows: 'From the crash to Lena''s new route, minute by minute'
+    kind: timeline
+    look: clean
+    where: recost
+  - id: three-legs
+    shows: 'Lena''s three legs timed at today''s speed and at the speed when reached'
+    kind: 'bands on a time axis'
+    look: clean
+    where: arrival-time
+  - id: weekly-shapes
+    shows: 'Segments naming a shared weekly shape and a scale'
+    kind: 'small charts with arrows'
+    look: sketch
+    where: arrival-time
+  - id: one-edit
+    shows: 'A new road touches one tile at each zoom, up to the top'
+    kind: 'pyramid, step-through'
+    look: sketch
+    where: nightly-build
+  - id: morning-load
+    shows: 'Tile store load next morning: new addresses against the same ones'
+    kind: 'bar chart'
+    look: clean
+    where: nightly-build
+  - id: flow-route
+    shows: 'Lena asks for a route'
+    kind: 'numbered flow, animated'
+    look: sketch
+    where: final
+  - id: flow-traffic
+    shows: 'A crash reaches Lena''s route'
+    kind: 'numbered flow'
+    look: sketch
+    where: final
+  - id: stores
+    shows: 'What''s stored where'
+    kind: tables
+    look: clean
+    where: final
+  - id: server-restart
+    shows: 'A route server coming back after missing some minutes'
+    kind: step-through
+    look: sketch
+    where: 'go deeper'
+  - id: missed-word
+    shows: 'One edge misses the word that a tile changed'
+    kind: timeline
+    look: clean
+    where: 'go deeper'
+
+# numbers_draft: formulas; numbers.yaml computes them.
+#   tile_rps        = daily_tiles / DAY * peak_factor
+#   origin_rps      = tile_rps * (1 - cdn_hit / 100)
+#   draw_cores      = tile_rps * tile_build_ms / 1000
+#   stored_tiles    = 4 ** max_zoom * 4 / 3 * land_share / 100
+#   pyramid_bytes   = stored_tiles * tile_bytes
+#   raster_store    = 4 ** raster_zoom * 4 / 3 * land_share / 100 * raster_bytes * raster_versions
+#   dijkstra_s      = dijkstra_settled / settle_rate
+#   all_route_qps   = route_requests / DAY * peak_factor * (1 + alts_per_route) + nav_sessions / (recheck_min * 60)
+#   cell_ms         = 1000 * cell_settled / settle_rate
+#   busy_cores      = all_route_qps * cell_ms / 1000
+#   graph_bytes     = graph_edges * edge_bytes
+#   graph_share     = 100 * graph_bytes / server_memory
+#   ping_rps        = nav_sessions / ping_s
+#   phones_per_segment = ping_rps * 60 / live_segments / (crossing_s / ping_s)
+#   custom_s        = graph_edges * custom_ns / 1e9 / server_cores
+#   recost_cores    = custom_s * server_cores / 60
+#   route_servers   = ceil(busy_cores / (server_cores * core_util / 100 - recost_cores)) + 1
+#   profile_raw     = graph_edges * 7 * 24 * 4   (one byte per quarter hour of the week)
+#   profile_small   = graph_edges * profile_ref_bytes
+#   shapes_bytes    = graph_edges * shape_bytes
+#   memory_share    = 100 * (graph_bytes + shapes_bytes + graph_edges * cost_set_bytes + profile_small) / server_memory
+#   dirty_tiles     = stored_tiles * dirty_share / 100
+#   dirty_build_min = dirty_tiles * tile_build_ms / 1000 / server_cores / 60
+#   match_cores     = ping_rps * match_us / 1e6
+# aside: dijkstra_cores, route_qps, recheck_qps, index_servers
