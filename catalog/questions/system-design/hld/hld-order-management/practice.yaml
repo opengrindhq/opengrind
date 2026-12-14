@@ -1,0 +1,213 @@
+# Practice on your own: the plan, and the checkpoints a design must pass, three hints each.
+brief: Design the back office for an online shop's orders. Orders come from the web shop, apps and marketplace
+  feeds, {{orders_per_day}}, and channels resend after a timeout. Each order goes through payment, packing,
+  shipping and delivery, run by outside services that call back. A failed step after payment must give
+  the money back. Staff search orders and cancel many at once.
+plan:
+- part: 'Scope: channels, steps, who calls back'
+  minutes: 5
+- part: Take an order once, and track its step
+  minutes: 10
+- part: Late news, lost messages and repeated calls
+  minutes: 12
+- part: Undo, and orders that go quiet
+  minutes: 8
+- part: Shards, search and bulk edits
+  minutes: 10
+checkpoints:
+- id: app-waits
+  case: Rosa's lamp is placed in the app. How long does the app wait for your answer, and what happens
+    after?
+  passes: Intake saves the order and answers at once. Payment, packing and shipping happen later, driven
+    by workers and callbacks.
+  steps:
+  - one-table
+  hints:
+  - How long does packing take?
+  - The app needs an order id, not a delivery.
+  - Save at placed, answer, and drive the rest from a queue and callbacks.
+- id: lost-answer
+  case: Intake saves Wren, but its answer to the app is lost. The app sends Wren again. How many orders
+    does Rosa have?
+  passes: One. A unique key row for the channel and Wren, written with the order in one transaction, refuses
+    the copy, which gets the first order id back.
+  steps:
+  - resend
+  hints:
+  - Who knows that the two sends are one order?
+  - The store can refuse a second row by itself.
+  - Make the channel and its id a primary key, written in the same transaction as the order.
+- id: racing-copies
+  case: Two copies of Wren reach two intake servers a few milliseconds apart. Each first looks for Wren.
+    Does your design make one order?
+  passes: Yes, but not by looking. The unique key makes the second insert fail, whatever order the servers
+    run in.
+  steps:
+  - resend
+  hints:
+  - Can both look before either inserts?
+  - A read then a write is two steps.
+  - Let the store's unique key decide, in one transaction with the order.
+- id: four-reports
+  case: Wren is at paid. Packed, shipped, shipped again, then a delayed packed arrive. Where does Wren
+    end, and how many times is the carrier asked?
+  passes: At shipped, asked once. Each report is a guarded move from the step before; the repeat and the
+    late packed change nothing.
+  steps:
+  - late-news
+  hints:
+  - What step must Wren be at for packed to make sense?
+  - Check and write in one statement.
+  - Update to packed only where the step is still paid; no row means repeat or late.
+- id: ahead
+  case: The carrier's shipped report arrives before the warehouse's packed. What do you answer the carrier?
+  passes: Not yet. Its sender retries later, when packed may have come; a sender that gives up is caught
+    by the job that finds quiet orders.
+  steps:
+  - late-news
+  - stuck
+  hints:
+  - Is the report wrong, or just early?
+  - The sender can try again.
+  - Answer not yet, and let the quiet-order job catch a sender that gives up.
+- id: crash-after-save
+  case: Intake saves Wren and dies before telling the workers. Does Rosa's lamp ever get charged?
+  passes: Yes. The message was saved as an outbox row in the same transaction, and the relay sends it.
+  steps:
+  - outbox
+  hints:
+  - The server that would retry is gone.
+  - The store saves things together or not at all.
+  - Save the message as a row with the change, and let a relay send unsent rows.
+- id: sent-twice
+  case: The relay puts Wren's paid change on the log, then dies before marking it sent. What happens when
+    it comes back?
+  passes: It sends the change again. The store's guarded move changes nothing, and outside calls are keyed,
+    so a repeated call starts nothing new.
+  steps:
+  - outbox
+  - call-once
+  hints:
+  - Does the relay know the send landed?
+  - Which parts would act on a repeat?
+  - A repeat moves nothing in the store, and a keyed call repeated starts nothing new.
+- id: charged-twice
+  case: A worker charges Rosa and dies before moving Wren to paid. The next worker gets the same message.
+    Is Rosa charged twice?
+  passes: No. The charge carries a key, the order id with charge. Payment acts on it once, and the repeat
+    gets that charge's answer as it stands now.
+  steps:
+  - call-once
+  hints:
+  - Can you write down the charge before making it?
+  - The payment service can remember a request.
+  - Send a key of order id plus action; a repeat gets that request's answer, pending or final.
+- id: pending
+  case: Payment answers pending for Wren. What does the worker do, and what happens to the orders behind
+    Wren in the log?
+  passes: It saves a next try time on Wren's row and moves on. A timer job puts Wren back later, so the
+    orders behind it don't wait.
+  steps:
+  - call-once
+  hints:
+  - What would waiting do to the next message?
+  - The store can remember when to try again.
+  - Save a next try time, move on, and let a timer job requeue it by the same key.
+- id: rug
+  case: Rosa's rug is paid and packed, and the carrier can never deliver it. What does she end with, and
+    in what order?
+  passes: Cancelled first, by a guarded move, then unpacked, then refunded, each keyed. She ends at refunded
+    with her money back.
+  steps:
+  - undo
+  hints:
+  - What must be saved before any undo?
+  - The last step done is undone first.
+  - Move to cancelled, then unpack, then refund, each with its own key.
+- id: late-success
+  case: You cancel the rug while its charge is still pending. Then payment reports it went through. What
+    happens?
+  passes: The undo settled the charge first, voiding it by its key or waiting for its final answer, since
+    a refund sent while it was pending would find nothing. The late success is saved, and its refund runs.
+    Each request was recorded before its call, so the undo knew it was out.
+  steps:
+  - undo
+  hints:
+  - What does a refund find while the charge is still pending?
+  - Which requests did we send, not just hear back from?
+  - Record each request before calling; void or await one still out, then undo what went through.
+- id: lost-delivered
+  case: The carrier delivered Wren, and its callback was lost. When does Wren reach delivered?
+  passes: When the job that finds orders past their step's usual time asks the carrier, and moves Wren
+    by the same guarded update. An order still in transit gets a next check time, so it isn't asked every
+    few minutes.
+  steps:
+  - stuck
+  hints:
+  - Will the carrier call again?
+  - The history says when Wren became shipped.
+  - A job finds orders stuck past a step's usual time and asks the service in charge.
+- id: new-shard
+  case: You add a shard during a sale. A resend of Wren arrives afterwards. Does it find its first copy?
+  passes: Yes. The channel and Wren hash to a fixed bucket, buckets move whole, and the key row moves
+    with its bucket.
+  steps:
+  - shard
+  hints:
+  - What does intake hash, and to what?
+  - What happens if the count you hash to changes?
+  - Hash to a fixed set of buckets, and map buckets to shards.
+- id: stale-search
+  case: Wren ships, and a second later Tomas searches. What does he see, and what does Wren's own page
+    show?
+  passes: Search may still say packed for a few seconds. The page reads the store by id, so it says shipped.
+  steps:
+  - search
+  hints:
+  - Where does search read?
+  - Which part reads the store directly?
+  - Search reads a copy that lags; one order's page reads the store.
+- id: bulk-refunds
+  case: Tomas cancels {{bulk_orders}} during a sale. What happens to customers' new orders, and to the
+    payment service?
+  passes: The job stays below its share of the shards. Cancels are copied to an undo log, where bulk refunds
+    have their own lane paced below payment's limit, and single cancels have a separate lane. Customers'
+    orders, charges and single refunds don't wait.
+  steps:
+  - bulk-edit
+  hints:
+  - Each cancel writes to a shard, and asks for a refund.
+  - How many refunds a second can payment take?
+  - Throttle the job, and pace bulk refunds in their own lane of an undo log, below payment's limit.
+self_check:
+  mid:
+  - I answered the app at once and drove the steps in the background.
+  - I stopped a resent order from making a second one.
+  - An order only moves to the next step in my design.
+  - Staff search a copy, not every shard.
+  senior:
+  - My key is unique in the store and written in the same transaction as the order.
+  - Every report is one guarded update, and late ones change nothing.
+  - Messages are saved with the change and sent by a relay.
+  - Every outside call has a key of order id plus action.
+  - A failed step cancels first, then undoes the steps last first.
+  - My shards come from the channel's id, so resends meet.
+  staff:
+  - I handled a cancel racing a pending call, and a late success after a cancel.
+  - Adding a shard doesn't split a resend from its first copy.
+  - Bytes, not just writes, set my shard count.
+  - A bulk cancel's refunds are paced below what payment takes, apart from single cancels.
+  - Quiet orders are found by the store's clock and checked with the service in charge.
+variants:
+- id: returns
+  title: Returns
+  change: Customers can return a delivered order. Add the steps and undos a return needs, and say what
+    reuses the order's path.
+- id: split-shipments
+  title: Split shipments
+  change: One order ships as several parcels from different warehouses. What becomes the unit of the step,
+    and when is the order delivered?
+- id: regions
+  title: Several regions
+  change: Fernhill opens in a second region. Which region owns an order, and what does a resend that reaches
+    the other region find?

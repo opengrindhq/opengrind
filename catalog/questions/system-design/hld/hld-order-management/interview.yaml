@@ -1,0 +1,295 @@
+# The interviewer's notes for Order Management, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: Let's design the back office for Fernhill's orders. Take Rosa, who orders a reading lamp in the
+  Fernhill app. Orders come from the web shop, the apps and marketplace feeds, and each one goes through
+  payment, packing, shipping and delivery. Staff search orders and change many at once. How would you
+  build it?
+clarifications:
+- ask: How many orders, and from where?
+  answer: About {{orders_per_day}}, from the web shop, the apps and marketplace feeds. A sale peaks at
+    {{peak_factor}}.
+  shows: question
+- ask: Do channels ever send the same order twice?
+  answer: Yes. They resend after a timeout, for up to {{retry_horizon_days}}. About {{retry_share}} of
+    what reaches us is a repeat. Each channel has its own id for each order.
+- ask: Which steps does an order take?
+  answer: Placed, paid, packed, shipped, delivered. It may be cancelled until it ships, and refunded after
+    a cancel if it was paid. No step is skipped, and none goes back.
+- ask: Who takes the money, packs and ships?
+  answer: 'Outside services we call: a payment service, a warehouse, carriers. Payment may answer pending.
+    The warehouse and carriers call us back when they have news, and those calls can repeat or come late.'
+- ask: What if a step fails after the money is taken?
+  answer: The customer must not be left paying for an order that will never ship. You decide how.
+- ask: What do staff need?
+  answer: Search by customer, step, channel and date, and edits to many orders at once, such as cancelling
+    a batch. A big edit is {{bulk_orders}}.
+- ask: How fresh must search be?
+  answer: A few seconds behind is fine. One order's own page must be right.
+- ask: How long do we keep orders?
+  answer: '{{retention_years}}, online.'
+- ask: Do we own payment, stock or the storefront?
+  answer: No. Not the storefront, cart, prices or stock. Payment, the warehouse and carriers are outside
+    services we call as they are.
+- ask: One region or several?
+  answer: One region for now.
+path:
+- phase: Scope, and the order count
+  minutes: 5
+  steps: []
+- phase: A first design, and resent orders
+  minutes: 8
+  steps:
+  - one-table
+  - resend
+- phase: Late news, lost messages and repeated calls
+  minutes: 13
+  steps:
+  - late-news
+  - outbox
+  - call-once
+- phase: Undoing a paid order, and orders that go quiet
+  minutes: 9
+  steps:
+  - undo
+  - stuck
+- phase: 'Scale: the store at a sale''s peak'
+  minutes: 5
+  steps:
+  - shard
+- phase: 'Staff: search and bulk edits'
+  minutes: 7
+  steps:
+  - search
+  - bulk-edit
+probes:
+- step: one-table
+  first: Walk me through Rosa's lamp, from the app to delivered.
+  push:
+  - How long does the app wait for your answer?
+  - Who sets the order's step?
+  good: Saves the order at placed, answers the app at once with an order id, and drives payment, packing
+    and shipping in the background. The warehouse and carrier call back, and the step is updated from
+    those calls.
+- step: resend
+  first: The app's answer is lost and it sends the same order again. What happens?
+  push:
+  - Two copies arrive a few milliseconds apart on two servers. Which one wins?
+  - What if the same channel id comes with a different order?
+  - How long do you remember a channel's id?
+  good: Uses the channel's own order id as a key, unique in the store, written in the same transaction
+    as the order. The second copy fails on the key and gets the first order id back. Stores a fingerprint
+    of the body and refuses a mismatch. Keeps keys {{key_ttl_days}}, longer than the {{retry_horizon_days}}
+    a channel retries.
+- step: late-news
+  first: The lamp is shipped, and then the warehouse's packed report arrives late. What does your design
+    do?
+  push:
+  - Can you order reports by their timestamps?
+  - What do you answer the warehouse?
+  - A shipped report comes before packed. Now what?
+  good: 'Lists the allowed moves and makes each report one conditional update: move to the reported step
+    only if the order is at the step before. A repeat or late report changes nothing and is answered ok;
+    one ahead of the order is answered not yet so its sender retries. Rejects timestamps because the services'' clocks
+    differ.'
+- step: outbox
+  first: Your service saves the order and then crashes before telling the workers. What happens to Rosa's
+    lamp?
+  push:
+  - What if you send first and save after?
+  - Can a message now arrive twice?
+  good: Saves the message as a row in the same transaction as the change, and a relay sends unsent rows
+    to a log split by order id, marking them sent afterwards. Says a crash before the mark sends a row
+    twice; the guarded update makes that harmless in the store, but outside calls repeat too.
+- step: call-once
+  first: A worker charges Rosa, then dies before recording it. The message comes back. What stops a second
+    charge?
+  push:
+  - Could the log deliver each message exactly once instead?
+  - 'The charge and the refund for the same order: same key?'
+  - Payment answers pending. Does the worker wait?
+  good: Assumes messages arrive at least once and sends every outside call with a key of order id plus
+    action, so the service acts once, and a repeat gets that request's answer as it stands now (pending
+    until decided, then yes or no). Keeps refund and charge keys apart.
+    On pending, saves a next try time on the order and moves on; a timer puts it back later, so the order's
+    slice of the log isn't held up.
+- step: undo
+  first: Rosa's rug is paid for and packed, and the carrier can never deliver to her address. What happens?
+  push:
+  - What do you save first?
+  - A charge was still pending when you cancelled. What then?
+  - The refund call itself fails. Now what?
+  good: 'Retries failures that may clear, but on a permanent no moves the order to cancelled first by
+    a guarded update, then undoes the steps last first, each keyed: unpack, then refund. Settles a request
+    still out before undoing it: voids a pending charge by its key or waits for its final answer, since
+    a refund sent now finds nothing. Records each request before calling, in a transaction that checks
+    the order is still at the expected step, so no call follows a cancel. A late success on a cancelled
+    order starts its undo. Parks an undo that keeps failing for a person. About {{reversals_day}} need
+    this.'
+- step: stuck
+  first: The carrier delivers the lamp, but its callback is lost. What does Rosa see?
+  push:
+  - Who notices?
+  - What if the real callback arrives while you're checking?
+  good: A job finds orders that sat at a step longer than usual, by the history's store-clock times, and
+    asks the service in charge about the order. The answer goes through the same guarded update as a callback,
+    so a racing callback changes nothing. An order still in transit gets a next check time, say a day on,
+    so it isn't asked every few minutes.
+- step: shard
+  first: A sale brings {{peak_orders_s}}, each written {{events_per_order}} over its life. What does one
+    database do with that?
+  push:
+  - How do you split it?
+  - A resend arrives after you add a shard. Does it find its first copy?
+  - How many pieces do you need?
+  good: Works out {{transitions_peak}} against {{plan_per_shard}} for one database at plan. Splits the
+    store, keeping each order's rows together. Hashes the channel and channel id to fixed buckets mapped
+    to shards, with the bucket in the order id, so resends meet and new shards take whole buckets. Sees
+    that {{online_bytes}} sets the count, {{storage_shards}}, with one as room to grow. Copies each write
+    to a replica before answering. Not by customer, since a marketplace order may arrive without our customer
+    id.
+- step: search
+  first: Tomas, on Fernhill's support team, wants every order at packed from yesterday. Where does that
+    query run?
+  push:
+  - Can his search show a stale step?
+  - What does one order's page read?
+  good: Keeps a separate search index fed from the log of changes, keeping only higher versions so a late
+    change can't overwrite a newer one. Accepts a few seconds of lag for search, and reads one order's
+    page from the store by id.
+- step: bulk-edit
+  first: Tomas cancels {{bulk_orders}} in the middle of a sale. Walk me through it.
+  push:
+  - One of them ships while the job runs. What happens to it?
+  - What else does each cancel load, besides the store?
+  - The job crashes halfway. Then what?
+  good: Confirms the count, then cancels in batches by the guarded update, skipping shipped orders. Where
+    a collect was asked, has the carrier call it off first. Holds the job to {{bulk_share}} of capacity,
+    so the edit takes {{bulk_s}}. Sees refunds as the real limit, {{bulk_cancels_s}} against the {{refund_rate}}
+    payment takes. Copies cancels to an undo log, with bulk refunds paced at {{bulk_refund_rate}}, taking
+    {{bulk_undo_s}}, and a separate lane for single cancels. Records batches so a restart carries on.
+- step: undo-crash
+  first: The worker dies after asking for Rosa's refund and before hearing back. Is she refunded once?
+  good: Yes. Each request was written to the history before its call, so the next worker sees refund asked,
+    no answer, and asks again by the same key. Payment does it once. An undo that keeps failing is parked
+    for a person, who replays it after fixing the cause. Some shops hold the money at order time and take
+    it at shipping, so a cancel only releases the hold.
+- step: two-writers
+  first: Tomas edits Rosa's address while a worker moves the order from paid to packed. Who wins?
+  good: Puts a version on the row that rises with every change, and makes every write conditional on the
+    version it read; a loser re-reads and retries. Once the label is printed at packed, or a collect is
+    asked, the warehouse or carrier must accept the change, or the edit is refused.
+- step: id-reuse
+  first: A marketplace starts its order ids again every few days. What happens?
+  good: While the key is kept, a reused id with a different body fails the fingerprint and is refused
+    as a conflict. One with the same body matches, gets the old order id, and is lost. Past the key's
+    time, a new order is made. For such a channel, adds the channel's date to the key.
+- step: forgotten-keys
+  first: The payment service forgets keys after a day, and your retry comes later. Now what?
+  good: A service that forgot the key can't look it up. So every call also sends the order id and action
+    as the payment's reference, kept on the payment record. After a long gap, searches by that reference
+    and calls only if nothing is found. If the service can't search, a person checks.
+- step: what-breaks
+  first: Orders double. What gives way first, and how would you see it?
+  good: 'The busiest shard by bytes: add a shard and move buckets. Workers behind the log: add workers,
+    up to one per slice. A slow outside service: next tries pile up, so back off below its limit. A lagging
+    index: watch its newest version against the log''s. A shard whose machine dies: its replica takes over
+    within seconds, and channels resend safely meanwhile; with the replica down too, that shard''s writes
+    stall rather than go unconfirmed.'
+wrong_roads:
+- says: Check whether the order exists, then insert it
+  exposes: Two copies check before either inserts, so both find nothing and both insert.
+  shows: two-servers
+- says: Let each service set the status when it has news
+  exposes: A late packed report moves a shipped order back, and the carrier is asked to ship it twice.
+  shows: late-reports@free
+- says: Order reports by their timestamps
+  exposes: The warehouse and the carrier keep separate clocks, so a later time isn't a later report.
+- says: Save the order, then publish the message
+  exposes: A crash in between leaves a saved order nobody hears about.
+  shows: lost-change@crash
+- says: Rely on exactly-once delivery
+  exposes: A sender that dies after sending can't know if it landed, so some messages come twice and an
+    unkeyed charge runs twice.
+  shows: double-charge@twice
+- says: Charge, pack and ship in one distributed transaction
+  exposes: The services are outside, slow, and can't join our transaction. A failure after payment needs
+    undo steps instead.
+- says: Shard by a new order id that intake makes
+  exposes: Two copies of a resend get two ids, land on two shards, and both insert.
+  shows: two-shards@new-id
+- says: Run a bulk cancel straight against the store, as fast as it goes
+  exposes: It skips the step rules, so shipped orders get cancelled with no refund, and it fills every
+    shard during a sale.
+levels:
+  mid: Saves the order and answers at once, then drives the steps in the background with callbacks. Uses
+    the channel's id to stop resends once pushed, and lets an order move only to the next step. Adds a
+    search copy for staff.
+  senior: Makes resends land once with a unique key in the same transaction, and makes each report a guarded
+    move. Saves messages with the change in an outbox, keys every outside call, and cancels first, then
+    undoes the steps last first. Shards by a hash of the channel's id, and throttles bulk edits.
+  staff: 'Covers the races end to end: a cancel while a call is pending, a late success on a cancelled
+    order, a crash mid-undo, a resend after adding a shard. Sizes shards by bytes as well as writes, and
+    paces a bulk cancel''s refunds below what payment takes, in their own lane of an undo log. Finds quiet orders by
+    the store''s clock and checks with the service in charge.'
+rubric:
+- dimension: requirements
+  strong: Asks whether channels resend, which steps exist and which can be undone, who calls back, and
+    what staff need. Separates the order page's accuracy from search's freshness.
+  weak: Designs a CRUD service and never asks about repeats, late reports or failures.
+  level:
+    mid: Asks about the steps and the scale once the opening is given.
+    senior: Asks whether orders and callbacks can repeat or come late, and what happens when a step fails.
+    staff: Also asks how long channels retry and which steps can be undone, before designing.
+- dimension: estimation
+  strong: 'Gives the order count and peak, then sums where it decides: writes at peak against one database,
+    bytes against one shard, refunds against what payment takes.'
+  weak: Opens with arithmetic that decides nothing, or never sizes the store.
+  level:
+    mid: Compares writes at peak with one database.
+    senior: Sees that bytes, not writes, set the shard count.
+    staff: Also works out what a bulk cancel does to the payment service.
+- dimension: architecture
+  strong: Intake with a key table, an orders store split by bucket, an outbox and relay, a log split by
+    order, workers making keyed calls, a timer job, a search index and a throttled bulk job.
+  weak: One service that calls everything inline and sets a status column.
+  level:
+    mid: Reaches a store, a queue, workers and callbacks, with a search copy.
+    senior: Adds the outbox, keyed calls and shards that keep resends together.
+    staff: Adds the timer and reconciliation job, buckets for adding shards, and a separate path for undo
+      work.
+- dimension: deepDive
+  strong: Shows why check-then-insert fails, why a late report must not move the step, why the cancel
+    is saved before the undos, and why the shard must come from the channel's id.
+  weak: Names patterns without saying what race each one closes.
+  level:
+    mid: Sees the duplicate once shown two servers racing.
+    senior: Finds the late report and the crash between save and send alone.
+    staff: Finds the cancel racing a pending call, and the resend after adding a shard.
+- dimension: tradeoffs
+  strong: 'Says what each choice costs: a key table, a relay that can send twice, an undo for every step,
+    a lagging search, a slower bulk edit.'
+  weak: Presents every choice as free.
+  level:
+    mid: Names the cost of the search copy once asked.
+    senior: Weighs a separate key store against keys in the same transaction, and fan-out search against
+      an index.
+    staff: Names a cost for every choice unasked, and says when they'd choose differently.
+- dimension: communication
+  strong: Follows one order through, shows each failure on it, then fixes it.
+  weak: Draws the final system first, and can't say which failure each part prevents.
+  level:
+    mid: Explains each part when asked why it's there.
+    senior: Leads with the order's path, naming what breaks before each change.
+    staff: Keeps time across phases, and steers toward the hardest open race.
+notes: 'Never hand over a fix. When a candidate is stuck, ask a smaller question about Rosa''s lamp, such
+  as what the second copy of the order finds in the store. Don''t describe a mechanism or give its sizes;
+  the good answers above are for judging, not for saying. Let the candidate''s own run show each failure:
+  ask them to replay the four reports, or the crash after a charge. Most candidates check then insert,
+  and set the status from any callback. A separate key store checked before the order works, at a cost:
+  say so if asked, but it can disagree with the order. Retrying a failed send and sending before saving
+  both fail the crash case. A next try time saved on the order is not the same as waiting in the worker:
+  the first lets other orders move on. The undo log is a copy of each cancel for pacing payment; every
+  change, cancels included, still goes on the log of changes, so search sees them. A refund sent while
+  the charge is still pending finds nothing, and the charge lands later: a real flaw, not a cost.
+  Judge by what the candidate reached alone: a step reached only after a nudge counts a level lower. Keep
+  to the phase minutes, and move on when a phase runs out.'
