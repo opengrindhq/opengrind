@@ -1,0 +1,477 @@
+# Sam's lesson for Flash Sale: one entry per outline step, in its order, written ahead for speech.
+# Numbers are {{id}} from numbers.yaml; a board is a figure, figure@group, or map@step.
+steps:
+- step: quiet-day
+  frame: Orla, a sneaker brand, sells its Comet through the store's normal checkout. Today is a quiet
+    day, and one pair is left.
+  ask: Two shoppers press buy on the last pair at the same moment. How do we make sure only one gets it?
+  answers:
+    right:
+    - Lower the count in one statement that only works while it's above zero, and write the order in the
+      same transaction.
+    - Make the check and the decrement one atomic update, so the second buyer finds zero.
+    wrong:
+    - says: Read the count, and if it's above zero, lower it
+      breaks: Both read one, both lower it, and the last pair is sold twice. The read and the write must
+        be one step.
+      shows: one-row@race
+    - says: Keep the count in a fast in-memory store
+      breaks: Not needed today. One row takes {{row_rate}}, plenty for a quiet day. We'll meet the crowd
+        soon, and the count's home then.
+    - says: Put the buys in a queue and handle them one by one
+      breaks: 'That works, but the database already does it for one row: its lock is that queue. Nothing
+        to add on a quiet day.'
+  hint: What if checking the count and lowering it were the same statement?
+  beats:
+  - say: Start with what the store does on a normal day. A database table called stock has one row for
+      the Comet, and that row keeps the count.
+    board: one-buy
+  - say: A buy lowers the count by one, but only while it's above zero, all in one statement. In the same
+      transaction, it writes an order. A transaction is a group of changes that all happen or none do.
+    note: lower if above zero, in one statement
+  - say: 'Say Ada and Ben both press buy on the last pair. The tempting way is two steps: read the count,
+      then lower it. Both would read one, and both would buy.'
+    board: one-row@race
+  - say: 'With one statement, the database takes a row lock: a lock on that row, so another change waits
+      until the first commits. To commit is to save for good.'
+    board: one-row@lock
+    note: 'row lock: the second change waits'
+  - say: Ada's update gets the lock. Ben's waits, then finds zero, changes nothing, and Ben is told sold
+      out.
+  - say: Each buy keeps the lock about {{row_lock_ms}}. So one row takes {{row_rate}}, plenty for a quiet
+      day.
+    board: map@quiet-day
+  - say: One thing is awkward. This checkout charges the card before the transaction commits, so Ada pays
+      inside the buy. Typing a card takes a minute.
+  term: row-lock
+- step: hold
+  frame: Paying inside the buy would keep the row locked while Ada types her card. And about {{abandon_pct}}
+    of winners never pay at all.
+  ask: A winner needs a few minutes to type a card. What do we keep for them meanwhile, and for how long?
+  answers:
+    right:
+    - Keep the unit for them until an end time, say {{hold_min}}, and give it back if they don't pay.
+    - 'A reservation that expires: the unit is theirs while they pay, and returns to stock when time runs
+      out.'
+    wrong:
+    - says: Charge the card at the press, then look for a unit
+      breaks: At a big sale, hundreds of thousands would be charged for units they don't get, and each
+        needs a refund.
+    - says: Keep the unit until they pay or cancel
+      breaks: About {{abandon_pct}} never pay and never cancel. They close the tab, and their units sit
+        unsold for ever.
+      shows: hold-life@lapsed
+    - says: Let them pay first, then take a unit
+      breaks: The unit may be gone by the time the money's in, and then we owe a refund.
+  hint: What if the unit were theirs only until a certain time?
+  beats:
+  - say: 'A buy now writes a hold: a unit kept for one shopper while they pay, until an end time.'
+    board: holds-table@basic
+    note: 'hold: kept for one shopper, until a time'
+  - say: The database's own clock sets the end, {{hold_min}} after the buy. One clock decides, so servers
+      whose clocks differ slightly never disagree about whether a hold is still live. Writing a hold lowers
+      the count, and ending one raises it again.
+  - say: Ada presses pay. One statement turns her hold to paying, and gives it at least {{pay_grace_s}}
+      more. It works only while the hold is still live, before its end time.
+    board: hold-life@paid
+  - say: Checkout, the service that takes payments, asks the payment service to set the money aside. Each
+      call carries a key, an id that marks a retry as the same payment. Here the key is the hold's id plus
+      a try number.
+  - say: So a retry is one payment, and a second card is a new one. If the card is declined, the hold goes
+      back to held, and Ada may try another card.
+  - say: Then checkout turns the hold to sold, if it's still Ada's. Only then does it take the money, and
+      mark the hold as money taken.
+  - say: Why that order? If the hold ended while she typed, nothing turns to sold. Checkout releases the
+      money, and Ada's page says her time ran out. Nobody pays for a unit they don't hold.
+  - say: A sweeper, a job that runs every few seconds, ends holds past their time. Their units go back
+      on sale.
+    board: hold-life@lapsed
+  - say: If checkout dies midway, the sweeper finishes for it, with the same keys. It takes the money for
+      sold holds not marked taken, and releases it for holds that ended while paying.
+  - say: On a quiet day, the first buy wins. But at a big sale, the whole crowd presses in the same second.
+    board: map@hold
+  term: hold
+- step: fair-draw
+  frame: Orla's Comet sale opens at 10:00, and three presses reach the database within a third of a second.
+    One is from Quickflip, a reseller, whose script runs near our servers. Ada is on a fast line, and
+    Maya on her phone far away.
+  ask: Three presses land within a third of a second. Who should get the unit, and did any of them earn
+    it?
+  answers:
+    right:
+    - None of them earned it. Treat every press in the first few seconds as on time, and order them by
+      chance.
+    - Count presses within a short window as a tie, then draw among them at random.
+    wrong:
+    - says: The first to arrive
+      breaks: Distance and software decide who arrives first, not anything a fan did. Quickflip's script
+        wins.
+      shows: three-presses@arrival
+    - says: Use the time on the shopper's phone
+      breaks: The shopper controls that clock. A script would just say it pressed first.
+    - says: Make each press skip the database
+      breaks: That's where we're heading, in the next step. First decide who should win, because the answer
+        changes what a press must do.
+    - says: Add a challenge to stop the script
+      breaks: Scripts come back later, with a better answer. Even with no scripts, Ada beats Maya only
+        because she lives nearer.
+  hint: Did the script do anything a fan would call earning it?
+  beats:
+  - say: 'Here are the three presses, with the times the database wrote on them. The row serves whoever
+      arrives first: the script.'
+    board: three-presses@arrival
+  - say: In the first second, arrival order is set by distance and by software. Nothing a fan did.
+  - say: So every press stamped within {{window_s}} of the opening counts the same. Each account gets
+      one entry, however often it presses.
+    board: three-presses@chance
+    note: on time counts the same
+  - say: When the window closes, the entries are shuffled into an order by chance. The first ones win,
+      one for each unit. That's a lottery.
+    note: 'lottery: on-time entries ordered by chance'
+  - say: 'A small sale: two units and six entries. Dev pressed after the window, so he''s too late. First
+      come, the script and Ada would win.'
+    board: small-draw@arrival
+  - say: By chance, the order is Cy, Ada, Leo, Ben, the script, Maya. Cy and Ada win. The script's head
+      start bought nothing.
+    board: small-draw@by-chance
+  - say: The shuffle starts from a seed, a number that fixes the whole order. We make the seed from a secret
+      chosen before the opening, so nobody can pick the order after seeing the entries.
+  - say: For now, each entry is a row in the database. At the close, a job we call the decider orders
+      them and writes the winners' holds.
+    board: map@fair-draw
+  - say: With {{entries}} for {{units}}, each entry has a {{win_chance}} chance. The cost is a few seconds
+      when nobody knows yet.
+  term: lottery
+- step: gate
+  frame: Every press still writes an entry row. {{first_second_pct}} of shoppers press in the first second,
+    and their pages retry, so that second brings {{peak_rps}}.
+  ask: The first second brings {{peak_rps}}, and the database writes {{db_writes}}. What does a press
+    really need to do?
+  answers:
+    right:
+    - Nothing is decided until the close, so a press only needs to be recorded safely. Append it to a
+      log, and decide once at the close.
+    - Take presses on separate servers that just stamp and store them in a queue, and let one job decide
+      at the end.
+    wrong:
+    - says: A bigger database
+      breaks: One main database can't write {{peak_over_db}} as fast. Split into many it could, but every
+        write would decide nothing.
+      shows: first-second@database
+    - says: Count down in memory for each press
+      breaks: That's arrival order again, which we just threw out. And nothing needs a count before the
+        close.
+    - says: A waiting room that lets shoppers in at a rate
+      breaks: It works, at a cost. Every unit is the same, so there's nothing to browse, and nearly everyone
+        waits minutes only to hear no.
+  hint: Before the window closes, what does a single press decide?
+  beats:
+  - say: Every press is still a write. The first second is {{peak_rps}}, {{peak_over_db}} what one database
+      writes.
+    board: first-second@database
+  - say: Here's the turn. A press decides nothing until the close. So it needs no write to the stock,
+      and none to the database.
+  - say: A gate is a fleet of servers that only takes presses. It reads the shopper's session, the proof
+      of sign-in the browser sends. The session is signed with a key only our servers hold, so the gate
+      checks it alone. Then it stamps the time.
+    board: one-press
+  - say: 'Then it appends the press to a log: a list of messages that only grows, which readers work through
+      at their own pace.'
+    note: 'log: a list that only grows'
+  - say: The gate answers entered once the log has stored the press on more than one machine. The entry
+      id comes from the sale and the account, so a reload or a second phone gets the same one.
+  - say: At the close, the decider reads the log, keeps one entry per account, and orders them. It writes
+      holds for the winners only, {{claim_s}} of writes. The same transaction adds a sale-closed row, which
+      the database allows once per sale, so a second decider is refused.
+    board: map@gate
+  - say: The first second needs {{gate_nodes}}, one of them spare. They start before the opening, and
+      their clocks are checked against each other.
+  - say: If the log can't store a press, the gate never says entered. The page shows still trying, and
+      sends it again.
+  - say: A press after the window hears entries closed, with its entry id. The page still looks that id
+      up, in case an earlier press was stored and its answer got lost.
+  - say: The cost is a fleet that's idle most of the year. And every press still goes into one log.
+  term: log
+- step: parts
+  frame: One log takes about {{key_ops}}. The first second is {{peak_over_key}} that.
+  ask: One log takes {{key_ops}}, and the first second is {{peak_over_key}} that. How do we split the
+    work without making the draw unfair?
+  answers:
+    right:
+    - Split the log by a hash of the account, and give each part its own units and its own owner, which
+      orders only its own entries.
+    - 'Shard by account: each shard gets a fixed share of the stock and draws among its own entries.'
+    wrong:
+    - says: Give each gate server its own share of the stock
+      breaks: A shopper's chance would depend on which server took the press, and a retry to another server
+        would make a second entry.
+    - says: Each part lowers a count for each press as it arrives
+      breaks: That's arrival order again, and a write per press.
+    - says: Split the log, and keep one decider for every part
+      breaks: 'It fits these numbers, at a cost: one machine reads every entry and writes every hold,
+        and the whole sale waits if it stalls.'
+  hint: If the order is by chance, does one part need to see another part's entries?
+  beats:
+  - say: Here's one log against the first second. The log has to split.
+    board: first-second@one-log
+  - say: Split it by a hash of the account. A hash turns the account's id into a number that picks the
+      part. So every press of one account lands in one part, and each gate writes its mark into every
+      part.
+    board: split-stock@presses
+  - say: One decider could still read every part. But then one machine holds up the whole sale if it stalls.
+      So split the stock too.
+  - say: 'Each part gets a stock bucket: its own share of the stock, with one owner. That''s {{tokens_per_bucket}}
+      a part, numbered across the whole sale.'
+    board: split-stock@units
+    note: 'stock bucket: own units, one owner'
+  - say: 'The owner is a keeper, a server with a standby: a second server ready to take over.'
+  - say: A few parts would carry the log. We take {{buckets}}, for room to spare, and so one failure holds
+      up only a small share of the sale.
+  - say: The order is by chance, so a part needs nobody else's entries. At the close, each keeper orders
+      its own. Its first winner gets its first unit, and so on.
+    board: map@parts
+  - say: One thing changes. Parts' crowds differ by about {{bucket_spread}}. So your chance moves by about
+      that much of itself, up or down. A small chance stays nearly the same.
+  - say: 'Every part now knows its winners. Next: how does each page hear?'
+  term: stock-bucket
+- step: results
+  frame: Every waiting page asks for its result every {{refresh_s}}. That's {{lookups}}, nearly all to
+    hear the same no.
+  ask: Almost everyone will hear no. What's the cheapest way to tell all of them at once?
+  answers:
+    right:
+    - Publish each part's winners as a small file, served from servers near the shoppers, and let each
+      page look for its own entry.
+    - Put the results in a static file on a CDN, and have pages poll it.
+    wrong:
+    - says: Each page asks our servers
+      breaks: 'It works, at a cost: {{lookups}} for one answer. Copies or a cache could take them, but
+        every answer is the same, so something cheaper fits.'
+      shows: edge-reads@asking
+    - says: Hold each press open until its answer is ready
+      breaks: 'It works, at a cost: hundreds of thousands of open connections on the gate, and a reload
+        loses the answer.'
+    - says: Send each shopper a push message
+      breaks: We do send winners one, for anyone who closed the tab. But the page still needs its answer,
+        and a message can come late.
+  hint: Nearly every page wants the same answer. What if they all read one file?
+  beats:
+  - say: Here's what asking our servers would cost.
+    board: edge-reads@asking
+  - say: Instead, each part publishes a small file of its winners' entry ids.
+    board: result-file@file
+  - say: 'It''s served from an edge cache: servers near the shopper that keep copies of files, so most
+      reads never reach us.'
+    note: 'edge cache: copies near the shopper'
+  - say: The page knows its part and its entry id from its press. So it fetches its part's file, and looks
+      for its own id.
+    board: result-file@look
+  - say: An edge site fetches each file from us at most once a second. So our servers see at most {{origin_reads}}.
+    board: edge-reads@files
+  - say: A part marks its file final only after its holds are stored. A page says sold out only from a
+      final file, so a slow part shows still working, never a wrong no.
+  - say: 'An entry id is a keyed hash: the sale and the account, hashed with a secret key only the gates
+      hold. It isn''t the draw''s secret, and it''s never published.'
+  - say: So the file names nobody, and nobody can work out another's id. Winners also get a message, in
+      case they closed the tab.
+    board: map@results
+  - say: With every gate alive, the files are final about {{answer_s}} after the opening. A silent gate
+      adds up to {{gate_silent_s}}. But a file names winners a keeper chose in memory.
+  term: edge-cache
+- step: exact
+  frame: Part seven's keeper orders its entries, writes half its holds, and dies. Its standby takes over
+    a few seconds later.
+  ask: The keeper dies halfway through writing its holds. What does its standby believe, and how does
+    it avoid selling a unit twice?
+  answers:
+    right:
+    - Trust only the database. Each hold is stored with a unit number, the database refuses a second hold
+      on a unit or an account, and the standby redoes the same order and writes the same holds.
+    - 'Make the hold writes idempotent and deterministic: same entries, same seed, same holds, with unique
+      rules per unit and per account.'
+    wrong:
+    - says: Keep the count in memory with a copy, and trust it
+      breaks: The copy is a moment behind. After a failover, it has forgotten the last units handed out,
+        and hands them out again.
+    - says: Let the standby pick winners from whatever it reads
+      breaks: If it reads a different set of entries, it picks different winners. The rules stop a unit
+        selling twice, but two sets of pages see conflicting answers.
+    - says: Start over and draw again
+      breaks: Pages may already show winners from the first files. A new draw would take units back from
+        them.
+  hint: If the standby read exactly the same entries, with the same seed, what would it write?
+  beats:
+  - say: Here's the crash. The keeper's memory is gone, and with it what it gave out.
+    board: takeover@dies
+  - say: So memory decides who, but only the database decides whether. A unit counts as given only once
+      its hold row is stored.
+  - say: 'Each hold now carries its unit number. The database gets two rules, each a unique constraint:
+      a rule that refuses a second row with the same values.'
+    board: holds-table@unique
+    note: 'unique constraint: no second row'
+  - say: Among holds not ended, one per unit number, and one per account. A hold's id comes from the sale
+      and the entry, so writing it twice is one hold.
+  - say: 'Before its first hold, the keeper stores the part''s close record: the entry count, a digest,
+      and the log position it read up to. A digest is a short hash of the whole list. The database keeps
+      one record per sale and part, so a second insert changes nothing.'
+  - say: The standby reads that record, reads the log up to the same position, and checks the entries.
+      Same seed, same order, same unit numbers. It writes every hold, and the ones already there change
+      nothing.
+    board: takeover@redo
+  - say: The database itself has a copy, a second database that repeats its writes and takes over if it
+      crashes. That takeover is a failover. A copy a moment behind loses the last writes. Ada's hold turned
+      to sold, her money was taken, and the copy never heard.
+    board: copy-behind@behind
+  - say: So every write is stored on the main database and a copy before it counts. Only then may a file
+      name the hold. That's a few milliseconds a write.
+  - say: We keep two copies, and either may confirm, so one can be down and writes go on. A failover picks
+      a copy that has every confirmed write.
+    board: copy-behind@both
+  - say: Each unit is now held once. But about {{abandon_pct}} of winners never pay.
+    board: map@exact
+  term: unique-constraint
+- step: line
+  frame: About {{abandon_pct}} of winners never pay, so {{returns}} come back as their holds end. So far
+    each goes back on sale, and each starts a small rush that scripts win.
+  ask: Units come back from winners who never pay, while thousands who lost still want one. Who gets each
+    one?
+  answers:
+    right:
+    - 'Cut a line at the close from the same order: the next shoppers after the winners. Offer each returned
+      unit to the next in line, with a short hold.'
+    - Keep a ranked waitlist from the draw, and pass each lapsed unit down it.
+    wrong:
+    - says: Put it back on sale for whoever presses
+      breaks: Each unit starts its own rush, and scripts win it.
+    - says: Draw again for each unit
+      breaks: 'It works, at a cost: nobody can stop watching, so the whole crowd keeps checking for minutes.'
+    - says: Give it to the next press that arrives
+      breaks: That's first come again, and scripts are fastest.
+  hint: We already ordered every entry at the close. Who came right after the winners?
+  beats:
+  - say: 'Use the order we already have. At the close, each part cuts a waitlist: the shoppers right after
+      its winners, in order, who get the units that come back.'
+    board: small-draw@with-line
+    note: 'waitlist: next in the order'
+  - say: 'We expect {{returns}} back, and keep two in line for each: {{waitlist}} in all. The keeper stores
+      its line beside the close record, and each final file lists its winners and its line.'
+  - say: Everyone else, {{told_no}}, is told sold out at once, and can stop waiting.
+  - say: In the small sale, Cy and Ada win. Leo and Ben are the line. The script and Maya are told sold
+      out.
+  - say: Cy never pays. When Cy's hold ends, one transaction ends it and writes Leo's hold on the same
+      unit, for {{offer_min}}. While Cy's hold is live, it changes nothing.
+    board: comeback@offers
+  - say: Each keeper does this for its part, every few seconds, and publishes its file again. The next
+      in line is the first one with no hold yet. So the sweeper's job moves into the keepers.
+  - say: Leo's page sees the offer, and Leo gets a message too, in case he closed the tab.
+  - say: If the line pays about as often as winners do, nearly every unit is paid for after {{settled_min}}.
+      If a line runs out, the units left go on sale later, at an announced time, through the gate.
+  - say: 'Now Maya. Her page said sold out, and Leo bought a pair minutes later. Her page was right: she
+      was neither a winner nor in the line. Leo was ahead of her in the order.'
+    board: two-pages@later
+    note: 'sold out meant: not in the line'
+  - say: One each is still one each per account. And Quickflip runs thousands of accounts.
+    board: map@line
+  term: waitlist
+- step: resellers
+  frame: One each must mean one per person. Quickflip runs {{bot_accounts}}, and the draw gives every
+    one of them an entry.
+  ask: Quickflip runs {{bot_accounts}} with scripts. With the draw by chance, how many units does it get,
+    and what's left to stop?
+  answers:
+    right:
+    - About {{bot_draw_units}}, since speed no longer helps. What's left is more accounts, so make accounts
+      costly and limit one each by account, card and address.
+    - Chance cuts its take to a few units; the rest is an eligible list and database rules of one per
+      card and address.
+    wrong:
+    - says: A challenge at the press
+      breaks: 'It works, at a cost: it slows real fans in the very second that matters, and people paid
+        to solve challenges pass it.'
+    - says: Check the card against other holds before writing
+      breaks: Two accounts paying with one card in the same moment both pass the check.
+    - says: Limit presses per address on the network
+      breaks: Resellers spread over many addresses, and a whole office of fans may share one.
+  hint: Speed doesn't help Quickflip any more. What does?
+  beats:
+  - say: 'First come, Quickflip''s scripts are fastest, so each of its accounts would get a pair: {{bot_fcfs_share}}
+      of the sale.'
+    board: reseller-share@first
+  - say: By chance, its {{bot_accounts}} are a sliver of {{entries}}, so it expects {{bot_draw_units}}.
+      To do as well as first come, it would need about {{bot_accounts_needed}}.
+    board: reseller-share@chance
+  - say: 'So accounts are all a reseller can buy more of. We make them costly, with a purchase limit:
+      one each, kept by account, card and address.'
+    note: 'purchase limit: account, card, address'
+  - say: In the days before, we build an eligible list of accounts allowed to enter. It draws on checked
+      phone numbers, order history and a risk score, our guess at how likely an account is fake. It's copied
+      into every gate.
+  - say: A doubtful account gets a challenge when it loads the page, never at the press. A challenge is
+      a test a person passes easily and a script doesn't.
+  - say: Pressing pay writes the card's fingerprint into the hold, an id the payment service gives each
+      card number. It writes the delivery address too, cleaned up so one flat written two ways reads the same.
+  - say: The database allows each once among holds not ended.
+    board: holds-table@card
+  - say: A shopper refused there is told why, and may try another card while the hold lasts. Otherwise
+      the hold ends, and the unit goes to the line.
+  - say: 'The cost: a family sharing one card gets one pair, and so do flatmates at one address. What''s
+      left is the store itself.'
+    board: map@resellers
+  term: purchase-limit
+- step: own-path
+  frame: The first second is {{peak_over_store}} the whole store's normal peak of {{store_rps}}. And the
+    store must not slow down.
+  ask: At the opening second, someone buys a kettle elsewhere in the store. What does their request share
+    with the sale's presses?
+  answers:
+    right:
+    - 'As little as possible. Give the sale its own path, host name, balancers, gate, log and database,
+      and cap what''s shared: payments and the edge.'
+    - Isolate the sale in its own stack, and give it its own quota on shared services.
+    wrong:
+    - says: Start more store servers for the day
+      breaks: Its database, balancers and limits are still shared, so a bigger crowd or a storm of retries
+        slows the kettle buyer too.
+    - says: Refuse what's over a limit at the front door
+      breaks: The kettle buyer is refused along with the sale's presses.
+    - says: Give the sale its own database, and keep the rest shared
+      breaks: A good start, but the presses still pass through the store's balancers and servers.
+  hint: Follow the kettle buyer's request. Which boxes does it pass through, and which of those does the
+    sale touch?
+  beats:
+  - say: Here's the store's peak beside the first second.
+    board: first-second@store
+  - say: 'So the sale gets a path of its own, from the edge down. That''s a bulkhead: walls between parts
+      of a system, so a flood in one can''t sink the others.'
+    board: two-paths@sale
+    note: 'bulkhead: walls between parts'
+  - say: The sale page is a file at the edge, so waiting shoppers never reach a server.
+  - say: Presses go to their own host name and load balancers. A load balancer spreads requests over servers.
+      Behind them is the gate, started half an hour before.
+  - say: Sessions are signed before the sale, and the eligible list is copied in. So a gate asks the store
+      nothing to take a press.
+  - say: Behind the gate sit the sale's own log, keepers, checkout and database.
+  - say: The two things shared are capped. Payments get a quota for the sale, a cap on how many calls a
+      second it may make. And the edge is built for far more.
+    board: two-paths@shared
+  - say: The cost is a second fleet, idle most of the year, and a rehearsal against a fake crowd before
+      each sale.
+    board: map@own-path
+  term: bulkhead
+recap:
+- say: Here's the whole system. We started with one stock row, and let each requirement and number change
+    it.
+  board: map
+- say: Time to pay gave us holds that end. Fairness gave us a window and an order by chance, decided once
+    at the close.
+  board: flow-win
+- say: The crowd gave us a gate and a log, split into parts with their own units and keepers. Files at
+    the edge tell every page.
+- say: The database's rules, and a copy that confirms each write, keep each unit given once. A line takes the units nobody pays
+    for.
+  board: flow-return
+- say: One each by account, card and address keeps units for fans, and the sale's own path keeps the store
+    fast.
+  board: stores
+- say: 'If you remember one thing: nothing is decided per press. Every press is recorded, and the decision
+    is made once, by chance, at the close.'

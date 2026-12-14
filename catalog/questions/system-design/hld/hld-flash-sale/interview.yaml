@@ -1,0 +1,275 @@
+# The interviewer's notes for Flash Sale, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: Orla, a sneaker brand, is selling a few thousand pairs of its new Comet at 10:00, on a minute
+  announced days ahead. Hundreds of thousands of shoppers will press buy in the same second. Design the
+  system behind the sale.
+clarifications:
+- ask: How many shoppers, and how many units?
+  answer: About {{shoppers}} on the sale page when it opens, for {{units}} of one product, every unit
+    the same.
+  shows: question
+- ask: When do they press?
+  answer: Right away. About {{first_second_pct}} in the very first second, and {{in_window_pct}} within
+    the first few. Pages retry, and people double click.
+- ask: What does fair mean? First come, first served?
+  answer: Orla wants real fans to get the units, not resellers' scripts, and not whoever lives next to
+    the data centre. Beyond that, it's yours to decide.
+- ask: How many may one person buy?
+  answer: One each. Resellers run thousands of accounts, so one each must mean one per person, as near
+    as you can tell.
+- ask: Must shoppers sign in?
+  answer: Yes. Accounts can be checked in the days before.
+- ask: How long does a winner have to pay?
+  answer: Long enough to type a card. About {{abandon_pct}} of winners never pay. What happens to their
+    units is yours to decide.
+- ask: How do we take money?
+  answer: A payment service can set money aside on a card, take it later or release it. A retried call
+    with the same key is one payment.
+- ask: What else runs during the sale?
+  answer: The whole store. Its normal peak is {{store_rps}}, and it must not slow down.
+- ask: How fast must a shopper hear?
+  answer: Within seconds. Nobody should watch a spinner for a minute.
+- ask: Sizes, or several regions?
+  answer: Not now. One product, every unit the same, one region.
+path:
+- phase: 'Scope: the crowd, the stock, fair, one each'
+  minutes: 5
+  steps: []
+- phase: 'A first design: one stock row, and time to pay'
+  minutes: 6
+  steps:
+  - quiet-day
+  - hold
+- phase: Fairness, and a press that decides nothing
+  minutes: 10
+  steps:
+  - fair-draw
+  - gate
+- phase: Parts, answers, and the count through a crash
+  minutes: 12
+  steps:
+  - parts
+  - results
+  - exact
+- phase: Unpaid units and resellers
+  minutes: 8
+  steps:
+  - line
+  - resellers
+- phase: The rest of the store
+  minutes: 4
+  steps:
+  - own-path
+probes:
+- step: quiet-day
+  first: Two shoppers buy the last pair at the same moment. What stops both getting it?
+  push:
+  - Walk me through the statements each buy runs.
+  - What if you read the count first, then write?
+  good: Lowers the count in one statement that only works while it's above zero, with the order in the
+    same transaction. Knows the row's lock makes the second wait, and that it then changes nothing. One
+    row takes about {{row_rate}}.
+- step: hold
+  first: A winner needs a few minutes to type a card, and some never pay. What happens to the unit meanwhile?
+  push:
+  - When exactly is the money taken?
+  - The payment approval arrives after the time ran out. What happens?
+  - Checkout dies right after the hold turns to sold. Is the money ever taken?
+  good: A hold with an end time set by the database's clock, {{hold_min}}; a job ends late holds and returns
+    the units. Sets money aside keyed by the hold's id and a try number, so a declined card can be followed
+    by another, and a decline turns the hold back to held. Turns the hold to sold only if it's still theirs,
+    then takes the money and marks it taken. A late approval releases the money. A job finishes for a dead
+    checkout by the same keys, taking money for sold holds not marked taken and releasing it for ended ones.
+- step: fair-draw
+  first: Maya is on her phone across the country. Quickflip, a reseller, runs a script on a server near
+    ours. They press a third of a second apart. Who should win?
+  push:
+  - Did the faster one do anything to earn it?
+  - Whose clock decides when a press happened?
+  good: Sees that arrival order in the first second is distance and software. Treats presses within a
+    few seconds as on time, one entry per account, and orders them by chance with a secret fixed before
+    the opening. Uses our clock, never the phone's. Each entry has about a {{win_chance}} chance.
+- step: gate
+  first: The first second brings {{peak_rps}}. What does each press write, and where?
+  push:
+  - Before the window closes, what does one press decide?
+  - How does the shopper know their press counted?
+  - The thing that stores presses is down for a moment. What does the shopper see?
+  good: Sees that a press decides nothing before the close, so it needn't touch the stock or the database.
+    Separate servers check the signed session, stamp the time, append to a log replicated on more than
+    one machine, and answer entered with an entry id from the sale and account. One job decides at the
+    close, writing only {{units}} holds, {{claim_s}} of writes, with a sale-closed row the database allows
+    once, so a second run is refused. If the log can't store a press, the page retries; no entered without
+    a stored press. A late press hears entries closed, with its entry id.
+- step: parts
+  first: One log takes about {{key_ops}}. Is that enough?
+  push:
+  - How would you split it without changing anyone's chance much?
+  - Does one part need to see another's entries?
+  good: Splits by a hash of the account, so one account's presses land in one part, and gives each part
+    fixed units, numbered across the sale, and an owner with a standby. A few parts would carry the log;
+    {{buckets}} give room to spare and smaller failures. Since the order is by chance, each part orders only its own.
+    Notes chances differ by about {{bucket_spread}} between parts, or shares units at the close and says
+    that makes parts wait on each other. A single decider with a standby is acceptable if they say what
+    it costs.
+- step: results
+  first: Almost everyone will hear no. How does each page learn its result?
+  push:
+  - How many requests a second is that if every page asks?
+  - Could a page ever say sold out too early?
+  good: Publishes each part's winners as a small file served from the edge, fetched by each site at most
+    once a second, so our servers see about {{origin_reads}}. A page says sold out only from a final file,
+    marked final after the holds are stored. Entry ids are keyed hashes, so the file names nobody. Winners
+    also get a message, for anyone who closed the tab.
+- step: exact
+  first: The owner of one part writes half its holds and dies. Its standby takes over. What does the standby
+    believe?
+  push:
+  - How does it avoid giving a unit twice?
+  - What if the database fails over to a copy that's behind?
+  good: Memory decides who, the database decides whether. Holds carry unit numbers, and the database refuses
+    a second hold per unit and per account among holds not ended; a hold's id from sale and entry makes
+    rewrites harmless. The keeper stores a close record first, the entry count, a digest and the log position,
+    one row per part that a second insert can't change. The standby reads the log up to that position,
+    checks it, gets the same order and writes the same holds. Each write is confirmed by one of two copies
+    before it counts, so one copy can be down.
+- step: line
+  first: About {{abandon_pct}} of winners never pay. What happens to their units?
+  push:
+  - Maya was told sold out, and her friend Leo bought a pair later. Was her page wrong?
+  - What if the people you'd give them to have left?
+  good: Cuts a line at the close from the same order, about two per unit expected back, stored with the
+    close record and listed in the final files; everyone else hears sold out at once. The next in line is
+    the first with no hold yet, and gets a message too. Offers each lapsed unit to the next in line in
+    one transaction that changes nothing while the old hold is live. Units left when a line runs out go
+    on sale later through the same gate.
+- step: resellers
+  first: Quickflip runs {{bot_accounts}} with scripts. How many units do they get?
+  push:
+  - What's left for them to buy more of?
+  - Two accounts pay with the same card at the same moment. What happens?
+  good: 'Works out about {{bot_draw_units}} by chance against {{bot_fcfs_share}} of the sale first come.
+    Makes accounts costly: an eligible list built before, a challenge at page load, and one each per card
+    and address as database rules among holds not ended, so a race can''t pass. Says a family sharing
+    a card gets one pair, and so do flatmates at one address.'
+- step: own-path
+  first: At the opening second, someone buys a kettle elsewhere in the store. What does their request
+    share with the sale?
+  push:
+  - What if you just started more store servers?
+  - Which shared things are left, and how are they kept in check?
+  good: 'Gives the sale its own path from the edge down: the page at the edge, its own host name and balancers,
+    a gate started before the minute, its own log, checkout and database. Sessions signed and the list copied in,
+    so a press needs nothing from the store. Caps the two shared things: payments with a quota, and the
+    edge.'
+- step: seed
+  first: A shopper who lost asks how they know the order wasn't chosen. What do you tell them?
+  good: Publishes a hash of a secret before the opening, builds each part's seed from the secret and a
+    digest of its closed entries, and publishes each part's digest and entry ids at the close, so shoppers
+    can find their own. Publishes the secret after, so anyone can order the entries again. Admits this can't
+    prove no accounts of our own were added.
+- step: closing
+  first: One gate is slow at the close. When does a part decide?
+  good: Each gate marks every part of the log after its last on-time press; the owner waits for every
+    mark, treats a gate silent for {{gate_silent_s}} as dead, and seals the part so a later append is refused
+    and never answered entered.
+- step: late-owner
+  first: An old owner of a part wakes up after its standby took over. What can it break?
+  good: Its holds are the same holds, so they change nothing. A lease and a number that rises with each
+    owner make the database and the edge refuse its file and its offers.
+wrong_roads:
+- says: Lower one stock row for every press
+  exposes: Every press is a database write, {{peak_rps}} against {{db_writes}} in the first second, and
+    it's first come again.
+  shows: first-second@database
+- says: Count down in a fast in-memory store, first come, first served
+  exposes: Arrival order hands the sale to scripts and to shoppers near the data centre. And its copy
+    is a moment behind, so a failover sells the last units twice.
+- says: Serve whoever arrives first
+  exposes: Distance and software decide it, not anything a fan did.
+  shows: three-presses@arrival
+- says: Take the money at the press
+  exposes: Hundreds of thousands are charged for units they don't get, and each needs a refund.
+- says: Keep the unit until the winner pays or cancels
+  exposes: Winners who close the tab keep units for ever, and about {{abandon_pct}} never pay.
+- says: Let every page ask the database for its result
+  exposes: That's {{lookups}} for an answer that's the same for nearly everyone. It works at a cost; files
+    at the edge are cheaper.
+- says: Put each unpaid unit back on sale
+  exposes: Each unit starts a small rush, and scripts win it.
+- says: Run the sale on the store's own servers and database
+  exposes: The first second is {{peak_over_store}} the store's peak, so the kettle buyer slows down too.
+levels:
+  mid: Gets a one-statement decrement and holds that end by the database's clock. With a push, sees that
+    arrival order is unfair and that a press needn't write to the database, and reaches a gate, a log
+    and one decision at the close. Answers pages from somewhere cheaper than the database.
+  senior: Reaches the window and the order by chance unprompted, and a gate that only appends. Splits
+    the work into parts with their own units and owners, answers from files at the edge, and keeps the
+    count exact through a crash with database rules per unit and per account. Passes unpaid units to a
+    line cut at the close.
+  staff: 'Works the numbers that pick each step: the first second against one database and one log, the
+    chance to win, and the reseller''s take. Covers a standby that must reach the same answer, copies
+    that run behind, a slow or dead gate at the close, an old owner that wakes up, how anyone can check
+    the order, and what the sale shares with the store.'
+rubric:
+- dimension: requirements
+  strong: Asks about the crowd, the stock, what fair means, one each, time to pay, and what else runs.
+    Sees the six musts, fairness and the store among them.
+  weak: Designs a checkout, and never asks what fair means or what happens to unpaid units.
+  level:
+    mid: Asks about the crowd, the stock and time to pay.
+    senior: Asks what fair means and how one each is counted.
+    staff: Also asks what the sale shares with the store, before designing.
+- dimension: estimation
+  strong: Works out the first second against one row, one database, one log and the store's peak, the
+    chance to win, and the reseller's take, each where it decides something.
+  weak: Sizes servers only, or works out numbers and never uses them.
+  level:
+    mid: Compares the first second with what one database writes.
+    senior: Adds one log's limit and the chance to win.
+    staff: Works the reseller's take both ways, and the time until the files are final.
+- dimension: architecture
+  strong: The page and files at the edge, a gate on its own path, a log split into parts, owners with
+    standbys, a database with holds as the record, checkout, and a line.
+  weak: One service and one database with a cache in front, shared with the store.
+  level:
+    mid: Reaches a gate, a log and a decision at the close, with help.
+    senior: Adds parts with owners, files at the edge and holds that end.
+    staff: Ties every part to a requirement or a number, and walks a press and a returned unit through
+      all of them.
+- dimension: deepDive
+  strong: Explains why arrival order is unfair, why a press needn't decide anything, why a standby writes
+    the same holds, and why a database rule beats a check in code.
+  weak: Names a queue or a lock with no mechanism, and stops at the surface on a crash.
+  level:
+    mid: Explains the one-statement decrement and the hold's end time.
+    senior: Explains the order by chance and the rules per unit and per account.
+    staff: Explains the close record, copies that run behind, and an old owner's late writes.
+- dimension: tradeoffs
+  strong: 'Says what each choice costs: a few seconds before anyone hears, a fleet that sits idle, a chance
+    that differs a little by part, a line that waits, a family sharing one card.'
+  weak: Presents every choice as free.
+  level:
+    mid: Names the cost of the window once asked.
+    senior: Weighs one decider against parts, and a waiting room against a gate.
+    staff: Names a cost for every choice unasked, and says what breaks first as sales grow.
+- dimension: communication
+  strong: Starts simple, and names the requirement or number that breaks each step before fixing it.
+  weak: Draws the final system first, and can't say why each part is there.
+  level:
+    mid: Explains each part when asked why it's there.
+    senior: Leads the design, naming what breaks before each change.
+    staff: Keeps time across phases, and steers toward fairness and the crash, the hardest parts.
+notes: 'Never hand over a fix. When a candidate is stuck, ask a smaller question about the case, such
+  as who arrived first and why. Don''t describe a mechanism or give its sizes; the good answers above
+  are for judging, not for saying. Most candidates reach for a fast in-memory count, first come, first
+  served. Let their own run show the flaws: ask who wins among three presses a third of a second apart,
+  then what the copy believes after a failover. Fairness is the turn of the round: once on-time presses
+  count the same, a press decides nothing, and the gate follows. Don''t say so; ask what a press decides
+  before the close. A waiting room is a fair answer that works at a cost: nearly everyone waits minutes
+  to hear no, since every unit is the same. A single decider with a standby also fits these numbers; parts
+  are a trade, not a must, so accept either if the cost is said. Counting per press in memory is a wrong
+  road; an owner ordering its part''s entries in memory at the close is not, as long as the database decides
+  whether. The job that ends late holds becomes part of each owner once there''s a line; either is fine.
+  Judge by what the candidate reached alone: a step reached only after a nudge counts a level lower. Keep
+  to the phase minutes, so every phase gets asked.'
