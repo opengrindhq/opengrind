@@ -1,0 +1,696 @@
+# Airbnb: the story's spine, written before any other file, from the question alone.
+# Every other file of the question names these step ids. A number is an id in
+# numbers.yaml; a picture is an id in figures.yaml (map:<step> is the growing map's
+# stage for that step; <figure>:<group> is a staged figure shown up to that group).
+# v2, 14 Dec 2026: the outline review folded in.
+outline: 1
+question: hld-airbnb
+
+hard: >-
+  A night of a home is one of a kind. Two guests, or a guest and the host, can
+  want it at the same instant, so the check and the take must be one step that
+  nobody can slip between, even when requests are resent or a database fails.
+  The money must follow the nights, never run ahead of them. And search is a
+  different job: hundreds of searches for every stay booked, which the store
+  that decides a night must never carry.
+
+way_in:
+  main: two-people-one-thing
+  also: [grow-by-requirement, grow-by-pressure]
+  why: >-
+    The question is about one thing many people want: Saturday night at Cliff
+    Cottage. So the story starts from a table of stays and an overlap query that
+    a newcomer follows in a minute, then puts two guests on the same night and
+    watches it go wrong. Each step adds one more person or one more moment
+    around that night: the host blocking it, a guest who walks away, a phone that
+    resends, a card that answers late, a database that fails. The problem from
+    the question (a card approved after the hold ends) is paid off in step six,
+    once holds and retries are in place. Search comes after booking, when one
+    number shows that it can't share the store that decides a night.
+
+example:
+  story: >-
+    Inés lists Cliff Cottage, a small house by the sea. Ravi wants Friday and
+    Saturday nights: in on Friday, out on Sunday. Dana wants Saturday and Sunday
+    nights. Both press book at the same moment, so Saturday night is wanted
+    twice. Inés, on her phone, blocks a Sunday night for her family. Later, Ravi
+    pays, and Inés is paid after he checks in.
+  small: >-
+    Ravi holds Friday and Saturday at Cliff Cottage, and the hold lasts
+    {{hold_min}}. He presses pay with ten seconds left. The card takes twenty-five
+    seconds to answer, inside the payment system's longest answer of
+    {{auth_timeout_s}}. His hold ends at ten seconds; at fifteen, Dana holds
+    Saturday; at twenty-five, Ravi's card is approved. The question shows this as
+    a problem to keep in mind: what does Ravi pay, and what does he get? Step six
+    pays it off. He is never charged for a stay he doesn't get.
+  values:
+    host: Inés
+    home: Cliff Cottage
+    guests: [Ravi, Dana]
+    ravi_nights: [Friday, Saturday]
+    dana_nights: [Saturday, Sunday]
+    blocked_night: Sunday
+
+scope:
+  asks:
+    - you: How many homes and bookings are there?
+      them: 'About {{listings}}, and {{bookings_per_day}}, of {{nights_per_booking}} each on average.'
+    - you: How much do guests search?
+      them: 'About {{searches_per_booking}} for each stay booked, always by place and dates.'
+    - you: How far ahead can a guest book, and does the host approve each stay?
+      them: 'Up to {{calendar_days}} ahead. It is instant book: the guest holds the nights, pays, and the stay is confirmed.'
+    - you: Can hosts block dates?
+      them: At any time, from the app. Some also keep a calendar on another site, which we fetch every so often.
+    - you: How out of date may a search be?
+      them: A few seconds. A booking never may.
+    - you: What follows a stay?
+      them: The host is paid after check-in, and both sides can write a review for about two weeks after check-out.
+    - you: What if a card is approved just as the hold runs out?
+      them: It happens. You decide what the guest gets, but they must never be charged for a stay they don't get.
+  must:
+    - Let a host list a home with its prices, and block nights at any time.
+    - Let a guest search by place and dates, and see homes free for every night of the stay.
+    - Hold the nights a guest picks, take the payment, and confirm the stay at once.
+    - Pay the host after check-in, then open reviews for both sides.
+  well:
+    - Never sell a night twice, whatever fails or is resent. A host block and a guest stay never overlap.
+    - Never charge a guest for nights they don't get.
+    - 'Search fast at {{peak_search_qps}}; a result may be a few seconds behind.'
+    - Held nights come back on time, even if a worker is down.
+  not_now:
+    - Ranking, pricing models, messages, photos and maps.
+    - Disputes, refunds and taxes. The payment system is a service we use as it is.
+    - Trips over several cities.
+    - Hosts who approve each stay, and homes rented by the room. Both come back as variants for practice.
+
+numbers_that_matter:
+  - n: peak_book_qps
+    decides: Booking is a small load. Its problem is two writers on one night, not speed. One database decides each home; we split for size, so backups and recovery stay quick.
+  - n: peak_search_qps
+    decides: Search is hundreds of times booking, so it gets a store of its own.
+  - n: night_rows
+    decides: A row for every night of every home is many rows, but few bytes, so we can afford it.
+
+steps:
+  - id: one-home
+    title: Let guests book a home's nights
+    reason:
+      kind: requirement
+      says: 'A guest picks a home and two dates, and books the nights between them.'
+    idea: >-
+      Two tables: listings, one row per home, and bookings, one row per stay
+      with its guest, check-in and check-out. A stay covers check-in up to, not
+      including, check-out: Ravi's Friday to Sunday is Friday and Saturday
+      nights. Two stays clash when each starts before the other ends. To book,
+      the service asks whether any booking of the home clashes, and if none
+      does, inserts one. A search lists the homes in a town with no clashing
+      booking.
+    moves: [simplest-design, real-sql, tiny-example]
+    worked: >-
+      Ravi's Friday to Sunday and Dana's Saturday to Monday clash: each starts
+      before the other ends. Ravi's Friday to Sunday and a guest's Sunday to
+      Tuesday don't: Ravi leaves on Sunday morning, the other guest's first
+      night is Sunday.
+    cost: Every booking is a read, then a write, as two separate steps.
+    leaves_open: Fine while guests come one at a time. Two at once is another matter.
+    numbers: []
+    term: half-open-interval
+    pictures: [map:one-home, first-tables, overlap]
+    ask: What's the simplest way to book Friday and Saturday nights at Cliff Cottage, and to know they're free?
+    wrong:
+      - says: 'Store the booked dates as a list on the home''s row'
+        works_at_a_cost: 'it works one guest at a time, but every booking rewrites the whole list; two writers who read it at once each write their own copy, and one is lost'
+    exit: Do a stay ending on Sunday and one starting on Sunday clash, and why?
+
+  - id: night-rows
+    title: Never sell one night twice
+    reason:
+      kind: example
+      says: >-
+        Ravi and Dana press book within a millisecond. Both reads find Saturday
+        free, both inserts succeed, and both are told Saturday is theirs.
+    idea: >-
+      Keep one row per night of each home, with its state, free or sold, its
+      price and the booking that has it. The bookings table stays as the list of
+      stays. One transaction books a stay: it locks the stay's night rows in date
+      order, then one statement changes them to sold, only where they are
+      free. The service compares the rows changed with the nights asked for, and
+      rolls back if any is short, so a stay is booked whole or not at all. The
+      date order means two overlapping stays never wait on each other for ever.
+      Every night and booking of one home lives in one database, so one
+      transaction covers a stay. A daily job adds each home's row for the day a
+      year ahead.
+    moves: [wrong-answer-failing, options-with-verdicts, real-sql]
+    options:
+      - try: 'Read, then write, as before'
+        verdict: breaks
+        why: 'both guests read Saturday free before either writes'
+      - try: 'Take a lock key per home in a cache, such as Redis, around the read and write'
+        verdict: breaks
+        why: 'the lock lives apart from the night: a lock that expires or is lost on failover lets the second guest in, and nothing makes every writer take it'
+      - try: 'Lock the home''s row, then check its stays in the service'
+        verdict: 'works at a cost'
+        why: 'the decision lives in service code, so every writer must remember the lock, and a guest waits behind every other writer of the home'
+      - try: 'A row only for each taken night, unique on home and night'
+        verdict: 'works at a cost'
+        why: 'the database refuses the second row; but a night has a price before anyone takes it, and soon more states than taken'
+      - try: 'A ready row per night, taken by a statement that checks and changes'
+        verdict: 'our pick'
+    cost: >-
+      Many small rows: {{night_rows}}, one per home per day ahead, about
+      {{night_bytes}}. One machine could hold them; we split by home over
+      {{shards}}, each half full, so backups and recovery stay quick. A guest who
+      loses still costs one statement, which changes nothing.
+    leaves_open: Guests now take nights safely. But the host edits the same calendar from another screen.
+    numbers: [night_rows, night_bytes, shards, peak_book_qps]
+    term: conditional-write
+    pictures: ['race:saturday-again', night-table, map:night-rows]
+    ask: Ravi and Dana both want Saturday, at the same instant. What decides which of them gets it?
+    wrong:
+      - says: 'Check the dates, then insert, inside one transaction'
+        breaks: 'at most databases'' default isolation both transactions still read Saturday free; only a lock or a check in the write itself stops the second'
+      - says: 'Put a lock key per home in a cache'
+        breaks: 'a lost or expired lock lets the second guest in, and a writer that skips the lock is never stopped'
+    exit: Why must the check and the change be one statement, and what does the second guest's statement change?
+
+  - id: host-blocks
+    title: Let the host block nights at any time
+    reason:
+      kind: example
+      says: >-
+        Another weekend, all free. Dana books Saturday and Sunday, and at the
+        same moment Inés blocks Sunday from her phone. If host edits write a
+        calendar of their own, both are told yes.
+    idea: >-
+      A block is the same transaction as a booking, ending in blocked instead
+      of sold: lock the nights in date order, change them to blocked, only
+      where they are free. Inés's lock waits on Dana's, then her statement
+      checks Sunday and finds it sold, so it changes nothing. One table and
+      one statement for every writer means the database, not the service,
+      decides every night.
+    moves: [wrong-answer-failing, tiny-example]
+    worked: >-
+      Dana's transaction locks Saturday, then Sunday, and sells both. Inés's
+      waits on Sunday's lock. When Dana's commits, Inés's statement checks
+      Sunday: sold, not free. It changes no rows, and Inés is told that Dana
+      has Sunday.
+    cost: A host can't block a night a guest already has. The app shows who has it instead.
+    leaves_open: >-
+      A sale is final the moment it's made. But Ravi must pay first, and
+      paying takes a while. Where do his nights wait meanwhile?
+    numbers: []
+    term: row-lock
+    pictures: ['host-race:two-paths', 'host-race:sunday-again', map:host-blocks]
+    ask: Inés blocks Sunday while Dana is booking it. How do we make sure only one of them wins?
+    wrong:
+      - says: 'Keep host blocks in a table of their own'
+        breaks: 'a guest''s check and a host''s check each read the other''s table before either writes, so both win'
+      - says: 'Let the host''s edit always win, and cancel the guest'
+        breaks: 'Dana was told she has Sunday; she loses a stay she was promised'
+    exit: What does Inés's statement find when Dana's commits first, and why?
+
+  - id: holds
+    title: Keep the nights while the guest pays
+    reason:
+      kind: requirement
+      says: 'Instant book: the guest holds the nights, pays, and only then is the stay confirmed. Ravi holds Friday and Saturday, then closes the tab.'
+    idea: >-
+      A hold takes the nights with the same statement, ending in held, with a
+      time it ends, {{hold_min}} from now, written in the row. The statement
+      that takes nights treats a held night whose end has passed as free. The
+      end time is read from the database's own clock, never from the servers'.
+      So Ravi's nights come back on time with nothing running. A sweeper later
+      sets lapsed holds back to free; booking never waits for it.
+    moves: [wrong-answer-failing, options-with-verdicts]
+    options:
+      - try: 'A timer per hold that frees the nights when it fires'
+        verdict: breaks
+        why: 'a restart loses the timers, and Ravi''s nights stay held for ever'
+      - try: 'A cleanup job every minute that frees lapsed holds'
+        verdict: 'works at a cost'
+        why: 'the nights stay held as long as the job is late or down'
+      - try: 'The end time in the row, checked by the statement that takes nights'
+        verdict: 'our pick'
+    cost: >-
+      Held nights are out of sale while a guest decides. About {{holds_open}}
+      are open at once, {{held_nights}}, a tiny share of all nights.
+    leaves_open: Holds work. But phones lose replies, and a phone that loses one sends the hold again.
+    numbers: [hold_min, holds_open, held_nights]
+    term: hold-expiry
+    pictures: ['night-states:holds', lapse, map:holds]
+    ask: Ravi holds two nights and closes the tab. How do they come back, even if every worker is down?
+    wrong:
+      - says: 'Set a timer for each hold'
+        breaks: 'a restart loses the timers, so the nights stay held'
+      - says: 'Each server passes its own clock time into the statement'
+        breaks: 'servers'' clocks differ; one running fast frees a hold early, so one clock, the database''s, decides'
+    exit: Why does Ravi's lapsed hold need no worker to come free?
+
+  - id: retries
+    title: Make a resent hold safe
+    reason:
+      kind: example
+      says: >-
+        Dana's hold succeeds, but her phone loses the reply and sends it again.
+        The second statement finds Saturday and Sunday held, by Dana herself,
+        so she is told her nights are taken.
+    idea: >-
+      The app makes a fresh random key for each hold the guest asks for, and
+      sends it with every try. The orders table, the bookings table from step
+      one, follows a stay from hold to payment: status, key, the hold's end and
+      the price. It lives in the home's database and is unique on the key. The
+      order is inserted first, in the hold's transaction, so a resend stops at
+      the insert. A resent hold finds the order the first one made, and gets
+      that order's state back, whatever it is now.
+    moves: [wrong-answer-failing, tiny-example]
+    worked: >-
+      Dana's first try makes Dana's order with her key, and holds two nights.
+      The reply is lost. The second try carries the same key, finds that order,
+      and answers held until the same time. One order, two nights.
+    cost: A column and a unique index on orders. Keys are kept as long as their orders.
+    leaves_open: >-
+      Ravi presses pay with ten seconds left, and the card takes twenty-five.
+      Remember the problem from the start.
+    numbers: []
+    term: idempotency-key
+    pictures: ['resend:no-key', 'resend:with-key', map:retries]
+    ask: Dana's phone sends the same hold twice. What should the second one get?
+    wrong:
+      - says: 'Refuse the second, the nights are taken'
+        breaks: 'they''re taken by Dana herself, and she sees a failure for a hold she has'
+      - says: 'Let the app wait longer before resending'
+        breaks: 'a lost reply looks the same however long it waits'
+    exit: How does the server know the second hold is the first one again?
+
+  - id: pay-after-sale
+    title: Take money only for nights sold
+    reason:
+      kind: example
+      says: >-
+        The problem: Ravi's hold ends at ten seconds, Dana holds Saturday at
+        fifteen, and Ravi's card is approved at twenty-five. Charge first, and
+        Ravi has paid for a night that's Dana's.
+    idea: >-
+      Pressing pay turns the nights from held into paying, only if the hold is
+      still live, and moves their end to {{pay_grace_min}} from now:
+      {{grace_over_timeout}} the payment system's longest answer of
+      {{auth_timeout_s}}. A paying night lapses by its end time, like a held one.
+      A declined card leaves the nights paying, and the guest may try another
+      card until that same end. Then three moves. Set the money aside on the
+      card, an authorization. Sell the nights: one statement changes them to
+      sold where they are still paying and their booking is this order, even
+      past the end, unless the sweeper freed them; the order's status changes
+      in the same transaction. Every take writes its owner in booking, a block
+      included, and freeing clears it. Then take the money, a capture. If the
+      sale changes too few rows, release the money instead. Each payment call's
+      key is the order id and the call's kind, plus the try's number for an
+      authorization, so a call sent twice is one payment.
+    moves: [options-with-verdicts, numbered-flow, tiny-example]
+    options:
+      - try: 'Charge the card, then sell the nights'
+        verdict: breaks
+        why: 'when another guest wins, Ravi has paid for nothing and needs a refund'
+      - try: 'Sell the nights, then charge the card'
+        verdict: 'works at a cost'
+        why: 'a declined card leaves sold nights to undo, and other guests turned away meanwhile'
+      - try: 'Set money aside, sell, then take it, with the hold kept while paying'
+        verdict: 'our pick'
+    worked: >-
+      Ravi presses pay with ten seconds left. His hold becomes paying, ending
+      {{pay_grace_min}} from now. Dana's hold at fifteen seconds finds Saturday
+      paying, not lapsed, and changes nothing. At twenty-five, the card is
+      approved and the money set aside. The sale changes two rows, two asked,
+      so the money is taken.
+    cost: >-
+      A paying hold keeps nights out of sale up to {{pay_grace_min}} longer. A
+      checker job finishes what a crash left half done: it takes only orders
+      past their paying end, asks the payment system about each by its key,
+      then sells and takes, or releases.
+    leaves_open: Ravi has his stay. Inés is still unpaid, and nobody can review yet.
+    numbers: [pay_grace_min, auth_timeout_s, grace_over_timeout]
+    term: card-authorization
+    pictures: ['late-card:pay-after-sale', 'night-states:pay-after-sale', pay-order, map:pay-after-sale]
+    ask: Ravi's card is approved after his hold has ended. What should he pay, and what should he get?
+    wrong:
+      - says: 'Charge the card first'
+        breaks: 'Dana took Saturday at fifteen seconds; Ravi is charged for a night he can''t have'
+      - says: 'Make every hold much longer'
+        works_at_a_cost: 'every guest who walks away keeps nights out of sale longer, and a slow card can still outrun it'
+    exit: In what order do the money and the nights move, and why does that order mean no charge without a stay?
+
+  - id: payout
+    title: Pay the host and open reviews
+    reason:
+      kind: requirement
+      says: 'Inés is paid after Ravi checks in, and both can review for about two weeks after he leaves.'
+    idea: >-
+      A payout worker finds orders whose money was taken, past check-in, and
+      not paid out, and asks the payment system to pay the host, keyed by the
+      order id and the word payout. It may crash after paying and before marking
+      the order, so it can pay the same order again; the key makes the second
+      one the same payment. Payment systems forget keys after a while, so
+      before retrying an old payout it asks by key whether it went. A second
+      query finds orders past check-out with reviews not yet open, since a
+      paid-out order has left the payout query. Reviews live in a store of
+      their own and never touch the calendar.
+    moves: [simplest-design]
+    cost: The worker runs every few minutes, so a host is paid a few minutes after check-in, not to the second.
+    leaves_open: The booking side is whole. But search still reads the calendar store.
+    numbers: []
+    term: at-least-once
+    pictures: [payout, map:payout]
+    ask: The payout worker pays Inés, then crashes before marking the order. What stops a second payment?
+    wrong:
+      - says: 'Mark the order paid first, then pay'
+        breaks: 'a crash between the two leaves Inés marked paid and never paid'
+    exit: Why is paying the host safe to repeat?
+
+  - id: search-index
+    title: Answer searches away from the calendar store
+    reason:
+      kind: number
+      n: peak_search_qps
+      against: peak_book_qps
+      says: >-
+        Each search checks every home in the area for every night of the stay,
+        about {{naive_reads}} at peak, on the store that decides bookings. And
+        homes are split by home, not by place, so every search asks every
+        database.
+    idea: >-
+      A search index, a separate store built for finding things, holds every
+      home with its place, its base price and a bitmap of free nights: one bit per night for the
+      year ahead. It files each home under a square of the map, a map cell. A
+      search takes the cells that cover the area, then checks the stay's bits in
+      memory, a few word comparisons per home. The whole index fits in one
+      machine's memory, so every search node holds all of it, and we run
+      enough nodes for the peak at half load, plus a spare.
+    moves: [breaking-number, options-with-verdicts]
+    options:
+      - try: 'Copies of the calendar store for search to read'
+        verdict: 'works at a cost'
+        why: 'every search still asks every database and reads thousands of night rows, so each database sees every search and needs many copies'
+      - try: 'Cache search results'
+        verdict: 'works at a cost'
+        why: 'it helps little: places, dates and filters combine endlessly, so a search rarely repeats'
+      - try: 'A search index with a bitmap of free nights per home'
+        verdict: 'our pick'
+    cost: >-
+      {{index_bytes}} on each of {{search_replicas}}, and the index is a copy:
+      it lags the calendar store.
+    leaves_open: How does the index learn of each hold, lapse and block, or a host's new price?
+    numbers: [peak_search_qps, peak_book_qps, naive_reads, index_bytes, search_replicas]
+    term: availability-bitmap
+    pictures: [search-load, bitmap, map:search-index]
+    ask: Guests search hundreds of times for each stay they book. Should search read the calendar store?
+    wrong:
+      - says: 'Yes, add copies of the store'
+        works_at_a_cost: 'every search still asks every database and reads thousands of rows, so each database sees every search and needs many copies'
+      - says: 'Check only the page of results against the store'
+        works_at_a_cost: 'the search itself still has to find free homes somewhere, and the check is many times the booking load'
+    exit: Why can search be a few seconds old when a booking can't?
+
+  - id: feed-index
+    title: Keep search a few seconds behind
+    reason:
+      kind: example
+      says: >-
+        Ravi's hold writes the calendar store, then the service crashes before
+        telling the index. Cliff Cottage stays free in search for good, and every
+        guest who tries it is refused.
+    idea: >-
+      Every change to a home's nights or its listing, and the daily job, writes
+      a row to an outbox table, in the same transaction as the change. The row
+      holds the home's whole bitmap of free nights, its first night's date, its
+      place, its base price and its version. The transaction raises the version
+      on the listing row first, which locks it, then reads the nights and writes
+      the row; every writer keeps that sequence, so a higher version is always
+      newer. A home's writers now take turns, a short and rare wait. A relay
+      reads the outbox, puts each row on a queue, such as Kafka, keyed by home,
+      and deletes the row only once the queue has it. Every search node reads the whole queue and
+      keeps a newer version over an older one, so a repeat or a late copy
+      changes nothing. The sweeper's lapses go the same way.
+    moves: [wrong-answer-failing, options-with-verdicts]
+    options:
+      - try: 'The service writes the store, then the index'
+        verdict: breaks
+        why: 'a crash between the two loses the index update for good'
+      - try: 'Rebuild the index from the store every few minutes'
+        verdict: 'works at a cost'
+        why: 'search is minutes behind, and each rebuild reads every night'
+      - try: 'An outbox written with the change, relayed in order'
+        verdict: 'our pick'
+    cost: >-
+      A hold, a block or a new price reaches search within {{index_lag_s}}; a lapse waits
+      for the sweeper, about a minute. At peak, about {{stale_nights}} change in
+      those seconds, out of {{night_rows}}. A guest who holds one finds it
+      gone and goes straight back to search. If the relay stops, search falls
+      further behind and more holds are refused; if the sweeper stops, lapsed
+      nights look taken in search. Nothing is sold wrong.
+    leaves_open: Every hold, sale and block is written to one database. What if it fails?
+    numbers: [index_lag_s, peak_changes_s, stale_nights]
+    term: transactional-outbox
+    pictures: ['outbox:two-writes', 'outbox:sale-again', stale, map:feed-index]
+    ask: How does the index learn of Ravi's hold, even if the service crashes right after it?
+    wrong:
+      - says: 'The service updates the index after the store'
+        breaks: 'a crash between the two loses the update for good'
+      - says: 'Check every result against the store before showing it'
+        works_at_a_cost: 'it puts search back on the store, the load step eight moved off it'
+    exit: Why is the outbox row written in the same transaction as the change?
+
+  - id: failover
+    title: Keep every hold when a database fails
+    reason:
+      kind: example
+      says: >-
+        Ravi's hold commits on the primary, and he is told. The primary dies
+        before its copy has the change. The copy takes over without Ravi's hold,
+        and Dana takes Saturday.
+    idea: >-
+      A commit waits for one copy to confirm it has the change before the guest
+      is answered. Then the copy that takes over has every hold anyone was told
+      about. Other copies may still lag, and only the confirmed one may take
+      over. Before it does, the old primary is cut off, so it can't take writes
+      it would then lose.
+    moves: [wrong-answer-failing]
+    cost: >-
+      Each commit waits a round trip to the copy, a millisecond or two, and
+      holds its row locks that much longer. Bookings come at
+      {{peak_book_qps}}, spread over every database, so the wait hardly shows.
+      If the copy itself is down, writes wait until another copy is made the
+      confirming one; meanwhile holds and pays fail and the app retries them
+      with the same key, and search keeps working.
+    leaves_open: Nothing. This is the final design.
+    numbers: [peak_book_qps]
+    term: synchronous-replication
+    pictures: ['failover:lost', 'failover:second-run', map:failover]
+    ask: The calendar store's primary dies just after telling Ravi he has the nights. What stops Dana from getting Saturday?
+    wrong:
+      - says: 'Copy to the replicas in the background'
+        breaks: 'the last writes before the crash are lost, including holds guests were told about'
+      - says: 'Wait for every copy'
+        works_at_a_cost: 'one slow or dead copy stops every booking'
+    exit: Why must a copy confirm a hold before Ravi is told he has it?
+
+final:
+  picture: map:final
+  flows:
+    - id: flow-search
+      title: Dana searches the seaside for a weekend
+      lines:
+        - Dana's app asks the search service for homes near the sea, Saturday to Monday.
+        - A search node takes the map cells that cover the area, and the homes filed under them.
+        - It keeps the homes whose bits are free for Saturday and Sunday, and returns a page.
+        - The calendar store is never asked.
+    - id: flow-book
+      title: Dana holds, pays and gets her stay
+      lines:
+        - Dana's app sends a hold for Cliff Cottage, Saturday and Sunday, with a fresh key.
+        - The booking service makes her order and holds both nights, only where free or lapsed, ending {{hold_min}} from now.
+        - Two rows change, two asked. Once a replica has the change, Dana is told the nights are held.
+        - The same transaction writes an outbox row; the relay puts it on the queue, and search marks the nights taken.
+        - Dana presses pay. The nights become paying, with {{pay_grace_min}} to finish.
+        - The payment system sets the money aside, keyed by the order.
+        - The calendar store sells both nights, only if still Dana's, and the money is taken.
+        - After check-in, the payout worker pays Inés. After check-out, reviews open.
+  stored: stores
+
+recap:
+  picture: map:final
+  check_yourself: from-exits      # one question per step, from each step's exit
+
+go_deeper:
+  - id: outside-calendars
+    title: 'Calendars kept on other sites'
+    covers: 'pulling a synced calendar every so often, blocking night by night with each block marked by its source, publishing our taken nights for the other site, and a clash found at the next pull and flagged to a person, not prevented'
+    pictures: [sync]
+  - id: holiday
+    title: 'A holiday weekend in one city'
+    covers: 'many guests per home, why each loser is a cheap statement that changes nothing, and what the guest sees'
+    pictures: [holiday]
+  - id: pending
+    title: 'A payment that stays pending'
+    covers: 'the checker taking only orders past their paying end, asking by key until the answer is final or cancelling the authorization, the booking service dying after the sale, and a capture refused for good'
+  - id: second-guard
+    title: 'A ticket for each night sold'
+    covers: 'tickets unique on home and night, written in the same transaction as the sale, so a bug in the state rules still can''t sell a night twice'
+  - id: relay-stops
+    title: 'The relay stops at the evening peak'
+    covers: 'what searches and holds show meanwhile, the backlog draining in order, repeats dropped by version, and rebuilding a lost search node'
+  - id: big-index
+    title: 'A search index too big for one machine'
+    covers: 'splitting the index by area, a busy city on more nodes, and a search near an edge asking two'
+  - id: regions
+    title: 'Serving several regions'
+    covers: 'each home decided in its own region''s database, search copies in every region, a far-away booking sent to the home''s region'
+  - id: other-pushes
+    title: 'Other pushes'
+    covers: 'a guest who cancels, a host changing the price of held nights, one guest holding many homes, and old nights and orders moving to cheaper storage'
+
+pictures:
+  - id: question
+    shows: 'Hosts'' calendars in, guests searching and booking, one night wanted twice'
+    kind: 'question picture'
+    look: sketch
+    where: question
+  - id: map
+    shows: 'The system, a stage per step'
+    kind: 'growing system map'
+    look: sketch
+    where: 'every step'
+    stages: [one-home, night-rows, host-blocks, holds, retries, pay-after-sale, payout, search-index, feed-index, failover]
+    note: 'the calendar store gains night rows at night-rows; its bookings table becomes orders, with a status and a key, at retries; search leaves the calendar store at search-index'
+  - id: late-card
+    shows: 'Ravi''s hold, his pay, Dana''s hold and the card''s answer on one clock'
+    kind: 'timeline, two stages'
+    look: clean
+    where: [question, pay-after-sale]
+    stages: [question, pay-after-sale]
+  - id: first-tables
+    shows: 'Listings and bookings, and the clash query'
+    kind: 'table and SQL'
+    look: clean
+    where: one-home
+  - id: overlap
+    shows: 'Ravi''s, Dana''s and a later guest''s stays on Cliff Cottage''s nights'
+    kind: 'bands on a day axis'
+    look: sketch
+    where: one-home
+  - id: race
+    shows: 'Ravi and Dana reading and writing Saturday at the same moment'
+    kind: 'two lanes on a timeline, three stages'
+    look: sketch
+    where: night-rows
+    stages: [two-reads, two-writes, saturday-again]
+  - id: night-table
+    shows: 'Cliff Cottage''s night rows and the statement that takes them'
+    kind: 'table and SQL'
+    look: clean
+    where: night-rows
+  - id: host-race
+    shows: 'Inés and Dana writing Sunday: two tables, then one'
+    kind: 'two lanes, two stages'
+    look: sketch
+    where: host-blocks
+    stages: [two-paths, sunday-again]
+  - id: night-states
+    shows: 'The states of one night and what moves it between them'
+    kind: 'state diagram, two stages'
+    look: sketch
+    where: [holds, pay-after-sale]
+    stages: [holds, pay-after-sale]
+  - id: lapse
+    shows: 'Ravi''s hold ending by the time in its row, with the sweeper down'
+    kind: timeline
+    look: clean
+    where: holds
+  - id: resend
+    shows: 'Dana''s hold sent twice, without a key and with one'
+    kind: 'step-through'
+    look: sketch
+    where: retries
+    stages: [no-key, with-key]
+  - id: pay-order
+    shows: 'Set aside, sell, take; or set aside, find too few, release'
+    kind: 'numbered flow with a branch'
+    look: sketch
+    where: pay-after-sale
+  - id: payout
+    shows: 'The payout worker paying Inés, crashing, and paying again'
+    kind: 'step-through'
+    look: sketch
+    where: payout
+  - id: search-load
+    shows: 'Bookings, searches and the store''s reads if search used it, to scale'
+    kind: 'bar chart to scale'
+    look: clean
+    where: search-index
+  - id: bitmap
+    shows: 'Cliff Cottage''s free-night bits against Dana''s stay'
+    kind: 'grid of bits'
+    look: sketch
+    where: search-index
+  - id: outbox
+    shows: 'A hold and its index update: two writes, then one transaction and a relay'
+    kind: 'step-through, two stages'
+    look: sketch
+    where: feed-index
+    stages: [two-writes, sale-again]
+  - id: stale
+    shows: 'Ravi''s hold, the index catching up, and Dana''s search in between'
+    kind: timeline
+    look: clean
+    where: feed-index
+  - id: failover
+    shows: 'The primary dying after Ravi''s hold, run twice'
+    kind: 'step-through, two stages'
+    look: sketch
+    where: failover
+    stages: [lost, second-run]
+  - id: flow-search
+    shows: 'Dana searches the seaside for a weekend'
+    kind: 'numbered flow'
+    look: sketch
+    where: final
+  - id: flow-book
+    shows: 'Dana holds, pays and gets her stay'
+    kind: 'numbered flow, animated'
+    look: sketch
+    where: final
+  - id: stores
+    shows: 'What''s stored where'
+    kind: tables
+    look: clean
+    where: final
+  - id: sync
+    shows: 'A night booked on another site and here, found at the next pull'
+    kind: timeline
+    look: clean
+    where: 'go deeper'
+  - id: holiday
+    shows: 'Guests chasing each home on a holiday weekend'
+    kind: 'bar chart to scale'
+    look: clean
+    where: 'go deeper'
+
+# numbers_draft: givens, then formulas (numbers.yaml holds the final ones).
+#   givens: listings, bookings_per_day, nights_per_booking, searches_per_booking,
+#     peak_factor, calendar_days, night_row_bytes, search_doc_bytes, area_listings,
+#     node_qps, target_util, spare_nodes, shard_bytes, host_blocks_per_day,
+#     nights_per_block, index_lag_s, pay_pct, hold_min, pay_grace_min, auth_timeout_s,
+#     event_guests, event_listings (go deeper), ical_share, sync_interval_min (go deeper)
+#   peak_book_qps      = bookings_per_day / DAY * peak_factor
+#   peak_search_qps    = bookings_per_day / DAY * searches_per_booking * peak_factor
+#   night_rows         = listings * calendar_days
+#   night_bytes        = night_rows * night_row_bytes
+#   shards             = ceil(night_bytes / (shard_bytes * target_util / 100))
+#   holds_open         = bookings_per_day * 100 / pay_pct / DAY * hold_min * 60
+#   held_nights        = holds_open * nights_per_booking
+#   grace_over_timeout = pay_grace_min * 60 / auth_timeout_s
+#   naive_reads        = peak_search_qps * area_listings * nights_per_booking
+#   index_bytes        = listings * (search_doc_bytes + calendar_days / 8)
+#   search_replicas    = ceil(peak_search_qps / (node_qps * target_util / 100)) + spare_nodes
+#   peak_changes_s     = ((holds + lapsed holds) * nights_per_booking + host_blocks_per_day * nights_per_block) / DAY * peak_factor
+#   stale_nights       = peak_changes_s * index_lag_s
+#   guests_per_listing = event_guests / event_listings           (go deeper)
+#   sync_fetches       = listings * ical_share / 100 / (sync_interval_min * 60)   (go deeper, aside)

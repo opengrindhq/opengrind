@@ -1,0 +1,196 @@
+# Practice on your own: the plan, and the checkpoints a design must pass, three hints each.
+brief: Design a home-rental marketplace. Hosts list homes with prices and block nights at any time. Guests
+  search by place and dates, hold nights, pay and get the stay at once. Hosts are paid after check-in,
+  and reviews follow. There are {{listings}} and {{bookings_per_day}}, with {{searches_per_booking}} for
+  each stay booked.
+plan:
+- part: 'Scope: instant book, how stale search may be, what follows a stay'
+  minutes: 5
+- part: Tables, and two guests on one night
+  minutes: 10
+- part: Holds, resent requests and the money
+  minutes: 15
+- part: Search, and keeping it current
+  minutes: 10
+- part: 'Failures: a crash, a failover'
+  minutes: 5
+checkpoints:
+- id: sunday-edge
+  case: Ravi stays Friday to Sunday. Another guest books Sunday to Tuesday. Does your design let both
+    in?
+  passes: Yes. A stay holds its check-in but not its check-out, so they share no night.
+  steps:
+  - one-home
+  hints:
+  - Which nights does Ravi actually sleep there?
+  - Check-out morning is not a night of the stay.
+  - Two stays clash only when each starts before the other ends.
+- id: same-saturday
+  case: Ravi and Dana press book for the same Saturday within a millisecond. Who gets it, and what does
+    the other see?
+  passes: One statement takes the night rows only where free; the first to lock Saturday gets it, and
+    the other's statement changes too few rows, rolls back and says taken.
+  steps:
+  - night-rows
+  hints:
+  - Replay both reads before either write.
+  - Could the write itself refuse a night that isn't free?
+  - Keep a row per night and change it only where free, counting the rows changed.
+- id: partial-stay
+  case: Dana wants Saturday and Sunday. Saturday is taken, Sunday is free. What does she get?
+  passes: 'Nothing. The statement changes one row of two, so the transaction rolls back: a stay is whole
+    or not at all.'
+  steps:
+  - night-rows
+  hints:
+  - Would Dana want Sunday alone?
+  - Compare the rows changed with the nights asked for.
+  - Roll back if any night is short.
+- id: row-count
+  case: How many rows does your calendar keep, and how many databases do they need?
+  passes: About {{night_rows}}, {{night_bytes}}, split by home over {{shards}} so backups and recovery
+    stay quick, with each home whole in one.
+  steps:
+  - night-rows
+  hints:
+  - How many homes, and how many days ahead?
+  - Multiply by the bytes of a row.
+  - Split by home, so one transaction covers a stay.
+- id: host-and-guest
+  case: Inés blocks Sunday while Dana books Saturday and Sunday. Can both be told yes?
+  passes: No. Blocks take the same night rows with the same statement, so one waits on the other's lock
+    and the loser changes nothing.
+  steps:
+  - host-blocks
+  hints:
+  - Where do your blocks live?
+  - If they live apart, each side checks the other before either writes.
+  - Make a block the same statement on the same rows, ending in blocked.
+- id: closed-tab
+  case: Ravi holds two nights, closes the tab, and every worker is down. When can Dana take them?
+  passes: As soon as his hold's end passes. The end time is in the rows, and the statement that takes
+    nights treats a passed end as free, on the database's clock.
+  steps:
+  - holds
+  hints:
+  - What frees the nights in your design?
+  - What if that thing isn't running?
+  - Write the end time in each row, and let the take statement check it.
+- id: fast-clock
+  case: One booking server's clock runs a minute fast. Does it free holds early?
+  passes: No. Only the database's clock decides when a hold has ended; servers never pass in their own
+    time.
+  steps:
+  - holds
+  hints:
+  - Whose clock does your statement use?
+  - Servers' clocks differ.
+  - Use the database's own now().
+- id: lost-reply
+  case: Dana's hold succeeds, but the reply is lost and the app sends it again. What does she see?
+  passes: Held, until the same time. The app sends the same key, orders are unique on it, and the repeat
+    gets the first order's state.
+  steps:
+  - retries
+  hints:
+  - Who holds the nights the second time?
+  - How could the server know it's the same request?
+  - Send a key from the app with every try, and keep orders unique on it.
+- id: late-card
+  case: Ravi presses pay with ten seconds left. The card answers at twenty-five seconds. Dana tries Saturday
+    at fifteen. What happens?
+  passes: Pressing pay made the nights paying for {{pay_grace_min}}, so Dana's hold changes nothing. The
+    money is set aside, the nights are sold, then the money is taken.
+  steps:
+  - pay-after-sale
+  hints:
+  - What happens to Ravi's hold when he presses pay?
+  - How long can the card take at most?
+  - Keep the nights as paying, set the money aside, sell, then take it.
+- id: lost-race-money
+  case: Ravi's money is set aside, but another guest has one of his nights. Is he charged?
+  passes: No. The sale changes too few rows and rolls back, and the money set aside is released.
+  steps:
+  - pay-after-sale
+  hints:
+  - Has any money been taken yet?
+  - What does the sale statement report?
+  - Release the money when the sale is short.
+- id: crash-after-sale
+  case: The service sells Ravi's nights, then crashes before taking the money. What happens?
+  passes: The order shows sold with money set aside. A checker job finds it, asks the payment system by
+    its key, and takes the money with the same capture key.
+  steps:
+  - pay-after-sale
+  - pending
+  hints:
+  - What does the order record?
+  - Who looks for orders left halfway?
+  - A checker job finishes them, keyed by the order id and the call's kind.
+- id: double-payout
+  case: The payout worker pays Inés, then crashes before marking it. Is she paid twice?
+  passes: No. The payout is keyed by the order id and the word payout, so the rerun is the same payment.
+  steps:
+  - payout
+  hints:
+  - What does the rerun do?
+  - What would make paying twice harmless?
+  - Key every payout by the order id and the word payout.
+- id: search-load
+  case: '{{peak_search_qps}} search at peak. How many night rows a second would your booking store read?'
+  passes: None. Search reads its own index of free-night bits in memory; the booking store would otherwise
+    read {{naive_reads}}.
+  steps:
+  - search-index
+  hints:
+  - How many homes in an area, and nights in a stay?
+  - Multiply by the searches a second.
+  - Give search its own index, with a bit per free night.
+- id: crash-before-index
+  case: Ravi's hold commits, and the service crashes before telling search. Is Cliff Cottage free in search
+    for good?
+  passes: No. The change was written to an outbox in the same transaction, and the relay brings it to
+    search within seconds.
+  steps:
+  - feed-index
+  hints:
+  - What survives the crash?
+  - Could the note to search commit with the hold?
+  - Write an outbox row in the same transaction, and relay it.
+- id: failover-hold
+  case: The primary dies right after telling Ravi he holds his nights. Does the new primary know?
+  passes: Yes. A commit waits for one replica to confirm, and only that replica may take over.
+  steps:
+  - failover
+  hints:
+  - Where was the hold when Ravi was told?
+  - What does a background copy miss?
+  - Wait for one replica to confirm before answering.
+self_check:
+  mid:
+  - I asked about instant book, how stale search may be and what follows a stay.
+  - I kept a row per night and took a stay's nights with one statement, only where free.
+  - I put host blocks on the same rows.
+  - I kept search off the booking store.
+  senior:
+  - I ended holds by a time in the row, on the database's clock.
+  - I made a resent hold safe with a key from the app.
+  - I set money aside, sold the nights, then took the money.
+  - I sized search against booking, and built an index of free nights.
+  staff:
+  - I kept a paying hold through the card's longest answer, and settled half-done payments.
+  - I keyed payouts so a rerun is harmless.
+  - I fed search through changes written in the same transaction, with versions.
+  - I waited for one replica per commit, and said what guests see when parts stop.
+variants:
+- id: host-approves
+  title: Hosts who approve each stay
+  change: The host must accept each request within a day. Where do the nights wait meanwhile, and what
+    does the guest pay when?
+- id: rooms
+  title: Homes rented by the room
+  change: A home has three rooms, booked separately, or the whole home at once. What does a night row
+    become?
+- id: hotel
+  title: A hotel with many alike rooms
+  change: A hotel sells twenty alike rooms a night. Do you still keep a row per room per night?
