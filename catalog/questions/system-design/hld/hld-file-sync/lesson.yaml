@@ -1,0 +1,533 @@
+# Sam's lesson for File Sync: one entry per outline step, in its order, written ahead for speech.
+# Numbers are {{id}} from numbers.yaml; a board is a figure, figure@group, or map@step.
+steps:
+- step: one-copy
+  frame: We're building the service that keeps Asha's folder the same on her laptop, her phone and in
+    the cloud. Let's start with the simplest thing that works.
+  ask: What's the simplest way to get a file saved on Asha's laptop onto her phone?
+  answers:
+    right:
+    - An app on each device. The laptop uploads the file to the cloud, and the phone checks for newer
+      files and downloads them.
+    - Upload the whole file to a store in the cloud, record it in a list on the server, and have the phone
+      check the list.
+    wrong:
+    - says: Email the file to yourself
+      breaks: Nothing happens unless Asha does it, and the phone never learns that a file changed.
+    - says: Send each edit straight to the phone
+      breaks: The phone is often off or asleep, and the cloud needs a copy too. Something in the middle
+        has to hold the file.
+    - says: Send only the changed part of the file
+      breaks: Good instinct, and we'll get there next. First we need anything that works end to end.
+  hint: The phone is often off. Where could the file wait for it?
+  beats:
+  - say: Put a small app on each device, called the sync client. It watches Asha's folder. The laptop's
+      operating system tells it when a file changes.
+    board: map@one-copy
+    note: 'sync client: an app on each device'
+  - say: It waits until the file stops changing for a moment, so it never sends half a save.
+  - say: 'Then the laptop uploads the whole file to an object store: a service that keeps a file''s bytes
+      safely under a name. Harbor''s name there is its path.'
+    note: 'object store: bytes under a name'
+  - say: A file table on the server records the path and the time of the save. The phone asks for that
+      list every few seconds, and downloads anything newer than its own copy.
+    board: first-design@design
+  - say: The client also keeps a small local record of each file as it last synced it. When the app starts,
+      it scans the folder against that record, so edits made while it was closed are found.
+  - say: That works for a demo, but it has four flaws. A save sends the whole file, and a device's clock
+      decides what's newer.
+    board: first-design@flaws
+    note: four flaws
+  - say: The phone asks all day. And the later of two uploads silently wins.
+  - say: We'll fix them one at a time, starting with the first.
+  term: object-store
+- step: blocks
+  frame: Harbor is a project file of {{big_file_bytes}}. Asha fixes one line, and the laptop sends all
+    of it again.
+  ask: Asha changes one line in a file of {{big_file_bytes}}. What should cross the network?
+  answers:
+    right:
+    - Only the part that changed. Cut the file into blocks, name each by a hash of its bytes, and send
+      only the blocks the server lacks.
+    - Split files into chunks identified by their content hash, and upload just the chunks the server
+      doesn't have.
+    wrong:
+    - says: Upload the whole file, it's simplest
+      breaks: A one-line fix sends {{big_file_bytes}}, and over every user that's {{whole_day}} a day.
+      shows: upload-bytes@blocks
+    - says: Compress it first
+      breaks: The whole file still goes, a little smaller. The one line that changed is a tiny part of
+        it.
+    - says: Work out a diff against the old file
+      breaks: A diff is the bytes that differ from the old file. It works, at a cost. Every save needs a
+        comparison against that file's old version, and nothing is shared between files.
+  hint: If the file were cut into pieces, how could the server tell which pieces it already has?
+  beats:
+  - say: First, the size of the problem. People make {{changes_day}} a day, and a saved file is {{saved_file_bytes}}
+      on average. Whole files come to {{whole_day}} a day.
+    board: upload-bytes@blocks
+  - say: So cut each file into blocks of about {{chunk_bytes}}. Harbor becomes {{big_file_blocks}}.
+  - say: 'Name each block by its content hash: a short fingerprint worked out from the block''s bytes.
+      The same bytes always give the same hash.'
+    board: harbor-blocks@before
+    note: 'content hash: a fingerprint of the bytes'
+  - say: A file is now a list of hashes, and the file table keeps that list. Fix one line, and one block
+      changes, so one hash changes.
+  - say: Because the name comes from the bytes, not from a place in the file, the server can tell from a
+      name alone whether it already holds a block.
+    board: harbor-blocks@after
+  - say: So the server from before splits in two. A metadata service keeps the file table, the facts about
+      each file. A block service keeps the bytes in the object store, with a block index, a table of blocks
+      by hash.
+    board: map@blocks
+  - say: 'A save becomes a commit: a request to change the file table. The laptop sends the new list,
+      hears which hash is missing, sends that block, and commits again.'
+    board: send-missing
+    note: send the list, then the missing blocks
+  - say: The phone does it in reverse. It reads the new list, and fetches only the blocks it lacks.
+  - say: Across users, that brings uploads from {{whole_day}} to {{blocks_day}} a day. That still counts
+      each new file whole; the saving comes from edits.
+    board: upload-bytes@blocks
+  - say: The cost is an index of every block, and two round trips a save, each a request waiting on its
+      answer. And this only works when an edit overwrites bytes.
+  term: content-hash
+- step: cut-by-content
+  frame: Plenty of edits insert bytes rather than overwrite them. Asha adds a paragraph halfway into Harbor.
+  ask: A paragraph goes in halfway through Harbor. With blocks cut at fixed sizes, which blocks still
+    match?
+  answers:
+    right:
+    - Only the blocks before it. Every cut after it moves, so every later block changes. Let the content
+      pick the cut points instead.
+    - Cut where the bytes themselves say, using a hash over a sliding window, so an insert only changes
+      the block it lands in.
+    wrong:
+    - says: Only the block with the new paragraph changes
+      breaks: Every cut after it moves along by the paragraph's length, so every later block holds new
+        bytes and a new hash.
+      shows: chunks@inserted
+    - says: Use smaller fixed blocks
+      breaks: Every later block still shifts. Smaller blocks only make more of them.
+  hint: What if a cut depended on the bytes around it, not on its distance from the start of the file?
+  beats:
+  - say: With fixed cuts, everything after the paragraph moves. Half the file, {{fixed_resent}}, goes
+      again.
+    note: 'fixed cuts: everything after moves'
+  - say: 'A tiny file shows why: three short sentences about boats, gulls and the tide. Cut every eight
+      letters, that''s five blocks.'
+    board: chunks@fixed
+  - say: Put Old at the front. Every block shifts by four letters, so all five are new.
+    board: chunks@inserted
+  - say: 'Now cut after each full stop instead: three blocks. After the insert, only the first is new.
+      The other two keep their hashes.'
+    board: chunks@full-stops
+  - say: 'Real files have no full stops, so a hash plays their part. That''s content-defined chunking:
+      cutting where a hash of the bytes says.'
+    note: content-defined chunking
+  - say: A small window covers the last few dozen bytes, and slides along the file. At each place the client
+      hashes it. A hash looks random, so each bit is zero half the time. Ask for twenty zero bits at the end,
+      and about one place in a million qualifies, so cuts fall about {{chunk_bytes}} apart.
+    board: sliding-bytes
+  - say: That hash is a rolling hash. It updates in one step as the window moves, so hashing every place
+      costs about as much as reading the file.
+  - say: A cut depends only on the bytes just before it, so cuts after the insert fall where they did.
+      A smallest and largest block size can move a cut or two, so they line up again within a block or
+      so.
+  - say: So one paragraph sends {{cdc_resent}}, not {{fixed_resent}}.
+    board: resend
+  - say: One thing to check. The laptop skips any block the server already has. Is that safe?
+  term: content-defined-chunking
+- step: skip-own
+  frame: 'The server holds everyone''s blocks. Skipping any block it has saves the most bytes. Meet Kai:
+    he has the hashes of a private file of Asha''s, and nothing else.'
+  ask: The server already holds a block, in someone else's account. Should Asha's laptop skip sending
+    it?
+  answers:
+    right:
+    - No. Skip only blocks your own account already has. The server still stores each block once, but
+      it never tells you whether someone else has it.
+    - Only skip blocks this account owns, and check commits and fetches against what the user may read,
+      so a hash is never a key to a file.
+    wrong:
+    - says: Yes, skip it, that saves the most
+      breaks: Kai commits Asha's hashes, hears nothing is missing, and learns someone holds that file.
+        His commit puts it in his folder, and he downloads it.
+      shows: kai-hashes@any-account
+    - says: Let anyone fetch a block by its hash
+      breaks: Then a hash becomes a key to someone else's file. A fetch must name a file the user may
+        read.
+    - says: Never skip anything
+      breaks: 'It works, at a cost: Asha resends bytes her own account already holds. Skipping her own
+        blocks is safe.'
+  hint: What does the server's answer tell someone who holds only a file's hashes?
+  beats:
+  - say: A hash names its bytes exactly, so whoever holds the hashes can ask the server about a file without
+      seeing it. And hashes get out, in a log, say, or worked out from a copy Kai guesses Asha has.
+    board: kai-hashes@hashes
+  - say: If any account's blocks may be skipped, Kai commits those hashes. The server says nothing is
+      missing. Now he knows someone has the file, and his folder has it too.
+    board: kai-hashes@any-account
+  - say: So we split two things. The server stores each block once, whoever sends it. Storing bytes once
+      like that is deduplication.
+    note: 'deduplication: store each block once'
+  - say: But a client may skip a block only if its own account already has it. A second index, the account
+      rows, says which account has which block.
+    board: account-rows
+  - say: A block only others hold is uploaded anyway, and the server answers the same whether it was new
+      or not.
+  - say: Two more checks. A commit is accepted only if every hash is in the account's rows. And a block
+      is fetched by naming a file you may read, never by hash.
+    board: kai-hashes@own-only
+  - say: So Kai learns nothing, and his commit is refused. If he could send the bytes, he'd have the file
+      already.
+  - say: The price is bytes. Skipping only our own blocks gives {{sent_day}} a day. Skipping everyone's
+      would give {{stored_day}}.
+    board: upload-bytes@skip-own
+  - say: 'Harbor''s new block is up. Next: how does the phone learn about it, and about everything else
+      it missed while off?'
+    board: map@skip-own
+  term: deduplication
+- step: journal
+  frame: Asha's phone last looked at her folder at 9:00, true time, then went off for a week. At 9:00:30
+    the laptop saved Harbor. The phone's clock runs a minute fast, so it stored that look as 9:01.
+  ask: Asha's phone was off for a week. What exactly does it ask the server, and how does it know the
+    answer is complete?
+  answers:
+    right:
+    - Number every change to the folder on the server. The phone keeps the last number it applied and
+      asks for everything after it.
+    - Keep an ordered log of changes per folder, with a sequence number, and have each device remember
+      how far it has read.
+    wrong:
+    - says: Ask for everything changed since a time
+      breaks: The phone's clock says it last looked at 9:01, so it asks from 9:01. Harbor's save at 9:00:30
+        never comes back.
+      shows: clock-miss
+    - says: Use the server's time instead
+      breaks: A commit stamped 9:00:30 can finish after one stamped 9:00:31. The phone reads the later
+        one, asks from 9:00:31 next time, and the slow one is skipped.
+    - says: Download the whole file list and compare
+      breaks: 'It works, at a cost: the whole list goes on every ask, however little changed.'
+    - says: Save the number first, then apply
+      breaks: A crash in between skips that entry for good.
+  hint: What if the server, not any clock, put the changes in order?
+  beats:
+  - say: Asking by time misses changes. The phone stored its look as 9:01 by its own fast clock, so it asks
+      from 9:01, and Harbor's save at 9:00:30 falls in the gap.
+    board: clock-miss
+  - say: Stamping changes with the server's clock fails too. A slow commit can finish after a later one, and land
+      behind the time the phone asks from.
+  - say: 'So give the folder a journal: every change, numbered one after another by the server, with no
+      gaps.'
+    board: map@journal
+    note: 'journal: numbered changes, no gaps'
+  - say: Each numbered change is an entry. It holds the path, the file's id and its block hashes, and a
+      delete is an entry too. Beside it, the file table holds the folder as it is now.
+  - say: The phone keeps the last number it applied. Say it's 38. Entries 39 to 41 add Notes, rename Draft,
+      and change Harbor.
+    board: home-journal@entries
+  - say: Back on, it asks for what's after 38, applies each entry in order, and saves 41.
+    board: home-journal@catch-up
+  - say: It saves each number only after applying that entry. If it crashes after applying 40 but before
+      saving it, it asks from 39 again and applies 40 twice.
+    board: home-journal@crash
+  - say: 'That''s safe, because each entry says what a file is now: this id is called Plan, with these
+      blocks. Applying it twice changes nothing.'
+  - say: 'The cost: each change is two writes, the entry and the file table, in one transaction, which
+      means both happen or neither does. And one place must hand out each folder''s numbers.'
+  term: journal
+- step: shard-by-folder
+  frame: 'Every account''s file table comes to {{meta_bytes}}: {{entry_bytes}} for each of {{files_per_account}},
+    in each of {{accounts}}. One database holds about {{shard_bytes}}.'
+  ask: The file tables come to {{meta_bytes}}. How do we split them so each folder still gets numbers
+    with no gaps?
+  answers:
+    right:
+    - Split by folder. All of a folder's entries live on one database, whose leader numbers them inside
+      the commit's transaction.
+    - Shard the metadata by folder id, so each folder's journal has a single writer that hands out its
+      sequence numbers.
+    wrong:
+    - says: One big database
+      breaks: '{{meta_bytes}} doesn''t fit, and the kept journal adds {{journal_bytes}}.'
+    - says: Split by file id, it spreads best
+      breaks: One folder's changes land on many databases, so no one place can number them in order.
+    - says: Copy to the followers in the background
+      breaks: Faster, but a leader that dies loses the saves it already confirmed.
+  hint: The numbers have to come from one place for each folder. What if each folder lived in one place?
+  beats:
+  - say: 'Split the journals and file tables over shards: smaller databases, each holding some of the
+      folders.'
+    board: map@shard-by-folder
+    note: 'shard: a smaller database, by folder'
+  - say: All of one folder's entries live on one shard. Its leader, the one copy that takes writes, numbers
+      each entry inside the commit's own transaction. So no gaps.
+  - say: In that transaction, the leader locks the folder's row first, so two commits to one folder take
+      turns. It also copies the old version into a versions table, for restore. We'll come back to that
+      at cleanup.
+  - say: Bytes decide how many shards. The file tables, {{journal_bytes}} of kept journal and the old versions,
+      with each shard filled only half, need {{meta_shards}}.
+    board: shard-load@bytes
+  - say: Commits don't decide it. At peak there are {{peak_commits}}. Spread over the shards, that's {{shard_load}}
+      each, against {{shard_commits}} one leader takes.
+    board: shard-load@commits
+  - say: A leader must never lose a confirmed save. It has two followers, copies that apply its writes
+      in the same order, and answers once one of them has the commit.
+    note: answer once a follower has it
+  - say: If the leader dies, the follower furthest ahead takes over with every confirmed save. The old
+      leader is fenced off, barred from writing, in case it comes back. Waiting costs a few milliseconds
+      a commit.
+  - say: The switch takes seconds. Meanwhile, saves wait on the device and go once the new leader is up,
+      so nothing is lost.
+  - say: The block index and the account rows outgrow one database too, at {{block_index_bytes}} and {{account_index_bytes}}.
+      They split by hash and by account.
+  - say: 'The cost: one leader orders each folder, so a folder is only as busy as one leader allows. And
+      the phone still has to ask. How often?'
+  term: shard
+- step: ping
+  frame: 'At the evening peak, {{online_devices}} are online: {{daily_users}} with {{devices}} each, and
+    half of those connected.'
+  ask: How does Asha's phone hear about the laptop's save within seconds, without asking all the time?
+  answers:
+    right:
+    - Keep a quiet connection open to each device. After a commit, send a small ping, and let the device
+      ask the journal for what's new.
+    - Long polling or a WebSocket to a notification server, which pings devices watching that folder;
+      the device then reads from its number.
+    wrong:
+    - says: Poll every second
+      breaks: Even every {{poll_s}} is {{poll_qps}}, nearly all answered with nothing.
+      shows: asks-a-second@timer
+    - says: Poll every few minutes
+      breaks: Cheap, but a change takes minutes to show, not seconds.
+    - says: Send the new file list in the push
+      breaks: A push can be lost, and then the change goes with it, unless the device checks the journal
+        anyway.
+  hint: What if the server spoke first, but only to say something moved?
+  beats:
+  - say: Asking every {{poll_s}} is only just fast enough. Across every device, that's {{poll_qps}}, nearly
+      all empty.
+    board: asks-a-second@timer
+  - say: 'So each online device keeps one quiet connection open to a notification server, a machine that
+      just holds such connections. That''s long polling: a request the server holds open until it has news.'
+    board: map@ping
+    note: 'long polling: held until there''s news'
+  - say: Each request carries the device's numbers, so a server that knows of something newer answers at
+      once. Nothing slips through between one request and the next. A WebSocket, a connection open both
+      ways, does the same job.
+  - say: 'When the laptop commits, the shard''s record of committed entries feeds a change feed: a stream
+      of messages saying a folder moved on, and to which number.'
+    board: ping-path@feed
+  - say: A routing table says which notification servers hold devices that watch which folder. Only those
+      get the message.
+    board: ping-path@route
+  - say: 'The server sends the phone a ping, a tiny message: this folder moved on, to this number. No names,
+      no content.'
+    board: ping-path@ping
+  - say: The phone asks the journal for entries after its number, as before. So the journal stays the
+      truth, and a lost ping costs delay, never a change.
+    board: ping-path@ask
+  - say: The feed is kept on disk, and each notification server reads it from its own place. A device
+      also asks whenever it reconnects, and checks in every {{floor_min}}. The notification server answers that from the numbers it read off the feed, so the shards never see it. For a folder
+      it has no number for, it asks one of the shard's followers.
+  - say: Pings come to {{pings}} at peak. One server holds {{conns_per_server}}, so we run {{notify_servers}},
+      with one spare.
+    board: asks-a-second@pings
+  - say: 'The cost: a lost ping can delay a change by up to {{floor_min}}. And so far, only one device
+      edits at a time. Back to the plane.'
+  term: long-poll
+- step: conflicts
+  frame: Back to the plane. Harbor's version 41 is entry 41 of Asha's journal, and both devices edited
+    it from there. The laptop's edit is saved as 42. Then the phone's edit arrives.
+  ask: Both devices edited Harbor from entry 41 on the plane. What does the server need to know to keep
+    both?
+  answers:
+    right:
+    - Which version each edit started from. If Harbor has moved on since, keep the second edit as a separate
+      copy beside the first.
+    - Each commit carries its parent version. The server compares it with the file's current version;
+      on a mismatch it saves a conflicted copy.
+    wrong:
+    - says: The newest timestamp wins
+      breaks: Clocks disagree, and either way one edit is lost.
+      shows: plane@landing
+    - says: Lock the file while one device edits
+      breaks: A lock is a claim that only one device may edit. Neither device can reach one on a plane.
+    - says: Merge the two files
+      breaks: The server can't merge a project file. To it, a file is just blocks.
+    - says: Keep a counter for each device
+      breaks: It works, at a cost. That's what you need when no one place orders commits. Our journal
+        already orders each folder, so one number does the job.
+  hint: What number did each device's edit start from, and what number is Harbor at now?
+  beats:
+  - say: A version is named by the journal entry that made it. Both devices edit Harbor from 41, with no
+      connection.
+    board: plane@edits
+  - say: 'Every commit carries its parent: the journal number of the content it edited. The file table
+      keeps each file''s content number, the entry that last changed its content.'
+    note: 'parent: the version you edited'
+  - say: The leader compares the two in the commit's transaction. If they match, it's an ordinary edit.
+      If not, the edits were made apart.
+  - say: The laptop commits with parent 41. Harbor is at 41, so it's saved as 42. The phone commits with
+      parent 41, but Harbor is now at 42.
+    board: plane@landing
+  - say: So the phone's edit is saved as entry 43, a new file named Harbor, Asha's phone. That's a conflicted
+      copy. The server picks the name, so every device sees the same one.
+    board: two-files
+    note: 'conflicted copy: both edits kept'
+  - say: A rename leaves the content number alone, so a rename never turns an edit into a copy.
+  - say: The phone has a part too. An incoming entry never overwrites a file with unsent edits. The phone
+      commits its own edit first, and lets the server decide.
+  - say: Each commit also carries a commit id the device makes. If an answer is lost and the device retries,
+      the server finds the id and returns the first answer.
+    board: map@conflicts
+  - say: 'The cost: Asha merges the two files by hand. Next, she wants Ben to work in a shared folder
+      with her.'
+  term: conflicted-copy
+- step: shared-folder
+  frame: Asha shares a folder called Studio with Ben, who may edit. Both must see one folder, with each
+    other's edits.
+  ask: Asha shares Studio with Ben. Where does Studio's list of changes live, and how many places does
+    one edit write?
+  answers:
+    right:
+    - Studio gets its own journal and members. Each member mounts it in their tree, and one edit is one
+      entry.
+    - Treat the shared folder as its own namespace with one journal, which every member's devices follow.
+    wrong:
+    - says: Copy the files into Ben's account
+      breaks: Two copies change apart, and edits never meet.
+      shows: ben-and-asha@apart
+    - says: Add each change to every member's journal
+      breaks: 'It works, at a cost: {{team_writes}} for one change in the biggest company folder, and
+        members may see them in different orders.'
+  hint: What if Studio weren't inside anyone's home at all?
+  beats:
+  - say: Copying Studio into each home makes two copies that change on their own.
+    board: ben-and-asha@apart
+  - say: 'So Studio becomes a namespace: a folder with its own journal, numbers and members.'
+    board: ben-and-asha@mounted
+    note: 'namespace: own journal and members'
+  - say: Each member mounts it, showing it in their own tree at a path they choose. Asha sees it at the
+      top; Ben sees it inside his Work folder. One journal also means every member reads the changes in
+      one order.
+    board: mount-paths
+  - say: A device now follows several journals, its home and each mounted folder, with a number for each.
+      A ping names the folder that moved.
+    board: map@shared-folder
+  - say: Access is checked on listing, on every commit, where a viewer is refused, and on every block
+      fetch.
+  - say: The skip rule widens. Ben's account never sent the blocks of Reef, a big file Asha put in Studio.
+      So a commit may skip a block that a kept version names in any folder the committer may read.
+  - say: Ben's one-line fix to Reef sends one block. Kai, in no folder with Asha, gains nothing.
+  - say: The busiest company folder has {{team_commits}}, far under the {{shard_commits}} one leader takes.
+  - say: 'The cost: devices follow many journals. Removing a member stops future reads, but can''t take
+      back what they copied. Next, Ben signs in on a new laptop.'
+  term: namespace
+- step: new-device
+  frame: Ben's account is a heavy one, {{big_account_bytes}}. On a good home connection of {{link_mb}},
+    that takes {{big_sync_h}} to download. He wants to work in the first minute.
+  ask: Ben's new laptop signs in to an account of {{big_account_bytes}}. What does he see in the first
+    minute?
+  answers:
+    right:
+    - The whole folder tree. Load the file table first as of a journal number, follow the journal from
+      there, and fetch file bytes as needed.
+    - Download a snapshot of the metadata, show every file at once, and fetch content lazily, recent files
+      first.
+    wrong:
+    - says: Download everything, then show it
+      breaks: '{{big_sync_h}} before the first file opens.'
+    - says: Replay the whole journal from its first entry
+      breaks: The journal keeps entries for {{keep_days}}, then compacts them away. And most of it is
+        history the folder has since undone.
+  hint: What does Ben need to see a file, before he needs its bytes?
+  beats:
+  - say: Downloading everything first means {{big_sync_h}} with nothing to open.
+    board: first-hour@whole
+  - say: Replaying the journal from the start doesn't work either. It keeps entries for {{keep_days}},
+      then compacts them away, dropping them since the file table holds their result.
+  - say: 'So load each folder''s file table first, as a snapshot: the file table as of one journal number.'
+    board: map@new-device
+    note: 'snapshot: the table at one number'
+  - say: The laptop notes the folder's number, say 812. It loads the file table in pages, a few thousand
+      rows at a time. Then it replays the journal from 812, so changes made during the load land on top.
+  - say: A change that already showed in a page is applied again, and that changes nothing, as with the
+      phone's crash.
+  - say: The whole tree is {{snapshot_bytes}}, even for this account, so every file shows within seconds.
+    board: first-hour@table
+  - say: Bytes come later. Recent files first; the rest stay placeholders, a name and a size, fetched
+      when opened. A placeholder is never committed as a delete or an edit.
+  - say: A device away longer than {{keep_days}} gets a reset, an answer telling it to start again from
+      a snapshot. It loads one the same way.
+  - say: 'The cost: a placeholder needs a connection to open. One problem left: old versions keep their
+      blocks for {{keep_days}}. Then who frees them?'
+  term: snapshot
+- step: cleanup
+  frame: History is kept for {{keep_days}}. After that, a deleted draft's blocks are dead weight. New
+    blocks arrive at {{stored_day}} a day, most of them replacing older versions' blocks.
+  ask: Asha's old Harbor draft ages out. When can its blocks go, and what if Ben's commit names one of
+    them at that moment?
+  answers:
+    right:
+    - Count how many kept versions name each block. At zero, wait a grace period, then delete only if
+      the count is still zero, checked in one atomic step.
+    - Reference-count blocks, wait out a grace period at zero, and mark a block as going with a compare-and-set
+      so a new reference wins.
+    wrong:
+    - says: Delete a block as soon as nothing names it
+      breaks: A commit that checked the block a moment ago now names it, and finds the bytes gone.
+    - says: Never delete blocks
+      breaks: 'It works, at a cost: every replaced and deleted version is kept, and paid for, forever.'
+    - says: Restore old versions from the journal
+      breaks: The journal drops entries by age. A version made in March and replaced today has already
+        lost its entry, so its block list is gone.
+  hint: Between a block reaching zero and its bytes going, what could name it again?
+  beats:
+  - say: Kept versions are each file's current one, plus every version replaced or deleted within {{keep_days}}.
+      So a version ages out after it was replaced, not after it was made.
+  - say: The journal can't hold them, since it drops entries by age. So each commit writes the version it
+      replaces, with its block list and the time, into a versions table. A row for each edit, kept {{keep_days}},
+      comes to {{versions_bytes}}. Restoring a version is a new commit of its old list.
+  - say: 'The block index keeps a count for each block: how many kept versions name it.'
+    board: map@cleanup
+    note: 'count: kept versions naming it'
+  - say: A commit raises its blocks' counts before the folder's transaction. A crash in between leaves
+      a count too high, never too low. A count left high would keep its block forever, so a recount, run
+      slowly, walks the kept versions and puts counts right.
+  - say: When a version ages out, its shard marks it released first, then lowers its blocks' counts. A
+      crash again leaves counts high, never low. An account's row for a block goes only when none of that
+      account's kept versions names it.
+    board: block-count@zero
+  - say: A block at zero waits out a grace period of a day, far longer than any commit takes from asking
+      what's missing to finishing.
+    board: block-count@wait
+  - say: Then a compare-and-set marks it as going, only if its count is still zero. That's one step on
+      the block's record that nothing can split. If Ben's commit named it meanwhile, the count is one, and
+      it stays.
+    board: block-count@in-use
+  - say: Otherwise the cleaner deletes the bytes, then the record, but only if the record is still going
+      and still names the old object.
+    board: block-count@freed
+  - say: A commit that names a going block is asked to send it again. The new copy gets a new object name,
+      and the record takes that name and drops its going mark, so the cleaner leaves it alone.
+  - say: Freeing blocks no kept version names is garbage collection. Every block of every save changes
+      a count, {{count_writes}} at peak, and as many again as versions age out. One leader takes {{shard_commits}},
+      so the block index runs on {{count_shards}}, more than its bytes need.
+    note: garbage collection
+  term: garbage-collection
+recap:
+- say: Here's the whole system. We started with an upload and a phone that asks, and let each promise
+    break it.
+  board: map
+- say: A big file gave us blocks named by their hash, cut where the bytes say. A hash that could leak
+    a file gave us skipping only our own blocks.
+  board: flow-save
+- say: A clock that missed a change gave us a journal per folder. Its size gave us shards by folder, with
+    followers that keep every confirmed save.
+- say: Asking all day gave us a held connection and a ping, with the journal as the truth.
+  board: flow-pickup
+- say: The plane gave us the parent check and a conflicted copy. Then a journal per shared folder, a snapshot
+    for a new device, and careful cleanup.
+- say: If you remember one thing, make it this. The server's journal decides what happened, and every
+    device just follows it.
