@@ -1,0 +1,199 @@
+# Practice on your own: the plan, and the checkpoints a design must pass, three hints each.
+brief: 'Design the service that hands out ids at Fernhill, an online shop: for orders, payments, chat
+  messages and new users. Every id must be unique forever, sort roughly by time, and fit one integer column
+  of {{word_bits}}. At peak, {{peak_ids}} arrive from {{instances}}, across {{zones}}, and the service
+  must never stop answering.'
+plan:
+- part: 'Scope: rate, id size, order, lifetime, clocks'
+  minutes: 5
+- part: A first design, and the id layout
+  minutes: 10
+- part: Where ids are made, and how callers reach them
+  minutes: 10
+- part: How each machine gets its number
+  minutes: 10
+- part: Clocks that step back, and what order you promise
+  minutes: 10
+checkpoints:
+- id: counter-down
+  case: Your design's busiest part fails for {{failover_s}}. Can Fernhill still take Mina's order?
+  passes: Yes. No single machine is on every id's path; ids come from several nodes across zones.
+  steps:
+  - one-counter
+  - generator-nodes
+  hints:
+  - What does every create wait on in your design?
+  - One database counter is one machine on every create.
+  - Let several machines make ids, each on its own, across zones.
+- id: sorted
+  case: An id made at 10:05 and one made at 10:06 on different machines. Is the later one always bigger?
+  passes: Yes. The time sits in the highest bits, so a later millisecond always gives a bigger number.
+  steps:
+  - time-first
+  hints:
+  - Which bits decide when two numbers are compared?
+  - The highest bits win the comparison.
+  - Put milliseconds since a start date in the highest bits.
+- id: lifetime
+  case: Will your ids still fit in {{years_needed}}?
+  passes: Yes. {{time_bits}} of milliseconds last {{span_years}} from the start date.
+  steps:
+  - time-first
+  hints:
+  - How many milliseconds are in a year?
+  - Count from your own start date, not from a fixed old one.
+  - '{{time_bits}} of milliseconds last {{span_years}}.'
+- id: random-low
+  case: At peak, about {{tick_ids}} share each millisecond. If your low bits are random, how many ids
+    repeat in a day?
+  passes: With {{random_share_bits}} random, about {{random_clashes}} if the peak lasted all day, so random
+    low bits fail. The design makes them differ by construction.
+  steps:
+  - time-first
+  - three-fields
+  hints:
+  - Pairs grow with the square of how many share a millisecond.
+  - Each pair matches with a chance of one in the number of values.
+  - Use a machine number and a counter instead of luck.
+- id: same-ms
+  case: Mina's order and Tomas's message are made at 10:00:00.007 on two machines, and her payment on
+    the same machine as her order. Do all three ids differ?
+  passes: Yes. The two machines' ids differ in the machine number; her order and payment differ in the
+    counter.
+  steps:
+  - three-fields
+  hints:
+  - What tells two machines apart?
+  - What tells two ids on one machine apart in one millisecond?
+  - A machine number no two live machines share, and a counter per millisecond.
+- id: callers
+  case: '{{instances}} call for ids. Does each make its own, and what does your choice cost?'
+  passes: Either is defended. Ids in every caller fit with {{deploy_bits}}, two bits from the counter,
+    but churn numbers at every deploy and copy the rules everywhere; a few generator nodes cost a network
+    hop.
+  steps:
+  - generator-nodes
+  hints:
+  - How many bits would a number for every caller take?
+  - It fits, if a deploy's old and new copies both fit. What happens to numbers at every deploy?
+  - Keep the clock and number rules in a few generator nodes, at the cost of a hop.
+- id: zone-lost
+  case: A whole zone goes dark at peak. Do the remaining id machines carry {{peak_ids}}?
+  passes: Yes. With {{per_zone}} per zone, each remaining node makes {{node_ids_down}}, inside the {{node_calls}}
+    it answers.
+  steps:
+  - generator-nodes
+  hints:
+  - How many calls does one node answer?
+  - The other zones must carry the whole peak.
+  - Run enough per zone that two zones carry the peak alone.
+- id: slow-node
+  case: Node A stops answering. What does Orders do with Mina's ask, and how long does it take?
+  passes: The id client gives up after about {{timeout_ms}} and asks another node in the zone; another
+    zone after that. A lost answer is only a gap.
+  steps:
+  - one-hop
+  hints:
+  - Who chooses the node for each ask?
+  - A dead node never answers; how long do you wait?
+  - A client with open connections to every node in its zone, a short timeout, and a retry elsewhere.
+- id: replacement
+  case: Node G replaces Node C with a new host name. Which machine number does it use, and how do you
+    know nobody else has it?
+  passes: It claims a free number from a small store, in one conditional write, and renews the claim.
+  steps:
+  - claim-number
+  hints:
+  - Would a hash of the host name be safe?
+  - Someone must remember which numbers are taken.
+  - Claim the lowest free number from a store that agrees by majority, in one conditional write.
+- id: two-starts
+  case: Two new nodes start at the same moment. Can both end up with one number?
+  passes: No. The claim is one conditional write that succeeds only if the row is still free.
+  steps:
+  - claim-number
+  hints:
+  - What if each reads the free number first?
+  - A read and then a write leaves a gap between them.
+  - Make the claim one conditional write on the store.
+- id: cut-off
+  case: Node B is cut off from your store but still answers Chat. Its number goes to another node. Can
+    their ids clash?
+  passes: No. Node B puts no time past its written end in an id, and a node claims the number only once
+    its own clock is past that end, putting only later times in its ids.
+  steps:
+  - cut-off
+  hints:
+  - Node B can't hear the store. What can it still check?
+  - Its own clock, against a deadline it wrote earlier.
+  - Write an end ahead at each renewal; old ids sit before it, new ids after.
+- id: store-down
+  case: Your claim store is down for twenty minutes. Do ids keep flowing?
+  passes: Yes. Each node's end sits {{reserve_min}} ahead, so nodes keep answering for {{outage_cover}};
+    clients keep their last node list.
+  steps:
+  - cut-off
+  - claim-number
+  hints:
+  - What stops a node making ids?
+  - Only reaching its end.
+  - 'Renew often, with the end well ahead: {{reserve_min}} covers {{outage_cover}}.'
+- id: step-back
+  case: Node A made an id at .010, then time sync stepped its clock back to .007. Ravi signs up. What
+    does his id carry?
+  passes: .010 and the next counter. The node takes the later of its clock and the last millisecond it
+    used, under one lock with the counter.
+  steps:
+  - clock-back
+  hints:
+  - What did Node A make at .007?
+  - Trusting the clock repeats Mina's order's id.
+  - Never go below the last millisecond used; count on there.
+- id: big-step
+  case: Node E's clock steps back {{jump_min}}. How long is it out of service?
+  passes: Barely. Past a step of {{wait_max_s}}, it gives up its number and claims a fresh one whose end
+    has passed, and alerts.
+  steps:
+  - clock-jump
+  hints:
+  - How long does a held counter last?
+  - Only {{freeze_cover}}, so waiting means minutes out.
+  - Claim a fresh number whose last end the new clock has passed.
+- id: order
+  case: Two ids made {{clock_gap_ms}} apart on two nodes. Which sorts first, and what do you promise?
+  passes: Either may. Order is promised only for ids further apart than the clocks' gap; exact order lives
+    where a conversation is stored.
+  steps:
+  - how-sorted
+  hints:
+  - Where does each id's time come from?
+  - Two clocks can be up to {{clock_gap_ms}} apart.
+  - Promise order beyond the clocks' gap only, and say so.
+self_check:
+  mid:
+  - I asked the rate, the id size, how sorted, and how long.
+  - I put the time in the high bits and checked how many years it lasts.
+  - I used a machine number and a counter, not random bits.
+  - I ran a few id machines across zones.
+  senior:
+  - I worked out why random low bits repeat at peak.
+  - I sized nodes per zone for a zone lost.
+  - My callers time out and ask another node.
+  - Nodes claim numbers from a store in one conditional write.
+  - A node's time never goes below the last millisecond it used.
+  staff:
+  - I kept a cut-off holder and a new one apart, whatever the clocks say.
+  - A big step back takes a fresh number.
+  - I put a number on how sorted the ids are.
+  - I covered a zone with a bad time, bulk imports and ids in web pages.
+variants:
+- id: regions
+  title: Several regions, cut off at times
+  change: Run in three regions that must keep making ids while cut off from each other. What changes in
+    the numbers and the store?
+- id: half-size
+  title: Ids half the size
+  change: Ids must fit 32 bits. What can you still promise, and what do you give up?
+- id: no-guessing
+  title: Ids nobody can guess
+  change: Customers see the ids in links, and must not guess the next one or the shop's volume. What changes?

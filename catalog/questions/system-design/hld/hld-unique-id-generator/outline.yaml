@@ -1,0 +1,704 @@
+# Unique ID Generator: the story's spine, written before any other file, from the
+# question alone. Every other file of the question names these step ids. A number is
+# an id in numbers.yaml; a picture is an id in figures.yaml (map:<step> is the growing
+# map's stage for that step; <figure>:<group> is a staged figure shown up to that group).
+outline: 1
+question: hld-unique-id-generator
+
+hard: >-
+  Two machines must never make the same id without asking each other, and the ids
+  must still sort by time. Everyone knows the layout of time, machine number and
+  counter. What's hard is what it leans on: that no two live machines ever hold the
+  same number, even when one is cut off or restarts, and that a machine's time never
+  goes back, even when its clock does.
+
+way_in:
+  main: compare-on-one-input
+  also: [grow-by-requirement, break-every-step]
+  why: >-
+    The question is a set of promises, unique and sorted, kept on one small input:
+    three asks in one millisecond. Every design is run on those same three asks, so
+    a newcomer sees each one pass or fail on something they can count. One counter
+    passes but stops the company when it fails. Time plus random bits passes too, but
+    only by luck, and the peak's {{tick_ids}} a millisecond show the luck running out.
+    Time, machine number and counter passes every time. From there the story breaks
+    that layout's two promises one at a time: a machine's number (a replacement host,
+    then a machine cut off from the store), then a machine's clock (a small step back,
+    then a big one). The problem set in the question, a clock stepping back to a
+    millisecond already used, is paid off in step 8.
+
+example:
+  story: >-
+    Fernhill is an online shop. At 10:00:00.007, Mina buys a lamp: the Orders service
+    asks for an id for her order, and one for its payment. In the same millisecond,
+    Tomas at Fernhill's help desk sends a chat message, and the Chat service asks for
+    one too. Later that morning, one machine is cut off from the rest, and one
+    machine's clock steps back.
+  small: >-
+    Three asks in one millisecond: Mina's order and her payment on one machine,
+    Tomas's message on another. The question sets a problem to keep in mind: the
+    machine that made Mina's ids makes another id at 10:00:00.010, then time sync
+    steps its clock back to 10:00:00.007. Ravi signs up just then. What id does he
+    get? Trusting the clock, he gets Mina's order's id: the same time, the same
+    machine, a counter started again at zero. Step 8 pays it off: the machine keeps
+    the last millisecond it used and never goes below it, so Ravi gets 10:00:00.010
+    and the next counter there.
+  values:
+    company: Fernhill
+    services: [Orders, Chat]
+    people: [Mina, Tomas, Ravi]
+    millisecond: '10:00:00.007'
+    nodes: ['Node A', 'Node B', 'Node C', 'Node D', 'Node E', 'Node F', 'Node G', 'Node H']
+    roles: 'A makes Mina''s ids, B makes Tomas''s; C dies and G replaces it; B is cut off and H starts in its place; E''s clock runs fast'
+
+scope:
+  asks:
+    - you: How many ids a second, and from how many callers?
+      them: About {{peak_ids}} at peak, the busiest time of day, across every service, from about {{instances}} of those services, each a running copy of one service. A bulk import, a job that loads many rows at once, sometimes asks for {{burst_ids}}.
+    - you: How big may an id be?
+      them: It's the primary key of busy tables, so it must fit one integer column of {{word_bits}}.
+    - you: How sorted must the ids be?
+      them: Sorting by id should give roughly the order things were made, so recent rows sit together. Nobody needs the order of two things made a few milliseconds apart.
+    - you: How long must the ids last, and may there be gaps?
+      them: At least {{years_needed}}. Gaps are fine; nobody counts on ids being consecutive.
+    - you: How fast must a call be?
+      them: Well under a millisecond inside a zone, one of the separate buildings we run in. A service should never notice asking.
+    - you: Can a machine's clock be wrong?
+      them: Yes. Machines sync with time servers and stay within about {{clock_gap_ms}} of each other. But a sync can move a clock backwards, and now and then a clock is minutes out.
+    - you: How many zones and regions?
+      them: One region, a group of zones in one area, with {{zones}}. It must keep working with a zone lost.
+    - you: Who reads the ids, and may they show when something was made?
+      them: Web pages show them and send them back. Inside the company an id may show its time. Links customers see get a separate random token.
+  must:
+    - Give every caller an id that no id ever issued, by any machine, has had.
+    - Ids sort roughly in the order things were made.
+    - Keep answering when a machine or a whole zone fails.
+  well:
+    - '{{peak_ids}} at peak from {{instances}}, and {{burst_ids}} at once for a bulk import.'
+    - Each id fits one integer of {{word_bits}}, and the ids last {{years_needed}}.
+    - Well under a millisecond a call inside a zone.
+  not_now:
+    - Several regions that must work while cut off from each other. It comes back as a variant for practice.
+    - Ids nobody can guess. Customers see a separate random token.
+    - Ids half the size. A variant for practice.
+
+numbers_that_matter:
+  - n: peak_ids
+    decides: How many ids share one millisecond, so whether random bits repeat, and how many generator nodes we run.
+  - n: word_bits
+    decides: How few bits the time, the machine and the counter each get.
+  - n: years_needed
+    decides: How many bits the time needs.
+  - n: instances
+    decides: Whether every caller makes its own ids, or asks a few machines.
+  - n: clock_gap_ms
+    decides: How sorted we can promise the ids are.
+
+steps:
+  - id: one-counter
+    title: Hand out ids from one counter
+    reason:
+      kind: requirement
+      says: 'Every id must differ from every other, and sort roughly by time.'
+    idea: >-
+      One number in a database, a sequence, that goes up by one for every id. On our
+      three asks, Mina's order gets the next number, her payment the one after, and
+      Tomas's message the one after that. Unique and sorted, in one line of SQL. A
+      sequence lives in memory and is logged in batches, so one database keeps up with
+      {{peak_ids}}.
+    moves: [simplest-design, tiny-example, real-sql]
+    cost: >-
+      Every create in the company waits on one machine. When it fails, a standby takes
+      about {{failover_s}} to take over, and in that time about {{failover_ids}} creates
+      fail: Mina's checkout shows an error. A standby copied asynchronously may also
+      miss the last numbers handed out, and hand them out again, unless it skips well
+      ahead first.
+    leaves_open: The question says the generator must never stop answering. One machine can't promise that.
+    numbers: [peak_ids, failover_s, failover_ids]
+    term: single-point-of-failure
+    pictures: [map:one-counter, 'same-ms:counter', counter-outage]
+    ask: What's the simplest thing that gives every new row a different id, in order?
+    wrong:
+      - says: 'Let each table count its own rows'
+        breaks: 'an order and a message can then get the same number, and the ids must differ across every service'
+    exit: Our one counter gives unique, sorted ids. What does it cost the company when its machine fails?
+
+  - id: time-first
+    title: Put the time first
+    reason:
+      kind: requirement
+      says: 'It must never stop answering, so no single machine may sit on every id''s path.'
+    idea: >-
+      Let each machine make its own ids, with nothing shared. To keep them sorted,
+      put the time in the high bits: milliseconds since a start date we choose. A
+      later id then has a bigger time, so it's a bigger number. {{time_bits}} of
+      milliseconds last {{span_years}}, past the {{years_needed}} asked for. Fill the
+      bits below the time at random.
+    moves: [options-with-verdicts, tiny-example]
+    options:
+      - try: 'Machines take blocks of ids from the database, and hand them out from memory'
+        verdict: 'works at a cost'
+        why: 'they ride out a failover, but two machines'' blocks sort out of time order, badly when traffic is low and a block lasts long'
+      - try: 'Two databases, one handing out odd numbers and one even'
+        verdict: 'works at a cost'
+        why: 'each still writes for every id, and when one hands out numbers faster the ids stop sorting by time'
+      - try: 'A random id twice the size'
+        verdict: breaks
+        why: 'it doesn''t fit the {{word_bits}} column, and a fully random one doesn''t sort either'
+      - try: 'The time first, random bits below'
+        verdict: 'our pick'
+    cost: >-
+      On our three asks, the random bits differ, but only by luck. At peak, about
+      {{tick_ids}} share every millisecond, with {{random_share_bits}} of random bits
+      between them. If the peak lasted all day, about {{random_clashes}} would repeat an
+      earlier one.
+    leaves_open: The bits below the time must differ by how they're made, not by luck.
+    numbers: [time_bits, span_years, tick_ids, random_share_bits, random_clashes]
+    term: epoch
+    pictures: [map:time-first, 'layout:time', 'same-ms:random', random-bits]
+    ask: No machine may sit on every id's path. How can each machine make ids alone and still keep them sorted?
+    wrong:
+      - says: 'Random ids, nothing else'
+        breaks: 'one wide enough never to repeat by luck doesn''t fit {{word_bits}}, and a fully random one doesn''t sort by time either'
+      - says: 'Machines take blocks of ids from the database'
+        works_at_a_cost: 'they ride out a failover, but two machines'' blocks sort out of time order, badly when traffic is low'
+      - says: 'Give each machine its own number in the id'
+        works_at_a_cost: 'that is the next step, and it needs a way to hand out the numbers; for now we try needing nothing shared'
+    exit: Why does the time go in the highest bits, and why do random bits below it fail at our peak?
+
+  - id: three-fields
+    title: Split the rest between machine and counter
+    reason:
+      kind: example
+      says: 'Mina''s order and Tomas''s message share 10:00:00.007 on two machines. Their low bits must differ every time, not almost every time.'
+    idea: >-
+      Split the bits below the time in two. A machine number, {{worker_bits}}, that no
+      two live machines share, so two machines' ids always differ. Then a counter,
+      {{seq_bits}}, that a machine starts at zero each millisecond and adds one to
+      for every id, so its own ids differ. If the counter fills, the machine waits for
+      the next millisecond. The top bit stays zero so the id is never negative.
+      Uniqueness now follows from the fields, with no record of what was issued.
+    worked: >-
+      Mina's order is made on the Orders machine: 10:00:00.007, the Orders machine's
+      number, counter zero. Her payment gets the same time and machine, counter one.
+      Tomas's message is made on the Chat machine: 10:00:00.007, the Chat machine's
+      number, counter zero. Same time, but never the same machine and counter together.
+    moves: [tiny-example, deciding-number]
+    why_enough: >-
+      {{worker_ids}} machine numbers is far more than we will run. A counter of
+      {{seq_values}} a millisecond lets one machine make {{node_max}}, far past what
+      one machine can answer. Calls, not the counter, limit a machine.
+    cost: >-
+      The fields lean on two things they can't promise alone: no two live machines
+      ever hold the same number, and a machine's time never goes back to a millisecond
+      it used.
+    leaves_open: Which machines make ids, and how many need a number?
+    numbers: [worker_bits, seq_bits, worker_ids, seq_values, node_max]
+    term: worker-id
+    pictures: [map:three-fields, 'layout:fields', 'same-ms:fields']
+    ask: Mina's order and Tomas's message share a millisecond on two machines. What could the low bits hold so they always differ?
+    wrong:
+      - says: 'A wider counter, and no machine number'
+        breaks: 'two machines then both start at zero in the same millisecond, so Mina''s order and Tomas''s message get one id'
+      - says: 'A machine number, and random bits for the rest'
+        works_at_a_cost: 'two ids on one machine in one millisecond can still match; a counter never does'
+    exit: Why do two ids from two machines always differ, and two from one machine too?
+
+  - id: generator-nodes
+    title: Choose which machines make ids
+    reason:
+      kind: number
+      n: instances
+      against: worker_ids
+      says: '{{instances}} running instances call for ids. A number for each needs {{lib_bits}}, which give {{lib_numbers}}, one more bit than we gave the machine. A deploy, with old and new copies both holding numbers, needs {{deploy_bits}}. It fits if the counter gives up two bits, so this is a trade, not a break.'
+    idea: >-
+      A small generator service. One node answers about {{node_calls}}, so the peak
+      needs {{nodes_for_load}}. We want the peak carried with a zone lost, so we run
+      {{per_zone}} in each of {{zones}}, {{fleet}} in all. With a zone lost, each
+      node makes {{node_ids_down}}, well inside what it answers. The rules for numbers
+      and clocks then live in one small service, not in every caller.
+    moves: [breaking-number, options-with-verdicts]
+    options:
+      - try: 'Put the generator inside every caller, each with its own number'
+        verdict: 'works at a cost'
+        why: 'it fits in {{deploy_bits}}, but every deploy takes and drops thousands of numbers, and every service in every language must carry the number and clock rules'
+      - try: 'One generator machine'
+        verdict: breaks
+        why: 'it is one machine on every id''s path again'
+      - try: 'A few generator nodes in every zone'
+        verdict: 'our pick'
+    cost: Every id now costs a call across the network to a generator node.
+    leaves_open: How does a service reach a node fast, and what does it do when that node doesn't answer?
+    numbers: [lib_bits, lib_numbers, deploy_bits, node_calls, nodes_for_load, per_zone, fleet, node_ids_down]
+    term: redundancy
+    pictures: [map:generator-nodes, numbers-needed, 'zones:all-up', 'zones:zone-lost']
+    ask: '{{instances}} instances call for ids, and we have {{worker_ids}} machine numbers. Which machines should make ids?'
+    wrong:
+      - says: 'Every caller makes its own ids'
+        works_at_a_cost: 'it fits in {{deploy_bits}}, taking two bits from the counter, but thousands of numbers are taken and dropped at every deploy, and the rules are copied into every language'
+      - says: 'One generator machine'
+        breaks: 'it is the single point of failure from step one'
+    exit: How many generator nodes do we run, and why that many in each zone?
+
+  - id: one-hop
+    title: Get an id in one hop
+    reason:
+      kind: requirement
+      says: 'A call must take well under a millisecond, and a node that dies must not stop any service.'
+    idea: >-
+      Each service runs a small id client, a library inside it. The client keeps an
+      open connection to every generator node in its own zone, and sends each ask to
+      one of them. The node answers from memory: no disk, no store. That's the normal
+      case, well under a millisecond. If no answer comes within {{timeout_ms}}, the
+      client tries another node in its zone, then another zone with a longer wait,
+      {{zone_timeout_ms}}. After three timeouts in a row it stops sending to that node
+      for five seconds, then lets one call through. Retrying is safe: an id the dead
+      node may have made is only a gap. Only if every node fails does Mina's checkout
+      show an error and ask her to try again. For now the client's node list comes
+      from its settings.
+    moves: [options-with-verdicts, numbered-flow]
+    options:
+      - try: 'A load balancer, a machine that spreads calls, in front of the nodes'
+        verdict: 'works at a cost'
+        why: 'a second hop on every id, and one more thing that can fail'
+      - try: 'Each caller fetches a big stock of ids and hands them out from memory'
+        verdict: 'works at a cost'
+        why: 'an average caller uses {{caller_ids}}, so a stock of a thousand lasts {{stock_s}}; its ids are that old when used and sort far out of place'
+      - try: 'An id client with open connections to its zone''s nodes'
+        verdict: 'our pick'
+    cost: A slow node costs one call {{timeout_ms}} before the client moves on. That's the failure case, not the normal one.
+    leaves_open: Where does each node get its machine number, and who keeps the list of nodes?
+    numbers: [timeout_ms, zone_timeout_ms, caller_ids, stock_s]
+    term: client-side-load-balancing
+    pictures: [map:one-hop, 'issue:call', 'issue:retry']
+    ask: A service needs an id for Mina's order. How does the ask reach a node, and what if that node is down?
+    wrong:
+      - says: 'Retry the same node until it answers'
+        breaks: 'a dead node never answers, so Mina''s order waits'
+      - says: 'Keep a stock of ids in every caller'
+        works_at_a_cost: 'at {{caller_ids}} a caller, a stock of a thousand is {{stock_s}} old by its end, so its ids sort far out of place'
+    exit: What does the id client do when a node doesn't answer, and why is it safe to ask another?
+
+  - id: claim-number
+    title: Give each node a number no one else holds
+    reason:
+      kind: example
+      says: 'Node C dies, and a new host, Node G, starts in its place. What number does it use?'
+    idea: >-
+      A small store that agrees by majority, such as etcd, holds one row per machine
+      number: who holds it, and until when. A starting node claims the lowest free
+      number in one conditional write, a write that succeeds only if the row hasn't
+      changed since the node read it, so two nodes starting at once can't both win it.
+      It renews every {{renew_s}}, and a claim not renewed for {{lease_s}}, by the
+      store's own clock, is free again. Numbers must
+      be freed and used again: every replacement and every deploy takes a number, and
+      over {{years_needed}} they would run out. Id clients read the same rows to find
+      the nodes in their zone, and keep their last list while the store is down.
+    moves: [tiny-example, options-with-verdicts, code-trace]
+    options:
+      - try: 'Set each node''s number by hand'
+        verdict: breaks
+        why: 'a copied setting gives two nodes one number, and nothing notices until ids repeat'
+      - try: 'Use the deployment''s index for the copy, or the low bits of its address'
+        verdict: breaks
+        why: 'during a restart or a network split, an old copy with that index or address may still be running'
+      - try: 'Work the number out from a hash of the host name'
+        verdict: breaks
+        why: 'with {{fleet}}, {{fleet_pairs}} each match with a chance of one in {{worker_ids}}, so two share a number with a chance of {{hash_share}}; over {{replacements}} the chance is {{replace_clash}}, and nothing notices'
+      - try: 'Claim a number from a small store'
+        verdict: 'our pick'
+    cost: A node can't start while the store is down.
+    leaves_open: >-
+      Node B is cut off from the store but not from Chat. Its claim lapses after
+      {{lease_s}}, and Node H, started in its place, claims the lowest free number:
+      B's. What are both doing a minute later?
+    numbers: [renew_s, lease_s, fleet, fleet_pairs, hash_share, replacements, replace_clash]
+    term: lease
+    pictures: [map:claim-number, same-hash, number-rows, 'takeover:cut', 'takeover:lapse']
+    ask: Node G replaces Node C with a new host name. How does it get a machine number nobody else holds?
+    wrong:
+      - says: 'Hash the host name'
+        breaks: 'with {{fleet}}, two land on one number with a chance of {{hash_share}}, rising to {{replace_clash}} over {{replacements}}, and nothing notices'
+      - says: 'Ask the store for the next unused number, then write that you have it'
+        breaks: 'two nodes starting at once both read the same free number; the claim must be one conditional write'
+      - says: 'Use the deployment''s index for the copy, or its address'
+        breaks: 'during a restart or a network split, an old copy with that index or address may still be running'
+    exit: Why must a claim be one conditional write, not a read and then a write?
+
+  - id: cut-off
+    title: Keep an old holder and a new one apart
+    reason:
+      kind: example
+      says: >-
+        Node B is cut off from the store but not from Chat, so it keeps making ids.
+        Its claim lapses, and Node H takes its number. Both make ids with the same
+        number, in the same milliseconds.
+    idea: >-
+      Each renewal reserves time ahead: the node writes an end {{reserve_min}} past its
+      own clock. It puts no time past its end into an id, and checks that before every
+      id. The end replaces step six's lapse: rows never run out on their own. A node
+      may claim a number only once its own clock has passed the number's end, and it
+      never puts that end or an earlier time in an id. So every id of Node B has a
+      time at or before the end, and every id of the next holder a time after it.
+      They can't meet, even if both run and their clocks disagree, because both
+      compare the times in their ids with the same written end. Every write is
+      conditional: a claim writes holder and first end only if the row is unchanged
+      since it read the old end, so a late renewal from Node B is refused. A renewal
+      never lowers the end, and a node uses a new end only after the store says yes.
+      A restarted node needs no memory: it claims a free number whose end has passed.
+    moves: [tiny-example, deciding-number]
+    why_enough: >-
+      Renewing every {{renew_s}} with {{reserve_min}} ahead means the store can be down
+      for {{outage_cover}} before any node stops. A dead node's number sits unused
+      for up to {{reserve_min}}; with {{worker_ids}} numbers and {{fleet}}, that
+      costs nothing. Its row stays that long too, so id clients list only nodes that
+      renewed in the last {{lease_s}}.
+    cost: >-
+      If the store stays down longer than {{outage_cover}}, nodes reach their ends and
+      refuse calls, and new nodes can't start. A node that pauses past its end
+      refuses on waking and claims afresh.
+    leaves_open: The node's own clock. Remember the problem from the start.
+    numbers: [reserve_min, renew_s, outage_cover, worker_ids, fleet, lease_s]
+    term: fencing
+    pictures: [map:cut-off, 'claim-end:renew', 'claim-end:cut', 'claim-end:next-holder']
+    ask: Node B is cut off from the store but still answers Chat, and its number goes to Node H. How do we keep their ids apart?
+    wrong:
+      - says: 'The cut-off node stops when its claim lapses'
+        breaks: 'it can''t hear from the store, so it doesn''t know the claim lapsed'
+      - says: 'The new holder waits a few seconds before starting'
+        breaks: 'Node B may run for minutes; waiting a fixed time proves nothing about what it is doing'
+    exit: Why can't an id of Node B ever equal an id of Node H, even if their clocks disagree?
+
+  - id: clock-back
+    title: Never let a node's time go back
+    reason:
+      kind: example
+      says: >-
+        The problem: Node A makes an id at 10:00:00.010, then time sync steps its clock
+        back to 10:00:00.007. Trusting the clock, Ravi's sign-up gets 10:00:00.007,
+        Node A, counter zero: Mina's order's id.
+    idea: >-
+      The node keeps the last millisecond it used, and takes the later of that and
+      its clock. If they're equal, the counter goes on. If the counter fills while the
+      clock is still behind, the node refuses calls until its clock passes that
+      millisecond, and id clients ask another node. One lock covers the clock read,
+      the end check and the counter, so two calls at once can't get one id. On a
+      fresh claim, the last millisecond starts just past the number's old end. Time
+      in the ids never goes down, so the node never reaches a millisecond it has used.
+    worked: >-
+      Node A last used 10:00:00.010, counter zero. Its clock now reads 10:00:00.007.
+      The later of the two is .010, so Ravi gets 10:00:00.010, Node A, counter one.
+      When the clock passes .010, the node follows it again.
+    moves: [wrong-answer-failing, tiny-example]
+    options:
+      - try: 'Trust the clock'
+        verdict: breaks
+        why: 'Ravi gets Mina''s order''s id'
+      - try: 'A monotonic clock, one that only counts time since the machine started'
+        verdict: 'works at a cost'
+        why: 'it counts from when the machine started, so it doesn''t line up across nodes, and it starts again at every restart; the synced clock read once at start plus monotonic time never steps back, but keeps a wrong start until a restart'
+      - try: 'Never let the time go below the last millisecond used'
+        verdict: 'our pick'
+    cost: >-
+      While the clock is behind, the node counts on in one millisecond. At its share
+      of the peak, {{node_ids}}, the counter lasts {{freeze_cover}}; past that, the node
+      sits out until its clock catches up.
+    leaves_open: A clock that steps back {{jump_min}}. The node would sit out for all of it.
+    numbers: [node_ids, freeze_cover]
+    term: monotonic-clock
+    pictures: [map:clock-back, 'clock:readings', 'clock:trusting', 'clock:ravi']
+    ask: Node A's clock reads .010, then .007 again. What should Ravi's id carry?
+    wrong:
+      - says: 'Use the clock; it was corrected, so it''s right now'
+        breaks: 'the node goes back to .007 and starts the counter at zero, so Ravi gets Mina''s order''s id'
+      - says: 'Save the last millisecond to disk'
+        works_at_a_cost: 'it can save a bound a second ahead rather than every millisecond, but a restarted node already claims a fresh number whose end has passed'
+    exit: What does a node do when its clock reads earlier than the last millisecond it used?
+
+  - id: clock-jump
+    title: Handle a clock that jumps far back
+    reason:
+      kind: number
+      n: freeze_cover
+      says: 'Node E''s clock ran {{jump_min}} fast, and time sync steps it back. Held still, its counter lasts {{freeze_cover}}, then the node sits out for the rest.'
+    idea: >-
+      The same rule, with a limit. If the clock is behind by up to {{wait_max_s}}, the
+      node counts on, then refuses calls until its clock catches up; id clients send
+      to the other nodes. If it's further behind, the node drops its number and
+      claims a fresh one whose last end the new clock has already passed, starting its
+      last millisecond just past that end. That number has no ids behind it that the
+      node could reach, so nothing can repeat. A step that big raises an alert.
+    moves: [deciding-number, options-with-verdicts]
+    options:
+      - try: 'Hold the time still and count on'
+        verdict: breaks
+        why: 'the counter runs out in {{freeze_cover}}, and then the node waits out the rest'
+      - try: 'Refuse calls until the clock catches up'
+        verdict: 'works at a cost'
+        why: 'fine for a second or two, but one node out for {{jump_min}}'
+      - try: 'When the counter fills, move on to the next millisecond anyway'
+        verdict: 'works at a cost'
+        why: 'no stall, and still unique within the end, but new ids sort up to {{jump_min}} ahead; a fresh number is right at once'
+      - try: 'Wait out a small step, take a fresh number for a big one'
+        verdict: 'our pick'
+    cost: >-
+      A leap second or a bad shared time source steps every node at once, and then
+      every node refuses together for up to the step, so time sync smears leap
+      seconds. Ids Node E made while its clock was fast carry times up to {{jump_min}} ahead, so
+      they sort after ids made since. Order suffers for a while; uniqueness never does.
+      If the new time were the wrong one, a fresh number would still be unique, but
+      the ids would sort badly until someone fixed the clock.
+    leaves_open: How sorted are the ids, really, across many nodes?
+    numbers: [jump_min, freeze_cover, wait_max_s]
+    term: null
+    pictures: [map:clock-jump, big-step, node-e]
+    ask: Node E's clock steps back {{jump_min}}. Holding its time still covers {{freeze_cover}}. What now?
+    wrong:
+      - says: 'Hold the time and keep counting'
+        breaks: 'the counter lasts {{freeze_cover}}, and then the node stops for the rest of the step'
+      - says: 'Ignore the step and use the clock'
+        breaks: 'it reaches minutes of milliseconds it already used, and repeats ids'
+      - says: 'When the counter fills, move on to the next millisecond'
+        works_at_a_cost: 'no stall and still unique, but ids sort up to {{jump_min}} ahead; a fresh number is right at once'
+    exit: What does a node do for a step of a second, and for one of {{jump_min}}, and why is a fresh number safe?
+
+  - id: how-sorted
+    title: Say what the ids promise
+    reason:
+      kind: number
+      n: clock_gap_ms
+      says: >-
+        Two nodes' clocks can be {{clock_gap_ms}} apart. Mina asks the help desk about
+        her lamp, and Chat sends an automatic reply a few milliseconds later, made on
+        another node whose clock is behind. The reply's id sorts before her question's.
+    idea: >-
+      Define "roughly sorted" with a number. Ids made further apart than the
+      clocks' gap sort right. Ids in the same millisecond sort by machine number, not
+      by who asked first. Around any moment, about {{skew_ids}} may sort in any order.
+      So ids are not a true order of events: a conversation that needs its exact order
+      numbers its messages in the one place that owns it, and nobody pages by "id
+      greater than the last seen", since a row made a few milliseconds earlier can be
+      saved later and get skipped. The promise holds only for
+      clocks that time sync keeps close; a node whose clock is far out breaks it, which
+      is why a big step raises an alert.
+    moves: [tiny-example, deciding-number]
+    cost: Within the clocks' gap, the ids promise nothing about order.
+    leaves_open: Nothing. This is the final design.
+    numbers: [clock_gap_ms, skew_ids]
+    term: clock-skew
+    pictures: [map:how-sorted, 'order:events', 'order:ids']
+    ask: Chat's automatic reply comes a few milliseconds after Mina's question, on another node. Does its id sort after hers?
+    wrong:
+      - says: 'Yes, ids sort in the order things happened'
+        breaks: 'the two nodes'' clocks can be {{clock_gap_ms}} apart, more than the gap between the messages'
+      - says: 'Sync the clocks harder'
+        works_at_a_cost: 'a smaller gap, never none; the chat still needs its own order'
+    exit: Which ids are sure to sort right, and what should nobody use the ids for?
+
+final:
+  picture: map:final
+  flows:
+    - id: flow-ask
+      title: One id, end to end
+      lines:
+        - Orders asks its id client for an id for Mina's order.
+        - The client sends the ask to Node A, a generator node in its zone, over an open connection.
+        - Node A takes the later of its clock and the last millisecond it used, and the next counter.
+        - It checks that this time is not past its claim's end.
+        - It builds the id from the time since the start date, its machine number and the counter, and answers from memory.
+        - Orders saves Mina's order with the id as its key.
+        - Had Node A not answered within {{timeout_ms}}, the client would have asked another node.
+    - id: flow-start
+      title: A node starting
+      lines:
+        - A new node finds the lowest number whose end its clock has passed, and claims it in one conditional write.
+        - It starts its last millisecond just past that number's old end.
+        - It starts answering, and id clients find it in the store's rows.
+        - Every {{renew_s}} it renews, moving its end {{reserve_min}} past its clock.
+  stored: stores
+
+recap:
+  picture: map:final
+  check_yourself: from-exits
+
+go_deeper:
+  - id: bit-budget
+    title: 'Choosing the bits'
+    covers: 'other splits and what each allows, running short of machine numbers only when more than all of them are claimed within one reserve, widening the column or reading it as unsigned long before the time runs out, and an id twice the size where keys may be that big'
+    pictures: [splits]
+  - id: zone-bad-time
+    title: 'A whole zone gets a bad time'
+    covers: 'a claim service refusing an end more than {{end_slack_s}} past its own clock plus the reserve, since etcd cannot check its own clock, what callers in that zone see, claiming afresh only once the time is fixed, and how the check would have caught Node E first'
+    pictures: [zone-time]
+  - id: bulk
+    title: 'A bulk import'
+    covers: 'asking for a count of ids in one call, how long {{burst_ids}} take, batches capped below one millisecond''s counter, and why a big stock held by the caller sorts badly'
+  - id: once
+    title: 'Unique ids don''t make a request happen once'
+    covers: 'a retried call that gets two ids, the caller''s own key for the request, and why unused ids are only gaps'
+  - id: split-by-id
+    title: 'Splitting tables by id'
+    covers: 'why the remainder of an id by a power of two piles rows onto a few databases, the newest end of a range-split store, and hashing the whole id first'
+  - id: regions
+    title: 'More than one region'
+    covers: 'ranges of machine numbers per region, regions cut off from each other, and what clocks across regions do to the order'
+  - id: public-ids
+    title: 'Ids that web pages and customers see'
+    covers: 'why a page must get an id as text after {{js_safe_days}}, what an id shows about time and little about volume, a random token beside it, and access checks all the same'
+    pictures: [browser-round]
+
+pictures:
+  - id: question
+    shows: 'Many services ask one generator for ids'
+    kind: 'question picture'
+    look: sketch
+    where: question
+  - id: map
+    shows: 'The system, a stage per step'
+    kind: 'growing system map'
+    look: sketch
+    where: 'every step'
+    stages: [one-counter, time-first, three-fields, generator-nodes, one-hop, claim-number, cut-off, clock-back, clock-jump]
+    note: 'the database counter leaves at time-first; ids are made in the callers at time-first and three-fields, then by generator nodes from generator-nodes on; the id client comes at one-hop, the claim store at claim-number, the claims'' ends at cut-off, time servers and a node''s last millisecond at clock-back, a fresh claim on a big jump at clock-jump; how-sorted adds nothing to the map'
+  - id: same-ms
+    shows: 'Three asks in one millisecond, run through each design'
+    kind: 'three asks and their ids, staged'
+    look: sketch
+    where: [question, one-counter, time-first, three-fields]
+    stages: [asks, counter, random, fields]
+  - id: counter-outage
+    shows: 'Creates while the counter''s database fails over'
+    kind: timeline
+    look: clean
+    where: one-counter
+  - id: layout
+    shows: 'The bits of one id: the word, then the time and random bits, then the fields'
+    kind: 'bit strip, staged'
+    look: clean
+    where: [time-first, three-fields]
+    stages: [word, time, fields]
+  - id: random-bits
+    shows: 'The ids of one millisecond landing among the random values'
+    kind: 'hand-made drawing'
+    look: sketch
+    where: time-first
+  - id: numbers-needed
+    shows: 'Calling instances against machine numbers, to scale'
+    kind: 'bar chart to scale'
+    look: clean
+    where: generator-nodes
+  - id: zones
+    shows: 'Generator nodes in three zones, then one zone lost'
+    kind: 'zones and nodes, staged'
+    look: sketch
+    where: generator-nodes
+    stages: [all-up, zone-lost]
+  - id: issue
+    shows: 'One ask from a service to a node and back, then a retry'
+    kind: 'numbered flow, staged'
+    look: sketch
+    where: one-hop
+    stages: [call, retry]
+  - id: same-hash
+    shows: 'Two host names landing on one machine number'
+    kind: 'hand-made drawing'
+    look: sketch
+    where: claim-number
+  - id: number-rows
+    shows: 'The store''s rows: number, holder, end'
+    kind: table
+    look: clean
+    where: claim-number
+  - id: takeover
+    shows: 'Node B cut off, Node H given its number, and their ids'
+    kind: 'timeline, staged'
+    look: clean
+    where: [claim-number, cut-off]
+    stages: [cut, lapse]
+  - id: claim-end
+    shows: 'A claim''s end an hour ahead, Node B cut off, and Node H''s ids after the end'
+    kind: 'bands on a time axis, staged'
+    look: clean
+    where: cut-off
+    stages: [renew, cut, next-holder]
+  - id: clock
+    shows: 'Node A''s clock readings and the time each id carries'
+    kind: 'readings and ids, staged'
+    look: clean
+    where: [question, clock-back]
+    stages: [readings, trusting, ravi]
+  - id: big-step
+    shows: 'How long a held counter lasts against a big step, to scale'
+    kind: 'bar chart to scale'
+    look: clean
+    where: clock-jump
+  - id: node-e
+    shows: 'Node E dropping its number and claiming a fresh one'
+    kind: 'sequence'
+    look: sketch
+    where: clock-jump
+  - id: order
+    shows: 'Mina''s question and Chat''s reply on two clocks, and how their ids sort'
+    kind: 'times and ids, staged'
+    look: clean
+    where: [scope, how-sorted]
+    stages: [events, ids]
+  - id: flow-ask
+    shows: 'One id, end to end'
+    kind: 'numbered flow, animated'
+    look: sketch
+    where: final
+  - id: flow-start
+    shows: 'A node starting'
+    kind: 'numbered flow'
+    look: sketch
+    where: final
+  - id: stores
+    shows: 'What''s stored where'
+    kind: tables
+    look: clean
+    where: final
+  - id: splits
+    shows: 'Other bit splits and what each allows'
+    kind: table
+    look: clean
+    where: 'go deeper'
+  - id: zone-time
+    shows: 'A whole zone given a bad time, and where its calls go'
+    kind: 'sequence'
+    look: sketch
+    where: 'go deeper'
+  - id: browser-round
+    shows: 'One id read by a web page as a number, and as text'
+    kind: 'hand-made drawing'
+    look: sketch
+    where: 'go deeper'
+
+# numbers_draft: ids for numbers.yaml, givens first, then formulas from them.
+#   givens:
+#     peak_ids 50,000 ids a second; instances 2,000; burst_ids 100,000 ids
+#     word_bits 64; sign_bits 1; time_bits 41; worker_bits 10; seq_bits 12
+#     years_needed 50 years; node_calls 20,000 calls a second; zones 3; zones_lost 1
+#     failover_s 30 s; timeout_ms 2 ms; zone_timeout_ms 10 ms; stock_ids 1,000 ids
+#     lease_s 30 s; renew_s 10 s; reserve_min 60 minutes; replacements 200 hosts
+#     clock_gap_ms 10 ms; wait_max_s 2 s; jump_min 10 minutes; js_bits 53
+#     end_slack_s 60 s
+#   formulas:
+#     random_share_bits = word_bits - sign_bits - time_bits
+#     span_years      = 2 ** time_bits / 1000 / YEAR
+#     tick_ids        = peak_ids / 1000
+#     random_clashes  = DAY * 1000 * tick_ids ** 2 / 2 / 2 ** random_share_bits
+#     worker_ids      = 2 ** worker_bits;  seq_values = 2 ** seq_bits;  node_max = seq_values * 1000
+#     failover_ids    = peak_ids * failover_s
+#     lib_bits        = ceil(log2(instances));  lib_numbers = 2 ** lib_bits;  deploy_bits = ceil(log2(2 * instances))
+#     fleet_pairs     = fleet * (fleet - 1) / 2
+#     nodes_for_load  = ceil(peak_ids / node_calls);  per_zone = ceil(nodes_for_load / (zones - zones_lost));  fleet = per_zone * zones
+#     node_ids        = peak_ids / fleet;  node_ids_down = peak_ids / (per_zone * (zones - zones_lost))
+#     caller_ids      = peak_ids / instances;  stock_s = stock_ids / caller_ids
+#     hash_share      = 100 * fleet * (fleet - 1) / 2 / worker_ids
+#     replace_clash   = 100 * (1 - (1 - (fleet - 1) / worker_ids) ** replacements)
+#     outage_cover    = reserve_min - renew_s / 60
+#     freeze_cover    = seq_values / node_ids
+#     skew_ids        = peak_ids * clock_gap_ms / 1000
+#     js_safe_days    = 2 ** (js_bits - worker_bits - seq_bits) / 1000 / DAY
+#     burst_ms        = ceil(burst_ids / seq_values)
