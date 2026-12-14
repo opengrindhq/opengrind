@@ -1,0 +1,285 @@
+# The interviewer's notes for Donation Platform, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: Let's design a donation platform. Charities post campaign pages, and supporters give by card,
+  once or every month. Take Riverside Food Bank, whose Winter Meals campaign is about to go viral. How
+  would you build it?
+clarifications:
+- ask: Who charges the cards?
+  answer: A card company we pay. We never see or keep card numbers.
+- ask: Who pays the card fees?
+  answer: The card company takes its fee from each gift. The charity's report shows it. We take no cut
+    for now.
+- ask: How fresh must the total be?
+  answer: Within a few seconds of a gift. It must never count a gift twice or lose one.
+- ask: When do monthly gifts charge?
+  answer: On the day of the month the supporter first gave. They can stop any time.
+- ask: When does a charity get paid?
+  answer: Once a month, for gifts from midnight on the 1st up to midnight on the next 1st, UTC. Paid by
+    the 5th, with a report that matches the money.
+- ask: How busy does a viral campaign get?
+  answer: About {{peak_page_views}} on one campaign, and {{peak_gifts}} at the peak.
+  shows: question
+- ask: How fast must a receipt arrive?
+  answer: Within a minute of a paid gift.
+- ask: What if a supporter taps Give twice?
+  answer: One gift is one charge, however often they tap.
+- ask: One currency?
+  answer: Yes, dollars, for now.
+path:
+- phase: Scope, and the two viral-night sizes
+  minutes: 5
+  steps: []
+- phase: 'A first design: the page, the viral night and one gift'
+  minutes: 8
+  steps:
+  - one-page
+  - viral-page
+  - take-gift
+- phase: One charge per gift, and a lost reply
+  minutes: 12
+  steps:
+  - charge-once
+  - lost-reply
+- phase: 'What a paid gift sets off: the receipt and the total'
+  minutes: 12
+  steps:
+  - receipt
+  - total-race
+  - hot-total
+- phase: Monthly gifts and the month's money
+  minutes: 10
+  steps:
+  - monthly
+  - month-books
+  - match-payout
+probes:
+- step: viral-page
+  first: Winter Meals goes from tens of page views a second to {{peak_page_views}}. What happens to your
+    design?
+  push:
+  - Do two visitors see a different page?
+  - How fresh must the page be, and what happens when Riverside edits it?
+  good: Sees that one database answers about {{db_reads}}, and that every visitor sees the same page.
+    Keeps the page at a CDN for a few seconds and drops the copy on an edit. Sets each CDN server to send
+    one request on a miss and hold the other visitors, so at most about {{origin_reads}} reach the servers. Says the total can be a few seconds old, and the thank-you page isn't kept.
+- step: take-gift
+  first: Maya, a supporter on a train, types her card number and taps Give 25 dollars. Walk me through
+    what happens.
+  push:
+  - Should the card number reach your servers?
+  - What do you store for the gift, and when?
+  good: Uses a payment processor whose card box sits on the page and returns a token. Writes a pending
+    gift, charges, marks it paid, adds to the total and emails a receipt. Keeps card numbers off its servers,
+    which keeps it out of most card-security rules.
+- step: charge-once
+  first: Maya's reply is lost in a tunnel, and she taps again. The second tap lands on another server.
+    What happens?
+  push:
+  - Where is the thing made that tells the two taps apart?
+  - What does the second request get back while the first is still running?
+  - What stops the card company itself from charging twice?
+  good: A random key per gift, made by the page when the form opens and kept with the card's token until
+    a final answer, paid or failed. It's unique in the gifts table, so a second insert fails; the server
+    reads the first gift and answers with its state, or resends the charge under the same key if it's pending.
+    The processor charges a key at most once, answers in progress while the first charge runs, and keeps
+    keys for about a day, so nothing is resent for a gift pending over an hour.
+- step: lost-reply
+  first: The card company charged Maya, and your server crashed before writing paid. How do you find out?
+  push:
+  - Who knows for sure what happened to the charge?
+  - What if your server died before it even sent the charge?
+  - Two paths report the same gift as paid. What happens?
+  good: 'Treats the processor as the truth: a signed call from it when a charge ends, and a job that every
+    minute asks, by key, about gifts still pending five minutes after their last send, stamped before each
+    send. Paid, declined, or never seen, which fails the gift and tells Maya, unless a resend moved the
+    stamp. Marks paid with one conditional update from pending or failed, so a second
+    report changes nothing. Maya''s page waits up to ten seconds, then says the gift is being confirmed.'
+- step: receipt
+  first: Your server marks Maya's gift paid, then crashes before emailing her. What does she get?
+  push:
+  - Would a message on a queue after the update fix it?
+  - What if the email goes out twice?
+  good: Writes a receipt row in the same transaction as the paid update, only when the update changed
+    a row. Workers each claim a batch of unsent rows, send them, and mark the batch sent. Accepts a rare
+    second copy, numbered by the gift's id, never a lost receipt.
+- step: total-race
+  first: Ben, another supporter, gives 50 dollars in the same second as Maya's 25. Both are marked paid
+    on two servers at once. The total was 12,400. What does it read after?
+  push:
+  - Walk me through the reads and writes on each server.
+  - Would a lock inside your server help?
+  good: Sees that reading, adding and writing loses one gift, ending at 12,425 or 12,450 instead of 12,475.
+    Lets the database add, raised = raised + amount, inside the paid transaction, so the row's lock puts
+    the gifts in turn.
+- step: hot-total
+  first: At the peak, Winter Meals gets {{peak_gifts}}. Does your total keep up?
+  push:
+  - How long does each gift hold that row?
+  - Would a bigger database help?
+  - How would you read the total then?
+  good: Works out that a gift holds the row until its commit, about {{row_hold_ms}}, so one row takes
+    about {{row_updates}}. Splits the total over {{total_rows}}, each at half of what it takes, adds to
+    one at random, and sums on read, which happens at most {{origin_reads}}. Gives every campaign the
+    rows when it's made. Names what an in-memory count outside the transaction would cost.
+- step: monthly
+  first: Tom, a monthly supporter, gives 10 dollars on the 15th. Your billing job crashes halfway and
+    runs again. What happens to Tom?
+  push:
+  - What if it crashed before charging him?
+  - What if his card is declined?
+  good: 'Keys the gift by subscription, year and month. On a second insert, reads it: finishes a pending
+    one, or only moves the date for a paid one. Sends the processor the gift key plus an attempt number,
+    kept on the gift and raised only after a clear decline; the sweeper asks by the same pair and leaves
+    a monthly gift the processor never saw pending. Retries a decline three and seven days after the charge
+    date, setting the gift back to pending, then pauses it and emails Tom.'
+- step: month-books
+  first: Riverside was paid for December on 3 January. On 4 January, Ben asks for his December gift back.
+    What changes?
+  push:
+  - What does December's report say now?
+  - What if the refund's call from the card company arrives twice?
+  good: Keeps money as entries that are only ever added, dated by the processor's clock and unique on
+    the processor's id for that movement and kind. Books each entry to a month, and reports by it. The refund
+    is a new entry in January, so December's report never changes. Refunds and chargebacks lower a total
+    row; fees are entries too, but don't move the total.
+- step: match-payout
+  first: Your records and the card company's December statement disagree. Which do you pay Riverside from?
+  push:
+  - What does each one know that the other may have missed?
+  - What if the payout job runs twice?
+  good: Matches every statement line to an entry by the processor's id before paying. Adds missing entries
+    dated when they happened, running the whole paid transaction for a missing gift, and sends unmatched
+    entries to a person. Pays once per charity and month with a unique payout row, marked sent only after
+    the transfer, so a rerun resends an unsent one under the same id. A line found after a month is paid
+    is booked to the open month.
+- step: card-testing
+  first: Hundreds of one-dollar gifts from different cards hit Winter Meals in a minute. What's going
+    on?
+  good: Recognises bots trying stolen cards. Limits gifts per card fingerprint, per network address and
+    per campaign, asks for a challenge when declines jump, and sets a minimum gift.
+- step: processor-down
+  first: The card company starts taking twenty seconds to answer. What does Maya see?
+  good: Gives up on a charge after about ten seconds, opens a breaker when half the charges end in errors
+    or timeouts, not declines, and
+    tells Maya nothing was charged. Tests with one charge before closing, and lets the sweeper settle
+    pending gifts. Never accepts a gift it can't charge. Knows the card company's own limit, {{processor_limit}},
+    against {{peak_gifts}}.
+- step: charge-later
+  first: Why not put every gift on a queue and charge it later?
+  good: Says a queue smooths the load, but Maya would leave before a decline, and her bank may need her
+    to confirm the charge. One database and the processor take the peak, so it charges while she waits.
+- step: one-database
+  first: Can one database take the viral night?
+  good: Counts two transactions per gift, so {{peak_commits}} at the peak, against about {{db_commits}}.
+    It fits, since the only shared row was the total, already split. Would split by gift key if it ever
+    didn't, since the viral night is one campaign. Makes each commit wait for a standby, and fails over
+    only to it, so no paid gift whose webhook was answered is lost.
+- step: two-sides
+  first: How do you know the totals still match the money?
+  good: Writes money as entries that sum to zero across accounts. A nightly job compares each campaign's
+    total rows with its gift, refund and chargeback entries, and adds the difference to one row when they
+    differ.
+wrong_roads:
+- says: Take and charge the card on our own servers
+  exposes: Every server that sees card numbers falls under strict card-security rules and audits. A token
+    from the processor avoids that.
+  shows: give-form@box
+- says: Grey out the Give button to stop double charges
+  exposes: A reload, or the phone's own retry, still sends twice.
+  shows: double-tap@two-charges
+- says: Mark a gift failed when the card company doesn't answer in time
+  exposes: The charge may have gone through. Maya is told she wasn't charged, and the total leaves her
+    out.
+  shows: lost-reply@crash
+- says: Send the receipt from the gift server right after marking paid
+  exposes: A crash between the two loses the receipt.
+  shows: receipt-crash@gap
+- says: Read the total, add the gift, and write it back
+  exposes: Two gifts at the same moment lose one.
+  shows: same-moment@two-reads
+- says: Keep the total only in an in-memory store
+  exposes: It sits outside the paid transaction. A failover loses the last adds, and the total drifts
+    from the gifts for good.
+- says: Change Ben's gift to refunded
+  exposes: December's report no longer matches what Riverside was paid.
+  shows: ben-refund@events
+- says: Pay each charity straight from our own records
+  exposes: A chargeback whose call never reached us would be paid out anyway.
+  shows: two-lists@missing
+levels:
+  mid: Takes the card through a processor and a token, writes a pending gift then marks it paid, and keeps
+    the page at a CDN. Stops double charges with a key per gift once pushed, and lets the database add
+    to the total.
+  senior: Makes the key on the page, unique in the table and passed to the processor. Settles lost replies
+    with a signed callback and a sweeper, through one conditional update. Writes the receipt row in the
+    paid transaction. Works out that one row can't take the peak, and splits the total. Keys monthly gifts
+    by subscription and month.
+  staff: Covers the gift the processor never saw, attempt numbers for declines, and effects that run only
+    when the paid update changes a row. Keeps money as entries only ever added to, dated by the processor's
+    clock, and matches them to the statement before a once-a-month payout. Handles chargebacks after a
+    payout, a slow processor and bots testing cards.
+rubric:
+- dimension: requirements
+  strong: Asks who charges cards, how fresh the total must be, when monthly gifts charge and when charities
+    are paid. Hears that a double tap must never charge twice.
+  weak: Designs a shopping cart, and never asks about card handling, freshness or the payout.
+  level:
+    mid: Asks who charges the cards and how fresh the total must be.
+    senior: Asks about monthly gifts and the payout's month, before designing.
+    staff: Also asks whose clock ends a month and how fees and refunds show in the report.
+- dimension: estimation
+  strong: 'Gives the two viral-night sizes up front, then works each where it decides something: page
+    views against one database, gifts against one row.'
+  weak: Opens with storage arithmetic that decides nothing, or never checks the total's row.
+  level:
+    mid: Compares the viral page views with what one database reads.
+    senior: Works out what one row takes, and how many rows the total needs.
+    staff: Checks that one database still takes the night's transactions, and says what it would split
+      first.
+- dimension: architecture
+  strong: A CDN, gift servers with a processor, one database with gifts, receipts, total rows and money
+    entries, a sweeper, a receipt worker, a billing job and a payout job.
+  weak: One server that charges cards itself and updates a single total.
+  level:
+    mid: Reaches a processor, a gift table and a CDN, with help on the rest.
+    senior: Adds the callback, the sweeper and the receipt worker unprompted, each tied to a failure.
+    staff: Adds the money entries and the match before payout, each tied to a need.
+- dimension: deepDive
+  strong: Walks a double tap, a lost reply and a crash before the email through the design, and shows
+    each ends in one charge, one paid gift and one receipt.
+  weak: Says retries are safe without saying what makes them safe.
+  level:
+    mid: Fixes a double tap once shown the two requests.
+    senior: Finds the lost reply alone, and settles it with one conditional update.
+    staff: Covers the never-seen charge, a rerun of the billing job and a chargeback after payout.
+- dimension: tradeoffs
+  strong: 'Says what each choice costs: a page a few seconds old, a gift pending for minutes, a receipt
+    sent twice, a read over several rows, a payout a few days into the month.'
+  weak: Presents every choice as free.
+  level:
+    mid: Names the cost of the CDN once asked.
+    senior: Weighs an in-memory total against rows in the database, and picks one.
+    staff: Names a cost for every choice unasked, and says when they'd choose differently.
+- dimension: communication
+  strong: Follows one gift through the system, and names the failure that breaks each step before fixing
+    it.
+  weak: Draws the final system first, and can't say why each part is there.
+  level:
+    mid: Explains each part when asked why it's there.
+    senior: Leads the design, naming what breaks before each change.
+    staff: Keeps time across phases, and steers toward the riskiest open failure.
+notes: 'Never hand over a fix. When a candidate is stuck, ask a smaller question about the failure, such
+  as who knows whether the card was charged. The good answers above are for judging, not for saying. Let
+  the candidate''s own walk-through show each failure: don''t name the lost reply, the crash before the
+  email or the two gifts at once for them. Facts you may give when asked: the card company keeps a gift''s
+  key for a day, and calls back for a few days until answered, then gives up; a page waits ten seconds before saying a gift
+  is being confirmed; a gift holds the total''s row for about {{row_hold_ms}}; the December statement
+  arrives on 2 January, and the payout goes out on 3 January. Which is which: resending the charge for
+  a pending gift under the same key is right, not a second charge. Counting the total in an in-memory
+  store, or with a job that adds each second''s gifts, works at a cost; split rows in the database is
+  the answer we expect, and either other one with its cost named is fine. Queueing gifts to charge later
+  smooths the load, but fails because Maya leaves before her card is known to work; charging while she
+  waits is the answer. Paying from our records alone and paying from the statement alone both fail; matching
+  the two is the answer. Judge by what the candidate reached alone: a step reached only after a nudge
+  counts a level lower. Keep to the phase minutes, and move on when a phase runs out, so every phase gets
+  asked.'

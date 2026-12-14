@@ -1,0 +1,198 @@
+# Practice on your own: the plan, and the checkpoints a design must pass, three hints each.
+brief: Design a donation platform. Charities post campaign pages, and supporters give once or monthly
+  by card, with an email receipt. Nobody is charged twice for one gift, the total is right within seconds,
+  and each charity is paid monthly with a report. On a viral night, one campaign gets {{peak_page_views}}
+  and {{peak_gifts}}.
+plan:
+- part: 'Scope: who charges cards, how fresh the total is, when charities are paid'
+  minutes: 5
+- part: The page, and the viral night
+  minutes: 5
+- part: Taking a gift once, even when a reply is lost
+  minutes: 15
+- part: The receipt and the total
+  minutes: 10
+- part: Monthly gifts and the month's money
+  minutes: 10
+checkpoints:
+- id: viral-views
+  case: '{{peak_page_views}} open Winter Meals at once. How many of them reach your servers?'
+  passes: Few. A CDN keeps the page for a few seconds, so at most about {{origin_reads}} reach us.
+  steps:
+  - viral-page
+  hints:
+  - How many page reads a second does one database answer?
+  - Does any visitor see a different page from the others?
+  - Keep the page for a few seconds at servers near the visitors, and drop the copy when the charity edits
+    it.
+- id: card-number
+  case: Maya types her card number. Which of your servers sees it?
+  passes: None. The processor's card box takes it, and gives the page a token to charge.
+  steps:
+  - take-gift
+  hints:
+  - What rules apply to any server that sees card numbers?
+  - Someone already follows those rules for a living.
+  - Let the processor's box on your page take the card, and keep only its token.
+- id: double-tap
+  case: Maya taps Give, loses signal, and taps again. Each tap reaches a different server. How many charges?
+  passes: One. Both carry the same gift key. The second insert fails, the server reads the first gift,
+    and the processor charges a key once.
+  steps:
+  - charge-once
+  hints:
+  - What could both requests carry that says they're the same gift?
+  - The page knows it's one gift; the servers don't.
+  - The page makes a key per gift, unique in your table and passed to the processor.
+- id: reload
+  case: Maya reloads the page after the spinner and taps again. A new gift, or the same one?
+  passes: The same. The page keeps the key, with the card's token, until the gift is paid or failed.
+  steps:
+  - charge-once
+  hints:
+  - When does the page make the key?
+  - What happens to it on a reload?
+  - Keep the key until a final answer; make a new one only after a failed gift or a new amount.
+- id: lost-reply
+  case: The processor charged Maya, and your server died before writing paid. What does she end up with?
+  passes: A paid gift and a receipt. The processor's callback, or the sweeper asking by key, marks it
+    paid.
+  steps:
+  - lost-reply
+  hints:
+  - Who knows for sure what happened to the charge?
+  - Can the processor tell you, without being asked?
+  - Take the processor's signed callback, and run a job that asks about old pending gifts by their key.
+- id: never-sent
+  case: Your server died after writing the gift as pending, before it sent the charge. What happens to
+    the gift?
+  passes: Five minutes after the stamp the server wrote before sending, the sweeper finds the processor
+    never saw the key. It marks the gift failed, and emails Maya that nothing was charged.
+  steps:
+  - lost-reply
+  hints:
+  - What does the processor say about a key it never got?
+  - A gift can't stay pending forever.
+  - Mark it failed, and tell Maya to try again; nothing was charged.
+- id: both-paths
+  case: The callback and the sweeper both report Maya's gift as paid. Does anything happen twice?
+  passes: No. One conditional update from pending or failed to paid changes the row once. The second changes
+    nothing, so no second receipt or add.
+  steps:
+  - lost-reply
+  - receipt
+  hints:
+  - What does the update check before it writes?
+  - How do you know whether the update changed anything?
+  - Update only where the gift isn't paid yet, and run the gift's effects only when a row changed.
+- id: lost-receipt
+  case: Your server marks the gift paid, then crashes before emailing. Does Maya get a receipt?
+  passes: Yes. The receipt row was written in the same transaction as the paid update, and a worker sends
+    it.
+  steps:
+  - receipt
+  hints:
+  - Is there anything left that remembers the email is owed?
+  - What does the database promise about one transaction?
+  - Write a receipt row with the paid update, and let a worker send unsent rows.
+- id: two-gifts
+  case: Maya's 25 and Ben's 50 dollars land together on a total of 12,400. What does the total read?
+  passes: 12,475. The database adds each gift in turn, in one statement.
+  steps:
+  - total-race
+  hints:
+  - What does each server read before it writes?
+  - What if nobody read the total before writing it?
+  - Use raised = raised + amount, in the paid transaction.
+- id: peak-total
+  case: At {{peak_gifts}}, can one total row keep up?
+  passes: No. One row takes about {{row_updates}}. The total is split over {{total_rows}}, and a read
+    sums them.
+  steps:
+  - hot-total
+  hints:
+  - How long does each gift hold the row?
+  - What if the total weren't one row?
+  - Split it over a few rows, add to one at random, and sum on read.
+- id: rerun
+  case: The billing job charges Tom for December, then crashes before moving his next date. It runs again.
+    How many charges?
+  passes: One. The gift's key is the subscription and the month. The rerun reads the gift as paid, and
+    only moves the date.
+  steps:
+  - monthly
+  hints:
+  - What stays the same between the two runs?
+  - What should a rerun do when December's gift already exists?
+  - Key the gift by subscription and month, and finish or skip the one already there.
+- id: decline
+  case: Tom's card is declined on the 15th. What happens, and could a retry charge him twice?
+  passes: It's tried again three and seven days after the 15th, then paused with an email. Each retry
+    sets the gift back to pending with a new attempt number, raised only after a clear decline, so a rerun
+    never charges twice.
+  steps:
+  - monthly
+  hints:
+  - Should the retry reuse the processor's key?
+  - When is it safe to change that key?
+  - Send the gift key plus an attempt number, and raise it only after a clear decline.
+- id: refund
+  case: Ben's December gift is refunded on 4 January, after December's payout. What does December's report
+    say now?
+  passes: The same as when it was paid. The refund is a new entry, dated in January.
+  steps:
+  - month-books
+  hints:
+  - Would changing Ben's gift change December?
+  - Could the refund be a line of its own?
+  - Keep money entries only ever added to, and date each by when the money moved.
+- id: chargeback
+  case: The processor's December statement lists a chargeback your records don't have. What do you pay
+    Riverside?
+  passes: The matched amount. The missing entry is added, dated when it happened, before the payout is
+    summed.
+  steps:
+  - match-payout
+  hints:
+  - What does the statement know that your records don't?
+  - What links a statement line to one of your entries?
+  - Match every line by the processor's id before paying, and add an entry for any line without one.
+- id: payout-twice
+  case: The payout job runs twice on 3 January. Is Riverside paid twice?
+  passes: No. The payout row is unique on charity and month, so the second run's insert fails. If that
+    row is still unsent, it resends the transfer under the same id, which the bank pays once.
+  steps:
+  - match-payout
+  hints:
+  - What would the second run find?
+  - What makes a payout one of a kind?
+  - Write a payout row unique on charity and month before sending the transfer, and mark it sent after.
+self_check:
+  mid:
+  - I asked who charges cards, how fresh the total is, and when charities are paid.
+  - I kept card numbers off my servers with a processor and a token.
+  - I kept the page at a CDN for the viral night.
+  - I stopped a double tap from charging twice.
+  senior:
+  - I made the gift key on the page, unique in my table and passed to the processor.
+  - I settled a lost reply with a callback and a sweeper, through one conditional update.
+  - I wrote the receipt row in the paid transaction.
+  - I worked out that one row can't take the peak, and split the total.
+  - I keyed monthly gifts by subscription and month.
+  staff:
+  - I handled a charge the processor never saw, and declines with attempt numbers.
+  - I kept money as entries only ever added to, dated by the processor's clock.
+  - I matched those entries to the processor's statement before a once-a-month payout.
+  - I covered chargebacks after a payout, a slow processor and bots testing cards.
+variants:
+- id: fundraisers
+  title: Supporters' own fundraising pages
+  change: Let supporters make their own pages that count toward a charity's campaign. What changes in
+    the total and the report?
+- id: live-event
+  title: A total on live television
+  change: A TV appeal shows the total live, and gifts arrive from millions of viewers in minutes. What
+    changes?
+- id: match-gifts
+  title: An employer matching gifts
+  change: A company doubles every gift up to a limit. How do you keep the match exact, once per gift?
