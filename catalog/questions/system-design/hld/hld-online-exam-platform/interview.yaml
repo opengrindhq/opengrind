@@ -1,0 +1,263 @@
+# The interviewer's notes for the Online Exam Platform, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: Let's design an online exam platform. A testing body runs one exam for thousands of candidates
+  at once. Take Ravi, who sits its Chemistry exam in Hall B of a test centre, from 9:00 to 11:00. Walk
+  me through it, from login to his result.
+clarifications:
+- ask: How many sit one exam at once?
+  answer: Up to {{candidates}}, all starting at 9:00.
+  shows: question
+- ask: Where do they sit?
+  answer: At home, or in test centres. Hall B has {{hall_candidates}} on one shared link of {{hall_link}}.
+- ask: How does a candidate log in?
+  answer: Each gets a candidate number and their own access code before the day.
+- ask: Does everyone start and stop together?
+  answer: Yes, plus extra time some candidates agree in advance. Lena, in the same hall, has until 11:30.
+    A late starter loses the minutes they missed.
+- ask: Does the clock stop if a connection drops?
+  answer: No. The time belongs to the exam. A proctor, the person watching the hall, can add time by hand.
+- ask: What counts as on time?
+  answer: Reaching us by the deadline. We allow {{grace_s}} more for the network, the same for everyone.
+- ask: Does everyone get the same questions?
+  answer: The same questions, each candidate in their own order.
+- ask: How big is the paper?
+  answer: About {{paper_bytes}}, with its diagrams.
+- ask: What kinds of question?
+  answer: Multiple choice and short answers a computer can mark. No essays for now.
+- ask: When do results come out?
+  answer: All at once, at a time the board sets, after every attempt is scored.
+path:
+- phase: Scope, and the size
+  minutes: 5
+  steps: []
+- phase: 'A first design: login to Submit on one server'
+  minutes: 5
+  steps:
+  - one-server
+- phase: Time, the paper and the order
+  minutes: 10
+  steps:
+  - server-clock
+  - paper-at-nine
+  - same-order
+- phase: Saving answers, and Submit
+  minutes: 15
+  steps:
+  - autosave
+  - versioned-saves
+  - submit-once
+- phase: Failures, scoring and release
+  minutes: 10
+  steps:
+  - copies
+  - score
+  - release
+probes:
+- step: one-server
+  first: Walk me through Ravi's morning on the simplest design you can think of.
+  push:
+  - What does the server write when he presses Start?
+  - How does the server know a request comes from Ravi?
+  - Could Ravi send his neighbour's attempt id and write into it?
+  good: Logs in with a per-candidate code, keeps a session row, creates one attempt per candidate per
+    exam at Start, and writes the answers at Submit. Pressing Start twice returns the same attempt. The
+    server finds the attempt from the session, never from an id the browser sends; session ids come from
+    a secure random source, and a few wrong access codes make that candidate number wait.
+- step: server-clock
+  first: Ravi's laptop clock runs four minutes slow. What happens at 11:00?
+  push:
+  - What does the browser need from the server to show a countdown?
+  - Which machine's clock judges a late write?
+  good: Stores the deadline on the attempt at Start (the exam's end plus extra time), sends the seconds
+    left with each reply, and checks every write against the deadline plus the grace inside the database,
+    by its clock. At zero the page locks and sends any unsaved answers; it never submits, and a reply
+    with time left unlocks it.
+- step: paper-at-nine
+  first: Hall B's {{hall_candidates}} share one link of {{hall_link}}, and the paper is {{paper_bytes}}.
+    What happens at 9:00?
+  push:
+  - Does adding servers on our side help?
+  - What has to arrive at exactly 9:00, and what could arrive earlier?
+  good: Works out that the hall's laptops share the link and all wait about {{hall_download_s}}. Sends
+    the paper encrypted before 9:00 and only the small key at Start, refused before 9:00 by the database's
+    clock. Every Start writes a row, so {{candidates}} take one database about {{start_s}}, so the paper opens
+    within a few seconds. Keeps the correct answers on the server. May add a CDN for our own servers' sake.
+- step: same-order
+  first: Each candidate gets their own order. Ravi reloads at 9:40. What does he see?
+  push:
+  - Where does the browser get the order after a reload?
+  - How is each answer tied to its question?
+  good: Picks the order once at Start, stores it on the attempt, and saves answers by question id, never
+    by place.
+- step: autosave
+  first: At 9:50 Ravi's laptop freezes, and he moves to a spare. What does he still have?
+  push:
+  - The hall's wifi drops for three minutes. What happens to answers given meanwhile?
+  - How many writes a second does that make, and where do they go?
+  good: Saves changed answers within seconds, at most once every {{save_interval_s}}, through a queue
+    in the laptop's storage. Each save locks the attempt, checks it is open and on time, and upserts one
+    row, in one transaction. At most {{save_rate}}, which one database taking {{db_writes}} carries. He
+    loses what hadn't shown Saved, usually a few seconds but all of an offline stretch. The laptop also
+    keeps the key and order, so a reload opens without the network.
+- step: versioned-saves
+  first: B is sent as the wifi drops and gets no reply. Ravi changes it to C. C lands, then B lands after
+    it. What's stored?
+  push:
+  - What could each save carry, to show which is newer?
+  - Where does the version check run, and what keeps two saves apart?
+  good: A version per question, raised on each change. The server keeps a save only if its version is
+    higher, in the write itself, which replaces the upsert inside the save's transaction. The attempt's
+    lock already keeps two saves from interleaving; the check in the write means no other path skips it. An ignored save gets the stored version back. After a reload the browser
+    counts on from the higher of the two.
+- step: submit-once
+  first: Ravi's Submit at 10:59:58 is recorded, but the reply is lost. His browser retries at 11:00:20.
+    What happens?
+  push:
+  - In what order does the server check things?
+  - A queued save arrives while Submit is running. What then?
+  - Every candidate clicks Submit in the last seconds. Does the database keep up?
+  good: Locks the attempt; if already submitted, returns the stored receipt whatever the time; past deadline
+    plus grace, refuses and leaves the attempt open with what was saved; else applies answers with the
+    version check and closes. Submit carries only answers not yet confirmed Saved. Saves take the same
+    lock. A Submit that never arrived leaves the saved answers, closed at scoring. All {{candidates}} in
+    the last {{grace_s}} is {{submit_rate}}, under the {{db_writes}} one database takes, so the wait,
+    which counts against the grace, stays short.
+- step: copies
+  first: At 10:30 the database's machine dies. Ravi's screen said Saved at 10:29:59. Is it there?
+  push:
+  - When is it safe to tell him Saved?
+  - Which copy takes over, and what do candidates see meanwhile?
+  - What if the primary is only cut off, not dead?
+  good: 'Three copies: the primary replies only once a follower also has the save. Two of the three machines
+    must agree the primary is gone, and it is shut out before another takes writes. Both followers are
+    compared and the one furthest ahead takes over, with every acknowledged save; if only one answers,
+    we wait. It takes up to a few tens of seconds. Saves wait in the queues and candidates see Saving;
+    if the switch crosses a deadline, the lost time is added to every attempt it touched. Web servers
+    keep nothing, behind a load balancer.'
+- step: score
+  first: Lena has extra time to 11:30. When does scoring start, and how?
+  push:
+  - What if scoring has to run again?
+  good: 'A job after every deadline plus grace, by the database''s clock: Lena''s, not Ravi''s. Closes
+    attempts still open under the same lock, marks saved answers, writes one result per attempt. Running
+    it again replaces each attempt''s result row, never adds one.'
+- step: release
+  first: Scores are ready at noon, and the board releases them next Tuesday. What stops anyone seeing
+    them early?
+  push:
+  - How many reads arrive at release, and do they fit?
+  good: One release time on the exam, checked against the database's clock on each read. All {{candidates}}
+    in one minute is about {{release_reads}}, which one database takes.
+- step: two-laptops
+  first: Ravi logs in on the spare laptop. The frozen one wakes up. What happens to it?
+  good: 'One live session per attempt, its id kept on the attempt row: the new login replaces it, and
+    every save and Submit checks it under the attempt''s lock. The old page turns read-only and its queued
+    saves are refused, so two browsers never count versions from the same number.'
+- step: outages
+  first: The hall's wifi is down at 11:00. Are answers given at 10:58 lost?
+  good: Saved ones count. Queued ones that arrive after the grace are refused, unless the board adds time
+    to the hall's attempts, written on each row. At zero the page locks and keeps its queue; it never
+    submits, so a reply with time left unlocks it. Our own outage adds the lost minutes to every attempt
+    it touched.
+- step: countdown
+  first: Ravi's laptop sleeps for two minutes. What does the countdown show when it wakes?
+  good: The browser asks the server for the seconds left on waking, takes off half the round trip, and
+    counts with a steady timer, never by ticks or the time of day.
+- step: bigger
+  first: Ten exams this size run at once. What changes?
+  good: Saves pass what one database takes, so split the data by exam. Each transaction touches one attempt,
+    so it stays on one database.
+wrong_roads:
+- says: The browser keeps the time
+  exposes: A slow or changed laptop clock gives extra minutes, and the server can't tell.
+  shows: two-clocks@before
+- says: Everyone downloads the paper at 9:00
+  exposes: The hall's shared link makes every laptop wait about {{hall_download_s}} of exam time.
+  shows: hall-link@papers
+- says: Shuffle the questions in the browser
+  exposes: A reload deals a new order, and answers kept by place land on the wrong question.
+  shows: two-orders@before
+- says: Send all the answers only at Submit
+  exposes: A frozen laptop or a closed tab loses everything.
+- says: The last save to arrive wins
+  exposes: A save delayed in the network overwrites a newer answer.
+  shows: crossed-saves@before
+- says: Check the deadline before anything else on Submit
+  exposes: A retry after a lost reply is refused, though the first Submit was on time.
+  shows: submit-retry@before
+- says: Copy to a replica in the background
+  exposes: Failover loses the last saves, after candidates were told Saved.
+  shows: machine-dies@before
+- says: Score everyone at 11:00
+  exposes: Candidates with extra time are still answering.
+levels:
+  mid: Gets login to Submit working, keeps the deadline on the server, and saves answers as the candidate
+    goes. Reaches a safe Submit retry and copies of the database once pushed, and scores after the last
+    deadline.
+  senior: Sees the hall's link and sends the paper early and locked. Stores the order on the attempt.
+    Saves through a local queue, with versions checked in one statement, and makes Submit safe to send
+    twice without a push. Replies Saved only once a second copy has it.
+  staff: 'Puts every check in one transaction under the attempt''s lock, so saves, Submit and scoring
+    can''t interleave, and uses one clock, the database''s. Says what candidates see in every failure:
+    a dead database, the hall''s wifi or our outage at the deadline, a second laptop. Knows when the design
+    would need splitting, and by what.'
+rubric:
+- dimension: requirements
+  strong: Asks who sits, where, what counts as on time, whether the clock stops, extra time, the order
+    of questions and how results come out.
+  weak: Starts drawing servers without asking what on time means or whether the clock stops.
+  level:
+    mid: Asks about the window and how many sit at once.
+    senior: Asks what counts as on time, and about extra time and the order.
+    staff: Also asks what happens when a connection drops, and who can add time.
+- dimension: estimation
+  strong: 'Shows in one line that the saves fit one database, then finds the number that matters: the
+    hall''s shared link at 9:00.'
+  weak: Sizes storage and servers at length, and misses the hall's link.
+  level:
+    mid: Checks the saves a second against one database.
+    senior: Works out the hall's download at 9:00 unprompted.
+    staff: Says plainly that size isn't the problem, and moves the time to correctness.
+- dimension: architecture
+  strong: Web servers with no state, one database with three copies, a CDN for the locked paper, a queue
+    in the laptop, a scoring job and a release time.
+  weak: Adds caches, queues and splits that no number asks for.
+  level:
+    mid: Reaches a server-kept deadline and saving as you go.
+    senior: Adds the locked paper, the stored order and versions.
+    staff: Ties each part to the moment that needs it, and leaves out what isn't needed.
+- dimension: deepDive
+  strong: Explains the Submit retry end to end, the version check as one statement, and why Saved waits
+    for a second copy.
+  weak: Says retries are handled without saying what the retry gets.
+  level:
+    mid: Explains Submit's retry once shown the lost reply.
+    senior: Finds the crossing saves and the lost reply alone.
+    staff: Shows how saves, Submit and scoring share one lock and one clock.
+- dimension: tradeoffs
+  strong: 'Names each cost: a paper on every laptop before 9:00, a grace the same for all, a few milliseconds
+    per save, results waiting for extra time.'
+  weak: Presents every choice as free.
+  level:
+    mid: Names the cost of copies once asked.
+    senior: Weighs a longer grace against fairness, and a background copy against lost saves.
+    staff: Names a cost for every choice unasked, and says when they'd choose differently.
+- dimension: communication
+  strong: Follows one candidate through the morning, and names what breaks before each change.
+  weak: Draws the final system first, and can't say why each part is there.
+  level:
+    mid: Explains each part when asked.
+    senior: Leads the design moment by moment.
+    staff: Keeps time across phases, and steers to the failures that matter most.
+notes: 'Never hand over a fix. When a candidate is stuck, ask a smaller question about Ravi''s morning,
+  such as what the server knows when the retry arrives. Don''t describe a mechanism; the good answers
+  are for judging, not for saying. Let the candidate''s own design show each flaw: ask what happens at
+  11:00 with a slow clock, at 9:00 in the hall, when saves cross, when the reply to Submit is lost. Don''t
+  say that the browser''s clock is wrong before they do. The laptop''s queue is not trusting the browser:
+  the queue only holds saves, and the server still judges time and versions. A longer grace is not a fix
+  for the lost reply: a browser that ignores zero could keep changing answers for minutes, and a slower retry still misses it. A background replica and an hourly
+  backup both lose saves already marked Saved; neither is enough. A queue that sends one save at a time
+  doesn''t fix crossing saves either, since a save already sent can land late. A candidate who keeps the
+  load on one database is right; push back on any split before the numbers ask for one. Judge by what
+  the candidate reached alone: a step reached only after a nudge counts a level lower. Keep to the phase
+  minutes, and move on when a phase runs out.'

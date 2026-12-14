@@ -1,0 +1,197 @@
+# Practice on your own: the plan, and the checkpoints a design must pass, three hints each.
+brief: Design an online exam platform. Up to {{candidates}} sit one exam at once, from 9:00 to 11:00,
+  some in test-centre halls on one shared link, some at home. Every answer that reaches us on time must
+  be kept, once. Results go out to everyone at a time the board sets.
+plan:
+- part: 'Scope: who sits, where, what counts as on time'
+  minutes: 5
+- part: A first design from login to Submit
+  minutes: 5
+- part: The clock, the paper at nine, the order
+  minutes: 10
+- part: Saving answers, crossing saves, Submit
+  minutes: 15
+- part: A machine failing, scoring, results day
+  minutes: 10
+checkpoints:
+- id: slow-clock
+  case: Ravi's laptop clock runs four minutes slow. When does his exam end, and who decides?
+  passes: At 11:00 by our clock. The deadline is stored on his attempt, the browser counts down from the
+    seconds left, and the database checks each write.
+  steps:
+  - server-clock
+  hints:
+  - What would a slow clock do to a countdown to 11:00?
+  - Could the server send something other than a time of day?
+  - Store the deadline at Start, and send the seconds left with every reply.
+- id: hall-at-nine
+  case: Hall B's {{hall_candidates}} share one link of {{hall_link}}, and the paper is {{paper_bytes}}.
+    What happens at 9:00?
+  passes: Nothing big crosses the link at 9:00. The paper arrived earlier, encrypted, and only the small
+    key comes at Start.
+  steps:
+  - paper-at-nine
+  hints:
+  - Work out how long the whole hall takes to fetch the paper.
+  - Does the paper itself have to travel at 9:00, or only what unlocks it?
+  - Send the paper early and locked, and the key at Start.
+- id: no-leak
+  case: A candidate copies the paper off their laptop at 8:50. What have they got?
+  passes: An encrypted file they can't read. The key stays on our server until 9:00, and the correct answers
+    never leave it.
+  steps:
+  - paper-at-nine
+  hints:
+  - What form is the paper in before 9:00?
+  - Where is the key until Start?
+  - Locked paper, key from a secure random source, held on the server until 9:00.
+- id: reload-order
+  case: Ravi reloads at 9:40. Is his acids question still third, and is his answer still on it?
+  passes: Yes. The order was picked once at Start and stored on his attempt, and answers are kept by question
+    id.
+  steps:
+  - same-order
+  hints:
+  - Where does the browser get the order after a reload?
+  - Is an answer tied to a place on the screen, or to a question?
+  - Store the order at Start, and save each answer by question id.
+- id: frozen-laptop
+  case: At 9:50 Ravi's laptop freezes, and he moves to a spare. What does the spare show?
+  passes: His order and every answer saved so far, read back from the server. He loses what hadn't shown
+    Saved, usually a few seconds, but all of an offline stretch.
+  steps:
+  - autosave
+  hints:
+  - Where were his answers when the laptop froze?
+  - How soon after an answer changes does it reach us?
+  - Save changed answers within seconds, and read them back on the new laptop.
+- id: wifi-drop
+  case: The hall's wifi drops from 10:12 to 10:15. What happens to the answers Ravi gives meanwhile?
+  passes: They wait in a queue in the laptop's storage, show as Saving, and go to the server when the
+    wifi returns.
+  steps:
+  - autosave
+  hints:
+  - Where can a save wait while there's no connection?
+  - What should Ravi see beside the question?
+  - Queue each save in the laptop's storage first, and send it when the wifi returns.
+- id: one-database
+  case: Every candidate saves as often as you allow. Does one database keep up?
+  passes: Yes. At most {{save_rate}} arrive, and one database takes {{db_writes}}.
+  steps:
+  - autosave
+  hints:
+  - How often can one browser save?
+  - Multiply by the candidates.
+  - '{{candidates}} saving at most once every {{save_interval_s}} is {{save_rate}}.'
+- id: crossed-saves
+  case: B is sent as the wifi drops and gets no reply. Ravi picks C. C lands, then B. What's stored?
+  passes: C. Each save carries a version, and the server keeps one only if its version is higher, in one
+    statement.
+  steps:
+  - versioned-saves
+  hints:
+  - Which arrived last, and which did Ravi choose last?
+  - What could each save carry to show its order?
+  - A version per question, kept only if higher, checked in the same statement as the write.
+- id: lost-reply
+  case: Ravi's Submit at 10:59:58 is recorded, but the reply is lost. The retry comes at 11:00:20. What
+    does his screen say?
+  passes: Submitted at 10:59:58. The server sees the attempt is already submitted and returns the stored
+    receipt, whatever the time.
+  steps:
+  - submit-once
+  hints:
+  - What does the server already know when the retry arrives?
+  - Which should it check first, the time or the attempt?
+  - Check the status first, and return the stored receipt.
+- id: save-during-submit
+  case: A queued save arrives while Ravi's Submit is closing his attempt. Can it change an answer after
+    Submit?
+  passes: No. Saves and Submit lock the attempt row first, so the save waits, then finds the attempt closed.
+  steps:
+  - autosave
+  - submit-once
+  hints:
+  - Both read the attempt and write an answer. What if they interleave?
+  - What would make one of them wait?
+  - Every save and Submit locks the attempt row in one transaction.
+- id: never-arrived
+  case: Ravi's first Submit never reached us, and the retry arrives at 11:00:20. What's kept?
+  passes: Every answer saved in time. The attempt stays open until scoring closes it with them, and Ravi
+    sees that his answers saved in time are kept.
+  steps:
+  - submit-once
+  hints:
+  - Is the retry on time?
+  - What did the server already have?
+  - Refuse the late Submit, and close the attempt with what was saved on time.
+- id: database-dies
+  case: The database dies at 10:30. Ravi was told Saved at 10:29:59. Is his answer there?
+  passes: Yes. Saved was sent only once a follower also had it. Both followers are compared, and the one
+    furthest ahead takes over.
+  steps:
+  - copies
+  hints:
+  - When does Ravi's browser drop a save from its queue?
+  - Which machines had the save before he was told Saved?
+  - Reply Saved only once two of three copies have it; compare both followers and promote the one furthest
+    ahead.
+- id: extra-time
+  case: Lena has extra time to 11:30. When does scoring start?
+  passes: 'After every deadline and its grace has passed, by the database''s clock: after Lena''s.'
+  steps:
+  - score
+  hints:
+  - Who is still answering at 11:00?
+  - Where is each candidate's deadline written?
+  - Start the job after the latest deadline plus the grace.
+- id: early-peek
+  case: Results are ready at noon, and the board releases them next Tuesday. Ravi opens the page on Monday.
+    What does he see?
+  passes: When results come out. The page shows a score only once the database's clock passes the release
+    time.
+  steps:
+  - release
+  hints:
+  - What does the page check before showing a score?
+  - Whose clock does it compare with?
+  - One release time on the exam, checked against the database's clock.
+- id: second-laptop
+  case: The frozen laptop wakes up after Ravi moved. It still has a save in its queue. What happens?
+  passes: Its session is no longer the one on the attempt row, so the page turns read-only and the save
+    is refused. Only the spare laptop counts versions.
+  steps:
+  - two-laptops
+  hints:
+  - How many browsers should be writing to one attempt?
+  - What does a new login do to the old one?
+  - One live session per attempt; the old one's saves are refused.
+self_check:
+  mid:
+  - I asked what counts as on time, and whether the clock stops.
+  - I kept the deadline on the server.
+  - I saved answers as the candidate went.
+  - I scored after the last deadline.
+  senior:
+  - I worked out the hall's download at 9:00, and sent the paper early and locked.
+  - I stored each candidate's order on the attempt.
+  - I versioned each save, and checked it in one statement.
+  - I made Submit safe to send twice.
+  - I replied Saved only once a second copy had it.
+  staff:
+  - I put saves, Submit and scoring under one lock on the attempt.
+  - I used one clock, the database's.
+  - I said what the candidate sees in every failure.
+  - I said when one database stops being enough, and how I'd split.
+variants:
+- id: essays
+  title: Essays marked by people
+  change: Add essay questions that two markers mark. What changes in scoring and in results day?
+- id: rolling-start
+  title: Start any time in a week
+  change: Candidates may start whenever they like within a week, each with two hours. What changes about
+    the paper and the clock?
+- id: many-exams
+  title: Many exams at once
+  change: Ten exams this size run in the same hour. What do you split, and by what?
