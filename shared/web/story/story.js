@@ -28,6 +28,16 @@
     });
   };
 
+  // The map's first stage is put in place at once. As drawn, the map shows its last stage; set with the fade on, the parts of
+  // later steps would show and fade out over the first page read.
+  let placed = false;
+  const place = (list, s, fresh) => {
+    list.forEach((g) => { g.style.transition = 'none'; });
+    setStage(list, s, fresh);
+    if (svg) { svg.getBoundingClientRect(); }
+    list.forEach((g) => { g.style.transition = ''; });
+  };
+
   // A picture's frame, fitted to what it shows. The page draws a picture placed at one stage in the whole figure's frame, and the map
   // at every stage in one frame: a picture is cut to its own ink, so no empty room is kept around it, and the map to the design so far.
   // Measured once the picture is laid out (one hidden under Think first or a folded map waits until it shows).
@@ -113,11 +123,13 @@
     title.textContent = kind === 'step' ? 'The design so far' : 'The whole design';
     small.textContent = kind !== 'step' || mapParts.length === 0 ? '' : (held ? 'before step ' : 'after step ') + page.dataset.number;
     if (mapParts.length) {
+      const first = !placed;
+      placed = true;
       if (animate && owns && !still && at > 0) {
-        setStage(mapParts, at - 1, false);
+        (first ? place : setStage)(mapParts, at - 1, false);
         requestAnimationFrame(() => requestAnimationFrame(() => setStage(mapParts, at, true)));
       } else {
-        setStage(mapParts, at, owns);
+        (first ? place : setStage)(mapParts, at, owns);
       }
     }
     fitMap(at);

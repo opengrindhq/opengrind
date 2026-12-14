@@ -455,7 +455,8 @@ export function lay(resolvedList, ctx) {
   const model = readNetwork(resolved);
   if (!ctx.style.system || !drawsBand(model)) return layLayered(resolvedList, ctx);
   const Y = ctx.style.system;
-  // A page scrolls and shrinks a figure, so there a wide try is kept too, the narrowest.
+  // A page scrolls and shrinks a figure, so there a wide try is kept too: the one whose longer side is shortest, the narrowest
+  // of those no taller than wide, so a page never gets a thin tower to scroll.
   const wideOk = ctx.room === "page" || !limitOf("width", ctx.room);
   let wide = null;
   let good = null;
@@ -472,7 +473,8 @@ export function lay(resolvedList, ctx) {
       // A line through a hexagon, a bucket or a cloud is through a node too, though the gate reads only boxes.
       if (flaws) continue;
       if (problems.length === 0 && (!good || score < good.score)) good = { laid, score, crossings: out.crossings };
-      if (!wide || out.width < wide.width) wide = { laid, width: out.width };
+      const side = Math.max(out.width, laid.height);
+      if (!wide || side < wide.side || (side === wide.side && out.width < wide.width)) wide = { laid, side, width: out.width };
     }
     // A narrower try only pays when it crosses less.
     if (good && good.crossings === 0) break;
