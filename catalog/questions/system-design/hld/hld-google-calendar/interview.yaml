@@ -1,0 +1,290 @@
+# The interviewer's notes for Google Calendar, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: Let's design a shared calendar. Take Priya, who works in London and makes a weekly meeting called
+  Planning, every Monday at two, and invites Dev in New York and three colleagues in London. How would
+  you build the service behind it?
+clarifications:
+- ask: How many people use it?
+  answer: '{{active_users}} a day, making {{new_events_per_day}}. Each event is changed about {{edits_per_event}}
+    later.'
+- ask: How many people on an event, and how many devices each?
+  answer: 'About {{attendees_per_event}}, counting the organizer, and {{devices_per_user}} each: phone,
+    laptop and the web.'
+- ask: What can repeat?
+  answer: Daily, weekly and monthly rules, some with no end. A person can change one occurrence, or this
+    one and every later one.
+- ask: How do time zones work?
+  answer: An event is set in one zone, and each invitee sees it in their own. A weekly meeting at two
+    stays at two across a clock change.
+- ask: What may a colleague see of my time?
+  answer: With permission, only when you're busy. Never titles, places or names. A few seconds' delay
+    is fine.
+- ask: How long can a device be offline?
+  answer: A phone can sit in a drawer for up to {{offline_days}}, and must still end up exactly right.
+- ask: What's the largest invite?
+  answer: A company-wide meeting of up to {{all_hands}}.
+- ask: How many reads?
+  answer: About {{peak_view_qps}} at peak, each one opening a day, week or month.
+  shows: question
+- ask: How fast must a change reach invitees?
+  answer: Within seconds, on every device that's online.
+- ask: Do we need room booking?
+  answer: Not now. People and their own calendars only.
+path:
+- phase: Scope, and who sees what
+  minutes: 5
+  steps: []
+- phase: Storing events, repeats and time zones
+  minutes: 12
+  steps:
+  - one-table
+  - rule
+  - clock-change
+  - one-occurrence
+- phase: Invites that survive crashes and repeats
+  minutes: 14
+  steps:
+  - invite
+  - outbox
+  - versions
+  - retry-create
+- phase: Every device in step
+  minutes: 10
+  steps:
+  - sync
+  - long-away
+- phase: Free/busy without details
+  minutes: 5
+  steps:
+  - free-busy
+probes:
+- step: one-table
+  first: Priya opens a week. What do you store, and what does the read look like?
+  push:
+  - What does your index read for a week late in the year?
+  good: Stores events with a start and an end in UTC, one row each, and reads a week as one range query
+    on calendar and start. Reads only events up to a bound, {{longest_event_days}} here, so the read
+    is a short slice and not every past event, and reads longer ones another way, such as by last end.
+- step: rule
+  first: Planning repeats every Monday, with no end. What do you store?
+  push:
+  - How many rows would a row per Monday be?
+  - How does a week find a series that started last year?
+  good: 'One row with a repeat rule, a first start and a last end, worked out when a week is read. Knows
+    a weekly series kept {{retention_years}} is {{instances_per_series}}, and an endless one has no last
+    row. Reads series through an index on last end. Sizes the work: {{view_cpu_ms}} a view, {{view_cores}}
+    at peak.'
+- step: clock-change
+  first: London's clocks go back on 25 Oct. What happens to Planning on 26 Oct?
+  push:
+  - What does Dev in New York see on 26 Oct, and on 2 Nov?
+  - Does a one-off meeting need its zone too?
+  good: Stores a wall time, 14:00, with the zone id Europe/London, and works out each Monday in that zone
+    before turning it into UTC. Dev in New York sees nine, ten, then nine on 19 Oct, 26 Oct and 2 Nov,
+    and says why ten is right. Stores one-offs the same way, keeps UTC columns for the index, and works
+    them out again when the zone data changes.
+- step: one-occurrence
+  first: Priya moves only the 2 Nov Planning to three. How do you store that?
+  push:
+  - What if Priya then moves every Monday from 16 Nov?
+  good: A row of its own, keyed by the series and the time the rule would have given it, 2 Nov at two,
+    and swapped in when the week is worked out. A cancelled Monday is the same row marked cancelled. Indexes
+    overrides by their new time too, so a Monday moved to another week shows there. This-and-later ends
+    the old series and starts a new one in one save, rekeying the later overrides to the new rule's time
+    on the same dates rather than dropping them.
+- step: invite
+  first: Dev opens a week in New York. Where does Planning come from?
+  push:
+  - How many machines does that read touch?
+  - How does Dev's yes reach Priya and the others?
+  - Dev says yes, then no, and the two arrive in the wrong order. What then?
+  good: 'Splits calendars across machines by calendar id and keeps a copy of the event in each invitee''s
+    calendar, so a week is one read. Weighs a pointer per invitee: up to {{series_per_view}} reads on
+    other machines per view, {{pointer_reads}} at peak, against {{peak_copy_qps}} copies written, and
+    sees copies multiply storage. Keeps Dev''s answers in their own table, which a copy never writes,
+    each with a number from Dev''s calendar so only the newer is kept, and never bumps the event''s
+    version for an answer.'
+- step: outbox
+  first: The server writes Priya's event and two of the copies, then dies. What now?
+  push:
+  - Why not put a message on a queue after saving?
+  - How long does copying a meeting for {{all_hands}} take?
+  good: Saves a task with the event in one transaction on Priya's machine, then answers. Background workers
+    write the copies, and a dead worker's task is taken again after its lease, half a minute. A task that
+    keeps failing retries with growing waits and alerts someone. Sees that
+    saving and then sending a queue message loses the message on a crash between. A lane writes about
+    {{apply_rate}}, so the largest invite takes {{fanout_s}}, too long for a request.
+- step: versions
+  first: Two moves of 2 Nov reach Dev's copy in the wrong order. What happens?
+  push:
+  - Could you compare timestamps instead?
+  - Priya deletes the event, and an old copy arrives late. What then?
+  good: Numbers every save on Priya's machine, and writes a copy only if it's newer, in one statement
+    that checks and writes together. Keeps a deleted event as a cancelled row with its version, so a late
+    old copy can't bring it back, for {{log_days}}, longer than any task retries. Uses the version an
+    editor read to refuse a stale save as a conflict.
+- step: retry-create
+  first: Priya's create works, but the reply is lost, and the laptop sends it again. What stops two Plannings?
+  push:
+  - Where does the id come from, and how long is it kept?
+  - The laptop's edit is saved, its reply lost, and the phone saves before the retry. What then?
+  - Another person learns Planning's id and uses it on an event of their own. What happens to Dev's copy?
+  good: The device picks the event's id from a secure random source and sends it on every retry. A unique
+    rule in the database refuses the second insert, and the server returns the first event. The id lives
+    with the event, so a create queued offline for weeks can't make a second one. Gives each edit its own
+    request id, kept on the event for its last few edits, so a retried edit is answered as saved. Keys
+    copies by calendar, organizer and id, so a reused id can't overwrite another organizer's event.
+- step: sync
+  first: Dev has a phone, a laptop and the web. How does each learn that 2 Nov moved?
+  push:
+  - What if the phone misses the push?
+  - Why not have every device ask every minute?
+  - Two writes to Dev's calendar commit at once. Can a device miss one?
+  good: A numbered list of changes per calendar, written in the same transaction as every write that
+    changes it (own saves, answers and copies), deletes included. Numbers come from a counter row locked
+    until commit, so they commit in order. Each device keeps its place and asks for what came after it. A push is only a hint to ask
+    now. Asking every minute would be {{poll_qps}}, against {{peak_push_qps}} hints at peak.
+- step: long-away
+  first: Dev's phone is away {{offline_days}}, and the list keeps {{log_days}}. Priya deleted an event
+    in between. What happens when the phone wakes?
+  push:
+  - Why not fetch everything and merge?
+  - What about edits the phone made while it was away?
+  - Cancelled rows are kept. Why not just ask for rows changed after the phone's place?
+  good: Cancelled rows go after {{log_days}}, so nothing would say the event was deleted. Each list records
+    how far it's been trimmed, checked even when the list is empty, and a place below that gets a reset. The phone fetches
+    the whole calendar, about {{resync_bytes}}, with a fresh place read at the same moment, and replaces
+    what it holds, so the deleted event goes. Edits made offline are sent again with their ids and the
+    versions they read.
+- step: free-busy
+  first: Mia wants an hour when Priya and Dev are both free. What does Mia's app get?
+  push:
+  - How do you know the answer can't leak a title?
+  - What if a worker is slow?
+  - Does a maybe count as busy?
+  good: Checks Mia's permission for each person, then reads busy blocks that hold only a start and an
+    end. They live on each person's machine and are rewritten in the same transaction as every write to
+    that calendar, for the next {{horizon_days}}. Yes, maybe and no answer yet count as busy; a no removes
+    them. On 2 Nov Planning at three in London is 15:00 UTC, so Mia is offered 16:00. Says the delay can
+    make a just-taken hour look free, and the clash shows when both meetings land.
+- step: missing-hour
+  first: A meeting is set for half past one on the night the clocks change. When is it?
+  good: A time that never happens moves forward by the jump, to half past two. A time that happens twice
+    takes the first. One shared library decides, so every server and device with the same zone data agrees.
+    A monthly meeting on the 31st skips short months, and an all-day event is a date with no zone. A zone
+    data update means working out the stored UTC times again.
+- step: two-editors
+  first: Priya edits on a laptop and a phone at once, both starting from version 3. Who wins?
+  good: The first save makes version 4. The second, sent with version 3, is refused as a conflict, and
+    the app shows the newer event so Priya can redo the change.
+- step: store-fails
+  first: A calendar's database machine dies. What can people still do?
+  good: Weeks open from a copy that's a little behind, while saves fail cleanly and stay on the device.
+    A save waits for one other copy before it answers, so taking over loses nothing confirmed. A person's
+    own reads go to the main machine just after they save.
+- step: company-meeting
+  first: How do you copy a meeting for {{all_hands}}?
+  good: 'Splits the task into parts of a few hundred invitees, and runs them on many lanes. Sizes the
+    lanes at peak: {{fanout_lanes}}, with one spare. Keeps the guest list on the organizer''s machine
+    instead of passing each answer on. Spreads the push hints over a few seconds, so devices don''t all
+    ask at once.'
+- step: rooms
+  first: Two people book the same room for the same hour. What stops both winning?
+  good: A room is a calendar of its own. The overlap check and the booking are one atomic statement on
+    the room's machine, so the second person sees the room taken.
+wrong_roads:
+- says: Store a row for every occurrence
+  exposes: An endless series has no last row, and a weekly series kept {{retention_years}} is {{instances_per_series}}.
+  shows: row-count
+- says: Store times as one fixed UTC value, or with a fixed offset
+  exposes: Planning drifts an hour in London at each clock change.
+  shows: two-clocks@utc-row
+- says: Write every invitee's copy inside the save request
+  exposes: A crash halfway leaves invitees without the meeting, and nothing finishes the job.
+  shows: crash@halfway
+- says: Save the event, then send a message to a queue
+  exposes: A crash between the two loses the message, and the copies are never written.
+- says: Apply copies as they arrive, or by timestamp
+  exposes: A late older change wins, and a late copy can bring back a deleted meeting.
+  shows: two-moves@wrong
+- says: Push the changed event to each device, and nothing else
+  exposes: A phone out of signal misses it, and never learns.
+- says: Merge a full fetch into a returning phone's copy
+  exposes: A deleted event stays, since nothing in the fetch says it was deleted.
+  shows: drawer@outside
+- says: Send full events for free/busy and hide the titles in the app
+  exposes: The titles have already left the server.
+  shows: two-answers@app
+levels:
+  mid: Stores events in UTC and a series as one rule worked out on read. Copies the event to each invitee,
+    and keeps devices in step from a list of changes per calendar once pushed. Answers free/busy without
+    titles.
+  senior: Stores a wall time with a zone id, and works the clock change through for Dev. Keeps changed
+    Mondays as rows keyed by the rule's time. Makes copying survive a crash with a task saved in the same
+    transaction, applies copies only if newer, and has the device pick the event's id.
+  staff: 'Covers the edges without a push: cancelled rows for deletes, the invitee''s answer never overwritten,
+    a trim mark that triggers a fetch-and-replace, and busy blocks written in the same transaction as
+    the copy. Also covers times that happen twice or never, failover that could lose saves, the company-wide
+    meeting and room booking.'
+rubric:
+- dimension: requirements
+  strong: Asks what repeats, how time zones behave across a clock change, what a colleague may see, how
+    long a device can be away, and the largest invite.
+  weak: Starts drawing without asking about repeats, zones or privacy.
+  level:
+    mid: Asks about repeats and time zones once the opening is given.
+    senior: Asks what a colleague may see and how long a device can be offline.
+    staff: Also asks about the largest invite and one-occurrence changes, before designing.
+- dimension: estimation
+  strong: 'Does a sum only where it decides something: rows per occurrence, work per view, the largest
+    invite, polling against hints.'
+  weak: Opens with long arithmetic that decides nothing, or never sizes the repeat rows.
+  level:
+    mid: Compares a row per occurrence with one rule per series.
+    senior: Sizes the work per view at peak and the largest invite on one lane.
+    staff: Weighs pointers against copies with reads and writes a second, and polling against hints.
+- dimension: architecture
+  strong: Calendars split by id with a copy per invitee, a task saved with each change and workers, versions
+    on copies, a change list per calendar with a push hint, and busy blocks.
+  weak: One shared table every view searches, with copies written inside the request.
+  level:
+    mid: Reaches copies, workers, a change list and busy blocks, with help on the task.
+    senior: Saves the task in the same transaction unprompted, and has devices keep their place in a list.
+    staff: Ties each part to the failure it fixes, and keeps busy blocks in the same transaction as the
+      copy.
+- dimension: deepDive
+  strong: Works the clock change through with real dates, and shows why the version check must be one
+    statement and why a fetch must replace, not merge.
+  weak: Says 'store it in UTC' and 'use a queue' without testing either against a failure.
+  level:
+    mid: Fixes the clock-change drift once shown the dates.
+    senior: Finds the out-of-order and lost-reply cases alone.
+    staff: Finds the late delete and the trimmed list alone, and handles both.
+- dimension: tradeoffs
+  strong: 'Says what each choice costs: work on every view for rules, seconds of lag for workers, a cancelled
+    row per delete, a full fetch for a long-away phone, lag in busy blocks.'
+  weak: Presents every choice as free.
+  level:
+    mid: Names the cost of working out series on read once asked.
+    senior: Weighs pointers against copies, and polling against push, with numbers.
+    staff: Names a cost for every choice unasked, and says what a user sees on each degraded path.
+- dimension: communication
+  strong: Follows one meeting, and names what breaks before each change.
+  weak: Draws the final system first, and can't say why each part is there.
+  level:
+    mid: Explains each part when asked why it's there.
+    senior: Leads the design, naming the failure before each fix.
+    staff: Keeps time across phases, and steers toward the hardest open problem.
+notes: 'Never hand over a fix. When a candidate is stuck, ask a smaller question about Planning, such
+  as what Dev sees on 26 Oct. Don''t describe a mechanism or give its sizes; the good answers above are
+  for judging, not for saying. Let the candidate''s own dates show the clock-change drift; never say that
+  one world clock fails. Listen for the crash halfway through an invite, and for the order of copies.
+  Don''t name the task-with-the-change pattern, the newer-only write, the client''s id or the device''s
+  place for them. Pointers and copies both work for invites; push on reads per view. Polling and push-only
+  both fail: one costs {{poll_qps}}, the other loses changes for an offline phone. Busy blocks on the
+  person''s own machine, written in the same transaction as the copy, are right; blocks written later
+  by a separate service are the wrong road. A candidate who works free/busy out on the server from events,
+  stripping titles, is fine at mid; ask what one bug would leak. Dev''s answer is Dev''s alone: a copy
+  that overwrites it, or an answer that raises the event version, is a flaw. Judge by what the candidate reached alone: a step reached only after a
+  nudge counts a level lower. Keep to the phase minutes, and move on when a phase runs out, so every phase
+  gets asked.'
