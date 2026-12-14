@@ -1,0 +1,497 @@
+# Sam's lesson for Online Chess: one entry per outline step, in its order, written ahead for speech.
+# Numbers are {{id}} from numbers.yaml; a board is a figure, figure@group, or map@step.
+steps:
+- step: first-move
+  frame: We're building online chess. Mei in Osaka and Rafael in Lisbon are about to play a ten-minute
+    game, and Mei plays white. Let's start with the simplest thing that works.
+  ask: Mei moves. What's the simplest way for Rafael to see it at once?
+  answers:
+    right:
+    - Keep a connection open from each app to the server, so the server can push Mei's move to Rafael
+      the moment it lands.
+    - A WebSocket per app. The server checks the move, saves it, answers Mei and pushes it to Rafael.
+    wrong:
+    - says: Rafael's app asks the server every second for new moves
+      breaks: It works, at a cost. A move shows up to a second late, and every waiting app sends a request
+        a second for nothing.
+    - says: Mei's app sends the move straight to Rafael's
+      breaks: Then nobody checks it, and nobody keeps the game. Our side has to decide whose turn it is,
+        and whether the move is legal.
+    - says: Run many servers from the start
+      breaks: Not yet. One server is the simplest thing that works. The next step shows the number that
+        breaks it.
+  hint: Rafael shouldn't have to keep asking. What would let the server tell him?
+  beats:
+  - say: Each app keeps a WebSocket open to one game server. That's a connection that stays open both
+      ways, so the server can push a move the moment it lands. We'll call it a socket.
+    note: 'WebSocket: open both ways'
+  - say: Here's Mei's pawn. Her app sends it over her socket. The server checks it with a chess library.
+      Is it Mei's turn, and is the move legal?
+    board: one-move
+  - say: Then the server saves the game's row in a database, with the position and whose turn it is. A
+      database is the program that keeps data safe on disk.
+  - say: Only then does it answer Mei, and push the pawn to Rafael. Saving first means a move we answered
+      is never lost, even if the server crashes right after.
+    note: save, then answer
+  - say: The server takes one game's moves one at a time, so two moves never mix.
+  - say: That's fine for a club. But one server holds every socket and every game. Next, the numbers that
+      break it.
+    board: map@first-move
+  term: websocket
+- step: many-games
+  frame: Let's size it. {{daily_games}} finish on an ordinary day, each lasting about {{avg_game_min}}.
+    At a peak of {{peak_factor}} the average, that's {{peak_live}} in play at once. One game server runs
+    at most {{games_per_server}}.
+  ask: Once we add servers, who takes Mei's next move?
+  answers:
+    right:
+    - Give each live game one owner. Only that server takes its moves, so one place decides their order.
+    - One server per game, found through a directory, with gateways holding the sockets.
+    wrong:
+    - says: Any server, reading the game's row and writing it back
+      breaks: Mei's two tabs reach two servers. Both read that it's her turn, and both write a move for
+        it.
+      shows: two-servers@writes
+    - says: Any server, with a write that goes through only if the row hasn't changed
+      breaks: It works, at a cost. It stops the two tabs, but every move reads the row over the network.
+        And no machine holds the game, so nothing watches the clocks to end it on time.
+    - says: Put the game in a shared cache, a fast store every server reads, with a lock
+      breaks: 'It works, at a cost: a lock, a read and a write per move. And a lock can run out while
+        its holder is stalled. We''ll meet that problem again with a frozen server.'
+    - says: Number each move, so repeats are caught
+      breaks: We'll need that soon, for lost replies. On its own, it doesn't say which server runs the
+        game, or who watches its clocks.
+  hint: Who should decide the order of Mei's moves, and who watches her clock run out?
+  beats:
+  - say: 'Here are the live games against one server''s limit, to scale. Beside them are the sockets:
+      {{connections}}, one per player, against the {{conn_per_gateway}} one machine holds.'
+    board: live-load
+  - say: Say any server takes any move. Mei has the game open in two tabs, and each sends a move to a
+      different server.
+    board: two-servers@reads
+  - say: Both read the game's row, and both see it's Mei's turn. Both moves are legal, so both get written.
+    board: two-servers@writes
+  - say: So each live game gets one owner. Mei's game lives on Server A, in memory, and only Server A
+      accepts its moves. One place decides the order, and it can watch the clocks.
+    note: one owner a game
+  - say: One machine that alone accepts the writes for some data is called a single writer.
+    note: single writer
+  - say: 'A game directory records which server owns each game. It''s a small table: game id, then server.'
+  - say: The sockets move to gateways. A gateway is a server that holds sockets and passes messages on.
+      It looks the game up in the directory, and forwards the move. It also registers Mei with Server
+      A, so the owner knows which gateway reaches her.
+    board: map@many-games
+  - say: 'The store splits too. {{peak_live}}, each with {{moves_per_game}} in {{avg_game_min}}, make
+      {{peak_moves_s}}. One database confirms {{log_appends_shard}}. So we split it by game id into shards:
+      separate databases that each hold some of the games.'
+    note: 'shards: split by game'
+  - say: Each group of like machines is a tier. We run every tier at half its limit, the most one machine
+      takes, plus a spare. That leaves room for a burst or a dead machine. That's {{game_servers}}, {{gateways}}
+      and {{log_shards}}.
+  - say: 'The cost: every move must find its owner first, and a game is only as alive as its server. We''ll
+      come back to that. First, someone has to create the game.'
+  term: single-writer
+- step: pairing
+  frame: Mei presses Play. Her rating, a number that rises when she wins and falls when she loses, is
+    1500. She should meet someone close to it, and soon.
+  ask: Mei waits at 1500. How long should she wait for a close match, and what if none comes?
+  answers:
+    right:
+    - Start with a narrow range of ratings, and widen it the longer she waits.
+    - A matcher keeps waiting players sorted by rating, and each search's range widens every few seconds.
+    wrong:
+    - says: Pair only players within a fixed range
+      breaks: A strong player near the top of the ratings may have nobody in range, and wait forever.
+    - says: Pair whoever has waited longest
+      breaks: Games would be uneven, and one player loses rating for a game they couldn't win.
+    - says: Split the matcher across many machines by rating
+      breaks: Not needed. The waiting pool fits on one machine, and a pair that falls across two machines
+        would be missed.
+  hint: What should change the longer Mei waits?
+  beats:
+  - say: A matcher, one for each time control, keeps the waiting players in memory, sorted by rating.
+    board: waiting-line@waiting
+  - say: 'Each search starts with a narrow rating window: the range of ratings it will accept. Here, it''s
+      25 points either side, so Mei''s and Rafael''s windows miss each other.'
+    board: waiting-line@narrow
+    note: rating window
+  - say: Every four seconds, each window widens by 25. Four seconds in, each holds the other, and they're
+      paired.
+    board: waiting-line@paired
+  - say: A widening window trades evenness for time. Whoever waits longest gets the least even game.
+  - say: The matcher picks a game server with room. It first writes the game's own row in the store, with
+      the players, their colours and the time control. Only then does it write the directory and tell both
+      apps. So any server that later takes the game finds what it needs.
+    board: map@pairing
+  - say: Is one matcher enough? At peak, {{rating_writes_s}} start, two players each, so {{search_rate}}.
+      Each waits about {{avg_wait_s}}, so about {{match_pool}} wait at once. That fits on one machine
+      easily.
+  - say: Three small cases. A second tab replaces the first search. If the matcher dies, the apps search
+      again, and a spare takes over with nobody waiting yet. And if a paired player never moves, the game
+      is called off after a short wait, and no rating changes.
+  - say: Mei and Rafael are now playing on Server A. But Mei's line to it isn't reliable.
+  term: rating-window
+- step: lost-reply
+  frame: Twelve moves in, Mei plays her knight, and Server A takes it as the thirteenth move. But her
+    connection stalls. Neither the reply nor Rafael's answer, his queen, reaches her. Her app gives up
+    and puts the knight back, so Mei plays her bishop instead.
+  ask: When the line comes back, the bishop reaches Server A after Rafael's queen. How can Server A tell
+    it from a new move?
+  answers:
+    right:
+    - Number every move. The server takes a move only if its number is the next one, so the bishop, sent
+      as 13, is refused.
+    - Each move carries its place in the game. A repeat gets the same answer, and a different move at
+      a taken number is refused.
+    wrong:
+    - says: Drop a move that matches one already played
+      breaks: The same knight move can be legal twice in one game.
+    - says: Give each request an id, and drop repeats
+      breaks: It catches the knight sent twice. But the bishop is a new request, so it's still played,
+        on a board Mei never saw.
+      shows: reply-lost@unnumbered
+    - says: Just play it, since it's legal
+      breaks: It's legal only on a board Mei never saw. She meant it for the position before Rafael's
+        queen.
+      shows: reply-lost@unnumbered
+  hint: What could the bishop carry that tells the server which turn Mei meant it for?
+  beats:
+  - say: Here's what happens with no fix. The bishop arrives after the queen, it's legal, and it's played
+      as move 15.
+    board: reply-lost@unnumbered
+  - say: 'So every move carries its move number: its place in the game, counted from one across both sides.
+      Mei plays white, so her moves are the odd ones.'
+  - say: A number that gives each message its place in order is a sequence number.
+    note: sequence number
+  - say: The owner takes a move only if its number is next. The knight as 13 is played. The knight sent
+      again as 13 gets the same answer again.
+  - say: The bishop as 13 is refused, with moves 13 and 14 attached. Mei's app catches up, and she sees
+      the queen. A second tab works the same way.
+    board: reply-lost@numbered
+    note: next number only
+  - say: 'The game''s row becomes a log: one row per move. Its key, the columns that pick out one row,
+      is the game and the move number. So the store itself refuses a second move at one number.'
+    board: move-rows@lost-reply
+  - say: Each shard keeps {{log_copies}} of every row, on separate machines. A write counts as saved once
+      two of them hold it. So any one machine can fail, and no move we answered is lost.
+    note: saved on two machines
+  - say: 'The cost: each move waits a few milliseconds for that second copy. And while a shard replaces
+      a failed machine, writes pause for a few seconds. Apps show reconnecting, and send again.'
+    board: map@lost-reply
+  term: move-number
+- step: slow-line
+  frame: Each accepted move stops one clock and starts the other. Rafael's round trip, there and back,
+    is {{rtt_ms}}. Part of every move he makes is spent on the wire.
+  ask: Whose clock counts, and what is Rafael charged for each move?
+  answers:
+    right:
+    - The server's clock. It measures his network delay and takes it off, up to a cap per move.
+    - The server runs both clocks, and forgives measured lag up to a small cap, so a slow line costs little
+      and a cheat gains little.
+    wrong:
+    - says: Let each app run its own clock and report it
+      breaks: Any player can slow their clock, or lie about it.
+    - says: Charge from when the server sent Mei's move to when his answer arrived
+      breaks: 'It works, at a cost. Rafael pays for the wire both ways, every move: {{lag_full_s}} a game,
+        for a line he can''t fix.'
+      shows: clock-charge@charges
+    - says: Forgive all of the measured lag
+      breaks: A cheat could fake slow pings and gain as much time as they like. The forgiveness needs
+        a cap.
+  hint: Some of what the server sees is Rafael thinking, and some is the wire. Can it tell them apart?
+  beats:
+  - say: The server runs both clocks, by its own clock. When it accepts a move, the mover's clock stops
+      and the other one starts.
+  - say: Here's one of Rafael's moves. It spends {{rtt_ms}} on the wire, there and back, around his thinking.
+    board: clock-charge@wire
+  - say: He makes half of a game's {{moves_per_game}}. Charge the whole trip on each, and that's {{lag_full_s}}
+      a game, enough to decide a close finish.
+  - say: 'So the server measures his delay, from pings: small messages the app answers every few seconds.
+      It takes that delay off the time it charges, up to {{lag_credit_ms}} a move. That''s lag compensation.'
+    board: clock-charge@charges
+    note: 'lag compensation: capped'
+  - say: 'Rafael now loses only what''s over the cap: {{rtt_ms}} less {{lag_credit_ms}} on each of his
+      moves. That''s {{lag_charged_s}} a game, not {{lag_full_s}}.'
+  - say: The owner also keeps a timer for the side to move. It ends the game only once their time is gone,
+      plus the credit, so a move sent just in time still counts.
+  - say: Why a cap? A cheat could fake slow pings. With the cap, they gain at most {{lag_credit_ms}} a
+      move, about {{lag_gain_s}} over an average game.
+  - say: Honest Rafael takes the full credit every move, so that alone flags nobody. An account is flagged
+      when its ping delay disagrees with the app's other measurements, or jumps only on long thinks.
+    board: map@slow-line
+  term: lag-compensation
+- step: server-dies
+  frame: Both clocks now live in Server A's memory. Then Server A dies, one second after Mei's move. All
+    its games wait.
+  ask: How does Mei's game find a new home, and what does the new home need?
+  answers:
+    right:
+    - Servers hold their games for a few seconds at a time and keep renewing. When that runs out, the
+      directory gives the game to another server, which replays the log.
+    - Notice the death when renewals stop, hand each game to a server with room, and rebuild it from the
+      moves in the log.
+    wrong:
+    - says: Keep a hot copy of every game, a second server that applies every move as it happens
+      breaks: 'It works, at a cost: twice the memory and every move sent twice, for a pause the log already
+        ends in seconds.'
+    - says: Restart Server A and wait
+      breaks: Its games would wait as long as the restart takes, and a machine that's gone may never come
+        back.
+    - says: The gateway picks any other server
+      breaks: Two gateways could pick two different servers for one game. One place, the directory, has
+        to decide.
+  hint: How would anyone know Server A is gone, and what still holds every move?
+  beats:
+  - say: 'First, someone must notice Server A is dead. So a server owns its games on a lease: ownership
+      for {{lease_s}} at a time, renewed every second while it''s healthy.'
+    note: 'lease: renew or lose it'
+  - say: A dead server stops renewing, and its lease ends by itself. The directory checks every second
+      for leases that ran out.
+    board: takeover@dies
+  - say: When Server A's runs out, the directory hands each of its games to a server with room. Mei's
+      goes to Server B.
+    board: takeover@handover
+  - say: Server B reads the game's row the matcher wrote, then its moves, and replays them through the
+      chess library. Every answered move is there, since each one sits on two machines.
+  - say: The sockets stay on the gateways. Each gateway looks the game up again, and registers its players
+      with Server B. Mei's app sends again any move that got no answer, and its number makes that safe.
+    board: map@server-dies
+  - say: Is a replay fast enough? Each of our {{game_servers}} runs about {{live_per_server}} at peak.
+      A live game is half played on average, about {{moves_so_far}}. So a dead server's games hold about
+      {{replay_moves}}.
+  - say: Spread over the other servers, each takes about {{per_survivor}}, read in parallel from many
+      shards. That's seconds.
+  - say: The directory now decides every hand-over, so it keeps copies on several machines, and a write
+      counts once most of them hold it. If it's down anyway, gateways keep using the owners they already
+      know. Only new games and hand-overs wait.
+  - say: The moves are back. But the clocks were counters in Server A's memory, and they died with it.
+  term: lease
+- step: restart
+  frame: Here's the problem from the start. Mei moved at 10:00:00 with 7:40 left, and Rafael had 8:05.
+    Server A died at 10:00:01, and Server B has the game at 10:00:07.
+  ask: What should each clock show at 10:00:07, and where do those numbers come from?
+  answers:
+    right:
+    - Mei 7:40, Rafael 8:04. Store the moment each clock runs out, and move it on by the time the game
+      had no server.
+    - Keep a stored time in the log. Rafael's moves on six seconds, so he's charged only the one second
+      before the crash.
+    wrong:
+    - says: Save the clock counters every second
+      breaks: 'It works, at a cost: a write a second for every game, and still up to a second wrong after
+        a crash.'
+    - says: Charge Rafael the six seconds
+      breaks: Then our outage costs a player time. It isn't his to pay for.
+      shows: clock-restart@stored
+    - says: Start Rafael's clock again from 8:05
+      breaks: He'd get back the one second he really used before the crash. A stored time gets that right.
+  hint: A count dies with the server. What could you write down that's still true when nobody is counting?
+  beats:
+  - say: A counter in memory is simply gone. Server B could only freeze the clocks, or reset them.
+    board: clock-restart@counter
+  - say: Instead, keep each clock as a time, not a count. Each move's row stores the time the mover has
+      left, which can't change while their clock is stopped.
+  - say: 'And it stores the deadline: the moment the side to move runs out. Mei''s move is stored with
+      her 7:40, and Rafael''s deadline, 10:08:05.'
+    note: 'deadline: when time runs out'
+  - say: A game server's clock can be a little off, so it never reads the time of day for a deadline.
+      The log store writes its own time into each row as it saves it, and the deadline counts from there.
+  - say: Server B moves the deadline on by the time the game had no owner. That's from A's last renewal,
+      10:00:01, to when B is ready after its replay, 10:00:07. The directory saw both, on its own clock.
+  - say: 'Six seconds on makes it 10:08:11. At 10:00:07, Rafael has 8:04: only the one second before the
+      crash came off. Mei still has 7:40.'
+    board: clock-restart@stored
+  - say: B mustn't keep the new deadline only in memory. So the matcher's row becomes the game's head
+      row, the row that holds its current state. It keeps the next move number, the deadline, and whether
+      the game is over. B writes the new deadline there before it sets its timer.
+    board: move-rows@restart
+    note: 'head row: current state'
+  - say: What if B dies too, mid-replay? The directory keeps 10:00:01, the moment the game lost its owner,
+      until a new owner says its deadline is written. So the next owner counts from there too.
+  - say: When the deadline plus the lag credit passes, the owner appends out of time, and the head row
+      marks the game over. That's an event, not a move, so it takes no move number, and Mei keeps the
+      odd ones.
+  - say: A log shard's pause counts like an outage too. The owner ends no game on time during it, and
+      moves the deadline on by the pause.
+    board: map@restart
+  term: deadline-clock
+- step: frozen-server
+  frame: The game goes on, on Server B. Late in the game, Rafael has eight seconds left, and Server B
+    freezes for ten. Its lease runs out, and Server C takes the game and gives Rafael back the frozen
+    time.
+  ask: Then Server B wakes, still thinking it owns the game, and appends Rafael is out of time. What stops
+    that write?
+  answers:
+    right:
+    - Number each owner. The new owner raises the number in the directory and in the log, and the log
+      refuses an append that carries an older one.
+    - An epoch per hand-over, checked by the log on every append, so the old owner's write is refused.
+    wrong:
+    - says: Server B stops writing when its lease runs out
+      breaks: A frozen server can't see time passing. It wakes believing its lease is still good, or checks
+        it and freezes again before writing.
+    - says: A shorter lease
+      breaks: A freeze can be longer than any lease.
+    - says: The head row alone
+      breaks: B's out of time lands first and marks the game over, a moment before Rafael's real move
+        reaches Server C. Then his move is refused.
+      shows: wake-up@race
+  hint: Server B can't be trusted to know it's been replaced. Who could refuse its write?
+  beats:
+  - say: Here's the race. B wakes and appends out of time, and the game is marked over. Rafael's real
+      move reaches C a moment later, and is refused.
+    board: wake-up@race
+  - say: 'So each hand-over raises a number for the game: the owner''s epoch. Server A held the game at
+      epoch 1, and Server B at 2.'
+  - say: 'Server C claims it in the directory with a conditional write, one that goes through only if
+      a value is still what it read. Raise the epoch to 3 only if it still reads 2, so two servers can''t
+      both claim it.'
+  - say: Then C writes epoch 3 in the game's head row, only if it's higher, and only then reads the log.
+  - say: 'Every append carries the writer''s epoch. The log shard checks it against the head row in one
+      transaction: a group of writes that all happen, or none do. If no row matches, the writer rolls
+      back.'
+    note: append checks epoch and number
+  - say: B's append carries epoch 2, so it's refused. B learns it lost the game, and drops it. Rafael's
+      move goes through under epoch 3.
+    board: wake-up@refused
+  - say: A number that rises with each new owner, which the store checks, is a fencing token.
+    board: move-rows@frozen-server
+    note: fencing token
+  - say: The cost is one more check per append. A move B took but never wrote is refused too, and the
+      app sends it again to Server C.
+    board: map@frozen-server
+  term: fencing-token
+- step: signal-lost
+  frame: 'A frozen server is one case. Now a player: mid-turn, Rafael''s phone loses its signal on a train.'
+  ask: What does his clock do, and when does the game end?
+  answers:
+    right:
+    - His clock keeps running. He gets a short time to come back, and if he doesn't, he loses.
+    - Keep the clock running, with a short time to return. Past that, he's abandoned and Mei wins. If his
+      clock runs out first, he's out of time.
+    wrong:
+    - says: Stop his clock until he's back
+      breaks: A losing player could pull the cable and pause the game as long as they like.
+    - says: He loses at once
+      breaks: A train tunnel would decide a game.
+    - says: Wait for him as long as it takes
+      breaks: Mei could wait forever for a game that's over.
+  hint: If his clock stopped while he was away, what could a losing player do?
+  beats:
+  - say: His gateway notices first, when the app's pings stop. It tells the owner, Server C. And if the
+      gateway itself dies, its heartbeats to the owner stop, so the owner counts its players as away.
+    board: away-clock@away
+  - say: His clock keeps running, as if he were sitting and thinking.
+  - say: He also gets a grace period of {{abandon_s}} to come back. That covers a train tunnel, or an
+      app that restarts.
+    board: away-clock@back
+    note: grace period
+  - say: When his app reconnects, to any gateway, it says the last move number it has. It gets the moves
+      since, and the stored deadline.
+  - say: If the grace ends first, the owner appends abandoned, and Mei wins. If his clock runs out first,
+      it's out of time, away or not. Mei wins, unless she has too few pieces to ever mate, which makes
+      it a draw.
+    board: away-clock@gone
+  - say: The grace timer lives in the owner's memory. After a takeover, the new owner starts a fresh
+      grace for any player no gateway has registered. That only favours the away player.
+    board: map@signal-lost
+  term: grace-period
+- step: game-over
+  frame: Mei mates Rafael at move 73. Now the result is stored, both ratings change, and the game is archived.
+    Say Server C writes them one after another, and dies after the first.
+  ask: How do the result and both ratings get recorded once, even if the owner dies, or the same result
+    arrives twice?
+  answers:
+    right:
+    - Put the result in the log with the last move, queue the game id, and have a writer insert the result
+      and change both ratings in one transaction keyed by game id.
+    - Make the game id a unique key on results, and change both ratings in the same transaction, so a
+      repeat changes nothing.
+    wrong:
+    - says: The owner writes everything before it answers
+      breaks: A crash between the writes leaves a result with no rating change.
+      shows: half-written
+    - says: Retry each write until it works
+      breaks: A retry after a lost reply changes a rating twice.
+    - says: The new owner changes the ratings again on replay
+      breaks: Without a key, a replay after a finished transaction changes the ratings twice.
+  hint: What if the second try could see that the first one already happened?
+  beats:
+  - say: Here's the failure. The result is stored, the owner dies, and the ratings never change.
+    board: half-written
+  - say: First, the result goes into the log in the same append as the final move. They can't be split.
+    board: move-rows@game-over
+  - say: Then the owner puts the game id on a result queue. A queue is a list of jobs that keeps each
+      one until a worker says it's done.
+  - say: The owner takes the game out of the directory only once the queue confirms. So if it dies right
+      after the append, a new owner takes the game, finds the result on replay, and queues it again.
+    note: queue the game id
+  - say: A result writer takes the job. If the game is already in the results table, the job was done,
+      and it stops. Otherwise it files the game in object storage, a cheap store for big files, under
+      the game's id.
+  - say: 'Then one database transaction inserts the result, locks both rating rows, reads them, and writes
+      both new ratings. The game id is the idempotency key, an id that marks the job as done: the results
+      table keeps each game id once.'
+    note: 'idempotency key: the game id'
+  - say: If the queue hands the job over twice, the second insert finds the id taken, and nothing changes.
+    board: result-twice
+  - say: The owner doesn't run the transaction itself. The queue keeps the job until it's done, and the
+      ratings database stays off the path every move waits on.
+    board: map@game-over
+  - say: 'At peak, {{rating_writes_s}} end, each one small transaction. One database takes that rate.
+      But kept for {{retention_years}}, results come to {{result_rows}}.'
+  - say: So the ratings database keeps ratings and only recent results, split by day, long enough to catch
+      a repeated job. The writer copies each result to a history store split by player. The cost is that
+      ratings lag a second or so.
+  term: idempotency-key
+- step: crowd
+  frame: Mei and Rafael start a rematch, and the site features it on its home page, the first page visitors
+    see. {{watchers_featured}} want to watch, and one machine holds {{conn_per_gateway}}.
+  ask: How do moves reach the crowd without slowing Mei and Rafael?
+  answers:
+    right:
+    - Give watchers their own tier. The owner sends one copy of each move to a relay, which passes it
+      to copies that hold the watchers.
+    - 'A relay tier: one copy from the game server, spread over relay machines that each hold a share
+      of the watchers.'
+    wrong:
+    - says: The game server sends every move to every watcher
+      breaks: Each move becomes {{watchers_featured}} sends, on the machine Mei and Rafael wait on.
+    - says: Watchers join the players' gateways, one copy per gateway
+      breaks: It works, at a cost. The crowd shares machines and queues with the players, and a surge
+        lands where every move waits.
+    - says: Watchers read the move log
+      breaks: Every move waits on the log, and the crowd would slow it.
+  hint: Which machines do Mei's moves wait on? Keep the crowd off all of them.
+  beats:
+  - say: Here's the crowd against one machine, to scale.
+    board: watch-load
+  - say: So watchers get their own tier, a group of machines just for them. The owner sends one copy of
+      each move to a relay.
+    board: relay@owner
+  - say: The relay passes it on to relay copies, and each holds a share of the watchers. Sending one message
+      on to many receivers is fan-out.
+    board: relay@copies
+    note: 'fan-out: one to many'
+  - say: A copy holds {{conn_per_gateway}}. At half that, plus a spare, the crowd needs {{relay_copies}}.
+      The gateways stay sized for players only.
+  - say: Watchers are read only, and may be a moment behind. One who falls behind gets the current position,
+      not a backlog.
+  - say: If a copy dies, its watchers reconnect to the others after a random wait, so they don't all arrive
+      at once.
+    board: map@crowd
+  term: fan-out
+recap:
+- say: Here's the whole system. We followed one game, and broke it at each moment a real game breaks.
+  board: map
+- say: Too many games for one server gave us one owner per game, a directory, gateways and a split store.
+    A lost reply gave us numbered moves.
+  board: flow-move
+- say: A slow line gave us the server's clock with a capped credit. A dead server gave us leases and a
+    replay, and the clocks became stored deadlines.
+- say: A frozen server gave us an epoch the log checks. A dropped player gets a running clock and a short
+    grace.
+- say: And the result goes in with the last move, then through a queue into one transaction keyed by game.
+  board: flow-game
+- say: 'If you remember one thing, make it this. Each promise has one place that keeps it: one owner,
+    one log, one key.'

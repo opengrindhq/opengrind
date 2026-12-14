@@ -1,0 +1,285 @@
+# The interviewer's notes for Online Chess, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: Let's design online chess. Two players in different countries play a timed game in real time.
+  Take Mei in Osaka and Rafael in Lisbon, about to play a ten-minute game. How would you build the service
+  behind it?
+clarifications:
+- ask: How many games, and how long is one?
+  answer: '{{daily_games}} finish on an ordinary day. A game takes about {{avg_game_min}}, with about
+    {{moves_per_game}} by both sides together.'
+  shows: question
+- ask: Which time controls?
+  answer: 'One for the design: {{base_min}} on each side''s clock. Others only change the numbers.'
+- ask: Who decides the clocks and the result?
+  answer: The service, never a player's app. A slow line must neither lose nor gain time unfairly; a round
+    trip can reach {{rtt_ms}}.
+- ask: Can the same move reach us twice?
+  answer: Yes. Apps send again when a reply is lost, and a player may have two tabs open.
+- ask: What if a player's connection drops?
+  answer: Their clock keeps running. They get a short time to come back, then they lose for leaving.
+- ask: How do we pair players?
+  answer: By rating and time control. A search starts narrow and widens the longer it waits.
+- ask: Can people watch?
+  answer: Yes, read only. A featured game can have {{watchers_featured}} watching.
+- ask: What is kept, and for how long?
+  answer: Finished games, for {{retention_years}}, for review. A rating changes once per game.
+- ask: What about peak traffic?
+  answer: Peak is about {{peak_factor}} the day's average.
+- ask: Do players come from many regions?
+  answer: Yes, but design for one region first. We can talk about two continents later.
+path:
+- phase: Scope, and the numbers
+  minutes: 5
+  steps: []
+- phase: 'A first design: a socket, one owner per game, pairing'
+  minutes: 8
+  steps:
+  - first-move
+  - many-games
+  - pairing
+- phase: Moves once and in order, on a fair clock
+  minutes: 10
+  steps:
+  - lost-reply
+  - slow-line
+- phase: Servers that die or freeze
+  minutes: 13
+  steps:
+  - server-dies
+  - restart
+  - frozen-server
+- phase: A dropped player, the result, the crowd
+  minutes: 9
+  steps:
+  - signal-lost
+  - game-over
+  - crowd
+probes:
+- step: first-move
+  first: Mei moves. How does Rafael see it?
+  push:
+  - 'When does the server answer Mei: before or after it saves the move?'
+  good: Keeps a connection open both ways from each app, checks the move on the server with a chess library,
+    saves it, then answers and pushes it to the opponent. Knows saving first means an answered move is
+    never lost.
+- step: many-games
+  first: At peak, {{peak_live}} are in play, and one server runs {{games_per_server}}. Once there are
+    many servers, who takes Mei's next move?
+  push:
+  - Mei has two tabs open, and each sends a move to a different server. What happens?
+  - Where do the open connections live?
+  - How many machines does that take?
+  good: 'Gives each live game one owner that alone accepts its moves, found through a directory, with
+    gateways holding the {{connections}} and registering each player with the owner. Splits the store by game id, since {{peak_moves_s}} outrun one
+    database''s {{log_appends_shard}}. Sizes at half the limit plus a spare: {{game_servers}}, {{gateways}},
+    {{log_shards}}. Knows a write that checks the row also stops two tabs, but leaves no machine watching
+    the clocks.'
+- step: pairing
+  first: Mei presses Play at a rating of 1500. How do you find her an opponent?
+  push:
+  - What if nobody close is waiting?
+  - Does the matcher need many machines?
+  - What if the matcher dies?
+  good: Keeps waiting players sorted by rating, one pool per time control, with a range that widens as
+    a search waits. On a pair, writes the game's own row (players, colours, time control) in the store
+    before the directory, so any later owner can rebuild it. Works out about {{match_pool}} waiting at once ({{search_rate}} times a wait of {{avg_wait_s}}),
+    so one machine is enough. Apps search again if it dies; a second tab replaces the first search.
+- step: lost-reply
+  first: Mei's line stalls just after she plays her knight. Neither the reply nor Rafael's answer reaches
+    her, so she plays her bishop instead. What does your server do with the bishop?
+  push:
+  - What if her app simply sends the knight again?
+  - And a second tab?
+  - When is a move safe from a crash?
+  good: Numbers every move from one, takes a move only if its number is next, answers a repeat the same
+    way, and refuses a different move at a taken number with the moves since. Stores moves keyed by game
+    and number. Keeps {{log_copies}} of each shard and confirms once two hold a write, so one machine can
+    fail without losing a move or stopping writes; during a shard's failover, apps show reconnecting
+    and resend.
+- step: slow-line
+  first: Rafael's round trip is {{rtt_ms}}. Whose clock counts, and what is he charged for a move?
+  push:
+  - What does charging the whole trip cost him over a game?
+  - Could a player abuse what you forgive?
+  - When exactly does the server end a game on time?
+  good: Runs both clocks on the server, measures each player's delay from pings, and forgives it up to
+    a cap of {{lag_credit_ms}} a move. Rafael loses {{lag_charged_s}} a game instead of {{lag_full_s}},
+    and a cheat gains at most {{lag_credit_ms}} a move, about {{lag_gain_s}} over an average game. Ends a game only after the time plus the credit, and flags
+    delay that disagrees with other measurements.
+- step: server-dies
+  first: Server A dies with thousands of games on it. What happens to Mei's game?
+  push:
+  - How does anyone know it's dead, and who picks the new home?
+  - What does the new server read?
+  - How long do the players wait?
+  good: Servers own their games for {{lease_s}} at a time, renewed each second. The directory hands each
+    game of a server that stopped renewing to one with room. The new owner replays the log, about {{per_survivor}}
+    games each, in seconds. Gateways re-register their players with the new owner, and apps resend unanswered
+    moves. Keeps the directory on several machines, confirming on a majority; while it's down, games go
+    on from cached owners and only new games and hand-overs wait.
+- step: restart
+  first: Mei moved at 10:00:00 with 7:40 left, and Rafael had 8:05. The server died at 10:00:01, and another
+    has the game at 10:00:07. What do the clocks show?
+  push:
+  - Where did those numbers come from?
+  - Whose clock decides those times?
+  - What if the new server dies too?
+  good: Mei 7:40, Rafael 8:04. Stores time left and the moment the side to move runs out in each row,
+    timed by the store's clock. Moves that moment on by the gap from the last renewal to the new owner
+    being ready, as the directory timed it, and writes it in a per-game head row. The directory keeps
+    the moment the game lost its owner until the new deadline is written, so a second crash still counts
+    from it. Ends a game only when the deadline plus the lag credit passes, and forgives a log shard's
+    pause the same way.
+- step: frozen-server
+  first: Server B freezes for ten seconds, and Server C takes its games. Then B wakes up, still thinking
+    it owns them. What happens?
+  push:
+  - B's write lands a moment before Rafael's real move reaches Server C. Which one wins?
+  - Can B check its own ownership before writing?
+  - Would a shorter ownership period help?
+  good: Raises a number on each hand-over, with a conditional write in the directory and then in the game's
+    head row, before reading the log. Every append carries the writer's number, and the log checks it
+    against the head row in one transaction, rolling back if no row matches, so B's write is refused. Knows a frozen server can't reliably
+    stop itself.
+- step: signal-lost
+  first: Mid-turn, Rafael's signal drops on a train. What does his clock do?
+  push:
+  - What if he never comes back?
+  - Why not stop his clock?
+  good: Keeps the clock running, and the gateway tells the owner; a gateway's stopped heartbeats mark
+    all its players away. A grace of {{abandon_s}} covers a tunnel or an app restart. The app reconnects
+    by its last move number. If the grace ends, abandoned is appended and Mei wins; if his clock ends
+    first, it's out of time, or a draw if Mei can't ever mate. Both are fenced events with no move number.
+- step: game-over
+  first: Mei mates Rafael. What has to be written, and what if the server dies halfway?
+  push:
+  - The same result reaches your writer twice. What happens to the ratings?
+  - Who makes sure the job gets done if the owner dies?
+  - How would a player look up their old games?
+  good: Writes the result with the final move in one append, queues the game id, and removes the game
+    from the directory only after the queue confirms. A writer checks results first, archives by id, and
+    inserts the result plus both ratings in one transaction, locking and reading both rating rows, with
+    the game id as a unique key, so a repeat changes nothing. Sees that {{result_rows}} over {{retention_years}}
+    don't belong in the ratings database, so keeps recent results there split by day, and copies results
+    to a history store split by player.
+- step: crowd
+  first: The rematch is featured, and {{watchers_featured}} want to watch. How do moves reach them?
+  push:
+  - Why not send from the game server?
+  - Why not let watchers join the players' gateways?
+  - A relay machine dies. What do its watchers do?
+  good: Sends one copy per move to a separate relay tier of {{relay_copies}}, each holding a share of
+    the watchers. Watchers are read only and may lag; one who falls behind gets the position. Watchers
+    of a dead copy reconnect after a random wait.
+- step: gateway-down
+  first: A gateway fails. What do its players see?
+  good: Their games never stop. The owners see the gateway's heartbeats stop and count its players away.
+    About {{gateway_players}} reconnect after a random wait over {{reconnect_window_s}}, so about {{reconnect_rate}},
+    and catch up by move number.
+- step: clock-agreement
+  first: Two game servers' clocks disagree by a few milliseconds. Does it matter?
+  good: Measures durations on one server's steady clock, and takes times of day from the store. A gap
+    of a few milliseconds moves an out-of-time ending by that much, far inside the lag credit. Out of time
+    is a fenced append like any other.
+- step: same-player
+  first: Two of Mei's games end in the same second. Is her rating right?
+  good: Locks both players' rating rows in order of player id, then reads them and computes the change,
+    so the second game waits and sees the first one's rating.
+- step: two-continents
+  first: Mei is in Osaka and Rafael in Lisbon. Where does their game run?
+  good: One region owns the game from start to end. Running it near one player or between them is a trade
+    the lag credit softens; a matcher that prefers close pairs keeps most games on one continent.
+wrong_roads:
+- says: Let any server take any move, with a lock in a shared cache
+  exposes: A lock can run out while its holder is stalled. Then two servers accept moves for one turn,
+    and nobody holds the game to watch its clocks.
+- says: Trust each app's clock
+  exposes: Any player can slow it or fake it.
+- says: Accept every legal move that arrives
+  exposes: After a lost reply, a move is played on a board its player never saw.
+  shows: reply-lost@unnumbered
+- says: Keep the clocks as counters in memory
+  exposes: A restart freezes or resets them.
+  shows: clock-restart@counter
+- says: Stop a player's clock while they're away
+  exposes: A losing player can pause the game as long as they like.
+- says: Write the result and the ratings as separate steps, with retries
+  exposes: A crash leaves a result with no rating change, and a retry changes a rating twice.
+  shows: half-written
+- says: Send moves to watchers from the game server
+  exposes: Each move becomes {{watchers_featured}} sends, on the machine the players wait on.
+  shows: watch-load
+- says: Split the matcher over many machines first
+  exposes: The pool is about {{match_pool}}, which fits one machine, and pairs across machines would be
+    missed.
+levels:
+  mid: Keeps a connection open per player, gives each game one server that checks moves and runs the clocks,
+    and pairs players by a widening rating range. Numbers moves once pushed on a lost reply, and records
+    the result with both ratings in one transaction.
+  senior: Reaches one owner per game with a directory and gateways, and sizes them. Numbers moves without
+    a push, runs a server-side clock with a capped lag credit, hands games over on a short renewable ownership
+    with a replay, and keeps clocks as stored times moved on by the outage. Writes results through a queue
+    with the game id as a unique key.
+  staff: Fences a frozen owner with a number the log checks on every append, and says why a frozen server
+    can't stop itself. Says which clock sets each time, keeps the moved-on time in a head row, and covers
+    gateway failure, abuse of the lag credit, a crowd on a separate relay tier, and players on two continents.
+rubric:
+- dimension: requirements
+  strong: Asks who decides the clock, whether a move can arrive twice, what happens on a drop, and how
+    many watch. Separates playing, pairing, results and watching.
+  weak: Designs a chat-like relay of moves, and never asks about clocks, repeats or drops.
+  level:
+    mid: Asks about time controls and drops once the opening is given.
+    senior: Asks who decides the clock and whether moves repeat, before designing.
+    staff: Also asks about slow lines, watchers and regions, and says which answers change the design.
+- dimension: estimation
+  strong: Works out live games, sockets and moves a second at peak, and says plainly that the load is
+    modest, so correctness is the hard part.
+  weak: Opens with long arithmetic, or treats volume as the main problem.
+  level:
+    mid: Works out the games in play at peak.
+    senior: Sizes game servers, gateways and store shards at half their limit.
+    staff: Uses the numbers to show the matcher fits one machine and a replay takes seconds.
+- dimension: architecture
+  strong: Gateways, game servers that each own their games, a directory, a numbered move log split by
+    game, a matcher, a result queue and writer, and a relay tier.
+  weak: Stateless servers that each read and write a game row on every move.
+  level:
+    mid: Reaches one server per game and a database, with help on the gateways.
+    senior: Adds the directory, the log, the matcher and the result queue, each tied to a need.
+    staff: Adds the relay tier and the head row, and keeps watchers off every machine a move waits on.
+- dimension: deepDive
+  strong: Explains numbered moves on a lost reply, the server's clock with a capped credit, stored deadlines
+    through a restart, and a fence for a frozen owner.
+  weak: Says the server is authoritative without saying what happens when it dies or freezes.
+  level:
+    mid: Numbers moves once shown the lost reply.
+    senior: Keeps clocks right through a restart without help.
+    staff: Fences a frozen owner and says why a lease alone can't.
+- dimension: tradeoffs
+  strong: 'Says what each choice costs: a few milliseconds per write for two copies, a little cheat gain
+    for the credit, a pause on a takeover, ratings that lag.'
+  weak: Presents every choice as free.
+  level:
+    mid: Names the cost of one owner per game once asked.
+    senior: Weighs the lag cap against a cheat's gain with numbers.
+    staff: Names a cost for every choice unasked, and says when they'd choose differently.
+- dimension: communication
+  strong: Follows one game, and names the moment that breaks each step before fixing it.
+  weak: Draws the final system first, and can't say why each part is there.
+  level:
+    mid: Explains each part when asked why it's there.
+    senior: Leads with the failing case before each change.
+    staff: Keeps time across phases, and steers toward the hardest open problem.
+notes: 'Never hand over a fix. When a candidate is stuck, ask a smaller question about the game, such
+  as what the bishop could carry, or who would refuse a write. Don''t describe a mechanism or give its
+  sizes; the good answers above are for judging, not for saying. Don''t state the flaw a step is about:
+  let the candidate''s own run of the game show it, as with the knight and the bishop or the server that
+  wakes up. A write that checks the row and a lock in a shared cache both stop the two tabs, and neither
+  is wrong; but both leave no machine holding the game to end it on time, so one owner is the better answer.
+  Keep two things apart: the short renewable ownership notices a dead server; the rising number per owner
+  stops a frozen one. A shorter ownership period alone never solves the frozen server. Restarting the
+  grace after a takeover is deliberate, not a bug. A candidate who keeps clocks right with stored times
+  and a per-game state row is right even with other names for them. Judge by what the candidate reached
+  alone: a step reached only after a nudge counts a level lower. Keep to the phase minutes, and move on
+  when a phase runs out.'

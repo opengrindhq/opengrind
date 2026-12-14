@@ -1,0 +1,196 @@
+# Practice on your own: the plan, and the checkpoints a design must pass, three hints each.
+brief: 'Design online chess: two players in different countries play a timed game in real time, with fair
+  clocks, every move applied once and in order, and each result recorded once with both ratings. At peak,
+  {{peak_live}} are in play, and a featured game has {{watchers_featured}} watching.'
+plan:
+- part: 'Scope: clocks, repeats, drops, watchers'
+  minutes: 5
+- part: A first design, then one owner per game
+  minutes: 8
+- part: Moves once and in order, on a fair clock
+  minutes: 10
+- part: A dead server, a restart, a frozen server
+  minutes: 13
+- part: A dropped player, the result, the crowd
+  minutes: 9
+checkpoints:
+- id: pawn-sent
+  case: Mei moves her pawn. How does Rafael see it at once, and when does Mei get her answer?
+  passes: A connection open both ways lets the server push the move. The server saves it before it answers
+    Mei.
+  steps:
+  - first-move
+  hints:
+  - Should Rafael's app have to keep asking?
+  - What if the server answers, then crashes before saving?
+  - Keep a socket per app; check, save, then answer and push.
+- id: two-tabs
+  case: Mei's two tabs send two moves for one turn, and they reach two different servers. Which is played?
+  passes: Only one server takes the game's moves, so the second move is refused.
+  steps:
+  - many-games
+  - lost-reply
+  hints:
+  - Both servers read the game at once. What do they each see?
+  - How many places should decide the order of one game's moves?
+  - Give each game one owner, and take a move only if its number is next.
+- id: machines
+  case: '{{peak_live}} are in play at peak, and one server runs {{games_per_server}}. How many machines,
+    and in which tiers?'
+  passes: 'Game servers, gateways and store shards, each at half its limit plus a spare: {{game_servers}},
+    {{gateways}} and {{log_shards}}.'
+  steps:
+  - many-games
+  hints:
+  - Games, sockets and writes each have their own limit.
+  - Plan to use half of each machine, plus a spare.
+  - Divide each peak by half a machine's limit, round up, and add one.
+- id: top-player
+  case: A player near the top of the ratings presses Play. Does she ever get a game?
+  passes: Yes. Her search's rating range widens the longer she waits, until someone falls inside it.
+  steps:
+  - pairing
+  hints:
+  - Who is close to her rating?
+  - What if the range she accepts never changes?
+  - Start narrow and widen every few seconds.
+- id: lost-knight
+  case: Mei's knight is accepted, but her line stalls, and she plays her bishop instead. Is the bishop
+    played after Rafael's queen?
+  passes: No. The bishop carries the knight's move number, which is taken, so it's refused with the moves
+    since.
+  steps:
+  - lost-reply
+  hints:
+  - Which turn did Mei mean the bishop for?
+  - What could each move carry to say so?
+  - Number every move; refuse a different move at a taken number.
+- id: answered-crash
+  case: Server A answers Mei's move, then its store's main machine crashes. Is her move kept?
+  passes: Yes. A write is confirmed only once two of the shard's {{log_copies}} hold it.
+  steps:
+  - first-move
+  - lost-reply
+  hints:
+  - When did the server answer?
+  - How many machines held the move then?
+  - Confirm a write only when two machines hold it.
+- id: slow-line
+  case: Rafael's round trip is {{rtt_ms}}. How much clock does he lose in a game?
+  passes: With a capped credit of {{lag_credit_ms}} a move, {{lag_charged_s}}, not {{lag_full_s}}.
+  steps:
+  - slow-line
+  hints:
+  - Whose clock counts?
+  - Part of each move is spent on the wire.
+  - Forgive measured lag, up to a cap per move.
+- id: fake-lag
+  case: A player on a fast line fakes slow pings. How much can they gain?
+  passes: At most {{lag_credit_ms}} a move, about {{lag_gain_s}} over an average game; delay that disagrees
+    with other measurements is flagged.
+  steps:
+  - slow-line
+  - lag-abuse
+  hints:
+  - What does the credit forgive on one move, at most?
+  - Multiply by the moves a player makes.
+  - Cap the credit, and flag delay that jumps only on long thinks.
+- id: dead-server
+  case: Server A dies. Who decides where Mei's game goes, and what does the new server need?
+  passes: The directory hands the game over when A's short, renewed ownership runs out; the new server
+    replays the log.
+  steps:
+  - server-dies
+  hints:
+  - How does anyone know A is dead?
+  - What still holds every move?
+  - Own games for a few seconds at a time, renew, and replay the log on hand-over.
+- id: clocks-after
+  case: Mei had 7:40 and Rafael 8:05 at 10:00:00. The server died at 10:00:01, and another had the game
+    at 10:00:07. What do the clocks show?
+  passes: 'Mei 7:40, Rafael 8:04: his stored deadline moves on six seconds, the time the game had no owner.'
+  steps:
+  - restart
+  hints:
+  - What died with the server?
+  - Store the moment a clock runs out, not a count.
+  - Move it on by the time from the last renewal to the new owner being ready.
+- id: second-crash
+  case: The new server dies too, right after moving Rafael's deadline on. Is that lost?
+  passes: No. It was written in the game's head row before the timer was set. And if it dies before that
+    write, the directory still holds the moment the game lost its owner.
+  steps:
+  - restart
+  hints:
+  - Where did the new deadline live?
+  - Memory dies with the server.
+  - Write it in a row that holds the game's current state.
+- id: frozen
+  case: Server B wakes from a ten-second freeze and appends Rafael is out of time. Is it written?
+  passes: No. Server C raised the epoch in the directory and the head row, and the log refuses B's older
+    epoch, so the game stays open for Rafael's real move.
+  steps:
+  - frozen-server
+  hints:
+  - Does B know it was replaced?
+  - Who sees every write?
+  - Raise a number on each hand-over, and have the log check it on every append.
+- id: tunnel
+  case: Rafael's signal drops for twenty seconds mid-turn. What has his clock done when he's back?
+  passes: It kept running, so twenty seconds came off. He was inside the grace, so the game goes on.
+  steps:
+  - signal-lost
+  hints:
+  - What if the clock stopped while he was away?
+  - How long should he get to come back?
+  - Keep the clock running, with a short grace.
+- id: result-twice
+  case: The result reaches the writer twice. How many times do the ratings change?
+  passes: Once. The writer checks results first, the game id is a unique key, and the ratings change in
+    the same transaction as the insert.
+  steps:
+  - game-over
+  hints:
+  - What can the second try see?
+  - The insert and the rating changes must stand or fall together.
+  - Key the result by game id, in one transaction with both ratings.
+- id: crowd
+  case: '{{watchers_featured}} watch the rematch. Do Mei''s moves get slower?'
+  passes: No. One copy goes to a relay tier that holds the watchers, so the crowd never touches the game
+    server, the gateways or the log.
+  steps:
+  - crowd
+  hints:
+  - Which machines does each move wait on?
+  - One machine holds {{conn_per_gateway}}.
+  - Send one copy to a relay tier sized for watchers.
+self_check:
+  mid:
+  - I asked who decides the clock, and whether moves can repeat.
+  - I kept a socket per player and checked moves on the server.
+  - I gave each game one server, and paired players by a widening range.
+  - I recorded the result and both ratings together.
+  senior:
+  - I sized game servers, gateways and store shards.
+  - I numbered moves, and refused a different move at a taken number.
+  - I charged a slow line fairly, with a capped credit.
+  - I handed games over on a short renewed ownership, and replayed the log.
+  - I kept clocks as stored times, moved on by our outage.
+  - I wrote results through a queue with the game id as a key.
+  staff:
+  - I fenced a frozen owner with a number the log checks.
+  - I said which clock sets each time.
+  - I kept watchers on their own tier.
+  - I covered gateway failure, lag abuse and two continents.
+variants:
+- id: tournaments
+  title: A tournament of many rounds
+  change: Run a tournament where each round's games start together, and the next round waits for every
+    result. What changes?
+- id: correspondence
+  title: Days per move
+  change: Each player has three days per move. What changes for clocks, servers and drops?
+- id: two-regions
+  title: Players on two continents
+  change: Most games pair players on different continents. Where does each game run, and what does a move
+    cost?
