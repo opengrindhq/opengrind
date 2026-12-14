@@ -1,0 +1,196 @@
+# Practice on your own: the plan, and the checkpoints a design must pass, three hints each.
+brief: Design a short-video app. People post clips from phones, and others swipe through an endless page
+  picked for them. {{dau}} open it on a day, each watching {{views_per_user_day}}, many on a slow link
+  of {{slow_link_rate}}. A video starts in about a second, a watched one doesn't come back for {{seen_days}},
+  a new upload shows within two minutes, and a removed one stops starting within two minutes.
+plan:
+- part: 'Scope: scale, links, repeats, removal'
+  minutes: 5
+- part: Upload, playback and the swipe
+  minutes: 10
+- part: Going live, and sending video everywhere
+  minutes: 7
+- part: Choosing the page
+  minutes: 15
+- part: Removal and the same clip again
+  minutes: 8
+checkpoints:
+- id: sharp-on-bus
+  case: Ravi's link brings {{slow_link_rate}}, and Kite's sharp quality plays {{sharp_rate}}. He presses
+    play. What happens in your design?
+  passes: Kite starts on a small quality, from a short first piece, and plays without stopping.
+  steps:
+  - slow-link
+  hints:
+  - How much of Kite arrives in each second Ravi watches?
+  - What if there were a smaller version, in short pieces?
+  - Make several qualities, cut into short pieces, and start on the small one.
+- id: tunnel
+  case: Mid-video, the bus enters a tunnel and the link falls to {{tunnel_rate}}. What does the player
+    do?
+  passes: It asks for the next piece at a lower quality, since a middle piece would take longer to arrive
+    than it plays.
+  steps:
+  - slow-link
+  hints:
+  - How long would the next middle piece take now?
+  - Compare that with how long the piece plays.
+  - Drop to the small quality for the next piece; the picture softens instead of stopping.
+- id: swipe-gap
+  case: Ravi swipes to the next video. How long until its first frame?
+  passes: 'No wait: its first piece is already on the phone, fetched while the last video played.'
+  steps:
+  - next-swipe
+  hints:
+  - What does the page already tell the phone?
+  - When could the phone fetch the next video's start?
+  - Fetch the first piece of the next couple of videos while one plays.
+- id: two-minutes
+  case: Ines starts sending Kite. When can Ravi first see it?
+  passes: About {{publish_s}} later, once the small quality is made and scanned, not after every quality.
+  steps:
+  - prepare
+  hints:
+  - How long do sending and making every quality take together?
+  - Which quality does a phone need to start?
+  - Queue a job, make the small quality first, and go live after the scan.
+- id: dead-transcoder
+  case: A transcoder dies halfway through Kite. What happens to Kite?
+  passes: Its lease on the job lapses, another transcoder takes the job, and pieces already written are
+    skipped.
+  steps:
+  - prepare
+  - parts-fail
+  hints:
+  - Who knows the job isn't finished?
+  - What if a worker had to keep renewing its claim?
+  - Hold jobs with a lease, and name files by video, quality and piece so a redo is harmless.
+- id: peak-bytes
+  case: Phones pull {{peak_egress}} at peak. How much of that does your store send?
+  passes: Only the misses, about {{origin_rate}}. Servers near phones send the rest.
+  steps:
+  - far-phones
+  hints:
+  - Where are the phones, and where is the store?
+  - Everyone watching Kite asks for the same few files.
+  - Keep copies on servers in many cities; only a miss reaches the store.
+- id: kite-findable
+  case: Kite went live a minute ago. Can the index find it for Ravi?
+  passes: Yes. Its embedding comes from its picture, sound and caption, and the change stream brings its
+    row to the index in seconds.
+  steps:
+  - ravi-taste
+  hints:
+  - Kite has no views. What else does the model know about it?
+  - How do new rows reach the index?
+  - An embedding from content, and the videos table's change stream feeding the index.
+- id: scoring-cost
+  case: How many cores does ordering Ravi's candidates take at peak, for everyone?
+  passes: About {{two_stage_cores}} with a cheap pass first, not {{one_stage_cores}} for the full model
+    on all.
+  steps:
+  - order-page
+  hints:
+  - Work out the full model on every candidate at peak.
+  - Most candidates never make the page.
+  - Let a cheap model keep the best few, and run the full model on those.
+- id: model-down
+  case: The full model stops answering at peak. What does Ravi's page look like?
+  passes: 'The cheap pass''s order: a slightly worse page, not an error.'
+  steps:
+  - order-page
+  - parts-fail
+  hints:
+  - What do you already have before the full model runs?
+  - How long should the feed wait for it?
+  - Wait a fixed time, then send the cheap pass's order.
+- id: pasta-again
+  case: Ravi watched Pasta, shut the app at once, and opened it an hour later. Can Pasta come back?
+  passes: No. The phone kept the unsent view and sent it with the next page request, and the view log updated
+    his seen filters.
+  steps:
+  - no-repeats
+  hints:
+  - How does the server learn what played?
+  - What if the phone closes before it sends?
+  - Send view events in batches and on close, keep unsent ones, and feed a seen record from the log.
+- id: seen-memory
+  case: How much does the record of what everyone watched take?
+  passes: About {{seen_bytes}} with a few Bloom filters per person, against {{seen_list_bytes}} for plain
+    lists.
+  steps:
+  - no-repeats
+  hints:
+  - How many videos does one person watch in the window?
+  - Do you need the ids, or only seen or not seen?
+  - A row of bits per person, a few per stretch of the window.
+- id: kite-first-views
+  case: Kite has no views, and the model ranks by watch time. When does anyone see it?
+  passes: In one of the places set aside for new videos, until it has {{test_impressions}}.
+  steps:
+  - new-videos
+  hints:
+  - Can Kite win a place by score?
+  - What if some places weren't won by score?
+  - Set aside a share of every page for new videos, and check it covers them.
+- id: lost-purge
+  case: Rooftop is removed, and one city never gets the purge. How long can Rooftop start there?
+  passes: 'At most {{exposure_s}}: the feed stops signing within {{tombstone_lag_s}}, and the last pass
+    lasts {{token_ttl_s}}.'
+  steps:
+  - take-down
+  hints:
+  - What does a city server need before it serves a piece?
+  - What if that pass expired soon?
+  - Short-lived signed addresses, checked on every request; the feed stops signing removed videos.
+- id: phone-piece
+  case: Rooftop's first piece is on Ravi's phone, fetched ahead. Can he play it tomorrow?
+  passes: No. The phone plays it only while its pass is good, and the feed won't renew a removed video's
+    pass.
+  steps:
+  - take-down
+  hints:
+  - We can't delete it from his phone.
+  - What rule could the app follow before playing it?
+  - Play a piece fetched ahead only while its pass is good, timed on the phone from when it asked for the pass.
+- id: trimmed
+  case: Rooftop is posted again, a second shorter, with a filter. Is it published?
+  passes: No. Its fingerprint is close to one on the removed list, so it's held for a reviewer. Live copies
+    posted earlier are found in the fingerprint index and held too.
+  steps:
+  - same-clip
+  hints:
+  - Does a hash of the file match?
+  - What stays the same through small edits?
+  - Compare a summary of picture and sound against a list of removed clips.
+self_check:
+  mid:
+  - I asked about scale, links, repeats and removal.
+  - I kept files in a file store and a row per video in a database.
+  - I made several qualities in short pieces.
+  - I put a CDN in front of the store.
+  - I pulled candidates near the person from an index.
+  senior:
+  - I fetched the next first pieces ahead, and said what it costs.
+  - I went live on the small quality off a queue.
+  - I sized the scoring, and added a cheap pass first.
+  - I kept a compact seen record per person, fed by view events.
+  - I set places aside for new videos, and checked the share.
+  staff:
+  - I bounded a removal in seconds, even with a lost purge.
+  - I handled the piece already on the phone.
+  - I covered the seen filters' error, lost views and job leases.
+  - I said what happens when the model fails.
+  - I caught re-uploads by a fingerprint, and searched live videos too.
+variants:
+- id: long-videos
+  title: Long videos, not short
+  change: Videos run for an hour, not seconds. What changes about pieces, fetching ahead and storage?
+- id: live-streams
+  title: Live streams
+  change: Creators can go live. Which parts can't wait for a queue, and how are pieces made as the stream
+    runs?
+- id: removal-seconds
+  title: Removal within seconds
+  change: Every removal must stop starting within ten seconds. How short can a pass be, and what does
+    renewing it cost?
