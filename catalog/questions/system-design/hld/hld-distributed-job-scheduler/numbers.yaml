@@ -1,0 +1,271 @@
+# Distributed Job Scheduler's numbers. Each one shows only where it decides something; the outline names
+# which step shows which. Units are written as words, so prose reads them aloud well.
+# A store write is one row written: making a run writes the run and moves the job's next time (two),
+# a claim and a heartbeat each write the run's row (one), and a finish writes the run and its attempt (two).
+given:
+  - id: tenants
+    label: Teams that use the scheduler
+    value: 2000
+    unit: teams
+  - id: schedules
+    label: Recurring jobs registered
+    value: 1000000
+    unit: jobs
+  - id: runs_per_schedule
+    label: Runs of an average recurring job in a day
+    value: 10
+    unit: runs a day
+  - id: oneoff_day
+    label: One-off runs added in a day
+    value: 5000000
+    unit: runs a day
+  - id: top_share
+    label: Share of an hour's recurring runs set for its first minute
+    value: 40
+    unit: '%'
+  - id: strict_share
+    label: Share of those runs that must start on the minute
+    value: 5
+    unit: '%'
+  - id: strict_window_s
+    label: How soon after its time a strict run must start
+    value: 3
+    unit: seconds
+  - id: spread_s
+    label: Window the other runs may start in after their time
+    value: 300
+    unit: seconds
+  - id: avg_run_s
+    label: How long an average run takes
+    value: 60
+    unit: seconds
+  - id: slot_util
+    label: How full we let the worker slots get at the peak
+    value: 80
+    unit: '%'
+  - id: slots_per_worker
+    label: Runs one worker machine runs at once
+    value: 8
+    unit: slots
+  - id: heartbeat_s
+    label: How often a worker reports that a run is still going
+    value: 30
+    unit: seconds
+  - id: lease_s
+    label: How long a claim lasts without a heartbeat
+    value: 90
+    unit: seconds
+  - id: reap_s
+    label: How often the dispatcher looks for claims that ran out
+    value: 10
+    unit: seconds
+  - id: make_writes
+    label: 'Store writes to make one run: the run and the job''s next time'
+    value: 2
+    unit: writes
+  - id: finish_writes
+    label: 'Store writes to finish one run: the run and its attempt'
+    value: 2
+    unit: writes
+  - id: store_writes
+    label: Writes a second one store takes, with room to spare
+    value: 10000
+    unit: writes a second
+  - id: run_bytes
+    label: Bytes of history for one run with its attempts
+    value: 1000
+    unit: bytes
+  - id: history_days
+    label: How long run history is kept
+    value: 90
+    unit: days
+  - id: disp_claims
+    label: Claims a second one dispatcher hands out
+    value: 5000
+    unit: claims a second
+  - id: lookahead_s
+    label: How far ahead of its time a run is made
+    value: 60
+    unit: seconds
+  - id: part_lease_s
+    label: How long a scheduler's claim on a partition lasts unrenewed
+    value: 10
+    unit: seconds
+  - id: retry_base_s
+    label: Longest wait before the first retry
+    value: 30
+    unit: seconds
+  - id: backoff
+    label: How much each wait grows over the last
+    value: 2
+    unit: times
+  - id: max_attempts
+    label: Tries a run gets before it is marked failed
+    value: 4
+    unit: tries
+  - id: downstream_down_min
+    label: How long Billing's database is down
+    value: 20
+    unit: minutes
+  - id: hold_max_min
+    label: Longest a team's retries are held
+    value: 60
+    unit: minutes
+  - id: hold_min_runs
+    label: Fewest runs ended in a minute before a team can be held
+    value: 10
+    unit: runs
+  - id: release_start
+    label: Share of a team's quota let out in the first minute after a hold
+    value: 10
+    unit: '%'
+  - id: outage_h
+    label: How long the whole scheduler is down in the worst case we plan for
+    value: 6
+    unit: hours
+  - id: burst_runs
+    label: One-off runs one team adds at once for a backfill
+    value: 1000000
+    unit: runs
+  - id: team_insert_cap
+    label: Runs a second one team may add through the API
+    value: 1000
+    unit: runs a second
+
+sums:
+  - id: runs_day
+    label: All runs in a day
+    formula: schedules * runs_per_schedule + oneoff_day
+    unit: runs a day
+  - id: avg_rate
+    label: Runs starting a second on average
+    formula: runs_day / DAY
+    unit: runs a second
+  - id: avg_running
+    label: Runs going at once on average
+    formula: avg_rate * avg_run_s
+    unit: runs
+  - id: top_runs
+    label: Recurring runs set for the first minute of an hour
+    formula: schedules * runs_per_schedule * HOUR / DAY * top_share / 100
+    unit: runs
+  - id: unspread_rate
+    label: Runs starting a second in that minute, if all start on time
+    formula: top_runs / 60 + avg_rate
+    unit: runs a second
+  - id: peak_rate
+    label: Runs starting a second, averaged over the first minute, most of them spread
+    formula: 'top_runs * (strict_share / 100 / 60 + (1 - strict_share / 100) / spread_s) + avg_rate'
+    unit: runs a second
+  - id: slots
+    label: Worker slots for the peak at the target fill
+    formula: ceil(peak_rate * avg_run_s / (slot_util / 100))
+    unit: slots
+  - id: workers
+    label: Worker machines for those slots
+    formula: ceil(slots / slots_per_worker)
+    unit: workers
+  - id: unspread_slots
+    label: Worker slots needed if every run started on its minute
+    formula: ceil(unspread_rate * avg_run_s / (slot_util / 100))
+    unit: slots
+  - id: strict_burst
+    label: Strict runs set for the first second of an hour
+    formula: top_runs * strict_share / 100
+    unit: runs
+  - id: burst_rate
+    label: Runs starting a second in the strict seconds
+    formula: 'strict_burst / strict_window_s + top_runs * (1 - strict_share / 100) / spread_s + avg_rate'
+    unit: runs a second
+  - id: heartbeats
+    label: Heartbeats a second at the peak
+    formula: peak_rate * avg_run_s / heartbeat_s
+    unit: writes a second
+  - id: calm_heartbeats
+    label: Heartbeats a second at the average load, as just before and at the hour
+    formula: avg_running / heartbeat_s
+    unit: writes a second
+    aside: true
+  - id: top_writes
+    label: Store writes to make every run of the hour's first minute
+    formula: top_runs * make_writes
+    unit: writes
+  - id: top_make_s
+    label: How long one store takes to make them
+    formula: top_writes / store_writes
+    unit: seconds
+  - id: strict_first_writes
+    label: 'Store writes a second in the strict seconds, strict runs made first, on time'
+    formula: 'strict_burst * (make_writes + 1) / strict_window_s + avg_rate * finish_writes + calm_heartbeats'
+    unit: writes a second
+  - id: burst_writes
+    label: 'Store writes a second in the strict seconds, every run made ahead'
+    formula: burst_rate + avg_rate * finish_writes + calm_heartbeats
+    unit: writes a second
+  - id: premake_writes
+    label: Store writes a second in the minute before the hour
+    formula: 'top_writes / lookahead_s + avg_rate * (1 + finish_writes) + calm_heartbeats'
+    unit: writes a second
+  - id: restart_delay
+    label: Longest a dead worker's run waits after its last heartbeat
+    formula: lease_s + reap_s
+    unit: seconds
+  - id: retry_span
+    label: Longest time from the first failure to the last try
+    formula: retry_base_s * (backoff ** (max_attempts - 1) - 1) / (backoff - 1)
+    unit: seconds
+  - id: down_over_span
+    label: Billing's outage against that span
+    formula: downstream_down_min * 60 / retry_span
+    unit: times
+  - id: oneoff_missed
+    label: One-off runs due while the scheduler is down
+    formula: oneoff_day * outage_h * HOUR / DAY
+    unit: runs
+    aside: true
+  - id: missed
+    label: Recurring runs whose time passes while the scheduler is down
+    formula: schedules * runs_per_schedule * outage_h * HOUR / DAY
+    unit: runs
+  - id: capacity_rate
+    label: Runs the fleet can start a second with every slot used
+    formula: slots / avg_run_s
+    unit: runs a second
+    aside: true
+  - id: spare_rate
+    label: Starts a second left over at the average load
+    formula: capacity_rate - avg_rate
+    unit: runs a second
+    aside: true
+  - id: catchup_runs
+    label: 'Runs to make up: each job''s latest missed time, and every one-off run due'
+    formula: 'min(schedules, missed) + oneoff_missed'
+    unit: runs
+  - id: drain_latest_min
+    label: Time for the fleet's spare room to start those runs
+    formula: catchup_runs / spare_rate / 60
+    unit: minutes
+  - id: drain_all_min
+    label: Time to start every missed run, one-off runs too
+    formula: (missed + oneoff_missed) / spare_rate / 60
+    unit: minutes
+  - id: fifo_wait_min
+    label: How long others wait behind a backfill if the oldest run goes first
+    formula: burst_runs / capacity_rate / 60
+    unit: minutes
+  - id: backfill_store_s
+    label: How long a backfill's rows would take the whole store
+    formula: burst_runs / store_writes
+    unit: seconds
+  - id: backfill_insert_min
+    label: How long a backfill takes to add at one team's cap
+    formula: burst_runs / team_insert_cap / 60
+    unit: minutes
+  - id: burst_claim_headroom
+    label: What one dispatcher hands out against the strict seconds' starts
+    formula: disp_claims / burst_rate
+    unit: times
+  - id: history_bytes
+    label: Run history kept
+    formula: runs_day * run_bytes * history_days
+    unit: bytes

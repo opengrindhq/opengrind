@@ -1,0 +1,508 @@
+# Sam's lesson for Distributed Job Scheduler: one entry per outline step, in its order, written ahead for speech.
+# Numbers are {{id}} from numbers.yaml; a board is a figure, figure@group, or map@step.
+steps:
+- step: one-loop
+  frame: We're building a scheduler that runs many teams' jobs at set times, on a shared fleet of machines.
+    Meet Mira, on the Billing team. Her job Invoices runs every hour at minute zero, London time.
+  ask: What's the simplest way to start Invoices at 10:00, and again at 11:00?
+  answers:
+    right:
+    - A table of jobs with each one's next time, and a loop that starts whatever is due and moves its
+      next time on.
+    - Store each job's next run time, index it, and check every second for the jobs whose time has come.
+    wrong:
+    - says: Keep a timer for each job in memory
+      breaks: A timer in memory, with no table behind it, is lost on a restart. A deploy at five to the
+        hour loses every time it held.
+    - says: Read every job each second and check its schedule
+      breaks: 'It works, at a cost: all {{schedules}} read every second to find a few. An index on the
+        next time finds just those.'
+    - says: Run several schedulers, so one can die
+      breaks: We'll get there, in step 8. First let one loop work, and see what breaks it.
+    - says: Put the runs on a message queue
+      breaks: We'll weigh a queue in step 3. Something still has to notice that 10:00 has come.
+  hint: Something has to know when Invoices is next due. Where would you keep that, so a restart doesn't
+    lose it?
+  beats:
+  - say: A job is a container, a program packed with what it needs. Mira registers Invoices through our
+      API, the service teams call to add jobs. Let's start with the simplest thing that works.
+  - say: Keep a jobs table in the store, the one database that holds all our tables. Each row is a job,
+      with its schedule, its time zone, and the next time it's due.
+    board: job-table
+    note: a row a job, with its next time
+  - say: 'The schedule is a cron expression: a short line that says when a job repeats. Invoices'' says
+      minute zero of every hour.'
+    note: 'cron expression: when a job repeats'
+  - say: We work the next time out in London time, then store it in universal time, UTC. UTC never changes
+      its clocks, so stored times sort in the order they happen.
+  - say: An index on that column is a sorted list the database keeps beside the table. It finds the jobs
+      due now without reading the rest.
+  - say: One loop, on one machine, asks the store every second for the jobs whose time has come. Now comes
+      from the store's clock, so there's one clock that decides.
+    board: map@one-loop
+  - say: It starts each job, then works out its next time and writes it back. At 10:00 Invoices starts,
+      and its next time becomes 11:00.
+  - say: Without the index, the loop would read all {{schedules}} every second to find a few. With it,
+      it reads only the rows due.
+  - say: 'That''s a fine start. Notice the loop does two things at 10:00: it moves the next time, and
+      it starts the run. Keep that in mind.'
+  term: cron-expression
+- step: run-row
+  frame: At 10:00 the loop moves Invoices' next time to 11:00. Then it crashes, before it starts the 10:00
+    run. When it comes back, the job says 11:00.
+  ask: How do we make sure 10:00 still runs, and only once?
+  answers:
+    right:
+    - Write a row for the 10:00 run in the same transaction that moves the next time, with an id made
+      from the job and the time.
+    - Record each due time as a run row together with the next-time update, keyed by job and time, so
+      a retry adds nothing.
+    wrong:
+    - says: Start the run first, then move the next time
+      breaks: A crash in between starts 10:00 again after the restart. Swapping the order trades a lost
+        run for a double one.
+    - says: Give each run a random id
+      breaks: A retried insert gets a new id, and makes a second row for 10:00.
+    - says: Take a lock before firing each job
+      breaks: A lock doesn't help when the one loop crashes between two writes. The two writes have to
+        happen together.
+  hint: What if 10:00 were written down before anything else could go wrong? And what would stop it being
+    written twice?
+  beats:
+  - say: Here's the crash. The next time moved, the run never started, and nothing shows it.
+    board: crash-gap@lost
+  - say: So we write the due time down. Each due time becomes a row in a runs table.
+  - say: A transaction is a group of writes the database makes all together, or not at all. The run row
+      and the next-time move go in one.
+    note: 'run row + next time: one transaction'
+  - say: The run's id is made from the job and its time. Try 10:00 again, and the insert finds the row
+      already there, and adds nothing.
+    board: run-tables
+  - say: An id like this, naming one piece of work so a repeat can be spotted, is an idempotency key.
+    note: 'idempotency key: job + time'
+  - say: A random id wouldn't do. A retried insert would get a new one, and make a second row for 10:00.
+  - say: One-off runs live in the same tables. A one-off job is a jobs row with one time and no schedule.
+      The team's request carries an id the team chose, so a retried request adds nothing.
+  - say: Starting the run is now a separate step that reads queued rows. A crash there leaves the row
+      queued, to start after the restart. For now, the same machine does both.
+    board: map@run-row
+  - say: 'And the runs table is Mira''s history: one row for each time Invoices was due.'
+  term: idempotency-key
+- step: one-worker
+  frame: Runs take {{avg_run_s}} on average, and some take hours. About {{avg_rate}} start on average,
+    so about {{avg_running}} are going at once. One machine runs a handful.
+  ask: We need a fleet of workers. Two of them ask for work at the same moment, and Invoices' run is the
+    only one queued. How does exactly one get it?
+  answers:
+    right:
+    - 'Claim the run with one conditional update: set it running for this worker only if it''s still queued.
+      Only one update can win.'
+    - Let the store decide, with an update that only changes a row still queued, so the second claim changes
+      nothing.
+    wrong:
+    - says: Each worker reads the queued rows and starts one
+      breaks: Two workers read the same row at once, and both start it.
+    - says: A message queue that hides a run until the worker acknowledges it
+      breaks: It works, at a cost. A message queue hands out messages in order, and hides one until the
+        worker confirms it. The run's state then lives in the queue and in the table, which can
+        disagree. And the queue hands out oldest first, whoever the run belongs to. Step 11 needs to choose
+        by team.
+    - says: Lock the row, read it, then update it
+      breaks: It works, but it's two steps where one will do. One conditional update makes the check and
+        the write together.
+  hint: What could the claim check at the very moment it writes, so the second one finds nothing to do?
+  beats:
+  - say: About {{avg_rate}} start, each for {{avg_run_s}}. That keeps about {{avg_running}} going at once.
+      One machine runs a handful, so we need a fleet.
+  - say: Each worker has a few slots, one run to a slot. A worker with a free slot asks a dispatcher for
+      work. The dispatcher is one service that hands runs out.
+    board: map@one-worker
+  - say: Handing a run to one worker is a claim. The dispatcher could track claims in memory, but memory
+      goes when it restarts. So each claim is written to the run's row in the store.
+  - say: 'It''s one update: set the run running, held by this worker, only if it''s still queued.'
+    note: running for A, only if queued
+  - say: Two claims can go for Invoices at once. The store applies them one after the other. The first
+      finds the run queued and wins. The second changes no row.
+    board: claim-race@one
+  - say: A write that only happens if the row still holds what you expect is a compare-and-set.
+    note: 'compare-and-set: check and write as one'
+  - say: A message queue, which hides a handed-out run until the worker confirms it, would work too, at
+      a cost. The state lives in two places, and the queue can't choose by team.
+  - say: Now Invoices' row says running, held by Worker A. What if A dies?
+  term: compare-and-set
+- step: dead-worker
+  frame: Ten minutes into Invoices' run, Worker A loses power. The row still says running, held by A,
+    and nothing will ever change it.
+  ask: A will never report again. What makes its run go to another worker, and when?
+  answers:
+    right:
+    - Give the claim an end time, by the store's clock. The worker renews it with heartbeats, and when
+      it runs out, the run goes back in the queue.
+    - A claim that expires unless the worker keeps reporting, and a sweep that puts expired claims back.
+    wrong:
+    - says: The worker keeps the run until it reports done
+      breaks: A dead worker never reports, so the run is held for ever.
+    - says: Each worker checks its own clock for when its claim ends
+      breaks: Clocks on two machines drift. The worker and the dispatcher would disagree about who holds
+        the run. The store's clock decides.
+    - says: Give the next worker a new attempt number
+      breaks: Good instinct, and it's the next step. First the run needs a way back to the queue at all.
+    - says: Hand the run on as soon as one heartbeat is late
+      breaks: One late message would hand the run on while A is fine. The claim lasts several heartbeats,
+        so one lost message doesn't.
+  hint: What if a claim ended by itself, unless the worker kept saying it's still alive?
+  beats:
+  - say: Give the claim an end. A claim lasts {{lease_s}}, and the store writes its end time with its
+      own clock.
+    note: claim ends by the store's clock
+  - say: While the run goes on, the worker sends a heartbeat every {{heartbeat_s}}. A heartbeat is a short
+      message that says still running. Each one moves the claim's end on.
+    board: heartbeats@running
+  - say: Every {{reap_s}}, the dispatcher sweeps for claims whose end has passed, and puts those runs
+      back in the queue.
+    board: heartbeats@ends
+  - say: So A's run goes back {{lease_s}} after its last heartbeat, plus up to {{reap_s}} for the sweep.
+      That's within {{restart_delay}}.
+  - say: A hold that ends by itself unless the holder renews it is a lease.
+    note: 'lease: a hold that ends by itself'
+  - say: A run can also hang and keep sending heartbeats. So each job has a longest run time. Past it,
+      the heartbeat is refused, and the run counts as a failed try, one of the few tries a run gets before
+      it's marked failed.
+    board: map@dead-worker
+  - say: 'The cost is writes: one per running run every {{heartbeat_s}}. A shorter claim frees a dead
+      run sooner, and costs more writes.'
+  - say: Now the problem from the start. A's machine froze, its claim ran out, and B took the run. But
+      A wasn't dead.
+    board: two-workers@handed-on
+  term: lease
+- step: quiet-worker
+  frame: Here's the problem from the start. Worker A's machine froze for two minutes, job and all. Its
+    claim ran out, and Worker B started the run. Then A thawed, its job sent one more invoice, and A reported
+    done.
+  ask: What do we do with A's report, and does any customer get two invoices?
+  answers:
+    right:
+    - Number the attempts. A's report names attempt one, which no longer holds the run, so it's refused.
+      Give the job its run id, so the mail sender can send each invoice once.
+    - Accept reports only from the current attempt, and key each invoice by run id and customer, so the
+      sender drops the repeat.
+    wrong:
+    - says: Promise exactly once
+      breaks: We can't tell a frozen worker from a dead one. Either we wait for ever, or two attempts
+        overlap. The scheduler can promise one run row for each time, not one execution.
+    - says: Accept whichever report comes last
+      breaks: A's late report would undo B's.
+    - says: Check Billing's table for an invoice before sending
+      breaks: Both attempts can check before either writes. And a sent email can't be taken back, so the
+        mail sender has to refuse the second.
+    - says: Have A stop itself when its claim is about to end
+      breaks: Workers do that too, and it helps. But a frozen machine can't run that timer, so the overlap
+        can still happen.
+  hint: How would the store know that A's report comes from an attempt that no longer holds the run?
+  beats:
+  - say: Number each attempt. Every claim adds one, so A holds attempt one and B holds attempt two. A failed
+      attempt, a lost worker's included, spends one try.
+    note: 'A: attempt one. B: attempt two.'
+  - say: The store accepts a heartbeat or a finish only from the current attempt, while the run is running.
+      A's report says attempt one, so it's refused, and A is told to stop. Even between the sweep and B's
+      claim, when the run sits queued, A's report changes nothing.
+    board: two-workers@late-report
+  - say: A number that goes up with each new holder, so a store can refuse the one it replaced, is a fencing
+      token.
+    note: 'fencing token: refuse the old holder'
+  - say: A worker also stops its own run when its claim is nearly over. But a frozen machine can't run
+      that timer. So for a moment, two attempts can overlap.
+  - say: 'That''s why the work is at least once: unless a run is marked failed or skipped, it ran at least
+      once, maybe more. The scheduler promises one run row for each time, not one execution.'
+  - say: 'So the job gets what it needs: the run''s id, the attempt number and the due time. The same
+      run id means a second attempt. A new run id means a new time.'
+  - say: Invoices keys each invoice by run id and customer. The attempt is stored beside the key, not in
+      it, so both attempts make the same key. Billing's mail sender sends each key once, because a check
+      in a database can't unsend an email.
+  - say: Walk it through. B sends nothing A already sent, since those keys are used. For the customer A
+      was in the middle of, whichever attempt gets there first wins, and the sender drops the other.
+  - say: One gap is left. If the sender crashes after sending but before recording the key, it sends
+      again. Only a mail provider that also drops repeats by key closes that; otherwise a customer rarely
+      gets two.
+  - say: When an attempt ends, its row goes into an attempts table, so Mira's history shows both.
+    board: map@quiet-worker
+  term: fencing-token
+- step: top-of-hour
+  frame: People write every hour as minute zero. So each hour, {{top_runs}} are set for its first minute.
+  ask: Most hourly jobs say minute zero but don't need it. What can we do with that, and what does it
+    save?
+  answers:
+    right:
+    - Start only strict jobs on the minute. Give every other job a fixed place in a window after its time,
+      from a hash of its id.
+    - Spread the jobs that aren't strict over a few minutes, each at the same offset every hour, so the
+      peak drops.
+    wrong:
+    - says: Size the fleet for minute zero
+      breaks: 'It works, at a cost: {{unspread_slots}}, idle for the rest of every hour.'
+    - says: Size the fleet from the average
+      breaks: The top of the hour needs {{unspread_rate}}, far more than {{avg_rate}}.
+    - says: Add a random delay to each run
+      breaks: It spreads the load, at a cost. Each run lands somewhere new, so two Invoices runs could
+        be fifty-five minutes apart, or sixty-five.
+    - says: Make the runs a minute early
+      breaks: That helps the store, and it's the next step. The workers would still start them all at
+        once.
+  hint: Which jobs truly need minute zero? And where could the rest go, at the same place every hour?
+  beats:
+  - say: '{{top_runs}} in one minute is {{unspread_rate}} starting, against {{avg_rate}} on average.'
+    board: start-rate@minute-zero
+  - say: Many things set off by the same moment, all hitting at once, are a thundering herd.
+    note: 'thundering herd: all at once'
+  - say: At {{avg_run_s}} a run, a fleet for minute zero needs {{unspread_slots}}. It would sit idle the
+      rest of the hour.
+  - say: But only {{strict_share}} must start on the minute. The rest agreed to start within {{spread_s}}.
+  - say: So strict jobs start on their minute. Every other job gets a fixed place in the window, from
+      a hash of its id. A hash scrambles the id into a number, the same every time.
+    board: spread
+  - say: Invoices lands three minutes in, at 10:03, every hour, so its runs stay an hour apart. The run
+      row gets a start time, and the dispatcher waits for it. A job whose runs are closer together than
+      the window gets a window no longer than that gap.
+    board: map@top-of-hour
+  - say: Runs last {{avg_run_s}}, so slots fill with about a minute's worth of starts. Averaged over the
+      first minute, the start rate falls to {{peak_rate}}. We keep slots {{slot_util}} full, so that's {{slots}}.
+      At {{slots_per_worker}} a machine, {{workers}}.
+    board: start-rate@spread
+  - say: In the strict seconds, the rate stays high. The strict runs are packed into {{strict_window_s}}, so there
+      runs start at {{burst_rate}}. The fleet is mostly idle just before the hour, and we'll keep slots
+      ready for them.
+  - say: Strict needs a limit, or every team marks everything strict. So each team gets an allowance of
+      strict runs a minute.
+  - say: But the strict runs still start together, in the first {{strict_window_s}}.
+  term: thundering-herd
+- step: strict-second
+  frame: 'Ledger and the other strict jobs must start within {{strict_window_s}} of 10:00. Start means
+    a worker has claimed the run; strict jobs keep their container images, the files they start from,
+    on the workers. A start time only delays the claim: every one of the {{top_runs}} still comes due
+    at 10:00, and each needs two writes to make.'
+  ask: Can the store make them all, and still start the strict runs in their first seconds?
+  answers:
+    right:
+    - Only just, at their time. Better to make the runs ahead, in the minute before, and hold them until
+      their second. Only the claims are left for the burst.
+    - Create each run up to a minute early, strict ones first, and let the dispatcher claim them on time.
+    wrong:
+    - says: Make the strict runs first, at their time
+      breaks: 'It fits, only just. Each needs its row, its next time and its claim in those seconds. With
+        the runs already going, that''s {{strict_first_writes}}, against {{store_writes}}. Every make and
+        claim must land in the same few seconds, so one slow second makes Ledger late.'
+      shows: burst-writes@at-time
+    - says: Batch the inserts
+      breaks: It cuts round trips, trips to the store and back, not rows. The store still writes every
+        one.
+    - says: A bigger store
+      breaks: 'It works, at a cost: a store sized for a few seconds an hour.'
+  hint: Does a run have to be made at its due time? What if it already existed at 10:00?
+  beats:
+  - say: '{{top_runs}} times two writes is {{top_writes}}. One store takes {{store_writes}}, so making
+      them takes {{top_make_s}}. Strict runs must start in {{strict_window_s}}.'
+  - say: 'Making the strict runs first fits, only just. Each needs three writes, its row, its next time
+      and its claim. With the finishes and heartbeats of runs already going, that''s {{strict_first_writes}}.'
+    board: burst-writes@at-time
+  - say: That leaves almost no margin. Every make and every claim must land in the same {{strict_window_s}}.
+  - say: So make each run before its time. At 9:59, the loop makes every run due at 10:00, strict ones
+      first, at an even pace over the minute.
+    board: ahead-timeline
+  - say: How far ahead runs are made is the look-ahead window, here {{lookahead_s}}.
+    note: 'look-ahead window: made a minute early'
+  - say: The dispatcher holds each made run until its start time. At 10:00:00 it claims Ledger. At 10:03,
+      Invoices.
+  - say: Only claims are left for the strict seconds, {{burst_writes}}, well under what the store takes.
+      The minute before takes {{premake_writes}}.
+    board: burst-writes@ahead
+  - say: A run now exists before its time. So pausing or editing a job must also delete the run already
+      made.
+    board: map@strict-second
+  - say: One loop still makes every run. What if its machine dies?
+  term: look-ahead-window
+- step: dead-scheduler
+  frame: The loop's machine dies at 10:00:30. It made every run up to 10:01:30 ahead, so those still start.
+  ask: Which runs still start after that, and who makes the next ones?
+  answers:
+    right:
+    - Run several schedulers. Split the jobs into partitions, each with one owner at a time, through a
+      claim that ends and an owner number.
+    - Shard the jobs across schedulers with ownership that expires, so a new owner takes over and makes
+      the times not yet made.
+    wrong:
+    - says: A standby loop that takes over
+      breaks: It works, at a cost. Only one machine works at a time, reading every due job, so adding machines
+        never lets us hold more jobs.
+    - says: Let every scheduler read every job
+      breaks: Two would make 10:01 at once. The run's id keeps it one row, but every scheduler does all
+        the work.
+    - says: Elect one leader through a consensus service
+      breaks: That's a fine way to pick an owner. But one leader is still one machine doing all the reading.
+  hint: What if each scheduler owned only some of the jobs, the way a worker holds a claim on a run?
+  beats:
+  - say: Nothing makes the times past 10:01:30. From then on, runs stop.
+  - say: So run several schedulers, and split the jobs into slices by a hash of their id. Each slice is
+      a partition, owned by one scheduler at a time.
+    board: map@dead-scheduler
+    note: 'partition: a slice of jobs, one owner'
+  - say: Owning works like a worker's claim. An owners table holds each partition's owner, a claim of
+      {{part_lease_s}} by the store's clock, and an owner number. That number is a fencing token, like
+      the attempt number.
+  - say: When an owner stops renewing, another takes the partition once the claim runs out, and the owner
+      number goes up by one.
+    board: handover@pause
+  - say: The transaction that makes a run checks the owner number. So the old owner, if it wakes up, is
+      refused.
+    board: handover@after
+  - say: When an owner dies, its jobs wait {{part_lease_s}} at most for a new one. The next minute is
+      already made, so nothing starts late.
+  - say: The dispatcher is one machine too. The runs it holds are rows in the store, so a standby takes
+      over the same way, with its own owner number. A strict run due during that takeover can still be
+      a few seconds late.
+  term: partition
+- step: failing-team
+  frame: At 10:00, Billing's own database goes down for {{downstream_down_min}}. Every Invoices and Ledger
+    run fails.
+  ask: Every Invoices run fails. When do we try again?
+  answers:
+    right:
+    - After a wait that doubles each time, with a random part. And when most of a team's runs fail, hold
+      its retries without spending tries, and send one test run a minute.
+    - Growing random waits, plus a hold on the whole team that lets a test through and lets runs out slowly
+      when it works.
+    wrong:
+    - says: Retry at once
+      breaks: Every try is spent in seconds, and every Billing run hits a database that's trying to come
+        back.
+    - says: Retry every failure
+      breaks: A bad command fails the same way every time. The exit code, the number a program returns
+        when it ends, says whether a failure is worth retrying.
+    - says: Growing waits, and nothing else
+      breaks: It works, at a cost. All the tries span {{retry_span}}, and the outage is {{down_over_span}}
+        longer. Every try is spent before the database is back.
+  hint: Billing's runs all fail together, for one reason. Is that one run's problem, or the team's?
+  beats:
+  - say: First, space the tries. Waiting twice as long before each new try is exponential backoff.
+    note: each wait doubles
+  - say: Each wait is a random time up to its length, called jitter. So runs that failed together don't
+      come back together.
+    note: exponential backoff, with a random part
+  - say: Invoices fails at 10:03. It waits a random time up to {{retry_base_s}}, then up to a minute, then
+      up to two.
+  - say: A run gets {{max_attempts}}, so its retries span {{retry_span}} at most.
+    board: retries@waits
+  - say: But Billing is down {{downstream_down_min}}, {{down_over_span}} longer. Every try is spent while
+      the database is still down.
+  - say: So the dispatcher watches each team. When at least {{hold_min_runs}} of a team's runs ended in
+      the last minute, and more than half failed in a way worth retrying, it holds the team's retries.
+    board: retries@hold
+  - say: Held runs keep their tries. Once a minute, one held run goes out as a test, and a failed test
+      spends no try. Mira gets an alert, and her runs show as held.
+    board: map@failing-team
+  - say: When a test works, the dispatcher lets out {{release_start}} of the team's usual pace in the
+      first minute, then doubles it each minute.
+  - say: The hold and its pace are written on the team's row, so a new dispatcher carries them on.
+  - say: A hold ends after {{hold_max_min}} at most. Then the held runs spend their tries, fail, and the
+      team is told.
+  term: exponential-backoff
+- step: after-outage
+  frame: Now our whole scheduler goes down, from 3:50 to 9:50. {{missed}} never fire, among them Invoices
+    at 4:00, 5:00 and on to 9:00.
+  ask: The scheduler is back at 9:50 after {{outage_h}} down. Which of the passed times should run?
+  answers:
+    right:
+    - 'It depends on the job, so each job picks: the latest missed time, all of them, or none. Latest
+      by default, and every skipped time written down.'
+    - A rule for missed times on each job, with on-time runs going out before made-up ones.
+    wrong:
+    - says: Run everything missed
+      breaks: '{{missed}} at once push out the runs due now, and many are reports no one wants late.'
+    - says: Skip everything missed
+      breaks: Invoices must not skip an hour.
+    - says: One rule for every job
+      breaks: Jobs want different things. A morning report wants only the latest, and Invoices wants every
+        hour.
+  hint: Would a morning report and an invoice job want the same thing?
+  beats:
+  - say: 'The answer depends on the job, so the job says. Each picks a rule for missed times: latest,
+      all or none.'
+    board: catchup
+    note: latest, all or none
+  - say: Latest makes one run for the newest missed time. All makes one for each. None waits for the next
+      time. Latest is the default.
+  - say: That rule is the job's catch-up policy. Invoices asks for all, and a morning report asks for
+      latest.
+    note: 'catch-up policy: the job''s rule'
+  - say: Every skipped time still gets a row, marked skipped, so Mira's history has no gaps.
+    board: map@after-outage
+  - say: Each run is told its own due time. So Invoices' 4:00 run bills 4:00's hour, whenever it starts.
+      And one job's made-up runs go one at a time, oldest first.
+  - say: On-time runs go out before made-up ones, and the loop makes the next minute first. So at 9:59
+      it makes 10:00, and Ledger starts on its minute.
+  - say: The runs going at 3:50 stopped too, since their workers couldn't send heartbeats. That failure
+      was ours, so they go back in the queue without spending a try.
+  - say: 'Latest everywhere means one run a job, plus the one-off runs that came due: {{catchup_runs}}.
+      Spare slots, the ones on-time runs don''t need, start them in about {{drain_latest_min}}. All everywhere
+      would take {{drain_all_min}}.'
+    board: backlog
+  - say: Those made-up runs take spare slots. And other teams want them too.
+  term: catch-up-policy
+- step: two-teams
+  frame: At 9:59, the Search team adds a backfill of {{burst_runs}}. There's one queue, oldest first,
+    and Invoices' run joins it at 10:03.
+  ask: Who waits, and how should teams share the fleet?
+  answers:
+    right:
+    - A queue for each team. Each team gets a quota it can always use, and spare slots by weight. A free
+      slot goes to the team furthest below its share.
+    - Queues per team, with promised slots and the rest shared by weight, so Billing starts at once.
+    wrong:
+    - says: One queue, oldest first
+      breaks: Invoices waits behind what's left of a backfill that takes {{fifo_wait_min}} to drain.
+      shows: fair@one-queue
+    - says: A hard cap for each team
+      breaks: It works, at a cost. Slots sit idle while Search waits at its cap on a quiet night.
+    - says: Let strict runs jump every queue
+      breaks: The order inside a team does that. But if Billing is at its quota, Ledger still needs a
+        free slot. That's the reserve.
+  hint: What could Billing be promised, whatever Search does? And who gets the slots nobody was promised?
+  beats:
+  - say: With every slot busy, the fleet starts about {{capacity_rate}}. So the backfill takes {{fifo_wait_min}}
+      to drain from 9:59, and Invoices waits for nearly all of it.
+    board: fair@one-queue
+  - say: So give each team its own queue. A quota is the slots a team can always get. A weight is its
+      part of the spare ones. If another team borrowed quota slots for long runs, the dispatcher stops
+      those runs to hand the slots back.
+    note: 'quota: promised. weight: spare.'
+  - say: When a slot frees, the dispatcher gives it to the team furthest below its share. That's fair
+      share.
+    board: fair@shares
+    note: fair share
+  - say: Billing is far below its share, so Invoices starts at once. Search takes every slot Billing doesn't
+      need.
+  - say: 'Inside a team: strict runs, then on time, then retries, then made up.'
+    board: map@two-teams
+  - say: 'A slot frees only when its run ends. So from ten minutes before each hour, the dispatcher keeps
+      a reserve: slots for the {{strict_burst}} due at the hour.'
+  - say: 'The backfill hits the store too: its rows alone would take the store''s whole write rate for
+      {{backfill_store_s}}. So the API caps each team at {{team_insert_cap}}, and the backfill goes in
+      over {{backfill_insert_min}}.'
+  - say: One dispatcher chooses for the whole fleet. It can hand out {{disp_claims}}, which is {{burst_claim_headroom}}
+      the {{burst_rate}} starting in the strict seconds. So it keeps up.
+  term: fair-share
+recap:
+- say: Here's the whole system. We started with one loop and a table, and let each failure break it.
+  board: map
+- say: Crashes gave us run rows, with ids from the job and the time. A fleet gave us claims that only
+    one can win.
+  board: flow-run
+- say: Dead workers gave us claims that end. Frozen ones gave us attempt numbers, and a run id the job
+    uses to repeat safely.
+- say: The top of the hour gave us a window, and runs made a minute ahead. A dead scheduler gave us partitions
+    with owner numbers.
+- say: Failing teams gave us backoff and a hold. Outages gave each job a rule. Floods gave each team a
+    queue and a share.
+  board: flow-history
+- say: 'If you remember one thing: a scheduler can''t promise one execution. It promises one run for each
+    time, and gives the job what it needs to repeat safely. Strict runs cost a reserve, and can slip by
+    seconds in a takeover; everywhere else we chose late over lost or doubled.'
