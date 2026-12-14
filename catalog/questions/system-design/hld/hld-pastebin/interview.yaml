@@ -1,0 +1,247 @@
+# The interviewer's notes for Pastebin, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: 'Let''s design a pastebin. Take Nadia, a developer: she pastes a short script, gets back a link,
+  and sends it to her teammate Owen. Anyone with the link can read it, and she can make it end after a
+  day, a week, or never. How would you build it?'
+clarifications:
+- ask: What goes in a paste, and how big can it be?
+  answer: Text or code only, up to {{max_paste}}. No files, no editing, no search.
+- ask: Who may read a paste?
+  answer: Anyone with its link. It should be hard to find by chance, but it isn't a password. A copied
+    link can't be taken back.
+- ask: What happens when a paste ends?
+  answer: Nobody may open it after its end, even if its text is removed later.
+- ask: How many pastes, and how many opens?
+  answer: About {{pastes_per_day}}, about {{average_paste}} each, and each opened about {{opens_per_paste}}
+    in its life.
+  shows: question
+- ask: How fast should opens be?
+  answer: An open served near the reader well under 100 ms.
+- ask: How available, and how durable?
+  answer: Reads work {{availability}} of the time. A paste we've accepted is never lost, even if we lose
+    a whole region.
+- ask: Where are the readers?
+  answer: All over the world. Owen, for one, is an ocean away from where we'd start.
+- ask: What if one paste is shared widely?
+  answer: One paste of {{viral_paste}} can get {{viral_opens}}. That must not become the same load on our
+    storage.
+- ask: Are there accounts?
+  answer: Not now. A creator can't log in.
+path:
+- phase: Scope, and the sizes
+  minutes: 5
+  steps: []
+- phase: 'A first design: one table, random links, the text apart'
+  minutes: 8
+  steps:
+  - first-paste
+  - random-link
+  - split-store
+- phase: The order of the two writes
+  minutes: 7
+  steps:
+  - create-order
+- phase: Fast reads from anywhere, and a crowd
+  minutes: 15
+  steps:
+  - edge-cache
+  - viral-paste
+- phase: A lost region, the end, and the cleanup
+  minutes: 10
+  steps:
+  - region-loss
+  - deadline
+  - cleanup
+probes:
+- step: first-paste
+  first: Walk me through saving Nadia's paste and Owen opening it.
+  push:
+  - What does the read check before it shows the text?
+  - Whose clock decides that a paste has ended?
+  good: Inserts a row with the text and an end time, answers with a link, and reads the row only if it
+    has no end time or the end is still ahead. Lets the database's clock set and compare the end, so servers
+    with drifting clocks agree. Sends the text as plain text.
+- step: random-link
+  first: Owen notices Nadia's link ends in 1041. What could he do with that?
+  push:
+  - What would you make the link from instead?
+  - Two servers pick the same link at the same moment. What happens?
+  good: Sees that a counting link lets anyone walk to other pastes. Draws {{link_bits}} from a secure
+    random source, {{link_chars}}, and inserts only if the link is free, one step on the database, drawing
+    again on a clash. Rejects a hash of the text, since it lets anyone test a guess. Says a link is not
+    a password.
+- step: split-store
+  first: Most pastes never end. How much do they add each year, and where does it all live?
+  push:
+  - Could readers fetch the text straight from where it's stored?
+  good: Works out about {{yearly_growth}} of text a year against {{yearly_records}} of records. Keeps
+    a small record in a database and the text in object storage under a private name. Checks the record
+    before fetching, since the file store doesn't know the end.
+- step: create-order
+  first: Saving now writes to two places. A server stops halfway. What can go wrong?
+  push:
+  - Which do you write first, and when do you answer?
+  - What's left behind after a stop, and who cleans it up?
+  good: Writes the text first, then inserts the record, then answers, so a stop leaves only text nobody
+    can reach. A sweep lists text by the hour in its name, {{orphan_grace}} after that hour, and removes
+    text that no record names. Knows that answering before the text gives Owen an empty paste.
+- step: edge-cache
+  first: Owen is an ocean away, about {{far_rtt}} each round trip. How fast is his open, and how would
+    you speed it up?
+  push:
+  - What does Owen's first open cost?
+  - Most pastes are opened only a few times. What reaches your servers at peak?
+  good: Counts {{open_round_trips}} round trips for a new connection, {{far_open}}, and serves from copies
+    in servers near readers. Says the first open still misses, one ocean trip over a kept-open connection,
+    {{first_open}}. Sizes our side for every peak open missing, {{peak_reads}} against {{node_reads}}
+    a machine, with read copies of the records.
+- step: viral-paste
+  first: 'Nadia''s link goes viral: {{viral_opens}}. What happens when the copies near readers are cold?'
+  push:
+  - How many fetches reach you in that first tenth of a second?
+  - Does adding servers on your side help?
+  - What if the one fetch fails?
+  good: Finds that every open misses until the first fetch returns, at least {{cold_burst}} in a tenth
+    of a second, against {{node_tenth}} spare across all {{record_machines}}, each half busy. Lets one miss per paste fetch while the others wait,
+    in each city and again at a regional shield, so a handful of fetches reach us. Each city adds its own
+    random spread to copy lives, only shortening them. A failed fetch gives everyone try again, after {{fetch_timeout}}
+    at most.
+- step: region-loss
+  first: Your main region goes down midweek. What's lost, and what do readers see?
+  push:
+  - When does Nadia get her link?
+  - Why not copy to other regions in the background?
+  good: Answers only once a second region has both the text and the record; writes the text to two regions
+    itself, and the third gets it in the background. Keeps three regions so a create survives one down
+    and a majority, two of three, decides the switch. Serves misses from the nearest region, asking the
+    main one for brand-new records and another region for missing text. Reads carry on in a loss since
+    records never change; new pastes wait minutes for failover to the region furthest along the ordered
+    log of records.
+- step: deadline
+  first: Nadia's paste ends Friday at 18:00. Owen opened it at 17:55, and opens it again at 18:01. What
+    does he see?
+  push:
+  - How long is the copy in his city kept?
+  - A regional cache passes the copy on to his city at 17:58. Does that change anything?
+  good: Sees the copy would be kept {{copy_life}}, past the end. Sends each copy an end as a clock time,
+    the sooner of its longest life and the paste's end, so a copy passed on can't live longer. A length
+    works only if every layer subtracts the copy's age. Each city's random spread only shortens; the browser
+    gets the seconds left, since its clock can be minutes off. Lets the database's clock set and compare
+    the end; its machines' clocks agree to milliseconds.
+- step: cleanup
+  first: Hundreds of thousands of pastes end every day. How do you clear them away?
+  push:
+  - Your cleanup job stops for a day. What do readers see?
+  good: Indexes records by end time, and a job takes ended ones oldest first in batches, deleting text
+    in every region, then the record, so a late run skips nothing. Says the read's check, not the job, is what ends a paste,
+    so a stalled job only grows storage.
+- step: create-twice
+  first: Nadia's create succeeds, but the answer is lost, and her browser sends it again. What happens?
+  good: A random key from the browser goes with every try of one create. The server claims the key first,
+    in one step, in a table unique on the key that keeps a hash of the text and the link for a week. A repeat
+    gets the first link back; the same key with other text is refused.
+- step: delete-early
+  first: Nadia finds a password in her script and wants it down now. There are no accounts. How?
+  good: An owner token made from the link and a server secret, returned at creation. Moves the record's
+    end to now, which two regions confirm, so the cleanup job removes the text everywhere, even for a paste
+    that never ended. Purges cities and shields only once read copies have the change, and retries failed
+    purges. Says a browser's copy can last up to {{copy_life}}, and a copy already read can't be recalled.
+- step: safe-text
+  first: A paste holds a script tag. What stops it running in a reader's browser?
+  good: Serves raw text as plain text and tells the browser not to guess the type, escapes every character
+    that could start a tag when showing it in a page, and serves pastes from an address of their own.
+wrong_roads:
+- says: Use an auto-increment id as the link
+  exposes: Anyone can change one digit and read a stranger's paste.
+  shows: walk-links@counted
+- says: Make the link a hash of the text
+  exposes: 'The same text gets the same link, so anyone can test a guess at what someone pasted. Not a
+    better random link: a worse one.'
+- says: Return the object storage address as the link
+  exposes: Nothing checks the end time on that path, so an ended paste stays readable.
+- says: Save the record, answer, then save the text
+  exposes: A stop before the text leaves Owen an empty paste.
+  shows: crash-points@answer-first
+- says: Let the cleanup job make pastes end
+  exposes: A late job leaves ended pastes readable. The read's check ends a paste; the job only frees
+    space.
+- says: Cache each paste for good, since the text never changes
+  exposes: The paste ends, and a copy kept for good keeps showing it.
+  shows: owen-deadline@ten-minutes
+- says: Add more servers for the viral paste
+  exposes: Every server fetches the same record and text when the copies are cold.
+- says: Copy to other regions in the background, and answer at once
+  exposes: Pastes from the last seconds before a region is lost are gone, though their links went out.
+levels:
+  mid: A table with an end time the read checks, random links inserted if free, the text apart from the
+    record, and copies near readers. Orders the two writes once pushed, and caps copies at the paste's
+    end once shown Owen at 18:01.
+  senior: Writes text, then record, then answers, and sweeps leftovers by hour. Works out what reaches
+    the servers at peak and sizes read copies for it. Sees the cold-copy burst for a viral paste and lets
+    one fetch per city and per shield through. Answers only once a second region has both halves.
+  staff: Sends copies an end as a clock time that every layer keeps, and lets one clock decide. Explains
+    three regions, a majority and a failover that keeps reads going. Covers a resent create with a request
+    key, early deletion with an owner token and a purge, safe display of strangers' text, and what to
+    watch.
+rubric:
+- dimension: requirements
+  strong: Asks about size, who may read, the ends, speed near readers, durability through a region, and
+    the viral case. Says a link is not a password.
+  weak: Treats it as a lookup from link to text, and never asks what happens at the end.
+  level:
+    mid: Asks about size and the ends once the opening is given.
+    senior: Asks how safe and how fast, and where the readers are.
+    staff: Also asks what a copied link means, and whether accounts exist, before designing.
+- dimension: estimation
+  strong: 'Gives the sizes up front, then does each sum where it decides something: opens at peak, yearly
+    text against records, and the crowd''s misses in a tenth of a second.'
+  weak: Opens with long arithmetic that decides nothing, or never sizes the viral case.
+  level:
+    mid: Works out opens against new pastes.
+    senior: Sizes the yearly text and the reads that reach the servers at peak.
+    staff: Works the cold-copy burst against one machine, and what one fetch per shield leaves.
+- dimension: architecture
+  strong: A record in a database and the text in object storage, random links, copies near readers with
+    shields, read copies, three regions, and a cleanup job by an index on end time.
+  weak: One database holding everything, read straight for every open.
+  level:
+    mid: Reaches the split store and copies near readers.
+    senior: Adds read copies sized for peak, shields, and the second region before the answer.
+    staff: Ties every part to a number or a failure, and walks both flows end to end.
+- dimension: deepDive
+  strong: Orders the two writes so a stop leaves nothing reachable, bounds every copy by the paste's end,
+    and lets one miss fetch while others wait.
+  weak: Says a CDN and a cron job without saying what a copy may show or when.
+  level:
+    mid: Caps copies at the end once shown Owen's second open.
+    senior: Finds the write order and the cold burst alone.
+    staff: Explains why the copy's end is a clock time, and why one clock decides.
+- dimension: tradeoffs
+  strong: 'Says what each choice costs: a longer link, two writes and a sweep, a first open that still
+    misses, a round trip to a second region, shorter copies near the end.'
+  weak: Presents every choice as free, or claims a delete can recall copies already read.
+  level:
+    mid: Names the cost of the copies near readers once asked.
+    senior: Weighs answering fast against losing a paste in a lost region.
+    staff: Names a cost for every choice unasked, and when they'd choose differently.
+- dimension: communication
+  strong: Follows one paste through its life, and says what breaks before each change.
+  weak: Draws the final system first, and can't say which part decides whether a paste may be shown.
+  level:
+    mid: Explains each part when asked why it's there.
+    senior: Leads the design, naming what breaks before each change.
+    staff: Keeps time across phases, and steers toward the hardest open problem.
+notes: 'Never hand over a fix. When a candidate is stuck, ask a smaller question, such as what Owen sees
+  at 18:01, or what is left after a server stops. Don''t describe a mechanism or give its sizes; the good
+  answers above are for judging, not for saying. Let the candidate''s own walk-through show each flaw:
+  ask them to play the server that stops halfway, or Owen''s second open, rather than naming the problem.
+  A hash of the text and a counter both fail as links, for different reasons; random bits inserted if
+  free is the only good answer here, and links made ahead of time is a fair choice with its cost said.
+  Read copies and copies near readers are different things: read copies share the load of misses and are
+  needed at peak, copies near readers buy distance; a candidate who offers only one hasn''t finished.
+  Copying to other regions in the background is a wrong road for accepted pastes, not a fallback. During
+  a region loss, opens carry on from other regions; only creates wait, and that is expected, not a failure
+  of the design. A candidate who sends a length of time instead of a clock time has a bug only if some layer
+  passes a copy on without subtracting its age; ask about that case. Judge by what the candidate reached alone: a step reached only
+  after a nudge counts a level lower. Keep to the phase minutes, and move on when a phase runs out, so
+  every phase gets asked.'
