@@ -1,0 +1,283 @@
+# The interviewer's notes for Inventory Management, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: Let's design stock tracking for Fernway, a chain of shops and warehouses. It needs to know how
+  many units of each product each place holds, and what's on the way. Take the Ember kettle at its Dockside
+  shop. How would you keep its count?
+clarifications:
+- ask: How many products and places are there?
+  answer: About {{products}}, across {{locations}}. A place stocks about {{stocked_share}} of them.
+- ask: How many stock changes are there?
+  answer: 'About {{movements_per_day}}: sales, arrivals, transfers, returns and damage. The busiest hour
+    runs at {{peak_factor}} the average.'
+  shows: question
+- ask: How often is a count read?
+  answer: About {{read_write_ratio}} as often as it changes.
+- ask: Can a count go below zero?
+  answer: No. A change that would take it below zero is refused, or flagged for a person.
+- ask: How fresh must a count be?
+  answer: Seconds old is fine on a screen. A decision to sell, pick or ship must be exact.
+- ask: Do tills send a change again when they hear nothing back?
+  answer: Yes. And a till can be offline for a while, then send what it kept.
+- ask: Who counts the stock, and when?
+  answer: Staff count each shelf about {{counts_per_year}} a year, while the shop keeps trading. At Dockside,
+    that's Ravi.
+- ask: How does ordering more work?
+  answer: When on hand plus what's on the way falls to a set level, we raise one order line. Sending it
+    to the supplier is a service we call. The kettle's supplier is Kiln.
+- ask: Do some products sell much faster than others?
+  answer: Yes. A promo at the North warehouse can bring {{hot_rate}} for one product.
+- ask: How long is history kept?
+  answer: '{{retention_years}}, for audits.'
+- ask: What's left out?
+  answer: Pricing, picking routes, demand forecasts, supplier contracts, and batches with expiry dates.
+path:
+- phase: Scope, and the numbers
+  minutes: 5
+  steps: []
+- phase: 'A first design: a count, its history, one transaction'
+  minutes: 8
+  steps:
+  - one-count
+  - history
+  - count-row
+- phase: The last unit and the resent sale
+  minutes: 8
+  steps:
+  - last-unit
+  - resend
+- phase: Failover and the promo count
+  minutes: 7
+  steps:
+  - standby
+  - promo
+- phase: Screens, passing changes on, and reordering
+  minutes: 10
+  steps:
+  - display
+  - change-feed
+  - reorder
+- phase: The shelf count and the nightly check
+  minutes: 7
+  steps:
+  - shelf-count
+  - nightly-check
+probes:
+- step: history
+  first: Ravi, who counts the shelves at Dockside, finds 4 kettles where your count says 5. How do you
+    find out why?
+  push:
+  - What would you need to have kept?
+  - How would a transfer between two places show up?
+  good: Keeps every change as its own row, never edited, with product, place, kind, units, time and sender,
+    and treats the count as their sum. Says a transfer is two movements, with the units on the way between.
+    The transfer out raises the destination's on the way in the same transaction, the transfer in lowers
+    it, and a shortfall goes to a person.
+- step: count-row
+  first: How does a read get a count now, and what does that cost at peak?
+  push:
+  - How many rows sit behind one count, over the years you keep?
+  - The service dies between writing the change and the count. What then?
+  good: Works out about {{rows_per_sum}} behind each count and {{sum_rows_s}} at peak if every read adds
+    them up. Keeps a count row and changes it with the movement in one transaction, so a crash can't leave
+    them apart.
+- step: last-unit
+  first: Two shoppers, Lena and Omar, order Dockside's last kettle at the same moment. What happens?
+  push:
+  - Walk me through both orders, statement by statement.
+  - What happens when a till scans a kettle the count says isn't there?
+  good: Makes the check and the change one statement on the row, so the database's lock makes the second
+    order wait, find 0 and roll back. Locks rows in one order for multi-product orders. Keeps a real till
+    sale at zero with a found movement and a flag, rather than going below zero.
+- step: resend
+  first: Maya, a cashier at Dockside, sells a kettle. Her till never hears back, and sends the sale again.
+    What does your count do?
+  push:
+  - Who should make the thing that tells the two sends apart?
+  - What if the first send took the last kettle?
+  good: The till makes a key for each movement from its id, an install number and a counter, since only
+    the sender knows a send is a repeat. A unique index
+    refuses the repeat, and after a lookup the till gets the first result, even when the count is now
+    0.
+- step: standby
+  first: The database dies right after Maya's sale commits. Is the sale still there?
+  push:
+  - What does a copy updated after the commit lose?
+  - What does a shopper see during the takeover?
+  good: Makes each commit wait for a standby, runs two and waits for whichever answers first. On failover
+    hears from both and promotes the one furthest ahead; if one is also down, writes wait. Fences off the
+    old primary. Says commits get a few milliseconds slower,
+    a row stays locked about {{lock_ms}}, and writes pause for seconds during takeover.
+- step: promo
+  first: 'The kettle goes on promo at the North warehouse: {{hot_rate}}, all on one count. What breaks?'
+  push:
+  - How many changes a second can one locked row take?
+  - Does adding servers help?
+  good: Works out that a row locked {{lock_ms}} a movement takes {{row_limit}}, so the promo is {{hot_over_row}}
+    that. Splits the count into parts whose sum is the count, tries another part when one is empty, and
+    sums them for an exact read.
+- step: display
+  first: Screens and apps read {{peak_read_qps}} at peak. Where do those reads go?
+  push:
+  - Which reads may be a little old?
+  - A screen says in stock, and checkout says sold out. Is that acceptable?
+  good: Serves screens from a cache in memory, about {{cache_bytes}} on {{cache_nodes}}, and keeps every
+    decision to sell or ship on the database. Says screens can be {{cache_lag_s}} behind, which is {{stale_units}}
+    on the promo.
+- step: change-feed
+  first: The service commits a sale and crashes before telling the screens. What do they show?
+  push:
+  - How does a committed change always get out, and a rolled-back one never?
+  - A change arrives twice, or late. What does the cache do?
+  good: Writes the change in the same transaction as the movement, has a relay send it on a feed and mark
+    it sent, and has the cache keep only changes newer by position.
+- step: reorder
+  first: Stock runs low, and four sales follow before the supplier answers. How many orders go out?
+  push:
+  - Where is the decision to order made?
+  - The supplier delivers 10 of 12. What then?
+  good: Opens one order line inside the movement that leaves on hand plus on the way at or below the point,
+    with a unique index on open lines, writes it to the outbox, and sends it keyed by the line's id. A
+    delivery names and closes its line and checks again. An overdue line goes to a person, who cancels
+    it and lowers on the way; a later shipment is a plain arrival.
+- step: shelf-count
+  first: Ravi counts the kettle shelf and finds 4, while Maya sells one. What do you do with his number?
+  push:
+  - What did the records say when he started?
+  - How often does a sale land in a count?
+  - A kettle is ordered online but still on the shelf. What does Ravi count?
+  good: Saves the count and position in one read when counting starts, takes the gap as the found number
+    less that count, and writes it as an adjustment through the normal path, keyed by the count session.
+    Asks for a recount when a movement landed during the count, and sends big or upward gaps to a person.
+    Knows a movement lands in about {{overlap_share}} of counts.
+- step: nightly-check
+  first: How would you know a bug changed a count without a movement?
+  push:
+  - Could you add up all of history each night?
+  - Sales keep landing while you check. How do you avoid false alarms?
+  good: Audits each night from the last good snapshot plus the day's movements, compares each row at its
+    own position, and rebuilds a bad row in one transaction (lock it, add the history to its last position,
+    write) with a flag. Checks on the way against open lines and transfers. A day replays in {{replay_day_s}},
+    a year in {{replay_year_h}}.
+- step: offline-till
+  first: A till comes back after an hour offline with all its sales. What happens?
+  good: Each sale lands once by its key, in its own transaction. A sale that finds too few left is kept
+    with a found movement and flagged. The till's clock is kept as data, and the database's positions
+    give the order.
+- step: key-reuse
+  first: A till loses its counter and sends an old key with a new sale. What then?
+  good: Keeps a hash of each movement's body with its key, the till's sale time included, so two real
+    sales differ and a true resend matches. A repeat whose hash differs is refused as a conflict and flagged,
+    never answered as a repeat.
+- step: held-stock
+  first: An online order is placed but not yet picked. What should a shelf count compare against?
+  good: Splits a count into free and held. An order moves a unit to held with the guarded change, a pick
+    takes it off held and on hand, and a cancelled order moves it back. Reorders on free plus on the way.
+    A shelf count compares with on hand, held units included.
+- step: cache-trouble
+  first: A cache node restarts during the promo. What do screens show?
+  good: The spare carries the screens. The node loads every count with its position, then reads the feed
+    from a little before, ignoring older positions. Misses to the database are capped, and the age of
+    the oldest unsent change is watched.
+- step: outgrow
+  first: The business grows past one database. How would you split it?
+  good: Splits by place, since a movement touches one place. The sender writes the transfer out and an
+    on-the-way notice in its outbox; a job retries the notice until the destination records it once by
+    a shared reference. The transfer in is written only when the units are scanned in.
+wrong_roads:
+- says: Keep only a count, and change it in place
+  exposes: When a shelf count disagrees, nothing says whether a sale was lost, sent twice, or a kettle
+    broke.
+  shows: kettle-gap
+- says: Add up the history on every read
+  exposes: About {{rows_per_sum}} a count, {{sum_rows_s}} at peak.
+  shows: read-load
+- says: Write the movement, then change the count in a second step
+  exposes: A crash between the two leaves them apart for good.
+  shows: two-writes@two-writes
+- says: Read the count, check it, then write the new one
+  exposes: Two orders both read 1, and two kettles are sold.
+  shows: last-kettle@race
+- says: Spot a resend by a similar sale in the last minute
+  exposes: Two real sales a minute apart look the same, so one is dropped.
+- says: Decide a shipment from the cache
+  exposes: The promo count moves {{stale_units}} while the cache is behind.
+  shows: behind
+- says: Set the count to what was counted
+  exposes: It undoes every movement made during the count.
+  shows: ravi-counts@overwrite
+- says: A watcher that orders whenever stock is low
+  exposes: It orders once for every low count, four times for four sales.
+  shows: low-stock@each-low
+levels:
+  mid: Keeps a history of movements and a count row changed with it in one transaction. Refuses a sale
+    below zero with a guarded change once shown the race. Serves screens from a cache and decides on the
+    database.
+  senior: Finds the last-unit race and the resent sale unprompted, with a key made by the till. Works
+    out what one locked row takes and splits the promo count. Feeds the cache from an outbox, opens one
+    order line in the movement, and applies a shelf count's gap at its starting position.
+  staff: Makes commits wait for a standby and says what a takeover costs. Handles a resend after the last
+    unit, a key reused with a different sale, and an offline till. Proves the counts with a nightly check
+    at each row's position, and says what gives way first as the business grows.
+rubric:
+- dimension: requirements
+  strong: Asks whether a count can go below zero, how fresh it must be, whether tills resend, and how
+    shelf counts happen. Separates reads that decide from reads that show.
+  weak: Designs a table of counts and never asks about repeats, shelf counts or freshness.
+  level:
+    mid: Asks about below zero and freshness once the opening is given.
+    senior: Asks about resends and shelf counts before designing.
+    staff: Also asks about offline tills, failover and what's on the way.
+- dimension: estimation
+  strong: Works out the peak against one database, and sees volume is small. Sizes the rows a read would
+    add up, what one locked row takes, and how often a count overlaps a movement.
+  weak: Works out totals and never uses them, or sizes for volume and misses the busy row.
+  level:
+    mid: Works out peak changes and reads a second.
+    senior: Works out what one locked row takes from its lock time, and compares the promo.
+    staff: Sizes counts that overlap a movement, and the nightly replay.
+- dimension: architecture
+  strong: One stock service writing history and counts in one database with standbys, a cache fed by an
+    outbox and a relay, a reorder worker on the feed, count sessions, and a nightly audit.
+  weak: One service and one table, or a cache that is also where decisions are made.
+  level:
+    mid: Reaches history, count rows and a cache, with help on how the cache is fed.
+    senior: Feeds the cache from an outbox, and opens reorder lines in the movement.
+    staff: Adds standbys, the audit and cheap storage, each tied to a need.
+- dimension: deepDive
+  strong: Explains the guarded change and the row lock, a key made by the till with a lookup on refusal,
+    parts with their own positions, and a gap applied at a position.
+  weak: Names a lock or a queue with no mechanism, and stays at the surface when pushed on a resend or
+    a count taken while selling.
+  level:
+    mid: Explains the guarded change once shown the race.
+    senior: Explains the key and the gap at a position without help.
+    staff: Handles the resend after the last unit, and why positions taken under the lock make the gap
+      right.
+- dimension: tradeoffs
+  strong: 'Says what each choice costs: a few milliseconds a commit, a screen seconds behind, slower last
+    units and a late reorder check on a split count.'
+  weak: Presents each choice as free, and can't say what breaks first.
+  level:
+    mid: Names the cache's lag once asked.
+    senior: Weighs splitting a count against batching orders, with numbers.
+    staff: Names a cost for every choice unasked, and what gives way first.
+- dimension: communication
+  strong: Starts simple, and names the moment that breaks each step before fixing it.
+  weak: Draws the final system first, and can't say why each part is there.
+  level:
+    mid: Explains each part when asked why it's there.
+    senior: Leads the design, naming what breaks before each change.
+    staff: Keeps time across phases, and steers toward the hardest open problem.
+notes: 'Never hand over a fix. When a candidate is stuck, ask a smaller question about the moment, such
+  as what each order reads before it writes. Don''t describe a mechanism or give its sizes; the good answers
+  above are for judging, not for saying. Let the candidate''s own walk-through show each flaw: have them
+  step two orders through their design, or a resent sale, rather than saying it breaks. Numbers are theirs
+  to work out; give only what the clarifications say. Supplier ordering is a service we call, so don''t
+  let the round become its design. Two things look like wrong roads and aren''t. A till sale of a kettle
+  the count says isn''t there is kept, with a found movement so the count stays at 0, and flagged: that
+  is not letting a count go below zero. Holding promo orders and applying them in batches works at a cost,
+  and so does reading screens from copies of the database; neither is wrong, so ask what each costs. Splitting
+  the count is our pick for the promo; a candidate who batches and names the wait is fine. A screen showing
+  in stock while checkout says sold out is accepted; deciding a shipment from the cache is not. Judge
+  by what the candidate reached alone: a step reached only after a nudge counts a level lower. Keep to
+  the phase minutes, and move on when a phase runs out, so every phase gets asked.'
