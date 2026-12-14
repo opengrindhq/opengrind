@@ -1,0 +1,474 @@
+# Sam's lesson for Hotel Reservation: one entry per outline step, in its order, written ahead for speech.
+# Numbers are {{id}} from numbers.yaml; a board is a figure, figure@group, or map@step.
+steps:
+- step: room-calendar
+  frame: We're building a hotel group's booking system. Guests search a city for their dates and book
+    a room, and hotels set their rooms and prices. Let's start with the simplest thing that works.
+  ask: What's the simplest way to record which rooms are free, and to book three nights?
+  answers:
+    right:
+    - 'A calendar per room: a row for each room on each night, free or taken. Find a room free all three
+      nights, and mark its rows.'
+    - Keep each room's nights, and book one room that's free for the whole stay.
+    wrong:
+    - says: Keep only the reservations, and add up the stays on each night when asked
+      breaks: 'That works, at a cost: every booking adds up every stay that overlaps it. Keep the idea
+        of counting in mind, though. We''ll need it in a minute.'
+    - says: Count how many rooms of each kind are free each night
+      breaks: That's where we're heading, and it's a good instinct. First let's see, with a small case,
+        why a calendar per room falls short.
+  hint: A hotel is a building full of rooms, and each room is free or taken each night. How would you
+    write that down?
+  beats:
+  - say: 'Model the building. Each room gets a calendar: one row per room per night, in a table in our
+      database. Each row says free, or which booking has it.'
+    board: map@room-calendar
+    note: a row per room per night
+  - say: 'Hotels add their rooms through the extranet: the hotel''s own screens for managing what it sells.'
+  - say: Priya wants a Deluxe King at the Alder Hotel in Porto, for Friday, Saturday and Sunday nights.
+      The booking service, the server that takes bookings, finds one Deluxe King free all three nights,
+      and marks its three rows.
+  - say: What a hotel has to sell, night by night, is called its inventory. Here the inventory is a calendar
+      per room.
+    note: 'inventory: what''s for sale, by night'
+  - say: Each stay gets its own room the moment it books. Now look at the Alder's two Garden Suites, Suite
+      A and Suite B.
+    board: suites@question
+  - say: Mia booked Monday and Tuesday, and got Suite A. Ana booked Suite A for Wednesday and Thursday,
+      so Leo, booking those nights, got Suite B. Then Ana cancelled, freeing Suite A on those nights.
+    board: suites@rooms
+  - say: Now Nora asks for Monday to Thursday. Each night, one suite is free. But no single suite is free
+      all four nights, so the calendars say no.
+  term: inventory
+- step: count-by-type
+  frame: Nora was turned away, though a Garden Suite was free every night. Something in our design decided
+    too early.
+  ask: Nora fits on every night but not in any one suite. What should one row count?
+  answers:
+    right:
+    - 'Count rooms of each kind per night: how many there are, and how many are booked. Let the desk give
+      out room numbers on arrival.'
+    - One row per hotel, room type and night, with a total and a booked count.
+    wrong:
+    - says: Move guests between suites so a new stay fits
+      breaks: It works, at a cost. Each booking rewrites other guests' rows, after searching every stay
+        for a fit. And it still fixes doors long before anyone arrives.
+    - says: Let the guest choose a suite
+      breaks: The choice still fixes a door at booking time, so Nora is still turned away.
+      shows: suites@rooms
+  hint: Does a guest care which Garden Suite they get, or only that they get one?
+  beats:
+  - say: Count, don't assign. Guests choose a kind of room, not a door. And the front desk gives out room
+      numbers when guests arrive, from the rooms empty that night.
+  - say: So keep one row per hotel, kind of room and night, with two numbers. Total is how many rooms
+      there are. Booked is how many stays have that night.
+    board: inventory-row@count-by-type
+    note: total and booked, per type and night
+  - say: A night has room while booked is under total. A stay fits when every one of its nights has room.
+  - say: We'll call that kind of room a room type from here on. An accessible room is a room type of its own, so a guest who
+      needs one is promised one.
+    note: 'room type: sold by count'
+  - say: Now Nora. The Garden Suites have a total of two, and booked is one on each night, Monday to Thursday.
+      Every night has room, so she books.
+    board: suites@desk
+  - say: On Monday the desk gives Mia Suite A and Nora Suite B. On Wednesday Leo arrives, and Suite A
+      is empty again, so he gets it. When no night has more stays than rooms, stays always fit like this.
+  - say: Prices sit beside the counts. Each room type has a rate row for each price plan and night, with
+      a price and a version number that goes up whenever the price changes. The hotel's pricing tool,
+      software that sets prices by demand, writes them.
+    board: map@count-by-type
+  - say: 'The cost: no room number can be promised at booking. Someone who wants room 412 asks the desk,
+      which does its best.'
+  - say: Counting changes what can go wrong, though. Two guests can now reach for the same last room.
+  term: room-type
+- step: last-room
+  frame: The Alder has {{type_rooms}} Deluxe Kings. On Saturday, 119 are booked. Priya and another guest,
+    Tom, ask for Saturday within a millisecond.
+  ask: Two guests read Saturday's count at the same moment and both see one room left. What stops both
+    getting it?
+  answers:
+    right:
+    - 'Check and change in one statement: add one to booked only where booked is still under total.'
+    - An update with the check in its WHERE clause, so the database does both at once on the row.
+    wrong:
+    - says: Read the count, check it, then write it, but quickly
+      breaks: However quick, both reads can land before either write. Both see 119, both write 120, and
+        both are told yes.
+      shows: two-requests@read-then-write
+    - says: Read the row with a lock, or keep a version number and retry if it changed
+      breaks: 'Both work, at a cost: a lock kept across a round trip, or two round trips and a retry loop,
+        for what one statement does. Locking the whole hotel works too, but every booking there waits.'
+    - says: Keep the count in a cache, a fast store in memory, and change it there
+      breaks: Then the count lives in two places, the cache and the database. A crash between their writes
+        leaves them disagreeing, and nothing says which is right.
+    - says: Wrap the booking in a transaction
+      breaks: We'll need one in a moment, for a stay of several nights. For one night, a single statement
+        already happens all at once.
+  hint: What if the database did the check and the change together, as one step?
+  beats:
+  - say: Say the booking service reads the count, checks it, then writes. Priya's request reads 119. Tom's
+      reads 119 too, before Priya's write lands.
+    board: two-requests@read-then-write
+  - say: Both write 120, and both are told yes. Two guests, one room.
+  - say: So check and change in one statement on the database. Add one to booked, only where booked is
+      still under total.
+    note: booked + 1 WHERE booked < total
+  - say: 'While the database changes a row, it locks it: no other statement can change that row until
+      it''s done. So Priya''s statement goes first and makes booked 120.'
+  - say: Tom's statement waits for the lock, then checks again on the new count. It finds no room, changes
+      nothing, and Tom is told Saturday is full.
+    board: two-requests@one-statement
+  - say: A write that changes a row only if a condition is still true, checked and changed in one step,
+      is a conditional update.
+    note: 'conditional update: check and change at once'
+  - say: 'The cost is small: requests for one night wait their turn for its row. But Priya''s stay is
+      three rows, not one.'
+  term: conditional-update
+- step: whole-stay
+  frame: Priya's stay is three nights, so three rows. Say Tom's request took Saturday first. Priya's takes
+    Friday, then finds Saturday full. Now she has Friday alone.
+  ask: Priya's stay is three rows. How do you take all three, or none, while Tom wants two of them?
+  answers:
+    right:
+    - 'One transaction: the same conditional update for each night, and if any night changes no row, undo
+      the lot.'
+    - Do all three updates in one database transaction, and roll it back if one finds its night full.
+    wrong:
+    - says: Take each night on its own, and give them back if one fails
+      breaks: Between the two, Priya has part of a stay, and the giving back can itself fail.
+      shows: shared-saturday@night-by-night
+    - says: Put the hotel in a queue and take one booking at a time
+      breaks: 'It works, at a cost: a queue for a pace one row already handles. We''ll see the numbers
+        in a moment.'
+    - says: Lock the whole hotel
+      breaks: 'It works, at a cost: every booking at the Alder waits on every other, even when they share
+        no night.'
+  hint: 'Databases can make several changes count as one: all of them happen, or none do.'
+  beats:
+  - say: Giving Friday back is a second write. It can fail too, and until it runs, Friday is off sale
+      for nothing.
+    board: shared-saturday@night-by-night
+  - say: 'So take a stay in one transaction: a group of changes the database makes all together, or not
+      at all. Transactions across rows are one reason booking lives in a relational database.'
+    note: 'transaction: all or nothing'
+  - say: The transaction runs the last step's statement once for each night, in date order. Each statement
+      keeps its row locked until the transaction ends.
+  - say: If a statement changes no row, that night is full. The whole transaction is undone, so nothing
+      was taken, and the guest is told which night.
+  - say: Now, with one Deluxe King left on Saturday. Priya's transaction takes Friday, then Saturday.
+      Tom's starts with Saturday, and waits for Priya's row.
+    board: shared-saturday@one-transaction
+  - say: Priya's takes Sunday and commits. Tom's statement runs, finds Saturday full, and his whole transaction
+      is undone. Nobody has part of a stay.
+  - say: The cost is waiting. A booking keeps a night's row locked for about {{row_lock_ms}}, so one row
+      takes about {{row_rate}}, one at a time.
+    board: row-wait
+  - say: The busiest night we expect, next to a festival, sees about {{busy_night_rate}}. So the waiting
+      never shows, and no queue is needed in front.
+  - say: But Priya still has to type her card, which takes minutes. Is Saturday hers meanwhile?
+  term: transaction
+- step: hold
+  frame: Checkout takes up to {{checkout_min}}. Priya must not lose Saturday while she types her card.
+    And many guests walk away halfway.
+  ask: Checkout takes minutes. When should Saturday become Priya's, and what if she never finishes?
+  answers:
+    right:
+    - Take the rooms for a set time when checkout starts, and give them back if she doesn't pay in time.
+    - Keep the rooms for her until an end time set by the database's clock, and have a job give back the
+      ones that run out.
+    wrong:
+    - says: Take the rooms when she pays
+      breaks: Priya types her card, then hears Saturday is gone.
+    - says: Book the rooms for good when checkout starts
+      breaks: Every guest who walks away keeps rooms off sale for good.
+    - says: Each server remembers its own guests' rooms and lets them go
+      breaks: A server that restarts forgets them, and servers' clocks disagree. One clock, the database's,
+        decides.
+    - says: If the payment is slow, give the rooms back and charge anyway
+      breaks: Priya could pay for nights she no longer has. We cancel the payment first, or confirm the
+        rooms if the money went through.
+  hint: What if Saturday were Priya's, but only until a set time?
+  beats:
+  - say: Take the room for a while. A hold is rooms kept for one guest until a set time.
+    note: 'hold: kept until a set time'
+  - say: The stay's transaction now adds one to a third number, held. It also writes a booking row with
+      state held, naming the hotel, the room type and the nights. Its end time is {{checkout_min}} later,
+      by the database's own clock. Now a night has room while held and booked, added together, are under
+      total.
+    board: inventory-row@hold
+  - say: Paying needs care, because the payment service is a separate system and can be slow. So a hold
+      moves through a few states.
+    board: booking-life@hold
+  - say: Priya presses pay. The hold turns to paying, and its end time moves {{pay_min}} later. The booking
+      service sends the hold's id with the payment, so both systems name it the same way. Each call waits
+      {{pay_timeout_s}} at most.
+  - say: When the payment service says yes, one transaction moves each night from held to booked. It only
+      does so if the hold is still paying. If the card is declined, the hold goes back to held, keeping its
+      first end time, and Priya can try another card.
+    board: lapse@paid
+  - say: 'A sweeper, a small job that runs every {{sweep_s}}, gives back holds past their end time. A
+      held one goes at once: it turns to lapsed, meaning it ran out, and its nights lose one held each.'
+  - say: For a paying one, the sweeper first asks the payment service to cancel that hold's payment. The
+      payment service remembers the cancel, and refuses any later charge for that id. If the money already
+      went through, it confirms the hold instead. So Priya never pays without a room.
+  - say: If no answer comes back at all, the hold stays paying, Priya sees confirming, and
+      the sweeper asks again on its next run.
+    note: 'sweeper: cancel the payment, or confirm'
+  - say: 'On the clock: her hold starts at 10:00 and ends at 10:10. She pays at 10:06, so paying lasts
+      until 10:12 at most. Had she walked away and come back at 10:11, the sweeper
+      would have given her nights back, and no card would be asked for.'
+    board: lapse@late
+  - say: 'The cost: an unfinished hold keeps rooms off sale until it lapses. And a script could hold every
+      room, so the hold''s transaction also adds to a count of the guest''s live holds, only while it''s
+      under a small cap.'
+    board: map@hold
+  term: hold
+- step: retry
+  frame: Priya is on a train. Her phone sends the hold, the reply is lost in a tunnel, and the app sends
+    it again. Both work. Now she holds two Saturdays, and Tom is told the hotel is full.
+  ask: The app never saw the reply to Priya's hold, so it sends it again. How does the second one do nothing?
+  answers:
+    right:
+    - Give each action a request key, sent again on every retry, and have the database refuse a second
+      booking with the same key.
+    - A unique key per request, inserted first in the hold's transaction, so a repeat fails before touching
+      any count.
+    wrong:
+    - says: The app waits longer before retrying
+      breaks: A reply that's lost is lost, however long the app waits.
+      shows: lost-reply@twice
+    - says: Never retry
+      breaks: Priya doesn't know whether she has a room, so she presses again anyway.
+    - says: Look for a recent hold that matches, then insert
+      breaks: That's a read then a write again, so two copies can both find nothing. And a guest may really
+        want two rooms.
+  hint: How could the server tell a repeat from a new request, if the app labelled each one?
+  beats:
+  - say: The app names each action. It makes a fresh request key for each one, and sends the same key
+      on every retry.
+    board: lost-reply@twice
+  - say: A key the client sends, so a repeat of a request is answered once, is an idempotency key. Our
+      request key is one.
+    note: 'idempotency key: one answer per key'
+  - say: 'The hold''s transaction inserts the booking row with its key first, before it touches any count.
+      The key column is unique: the database refuses a second row with the same key.'
+  - say: So a repeat fails on the key, its transaction rolls back, and the service answers with the first
+      hold.
+    board: lost-reply@once
+  - say: Pay and cancel need no key of their own. Each checks the booking's state first, so a repeat finds
+      it changed. The payment uses the hold's id as its key, so a payment retried after a timeout is still
+      one payment.
+  - say: 'The cost: every booking row keeps its key. A key reused for a different request gets the first
+      answer, so the app makes a fresh one for each action.'
+  - say: Guests also cancel, and move their dates. How do nights go back without anyone losing a room?
+  term: idempotency-key
+- step: cancel-move
+  frame: 'Priya moves her stay a night later: Saturday to Monday nights, instead of Friday to Sunday.
+    The weekend is sold out.'
+  ask: Priya wants Saturday, Sunday and Monday nights instead of Friday, Saturday and Sunday, and the
+    weekend is full. How does she never end up with nothing?
+  answers:
+    right:
+    - One transaction that gives back Friday and takes Monday, and leaves Saturday and Sunday alone. If
+      Monday is full, nothing changes.
+    - Do the move as one all-or-nothing change, touching the nights in date order.
+    wrong:
+    - says: Cancel the old stay, then book the new one
+      breaks: For a moment Saturday and Sunday are on sale, and Tom takes Saturday. Then her new stay
+        finds it full.
+      shows: move@gap
+    - says: Book the new stay first, then cancel the old
+      breaks: Saturday and Sunday would count twice, so the new stay finds them full.
+    - says: Let the state check stop a move sent twice, like a cancel
+      breaks: A move leaves the booking confirmed, so a repeat would give back Friday and take Monday again.
+        The booking row needs a version number for that.
+    - says: One transaction that gives back first, then takes
+      breaks: Close. But two moves going opposite ways can each lock a row the other needs, and wait for
+        ever. Touch the nights in date order instead.
+      shows: crossing@give-back-first
+  hint: What if letting go and taking were the same change, all or nothing?
+  beats:
+  - say: Cancelling, then booking again, leaves a gap. For a moment Priya's Saturday is on sale, and Tom
+      takes it.
+    board: move@gap
+  - say: So nothing is let go outside the transaction that takes what replaces it. The move gives back
+      Friday, takes Monday, and leaves Saturday and Sunday alone.
+    board: move@one-step
+    note: give back and take in one transaction
+  - say: If Monday is full, the whole move is undone, and Priya keeps the stay she had.
+  - say: A move sent twice needs a guard, since the booking stays confirmed. So the booking row keeps a
+      version number. The move first updates the booking only where the version is still the one the app
+      saw, and reads the current nights from that row. A repeat finds the version changed, and does nothing.
+  - say: There's a new risk. At the same moment, another guest, Omar, moves his stay from Monday night
+      to Friday night. Say each move gives back first.
+  - say: Priya's locks Friday, and Omar's locks Monday. Priya's wants Monday, so it waits. Omar's wants
+      Friday, so it waits too.
+    board: crossing@give-back-first
+  - say: Two transactions each waiting for a row the other has locked is a deadlock. The database spots
+      it and kills one, which has to retry.
+    note: 'deadlock: each waits on the other'
+  - say: The fix is an order. Every transaction takes its rows in one order, by night and then by room
+      type, giving back or taking as each comes. Both moves now start at Friday, so one simply waits for
+      the other.
+    board: crossing@date-order
+  - say: A cancel is one transaction too. It turns the booking from confirmed to cancelled, and takes
+      one off booked on each night, only while it's still confirmed. Pressed twice, it gives the rooms
+      back once.
+    board: booking-life@cancel-move
+  - say: 'Money follows the plan: a refund if the plan allows one, or a night charged for a late cancel.
+      The cancel marks it as owed on the booking row, and a job sends it, keyed by booking id, until it''s
+      done. But some guests never cancel at all. They just don''t come.'
+  term: deadlock
+- step: overbook
+  frame: Some guests cancel on the day, or never come. The Alder sells its {{type_rooms}} Deluxe Kings
+    to the last room on a busy Saturday, and about {{noshow}} of those guests don't show.
+  ask: A tenth of the Deluxe Kings' guests never come. What should the hotel be allowed to do, and what
+    must the system still promise?
+  answers:
+    right:
+    - Let the hotel set a sell limit above the rooms, and enforce it exactly, in the same check.
+    - Allow selling a few more rooms than there are, by a number the hotel picks per night, and never
+      one more.
+    wrong:
+    - says: Selling more rooms than exist is a bug; refuse it
+      breaks: 'It works, at a cost: about {{exp_empty}} empty on every full night, and the hotel asked
+        for more.'
+      shows: arrivals@sold-to-size
+    - says: Let the hotel sell as many as it likes on busy nights
+      breaks: With no number, nothing says when to stop, and guests are turned away by the dozen.
+    - says: Sell a fixed share past the rooms, for every type
+      breaks: A small type has too few guests to average out, so the same share walks guests far more
+        often.
+  hint: If you know roughly how many won't come, how many extra could you sell and still nearly always
+    have a room?
+  beats:
+  - say: '{{noshow}} of {{type_rooms}} is about {{exp_empty}}. So a night sold to the last room leaves
+      about {{exp_empty}} empty.'
+    board: arrivals@sold-to-size
+  - say: Selling more rooms than there are, because some guests never come, is overbooking. Here the hotel
+      asks for it. Our job is to sell exactly as many as it chose.
+    note: 'overbooking: the hotel''s number, exactly'
+  - say: How many more? The number of guests who come swings from night to night, by about {{show_sd}}
+      either way on a typical night. Call that typical swing one spread. Almost every night lands within
+      two spreads.
+  - say: So the hotel keeps two spreads of rooms unsold as headroom, a margin in case more guests come.
+      {{exp_empty}} less two spreads leaves {{extra}}. So the hotel sets a sell limit of {{type_rooms}}
+      plus {{extra}}, which is {{sell_limit}}.
+    board: arrivals@sold-past
+  - say: 'Some nights more guests come than there are rooms. Then the desk walks a guest: it books them
+      a room nearby, at the hotel''s cost. If each guest misses on their own, that happens on about {{walk_chance}}
+      of such nights, about one in {{walk_nights}}.'
+  - say: A cancelled flight that moves many guests at once breaks that sum, so the hotel lowers its limit
+      when it sees one coming.
+  - say: In the system, the row gains a fourth number, the sell limit. Every check now asks whether held
+      plus booked is under it. It's still one conditional update, so the limit is exact.
+    board: inventory-row@overbook
+  - say: The extranet shows expected arrivals against rooms, so the hotel can lower the limit as the night
+      nears.
+    board: map@overbook
+  - say: All of this runs on one database, and booking's writes fit on it. Search is another story.
+  term: overbooking
+- step: search-copy
+  frame: Search reads far more than booking writes. Let's size both, starting with booking.
+  ask: Search reads thousands of counts for each one booking writes. Should it read the same database?
+  answers:
+    right:
+    - No. Give search its own copy of counts and prices in memory, fed by the database's change log, and
+      keep the hold on the database.
+    - Search servers keep the counts in memory and follow the database's changes, while booking still
+      checks the database.
+    wrong:
+    - says: Read the booking database, through a cache
+      breaks: 'It works, at a cost. A cache keeps recent answers in memory, but cities, dates and guest counts rarely repeat, so most searches miss.
+        And nothing says when a cached answer went wrong.'
+    - says: Read copies of the booking database
+      breaks: 'It works, at a cost. Read copies are extra copies of the database that serve only reads. It
+        takes about {{read_copies}}, each a full database to run, and each still
+        behind.'
+    - says: Let the hold trust search's copy too
+      breaks: The copy is behind, so a room taken a second ago could be sold again.
+      shows: stale@taken
+    - says: Have the booking service send each change to search after it commits
+      breaks: A crash between the commit and the send loses that change for good. Read the database's
+        own change log instead.
+  hint: Search may be a few seconds behind. Booking may not. Could they read different things?
+  beats:
+  - say: 'First, booking. About {{peak_holds}} at the peak, each touching {{stay_nights}}, plus confirms,
+      lapses and cancels: about {{inv_writes}}. Each hotel''s pricing tool also reprices its next {{reprice_nights}}
+      about {{reprices_day}}: about {{rate_writes}}, in batches. One database takes both.'
+  - say: Now search. The group makes about {{bookings_day}}. With {{look_to_book}} for each, and a holiday
+      weekend at {{peak_factor}} the daily rate, that's about {{searches_peak}}.
+  - say: 'A Porto search checks about {{hotels_per_search}}, with {{types_per_hotel}} each, over {{stay_nights}}.
+      It reads one count per room type per night: {{cells_per_search}} in one search, and about {{cell_reads}}
+      in all.'
+    board: load
+  - say: One database reads about {{db_row_reads}}. Copies of it would take about {{read_copies}}, each
+      a whole database to run.
+  - say: So give search its own copy, in memory. For every room type and night of the year, each search
+      server keeps the rooms left and the prices. It also keeps each hotel's city, and how many guests
+      each type sleeps.
+    board: search-grid
+  - say: 'That''s {{inv_rows}}. Each holds a count and one price for each of {{plans}}, at {{value_bytes}}
+      apiece: about {{index_bytes}}. Every search server holds it all.'
+  - say: The copy follows the database through its change log, the database's own record of every committed
+      change, in order. A small reader passes each change on to the search servers, and that feed is the
+      change stream. Reading a database's own log of committed changes and passing each change on is change
+      data capture.
+    board: map@search-copy
+    note: 'change data capture: follow the commit log'
+  - say: The copy runs about {{lag_s}} behind. That's safe, because the hold still runs on the database.
+      It's the only judge.
+  - say: Priya's hold takes Saturday's last Deluxe King at 10:00:00. Tom searches at 10:00:01 and still
+      sees it. His hold at 10:00:02 finds Saturday full, and offers a Superior Twin.
+    board: stale@tom
+  - say: Search shows prices from its copy too. And the hotel changes prices all day, even while a guest
+      pays.
+  term: change-data-capture
+- step: price
+  frame: Priya's search showed 450 for three nights at 150. She holds at 10:00. At 10:03, while she types
+    her card, the pricing tool raises Saturday to 190. She pays at 10:06.
+  ask: The price changed while Priya typed her card. Which price does she pay, and where does it live?
+  answers:
+    right:
+    - 450. The hold copies each night's price and its version when it takes the rooms, and charges that.
+    - The price she held at, copied into the booking, so later changes to the rates don't touch it.
+    wrong:
+    - says: Charge the price when she pays
+      breaks: Priya pays 490 for a stay she was shown at 450.
+      shows: reprice@current
+    - says: Point the booking at the rate rows
+      breaks: Every change to a rate row would change what past guests owe.
+    - says: Freeze prices while anyone is checking out
+      breaks: Some guest is always checking out at a big hotel, so its prices would never change.
+  hint: What if the hold kept its own copy of the prices, the moment it took the rooms?
+  beats:
+  - say: Looked up at pay, Saturday is 190, so Priya would pay 490 for a stay shown at 450.
+    board: reprice@current
+  - say: So copy the price. In the same transaction that takes the rooms, the hold copies each night's
+      price and its version into its own rows.
+    board: reprice@copied
+  - say: The hold charges that price for as long as it lives, and the reservation keeps it for good.
+    board: booking-row@price
+  - say: Keeping a copy of data where it's used, instead of pointing at the original, is denormalization.
+      Here the copy is a promise.
+    note: 'denormalization: keep a copy'
+  - say: One more check closes the gap before the hold. The app sends the total it showed, and the hold
+      compares. If the price moved, the guest sees the new total before typing a card.
+  - say: 'The cost: a price cut after the hold isn''t applied. A move keeps the kept nights'' prices.
+      A guest who wants the cut cancels, if the plan allows, and books again.'
+    board: map@price
+  term: denormalization
+recap:
+- say: Here's the whole system. We started from a hotel's rooms, and let two guests reach for the same
+    one in every way they can.
+  board: map
+- say: Counting per room type and night let Nora in. One conditional update stopped two guests getting
+    the last room, and one transaction kept a stay whole.
+  board: flow-book
+- say: A hold with an end time kept the room while Priya paid, and the sweeper and the payment service
+    can never disagree. Request keys made retries safe, and date order made moves safe.
+- say: A sell limit lets the hotel sell past its rooms, exactly. Search reads its own copy, fed by the
+    change log, while the hold stays the only judge. And the hold copies its prices.
+  board: flow-lapse
+- say: If you remember one thing, make it this. Every check and change on a night is one statement, inside
+    one transaction, on the database. Everything else may run a little behind.

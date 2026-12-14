@@ -1,0 +1,275 @@
+# The interviewer's notes for Hotel Reservation, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: 'Let''s design booking for a hotel group. Take the Alder Hotel in Porto: guests search a city
+  for their dates, see what''s free and the price, and reserve a room. How would you build it?'
+clarifications:
+- ask: Does a guest pick a room, or a kind of room?
+  answer: A kind, such as a Deluxe King, on one of a few price plans. The front desk gives out room numbers
+    when guests arrive.
+- ask: How big is the group?
+  answer: About {{hotels}}, with about {{rooms_per_hotel}} each. Nights go on sale a year ahead.
+- ask: How long can checkout take?
+  answer: Up to {{checkout_min}}. After that, the room may go to someone else.
+- ask: How do guests pay?
+  answer: Most plans keep a card as a guarantee and are paid at the hotel. A cheaper prepaid plan is paid
+    at once and can't be refunded.
+- ask: Can guests cancel or change dates?
+  answer: Yes, on plans that allow it. A guest changing dates must not lose the nights they already had.
+- ask: Do guests always come?
+  answer: No. About {{noshow}} of a big room type's guests cancel on the day or never come. Some hotels
+    want to sell more rooms than they have on busy nights. They choose how many, and we must never sell
+    one more.
+- ask: How busy does search get?
+  answer: About {{look_to_book}} for each reservation, and a holiday weekend runs at {{peak_factor}} the
+    daily average. Search may be a few seconds behind. A reservation is never confirmed past the hotel's
+    limit.
+  shows: question
+- ask: How often do prices change?
+  answer: All day. Each hotel's pricing tool reprices the coming months, and a change can land while a
+    guest is checking out.
+- ask: One region or several?
+  answer: One for now.
+path:
+- phase: 'Scope: kind of room, checkout, payment, no-shows, search'
+  minutes: 5
+  steps: []
+- phase: 'What a row holds: rooms or counts'
+  minutes: 7
+  steps:
+  - room-calendar
+  - count-by-type
+- phase: Two guests, one room, and a stay of several nights
+  minutes: 8
+  steps:
+  - last-room
+  - whole-stay
+- phase: 'Checkout: keeping the room, paying, retries'
+  minutes: 10
+  steps:
+  - hold
+  - retry
+- phase: Changes and guests who never come
+  minutes: 8
+  steps:
+  - cancel-move
+  - overbook
+- phase: Search at the peak, and the price
+  minutes: 8
+  steps:
+  - search-copy
+  - price
+probes:
+- step: room-calendar
+  first: How would you record which rooms are free, and book a guest's three nights?
+  push:
+  - The Alder has two Garden Suites. Mia has Monday and Tuesday in one, Leo has Wednesday and Thursday
+    in the other. Another guest, Nora, wants Monday to Thursday. What does your design say?
+  good: Starts from a calendar per room or a count per night, and books a stay only when every night has
+    room. Runs Nora's case honestly.
+- step: count-by-type
+  first: Nora is turned away, though a Garden Suite is free every night. Is that right?
+  push:
+  - Does a guest need a particular room when they book?
+  - What does one row hold now?
+  good: Counts per room type and night, total and booked, and lets the desk give out rooms on arrival.
+    Knows stays always fit rooms when no night has more stays than rooms. Puts a room a guest must have,
+    such as an accessible one, in its own type.
+- step: last-room
+  first: Two guests, Priya and Tom, ask for Saturday's last Deluxe King within a millisecond. Who gets
+    it?
+  push:
+  - Walk me through both requests, read by read.
+  - What does the database do while one of them changes the row?
+  good: Sees that a read, a check and a write let both through. Does the check and the change in one statement,
+    adding one to booked only where booked is under total, and reports full when no row changed. Knows
+    the row lock makes the second wait, then see the new count. A version number and a retry also works,
+    and so does reading the row with a lock (SELECT ... FOR UPDATE), which holds the lock across a round
+    trip; ask what each costs. A count kept in a cache is a second source of truth that can disagree with
+    the database after a crash.
+- step: whole-stay
+  first: Priya's stay is three nights. Her Friday goes through, and then Saturday is full. What does she
+    have now?
+  push:
+  - How do you make three nights one decision?
+  - How many bookings a second can one night take that way?
+  good: Runs the same statement for each night in one transaction, and rolls back when any night changes
+    no row. Works out that one row takes about {{row_rate}} when a booking keeps it locked {{row_lock_ms}},
+    against {{busy_night_rate}} on the busiest night, so no queue is needed. Picks a relational database
+    for transactions across rows, row locks and unique columns. If a booking server dies mid-transaction,
+    the database undoes it after {{tx_timeout_s}} of silence, and the rows unlock.
+- step: hold
+  first: Checkout takes up to {{checkout_min}}. When does Saturday become Priya's?
+  push:
+  - Priya walks away halfway. What happens to her rooms, and who notices?
+  - The payment service answers after her time ran out. What then?
+  - Could one person keep every room at the Alder off sale?
+  good: Holds the rooms with a held count and an end time by the database's clock; a sweeper every {{sweep_s}}
+    gives back lapsed ones. Paying moves the end time {{pay_min}} later, each payment call waits {{pay_timeout_s}}
+    at most, and a declined card goes back to held. For a paying hold, the sweeper first cancels the payment,
+    which the payment service remembers, refusing later charges; if the money went through, it confirms.
+    No answer leaves it paying for the next run. Caps live holds per guest with a conditional update.
+- step: retry
+  first: Priya's phone sends her request, the reply is lost on a train, and the app sends it again. What
+    happens?
+  push:
+  - How does the server tell a repeat from a second booking?
+  - And the payment, if its reply is lost?
+  good: Has the app send a fresh key per action, the same on each retry, inserted first into a unique
+    column, so a repeat fails before touching any count and gets the first answer. Uses the hold's id
+    as the payment's key.
+- step: cancel-move
+  first: Priya moves her stay a night later, on a sold-out weekend. How?
+  push:
+  - What if Monday is full?
+  - Another guest, Omar, moves from Monday night to Friday night at the same moment. What happens?
+  - Priya's app sends the same move twice. What stops the second?
+  good: Gives back and takes in one transaction, so a full Monday undoes the move and Priya keeps her
+    stay. Touches rows in one order, by night then room type, so two moves can't wait on each other in
+    a circle. A cancel checks the booking is still confirmed, so a second cancel does nothing. A move keeps
+    the state confirmed, so it updates the booking first where its version is still the one the app saw,
+    and reads the current nights from that row. A refund or late-cancel charge is marked owed on the booking
+    row in the cancel's transaction, and a job retries it, keyed by booking id.
+- step: overbook
+  first: A tenth of the Deluxe Kings' guests never come. The Alder wants to sell more rooms than it has.
+    What do you do?
+  push:
+  - How many more?
+  - How often does someone arrive to find no room?
+  good: 'Lets the hotel set a sell limit per type and night, checked in the same statement, so it''s exact.
+    Sizes it from the spread of arrivals: about {{exp_empty}} empty on average, a spread of about {{show_sd}},
+    two spreads kept as headroom, so {{extra}} extra and a limit of {{sell_limit}}. A guest is walked
+    on about {{walk_chance}} of such nights, if guests miss independently; a cancelled flight breaks that.
+    Doesn''t do it for a small type.'
+- step: search-copy
+  first: A holiday weekend brings {{searches_peak}}. Where do searches read from?
+  push:
+  - How many counts does one search read?
+  - Your search data is a second behind. What goes wrong?
+  - How does search hear about every change, without missing one?
+  good: Works out {{cells_per_search}} per search, so {{cell_reads}}, against {{db_row_reads}} for one
+    database. Keeps counts, prices, cities and capacities in each search server's memory, about {{index_bytes}},
+    fed from the database's change log, about {{lag_s}} behind. Keeps the hold on the database, so a stale
+    result is refused at the hold.
+- step: price
+  first: The Alder raises Saturday's price while Priya types her card. What does she pay?
+  push:
+  - Where does the price she pays live?
+  - A price drops after she books. Does she get it?
+  good: Copies each night's price and version into the hold in the same transaction, charges that, and
+    keeps it on the reservation. Compares the total search showed with the hold's. A cut after the hold
+    isn't applied; a guest cancels and books again if the plan allows.
+- step: chain
+  first: Three stays want Friday and Saturday, Saturday and Sunday, and Sunday and Monday, with one room
+    left each night. Who wins?
+  good: 'Walks the waits: each waits only on a later night, so the chain ends at one that waits on nobody.
+    The third commits, the second is undone, and the first gets Saturday.'
+- step: busy-night
+  first: A festival fills Porto in minutes. What gives first?
+  good: Shows one row's pace is {{busy_headroom}} the busiest night's, and that unfinished holds are the
+    bigger cost, about {{abandoned_live}} kept off sale at the peak. Shortens holds on tight nights, and
+    caps each guest's holds.
+- step: copy-right
+  first: The stream that feeds search stops for ten minutes. What do guests see?
+  good: Search shows ten-minute-old counts, so some holds are refused and some freed rooms are missed,
+    but nobody gets a room that's gone. The change log has no number per hotel, so the reader numbers each
+    hotel's changes as it publishes them, with new values rather than steps; a gap reloads that hotel from
+    a snapshot, a restart or failover of the reader reloads every server, and a checksum catches the rest.
+- step: failover
+  first: The booking database's machine dies just after Priya's hold commits. Is her hold safe?
+  good: Only if each commit waits for the copy; a copy updated after the commit loses the last holds.
+    The app retries with the same key, so the hold is found or made once. While the copy is down, holds
+    wait or fail, and the old machine is fenced off before the copy takes over. Splits by hotel only when
+    one database can't take the writes.
+wrong_roads:
+- says: Read the count, check it, then write it
+  exposes: Two requests both read the last room, and both write.
+  shows: two-requests@read-then-write
+- says: Give each stay its room number when it books
+  exposes: A guest who fits every night can be turned away, like Nora.
+  shows: suites@question
+- says: Take each night of a stay in its own statement
+  exposes: A guest can end up with part of a stay, and giving it back can fail.
+  shows: shared-saturday@night-by-night
+- says: Take the rooms only when the guest pays
+  exposes: A guest can type a card and then lose the room.
+- says: Cancel the old stay, then book the new one
+  exposes: The guest's own nights go on sale in between.
+  shows: move@gap
+- says: Let search read the booking database
+  exposes: Search reads far more counts a second than one database serves.
+- says: Look the price up when the guest pays
+  exposes: A price change during checkout changes what the guest pays.
+  shows: reprice@current
+- says: Let the sweeper give back a hold whose payment is in flight
+  exposes: A guest can pay for rooms that went to someone else.
+levels:
+  mid: Counts rooms per type and night, takes the last room in one conditional statement, and keeps a
+    stay whole in one transaction. Adds a hold with an end time once pushed, and serves search from somewhere
+    other than the booking rows.
+  senior: Gets to counts per type without a push, and explains why rooms can be given out on arrival.
+    Designs the hold with the database's clock and a sweeper, and makes retries safe with request keys.
+    Moves dates in one transaction. Sizes search against one database, and gives it a copy fed by the
+    change log.
+  staff: Settles the payment and the sweeper end to end, so a guest never pays without a room. Orders
+    every transaction's nights by date, and says why that stops waits in a circle. Sizes the sell limit
+    from the spread of arrivals. Copies prices into the hold, keeps commits through a failover, and keeps
+    search's copy right through gaps and stops.
+rubric:
+- dimension: requirements
+  strong: Asks whether guests pick a room or a kind, how long checkout takes, how payment works, whether
+    guests cancel or fail to come, and how fresh search must be.
+  weak: Designs one booking of one room for one night, and never asks about stays, checkout or no-shows.
+  level:
+    mid: Asks about room kinds and checkout once the opening is given.
+    senior: Asks about payment, changes of date and how stale search may be.
+    staff: Also asks whether hotels sell past their rooms and how prices change, before designing.
+- dimension: estimation
+  strong: 'Does the two sums that decide something: one night''s row against the busiest night, and search''s
+    reads against one database.'
+  weak: Opens with long arithmetic that decides nothing, or never compares search with booking.
+  level:
+    mid: Compares search's reads with booking's writes.
+    senior: Works out one row's pace and search's counts a second without being asked.
+    staff: Sizes search's copy in memory and the sell limit from the spread of arrivals.
+- dimension: architecture
+  strong: A booking service on one database of counts, holds and bookings, a sweeper, a payment service,
+    a change stream from the database's log, search servers with a copy in memory, and a notifier.
+  weak: Search and booking on the same rows, with no hold and no way back for lapsed rooms.
+  level:
+    mid: Reaches counts, a hold and a separate search path, with help.
+    senior: Adds the sweeper, request keys and the change stream unprompted.
+    staff: Ties each part to the failure it stops, and covers failover and the stream stopping.
+- dimension: deepDive
+  strong: Shows why the check and the change must be one statement, why a stay is one transaction, why
+    date order stops circular waits, and how the payment and the sweeper can't disagree.
+  weak: Says the database handles it without saying how, or locks rows by reading them first.
+  level:
+    mid: Finds the last-room race once shown two requests.
+    senior: Finds the race alone, and keeps a stay whole in one transaction.
+    staff: Settles the late payment, crossing moves and lost replies end to end.
+- dimension: tradeoffs
+  strong: 'Says what each choice costs: no room number at booking, rooms off sale during holds, a walked
+    guest on rare nights, search a second or two behind, price cuts not applied.'
+  weak: Presents every choice as free.
+  level:
+    mid: Names the cost of the hold once asked.
+    senior: Weighs one statement against a version and retry, and a copy against read copies.
+    staff: Names a cost for every choice unasked, and says when they'd choose differently.
+- dimension: communication
+  strong: Starts from one hotel and two guests, and names the case that breaks each design before fixing
+    it.
+  weak: Draws the final system first, and can't say why each part is there.
+  level:
+    mid: Explains each part when asked why it's there.
+    senior: Leads the design, naming what breaks before each change.
+    staff: Keeps time across phases, and steers toward the hardest open problem.
+notes: 'Never hand over a fix. When a candidate is stuck, ask a smaller question about the case at hand,
+  such as what each request reads and when. Don''t describe a mechanism; the good answers above are for
+  judging, not for saying. Listen for the race. Most candidates read a count, check it and write it: let
+  their own walk through Priya''s and Tom''s requests show both getting the room. A version number with
+  a retry works too; ask what it costs. Locking the whole hotel or queueing its bookings also works, at
+  a cost; ask them to size one night''s row before they keep it. Taking each night apart and taking the
+  rooms only at pay both break, and so do cancel-then-book and book-then-cancel for a move. Push on the
+  payment and the sweeper only once the hold works. A candidate who sells only to the rooms is fine; ask
+  what the hotel loses. Judge by what the candidate reached alone: a step reached only after a nudge counts
+  a level lower. Keep to the phase minutes, and move on when a phase runs out, so every phase gets asked.'
