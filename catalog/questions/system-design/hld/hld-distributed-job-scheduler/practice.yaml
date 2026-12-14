@@ -1,0 +1,207 @@
+# Practice on your own: the plan, and the checkpoints a design must pass, three hints each.
+brief: Design a service that runs many teams' jobs at set times, on a shared fleet of workers. About {{schedules}}
+  recurring jobs, plus {{oneoff_day}} one-off runs, and {{top_share}} of an hour's runs set for its first
+  minute. Each due time runs once, failures are retried, times missed in an outage follow each job's rule,
+  and teams see every run.
+plan:
+- part: 'Scope: how exact, what once means, outages, sharing'
+  minutes: 5
+- part: 'A first design: the jobs table and a run for each time'
+  minutes: 6
+- part: 'Workers: claims, dead workers, frozen ones'
+  minutes: 12
+- part: The top of the hour and the scheduler's own failures
+  minutes: 12
+- part: Retries, outages and sharing between teams
+  minutes: 10
+checkpoints:
+- id: next-time
+  case: It's 9:59:59. What tells your design that Invoices is due at 10:00, and how much does it read
+    to find out?
+  passes: Each job's next time is stored in UTC with an index on it, and the store's clock says when it
+    has come. Only the rows due are read.
+  steps:
+  - one-loop
+  hints:
+  - Where is Invoices' next time kept?
+  - How do you find the few jobs due without reading them all?
+  - Store each next time in UTC, index it, and ask for the rows due by the store's clock.
+- id: crash-between
+  case: The scheduler crashes right after moving Invoices' next time to 11:00. Does the 10:00 run happen?
+    Once?
+  passes: Yes, once. The run row and the next-time move are one transaction, and the run's id comes from
+    the job and the time.
+  steps:
+  - run-row
+  hints:
+  - What was written before the crash?
+  - Two writes that must both happen belong together.
+  - Write the run row and move the next time in one transaction, with an id from the job and the time.
+- id: two-claims
+  case: Two workers ask for Invoices' run in the same millisecond. Who runs it?
+  passes: One. The claim is one update that only changes a run still queued, so the second changes nothing.
+  steps:
+  - one-worker
+  hints:
+  - Where is the claim recorded?
+  - What could the write check at the moment it writes?
+  - Set it running for this worker only if it's still queued. Only one update can win.
+- id: power-loss
+  case: Worker A loses power ten minutes into Invoices. When does another worker start it, and whose clock
+    decides?
+  passes: The claim ends {{lease_s}} after A's last heartbeat, by the store's clock, and a sweep puts
+    the run back. Another worker has it within {{restart_delay}}.
+  steps:
+  - dead-worker
+  hints:
+  - Will A ever report again?
+  - What if a claim ended by itself unless renewed?
+  - A claim of {{lease_s}}, renewed by heartbeats every {{heartbeat_s}}, and a sweep every {{reap_s}}.
+- id: hung-run
+  case: A run hangs for ever, but its worker keeps sending heartbeats. What frees the slot?
+  passes: Each job has a longest run time. Past it, the heartbeat is refused, the run is stopped, and
+    it counts as a failed try.
+  steps:
+  - dead-worker
+  hints:
+  - Heartbeats say the worker is alive, not that the job is working.
+  - What limit could each job set?
+  - 'A longest run time per job: past it, refuse the heartbeat and count a failed try.'
+- id: late-report
+  case: Worker A comes back after its run went to Worker B, and says done. What happens to its report?
+  passes: It's refused. Each claim adds one to the attempt number, and the store takes reports only from
+    the current attempt.
+  steps:
+  - quiet-worker
+  hints:
+  - How does the store tell A's claim from B's?
+  - Something that goes up with each new claim.
+  - Number each attempt, and accept a heartbeat or a finish only from the current one.
+- id: two-invoices
+  case: A sent an invoice to a customer just before freezing, and B starts from the first customer. Does
+    that customer get two?
+  passes: No. The job gets the run's id, and the mail sender sends each run id and customer once, whichever
+    attempt gets there first.
+  steps:
+  - quiet-worker
+  hints:
+  - Can the scheduler stop two attempts overlapping?
+  - What does the job need to spot a repeat?
+  - Give the job its run id. Key each invoice by run id and customer, and have the sender send each key
+    once.
+- id: minute-zero
+  case: '{{top_runs}} are set for 10:00. How many slots does your fleet need, and is Invoices still an
+    hour after its last run?'
+  passes: Strict jobs start on time and the rest at a fixed place in a window. Averaged over the first
+    minute, starts fall to {{peak_rate}}, and the fleet to {{slots}}. Invoices' place never changes.
+  steps:
+  - top-of-hour
+  hints:
+  - How many of those must start on the minute?
+  - Where could the rest go, the same place every hour?
+  - Give each job that isn't strict a fixed place in a {{spread_s}} window, from a hash of its id.
+- id: strict-burst
+  case: Ledger must start by 10:00:03. How many store writes happen in those seconds?
+  passes: Only claims, finishes and heartbeats, {{burst_writes}}, because every run was made in the minute
+    before.
+  steps:
+  - strict-second
+  hints:
+  - How many runs come due at 10:00, and how many writes does each need?
+  - Does a run have to be made at its due time?
+  - Make runs up to {{lookahead_s}} ahead, strict first, and hold them until their second.
+- id: owner-dies
+  case: The machine that makes Invoices' runs dies at 10:00:30. Does 10:02 run, and who makes it?
+  passes: Yes. Another scheduler takes the partition once its claim runs out, with a higher owner number,
+    and the next minute was already made.
+  steps:
+  - dead-scheduler
+  hints:
+  - Which runs were already made?
+  - What if schedulers held their jobs the way workers hold runs?
+  - Partitions with one owner each, a claim that ends, and an owner number the run's transaction checks.
+- id: database-down
+  case: Billing's database is down for {{downstream_down_min}}. At 10:21, what state are Billing's failed
+    runs in?
+  passes: Held, with their tries kept, and failed tests spent none. A test run worked at 10:20, and they're
+    being let out slowly.
+  steps:
+  - failing-team
+  hints:
+  - How long do all of a run's retries last?
+  - Is this one run's problem, or the team's?
+  - Hold the team's retries without spending tries, send a test a minute, and let runs out slowly when
+    it works.
+- id: outage
+  case: The scheduler is back at 9:50 after {{outage_h}} down. Does Invoices bill 4:00's hour? Does Ledger
+    start at 10:00?
+  passes: Yes to both. Invoices' rule is all, each made-up run gets its own due time, and on-time runs
+    go out before made-up ones.
+  steps:
+  - after-outage
+  hints:
+  - Would every job want its missed times run?
+  - What does a made-up run need to know?
+  - A rule for each job, each run told its own due time, and on-time runs out before made-up ones.
+- id: backfill
+  case: Search adds {{burst_runs}} at 9:59. When does Invoices start?
+  passes: At once, not behind a backfill that takes {{fifo_wait_min}} to drain. Each team has its own
+    queue, and a free slot goes to the team furthest below its share.
+  steps:
+  - two-teams
+  hints:
+  - With one queue, where is Invoices?
+  - What could Billing be promised, whatever Search does?
+  - A queue for each team, a quota and a weight, and the slot to the team furthest below its share.
+- id: one-try-left
+  case: The scheduler was down for {{outage_h}}, and Invoices' run had one try left when its worker lost
+    touch. Is it marked failed?
+  passes: No. Its worker stopped it because we were unreachable. That failure was ours, so the run goes
+    back in the queue without spending a try.
+  steps:
+  - after-outage
+  hints:
+  - Why did the worker stop the run?
+  - Whose failure was it, the job's or ours?
+  - A stop caused by our own outage spends no try; the run is queued again.
+- id: clocks
+  case: A job runs at 1:30 London time. What happens on the October night, when 1:30 comes twice?
+  passes: It runs once, at the first 1:30. The two are different times in UTC, so a rule decides, not
+    the run's id.
+  steps:
+  - clock-change
+  hints:
+  - What are the two 1:30s in UTC?
+  - Would the run's id catch the second one?
+  - 'A rule: a repeated time runs once, and a skipped one runs at the next moment.'
+self_check:
+  mid:
+  - I asked how exact a start must be and what once means.
+  - I kept each job's next time in a table with an index.
+  - I wrote a run row with the next-time move, in one transaction.
+  - I gave each run to one worker with a claim that can only win once.
+  - I made claims end unless heartbeats renew them.
+  senior:
+  - I numbered attempts and refused a late report.
+  - I said the work is at least once, and gave the job its run id.
+  - I worked out the top of the hour and spread the jobs that aren't strict.
+  - I split the schedulers into partitions with owner numbers.
+  - I gave each job a rule for missed times.
+  staff:
+  - I found the strict seconds leave the store almost no margin, and made runs ahead.
+  - I held a failing team's retries without spending tries, and let them out slowly.
+  - I shared the fleet by quota and weight, with a reserve for strict runs.
+  - I covered the store's and the dispatcher's failover, and clock changes.
+variants:
+- id: tight-starts
+  title: Starts within a tenth of a second
+  change: Some jobs must start within a tenth of a second of their time. What has to happen before the
+    time, and what does keeping workers warm cost?
+- id: chains
+  title: Jobs that wait for other jobs
+  change: A job may start only when another finishes. How does a finished run make the next one, without
+    ever making it twice?
+- id: own-machines
+  title: Teams bring their own machines
+  change: Some teams run jobs on their own machines, not the shared fleet. What stays the same, and what
+    does sharing mean then?
