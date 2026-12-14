@@ -1,0 +1,202 @@
+# Practice on your own: the plan, and the checkpoints a design must pass, three hints each.
+brief: Design a food delivery app for one big city. Nora orders a noodle bowl from Saffron House; a courier
+  carries it while she watches the arrival time, and she pays by card. Couriers carry one order at a time.
+  About {{orders_per_day}} come in, {{burst_rps}} in the busiest minutes, with {{couriers_online}} couriers
+  online. Nobody may be charged for food that didn't arrive, or charged twice.
+plan:
+- part: 'Scope: orders, couriers, who sends them, the card provider'
+  minutes: 5
+- part: The order, its key, and finding couriers
+  minutes: 7
+- part: When to send, and deciding the rush
+  minutes: 12
+- part: One courier, one order, and offers that end
+  minutes: 8
+- part: The arrival time
+  minutes: 5
+- part: Money that moves once
+  minutes: 13
+checkpoints:
+- id: resent-order
+  case: Nora's signal drops after she taps Place, and her app sends the order again. How many bowls does
+    Saffron House cook?
+  passes: One. The phone sends one key for the order every time, and the store's unique key returns the
+    first order.
+  steps:
+  - take-order
+  hints:
+  - What could be the same in both copies?
+  - The server can't tell copies apart if it makes the id.
+  - Have the phone make a key, unique in the store, and send it with every try.
+- id: couriers-near
+  case: Saffron House needs a courier. How does your design find the free ones nearby, and where are their
+    places kept?
+  passes: Places live in memory by grid cell; it searches the kitchen's cell and neighbours, widening
+    if too few are free.
+  steps:
+  - courier-index
+  hints:
+  - How long is a courier's place worth keeping?
+  - Cut the city into cells.
+  - Keep places in memory by cell, and search the cells around the kitchen.
+- id: door-wait
+  case: The kitchen takes {{prep_min}} and Theo is {{pickup_travel_min}} away. When does Theo leave, and
+    how many couriers are busy across the city?
+  passes: Theo is sent to arrive as the food is ready. That keeps {{busy_jit}} busy, not {{busy_early}}.
+  steps:
+  - send-late
+  hints:
+  - Where is Theo during the prep time if sent at once?
+  - Multiply that wait across every order.
+  - 'Give each order a start time: prep, less the trip, less time to answer.'
+- id: two-and-two
+  case: Nora's and Omar's orders come due in the same second. Theo is 5 and 11 minutes from their kitchens,
+    Ivy 2 and 3. Who goes where?
+  passes: 'Theo to Saffron House, Ivy to Bento Bar: 8 minutes in all, against 13 for nearest first.'
+  steps:
+  - decide-together
+  hints:
+  - Add up both trips for each pairing.
+  - The first order shouldn't win just by being first.
+  - Gather due orders for a few seconds and solve one assignment for least total travel.
+- id: routes-in-rush
+  case: How many routes a second does your matching ask for in the busiest minutes, and is that inside
+    what routing allows?
+  passes: 'A few nearest couriers per order: {{match_routes}}, inside the {{routing_usable}} planned.'
+  steps:
+  - decide-together
+  hints:
+  - How many orders a second, and how many couriers timed for each?
+  - Timing every courier is far too many.
+  - Time only the nearest few for each order.
+- id: old-order
+  case: One order is far from every courier, and loses round after round. Does it ever get one?
+  passes: Yes. Each round counts its trips as shorter by how long it has waited, so in the end it wins.
+  steps:
+  - decide-together
+  hints:
+  - What does least total travel do to a far-off order?
+  - Something about the order must change as it waits.
+  - Count an order's trips as shorter by how long it has waited.
+- id: matcher-stops
+  case: The matcher's machine stops at 19:50, and Nora's order comes due at 19:50:45. What happens to
+    it, and to the other orders coming due?
+  passes: A spare takes over after {{takeover_s}} with no heartbeat, reading due orders and open offers
+    from the store.
+  steps:
+  - spare-matcher
+  hints:
+  - What does the matcher know that nothing else does?
+  - Keep it all in the store.
+  - A spare watching a heartbeat reads the store and runs the next round.
+- id: double-offer
+  case: A frozen matcher wakes and offers Theo to Omar's order, as the spare offers Theo to Nora's. Does
+    Theo get two offers?
+  passes: No. An offer is one conditional update in the store that changes Theo only if he's still free;
+    the second changes nothing.
+  steps:
+  - one-offer
+  hints:
+  - Both read Theo as free first.
+  - The check and the change must be one step.
+  - Update Theo's row only where it still says free, in one transaction with the order.
+- id: pocket-phone
+  case: Theo never sees an offer. Is he stuck offered, and is Nora's order stuck waiting?
+  passes: No. The offer ends {{offer_timeout_s}} after it's made, by the store's clock, and both are free
+    again.
+  steps:
+  - offer-ends
+  hints:
+  - Who is always there to look at the offer?
+  - Give the offer an end.
+  - Stamp the end with the store's clock, and treat a lapsed offer as free.
+- id: late-accept
+  case: Theo accepts one second after his offer ends, as the next round is about to offer Nora's order
+    to Ivy. Who carries it?
+  passes: Ivy, or whoever the next round picks. Theo's accept names a lapsed offer and changes nothing.
+  steps:
+  - offer-ends
+  hints:
+  - Whose clock says the offer ended?
+  - What does the accept name?
+  - Accept only while the offer is live, by the store's clock, by its id.
+- id: every-update
+  case: Nora watches her arrival time. How often does your design call routing for her order, and why
+    not on every update?
+  passes: Once a leg, again every {{eta_refresh_s}} or off route. Every update would ask {{ping_routes}}
+    against {{routing_qps}}.
+  steps:
+  - eta
+  hints:
+  - How many couriers are moving, and how often do they update?
+  - Between updates the route hardly changes.
+  - Route once, move along it, and route again on a refresh or a trigger.
+- id: late-kitchen
+  case: Saffron House says the bowl is five minutes late. When does Nora's time change, and does routing
+    get a call?
+  passes: 'At once, with no route: the ready time moves, and the time is the later of ready and courier,
+    plus the rest.'
+  steps:
+  - eta
+  hints:
+  - What's the arrival time made of?
+  - Which part did the kitchen just change?
+  - Move the ready time; the later of ready and courier gives the new time.
+- id: never-arrived
+  case: An order is cancelled because no courier was found. What has the customer paid?
+  passes: Nothing. The money was only held, and the hold is released.
+  steps:
+  - hold-then-capture
+  hints:
+  - When was the card touched?
+  - A card can be promised without being charged.
+  - Hold at placing, capture after delivery, release on failure.
+- id: refund-twice
+  case: The support tool sends Nora's half refund twice. How much does she get back?
+  passes: Half, once. The refund's key comes from the tool, and the ledger's unique key refuses the second.
+  steps:
+  - money-record
+  hints:
+  - Where is the refund's key made?
+  - A key made on arrival differs between the copies.
+  - Have the requester make the key, and keep rows unique on order, movement and account.
+- id: crash-then-silence
+  case: The order service crashes right after writing delivered. Later the capture call gets no reply.
+    Is Nora charged, and how many times?
+  passes: Once. An owed row written with delivered survives the crash, and the relay resends with the
+    same key.
+  steps:
+  - owed-step
+  - no-answer
+  hints:
+  - What survives the crash?
+  - Write what's owed with the event, in one transaction.
+  - A relay sends owed rows with the same key, so a repeat is the same call.
+self_check:
+  mid:
+  - I asked about orders, couriers, who sends them and the card provider.
+  - I gave each order a key from the phone.
+  - I kept couriers' places in memory by cell.
+  - I held money at placing and captured after delivery.
+  senior:
+  - I worked out busy couriers sent at once against sent late.
+  - I decided each round together, and checked routes against routing.
+  - I made an offer one conditional step with an end from the store's clock.
+  - I kept the arrival time by progress along a route.
+  - I wrote money as rows only added, with a key for each step.
+  staff:
+  - I handled a frozen matcher waking.
+  - I wrote owed payment steps with the event, and sent them from a relay.
+  - I resent a silent call with its key, and asked about the hold by its id after a long silence.
+  - I covered courier drops, running short, and routing down.
+variants:
+- id: two-orders
+  title: Two orders per courier
+  change: A courier may carry two orders from nearby kitchens. What changes in the assignment, and what
+    still protects the courier?
+- id: scheduled
+  title: Orders for later
+  change: Customers can order for a set time tomorrow. How do the start time and the hold change?
+- id: groceries
+  title: Groceries instead of meals
+  change: A shop packs the order in a few minutes, and nothing goes cold. Does sending late still matter?
