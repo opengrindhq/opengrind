@@ -1,0 +1,756 @@
+# Market data feed: the story's spine, written before any other file, from the
+# question alone. Every other file of the question names these step ids. A number
+# is an id in numbers.yaml; a picture is an id in figures.yaml (map:<step> is the
+# growing map's stage for that step; <figure>:<group> is a staged figure shown up
+# to that group).
+outline: 1
+question: hld-real-time-market-data-feed
+
+hard: >-
+  Three things. Each price comes in once and goes out to many traders, so the
+  sending, not the taking in, is the heavy part. A trader must be able to tell,
+  alone, that an update never reached them, including the very last one. And one
+  trader on a slow line must cost the others nothing, without ever losing a trade.
+
+way_in:
+  main: background-first
+  also: [grow-by-pressure, follow-one-thing]
+  why: >-
+    The design turns on two facts a newcomer doesn't have. A quote, the best price
+    on offer right now, is replaced by the next one; a trade, a deal that happened,
+    is replaced by nothing. And a price comes in once but goes out to everyone who
+    watches it. So the question section teaches both on one stock, ACME, before
+    any box is drawn. Then the design grows by pressure from one server that sends
+    everything to everyone: each number from the open breaks the last design, and
+    one thing is fixed. We follow ACME's updates the whole way, to Mia's screen and
+    to Ravi's slow line. The problem in the question (three updates, one missing)
+    is paid off in step 4, and the quote and trade difference pays off in step 11,
+    where a slow trader may skip quotes but never trades.
+
+example:
+  story: >-
+    Mia trades at a small firm. Her screen watches 100 stocks, ACME among them,
+    and DUNE, a quiet one. At 9:30 the market opens and news about ACME breaks,
+    so its updates pour in. Mia's line drops for a moment and her app reconnects;
+    ACME's 42nd update went out while she was away. Ravi, at a branch office on a
+    slow line, watches ACME too, and falls behind. Later the machine that numbers
+    DUNE's updates stops, and another takes its place.
+  small: >-
+    ACME's updates at the open, numbered by us: 41 a quote at 50.10, 42 a trade
+    of 300 shares at 50.12, 43 a quote at 50.15. Mia's screen gets 41 and 43. The
+    question shows only the prices she got, 50.10 then 50.15, as a problem to keep
+    in mind: how could her app tell, without asking anyone, that one is missing?
+    Step 4 pays it off: each stock counts its own updates, so 43 after 41 is a hole
+    in ACME alone. Against that, one counter for the whole feed would show Mia
+    jumps all the time, from updates of stocks she doesn't watch.
+  values:
+    trader: Mia
+    slow_trader: Ravi
+    stock: ACME
+    quiet_stock: DUNE
+    counts: [41, 42, 43]
+    prices: ['50.10', '50.12', '50.15']
+    open: '9:30'
+
+scope:
+  asks:
+    - you: How many instruments are on the feed, and how fast do updates come?
+      them: About {{instruments}}, and {{avg_msgs_s}} on an ordinary day. At the open or when news breaks it runs {{burst_factor}} that.
+    - you: How many subscribers, and how much does each watch?
+      them: '{{subscribers}} are connected, and each watches about {{instr_per_sub}}.'
+    - you: What is an update?
+      them: A quote change or a trade. A trade must never be lost. A quote may be replaced by a newer one.
+    - you: What order do we promise?
+      them: Order for each instrument. Nothing across instruments.
+    - you: How late may a price be?
+      them: Tens of milliseconds inside our system.
+    - you: What if a subscriber is slow, or drops off?
+      them: The others are never held back. The slow one must still end up correct.
+    - you: Where do the prices come from?
+      them: Several exchanges, each with its own format and its own numbering. A stock may trade on more than one. Each exchange can resend a short stretch of what it sent.
+  must:
+    - Take each exchange's feed and turn it into one format.
+    - Send each subscriber only the instruments it asked for, in order per instrument.
+    - Let a subscriber notice a missing update, and fill it.
+    - Keep a slow subscriber from holding back anyone else, and bring it back to correct prices.
+    - Never lose a trade without telling the subscriber.
+  well:
+    - '{{peak_msgs}} at the open, {{burst_factor}} an ordinary day.'
+    - '{{subscribers}} connected, each watching about {{instr_per_sub}}.'
+    - Tens of milliseconds from the exchange's feed to the subscriber's connection.
+    - A hole found within a couple of seconds, and filled within seconds.
+  not_now:
+    - Placing or matching orders.
+    - Who may see which feed, and billing.
+    - Price history, charts and indexes built from prices.
+    - The exchanges' own systems.
+
+steps:
+  - id: one-server
+    title: Get prices from the exchanges to the traders
+    reason:
+      kind: requirement
+      says: 'Traders want each update on their screen moments after the exchange sends it.'
+    idea: >-
+      One collector per exchange turns that exchange's format into ours. It hands
+      each update to one server. Every trader's app keeps one open connection to
+      that server, and the server pushes each update down every connection as it
+      comes. Each app keeps the stocks it watches and throws the rest away.
+    moves: [simplest-design]
+    cost: Every trader is sent every update on the feed, though each watches a small slice of it.
+    leaves_open: Fine for a few traders and a quiet day. At the open, almost all of what we send is thrown away.
+    numbers: []
+    term: fan-out
+    pictures: [map:one-server]
+    ask: What's the simplest way to get an exchange's price onto Mia's screen?
+    wrong:
+      - says: 'Let each trader''s app ask the server every second'
+        breaks: 'a price can be a second old before Mia asks, and tens of milliseconds were asked for'
+    exit: Why does the server push updates instead of waiting to be asked?
+
+  - id: only-watched
+    title: Send each trader only what they watch
+    reason:
+      kind: number
+      n: peak_msgs
+      against: sub_peak_msgs
+      says: 'At the open Mia is sent {{peak_msgs}}. Her {{instr_per_sub}} make up {{sub_peak_msgs}} of them.'
+    idea: >-
+      The server decides who gets each update, not the app. When Mia's app
+      connects, it says which stocks she watches. The server keeps a registry, a
+      table from each stock to the connections that watch it. Each update is
+      looked up there and sent only to ACME's watchers.
+    moves: [breaking-number, options-with-verdicts]
+    options:
+      - try: 'Send everything, and let each app filter'
+        verdict: breaks
+        why: 'each trader is sent the whole burst, and keeps a sliver of it'
+      - try: 'A connection per stock, and Mia opens one per stock she watches'
+        verdict: 'works at a cost'
+        why: 'a hundred connections per trader, and changing her list means opening and closing them'
+      - try: 'Filter at the server, from a registry of who watches what'
+        verdict: 'our pick'
+    cost: >-
+      A lookup per update. The registry sits in the server's memory, so the
+      lookup is a hash table read, with no round trip.
+    leaves_open: >-
+      Each update now goes out to every trader who watches it. At the open that
+      is far more sending than one server can do.
+    numbers: [peak_msgs, sub_peak_msgs]
+    term: publish-subscribe
+    pictures: [sent-and-used, watch-table, map:only-watched]
+    ask: Mia watches a hundred of the stocks. Who should decide which updates reach her?
+    wrong:
+      - says: 'Her app, it knows what she watches'
+        breaks: 'it is sent the whole burst first, and throws nearly all of it away'
+    exit: Why filter at the server rather than in the trader's app?
+
+  - id: many-gateways
+    title: Push tens of millions of updates a second
+    reason:
+      kind: number
+      n: peak_deliveries
+      against: gateway_cap
+      says: >-
+        Each stock has {{subs_per_instr}} on average, so the open sends
+        {{peak_deliveries}}. One server pushes {{gateway_cap}} at most.
+    idea: >-
+      Split the sending over many gateways, servers that each hold some traders'
+      connections and their part of the registry. Every gateway needs every
+      update, so the collectors write updates to a log, an ordered list that
+      readers go through at their own pace, such as Kafka. Each gateway reads the
+      log and sends each update to its own traders who watch that stock. We plan
+      each gateway at {{target_util}} of what it can push, plus one spare.
+    moves: [breaking-number]
+    cost: >-
+      {{gateways}}, and each reads the whole log, since its traders watch stocks
+      all over it. A gateway that restarts drops the connections it held.
+    leaves_open: >-
+      An update can now be lost on its way to Mia: her connection drops for a
+      moment, or her gateway restarts, and she reconnects to live updates.
+      Remember the problem from the question.
+    numbers: [subs_per_instr, peak_deliveries, gateway_cap, target_util, gateways]
+    term: log
+    pictures: [in-out, map:many-gateways]
+    ask: What comes in at the open, and what goes out? Which one decides how many machines we need?
+    wrong:
+      - says: 'Size for what comes in from the exchanges'
+        breaks: 'what goes out is {{subs_per_instr}} times bigger'
+      - says: 'Have the collectors send straight to every gateway'
+        works_at_a_cost: 'every collector holds a connection to every gateway, and a gateway that restarts can''t read back what it missed'
+    exit: Why is sending the heavy part of this system, not taking in?
+
+  - id: count-each
+    title: Let a trader spot a missing update
+    reason:
+      kind: example
+      says: 'The problem: Mia''s line drops for a moment at the open. Her app reconnects and gets ACME at 50.10, then at 50.15. The trade at 50.12 between them went out while she was away. Her screen shows a wrong last trade, and nothing tells her.'
+    idea: >-
+      Give each stock its own count. One sequencer sits between the collectors
+      and the log and gives each ACME update ACME's next number, from whichever
+      exchange it came. Mia's app knows the last count it holds for ACME, and
+      expects one more. 43 after 41 is a hole in ACME, and in ACME alone. The
+      order we promise is the order the sequencer gave, not any clock. A count
+      only covers what the sequencer saw, so each collector keeps an update until
+      the sequencer confirms it, sends in the exchange's order, and after a break
+      resends from the first unconfirmed one. The sequencer drops any exchange
+      number at or below the last it counted from that exchange. An open
+      connection never loses or reorders; updates go missing when a line breaks,
+      a server restarts or hands over, or we drop some on purpose.
+    moves: [tiny-example, options-with-verdicts]
+    options:
+      - try: 'Order by the time the exchange stamped'
+        verdict: breaks
+        why: 'two ACME trades can carry the same stamp, and clocks differ between exchanges'
+      - try: 'The log''s own position, one counter for the whole feed'
+        verdict: breaks
+        why: 'Mia sees jumps all the time from stocks she doesn''t watch, so a jump says nothing'
+      - try: 'The exchanges'' own numbers'
+        verdict: breaks
+        why: 'two exchanges'' numbers can''t be compared, and ACME may trade on both'
+      - try: 'A count per stock, from one sequencer'
+        verdict: 'our pick'
+    worked: >-
+      ACME's updates get 41, 42 and 43. Mia gets 41 and 43: 43 is not 41 plus
+      one, so 42 is missing. With one counter for the feed, the same three might
+      be 1,007, 1,012 and 1,019, and a jump of five or seven is normal for her.
+    cost: >-
+      No order across stocks. And every update passes one sequencer, and one log
+      that isn't split.
+    leaves_open: >-
+      At the open that is {{peak_msgs}} through one sequencer and one log. And Mia
+      can see a hole, but not yet fill it.
+    numbers: []
+    term: sequence-number
+    pictures: ['acme-arrivals:counted', two-counters, map:count-each]
+    ask: Mia's app got 50.10, then 50.15. How could it tell, on its own, that something came between?
+    wrong:
+      - says: 'Use the time the exchange stamped'
+        breaks: 'two trades can carry the same stamp, and a gap in time is normal on a quiet stock'
+      - says: 'Use the log''s position'
+        breaks: 'it counts every stock, so Mia sees jumps for stocks she doesn''t watch'
+    exit: Why must the count belong to one stock, and not to the whole feed?
+
+  - id: split-log
+    title: Take the burst at the open
+    reason:
+      kind: number
+      n: peak_msgs
+      against: partition_usable
+      says: 'The open brings {{peak_msgs}}. One part of the log takes {{partition_cap}} at most, and we plan it for {{partition_usable}}.'
+    idea: >-
+      Split the log into partitions by stock. ACME's name picks its partition, so
+      all of ACME's updates sit in one partition, in order. Each partition has one
+      sequencer, which numbers that partition's stocks and is the only one that
+      writes to it. A gateway reads each partition in order, so ACME's 42 always
+      reaches it before 43.
+    moves: [breaking-number, options-with-verdicts]
+    options:
+      - try: 'Spread updates over partitions in turn'
+        verdict: breaks
+        why: 'ACME''s 42 and 43 land on two partitions, a gateway may read 43 first, and two sequencers would number ACME'
+      - try: 'A partition per exchange'
+        verdict: breaks
+        why: 'exchanges differ hugely in size, and ACME on two exchanges gets two owners'
+      - try: 'A partition chosen by the stock''s name'
+        verdict: 'our pick'
+    cost: >-
+      A busy stock stays on one partition. Every partition already carries its
+      planned share at the open, so ACME at its busiest, {{hot_instr_peak}}, takes
+      its partition to {{partition_with_hot}}: under the limit, over the plan. So
+      each stock known to get busy gets a partition of its own.
+    leaves_open: >-
+      Every gateway now reads every partition, since its traders watch stocks
+      all over the log.
+    numbers: [peak_msgs, partition_cap, partition_usable, partitions, hot_instr_peak, partition_with_hot]
+    term: partition-key
+    pictures: ['split-ways:turns', 'split-ways:stocks', partition-load, map:split-log]
+    ask: One log can't take the open. How do we split it without breaking ACME's order?
+    wrong:
+      - says: 'Spread updates evenly, in turn'
+        breaks: 'ACME''s 43 can reach a gateway before its 42'
+      - says: 'One partition per exchange'
+        breaks: 'one exchange is far bigger than the rest, and ACME may trade on two'
+    exit: Why does splitting by stock keep each stock in order?
+
+  - id: feed-gateways
+    title: Feed every gateway from one read of the log
+    reason:
+      kind: number
+      n: log_read_bw
+      against: log_send_cap
+      says: >-
+        Each of the {{gateways}} reads the whole log, {{ingest_bw}}. So the log
+        sends {{log_read_bw}}, and its machines send {{log_send_cap}} together.
+    idea: >-
+      Put a tier of relays between the log and the gateways. A relay reads every
+      partition once and copies what it reads to a few gateways, in the same
+      order, with each entry's place in the log. One relay's link sends
+      {{relay_send}}, so it feeds {{relay_fanout}}. The log now sends one copy
+      per relay. A gateway whose relay fails asks another for what follows the
+      last place it read.
+    moves: [breaking-number, options-with-verdicts]
+    options:
+      - try: 'More copies of the log, to share the reading'
+        verdict: 'works at a cost'
+        why: 'each copy stores every update and takes every write, to serve reads'
+      - try: 'Relays that each read the log once and copy it on'
+        verdict: 'our pick'
+      - try: 'Let the network copy each update to every gateway'
+        verdict: 'works at a cost'
+        why: 'only on a network that copies packets for us, and a copied packet can be lost'
+    cost: >-
+      {{relays}}, and one more hop of well under a millisecond. Each gateway still
+      reads every update, {{peak_msgs}}; checking one against the registry is
+      cheap, and a gateway reads up to {{gateway_read_cap}}.
+    leaves_open: Mia can see a hole now. She still can't fill it.
+    numbers: [gateways, ingest_bw, log_read_bw, log_send_cap, relay_send, relay_fanout, relays, relay_read_bw]
+    term: null
+    pictures: [log-reads, map:feed-gateways]
+    ask: Every gateway reads the whole log. How much does the log send, and how do we cut it?
+    wrong:
+      - says: 'Let each gateway read only the partitions it needs'
+        breaks: 'its traders watch stocks in every partition, so it needs them all'
+    exit: Why does a relay cut what the log sends, though each gateway still reads every update?
+
+  - id: fill-hole
+    title: Fill the hole
+    reason:
+      kind: example
+      says: 'Mia''s app holds ACME 41 and gets 43. The trade 42 is missing, and her screen shows the wrong last trade.'
+    idea: >-
+      Mia's app marks ACME as uncertain on her screen, and asks a replay service
+      for ACME 42 to 42. The replay service reads the log like a gateway does, and
+      keeps the last {{replay_window_s}} in memory, indexed by stock and count. It
+      finds ACME 42 and sends it. The app puts it in place and clears the mark.
+      Live updates keep coming while it waits, so ACME's current price is right
+      all along.
+    moves: [numbered-flow]
+    cost: >-
+      The replay service holds {{replay_bytes}}, spread over its machines by
+      partition. A hole older than {{replay_window_s}} can't be filled this way.
+      If the replay service doesn't answer within a second, the app asks again,
+      waiting longer each time, and ACME stays marked.
+    leaves_open: >-
+      A hole is found only when the next update comes. If DUNE's last trade
+      before a quiet spell is lost, nothing comes after it.
+    numbers: [replay_window_s, replay_bytes]
+    term: gap-fill
+    pictures: [missed-range, 'kept-window:inside', map:fill-hole]
+    ask: Mia's app knows 42 is missing. Where does it get it from?
+    wrong:
+      - says: 'Ask the exchange again'
+        breaks: 'the exchange doesn''t know our counts, and thousands of traders would be asking it'
+      - says: 'Ask the gateway to resend'
+        works_at_a_cost: 'a gateway would have to keep every update it sent, for every trader, and a restarted gateway has none'
+      - says: 'Read the log by stock and count'
+        breaks: 'a log reads by place, not by stock, so finding ACME 42 means scanning'
+    exit: Why does the replay service keep its own copy, indexed by stock and count?
+
+  - id: last-update
+    title: Tell a quiet stock from a lost update
+    reason:
+      kind: example
+      says: 'At 11:02 DUNE trades at 18.40, count 57, then goes quiet for a long while. Mia''s line had died a moment before, without either end noticing. She reconnects, and nothing after 57 shows the hole.'
+    idea: >-
+      Every second, the gateway puts a heartbeat in each trader's stream, behind
+      the updates already sent: the latest count of every stock she watches.
+      Mia's app holds DUNE 56, and the heartbeat says 57, so 57 is a hole, found
+      within a second and filled like any other. If nothing comes for two
+      seconds, not even a heartbeat, her line is dead: the app marks every stock stale and reconnects.
+    moves: [tiny-example]
+    cost: Up to {{instr_per_sub}} counts a second per trader, small next to the updates.
+    leaves_open: >-
+      Two things still have no answer. Where does a trader start when she opens
+      her app? And what about a hole older than the replay service keeps?
+    numbers: [instr_per_sub]
+    term: heartbeat
+    pictures: [lost-last, map:last-update]
+    ask: DUNE's last trade before a quiet spell is lost. How does Mia ever find out?
+    wrong:
+      - says: 'If no update comes for a while, ask for the latest one'
+        works_at_a_cost: 'a quiet stock looks just like a lost update, so every quiet stock is asked about, by every trader'
+      - says: 'Send a heartbeat with only the stocks that moved'
+        breaks: 'DUNE moved once, at 11:02, so the one heartbeat that names 57 may be the one Mia missed'
+    exit: Why can't a count alone catch the last update before a quiet spell?
+
+  - id: start-price
+    title: Start from the latest price
+    reason:
+      kind: example
+      says: 'Mia opens her app at 9:25, before the open. ACME last moved at count 38. What does she see first, and which count should she expect next?'
+    idea: >-
+      A latest-state store keeps, for each stock, its quote from each exchange and
+      its last trade, with the count they were taken at. It reads the log like a
+      gateway does. When Mia subscribes, the gateway adds her to the registry and
+      holds ACME's live updates for her. Then it reads ACME's state, at count 38,
+      sends it, and releases the held updates above 38. If the store is behind
+      and the first held update is above 39, that is a hole, filled by the replay
+      service. A reconnect works the same way, and the app checks the state's
+      count against the one it holds. For a hole older than the replay window,
+      the replay service fetches the snapshot from the store, sends it instead,
+      and tells Mia which counts the stock lost.
+    moves: [numbered-flow]
+    cost: >-
+      A hole older than {{replay_window_s}} is filled with the latest price, not the
+      updates in between. Mia is told, so nothing is lost silently.
+    leaves_open: Everything so far assumes Mia reads as fast as we send. Ravi doesn't.
+    numbers: [replay_window_s]
+    term: snapshot
+    pictures: [subscribe, 'kept-window:outside', map:start-price]
+    ask: Mia opens her app at 9:25. What does she see first, and how does she know the next update follows it?
+    wrong:
+      - says: 'Wait for ACME''s next update'
+        breaks: 'a quiet stock shows nothing for minutes, and she has no count to check the next one against'
+      - says: 'Replay the day from the log'
+        breaks: 'the replay service keeps only {{replay_window_s}}, and she only needs the price now'
+      - says: 'Send the state first, then add her to the registry'
+        breaks: 'an update that comes between the two reaches neither, and nothing after it is a hole she can see'
+    exit: Why does the latest state carry the count it was taken at?
+
+  - id: own-queue
+    title: Keep a slow trader from holding back the rest
+    reason:
+      kind: example
+      says: >-
+        Ravi's line takes half of what the open sends him. The gateway writes to
+        Ravi, waits for his line, and Mia, on the same gateway, waits behind him.
+    idea: >-
+      Give each connection its own bounded queue on the gateway. The gateway puts
+      each update in the queues of its watchers and moves on; a separate writer
+      (a writer, a small task per connection) sends from each queue as fast as that line takes it. Heartbeats go through the
+      same queue, so one never gets ahead of an update it counts. Ravi's queue
+      grows, and Mia's doesn't notice.
+    moves: [wrong-answer-failing, options-with-verdicts]
+    options:
+      - try: 'Wait for each trader before sending the next update'
+        verdict: breaks
+        why: 'one slow line slows everyone on the gateway'
+      - try: 'One shared queue per gateway'
+        verdict: breaks
+        why: 'Ravi''s backlog sits in front of Mia''s updates'
+      - try: 'A bounded queue for each connection'
+        verdict: 'our pick'
+    cost: >-
+      At the open Ravi is sent {{sub_peak_msgs}} and takes {{slow_drain}}, so his
+      queue grows by {{slow_backlog_bytes}}. His queue of {{buffer_bytes}} fills in {{slow_fill_s}}, and when full, his
+      prices are {{full_lag_s}} behind the market.
+    leaves_open: >-
+      Ravi no longer hurts anyone, but once his queue is full it stays full,
+      new updates have nowhere to go, and a price seconds old can cost him real money.
+    numbers: [sub_peak_msgs, slow_drain, slow_backlog_bytes, buffer_bytes, slow_fill_s, full_lag_s]
+    term: slow-consumer
+    pictures: ['one-loop:waiting', 'one-loop:apart', ravi-queue, map:own-queue]
+    ask: Ravi's line takes half of what we send him. What happens to Mia on the same gateway?
+    wrong:
+      - says: 'Slow the sending down until Ravi keeps up'
+        breaks: 'everyone on the gateway gets Ravi''s speed'
+      - says: 'Give Ravi a bigger queue'
+        works_at_a_cost: 'it only fills later, and the bigger it is, the older his prices'
+    exit: Why does a queue per connection keep Ravi's backlog from reaching Mia?
+
+  - id: trim-queue
+    title: Catch a slow trader up
+    reason:
+      kind: number
+      n: slow_drain
+      against: sub_peak_msgs
+      says: 'Ravi takes {{slow_drain}}, and {{sub_peak_msgs}} come for him. His queue grows every second of the open.'
+    idea: >-
+      Once more waits in Ravi's queue than his line takes in a second, the gateway
+      keeps only the latest quote of each stock on each exchange, and every trade.
+      A newer quote replaces an older one; nothing replaces a trade. Trades alone
+      are {{trade_rate}}, well under what Ravi takes, so a trim leaves his queue
+      short, he stays within about a second, and each stock's quote still moves
+      about {{quote_refresh}}. Each update enters a queue saying which count it
+      follows; when a trim drops one, the next kept update of that stock takes
+      over what it followed, so a skipped quote doesn't look like a hole while a
+      hole from before the queue still shows. A trim drops any waiting heartbeat
+      and queues a fresh one behind the kept updates. A line slower than the
+      trades alone, such as {{very_slow_drain}}, is cut off with a note. He
+      reconnects with his last counts, like any reconnect, and must watch fewer
+      stocks if it happens again.
+    moves: [breaking-number, options-with-verdicts]
+    options:
+      - try: 'Drop whatever doesn''t fit the queue'
+        verdict: breaks
+        why: 'a dropped trade is gone, and Ravi never knows'
+      - try: 'Keep the latest quote of each stock on each exchange, and every trade'
+        verdict: 'our pick'
+    worked: >-
+      Ravi's queue holds ACME quote 8,041 at 50.31, trade 8,042, quote 8,043 at
+      50.35. The gateway drops quote 8,041 and keeps 8,042 and 8,043. Ravi gets
+      8,042, following 8,040, then 8,043, following 8,042. His app
+      checks "follows", not "one more", and sees no hole.
+    cost: >-
+      Ravi skips prices in between, never a trade. The rule for a hole changes
+      for every trader: an update must follow the last count the app holds.
+    leaves_open: >-
+      Every part so far trusts one sequencer per partition. What happens when the
+      machine numbering DUNE stops?
+    numbers: [slow_drain, sub_peak_msgs, trade_rate, quote_refresh, very_slow_drain]
+    term: conflation
+    pictures: [ravi-backlog, read-rates, map:trim-queue]
+    ask: Ravi's queue grows every second. Which updates can he do without, and which can't he?
+    wrong:
+      - says: 'Drop the oldest updates when the queue is full'
+        breaks: 'a dropped trade is lost, and Ravi''s app can''t tell'
+      - says: 'Cut Ravi off at once'
+        works_at_a_cost: 'he reconnects into the same open and falls behind again, when skipping quotes would have kept him up'
+    exit: Why may a quote be skipped but never a trade?
+
+  - id: new-owner
+    title: Replace a sequencer that stops
+    reason:
+      kind: example
+      says: >-
+        At 14:10 DUNE's sequencer writes 58 to the log, then freezes before it
+        tells the collector. A new sequencer takes over. Then the old one wakes,
+        sure it still owns DUNE's partition, and numbers the next trade 59. So
+        does the new one.
+    idea: >-
+      Who owns a partition is kept in a small coordination store under a lease, a
+      claim that runs out unless renewed. Each new owner gets the next epoch, a
+      number that only grows. It first writes its epoch to the partition, and
+      from then on the log refuses any write carrying an older one. Then it loads
+      every stock's last count and last exchange numbers from the latest-state
+      store, once the store has read to the log's end. A quiet stock's last entry
+      may be hours back in the log, so the store is where its count is found. When
+      the collector resends the trade that became 58, the new owner finds its exchange
+      number already counted and drops it. A write counts once most copies of the
+      partition hold it, and relays read only those. While no one owns the
+      partition, its ticks stop; the heartbeat says how long since anything was
+      written to each partition, so Mia's app marks its stocks stale.
+    moves: [tiny-example, numbered-flow]
+    cost: >-
+      DUNE's partition pauses for {{lease_s}} while the lease runs out, plus the
+      takeover.
+      Mia sees its stocks marked stale until updates return.
+    leaves_open: Nothing. This is the final design.
+    numbers: [lease_s]
+    term: fencing-token
+    pictures: [two-owners, map:new-owner]
+    ask: Two machines both think they own DUNE's partition. How do we make sure only one count 59 ever exists?
+    wrong:
+      - says: 'The old one checks the coordination store before each write'
+        breaks: 'it can freeze between the check and the write, and write after it lost the lease'
+      - says: 'The new one starts from the end of the log'
+        breaks: 'a stock quiet longer than the log''s end shows has no entry there, so its count would start again'
+    exit: Why does the log, not the sequencer, decide whose write counts?
+
+final:
+  picture: map:final
+  flows:
+    - id: flow-trade
+      title: One trade of ACME, end to end
+      lines:
+        - An exchange sends a trade of ACME. Its collector turns it into our format and keeps it until the sequencer confirms.
+        - The collector sends it to the sequencer of ACME's partition, picked from ACME's name.
+        - The sequencer gives it ACME's next count and its epoch, and writes it to the log.
+        - The relays read the partition in order and copy it to the gateways. The replay service and the latest-state store read it too.
+        - Mia's gateway finds her in its registry and puts the trade in her queue.
+        - Her writer sends it with the count it follows. Her app checks that it holds that count and shows the trade.
+    - id: flow-subscribe
+      title: Mia opens her app
+      lines:
+        - Mia's app connects to a gateway and sends her list of stocks.
+        - The gateway adds her to the registry, and holds her live updates.
+        - It reads each stock's latest state and its count, and sends them.
+        - It releases the held updates above each count.
+        - Every second a heartbeat tells her app each watched stock's latest count.
+  stored: stores
+
+recap:
+  picture: map:final
+  check_yourself: from-exits      # one question per step, from each step's exit
+
+go_deeper:
+  - id: many-return
+    title: 'Many traders return at once'
+    covers: 'a network fault drops {{storm_subs}} for {{outage_s}}; the replay is {{storm_bytes}}, sent at most {{replay_cap}}, so {{storm_s}}; a random wait before reconnecting, small holes first'
+    pictures: [storm]
+  - id: busy-stock
+    title: 'A stock that gets busy'
+    covers: 'a stock no one expected gets busy; two on one partition make {{two_hot_load}}, over the limit; moving one with a last entry that says it moved; collectors switch only after it; gateways hold the new partition until they read it; the replay service reading across the move'
+    pictures: [move]
+  - id: multicast
+    title: 'Why not multicast to every trader?'
+    covers: 'inside our own network, multicast from a reader of the log (once most copies hold a write) can replace the relays, and a gateway fills a lost packet like a trader; traders reach us over networks that do not carry it, and each needs its own pace'
+  - id: other-failures
+    title: 'Other things that fail'
+    covers: 'an exchange update the collector missed; a collector fails and the exchange resends from the oldest unconfirmed number, or traders are told of a loss; a log machine fails, copies on three; a gateway fails; the replay service or latest-state store fails, a second copy and a rebuild'
+  - id: every-quote
+    title: 'A trader who needs every quote'
+    covers: 'a lossless mode with a bigger queue and a cut-off when it fills, never a trim, and a catch-up path off the live one'
+  - id: regions
+    title: 'Serving several regions'
+    covers: 'one count per stock everywhere; relays and gateways per region reading the same log, repair from the nearest copy, and a region cut off shows its stocks stale'
+  - id: correct-not-up
+    title: 'Knowing the feed is right'
+    covers: 'a checker that subscribes like any trader and reports holes, repairs and stale stocks, and the delay from exchange to trader'
+
+pictures:
+  - id: question
+    shows: 'Exchanges in, traders out: one price, many screens'
+    kind: 'question picture'
+    look: sketch
+    where: question
+  - id: quote-trade
+    shows: 'Two quotes of ACME, the newer replacing the older, and a trade that stays'
+    kind: 'hand-made drawing'
+    look: sketch
+    where: question
+  - id: acme-arrivals
+    shows: 'Three ACME prices Mia receives, then the same with their counts'
+    kind: 'row of updates, two stages'
+    look: sketch
+    where: [question, count-each]
+    stages: [arrived, counted]
+  - id: map
+    shows: 'The system, a stage per step'
+    kind: 'growing system map'
+    look: sketch
+    where: 'every step'
+    stages: [one-server, only-watched, many-gateways, count-each, split-log, feed-gateways, fill-hole, last-update, start-price, own-queue, trim-queue, new-owner]
+    note: 'the one server becomes the gateways at many-gateways; the one sequencer becomes one per partition at split-log; relays come at feed-gateways; the coordination store comes at new-owner'
+  - id: sent-and-used
+    shows: 'What Mia is sent at the open against what she uses, to scale'
+    kind: 'bar chart to scale'
+    look: clean
+    where: only-watched
+  - id: watch-table
+    shows: 'The registry: each stock and the connections that watch it'
+    kind: table
+    look: clean
+    where: only-watched
+  - id: in-out
+    shows: 'Updates in, updates out, and one gateway''s limit, to scale'
+    kind: 'bar chart to scale'
+    look: clean
+    where: many-gateways
+  - id: two-counters
+    shows: 'The same three ACME updates under one feed counter and under ACME''s count'
+    kind: 'two rows of numbers'
+    look: sketch
+    where: count-each
+  - id: split-ways
+    shows: 'ACME''s updates spread in turn, and by stock'
+    kind: 'partitions side by side, two stages'
+    look: sketch
+    where: split-log
+    stages: [turns, stocks]
+  - id: partition-load
+    shows: 'One partition''s load at the open, alone and with ACME, against its plan and limit'
+    kind: 'bar chart to scale'
+    look: clean
+    where: [split-log, busy-stock]
+  - id: log-reads
+    shows: 'What the log sends with every gateway reading it, and with relays, to scale'
+    kind: 'bar chart to scale'
+    look: clean
+    where: feed-gateways
+  - id: missed-range
+    shows: 'Mia asks for ACME 42, the replay service finds it'
+    kind: 'numbered flow'
+    look: sketch
+    where: fill-hole
+  - id: kept-window
+    shows: 'What the replay service keeps, and what a hole older than that gets'
+    kind: 'bands on a time axis'
+    look: clean
+    where: [fill-hole, start-price]
+    stages: [inside, outside]
+  - id: lost-last
+    shows: 'DUNE 57 lost before a quiet spell, and the next heartbeat'
+    kind: timeline
+    look: clean
+    where: last-update
+  - id: subscribe
+    shows: 'Mia opens her app: held updates, the latest state, then updates after its count'
+    kind: 'numbered flow'
+    look: sketch
+    where: start-price
+  - id: one-loop
+    shows: 'One gateway sending to Ravi and Mia, then each with a queue'
+    kind: 'timeline, two stages'
+    look: sketch
+    where: own-queue
+    stages: [waiting, apart]
+  - id: ravi-queue
+    shows: 'Ravi''s queue at the open, second by second, to scale'
+    kind: 'line chart to scale'
+    look: clean
+    where: own-queue
+  - id: ravi-backlog
+    shows: 'Ravi''s queue before and after older quotes are dropped'
+    kind: 'queue, staged'
+    look: sketch
+    where: trim-queue
+  - id: read-rates
+    shows: 'What Ravi is sent, his trades alone, and what slow lines take'
+    kind: 'bar chart to scale'
+    look: clean
+    where: trim-queue
+  - id: two-owners
+    shows: 'An old and a new sequencer both writing DUNE 59'
+    kind: step-through
+    look: sketch
+    where: new-owner
+  - id: flow-trade
+    shows: 'One trade of ACME, end to end'
+    kind: 'numbered flow, animated'
+    look: sketch
+    where: final
+  - id: flow-subscribe
+    shows: 'Mia opens her app'
+    kind: 'numbered flow'
+    look: sketch
+    where: final
+  - id: stores
+    shows: 'What''s stored where'
+    kind: tables
+    look: clean
+    where: final
+  - id: storm
+    shows: 'Traders returning after a fault, and the replay over time'
+    kind: chart
+    look: clean
+    where: 'go deeper'
+  - id: move
+    shows: 'Moving a busy stock to a partition of its own'
+    kind: step-through
+    look: sketch
+    where: 'go deeper'
+
+# numbers_draft (formula sketches; numbers.yaml computes every value):
+#   givens: instruments, avg_msgs_s, burst_factor, msg_bytes, subscribers,
+#     instr_per_sub, gateway_cap, target_util, gateway_read_cap, log_send_cap,
+#     relay_send, partition_cap, partition_util, hot_instr_peak, replay_window_s,
+#     buffer_bytes, slow_drain_pct, very_slow_pct, quote_share, lease_s,
+#     outage_s, reconnect_pct, replay_cap
+#   peak_msgs          = avg_msgs_s * burst_factor
+#   ingest_bw          = peak_msgs * msg_bytes
+#   subs_per_instr     = subscribers * instr_per_sub / instruments
+#   peak_deliveries    = peak_msgs * subs_per_instr
+#   sub_peak_msgs      = peak_deliveries / subscribers
+#   gateways           = ceil(peak_deliveries / (gateway_cap * target_util)) + 1
+#   log_read_bw        = ingest_bw * gateways
+#   relay_fanout       = floor(relay_send / ingest_bw)
+#   relays             = ceil(gateways / relay_fanout) + 1
+#   relay_read_bw      = relays * ingest_bw
+#   partition_usable   = partition_cap * partition_util
+#   partitions         = ceil(peak_msgs / partition_usable)
+#   partition_with_hot = peak_msgs / partitions + hot_instr_peak
+#   two_hot_load       = peak_msgs / partitions + 2 * hot_instr_peak  (go deeper)
+#   replay_bytes       = ingest_bw * replay_window_s
+#   slow_drain         = sub_peak_msgs * slow_drain_pct
+#   slow_backlog_bytes = (sub_peak_msgs - slow_drain) * msg_bytes
+#   slow_fill_s        = buffer_bytes / slow_backlog_bytes
+#   full_lag_s         = buffer_bytes / (slow_drain * msg_bytes)
+#   trade_rate         = sub_peak_msgs * (1 - quote_share)
+#   quote_refresh      = (slow_drain - trade_rate) / instr_per_sub
+#   very_slow_drain    = sub_peak_msgs * very_slow_pct
+#   gap_bytes          = sub_peak_msgs * outage_s * msg_bytes          (go deeper)
+#   storm_subs         = subscribers * reconnect_pct                  (go deeper)
+#   storm_bytes        = storm_subs * gap_bytes                       (go deeper)
+#   storm_s            = storm_bytes / replay_cap                     (go deeper)

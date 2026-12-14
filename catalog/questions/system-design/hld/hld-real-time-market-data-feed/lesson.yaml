@@ -1,0 +1,476 @@
+# Sam's lesson for the market data feed: one entry per outline step, in its order, written ahead for speech.
+# Numbers are {{id}} from numbers.yaml; a board is a figure, figure@group, or map@step.
+steps:
+- step: one-server
+  frame: We're building a market data feed. Exchanges send prices, and traders' screens show them. Let's
+    start with the simplest thing that works.
+  ask: What's the simplest way to get an exchange's price onto Mia's screen?
+  answers:
+    right:
+    - Turn each exchange's format into ours, and have one server push every update to every trader's app
+      over an open connection.
+    - One server that keeps a connection to each app, and pushes each price as it comes.
+    wrong:
+    - says: Let each app ask the server every second
+      breaks: A price could be a second old before Mia sees it. We were asked for tens of milliseconds,
+        so the server pushes instead.
+    - says: Send only the stocks each trader watches
+      breaks: 'Good instinct, and we''ll get there next. For now, start with the very simplest: everything
+        to everyone.'
+  hint: Should Mia's app keep asking for prices, or should prices come to it?
+  beats:
+  - say: 'Each exchange sends updates in its own format. A collector, one small program per exchange,
+      turns them into ours: stock, quote or trade, price, size.'
+  - say: Two kinds of update matter. A quote is the best price on offer right now, and a newer one replaces
+      it. A trade is a deal that happened, and nothing replaces it.
+    board: quote-trade
+    note: 'quote: replaced. trade: kept'
+  - say: The collector hands each update to one server. Every trader's app keeps one open connection to
+      it, a line that stays up between them.
+  - say: The server pushes each update down every connection as it comes. Each app keeps the stocks its
+      trader watches, and throws the rest away.
+    board: map@one-server
+  - say: Push, not ask. If the app asked every second, a price could be a second old. With an open line,
+      it arrives as soon as the server has it.
+  - say: One message in and many copies out is called fan-out. Here, every update fans out to every trader.
+    note: 'fan-out: one in, many out'
+  - say: That's fine for a few traders on a quiet day. But each trader watches a small slice, and is sent
+      all of it.
+  term: fan-out
+- step: only-watched
+  frame: At the open, the whole feed runs at {{peak_msgs}}, and every app is sent all of it.
+  ask: Mia watches a hundred of the stocks. Who should decide which updates reach her?
+  answers:
+    right:
+    - The server. Her app tells it which stocks she watches, and the server sends only those.
+    - Filter at the server, with a table of which connections watch each stock.
+    wrong:
+    - says: Her app, since it knows what she watches
+      breaks: It's sent the whole burst first, and throws nearly all of it away.
+      shows: sent-and-used@used
+    - says: Open a separate connection for each stock
+      breaks: 'It works, at a cost: a hundred connections per trader, opened and closed whenever her list
+        changes.'
+  hint: Mia's app throws away almost everything it's sent. Who could throw it away earlier?
+  beats:
+  - say: Each trader watches about {{instr_per_sub}}. At the open, Mia's stocks make up {{sub_peak_msgs}},
+      out of the {{peak_msgs}} she's sent. Here are both, to scale.
+    board: sent-and-used@used
+  - say: So the server decides. When Mia's app connects, it says which stocks she watches.
+  - say: 'The server keeps a registry: a table from each stock to the connections that watch it. An ACME
+      update goes only to ACME''s watchers.'
+    board: watch-table@lookup
+    note: 'registry: stock to watchers'
+  - say: That's publish-subscribe. The collectors publish each stock's updates, and the server sends them
+      only to those who subscribed to that stock.
+    board: map@only-watched
+    note: publish-subscribe
+  - say: The cost is a lookup per update. The registry is a hash table in the server's memory, a structure
+      that finds a stock's entry in one step. So it's cheap.
+  - say: Each update now goes only to the traders who watch it. But there are many of those.
+  term: publish-subscribe
+- step: many-gateways
+  frame: Each update now goes only to its watchers. Let's count how many sends that is at the open.
+  ask: What comes in at the open, and what goes out? Which one decides how many machines we need?
+  answers:
+    right:
+    - What goes out. Each update goes to about {{subs_per_instr}}, so we must send {{peak_deliveries}},
+      far more than one server can. Split the sending over many servers.
+    - The sending decides. Spread the traders over many gateways, and feed them all from a log.
+    wrong:
+    - says: Size for what comes in from the exchanges
+      breaks: What goes out is many times bigger, since each update goes to every one of its watchers.
+      shows: in-out@one
+    - says: Have the collectors send straight to every gateway
+      breaks: It works, at a cost. Every collector holds a line to every gateway, and a gateway that restarts
+        can't read back what it missed.
+    - says: Let the network copy each update to every gateway
+      breaks: That's a real option, and it comes up in Go deeper. First, let's get a simple design that
+        works anywhere.
+  hint: Each stock is watched by many traders. How many copies of one update go out?
+  beats:
+  - say: '{{subscribers}} traders each watch {{instr_per_sub}}, out of {{instruments}}. So each stock
+      has {{subs_per_instr}} on average.'
+  - say: Every update in becomes about that many sent. At the open, that's {{peak_deliveries}}. One server
+      sends {{gateway_cap}} at most, packing several updates for a trader into each network write.
+    board: in-out@one
+    note: sending is the heavy part
+  - say: So split the sending over gateways. A gateway is a server that holds some traders' connections,
+      and their part of the registry.
+  - say: We plan each one at {{target_util}} of what it can send, to leave room for a sharper burst. That
+      takes {{gateways}}, one of them spare.
+  - say: Every gateway needs every update, since its traders watch stocks all over. So the collectors
+      write each update to a log, such as Kafka.
+    board: map@many-gateways
+    note: 'log: ordered, read at your own pace'
+  - say: A log is an ordered list of messages that only grows. Each gateway reads it at its own pace,
+      and a restarted one picks up where it stopped.
+  - say: Here's the catch. A gateway that restarts drops its connections. Those traders reconnect, to
+      live updates from then on. Whatever went out meanwhile never reaches them.
+  term: log
+- step: count-each
+  frame: Remember the problem from the start. Mia's line drops for a moment at the open, and her app reconnects.
+    It gets ACME at 50.10, then 50.15. The trade at 50.12 went out while she was away.
+  ask: Mia's app got 50.10, then 50.15. How could it tell, on its own, that something came between?
+  answers:
+    right:
+    - Number each stock's updates. If ACME's count jumps from 41 to 43, 42 is missing.
+    - Give every update a count per stock, from one place, so the app expects one more each time.
+    wrong:
+    - says: Use the time the exchange stamped
+      breaks: Two ACME trades can carry the same stamp, and clocks differ between exchanges. And a gap
+        in time is normal on a quiet stock.
+    - says: Use the log's own position
+      breaks: That counts every stock. Mia would see jumps all the time from stocks she doesn't watch,
+        so a jump says nothing.
+      shows: two-counters@whole
+    - says: Use the exchange's own numbers
+      breaks: ACME may trade on two exchanges, and their numbers can't be compared.
+    - says: Ask for the missing update
+      breaks: We'll get there. First the app has to know something's missing at all.
+  hint: Prices can go anywhere. What could go up by exactly one each time, for ACME alone?
+  beats:
+  - say: Prices can't tell her. Any price can follow any other. She needs a count.
+    board: acme-arrivals@arrived
+  - say: An open connection never loses or reorders what it carries. Updates go missing when a line breaks
+      or a server restarts.
+  - say: So a sequencer, one machine between the collectors and the log, gives each ACME update ACME's
+      next number, from whichever exchange it came.
+    board: map@count-each
+  - say: That number is a sequence number. ACME's three updates got 41, 42 and 43. Mia's app expects one
+      more each time.
+    board: acme-arrivals@counted
+    note: 'sequence number: a count per stock'
+  - say: She got 41, then 43. 43 isn't 41 plus one, so 42 is missing, in ACME alone.
+  - say: One counter for the whole feed wouldn't do. Other stocks fill the spaces, so jumps are normal
+      for Mia.
+    board: two-counters@whole
+  - say: A count only covers what the sequencer saw. So a collector keeps each update until the sequencer
+      confirms it, sends in the exchange's order, and after a break resends from the first unconfirmed one.
+  - say: Resending can make a copy. So the sequencer remembers the last exchange number it counted from
+      each exchange, and drops anything at or below it.
+  - say: 'The cost: no order across stocks, which nobody asked for. And every update now passes one sequencer
+      and one log.'
+  term: sequence-number
+- step: split-log
+  frame: Every update now passes one sequencer and one log. At the open, that's {{peak_msgs}}.
+  ask: One log can't take the open. How do we split it without breaking ACME's order?
+  answers:
+    right:
+    - Split the log into partitions by stock. ACME's name picks its partition, so all of ACME's updates
+      are in one place, in order, with one sequencer.
+    - Partition by stock, with one sequencer per partition.
+    wrong:
+    - says: Spread updates evenly, in turn
+      breaks: ACME's 42 and 43 land on two partitions. A gateway may read 43 first, and two sequencers
+        would each number ACME.
+      shows: split-ways@turns
+    - says: One partition per exchange
+      breaks: One exchange is far bigger than the rest, and ACME on two exchanges would get two owners.
+  hint: ACME's updates must stay in order. What if they all went to the same place?
+  beats:
+  - say: So split the log into partitions, separate pieces each on its own machines. One takes {{partition_cap}}
+      at most. We plan each for {{partition_usable}}, half its limit, so we need {{partitions}}.
+    note: partitions
+  - say: Spread updates in turn, and ACME's 42 and 43 can land on two partitions. A gateway might read
+      43 first.
+    board: split-ways@turns
+  - say: So ACME's name picks its partition. A hash, a number worked out from the name, picks one. All
+      of ACME's updates sit there, in order.
+    board: split-ways@stocks
+  - say: 'ACME''s name is the partition key: the field that decides where an update goes.'
+    board: map@split-log
+    note: 'partition key: the stock''s name'
+  - say: Each partition has one sequencer, the only one that writes to it. A gateway reads it in order,
+      so 42 always comes before 43.
+  - say: 'The cost: a busy stock stays on one partition. Every partition already carries its planned share
+      at the open. ACME at its busiest adds {{hot_instr_peak}}, so its partition reaches {{partition_with_hot}}.'
+    board: partition-load@acme
+  - say: That's under the limit, but over the plan. So each stock we know gets busy gets a partition of
+      its own.
+  - say: One thing hasn't changed. Every gateway still reads every partition.
+  term: partition-key
+- step: feed-gateways
+  frame: A gateway's traders watch stocks in every partition, so every gateway reads the whole log.
+  ask: Every gateway reads the whole log. How much does the log send, and how do we cut it?
+  answers:
+    right:
+    - Each gateway reads {{ingest_bw}}, so the log sends {{log_read_bw}}. Put relays in between that each
+      read the log once and copy it to a few gateways.
+    - 'A tier of relays: the log sends one copy per relay instead of one per gateway.'
+    wrong:
+    - says: Let each gateway read only the partitions it needs
+      breaks: Its traders watch stocks in every partition, so it needs them all.
+    - says: Add more copies of the log
+      breaks: It works, at a cost. Each copy stores every update and takes every write, only to serve
+        reads.
+    - says: Let the network copy each update to every gateway
+      breaks: That works on a network that copies packets for us, and a copied packet can be lost. Go
+        deeper covers it. Relays work on any network.
+  hint: The log sends the same bytes again and again. Who else could make those copies?
+  beats:
+  - say: Each of the {{gateways}} reads the whole log, {{ingest_bw}} at the open. So the log sends {{log_read_bw}}.
+    board: log-reads@every
+  - say: The log's machines also copy each write to each other, which leaves them about {{log_send_cap}}
+      for readers. That's far short.
+  - say: 'So put relays in between. A relay is a plain copier: it reads every partition once, and sends
+      what it reads to a few gateways, in the same order.'
+    board: map@feed-gateways
+    note: 'relay: read once, copy on'
+  - say: One relay's link sends {{relay_send}}, so it feeds {{relay_fanout}}. With {{relays}}, one spare,
+      the log sends {{relay_read_bw}}.
+    board: log-reads@relays
+  - say: Each entry carries its place in the log. If a relay fails, its gateways go to another, and ask
+      for what follows the last place they read.
+  - say: 'The cost: more machines, and one more hop, one more machine each update passes, well under a millisecond. Each gateway still reads
+      every update, but checking one against the registry is cheap.'
+  - say: Back to Mia. She can see a hole now. She still can't fill it.
+- step: fill-hole
+  frame: Mia's app holds ACME 41 and gets 43. The trade 42 is missing, and her screen shows the wrong
+    last trade.
+  ask: Mia's app knows 42 is missing. Where does it get it from?
+  answers:
+    right:
+    - From a replay service that keeps recent updates by stock and count. The app asks for ACME 42 to
+      42.
+    - A service that reads the log and indexes recent updates by stock and count, so the app can ask for
+      exactly what it missed.
+    wrong:
+    - says: Ask the exchange again
+      breaks: The exchange doesn't know our counts, and thousands of traders would be asking it.
+    - says: Ask the gateway to resend
+      breaks: 'It works, at a cost: a gateway would keep every update it sent to every trader, and a restarted
+        gateway has none.'
+    - says: Read it straight from the log
+      breaks: A log is read by place, not by stock. Finding ACME 42 would mean scanning a partition.
+  hint: The log has 42 somewhere. What would make it quick to find by stock and count?
+  beats:
+  - say: We add a replay service. It reads the log like a gateway does, and keeps the last {{replay_window_s}}
+      in memory, indexed by stock and count, so it finds ACME 42 in one step.
+    board: map@fill-hole
+  - say: Mia's app marks ACME as uncertain on her screen, and asks for ACME 42 to 42.
+    board: missed-range@ask
+  - say: The replay service finds 42 and sends it. The app puts it in place and clears the mark.
+    board: missed-range@fill
+    note: 'gap fill: ask by stock and count'
+  - say: Asking for a missed stretch by stock and count is called a gap fill. Live updates keep coming
+      meanwhile. But 42 could be a trade or another exchange's quote, so all of ACME stays marked until
+      it comes.
+  - say: '{{replay_window_s}} of the whole feed is {{replay_bytes}}, spread over the replay machines by
+      partition. An older hole can''t be filled this way. We''ll come back to that.'
+    board: kept-window@inside
+  - say: If no answer comes within a second, the app asks again, waiting longer each time.
+  - say: One case slips through. A hole is found only when the next update comes. What if nothing comes?
+  term: gap-fill
+- step: last-update
+  frame: Mia also watches DUNE, a quiet stock. At 11:02 DUNE trades, count 57, then goes quiet for a
+    long while. Mia's line had died a moment before, and neither end noticed.
+  ask: DUNE's last trade before a quiet spell is lost. How does Mia ever find out?
+  answers:
+    right:
+    - The gateway sends a short message every second with the latest count of each stock she watches.
+      If it says 57 and she holds 56, that's a hole.
+    - A regular message that proves the line is alive and carries each watched stock's latest count.
+    wrong:
+    - says: If no update comes for a while, ask for the latest one
+      breaks: It works, at a cost. A quiet stock looks just like a lost update, so every trader keeps
+        asking about every quiet stock.
+    - says: Send a message with only the stocks that moved
+      breaks: DUNE moved once. The one message that names 57 might be the very one Mia missed.
+  hint: A quiet stock and a dead line both look like silence. What could the gateway send so silence means
+    something?
+  beats:
+  - say: Her screen still shows DUNE's trade before, count 56, and nothing moves. A quiet stock and a
+      dead line look the same.
+    board: lost-last@lost
+  - say: 'So every second, the gateway sends each trader a heartbeat: a short message with the latest
+      count of every stock she watches.'
+    board: lost-last@beat
+    note: 'heartbeat: every second'
+  - say: Now silence means something. Nothing at all for two seconds, not even a heartbeat, and the line is dead. Her app marks
+      every stock stale, and reconnects.
+  - say: On the new line, the first heartbeat says DUNE 57, and she holds 56. That's a hole, filled like
+      any other.
+    board: map@last-update
+  - say: It names every watched stock, every time. DUNE moved once, so a heartbeat that named it only
+      then might be the one she missed.
+  - say: The cost is up to {{instr_per_sub}} counts a second per trader. That's small next to the updates.
+  - say: Two things are left. Where does a trader start? And what about a hole older than the replay service
+      keeps?
+  term: heartbeat
+- step: start-price
+  frame: Mia opens her app at 9:25, before the open. ACME last moved at count 38, a quote at 50.05. Its
+    next update may not come for minutes.
+  ask: Mia opens her app at 9:25. What does she see first, and how does she know the next update follows
+    it?
+  answers:
+    right:
+    - She gets ACME's latest state with its count, 38, from a store that keeps it. Then live updates from
+      39 on.
+    - A store of each stock's latest state and count. Send that first, then the updates after it.
+    wrong:
+    - says: Wait for ACME's next update
+      breaks: Her screen shows nothing for minutes, and she has no count to check the next one against.
+    - says: Replay the day from the log
+      breaks: The replay service keeps only {{replay_window_s}}, and she only needs the price now.
+    - says: Send the state first, then add her to the registry
+      breaks: An update between the two reaches neither. Every busy stock would start with a hole.
+  hint: 'What''s the least Mia needs: every update today, or the price now and where it stands?'
+  beats:
+  - say: A latest-state store keeps, for each stock, its quote from each exchange and its last trade,
+      with the count they were taken at. It reads the log like a gateway.
+    board: map@start-price
+  - say: One stock's state with its count is a snapshot.
+    note: 'snapshot: state plus its count'
+  - say: When Mia subscribes, the gateway first adds her to the registry, and holds her live updates for
+      now.
+    board: subscribe@hold
+  - say: Then it reads ACME's snapshot, at 38, sends it, and releases the held updates above 38.
+    board: subscribe@send
+  - say: Why that order? Read the snapshot first and add her after, and an update between the two reaches
+      neither.
+  - say: The store can lag, since it may not have read the newest updates yet. If the snapshot is at 36 and the first held update is 39, 37 and
+      38 are a hole, and the replay service fills it.
+  - say: 'A reconnect works the same way: the app checks each snapshot''s count against the one it holds.'
+  - say: And for a hole older than it keeps, the replay service fetches the snapshot from the store, sends
+      that, and says which counts the stock lost. Mia is told, so nothing is lost silently.
+    board: kept-window@outside
+  term: snapshot
+- step: own-queue
+  frame: Ravi works at a branch office on a slow line. It takes half of what the open sends him. His gateway
+    writes to Ravi, waits for his line, and only then moves on.
+  ask: Ravi's line takes half of what we send him. What happens to Mia on the same gateway?
+  answers:
+    right:
+    - She waits behind him. Give each connection its own queue, with a writer that drains it at that line's
+      pace.
+    - A bounded queue per connection, so Ravi's backlog stays his.
+    wrong:
+    - says: Slow the sending down until Ravi keeps up
+      breaks: Everyone on the gateway gets Ravi's speed.
+      shows: one-loop@waiting
+    - says: One shared queue for the gateway
+      breaks: Ravi's backlog sits in front of Mia's updates.
+    - says: Drop old quotes for Ravi
+      breaks: That's where we're headed, in the next step. First, Ravi must stop holding up Mia, whatever
+        we send him.
+  hint: What if the gateway didn't have to wait for any one line at all?
+  beats:
+  - say: With one loop, the gateway waits for Ravi's line, and Mia waits behind him.
+    board: one-loop@waiting
+  - say: So give each connection its own queue on the gateway, with a size limit. The gateway puts each
+      update in its watchers' queues, and moves on.
+    board: one-loop@apart
+    note: a queue per connection
+  - say: A writer, a small task for each connection, sends from its queue as fast as that line takes it. Ravi's queue grows, and Mia's
+      doesn't notice.
+    board: map@own-queue
+  - say: Heartbeats go through the same queue, so one never gets ahead of an update it counts.
+  - say: 'Ravi is a slow consumer: a reader that takes updates slower than they''re sent.'
+    note: slow consumer
+  - say: At the open, he's sent {{sub_peak_msgs}}, and his line takes {{slow_drain}}. The rest waits, so
+      his queue grows by {{slow_backlog_bytes}}, and its {{buffer_bytes}} fill in {{slow_fill_s}}.
+    board: ravi-queue
+  - say: Full, it holds {{full_lag_s}} of what his line takes, so his prices are that far behind. And once
+      full, it stays full, with nowhere for new updates to go.
+  term: slow-consumer
+- step: trim-queue
+  frame: Ravi's line takes {{slow_drain}}, and {{sub_peak_msgs}} come for him. His queue grows every second
+    of the open.
+  ask: Ravi's queue grows every second. Which updates can he do without, and which can't he?
+  answers:
+    right:
+    - Older quotes, since a newer quote replaces them. Never a trade. Keep the latest quote of each stock
+      and every trade.
+    - Skip stale quotes for a lagging trader, keep all trades.
+    wrong:
+    - says: Drop the oldest updates when the queue is full
+      breaks: A dropped trade is lost, and Ravi's app can't tell.
+      shows: ravi-backlog@waiting
+    - says: Cut Ravi off at once
+      breaks: It works, at a cost. He reconnects into the same open and falls behind again, when skipping
+        quotes would have kept him up.
+  hint: Remember quotes and trades. Which one does a newer update replace?
+  beats:
+  - say: Remember quotes and trades. A newer quote replaces an older one. Nothing replaces a trade.
+    board: ravi-backlog@waiting
+  - say: So once more waits in Ravi's queue than his line takes in a second, the gateway trims it. It keeps the latest
+      quote of each stock on each exchange, and every trade.
+    board: ravi-backlog@trimmed
+    note: 'conflation: latest quote, every trade'
+  - say: That's called conflation. Here, quote 8,041 goes, and trade 8,042 and quote 8,043 stay.
+  - say: Now 8,042 isn't one more than his last ACME count, 8,040. So each update enters a queue saying
+      which count it follows. When a trim drops one, the next kept update of that stock takes over what
+      it followed.
+  - say: So the trade says it follows 8,040, and his app sees no hole. An update lost before the queue
+      still shows, since the next one follows a count the app doesn't hold.
+    board: ravi-backlog@stamped
+  - say: A trim also drops any waiting heartbeat, since it may name a dropped quote, and puts a fresh one
+      behind the kept updates. So his line never looks dead.
+  - say: Trades are a tenth of his updates, {{trade_rate}}, well under the {{slow_drain}} his line takes.
+      So a trim leaves his queue short, he's never much more than a second behind, and each stock's quote
+      still changes about {{quote_refresh}}.
+    board: read-rates@trades
+  - say: A line slower than the trades alone, say {{very_slow_drain}}, is cut off with a note. It reconnects
+      with its last counts, and the missed trades come from the replay service.
+    board: read-rates@very
+  - say: 'The cost: Ravi skips prices in between, never a trade. And every app now checks what an update
+      follows, not one more.'
+    board: map@trim-queue
+  term: conflation
+- step: new-owner
+  frame: At 14:10, DUNE's sequencer writes 58, then freezes before it tells the collector. A new sequencer
+    takes over. Then the old one wakes, sure it still owns the partition, and numbers the next trade 59.
+    So does the new one.
+  ask: Two machines both think they own DUNE's partition. How do we make sure only one count 59 ever exists?
+  answers:
+    right:
+    - Each new owner gets a bigger epoch number and writes it to the partition first. The log refuses
+      writes with an older epoch.
+    - Leases in a coordination store, plus a number that only grows, checked by the log on every write.
+    wrong:
+    - says: The old one checks the coordination store before each write
+      breaks: It can freeze between the check and the write, and write after its lease ran out.
+      shows: two-owners@both
+    - says: The new one starts from the end of the log
+      breaks: A quiet stock may not have moved for hours. The end of the log may hold nothing of it, so
+        its count would start again.
+  hint: The old sequencer can't be trusted to know it's old. Who sees every write, and could refuse it?
+  beats:
+  - say: 'Who owns a partition lives in a small coordination store, such as etcd. An owner holds a lease:
+      a claim that runs out unless it''s renewed.'
+    board: map@new-owner
+  - say: Checking the lease isn't enough. The old one can freeze between the check and the write.
+    board: two-owners@both
+  - say: So the log decides. Each new owner gets the next epoch, a number that only grows. Its first act
+      is to write it to the partition.
+    board: two-owners@fenced
+    note: 'fencing token: epoch on each write'
+  - say: From then on, the log refuses any write with an older epoch. An epoch used this way is a fencing
+      token.
+  - say: The new owner loads every stock's last count, and each exchange's last number, from the latest-state
+      store, once the store has read to the log's end. So it knows DUNE is at 58.
+  - say: The collector never heard back about 58, so it resends that trade. Its exchange number is already counted, so it's dropped.
+      The new owner's 59 is the only one.
+    board: two-owners@after
+  - say: A write counts once most copies of the partition hold it, and relays read only those. So nothing
+      reaches Mia and then vanishes.
+  - say: DUNE's partition pauses for {{lease_s}}, plus the moment the new owner takes to load its counts.
+      Each sequencer writes a tick, a tiny entry saying it's alive, every tenth of a second when it's quiet.
+  - say: Heartbeats say how long since anything, an update or a tick, was written to each partition. So
+      Mia sees a stopped partition's stocks marked stale.
+  term: fencing-token
+recap:
+- say: Here's the whole system. We started with one server sending everything to everyone, and let each
+    number break it.
+  board: map
+- say: Too much sent gave us a registry. Too much for one server gave us gateways behind a log, and relays
+    to feed them.
+  board: flow-trade
+- say: A missing update gave us a count per stock, a replay service, heartbeats, and a store of snapshots
+    to start from.
+  board: flow-subscribe
+- say: Ravi gave us a queue per trader, trimmed to the latest quote and every trade. A frozen sequencer
+    gave us leases and epochs.
+- say: 'If you remember one thing: the count per stock does most of the work. It finds holes, keeps order,
+    and lets Ravi skip quotes safely.'
