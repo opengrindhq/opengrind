@@ -1,0 +1,473 @@
+# Sam's lesson for the Video Processing Pipeline: one entry per outline step, in its order, written ahead for speech.
+# Numbers are {{id}} from numbers.yaml; a board is a figure, figure@group, or map@step.
+steps:
+- step: one-job
+  frame: We're building the pipeline behind a video app's uploads. Mira, a cooking creator, uploads a
+    video called Night Market from her phone. It runs {{video_min}}, and the app needs {{renditions}}
+    of it. Let's start with the simplest thing that works.
+  ask: Mira's raw file, the video just as her camera made it, is in storage. What's the least that turns it
+    into every version?
+  answers:
+    right:
+    - Put a job on a queue. A worker takes it, encodes every version one after another, writes them out,
+      and marks the video ready.
+    - 'One job per video: a worker reads the raw file and makes each version in turn.'
+    wrong:
+    - says: Cut the video into pieces and encode them all at once
+      breaks: That's where we're going. But nothing yet says one job is too slow, so let's build the simple
+        one and time it first.
+    - says: Encode on the upload server as the file arrives
+      breaks: Then uploads and encoding share machines, and a lost machine loses the upload too. Keep
+        taking the file in apart from encoding it.
+  hint: Think of a to-do list that any free machine can take the next item from.
+  beats:
+  - say: First the file has to arrive. A small upload service gives Mira's phone a signed address for
+      each part of the file.
+    note: 'upload service: signs part addresses'
+  - say: 'Each address lets the phone write that part straight into an object store: a store of files
+      by name, such as S3. The bytes never pass through our servers.'
+    board: map@one-job
+  - say: Big files go up in parts. A part sent twice just overwrites itself. After a dropped connection,
+      the phone asks which parts arrived and sends the rest.
+  - say: When the last part lands, the service writes a row for Night Market in a videos table, and puts
+      a job on a queue. A queue is a list of jobs waiting, which workers take one at a time.
+    note: 'queue: jobs waiting their turn'
+  - say: A worker is one encoder, the program that compresses video, running on one core. A machine has
+      many cores, so it runs many workers.
+  - say: The worker reads the raw file, encodes every version one after another, writes each to the store,
+      and marks the video ready.
+  - say: Turning a video into another size, bitrate or format is called transcoding.
+    note: 'transcoding: a new size or format'
+  - say: Now let's time it. Encoding one second of one version takes {{core_s_per_s}} on average. A core-second
+      is one core busy for one second.
+  - say: So Night Market, all {{renditions}}, is {{video_core_s}} of work. On one worker, that's about
+      {{one_job_min}}.
+    board: one-worker@versions
+  - say: And nothing plays until the last version is done. Mira waits over an hour to see anything.
+    board: one-worker@plays
+  term: transcoding
+- step: first-version-first
+  frame: Mira waits over an hour, and all she wants is to see her video play. The other versions can come
+    later.
+  ask: Mira only needs one version to start with. Which one, and what changes?
+  answers:
+    right:
+    - The lowest version, because it plays on anything and is the cheapest. Make it first, as its own
+      job, and the rest after.
+    - 'Split the work in two stages: the lowest version first, then the others.'
+    wrong:
+    - says: Make the highest version first
+      breaks: It costs the most, and it won't play on a slow link. Many of Mira's viewers are on phones.
+      shows: six-versions@versions
+    - says: Make all the versions at once on one worker
+      breaks: 'It works, at a cost: nothing plays until the slowest version ends.'
+    - says: Cut the video into pieces so it's faster
+      breaks: We'll get there in a moment. First decide which version matters, then see whether one job
+        makes it in time.
+  hint: Which version can every viewer play, even on a slow connection?
+  beats:
+  - say: A version's bitrate is how many bits a second of it takes. More bits give a sharper picture and
+      a bigger file.
+  - say: The set of versions, from the smallest to the largest, is a bitrate ladder.
+    board: six-versions@versions
+    note: 'bitrate ladder: the set of versions'
+  - say: The lowest goes first. It plays on anything, even a slow link, and it's the cheapest to make.
+    board: six-versions@first
+  - say: So split each video's work into two stages, two passes over the whole video. The first makes
+      only the lowest version. The second makes the others.
+    note: two stages, lowest first
+  - say: Both jobs go on the queue when the upload lands, the first-version job ahead. Two workers may
+      run them at the same time. The full set costs the same; only the order changes.
+    board: map@first-version-first
+  - say: The cost is small. The raw file is read twice, and reading is cheap next to encoding.
+  - say: Now the clock. Our average cost gives the lowest version {{first_core_s}} of work. The lowest
+      costs less than the average, so that's the most it can take. On one core, that's as many seconds.
+  - say: One encoder can spread over {{encoder_max_cores}} at most. Even then the first version takes
+      {{first_max_cores_s}}, and Mira was promised {{first_target_s}}.
+    board: first-clock@one-stage
+  term: bitrate-ladder
+- step: cut-into-pieces
+  frame: One job makes the first version in {{first_max_cores_s}} at best. Mira can wait {{first_target_s}}.
+  ask: How do we get the first version under {{first_target_s}}?
+  answers:
+    right:
+    - Cut the video into short pieces, and encode the pieces at the same time on different workers.
+    - Split the video by time, one task per piece, so many workers share one video.
+    wrong:
+    - says: A faster machine
+      breaks: Cores are only so fast. We'd need a core several times faster than any we can buy.
+    - says: Give one job a whole machine's cores
+      breaks: An encoder spreads over {{encoder_max_cores}} at most, so it still takes {{first_max_cores_s}}.
+      shows: first-clock@one-stage
+    - says: Pieces of a second or two
+      breaks: It works, at a cost. Every piece must start on a keyframe, a frame that stands alone and
+        takes many more bits, and every piece is one more task to hand out. Pieces of tens of seconds are
+        enough.
+  hint: One job can't use more cores. What if one video were many jobs?
+  beats:
+  - say: Use more jobs. Cut the video into pieces, and encode the pieces at the same time.
+    board: cut-video@whole
+  - say: 'A piece must start on a keyframe: a frame that doesn''t need the ones before it. Every other
+      frame stores only what changed, so it can''t be decoded, turned back into a picture, alone.'
+    note: 'keyframe: a frame that stands alone'
+  - say: 'We cut pieces of {{segment_s}}. Each is a segment: a short piece of video, starting on a keyframe,
+      encoded and played on its own.'
+    board: cut-video@cut
+    note: 'segment: a short piece'
+  - say: Players already fetch video as short files, one after another. So the encoded pieces never need
+      joining.
+  - say: So a video's two jobs become many tasks, each one piece's work for one stage.
+  - say: 'A new service, the planner, writes the plan for each upload: one first-stage task per piece,
+      and one ladder task per piece. A ladder task makes the other versions of its piece.'
+    board: map@cut-into-pieces
+  - say: The planner is a small service with a few copies, and any copy takes the next upload. It puts
+      every task on the queue at once, first-stage tasks first.
+  - say: Night Market cuts into {{chunks}}. Each one's first-stage task runs on its own worker, all at
+      once.
+    board: cut-video@spread
+  - say: One piece takes {{first_task_s}}. Cutting, handing out tasks and publishing take {{overhead_s}}.
+      So the first version plays at {{first_ready_s}}, leaving {{first_budget_s}} for waiting in line.
+    board: first-clock@pieces
+  - say: 'The cost: a video is now {{piece_tasks}}, run by many machines. Who says a stage is ready comes
+      later. First, machines get lost.'
+  term: segment
+- step: save-each-piece
+  frame: Assume {{task_fail_pct}} of tasks lose their machine. A video escapes only
+    if all {{piece_tasks}} do. Each escapes {{task_ok_share}} of the time, and those chances multiply to
+    about {{clean_share}}. So {{any_fail_share}} of videos meet at least one loss.
+  ask: What should a lost machine cost?
+  answers:
+    right:
+    - Only the piece it was on. Record each finished piece, so a retry redoes just that one.
+    - Save progress per piece in a table, and rerun only the pieces not marked done.
+    wrong:
+    - says: Run the whole video again
+      breaks: 'It works, at a cost: up to {{redo_extra_pct}} more work, and Mira''s first version waits
+        for the restart. A spike has no machines to spare.'
+      shows: restart-cost@restart
+    - says: Keep progress on the machine's own disk
+      breaks: The disk goes with the machine.
+    - says: One job per version
+      breaks: 'It works, at a cost: a loss still throws away a whole version of a long video.'
+    - says: Have workers check in, so we know who died
+      breaks: That's the next step. First decide what a loss should cost, so there's something small to
+        redo.
+  hint: If piece 7 is lost, which pieces really need to run again?
+  beats:
+  - say: If any loss restarts the whole video, that's up to {{redo_extra_pct}} more work, and it grows
+      with longer videos.
+    board: restart-cost@restart
+  - say: A loss should cost one piece. So save the work piece by piece.
+  - say: The planner writes a row for every task in a task table, in a database. All the rows go in one
+      transaction, a group of writes that all happen or none do. Every row starts as waiting.
+    board: task-rows@header
+    note: a row per task, all waiting
+  - say: 'A worker writes its piece to the object store first. Then it finishes its row in one conditional
+      update: set it to done and name the file, only where it isn''t done yet.'
+    board: task-rows@rows
+  - say: Only after that commits does the worker delete the task from the queue.
+  - say: 'A task is done only when its row says so. Each done row is a checkpoint: a saved record of finished
+      work, so a restart picks up from there.'
+    note: 'checkpoint: finished work saved'
+  - say: Now the cloud reclaims the machine on piece 7. Only piece 7 runs again. The other rows already
+      say done, and their files are safe in the store.
+    board: task-rows@lost
+  - say: Redoing one piece costs about {{task_fail_pct}} more work, against up to {{redo_extra_pct}} for
+      a restart.
+    board: restart-cost@piece
+  - say: The table must be exact, but it's small. Each task takes about {{writes_per_task}}. Even in a
+      spike of {{peak_factor}} the usual uploads, that's {{state_writes_s}}, which one database handles
+      easily.
+    board: map@save-each-piece
+  - say: But nobody knows yet that piece 7's machine is gone.
+  term: checkpoint
+- step: notice-a-loss
+  frame: The cloud reclaims piece 7's machine in the middle of its encode. It tells nobody. Piece 7 sits
+    taken, and Night Market's first version never finishes.
+  ask: Piece 7's machine vanished without a word. How does the system find out?
+  answers:
+    right:
+    - Give each task a hold that runs out. The worker keeps renewing it while it's alive. If it goes silent,
+      the task goes back on the queue.
+    - Workers check in every few seconds, and a task whose worker stops checking in is handed to someone
+      else.
+    wrong:
+    - says: The worker reports its failure
+      breaks: A reclaimed machine reports nothing. It's simply gone.
+    - says: A supervisor that pings every worker
+      breaks: 'It works, at a cost: one more service to keep alive, and it still needs a rule for when silence
+        means dead. Put that rule on the task instead.'
+    - says: A much shorter hold, a second or two
+      breaks: 'It works, at a cost: a worker that pauses for a moment loses tasks it''s still doing, and
+        more pieces run twice.'
+  hint: The dead machine can't tell you anything. What if the task came back by itself, unless someone
+    kept claiming it?
+  beats:
+  - say: The machine can't report its own death. So put the rule on the task.
+  - say: 'A worker holds a task for a limited time: a lease, a hold that runs out unless renewed. While
+      it works, it tells the queue it''s alive every {{renew_s}}, and each message renews the lease.'
+    board: silent-worker@quiet
+    note: 'lease: a hold that runs out'
+  - say: After {{lease_s}} of silence, the lease runs out. The task goes back on the queue, and another
+      worker takes it.
+    board: silent-worker@runs-out
+  - say: Here Worker A goes quiet on piece 7. Its lease runs out, and Worker B takes the piece and finishes
+      it.
+    board: silent-worker@again
+  - say: 'Nobody has to notice the death. A task that isn''t kept alive comes back by itself. Many queues
+      do this already: a taken task stays hidden from other workers until its lease runs out.'
+    board: task-life@back
+  - say: That's why a worker deletes its task only after the row commits. If it dies between the two, the
+      task comes back, and the next worker sees the row done and just deletes it.
+  - say: The queue also counts how many times it has handed out each task, its delivery count. Later we
+      use it to stop a task that fails every time.
+    board: map@notice-a-loss
+  - say: Why {{lease_s}}? That's four renewals, so one slow moment doesn't lose a task. And it's short
+      enough for the clock.
+  - say: The worst case is a first-stage piece lost just before it's done. Its lease runs out up to {{lease_s}}
+      later, and the piece takes {{first_task_s}} again, on top of the usual {{first_ready_s}}. With no
+      wait in line, the first version plays at {{retry_ready_s}}, still inside {{first_target_s}}.
+    board: first-clock@retry
+  - say: The same sum over just the {{chunks}} says {{first_stage_fail_share}} of videos lose a first-stage
+      piece. A single loss still meets the target. A piece lost twice is much rarer.
+  term: lease
+- step: run-twice
+  frame: A worker that was only slow, not dead, also loses its lease. Worker A stalls on piece 7 for 40
+    seconds, and Worker B takes it as its second try. Then A wakes up, and both finish.
+  ask: Workers A and B both finish piece 7. What makes the second one harmless?
+  answers:
+    right:
+    - Each run writes its own file, and the row is finished by one conditional update. Only the first
+      update changes the row; the second changes nothing.
+    - Write a file per run, and let the database accept only one done for the piece.
+    wrong:
+    - says: Both write the same file name
+      breaks: The second write replaces a file a player may already be reading. And an encoder isn't byte
+        for byte the same twice.
+    - says: Read the row, and write it only if it isn't done
+      breaks: 'Both read waiting before either writes, and both mark it done. That''s a race: two workers
+        on one row, with a result that depends on timing.'
+      shows: piece-twice@both
+    - says: Lock the task so only one worker runs it
+      breaks: A lock, a claim one worker holds on the task, must run out too, or a dead worker would hold
+        it forever. And a stalled worker can't know its lock ran out, so it still finishes and writes.
+    - says: Let the last write win
+      breaks: A player may already be reading the first file.
+  hint: Look at the update from two steps back. What does it do when the row is already done?
+  beats:
+  - say: If both wrote the same file name, the second write could replace a file a player is reading.
+      So each run writes its own file, named with a random id made for that run.
+    board: piece-twice@both
+  - say: 'Reading the row, then writing it, fails too. Both read waiting before either writes. That''s
+      a race: two workers on one row, with a result that depends on timing.'
+  - say: The conditional update already settles it. The database checks and writes in that one statement,
+      so nothing comes between.
+  - say: B finishes first. Its update changes one row, so B's file is the result.
+    board: piece-twice@b-first
+  - say: A sends the same update later. The database reports that no row changed, because piece 7 is
+      already done. That's how A learns it lost, and it drops its result.
+    board: piece-twice@a-late
+    note: a second finish changes nothing
+  - say: 'Finishing a task is now idempotent: safe to do twice, because the second time changes nothing.'
+    note: 'idempotent: safe to do twice'
+  - say: Players read only the file the row names. A daily cleanup deletes files that no row names, but
+      only files older than a day. The store keeps when each file was written, so a run still going is
+      never touched.
+    board: piece-twice@cleanup
+  - say: The cost is a wasted run now and then, and stray files to clean up. Every piece is safe now.
+    board: map@run-twice
+  term: idempotent
+- step: scale-up
+  frame: Every piece is safe. Now, at 20:00, a festival starts, and uploads jump to {{peak_factor}} the
+    usual rate.
+  ask: The spike asks for far more cores than we run. What do we do?
+  answers:
+    right:
+    - Add machines as the queue grows, up to what the budget allows, and remove them after.
+    - Scale the fleet on the backlog, within the budget's cap, and accept that new machines take minutes.
+    wrong:
+    - says: Run enough machines for the spike all the time
+      breaks: The spike asks for more than the budget's cap of {{max_fleet_cores}}. And they'd sit idle
+        most of the day.
+      shows: cores@spike
+    - says: Serve first versions ahead of the rest
+      breaks: That's right, and it's next. First let's see how far machines alone get.
+    - says: Turn uploads away in a spike
+      breaks: Creators would lose their uploads. Everything uploaded must be made; the question is only
+        when.
+  hint: The budget caps the fleet. What could grow the fleet when work piles up, and shrink it after?
+  beats:
+  - say: On an ordinary day the work keeps {{avg_cores}} busy. We run {{baseline_machines}} of {{cores_per_machine}},
+      so {{baseline_cores}}, about {{target_util}} busy.
+    board: cores@ordinary
+  - say: At 20:00 uploads jump to {{peak_uploads_s}}, and the work asks for {{peak_cores}}. The budget
+      caps the fleet at {{max_fleet_cores}}.
+    board: cores@spike
+  - say: 'So the fleet must grow when work piles up. That''s autoscaling: a service that adds and removes
+      machines by itself.'
+    note: 'autoscaling: machines follow the work'
+  - say: It watches the backlog, how much work waits on the queue, and starts machines when it grows.
+      It stops at the cap.
+    board: map@scale-up
+  - say: When the line is short again, it removes machines, each only after it finishes the pieces it
+      holds.
+  - say: Two things limit it. New machines take {{scale_lag_min}} to start taking work. And even at the
+      cap, the spike is {{gap_cores}} short.
+  - say: So someone waits, and with one shared queue, everyone does. In those first {{scale_lag_min}},
+      the spike piles up {{fifo_backlog}} of work.
+  - say: Mira uploads Lantern Walk at 20:05. Its first pieces join the back of the line. Shared by the
+      cap's cores, that line takes {{fifo_wait_s}} to reach them. Its first version could wait only {{first_budget_s}}.
+    note: 'one line: everyone waits'
+  - say: And the line keeps growing all hour. It only clears about {{drain_min}} after the spike ends.
+    board: spike@scale-up
+  term: autoscaling
+- step: first-in-line
+  frame: 'This is the problem from the start: whose video waits? In one line, Lantern Walk''s first piece
+    waits {{fifo_wait_s}}, and it could afford {{first_budget_s}}.'
+  ask: Someone has to wait in the spike. Who should it be?
+  answers:
+    right:
+    - The other versions. Put first-stage tasks in their own queue, and have every worker look there first.
+    - Serve first-version work ahead of ladder work, so only the full sets wait.
+    wrong:
+    - says: One shared line, in arrival order
+      breaks: That's what we have. Lantern Walk waits {{fifo_wait_s}} behind other videos' versions.
+      shows: shared-line@wait
+    - says: A fixed set of machines just for first versions
+      breaks: 'It works, at a cost: they sit idle on a quiet day, and they''re still too few if sized
+        small.'
+    - says: Add machines faster
+      breaks: The cap stops them short of the spike anyway.
+    - says: Serve the shortest videos first
+      breaks: A long video's first version still waits behind other versions.
+  hint: Look at what stands ahead of Lantern Walk in the line. Is anyone watching for that work yet?
+  beats:
+  - say: 'Look at what''s ahead of Lantern Walk. Nearly all of it is ladder work: other versions of other
+      videos, which nobody is watching for yet.'
+    board: shared-line@line
+  - say: 'So use two queues: one for first-stage tasks, one for ladder tasks. The planner puts each task
+      on its own queue.'
+    board: evening-queues@two
+  - say: Every worker that finishes a task looks in the first queue before the other.
+    board: evening-queues@order
+    note: first queue first
+  - say: 'That''s a priority queue: a line where some work is always served before other work. Here it''s
+      built from two plain queues.'
+    note: 'priority queue: some work always first'
+  - say: Can the first queue run short? In a spike, {{peak_uploads_s}}, each needing {{first_core_s}},
+      keep {{first_peak_cores}} busy. We already run {{baseline_cores}}, so it never waits for new machines.
+  - say: A running ladder task isn't stopped for it. Each holds its core for about {{ladder_task_s}}.
+      But spread over {{baseline_cores}}, that frees about {{cores_freed_s}}, so a first-stage task barely
+      waits.
+    board: map@first-in-line
+  - say: 'The ladder queue takes the whole shortfall: {{fifo_backlog}} from the first minutes, then {{gap_cores}}
+      short for the rest of the hour. By the end of the spike it holds {{ladder_backlog}}.'
+  - say: A ladder task queued then waits about {{ladder_wait_min}}, the time the cores left over from first-stage
+      work take to clear it. The fleet stays at the cap until the ladder catches up, about {{drain_min}}
+      after the spike ends.
+    board: spike@first-in-line
+  - say: So Lantern Walk's first version is on time, and its full set is late. An alarm on the age of
+      the oldest ladder task catches a ladder queue that never gets served.
+    note: only the ladder waits
+  term: priority-queue
+- step: publish-pieces
+  frame: Lantern Walk's first pieces finish on time. But its piece 7 is still running when the others
+    are done. A player that reads whatever files exist plays up to piece 6, then stops.
+  ask: When is Lantern Walk's first version ready, and who decides?
+  answers:
+    right:
+    - When every first-stage row says done. Count the pieces left in the database, and publish the whole
+      list when the count reaches zero.
+    - 'The database decides: the update that finishes the last piece starts a publish task that writes
+      the list players read.'
+    wrong:
+    - says: The worker that finishes last marks it ready
+      breaks: Two workers can each think they finished last, or neither. Each sees the other rows at a
+        different moment.
+    - says: List whatever files the store has
+      breaks: A half-written file or a stray try gets played, and a missing piece leaves a gap.
+      shows: player-list@files
+    - says: Let the player skip missing pieces
+      breaks: Mira's viewers would watch a video with holes in it.
+  hint: The rows already know which pieces are done. What if the video's row kept a count of pieces left?
+  beats:
+  - say: 'A player reads a manifest: the list of a version''s pieces, in the order it plays them. Each
+      version has its own, and a top list names the finished versions. The question is who writes them,
+      and when.'
+    board: player-list@files
+    note: 'manifest: the list a player reads'
+  - say: Listing the files won't do. A half-written file or a stray run would get played. So the lists
+      come only from task rows.
+  - say: The video's row keeps two counts of pieces left, one per stage. The planner sets both when it
+      writes the plan.
+    board: player-list@count
+  - say: A piece's count drops only when its conditional update changed a row, in the same transaction.
+      So a piece made twice counts once.
+  - say: Each stage ends with a publish task, one more task that writes the stage's lists. The one update
+      that brings the count to zero marks it ready. After the commit, the worker puts it on the first queue,
+      so a spike's ladder backlog never holds up a first version.
+  - say: The publish task writes each new version's list as a new file, then a new top list naming every
+      finished version. Last, it moves the video's one pointer to that top list.
+    board: player-list@list
+  - say: So a player sees the old set of versions or the new one, each complete, never a gap.
+    board: map@publish-pieces
+  - say: A ladder task makes all the other versions of its piece, so the ladder's versions publish together.
+  - say: If the worker dies before queuing the publish task, the row still says ready. A sweep, a small
+      job that runs once a minute to finish what a crash left half done, queues it.
+  - say: The cost is one more task per stage, and a few dozen small writes to the video's row. The first
+      version plays. But Mira doesn't know yet.
+  term: manifest
+- step: tell-once
+  frame: The worker that publishes Lantern Walk's first version is reclaimed a moment later, before it
+    sends Mira anything.
+  ask: The worker died right after publishing. How does Mira still hear?
+  answers:
+    right:
+    - Write an event row in the same transaction as the publish. A separate notifier sends unsent events
+      and marks them sent.
+    - Record the news with the commit, and let another process deliver it, trying again until it's marked
+      sent.
+    wrong:
+    - says: The worker sends the push after it commits
+      breaks: A crash between the two loses the notice for good. That's exactly what just happened.
+      shows: reclaimed@gone
+    - says: Send the push inside the transaction
+      breaks: If the transaction rolls back, Mira hears about a video that isn't ready.
+    - says: Make sure it's sent exactly once
+      breaks: Not across a crash. A sender can die after sending and before recording it. We aim for at
+        least once, and drop repeats where we can.
+  hint: What's the one thing that survives a crash right after the commit?
+  beats:
+  - say: Sending the push, a notice on her phone, after the commit loses it in exactly this crash.
+    board: reclaimed@gone
+  - say: So write the news where the work is written. The transaction that moves the video's pointer
+      also adds an event row.
+    board: last-commit@transaction
+  - say: Events are unique on the video and the stage. So a publish task that runs again adds none.
+  - say: A notifier, a small service of its own, reads events not yet marked sent. It sends the push or
+      email, then marks each event sent.
+    board: last-commit@send
+  - say: An event written beside the change it reports, and sent afterwards, is an outbox.
+    note: 'outbox: the event rides the commit'
+  - say: If the notifier crashes between sending and marking, its next pass sends again. So each send
+      carries a repeat key, made of the video and the stage. The push and email services drop a second
+      send with a key they've seen, where they can.
+    board: last-commit@resend
+  - say: So Mira is told at least once, and almost always once. Her page reads the real state from the
+      videos table, so a slow push never hides a ready video.
+    board: map@tell-once
+  term: outbox
+recap:
+- say: Here's the whole pipeline. We started with one job a video, and let each failure break it.
+  board: map
+- say: The clock gave us the lowest version first, and pieces encoded at once.
+  board: flow-upload
+- say: Lost machines gave us a row per task, a lease that runs out, and one conditional update that makes
+    a second finish harmless.
+  board: flow-loss
+- say: The spike gave us autoscaling up to the cap, and two queues, so only the ladder waits.
+  board: spike@first-in-line
+- say: Players read lists written only when every piece is done. And Mira hears through an event
+    written with the publish.
+- say: If you remember one thing, make it this. Keep what's done in one place, and make doing anything
+    twice harmless.

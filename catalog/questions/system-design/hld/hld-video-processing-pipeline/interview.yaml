@@ -1,0 +1,277 @@
+# The interviewer's notes for the Video Processing Pipeline, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: Let's design the pipeline that turns creators' raw uploads into versions for phones, TVs and
+  slow connections. Take Mira, a cooking creator who uploads an eight-minute video from her phone. How
+  would you get it from her phone to playable versions?
+clarifications:
+- ask: How many uploads do we get?
+  answer: About {{uploads_per_hour}} on an ordinary day.
+  shows: question
+- ask: How long and how big is a video?
+  answer: '{{video_min}} on average, and {{raw_bytes}} raw.'
+- ask: Which versions do we make?
+  answer: '{{renditions}}, for phones, TVs and slow links. The lowest plays on anything.'
+- ask: How soon must the creator see something?
+  answer: A first playable version within {{first_target_s}} of the upload finishing. The full set can
+    come later.
+- ask: How bad are spikes?
+  answer: About {{peak_factor}} the ordinary rate, for about an hour. The budget caps the fleet at {{max_fleet_cores}},
+    and new machines take {{scale_lag_min}} to start.
+- ask: What fails?
+  answer: Machines die, or the cloud takes them back without warning. Assume {{task_fail_pct}} of tasks
+    lose their machine.
+- ask: How expensive is encoding?
+  answer: About {{core_s_per_s}} per second of video, per version, on average. One encoder keeps at most
+    {{encoder_max_cores}} busy.
+- ask: How is the creator told?
+  answer: An event on their page, and a push or an email.
+- ask: Must an upload survive a dropped connection?
+  answer: Yes. Phones drop often, and nobody should send a big file twice.
+- ask: What if two machines end up doing the same piece of work?
+  answer: It can happen. You decide what the system does about it; the result must be one correct file.
+- ask: What's out of scope?
+  answer: Live streaming, captions, moderation, the player and the network that serves viewers.
+path:
+- phase: Scope, and the work per video
+  minutes: 5
+  steps: []
+- phase: 'A first design: one job, then the lowest version first'
+  minutes: 5
+  steps:
+  - one-job
+  - first-version-first
+- phase: Pieces, and losing machines
+  minutes: 15
+  steps:
+  - cut-into-pieces
+  - save-each-piece
+  - notice-a-loss
+  - run-twice
+- phase: The festival spike
+  minutes: 12
+  steps:
+  - scale-up
+  - first-in-line
+- phase: Publishing and telling the creator
+  minutes: 8
+  steps:
+  - publish-pieces
+  - tell-once
+probes:
+- step: one-job
+  first: Walk me through what happens after Mira's upload finishes.
+  push:
+  - How long does her video take with that design?
+  - Where do the raw file and the versions live?
+  good: Uploads in parts straight to an object store, writes a row and queues a job; a worker encodes
+    every version in turn. Works out {{video_core_s}} of work, about {{one_job_min}} on one core, with
+    nothing playable until the end.
+- step: first-version-first
+  first: Mira wants to see her video soon. What would you change?
+  push:
+  - Which version would you make first, and why?
+  - How long does that version take now?
+  good: Makes the lowest version first, as its own stage, since it plays on anything and costs least.
+    Sees that one job still takes {{first_max_cores_s}} at best, past {{first_target_s}}, because an encoder
+    uses at most {{encoder_max_cores}}.
+- step: cut-into-pieces
+  first: How do you get the first version under {{first_target_s}}?
+  push:
+  - Why not give one job more cores?
+  - How long should each piece be, and why?
+  good: Cuts the video into pieces that start on keyframes, and encodes them at once on different workers.
+    Picks pieces of tens of seconds, not one or two, and works the first version to about {{first_ready_s}},
+    leaving {{first_budget_s}} to wait in line.
+- step: save-each-piece
+  first: About one task in a hundred loses its machine. What does a loss cost in your design?
+  push:
+  - What share of videos meet a loss?
+  - Where is progress recorded, and who writes it?
+  good: Sees that {{any_fail_share}} of videos meet a loss, since only {{clean_share}} get through all
+    {{piece_tasks}}, so restarting a video wastes up to {{redo_extra_pct}}. Records each task in a table,
+    written up front as waiting and finished by a conditional update, so a loss redoes one piece. Deletes
+    the task from the queue only after that commits.
+- step: notice-a-loss
+  first: A machine is reclaimed mid-encode and says nothing. How do you find out?
+  push:
+  - How long before the piece runs again, and does the first version still make it?
+  - What if you made that wait much shorter?
+  good: Gives each task a hold that runs out unless the worker renews it every {{renew_s}}, so a silent
+    task returns after {{lease_s}}. Works one loss, with no wait in line, to {{retry_ready_s}}, inside the
+    target. Knows a much shorter hold makes paused workers lose tasks.
+- step: run-twice
+  first: A worker pauses for forty seconds and loses its task, then finishes anyway. Another worker already
+    finished the same piece. What happens?
+  push:
+  - Which file does a player get?
+  - Why not check whether the piece is done, then write?
+  good: A file per run, under a random name made for that run, and the row finished by one conditional
+    update, done only where not done. The second update changes no row, which tells that worker it lost.
+    Knows a check then a write races, and a lock can't stop a stalled worker. Cleans up unnamed files older
+    than a day.
+- step: scale-up
+  first: At 20:00 a festival starts and uploads triple. What happens to your fleet?
+  push:
+  - How long until new machines help?
+  - Why not run enough for the spike all the time?
+  good: Adds machines on the backlog up to the cap, knows they take {{scale_lag_min}} to help, and sees
+    the spike asks {{peak_cores}} against a cap of {{max_fleet_cores}}. Works out that in one line a new
+    upload's first piece waits {{fifo_wait_s}}.
+- step: first-in-line
+  first: Mira uploads a new video five minutes into the spike. When does her first version play?
+  push:
+  - Someone has to wait. Who should it be?
+  - Can first-version work ever run short of machines?
+  good: Puts first-stage tasks in their own queue that every worker checks first. Shows first-stage work
+    is {{first_peak_cores}}, under the {{baseline_cores}} already running. Knows a running ladder task isn't
+    stopped, but with each holding its core about {{ladder_task_s}}, about {{cores_freed_s}} come free. Says
+    the full sets fall behind by {{ladder_backlog}}, so one queued at the end waits about {{ladder_wait_min}},
+    and alarms on the oldest ladder task.
+- step: publish-pieces
+  first: Most pieces are done, and one is still running. When may a player start?
+  push:
+  - Who decides the version is complete?
+  - What does the player actually read?
+  good: Counts pieces left on the video's row, dropping the count in the same transaction as each piece's
+    update. The update that reaches zero marks a publish task, queued on the first queue. It writes a list
+    per version from rows, then a top list naming the finished versions, and moves the video's one pointer
+    to it.
+- step: tell-once
+  first: The machine that publishes is reclaimed a moment later. Does Mira hear?
+  push:
+  - Could she hear twice?
+  good: Writes an event row in the publish transaction, unique on video and stage. A notifier sends unsent
+    events and marks them sent, with a key so services drop repeats. Says it's at least once, almost always
+    once.
+- step: upload-parts
+  first: The connection drops halfway through Mira's upload. What does her phone send again?
+  good: Only the parts that didn't arrive. Each part has its own signed address and overwrites itself
+    if sent twice. Knows the store can't read parts before the upload completes, so starting early needs
+    each part sent as its own file, and a raw file with its frame index first; otherwise waits for the
+    whole file.
+- step: two-losses
+  first: The same first piece is lost twice. What happens to the target?
+  good: It slips to {{two_loss_ready_s}} even with no wait in line, on {{two_loss_share}} of videos. Weighs
+    a shorter hold, shorter pieces or more cores per first-stage task against their costs, and watches the
+    rate.
+- step: poison-task
+  first: One piece crashes the encoder every time. What happens?
+  good: Uses the delivery count to stop after a few tries, sets the task aside for a person, marks the
+    stage failed, and never publishes a version with a gap.
+- step: stops
+  first: The planner dies after writing the rows, before queuing anything. Who notices?
+  good: A sweep finds videos left uploaded or planned for over a minute. It hands an uploaded one to a
+    planner again, where unique task rows make a second plan harmless, and queues a planned one's waiting
+    tasks. A task queued twice is harmless.
+- step: one-creator
+  first: A studio uploads a hundred videos at once. What happens to everyone else?
+  push:
+  - And if it sends {{bulk_videos}}?
+  good: Sees a hundred clear in seconds, but {{bulk_videos}} make everyone behind wait about {{bulk_wait_s}}.
+    A dispatcher lets only a capped number of each creator's tasks into the first queue at a time, and holds
+    the rest in that creator's own line.
+- step: scale-down
+  first: The spike is over. How do you remove machines without losing work?
+  good: Stops giving a machine tasks, lets it finish what it holds, then removes it, with a cool-down.
+    Runs ladder work on cheap machines the cloud may take back, whose workers read only the ladder queue.
+- step: what-breaks
+  first: Uploads grow tenfold. What breaks first?
+  good: The ladder in long spikes, where a {{long_spike_h}} spike leaves a full set waiting about {{long_wait_min}};
+    it then sheds work by moving the highest version to a stage of its own after the spike. Then the first-version
+    time, then the database writes. Raw storage grows steadily, and the object store takes the bytes.
+wrong_roads:
+- says: One job encodes every version of a video
+  exposes: Nothing plays for over an hour, and a lost machine throws away the whole video.
+  shows: one-worker
+- says: Restart the whole video when any step fails
+  exposes: '{{any_fail_share}} of videos meet a loss, so it costs up to {{redo_extra_pct}} more work.'
+  shows: restart-cost
+- says: Write the output to one fixed name and mark the task done
+  exposes: Two runs of one piece overwrite a file a player may be reading.
+  shows: piece-twice
+- says: Check whether the piece is done, then write
+  exposes: Both workers check before either writes, and both record a result.
+- says: Trust autoscaling to absorb the spike
+  exposes: New machines take {{scale_lag_min}}, and the cap is below the spike.
+  shows: spike@scale-up
+- says: One shared queue for all work
+  exposes: A new first version waits {{fifo_wait_s}} behind other videos' versions.
+  shows: shared-line@wait
+- says: Mark the video ready when its files are in the store
+  exposes: A player reaches a gap or plays a stray file.
+  shows: player-list@files
+- says: The worker sends the notice after it commits
+  exposes: A crash between the two loses it for good.
+  shows: reclaimed@gone
+levels:
+  mid: Uploads in parts to an object store, queues the work, and makes the lowest version first. Cuts
+    the video into pieces once pushed, records each finished piece, and retries a lost one.
+  senior: Cuts into pieces without a push and works the first version's clock. Records pieces with a conditional
+    update, brings back silent tasks with a hold that runs out, and makes a second finish harmless. Sees
+    autoscaling can't absorb the spike, and serves first versions first.
+  staff: 'Works every number that decides: the share of videos that meet a loss, the retry inside the
+    target, the backlog and the catch-up after a spike. Publishes only from rows, with counts dropped
+    in the same transaction, and tells the creator through an event written with the publish. Covers a
+    task that always fails, the planner stopping, fairness between creators and removing machines.'
+rubric:
+- dimension: requirements
+  strong: Asks how soon a first version must play, which versions, how bad a spike is and what fails.
+    Separates the first version from the full set.
+  weak: Designs one encoding job, and never asks about the first-version target or spikes.
+  level:
+    mid: Asks about versions and the target once the opening is given.
+    senior: Asks about spikes, the budget cap and what fails, before designing.
+    staff: Also asks about dropped uploads and duplicate work, and what the creator sees.
+- dimension: estimation
+  strong: 'Gives the work per video and the cores it adds up to, then does each sum where it decides something:
+    the first version''s clock, videos that meet a loss, the spike against the cap.'
+  weak: Sizes bytes and requests, which decide nothing here, or never times the first version.
+  level:
+    mid: Works out one job's time against the target.
+    senior: Works the share of videos that meet a loss, and the spike against the cap.
+    staff: Works the retry inside the target, the wait in one line, and the catch-up after the spike.
+- dimension: architecture
+  strong: Parts uploaded to an object store, a planner, a task table, two queues, workers that hold tasks,
+    an autoscaler, a publish task and a notifier.
+  weak: One worker per video, with progress kept on the machine.
+  level:
+    mid: Reaches pieces, a queue and workers, with help on recording progress.
+    senior: Adds the task table, the hold that runs out, and two queues unprompted.
+    staff: Adds publishing from rows and the event with the publish, each tied to a failure.
+- dimension: deepDive
+  strong: Shows why a second finish changes nothing, why a check then a write races, and why the count
+    of pieces left drops in the same transaction.
+  weak: Retries lost pieces without asking what happens when the first worker was only slow.
+  level:
+    mid: Sees a slow worker can finish twice once shown the case.
+    senior: Finds the slow-worker case alone, and makes finishing one conditional update.
+    staff: Also proves a version is published once and complete, and the notice survives a crash.
+- dimension: tradeoffs
+  strong: 'Says what each choice costs: tasks for shorter pieces, slow detection for a long hold, late
+    full sets for first versions first, a rare second notice.'
+  weak: Presents every choice as free.
+  level:
+    mid: Names the cost of pieces once asked.
+    senior: Weighs piece length and hold length against the clock, with numbers.
+    staff: Names a cost for every choice unasked, and says when they'd choose differently.
+- dimension: communication
+  strong: Starts simple, follows one video, and names the failure that breaks each step before fixing
+    it.
+  weak: Draws the final pipeline first, and can't say why each part is there.
+  level:
+    mid: Explains each part when asked why it's there.
+    senior: Leads the design, naming what breaks before each change.
+    staff: Keeps time across phases, and steers toward the hardest open problem.
+notes: 'Never hand over a fix. When a candidate is stuck, ask a smaller question about Mira''s video,
+  such as what happens to piece 7 when its machine vanishes. Don''t describe a mechanism or give its sizes;
+  the good answers are for judging, not for saying. Let the candidate''s own numbers show each break:
+  one job''s time against the target, the share of videos that meet a loss, the wait in one line during
+  the spike. Listen for the duplicate. Most candidates retry a lost piece but never ask what happens when
+  the first worker was only slow; let the forty-second pause show it. Two ideas often come up together,
+  and both fail: a lock on the task, and checking the row before writing. Neither stops a stalled worker.
+  A fixed set of first-version machines works at a cost, not a failure: ask what it costs on a quiet day.
+  Counting pieces left on the video''s row, in the same transaction, is the design; a worker that decides
+  alone it finished last is the wrong road. A cleanup of files no row names is fine; one that could delete
+  a file still being written is not, so ask about age. Judge by what the candidate reached alone: a step
+  reached only after a nudge counts a level lower. Keep to the phase minutes, and move on when a phase
+  runs out.'
