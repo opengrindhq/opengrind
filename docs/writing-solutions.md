@@ -206,10 +206,14 @@ The first question written this way went through every check above. These are wh
 - When the reading holds an idea back ("for now, any machine may get any view"), the lesson says so too, or the teacher fills the gap with the next step.
 - Write down the small practical answers learners ask (who runs this job, how the cached lists are swapped), or the teacher says the design leaves them open.
 - An interviewer's push never names the design it tests.
+- Nothing gives the answer away: no hint that points at it, no number or tolerance offered in a clarification before the candidate chose a method, no name (a customer, a person) used before it's introduced.
+- Write a scripted wrong answer for every common wrong turn. Without one the teacher may defer to the learner's misconception, or confirm it.
+- A beginner who doesn't reach every step, or doesn't finish a hard one, isn't a failure of the file. Judge only the steps reached.
 
 **Pictures.**
 
 - No digits typed in labels, titles or details; values come from the figure's givens.
+- Figure, group and part ids are never words a learner could read as a term. The board shows titles, labels and values, never ids.
 - A grid with more than one stage gets a header stage (its columns) first, or its first stage is blank.
 - Every stage shows or changes something.
 - A part whose words change between stages keeps its first stage's box, so keep the line count the same.
