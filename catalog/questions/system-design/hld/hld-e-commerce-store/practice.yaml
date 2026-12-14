@@ -1,0 +1,194 @@
+# Practice on your own: the plan, and the checkpoints a design must pass, three hints each.
+brief: Design an online store. Shoppers browse {{products}}, search, keep a cart and pay by card. There
+  are {{orders_per_day}}, and {{view_qps_peak}} at peak. A sale sends {{flash_buyers}} after {{flash_stock}}
+  in its first minute. Charges must be exact, never twice, and no unpaid order ships.
+plan:
+- part: 'Scope: the load, the sale, how payment works'
+  minutes: 5
+- part: A first store, and browsing at peak
+  minutes: 7
+- part: The last unit and the life of an order
+  minutes: 10
+- part: Money that can fail at any step
+  minutes: 13
+- part: The warehouse and the sale
+  minutes: 10
+checkpoints:
+- id: cents
+  case: Mira's basket holds things at 0.10 and 0.20 dollars. Does your total come to exactly 0.30?
+  passes: Yes. Prices are whole cents, so every sum is exact.
+  steps:
+  - one-service
+  hints:
+  - How does a computer store 0.10 in binary?
+  - Some decimals have no exact binary form.
+  - Keep prices in whole cents.
+- id: browse-load
+  case: '{{view_qps_peak}} reach the store at peak. How many reach the database checkout writes to?'
+  passes: None of the pages. A CDN answers most of them, and misses read a read replica.
+  steps:
+  - page-views
+  hints:
+  - Compare the views with what one database takes.
+  - Is a product page different for each shopper?
+  - Keep page copies near the shopper, and read misses from a replica.
+- id: price-change
+  case: The boots' price changes while Mira's page is open. What does she pay?
+  passes: The new price, and she sees it first. Checkout reads the exact price and shows a new total before
+    asking for money.
+  steps:
+  - page-views
+  hints:
+  - Can a page or a search result be old?
+  - What does checkout read before the money?
+  - Re-read the price at checkout, and stop if the total differs.
+- id: search
+  case: Mira searches for trail boots at peak. Which machines does it touch?
+  passes: Only the search index, which lists products by word and is fed from the replica.
+  steps:
+  - search-apart
+  hints:
+  - How would a database find every product with both words?
+  - A book's index lists pages by word.
+  - Keep an index from word to products, on its own machines.
+- id: last-pair
+  case: Mira and Theo press buy on the last pair in the same millisecond. Who gets it?
+  passes: Exactly one. One statement takes a unit only where one is left, and the other changes no row.
+  steps:
+  - last-unit
+  hints:
+  - What does each request read before it writes?
+  - The check and the change must happen together.
+  - Take one where at least one is left, and look at the rows changed.
+- id: third-gone
+  case: Mira's order has three products, and the third is sold out. What happens to the first two?
+  passes: They go back. All lines are taken in one transaction, and a line that changes no row rolls back
+    them all.
+  steps:
+  - last-unit
+  hints:
+  - Are the lines taken one by one, or together?
+  - What undoes the first two?
+  - Take every line in one transaction, in product order.
+- id: crash-after-charge
+  case: The provider charges Mira, then the server dies before it saves anything. What does your database
+    say?
+  passes: That Mira has a PENDING order. It was saved, with its unit, before the provider was called.
+  steps:
+  - order-first
+  hints:
+  - What would you want to find after the crash?
+  - Which write should come first?
+  - Save the order as PENDING before calling the provider.
+- id: crash-before-call
+  case: The server saves Mira's order and dies before calling the provider. When does her pair go back
+    on sale?
+  passes: When its hold ends. A cleanup job frees holds past their end whose order is still PENDING.
+  steps:
+  - hold-ends
+  hints:
+  - Is the pair taken for good, or only held?
+  - What could end a hold nobody pays for?
+  - Give each hold an end time, and free lapsed ones on a schedule.
+- id: charged-cancelled
+  case: Cleanup cancels Mira's order just after the provider approved. Is she charged for nothing?
+  passes: No. The money was only set aside, and cleanup voids it before it cancels. Nothing is taken until
+    APPROVED.
+  steps:
+  - set-aside
+  hints:
+  - What can the provider do besides charge?
+  - Can money be held without being taken?
+  - Set aside first, take last, and void on any failure before APPROVED.
+- id: double-click
+  case: Mira double-clicks Pay. How many orders, pairs and set-asides are there?
+  passes: One of each. The page's id is the orders table's primary key, inserted before the stock is taken,
+    and the provider's key makes a repeat count once.
+  steps:
+  - retry-safe
+  hints:
+  - What could both clicks carry that says they're one order?
+  - Where must that id be made?
+  - Make the id on the page, key the table on it, and key each provider call.
+- id: spinner
+  case: Mira's call times out, and the provider approves ten seconds later. Is she charged, and should
+    she press Pay again?
+  passes: Charged once, for boots she gets. A job asks the provider by her key and finishes the order.
+    Pressing again finds the same order.
+  steps:
+  - no-answer
+  hints:
+  - Is a timeout a failure, or only no answer?
+  - Who could ask the provider later?
+  - Keep the order PENDING, and have a reconciler ask by the key.
+- id: never-answers
+  case: The provider says nothing yet about Mira's order, pass after pass. When do you give up, and what
+    then?
+  passes: At a deadline inside the hold. The reconciler moves the order to CANCELLING, voids by the key,
+    so a late set-aside is refused or released, and cancels only once the void is confirmed.
+  steps:
+  - no-answer
+  hints:
+  - Could a call still be on its way?
+  - What stops a late approval from taking money?
+  - Ask until a deadline, mark the order cancelling, void by the key, then cancel.
+- id: warehouse-crash
+  case: The server commits Mira's CONFIRMED order and dies before telling the warehouse. Does she get
+    her boots?
+  passes: Yes. The event was a row in the same transaction, and the relay sends it when it reads unsent
+    rows.
+  steps:
+  - tell-warehouse
+  hints:
+  - What if the message were a row?
+  - Which transaction would it belong to?
+  - Write an event row with the order, and let a relay send it.
+- id: twice
+  case: The warehouse gets Mira's CONFIRMED event twice, and an older event after it. What does it ship?
+  passes: One pair. It drops an id it has handled, ignores an older version, and ships an order once.
+  steps:
+  - tell-warehouse
+  hints:
+  - Can the queue repeat a message?
+  - What does each event carry that the warehouse can check?
+  - Keep handled ids, compare versions, and allow one shipment per order.
+- id: console
+  case: '{{flash_buyers}} try for {{flash_stock}} of the Comet console in the first minute. What does
+    one stock row see, and what do you do?'
+  passes: Far more than it takes. The units are spread over many rows, each attempt goes to one, and a
+    sold-out mark answers the rest.
+  steps:
+  - hot-item
+  hints:
+  - How many attempts a second is that, against one row?
+  - Could the units live on more than one row?
+  - Split the units over enough rows, and answer late shoppers from a mark.
+self_check:
+  mid:
+  - I asked about the load, the sale and how the provider works.
+  - I kept prices in whole cents, and carts without stock.
+  - I put pages on a CDN, and search on its own index.
+  - I sold the last unit once with one statement.
+  senior:
+  - I saved the order before the money, with named states.
+  - I held stock with an end time, by the database's clock.
+  - I set money aside first and took it last, with an undo for each step.
+  - I made repeats count once with an id from the page and a key per call.
+  staff:
+  - I treated a timeout as unknown, asked until a deadline, then voided by key.
+  - I wrote events in the order's transaction, and the warehouse drops repeats.
+  - I sized the sale against one row and the whole database.
+  - I covered the provider being down, and a nightly match of payments.
+variants:
+- id: returns
+  title: Returns and refunds
+  change: Shoppers can return an order within a month. What new states does an order need, and how does
+    a refund stay exact and happen once?
+- id: marketplace
+  title: Many sellers
+  change: Other sellers list their own stock, and each is paid for what they sell. What changes in stock,
+    payments and the warehouse?
+- id: preorders
+  title: Pre-orders
+  change: Shoppers can order the console before it arrives, and are charged when it ships. How long can
+    money stay set aside, and what do you do instead?

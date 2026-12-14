@@ -1,0 +1,278 @@
+# The interviewer's notes for E-commerce Store, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: Let's design an online store. Shoppers browse millions of products, search, fill a cart and pay
+  by card. Take Mira, a shopper buying a pair of Trailhead boots. Charges must be exact, and an order
+  must never be billed twice or shipped unpaid. How would you build it?
+clarifications:
+- ask: How many orders and products?
+  answer: About {{orders_per_day}}, with {{items_per_order}} in a basket, over {{products}}.
+  shows: question
+- ask: How much browsing is there?
+  answer: About {{views_per_order}} of pages and searches for each order. An ordinary peak is {{peak_factor}}
+    the average.
+- ask: Is there a sale rush?
+  answer: Yes. The Comet console has {{flash_stock}}, and {{flash_buyers}} want it in the first minute.
+- ask: How do we take payment?
+  answer: A payment provider takes a card token from the page. It can set money aside on a card, take
+    it later, or release it.
+- ask: Can we repeat a call to the provider safely?
+  answer: Each call carries a key from us. A repeat of a key gets the first answer, and we can look a
+    key up. A release sent for a key it hasn't seen makes it refuse that key later.
+- ask: Can a payment call end without an answer?
+  answer: Yes. About {{unknown_pct}} of calls time out, and the provider may approve after we stop waiting.
+  shows: mira-wait@spinner
+- ask: Does a cart keep stock?
+  answer: No. Stock is kept only once checkout starts, and only for a while.
+- ask: How fresh must search be?
+  answer: A few seconds, for price and stock. Checkout checks the exact price and stock again.
+- ask: How reliable is the queue to the warehouse?
+  answer: It never loses a message. It can deliver one twice, and not always in order.
+- ask: What does one database take?
+  answer: About {{db_query_rate}}, if each is small. One stock row takes about {{hot_row_rate}}.
+- ask: Do we handle returns and refunds?
+  answer: Not now. Sellers, tax, carriers and fraud checks are out too.
+path:
+- phase: Scope, the load and the sale
+  minutes: 5
+  steps: []
+- phase: A first store, and browsing at peak
+  minutes: 7
+  steps:
+  - one-service
+  - page-views
+  - search-apart
+- phase: The last unit and the life of an order
+  minutes: 10
+  steps:
+  - last-unit
+  - order-first
+  - hold-ends
+- phase: Money that can fail at any step
+  minutes: 13
+  steps:
+  - set-aside
+  - retry-safe
+  - no-answer
+- phase: The warehouse and the sale
+  minutes: 10
+  steps:
+  - tell-warehouse
+  - hot-item
+probes:
+- step: one-service
+  first: Sketch the simplest version. What tables, and what does checkout do?
+  push:
+  - How do you store prices?
+  - Does a cart hold stock?
+  good: 'One service over one database: products, carts, stock, orders and order lines, with prices in
+    whole cents. A cart keeps no stock. Checkout reads the stock, charges, saves the order and its lines
+    in one transaction, and calls the warehouse.'
+- step: page-views
+  first: '{{view_qps_peak}} reach the store at peak. What does that do to your database?'
+  push:
+  - Which of those views are the same for every shopper?
+  - What do shoppers see while the main database is down?
+  good: 'Compares the views with one database: it takes about {{db_query_rate}}, planned at {{target_util}},
+    so {{db_plan}}, and browsing is about twice that. Puts pages on a CDN that answers {{cdn_hit}}, an assumption
+    resting on popular pages, with the {{origin_view_qps}} that miss read from a read replica. Keeps page
+    copies for minutes and drops one when its price or stock changes. Says a page can be stale because
+    checkout reads the exact price again.'
+- step: search-apart
+  first: How does a search for trail boots work, at {{search_qps}}?
+  push:
+  - How does a price change reach search?
+  good: 'A search index from word to products on its own machines: one answers {{search_node_qps}}, so
+    {{search_nodes}} with a spare at {{target_util}}. A feeder reads changed products from the replica
+    every few seconds. Checkout reads price and stock again.'
+- step: last-unit
+  first: One pair is left, and two shoppers press buy in the same millisecond. Walk me through it.
+  push:
+  - Show me the statement that takes the unit.
+  - Mira's order has {{items_per_order}}, and the last one is gone. What happens?
+  good: 'Makes the check and the change one statement: units minus one where units are at least one, and
+    checks that one row changed. Takes all of an order''s lines in one transaction, in product order,
+    and rolls back if any line changes nothing.'
+- step: order-first
+  first: The provider charges the card, then your server dies before it saves. What does your database
+    say?
+  push:
+  - What do you write first, and what states can an order be in?
+  good: 'Saves the order as PENDING with the unit before calling the provider. Names the states: PENDING,
+    APPROVED, CONFIRMED, CANCELLED. Moves them with a version, so a stale writer changes nothing.'
+- step: hold-ends
+  first: The server dies after saving a pending order, before it calls the provider. What happens to that
+    unit?
+  push:
+  - Whose clock decides when it ends?
+  - Who frees it, and how often?
+  good: Holds the unit with an end time, {{hold_min}} by the database's clock, longer than the payment
+    wait of {{pay_timeout_s}}. A cleanup job every {{check_every_s}} cancels PENDING orders past their
+    hold and returns the units in one transaction. It never touches an APPROVED order.
+- step: set-aside
+  first: Your cleanup cancels an order the provider already charged. How do you stop money moving for
+    stock you didn't sell?
+  push:
+  - What undoes each step if a later one fails?
+  - When is it too late to undo?
+  good: Sets money aside first, marks the unit sold with APPROVED, and takes the money last. Voids the
+    set-aside on any failure before APPROVED; after it, only goes forward. Cleanup voids before it cancels.
+    A server whose move to APPROVED changes no row reads the order again, and voids only if it was cancelled.
+- step: retry-safe
+  first: Mira double-clicks Pay. What happens?
+  push:
+  - The provider approves, but its reply is lost. You call again. Now what?
+  - Where is the order's id made, and why there?
+  good: The page makes the order's id once, and keeps it with the cart until the cart changes or the order
+    is cancelled. Checkout looks the id up first. The orders table's primary key refuses a second insert,
+    which comes before the stock, so it rolls back before taking a unit, and the server returns the first
+    order. Each provider call carries the id plus the call's name, so a repeat gets the first answer, and
+    the take isn't answered as the set-aside.
+- step: no-answer
+  first: The payment call times out after {{pay_timeout_s}}. What do you do with the order?
+  push:
+  - The provider approves ten seconds after you gave up. Is Mira charged for nothing?
+  - How long do you keep asking, and then what?
+  good: 'Treats the timeout as unknown and keeps the order PENDING. A job every {{check_every_s}} asks
+    the provider by the key: approved finishes, declined cancels, nothing yet asks again until {{settle_min}}
+    after the order. Then it moves the order to a cancelling state on its version, voids by key, and
+    cancels only once the void is confirmed, so the unit is never freed while money may be taken. The hold
+    of {{hold_min}} outlasts that. Notes that {{unknown_per_day}} make it a daily job.'
+- step: tell-warehouse
+  first: The server commits the paid order, then dies before it tells the warehouse. Who ships it?
+  push:
+  - Your message can arrive twice, or out of order. What does the warehouse do?
+  - The relay is down for {{relay_outage_min}}. What does Mira notice?
+  good: 'Writes an event row in the order''s transaction, and has a relay publish unsent rows. The warehouse
+    drops repeated ids, ignores older versions, and ships an order once. A relay outage of {{relay_outage_min}}
+    leaves {{backlog}}, cleared in {{catchup_s}}: orders confirm, shipping is late.'
+- step: hot-item
+  first: '{{flash_buyers}} want {{flash_stock}} of one console in the first minute. What breaks?'
+  push:
+  - How many rows would you need?
+  - What happens to the shoppers who arrive after the last unit?
+  good: Compares {{flash_rate}} with one row's {{hot_row_rate}}, {{flash_over_row}}. Spreads the units
+    over {{buckets}} rows of about {{bucket_units}}, sends each attempt to a random row with the same
+    statement, tries another row when one is empty, and answers from a sold-out mark once all are empty.
+    Counts the line on one row until it sells out, {{row_backlog}}. Checks the database takes {{sale_db_load}}
+    against {{db_plan}}, with {{db_room}} left for each order's other writes and cart changes.
+- step: provider-down
+  first: The payment provider is down for an hour. What does Mira see?
+  good: Stops new set-asides with a breaker that opens on failures and tests with a few calls. While it
+    is open, turns Mira away before saving an order or taking a hold, so nothing needs a void. Calls already
+    sent stay PENDING, and the reconciler keeps asking about them, more slowly. Pages and search are untouched.
+- step: callbacks
+  first: Why not let the provider call you when a payment settles?
+  good: Uses the callbacks to settle fast, runs them as the same versioned move so repeats and late ones
+    change nothing, checks their signature, and keeps the reconciler for those that never come.
+- step: take-fails
+  first: The take fails after the unit is sold. Now what?
+  good: Repeats it by the same take key only when it got no answer, and calls a person when the provider
+    refuses it. Keeps the order sold meanwhile. Matches every payment against the provider's report each
+    night, to the cent.
+- step: sale-bots
+  first: Bots try for every console. How do you keep it fair?
+  good: One console per shopper, by a row unique on the shopper and the product, inserted in the transaction
+    that takes the unit and deleted on cancel; not a count of open orders, which two transactions can both
+    pass. A rate limit per shopper and address in front of checkout, before the rows.
+- step: split-orders
+  first: One database won't hold {{retention_years}} of orders. How do you split them?
+  good: Moves old orders to cheap storage, splits live orders by order id with their lines, payments,
+    and events on one part, and keeps stock and holds apart by product. Says the hold now names the order,
+    unique per order and product, so a failed save leaves a hold that cleanup frees, and marking the unit
+    sold needs an event.
+- step: stock-failover
+  first: The stock database fails right after a sale. Is the sale lost?
+  good: Uses a copy that confirms each sale before the shopper hears yes, so the copy takes over with
+    every sold unit. Says a copy a moment behind would lose the last sales and sell them again.
+wrong_roads:
+- says: Read the stock, then write one fewer
+  shows: last-pair@reads
+  exposes: Two buyers both read one, and both are told yes.
+- says: Charge the card before saving the order
+  shows: server-dies
+  exposes: A crash between the two charges Mira for an order we never saved.
+- says: Treat a payment timeout as a failure
+  shows: mira-wait@cancelled
+  exposes: The provider approves later, and the money sits set aside for a cancelled order.
+- says: Retry payment calls with no key
+  shows: lost-reply@twice
+  exposes: A lost reply means the call worked, so the retry sets money aside twice.
+- says: Save the order, then publish to the queue
+  shows: two-writes
+  exposes: A crash between them, and the warehouse never hears.
+- says: Keep stock in the cart
+  exposes: Stock vanishes into carts nobody buys.
+- says: Keep the hot item's count only in a cache
+  exposes: A failover loses the count, and units are sold twice.
+- says: One transaction across the database, the provider and the queue
+  exposes: The provider takes no part in our transactions, and locks held across a network stall checkout.
+levels:
+  mid: Reaches one service and database, pages on a CDN, and one statement that takes the last unit. Saves
+    the order before the money once pushed, and holds stock with an end time.
+  senior: Saves the order first with named states unprompted. Sets money aside and takes it last, with
+    an undo for each step. Makes retries safe with an id from the page and a key per call. Treats a timeout
+    as unknown, and settles it with a job.
+  staff: Says what each crash leaves behind before being asked. Settles unknown payments with a deadline
+    and a void by key. Writes events in the order's transaction, with a warehouse that drops repeats.
+    Sizes the sale's rows against both the row and the database, and covers the provider being down and
+    a nightly match.
+rubric:
+- dimension: requirements
+  strong: Asks about the load, the sale, what the provider can do, whether a call can end with no answer,
+    and whether a cart keeps stock.
+  weak: Designs a shop without asking how payments fail or how hot a sale gets.
+  level:
+    mid: Asks about the load and how payment works.
+    senior: Asks whether a payment call can end with no answer, and whether a repeat is safe.
+    staff: Also asks how the queue delivers and how fresh search must be, before designing.
+- dimension: estimation
+  strong: 'Gives the load and the sale up front, then does each sum where it decides something: views
+    against one database, searches against one machine, the sale against one row.'
+  weak: Opens with long arithmetic that decides nothing, or never compares the sale with one row.
+  level:
+    mid: Compares the views with what one database takes.
+    senior: Sizes the search machines and compares the sale with one stock row.
+    staff: Also checks the database takes the whole sale, and sizes the relay's catch-up.
+- dimension: architecture
+  strong: A CDN and read replica for pages, a search index, one database for checkout with holds, orders,
+    payments and event rows, a reconciler, a relay and a queue.
+  weak: Splits into many services first, with no answer for a crash between them.
+  level:
+    mid: Reaches a CDN, a search index and one checkout database.
+    senior: Adds holds, named order states and a reconciler, each tied to a failure.
+    staff: Adds event rows with a relay and rows for hot stock, each tied to a failure or a number.
+- dimension: deepDive
+  strong: Walks the last unit, a crash after each write, a lost reply and a timeout, and says what the
+    database holds after each.
+  weak: Says retries make it safe without saying what makes a retry count once.
+  level:
+    mid: Sells the last unit once with one statement.
+    senior: Makes repeats count once with an id from the page and a key per call.
+    staff: Settles unknown payments with a deadline and a void, and handles events twice and out of order.
+- dimension: tradeoffs
+  strong: 'Says what each choice costs: stale pages, an extra provider call, holds that keep stock unsold,
+    a shipping delay, a page that says a few left.'
+  weak: Presents every choice as free.
+  level:
+    mid: Names the cost of stale pages once asked.
+    senior: Weighs a refund against setting money aside, and a waiting line against more rows.
+    staff: Names a cost for every choice unasked, and says when they'd choose differently.
+- dimension: communication
+  strong: Starts simple, and asks what breaks at each seam before fixing it.
+  weak: Draws the final system first, and can't say why each part is there.
+  level:
+    mid: Explains each part when asked why it's there.
+    senior: Leads the design, naming what breaks before each change.
+    staff: Keeps time across phases, and steers toward the payment that can fail anywhere.
+notes: 'Never hand over a fix. When a candidate is stuck, ask a smaller question about the moment that
+  fails, such as what the database holds if the server dies right here. Don''t name the failure for them,
+  and don''t describe a mechanism or give its sizes; the good answers above are for judging, not for saying.
+  Let the candidate''s own walk-through show each crash. Read replicas alone work at a cost against a
+  CDN; either passes if sized. A waiting line in front of the sale works at a cost, and spreading the
+  units over rows is our pick; either passes if the database load is checked. A count kept only in a cache
+  fails a requirement, since a failover sells units twice. One transaction across the provider and the
+  queue fails too: the provider takes no part. Callbacks from the provider are fine beside a reconciler,
+  but not alone, since a callback can be missed. The cleanup job that frees holds and the reconciler that
+  asks the provider are one job grown, not two designs. Judge by what the candidate reached alone: a step
+  reached only after a nudge counts a level lower. Keep to the phase minutes, and move on when a phase
+  runs out.'

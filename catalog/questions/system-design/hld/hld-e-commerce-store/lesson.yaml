@@ -1,0 +1,506 @@
+# Sam's lesson for E-commerce Store: one entry per outline step, in its order, written ahead for speech.
+# Numbers are {{id}} from numbers.yaml; a board is a figure, figure@group, or map@step.
+steps:
+- step: one-service
+  frame: We're building an online store. Shoppers browse, fill a cart and pay by card, and a warehouse
+    ships what they paid for. Let's start with the simplest store that works.
+  ask: What's the simplest store that lets Mira find boots, add them to a cart and pay?
+  answers:
+    right:
+    - One service over one database, with tables for products, carts, stock and orders. Checkout reads
+      the stock, charges the card, saves the order and tells the warehouse.
+    - A single app and a single database, prices in cents, a cart table, and a checkout that saves the
+      order.
+    wrong:
+    - says: Let the cart keep the stock
+      breaks: A shopper who fills a cart and leaves would keep units nobody else can buy. Stock is kept
+        only once checkout starts.
+    - says: Keep prices as dollars with decimals
+      breaks: A decimal like 0.10 has no exact form in binary, so sums drift by a cent. Whole cents add
+        up exactly.
+    - says: Split it into many services from the start
+      breaks: Not yet. Nothing has broken one service, and every split adds a network call that can fail.
+        We'll add parts as numbers break this one.
+  hint: Think of the tables you'd need, and the four things checkout does in a row.
+  beats:
+  - say: Start with one store service over one database. The database is where the tables live. The service
+      is the program shoppers talk to.
+    board: map@one-service
+    note: one service, one database
+  - say: The tables are products, carts, stock and orders. Prices are whole cents, so every total comes
+      out exact to the cent.
+    note: prices in whole cents
+  - say: A cart is a list of products and counts. It keeps no stock. People fill carts and walk away all
+      day.
+  - say: Checkout does four things in a row. It reads the units left, charges the card, saves the order,
+      and calls the warehouse.
+    board: first-checkout
+  - say: 'The save is one transaction: a group of writes to one database that all happen or none do. The
+      order, its lines and one pair fewer go in together.'
+    note: 'transaction: all or nothing'
+  - say: This works for a small shop. But every page view, every search and every checkout lands on the
+      one database.
+  term: transaction
+- step: page-views
+  frame: 'Let''s count the load. There are {{orders_per_day}}, and each comes with about {{views_per_order}}
+    of pages and searches. At the busiest hour, the peak, that''s {{peak_factor}} the average: {{view_qps_peak}}.'
+  ask: One database takes about {{db_query_rate}}, and we plan to use {{target_util}} of any limit. Which
+    of those views need the checkout database?
+  answers:
+    right:
+    - None of the page views. A page is the same for everyone, so copies near the shopper can answer it,
+      and misses read a copy of the database.
+    - Put pages on a CDN with a read replica behind it, so browsing never touches the checkout database.
+    wrong:
+    - says: A bigger database
+      breaks: Browsing alone is about twice what we plan to send one database. And a slow page would still
+        slow checkout.
+      shows: browse-load@load
+    - says: Add read replicas for everything
+      breaks: It works, at a cost. It takes about three copies, each building the same page for every
+        view. Copies near the shopper answer most views without building anything.
+    - says: Cache search results too
+      breaks: Not first. Shoppers type different words, so few searches repeat. Search gets its own home
+        in the next step.
+  hint: Does Mira's view of the boots page look any different from Theo's?
+  beats:
+  - say: One database takes {{db_query_rate}}. We plan to use only {{target_util}} of that, keeping the
+      rest for spikes and a failed machine. So we plan to send it {{db_plan}}, and browsing alone is about
+      twice that.
+    board: browse-load@load
+    note: 'browsing: twice one database'
+  - say: 'But a product page is the same for every shopper. So keep copies of it on a CDN: servers near
+      the shopper that keep copies of pages and answer from them.'
+    note: 'CDN: page copies near the shopper'
+  - say: About a third of the views are searches, so {{page_qps}} are page views. We assume the CDN answers
+      {{cdn_hit}} of them, since most views go to popular pages. A view it has no copy for is a miss, and
+      only {{origin_view_qps}} miss.
+    board: browse-load@cdn
+  - say: A miss goes to the store, which reads a read replica. That's a copy of the database that follows
+      it a moment behind. So pages never touch the database checkout writes to.
+    board: map@page-views
+    note: misses read a replica
+  - say: A page keeps its copy for some minutes. When a price or stock changes, we tell the CDN to drop
+      that page once the replica has the change.
+  - say: So Mira may see a price that changed a moment ago. Checkout reads the exact price before it asks
+      for money.
+  - say: Searches are the other third. No two shoppers type quite the same words, so the CDN can't keep
+      their answers. That's next.
+  term: cdn
+- step: search-apart
+  frame: 'Searches are about a third of all views: {{search_qps}} at peak. Each one matches a few words
+    over {{products}}.'
+  ask: Where should a search for trail boots run?
+  answers:
+    right:
+    - On a search index of its own, which lists for each word the products that hold it. Feed it from
+      the replica every few seconds.
+    - In a separate search engine with an inverted index, on its own machines, kept a few seconds behind.
+    wrong:
+    - says: A text match on the products table
+      breaks: It reads every product, for every search.
+    - says: Use the database's own text index
+      breaks: It works, at a cost. Each search still reads many rows, and on the database checkout writes
+        to.
+    - says: Search the CDN's copies of pages
+      breaks: The CDN keeps pages by address, not by word. It can't find every page that says boots.
+  hint: A book's index lists, for each word, the pages it's on. What would that look like for products?
+  beats:
+  - say: 'Search gets an inverted index: for each word, a list of the products that hold it.'
+    board: search-words@rows
+    note: 'inverted index: word to products'
+  - say: A search for trail boots reads two short lists, and keeps the products on both. Only Trailhead
+      boots is on both.
+    board: search-words@both
+  - say: One search machine answers up to {{search_node_qps}}. We plan for {{target_util}} of that, so
+      the peak needs {{search_nodes}}, counting one spare.
+    board: browse-load@search
+  - say: An index feeder keeps it fresh. Every few seconds it reads the products that changed from the
+      replica, and updates their words, price and stock.
+    board: map@search-apart
+    note: fed from the replica, seconds behind
+  - say: 'So a search result can be a few seconds old. Like a page, it never decides a sale: checkout
+      reads the exact price and stock again.'
+  - say: Browsing now stays up even while checkout is slow or down. Next, checkout meets two shoppers
+      at once.
+  term: inverted-index
+- step: last-unit
+  frame: One pair of Trailhead boots is left. Mira and Theo press buy in the same millisecond.
+  ask: Walk through what each request reads and writes. Who gets the boots?
+  answers:
+    right:
+    - 'Both, if each reads and then writes. So make the check and the change one statement: take one only
+      where at least one is left, and look at the rows changed.'
+    - 'A conditional update: units minus one where units are at least one, then check that one row changed.'
+    wrong:
+    - says: Read the units, and write one fewer if there is one
+      breaks: Both read one pair before either writes, so both are told yes.
+      shows: last-pair@reads
+    - says: Lock the row from the service
+      breaks: It works, at a cost. The lock is held across a network round trip, and a server that dies
+        holding it stalls everyone behind it.
+    - says: Keep the count in a cache, which is faster
+      breaks: A cache can lose its count when a copy takes over from a failed machine, and then we sell
+        units we don't have. At our order rate, the database is fast enough.
+    - says: Hold the pair as soon as it goes in the cart
+      breaks: Carts are filled and left all day, so stock would vanish into carts nobody buys. Stock is
+        kept only once checkout starts.
+  hint: Can the check, one left, and the change, one fewer, happen in a single step?
+  beats:
+  - say: Each checkout reads the units left, sees one, and writes zero. Both reads come before either
+      write, so both are told yes.
+    board: last-pair@reads
+    note: 'read, then write: both say yes'
+  - say: 'That''s a race: two requests on one value, where the result depends on timing. So make the check
+      and the change one statement: take one unit only where at least one is left.'
+  - say: 'That''s a conditional update: a write that happens only if a condition on the row still holds,
+      checked in the same statement. Then look at how many rows changed.'
+    note: 'conditional update: check and change at once'
+  - say: The database runs it under the row's lock, which lets one statement at a time change the row.
+      Mira's changes one row. Theo's waits, finds zero, changes nothing, and he hears sold out.
+    board: last-pair@statement
+  - say: An average order has {{items_per_order}}. It takes all its lines in one transaction, rows in
+      product order. Any line that changes nothing rolls back the whole order.
+  - say: 'Every buyer of one product waits on its row. But orders are light: {{orders_per_day}}, at a
+      peak of {{peak_factor}} the average, is {{peak_order_qps}}. Spread over many products, that wait
+      is nothing, for now.'
+    board: map@last-unit
+  term: conditional-update
+- step: order-first
+  frame: The last pair now sells once. But checkout still charges the card before it saves the order.
+  ask: The provider charges Mira's card, then the server dies before the save. What should our database
+    say, and what must be written first?
+  answers:
+    right:
+    - Save the order first, as PENDING, with the unit, before calling the provider. Then a crash always
+      leaves a record of how far it got.
+    - 'Write the order before the money, and move it through states: pending, approved, confirmed or cancelled.'
+    wrong:
+    - says: Retry the whole checkout when the server comes back
+      breaks: The server that would retry is the one that died, and nothing records that it was halfway.
+    - says: Charge the card and save the order in one transaction
+      breaks: The provider isn't in our database, so no transaction covers its call.
+    - says: Have the provider tell us when it charges
+      breaks: A fair idea, and Go deeper comes back to it. But first we need our own record that the order
+        exists, or its call has nothing to match.
+  hint: After a crash, what would you want to find in the database about Mira's order?
+  beats:
+  - say: Here's the crash. The charge goes through, the server dies, and the save never happens. Mira
+      is charged, and we have no order.
+    board: server-dies
+  - say: So save the order first, as PENDING, in the same transaction that takes the unit. Only then call
+      the provider.
+    note: order first, then money
+  - say: The order moves one way through named states. PENDING means a unit is held. APPROVED means the
+      provider said yes.
+    board: order-life@states
+  - say: CONFIRMED means the money is taken. CANCELLED means the unit went back.
+  - say: A fixed set of states, and the moves allowed between them, is a state machine.
+    note: 'state machine: states and allowed moves'
+  - say: Each move is a conditional update on the state and a version, a number that rises with every
+      change. A writer with an old version changes nothing.
+    board: map@order-first
+  - say: Now a crash always leaves a row saying how far the order got. But a PENDING order can sit there
+      with nobody left to move it.
+  term: state-machine
+- step: hold-ends
+  frame: The server saves Mira's PENDING order with her pair, then dies before the payment call. Nothing
+    will ever approve or cancel it.
+  ask: Mira's pair is kept for an order nobody will finish. What gives it back, and when?
+  answers:
+    right:
+    - Hold the unit with an end time. A job frees holds past their end whose order is still pending.
+    - Give every hold an expiry, set by the database's clock, and sweep lapsed ones every minute.
+    wrong:
+    - says: Keep the units until the order is approved or cancelled
+      breaks: An order whose server died is never approved or cancelled, so its units are kept for ever.
+    - says: Keep stock from the moment it goes in the cart
+      breaks: Carts are filled and left all day, so stock vanishes into carts nobody buys.
+    - says: Ask the provider what happened to each stuck order
+      breaks: That's where we're heading, in a few steps. Right now we can't name the payment to ask about.
+        A stuck order that never reached the provider just needs its stock back.
+  hint: What if every hold came with an end time?
+  beats:
+  - say: The unit is held, not taken for good. A hold row names the order, the units and an end time {{hold_min}}
+      away.
+    board: unit-life@held
+    note: 'a hold: order, units, end time'
+  - say: Holding units for one checkout until an end time is a reservation. The database's own clock sets
+      the end, so two servers with wrong clocks never disagree about it.
+    note: 'reservation: held until an end time'
+  - say: A declined card cancels the order and gives its units back at once.
+    board: unit-life@ways
+  - say: For the rest, a cleanup job runs every {{check_every_s}}, on its own small machine with a spare.
+      It finds holds past their end whose order is still PENDING.
+    board: map@hold-ends
+  - say: It cancels each such order on its version, and adds the units back, in one transaction. It never
+      touches an APPROVED order.
+  - say: The hold must outlast our payment wait of {{pay_timeout_s}}, so the units are still ours when
+      the answer comes.
+  - say: But here's a catch. The provider charged Mira, then the server died before writing APPROVED.
+      Cleanup cancels her order, and she's charged for boots she won't get.
+  term: reservation
+- step: set-aside
+  frame: Cleanup can cancel an order the provider already charged. A refund would fix it, but Mira would
+    see a charge and a credit, days apart.
+  ask: A checkout can stop after the provider approves. How do we make money move only for stock we sold?
+  answers:
+    right:
+    - Set the money aside first, mark the unit sold on approval, and take the money last. Void the set-aside
+      if the order fails before that.
+    - 'Authorize, then capture: hold the money on the card, and capture only after the unit is sold.'
+    wrong:
+    - says: Charge, and refund on failure
+      breaks: It works, at a cost. Money leaves Mira's account and comes back days later, and every refund
+        is another chance to pay twice or not at all.
+      shows: mira-card@charge
+    - says: Charge after the unit is sold
+      breaks: A declined card would leave a sold unit with no money.
+    - says: Lock the stock and the payment in one transaction across both systems
+      breaks: The provider takes no part in our transactions, and a lock held over a network stalls checkout.
+  hint: 'Remember what the provider can do: set money aside, take it later, or release it.'
+  beats:
+  - say: Ask the provider to set the money aside, not to take it. Set-aside money stays on Mira's card,
+      but she can't spend it.
+    board: mira-card
+    note: set aside, then take
+  - say: When the approval comes in, one transaction moves the order to APPROVED and marks the held unit
+      sold. The money is taken last.
+  - say: Each step before APPROVED has an undo. A cancel frees the hold. A void releases the set-aside,
+      with nothing ever charged.
+    board: checkout-steps
+  - say: A chain of steps, each with an undo that runs if a later step fails, is a saga.
+    note: 'saga: steps, each with an undo'
+  - say: A server that hits an error before APPROVED voids its set-aside, then cancels. If its move to
+      APPROVED changes no row, it reads the order again, and voids only if cleanup cancelled it.
+    board: order-life@money
+  - say: From APPROVED on, nothing is undone. The unit is sold, so the order only goes forward.
+    board: map@set-aside
+  - say: The cost is two provider calls instead of one, and a third only for an undo. Set-aside money
+      lapses after some days, so we take it soon.
+  - say: Two gaps remain. Cleanup should void before it cancels, but after a crash it has no name for
+      the set-aside. And a double click asks for everything twice.
+  term: saga
+- step: retry-safe
+  frame: Mira double-clicks Pay. Two requests arrive, and each makes an order, takes a pair and sets money
+    aside.
+  ask: Her click is sent twice, and a reply from the provider is lost. What stops a second order and a
+    second set-aside?
+  answers:
+    right:
+    - Her page makes the order's id once and sends it with every try. The orders table is keyed by it,
+      and each provider call carries a key made from it.
+    - One id per order from the page, a unique key on the table, and a key per provider call.
+    wrong:
+    - says: Look up whether the order exists, then insert
+      breaks: Two requests both look before either inserts, and both see nothing.
+    - says: Make the id on our server
+      breaks: A retry from Mira's page reaches a server that makes a new id.
+    - says: One key for every call of the order
+      breaks: The take would get the set-aside's answer back, and never take the money.
+    - says: Turn the button off after one click
+      breaks: It helps, but a lost reply or a reload still sends the request again. The server has to
+        be safe on its own.
+  hint: What could both requests carry that says they're the same order?
+  beats:
+  - say: First the provider's side. It approves the set-aside, and the reply is lost. To us that's no
+      answer, so we retry, and the retry is a second set-aside.
+    board: lost-reply@twice
+    note: 'lost reply, then a retry: twice'
+  - say: So Mira's page makes her order's id before she presses Pay, and sends it with every try. Say
+      it's QXJ. It's the orders table's key, a column no two rows may share.
+    board: money-tables@tables
+  - say: Checkout first looks the id up, and returns the order if it's there. For two clicks at once,
+      the insert is the guard, so it comes before any stock is taken.
+  - say: For the second click, the insert waits for the first one, then fails, and its transaction rolls back. The
+      server answers with the first order's state. With the stock first, it might have told Mira sold out
+      for boots she'd just bought.
+  - say: The page keeps the id with the cart, so a reload sends the same one. It makes a new id when the
+      cart changes, or after the order is cancelled.
+  - say: 'Each provider call carries a key made of the order''s id and the call''s name. That''s an idempotency
+      key: a key sent with a request, so a repeat counts once.'
+    board: money-tables@keys
+    note: 'idempotency key: a repeat counts once'
+  - say: Why a key per call? With one key for all, the take would get the set-aside's answer back, and
+      never take the money.
+  - say: Now a retry after a lost reply gets the first approval back. And cleanup can name a crashed server's
+      set-aside from the order's id alone, so it voids before it cancels.
+    board: lost-reply@with-key
+  - say: The id must be made on the page. Made on our server, a retry would reach a server that makes
+      a new one.
+    board: map@retry-safe
+  term: idempotency-key
+- step: no-answer
+  frame: Back to the problem from the start. Mira's call to the provider times out after {{pay_timeout_s}}.
+    Ten seconds later, the provider approves.
+  ask: Mira's call times out. Do we cancel her order, retry, or something else?
+  answers:
+    right:
+    - Neither. The outcome is unknown, so keep the order pending, and have a job ask the provider by her
+      key, until a deadline.
+    - 'Treat a timeout as unknown and reconcile: look the key up later, finish or cancel, and void at
+      a deadline.'
+    wrong:
+    - says: Treat the timeout as a failure and cancel
+      breaks: The provider approves ten seconds later, and her money sits set aside for an order that
+        doesn't exist.
+      shows: mira-wait@cancelled
+    - says: Retry until an answer comes
+      breaks: It works, at a cost. It's safe with the key, but a provider that's slow or down keeps Mira
+        waiting with no end.
+    - says: Ask once, and void if the provider has nothing
+      breaks: A call still on its way looks like nothing. Keep asking until a deadline, then void.
+  hint: Does a timeout tell you the payment failed, or only that you didn't hear?
+  beats:
+  - say: A timeout is not a failure. The outcome is unknown, so the order stays PENDING. Mira's page asks
+      after her order by its id, and says we're confirming her payment.
+    board: mira-wait@cancelled
+    note: timeout means unknown, not failed
+  - say: This isn't rare. {{unknown_pct}} of calls end this way, which is {{unknown_per_day}}. So it needs
+      a job, not a person.
+  - say: The cleanup job becomes a reconciler. Asking the other side what really happened, and making
+      our records match, is reconciliation.
+    board: map@no-answer
+    note: 'reconciliation: ask, then match'
+  - say: Every {{check_every_s}}, it finds orders PENDING past the payment wait, and asks the provider
+      by their set-aside key.
+    board: stuck-orders@find
+  - say: 'Approved: it moves the order to APPROVED, takes the money, and confirms. Declined: it cancels
+      and frees the hold. Nothing yet: it asks again next pass.'
+    board: stuck-orders@answers
+  - say: Still nothing {{settle_min}} after the order? Then it gives up, carefully. First it moves the
+      order to a new state, CANCELLING, on its version, so nothing can approve it after that.
+    board: order-life@unknown
+  - say: Then it voids the set-aside by its key. From then on the provider refuses any set-aside under that
+      key, and one that already landed is released. Only when the provider confirms the void does it cancel
+      and free the hold, even past the hold's end.
+  - say: 'Mira''s case: at 10:01:00 it asks by her key, hears approved, and confirms. She''s charged once.
+      Pressing Pay again was harmless: her order''s id finds the same order.'
+    board: mira-wait@settled
+  - say: The hold of {{hold_min}} outlasts the deadline plus a pass, and a unit goes back only once the
+      void is confirmed. So her pair is never sold while her money might be taken.
+    board: hold-time
+  - say: Spread over
+      a pass every {{check_every_s}}, the day's unknowns are about {{per_check}} a pass. One small job
+      with a spare does it. Two copies of the job can meet one order, and the version lets only the first
+      move it.
+  term: reconciliation
+- step: tell-warehouse
+  frame: Mira's order is CONFIRMED. The server commits it, then dies before it tells the warehouse.
+  ask: Who ever finds out about her order?
+  answers:
+    right:
+    - Write the message as an event row in the same transaction as the order change. A relay sends unsent
+      rows to the queue, and the warehouse drops repeats.
+    - 'An outbox table: write the event with the order, and publish it later, at least once.'
+    wrong:
+    - says: Save the order, then publish the message
+      breaks: A crash between the two loses the message, and the server that would retry is the one that
+        died.
+      shows: two-writes
+    - says: Publish first, then save
+      breaks: A crash between them ships an order that doesn't exist.
+    - says: One commit across the database and the queue
+      breaks: It works, at a cost. Locks are held across a network, both stall when either side is slow,
+        and many queues can't take part.
+    - says: Let the reconciler tell the warehouse
+      breaks: It runs once a pass, and it would need to remember what it already sent. Event rows do that
+        job, and sooner.
+  hint: What if the message were just another row, written in the same transaction as the order?
+  beats:
+  - say: Two writes in two systems can't be ordered safely. Whichever goes first, a crash between them
+      loses something.
+    board: two-writes
+  - say: So every change of an order's state writes an event row, in the same transaction. An event is
+      a record that something happened. Both exist, or neither does.
+    board: order-events@write
+    note: event row, same transaction
+  - say: That's a transactional outbox. A relay, a small job, reads the unsent rows, publishes them to
+      the queue, then marks them sent. A queue is a line of messages that readers take in turn.
+    board: order-events@relay
+    note: 'outbox: rows, sent later by a relay'
+  - say: A relay that dies after publishing, but before marking, sends a row again. And the queue may
+      deliver out of order.
+    board: twice-late@arrivals
+  - say: So the warehouse keeps the event ids it handled, and drops repeats. It ignores an event older
+      than the version it has. And it ships one order once.
+    board: twice-late@handling
+  - say: The queue is split by order id, so one order's events reach one reader, mostly in order.
+    board: map@tell-warehouse
+  - say: The cost is a delay. Each order writes {{events_per_order}}, so at peak that's {{events_rate}}.
+      A relay down for {{relay_outage_min}} leaves {{backlog}} waiting.
+    board: relay-outage
+  - say: The relay sends up to {{relay_rate}}, while new events keep coming, so it clears them in about
+      {{catchup_s}}. Orders still confirm meanwhile. Shipping is late by up to the outage plus that.
+  term: outbox
+- step: hot-item
+  frame: The Comet console goes on sale. There are {{flash_stock}}, and {{flash_buyers}} try in the first
+    minute. That's {{flash_rate}}, and every attempt ends at the console's one stock row.
+  ask: One stock row takes {{hot_row_rate}}. What do we do?
+  answers:
+    right:
+    - Split the console's units over many rows, and send each attempt to a random row. When all are empty,
+      answer sold out from a mark.
+    - Spread the stock count across several rows, sized so each row stays under its limit.
+    wrong:
+    - says: Add more checkout servers
+      breaks: They all end at the same row, so the line only gets longer.
+      shows: sale-load@row
+    - says: 'One row is fine: it sells out in seconds anyway'
+      breaks: It would sell out in {{sellout_s}}, but until then the line grows. By the time it sells out,
+        {{row_backlog}} wait, holding every database connection.
+    - says: Keep the count in a cache
+      breaks: A failover, a copy taking over from a failed machine, can lose the count. Then we sell units
+        we don't have.
+    - says: Put shoppers in a waiting line
+      breaks: It works, at a cost. It protects the row, but shoppers wait in line for units mostly gone.
+        Go deeper comes back to it.
+  hint: If one row can't take it, how many rows would?
+  beats:
+  - say: Here are the attempts against one row. They come at {{flash_over_row}} what it takes.
+    board: sale-load@row
+    note: 'one row: far too slow'
+  - say: One row would sell out in {{sellout_s}}, but that doesn't save us. Until it does, every attempt
+      it can't take joins the line, and {{row_backlog}} wait by then. They hold every database connection,
+      and every other checkout stalls.
+    board: console-rows@one-row
+  - say: 'So spread the console''s units over several rows, each with its own count. That''s a sharded
+      counter: one count kept as several smaller counts, so writes spread out.'
+    note: 'sharded counter: one count, many rows'
+  - say: Each row should run at {{target_util}} of what it takes, so we need {{buckets}}. Each starts
+      with {{bucket_units}}, and the {{bucket_extra}} left over go one each to the first rows.
+    board: console-rows@split
+  - say: An attempt picks a row at random, and runs the same conditional update. With the ordinary orders,
+      the database gets {{sale_db_load}}, under the {{db_plan}} we plan for. That leaves {{db_room}}, and
+      each order's other writes and cart changes take {{other_writes}}, so it fits, if not by much.
+    board: sale-load@rows
+  - say: An attempt that finds its row empty tries another, and the server skips rows that came back empty.
+      When all are empty, it sets a sold-out mark in a shared cache, a fast store in memory, for {{mark_s}}.
+  - say: When the mark ends, the server forgets its empty rows and looks again. And a shopper who won and
+      presses again still gets their order. Checkout looks the id up before it reads the mark.
+    board: console-rows@sold-out
+  - say: Only {{flash_stock}} can win, so {{told_no}} hear no, most of them from the mark, at no cost
+      to the rows. If the cache is down, they go to the rows, which the database takes.
+  - say: A hold now names its row, so a unit that comes back goes where it came from. About {{abandon_pct}}
+      of held units come back, a declined card's at once, an unanswered payment's after {{settle_min}}.
+      That's about {{back_units}}, so the console can return after sold out.
+    board: map@hot-item
+  - say: The page now says a few left, not a count, since the total is no longer one number.
+  term: sharded-counter
+recap:
+- say: Here's the whole store. We started with one service and one database, and broke checkout one seam
+    at a time.
+  board: map
+- say: Browsing moved to a CDN, a read replica and a search index. The last pair sells once, by one conditional
+    statement.
+  board: flow-browse
+- say: The order is saved first, and moves through named states. Holds end, money is set aside first and
+    taken last, and each step has an undo.
+  board: flow-checkout
+- say: An id from the page and a key per call make repeats count once. A reconciler settles each payment
+    that got no answer, asking until a deadline.
+- say: Event rows in the order's transaction tell the warehouse. And the sale's units spread over many
+    rows.
+  board: flow-ship
+- say: If you remember one thing, make it this. At every seam, ask what the database says if the server
+    dies right there.
