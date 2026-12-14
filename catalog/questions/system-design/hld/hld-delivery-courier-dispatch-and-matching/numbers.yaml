@@ -1,0 +1,190 @@
+# Courier dispatch's numbers. Each one shows only where it decides something; the outline names
+# which step shows which. Units are written as words, so prose reads them aloud well.
+given:
+  - id: couriers_online
+    label: Couriers online at the busiest hour
+    value: 300000
+    unit: couriers
+  - id: ping_s
+    label: Time between one courier's position reports
+    value: 5
+    unit: seconds
+  - id: jobs_per_day
+    label: Delivery jobs on an ordinary day
+    value: 3000000
+    unit: jobs a day
+  - id: peak_factor
+    label: The busiest hour against the day's average
+    value: 4
+    unit: times
+  - id: db_writes
+    label: Writes a second one database takes
+    value: 10000
+    unit: writes a second
+  - id: node_ops
+    label: Operations a second one in-memory node does, while it answers reads
+    value: 100000
+    unit: operations a second
+  - id: ops_per_report
+    label: Operations one position report costs the node
+    value: 4
+    unit: operations
+  - id: target_util
+    label: Share of a node we plan to use
+    value: 50
+    unit: '%'
+  - id: spare_shards
+    label: Index nodes kept spare
+    value: 1
+    unit: node
+  - id: state_bytes
+    label: Memory the view keeps for one courier
+    value: 150
+    unit: bytes
+  - id: nearby_couriers
+    label: Couriers in a typical pickup's ring at the peak
+    value: 20
+    unit: couriers
+  - id: shortlist
+    label: Couriers per pickup sent to the route service
+    value: 8
+    unit: couriers
+  - id: cell_m
+    label: Side of one map cell
+    value: 500
+    unit: metres
+  - id: courier_speed
+    label: A courier's average speed on the move
+    value: 6
+    unit: metres a second
+  - id: silent_s
+    label: Time without a report before a courier drops out of searches
+    value: 30
+    unit: seconds
+  - id: assigned_silent_s
+    label: Time without a report before a held job is taken back
+    value: 120
+    unit: seconds
+  - id: batch_window_s
+    label: How long jobs gather before they're decided together
+    value: 2
+    unit: seconds
+  - id: accept_pct
+    label: Share of offers a courier accepts
+    value: 40
+    unit: '%'
+  - id: response_s
+    label: Average time an offer takes to settle, by a yes, a no or a lapse
+    value: 8
+    unit: seconds
+  - id: offer_timeout_s
+    label: How long an offer stays open
+    value: 15
+    unit: seconds
+  - id: max_offers
+    label: Offers made for one job before its search widens
+    value: 4
+    unit: offers
+  - id: idle_rate
+    label: Idle time that counts as one minute less driving
+    value: 10
+    unit: minutes
+  - id: idle_cap
+    label: The most idle time can take off a courier's score
+    value: 3
+    unit: minutes
+
+sums:
+  - id: ping_qps
+    label: Position reports a second at the peak
+    formula: couriers_online / ping_s
+    unit: reports a second
+  - id: peak_jobs_qps
+    label: New jobs a second at the peak
+    formula: jobs_per_day / DAY * peak_factor
+    unit: jobs a second
+  - id: ping_per_job
+    label: Position reports for each new job at the peak
+    formula: ping_qps / peak_jobs_qps
+    unit: reports
+  - id: index_bytes
+    label: Memory for every courier's latest report
+    formula: couriers_online * state_bytes
+    unit: bytes
+  - id: scan_reads
+    label: Entries read a second if every job reads the whole fleet
+    formula: peak_jobs_qps * couriers_online
+    unit: entries a second
+  - id: drift_ping_m
+    label: Distance a courier goes between two reports
+    formula: courier_speed * ping_s
+    unit: metres
+  - id: cell_cross_pct
+    label: Share of reports that cross a cell's edge, roughly
+    formula: 100 * drift_ping_m / cell_m
+    unit: '%'
+  - id: cell_moves_qps
+    label: Reports a second that move a courier to another cell
+    formula: ping_qps * drift_ping_m / cell_m
+    unit: reports a second
+  - id: shard_ups
+    label: Reports a second one index node applies
+    formula: node_ops / ops_per_report
+    unit: reports a second
+  - id: busy_shards
+    label: Index nodes the reports need at half load
+    formula: ceil(ping_qps / (shard_ups * target_util / 100))
+    unit: nodes
+  - id: index_shards
+    label: Index nodes at half load, with a spare
+    formula: busy_shards + spare_shards
+    unit: nodes
+  - id: missed_pings
+    label: Reports in a row a courier misses before dropping out
+    formula: silent_s / ping_s
+    unit: reports
+  - id: drift_silent_m
+    label: How far a silent courier may have gone
+    formula: courier_speed * silent_s
+    unit: metres
+    aside: true
+  - id: offers_per_job
+    label: Offers made for one job on average
+    formula: 100 / accept_pct
+    unit: offers
+  - id: offers_qps
+    label: Offers made a second at the peak
+    formula: peak_jobs_qps * offers_per_job
+    unit: offers a second
+  - id: route_calls_qps
+    label: Calls a second to the route service at the peak, at least
+    formula: offers_qps
+    unit: calls a second
+  - id: batch_jobs
+    label: Jobs in one window at the peak, counting jobs back after a no
+    formula: offers_qps * batch_window_s
+    unit: jobs
+  - id: batch_pairs
+    label: Job and courier pairs scored in one window
+    formula: batch_jobs * shortlist
+    unit: pairs
+  - id: seq_wait_s
+    label: Average wait from a job's first window to its yes
+    formula: offers_per_job * (batch_window_s + response_s)
+    unit: seconds
+  - id: max_wait_s
+    label: Longest wait before a job's search widens
+    formula: max_offers * (batch_window_s + offer_timeout_s)
+    unit: seconds
+  - id: escalated_pct
+    label: Share of jobs every offer of which is refused or lapses
+    formula: '100 * ((100 - accept_pct) / 100) ** max_offers'
+    unit: '%'
+  - id: offer_writes
+    label: Guarded writes a second the offers cost the job store
+    formula: 2 * offers_qps
+    unit: writes a second
+  - id: escalated_qps
+    label: Jobs a second whose search widens at the peak
+    formula: peak_jobs_qps * escalated_pct / 100
+    unit: jobs a second

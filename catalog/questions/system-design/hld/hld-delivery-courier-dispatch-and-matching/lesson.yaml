@@ -1,0 +1,456 @@
+# Sam's lesson for courier dispatch: one entry per outline step, in its order, written ahead for speech.
+# Numbers are {{id}} from numbers.yaml; a board is a figure, figure@group, or map@step.
+steps:
+- step: nearest-query
+  frame: 'We''re building the dispatcher of a delivery app: it gives each order''s job to a courier. It''s
+    Friday, 19:02, and Mira orders noodles from Lotus Noodles. Dev is a street away, Kai two streets away,
+    Ana a little further.'
+  ask: What's the simplest way to give Mira's job a nearby free courier?
+  answers:
+    right:
+    - A table of couriers with their positions. Find the nearest free one, mark them busy, and send them
+      the job.
+    - Keep couriers and jobs in a database, and query for the closest free courier to the pickup.
+    wrong:
+    - says: Ask the route service for every courier's driving time to Lotus Noodles
+      breaks: That's one call per courier in the country, for every job. Straight distance picks the few
+        worth asking about.
+    - says: Put the positions in Redis with cells of the map, straight away
+      breaks: We'll get there, once a number shows we need it. For a town, one table is enough. Let's
+        see where it breaks first.
+  hint: You need to know where each courier is, and whether they're free. Where would you keep that?
+  beats:
+  - say: 'Use one database. We''ll call it the job store. It has two tables: couriers, and jobs.'
+    board: map@nearest-query
+    note: 'job store: couriers, jobs'
+  - say: 'The couriers table has a row per courier: where they are, whether they''re free, and when they
+      last reported.'
+    board: courier-table@rows
+  - say: The app talks to a gateway. That's a server that keeps each phone's connection open, so we can
+      push messages to it. Every {{ping_s}}, the app sends its position, and the gateway writes it to
+      the courier's row.
+    note: 'gateway: keeps phones connected'
+  - say: When Mira orders, her job is saved as pending, which means waiting for a courier, before anything
+      else. A crash can then only delay it, never lose it.
+  - say: One dispatcher takes pending jobs one at a time. It asks for the nearest free courier, by straight-line
+      distance, which the database works out at once. Here, that's Dev.
+    board: courier-table@nearest
+  - say: It marks Dev busy, marks the job his, and pushes the job to his phone through the gateway.
+  - say: That's fine for a town. But every report is a database write, and every job reads the whole table.
+      Let's count the reports.
+- step: live-positions
+  frame: Every courier's app writes its position to the job store every {{ping_s}}. Let's see what that
+    means for our whole fleet.
+  ask: Couriers send {{ping_qps}}. One database takes about {{db_writes}}. Where do the positions live?
+  answers:
+    right:
+    - Keep only each courier's latest position, in memory, and overwrite it. The database keeps the jobs.
+    - Move positions to an in-memory store such as Redis. They're stale in seconds anyway, so they don't
+      need disk.
+    wrong:
+    - says: A bigger database
+      breaks: Reports come hundreds of times faster than jobs. Every one would crowd the job writes.
+      shows: rates
+    - says: Write the reports to the database in batches
+      breaks: 'That works, at a cost: disk writes to keep values that are stale in seconds.'
+  hint: How long is Dev's position worth anything? Does it need to survive a restart?
+  beats:
+  - say: At the peak, the busiest hour, {{couriers_online}} are online. Each reports every {{ping_s}}.
+      That's {{ping_qps}}.
+  - say: One database writes about {{db_writes}}. The reports alone are several times that, and the jobs
+      need the database too.
+    board: rates
+  - say: But a position is only worth something for a few seconds. The next report replaces it. Nobody
+      needs Dev's position from a minute ago.
+  - say: 'So keep only each courier''s latest report, in memory, and overwrite it. That''s an in-memory
+      store, such as Redis: fast, but empty after a restart.'
+    board: map@live-positions
+    note: 'in-memory store: fast, empty on restart'
+  - say: Each courier takes about {{state_bytes}}. Times {{couriers_online}}, that's {{index_bytes}}.
+      It fits one machine easily.
+  - say: Empty after a restart is fine here. Every courier reports again within {{ping_s}}, so the view
+      fills itself.
+  - say: Each report also says whether the courier holds a job, so the view knows who's free. The job
+      store keeps the jobs, and who holds which.
+  - say: The gateway also puts each report on a log, without waiting. A log is a list of messages that
+      only grows. It keeps the trail of where couriers went.
+  - say: Now the job store sees only job writes. But to find couriers near Lotus Noodles, we still read
+      every courier.
+  term: in-memory-store
+- step: map-cells
+  frame: Mira's job needs the {{nearby_couriers}} near Lotus Noodles. Right now the dispatcher reads all
+    {{couriers_online}} in the view to find them.
+  ask: How do we find the couriers near Lotus Noodles without reading the whole fleet?
+  answers:
+    right:
+    - Cut the map into cells, keep a list of couriers per cell, and read the pickup's cell and the cells
+      around it.
+    - Index couriers by area, with a grid or a geohash, and look up only the nearby squares.
+    wrong:
+    - says: Sort couriers by distance from the pickup
+      breaks: The sort still reads every courier, for every job.
+    - says: Read only the pickup's own cell
+      breaks: A courier ten metres across the edge is never seen. The pickup needs the ring around it
+        too.
+      shows: around-lotus@ring
+  hint: If you had a paper map cut into squares, which squares would you look at for Lotus Noodles?
+  beats:
+  - say: There are {{jobs_per_day}}. The busiest hour runs at {{peak_factor}} the day's average, so new
+      jobs come at {{peak_jobs_qps}}.
+  - say: If each job reads all {{couriers_online}}, the view reads {{scan_reads}}. Nearly all of it is
+      thrown away, and no single machine reads that fast.
+  - say: 'So cut the map into square cells, each {{cell_m}} wide. Keep a list of the couriers in each
+      cell. That''s a spatial index: a structure that finds things by where they are.'
+    board: around-lotus@grid
+    note: 'spatial index: find by place'
+  - say: 'Mira''s pickup reads its own cell and the eight around it. We call those nine cells its ring.
+      One cell isn''t enough: a courier just across the edge would be missed.'
+    board: around-lotus@ring
+    note: read a ring of nine
+  - say: Here the ring holds Dev, Kai, Noor and Ana. Leo and Sol, outside it, are never read.
+  - say: Most reports change nothing but the courier's own entry. Look at Dev. His first two reports land
+      in one cell.
+    board: dev-moves@same
+  - say: His third crosses an edge, so he moves to the next cell's list.
+    board: dev-moves@across
+  - say: A courier goes about {{drift_ping_m}} between reports, and a cell is {{cell_m}}. So roughly {{cell_cross_pct}}
+      of reports cross an edge, {{cell_moves_qps}}.
+  - say: Each report is now a few operations on one machine, small steps of work such as one write. And
+      that machine answers every ring read too. How much can it take?
+    board: map@map-cells
+  term: spatial-index
+- step: split-by-area
+  frame: One machine holds the whole view. We call one machine of the view a node, or an index node. Let's
+    count what one node can take.
+  ask: One node can't apply {{ping_qps}}. How do we split the view so a job still asks few nodes?
+  answers:
+    right:
+    - Split by area. Each node owns a block of neighbouring cells, so a pickup's ring is on one node,
+      or a few at an edge.
+    - Give each node a region of the map, and send each report to the node that owns its area.
+    wrong:
+    - says: Split couriers by id, the usual way
+      breaks: The couriers near Lotus Noodles would be spread over every node, so every job asks every
+        node.
+    - says: Make one node bigger
+      breaks: It already does about {{node_ops}}. The reports need more than twice what one node applies.
+  hint: A job only cares about one small part of the map. Which couriers should sit together on one node?
+  beats:
+  - say: 'A report costs about {{ops_per_report}} on the node: the courier''s entry, the cell''s list,
+      and the time it came.'
+  - say: One node does about {{node_ops}} while it also answers ring reads. Divided by {{ops_per_report}},
+      it applies about {{shard_ups}}. We get {{ping_qps}}.
+  - say: Splitting by courier id would scatter Mira's neighbours over every node. So split by area instead.
+      Each node owns a block of neighbouring cells.
+    board: city-split@blocks
+    note: split by area
+  - say: One node's slice of the data is a shard. The gateway knows which node owns which block, and sends
+      each report there.
+    note: 'shard: one node''s slice'
+  - say: A ring inside a block asks one node. At an edge, it asks two. Where four blocks meet at a corner,
+      it asks four.
+    board: city-split@rings
+  - say: 'We run each node at half of what it can handle, so a busy evening has room. {{ping_qps}} at
+      half of {{shard_ups}} needs {{busy_shards}}. Add a spare, an idle node kept ready: {{index_shards}}.'
+    board: map@split-by-area
+  - say: That sum assumes an even share, but downtown sends far more reports than a suburb. So each node
+      gets many small blocks, handed out so each takes about the same reports a second.
+  - say: If a node fails, the spare takes its blocks. They look empty until the failure is noticed and
+      the blocks move, then for up to {{ping_s}} more, until its couriers report again.
+  - say: 'The cost: a courier crossing a block''s edge moves to another node. The gateway remembers each
+      courier''s block, and on a change tells the old node to delete the entry.'
+  term: shard
+- step: quiet-couriers
+  frame: At 19:00, Noor's phone dies. She never logs out. The view still says she's free, near Lotus
+    Noodles.
+  ask: Noor's phone dies and she never logs out. What should the view say about her a minute later?
+  answers:
+    right:
+    - Drop her from searches once she's missed several reports in a row, timed by the server's clock.
+    - Give each entry an expiry that each report renews. Stop showing her when it runs out.
+    wrong:
+    - says: Drop a courier at the first missed report
+      breaks: One report lost in a tunnel would drop a courier who is working.
+    - says: Keep a courier until they log out
+      breaks: A dead phone would look free for hours, and every offer to it would lapse.
+      shows: noor-quiet@silent
+  hint: One missed report is normal. How many in a row would make you sure?
+  beats:
+  - say: Here's Noor's last minute. Her reports stop at 19:00:00.
+    board: noor-quiet@silent
+  - say: Each entry carries the time of the last report. The node writes it by its own clock, not the
+      phone's, so one clock decides.
+  - say: 'An entry with no report for {{silent_s}} drops out of searches by itself. That''s a time-to-live:
+      a time after which an entry stops counting unless it''s renewed.'
+    board: noor-quiet@drop
+    note: 'time-to-live: renew or drop'
+  - say: '{{silent_s}} over {{ping_s}} is {{missed_pings}} missed in a row. So one lost report never drops
+      anyone.'
+  - say: By 19:02, when Mira orders, no search finds Noor.
+  - say: If Noor comes back, her next report shows her again. If not, the node deletes her hidden entry
+      a few minutes later, so the view never fills with couriers long gone.
+  - say: 'The cost: for up to {{silent_s}}, a dead phone still looks free. In that time a courier can
+      move {{drift_silent_m}}, so a silent position is stale anyway.'
+    board: map@quiet-couriers
+  term: time-to-live
+- step: batch
+  frame: Back to the problem from the start. Mira's job arrives at 19:02:00, and a job at Crumb Bakery
+    a second later. Dev is 2 minutes from Lotus Noodles and 3 from Crumb Bakery. Kai is 3 and 12.
+  ask: Two jobs arrive a second apart, and Dev and Kai are free. How do we choose?
+  answers:
+    right:
+    - 'Wait a second or two and decide both together: Kai to Lotus Noodles, Dev to Crumb Bakery, 6 minutes
+      in all.'
+    - Collect jobs for a short window, then pick the pairs with the least total driving.
+    wrong:
+    - says: Give each job the nearest courier, the moment it arrives
+      breaks: 'Mira''s job takes Dev, and Crumb Bakery waits 12 minutes for Kai: 14 minutes of driving
+        in all.'
+      shows: pair-up@alone
+    - says: Wait a minute, and find the best pairing
+      breaks: 'That works, at a cost: every job waits a minute, and couriers move in the meantime.'
+    - says: Find the best pairing of every job and courier in the country
+      breaks: Too slow to finish, and the couriers have moved by the time it does.
+    - says: Match every job the moment it's ordered
+      breaks: A dish that takes forty minutes gets a courier who stands waiting. A job joins a window only
+        when its ready time, less a typical drive, comes round.
+  hint: Try both ways of pairing the two jobs with the two couriers. Add up the minutes each way.
+  beats:
+  - say: 'Nearest first: Mira''s job takes Dev, 2 minutes away. Crumb Bakery gets Kai, 12 minutes away.
+      That''s 14 minutes of driving.'
+    board: pair-up@alone
+  - say: 'Swap them: Kai to Lotus Noodles, Dev to Crumb Bakery. 3 plus 3 is 6 minutes.'
+    board: pair-up@together
+  - say: 'So gather jobs for a short window, {{batch_window_s}}, and decide them together. That''s batch
+      matching: deciding a short window''s jobs at once.'
+    board: friday-burst@windows
+    note: 'batch matching: a window at once'
+  - say: 'A program called the matcher replaces the dispatcher. Like the view, it''s split by area: each
+      takes the jobs whose pickups lie in its blocks.'
+    board: map@batch
+  - say: When a window closes, it reads the free couriers in each pickup's ring. It keeps the {{shortlist}}
+      nearest by straight line, and makes one call per pickup to the route service for their driving times.
+  - say: Then it picks the pairs with the lowest score. A score is driving time, plus food left waiting
+      by a late courier, or a courier left standing by an early one. So a job joins a window only when
+      its ready time, less a typical drive and a margin, comes round.
+  - say: Jobs come back, too. Couriers accept {{accept_pct}} of offers, so a job passes through about {{offers_per_job}}
+      windows. At {{peak_jobs_qps}} new jobs, we make {{offers_qps}}, each from a window.
+  - say: 'Over {{batch_window_s}}, that''s {{batch_jobs}} in a window. Times {{shortlist}} each, {{batch_pairs}}
+      to score: milliseconds for one machine. The route service gets at least {{route_calls_qps}}.'
+  - say: When jobs outnumber couriers, the leftover jobs stay pending. Each window a job waits lowers its
+      score, so a far job that keeps losing climbs until it wins.
+  - say: 'The cost: every job waits up to {{batch_window_s}}. If the route service is slow, the matcher
+      uses straight distance for that window.'
+  term: batch-matching
+- step: one-offer
+  frame: Kai is chosen for Mira's job. But the job isn't his until he says yes, and couriers say no, or
+    nothing, all the time.
+  ask: Kai is chosen for Mira's job, but he may say no. How do we offer it?
+  answers:
+    right:
+    - Offer it to Kai alone, for a few seconds. On a no or a silence, the job goes back and the next window
+      picks someone else.
+    - One courier at a time, with a timeout on each offer.
+    wrong:
+    - says: Send it to everyone nearby, first yes wins
+      breaks: Ten couriers say yes to one job, and nine are told it's gone. The fastest phone wins, not
+        the best courier.
+      shows: who-answers
+    - says: Offer it to a small wave at once
+      breaks: 'That works, at a cost: quicker, but most of the wave is shown a job it loses.'
+    - says: On a no, offer it to the matcher's second choice
+      breaks: The matcher picked one courier per job, not a list. Its second choice may be another job's
+        pick by now.
+  hint: What should happen to the job if Kai says nothing at all?
+  beats:
+  - say: 'Here are three ways to ask: everyone, a wave, or one courier.'
+    board: who-answers
+  - say: We offer to one courier at a time. A new part, the offer service, sends the matcher's pick through
+      the gateway.
+    board: map@one-offer
+  - say: 'The offer stays open {{offer_timeout_s}}, then lapses, which means it runs out unanswered.
+      That''s its offer timeout: how long an offer stays open. The job store''s clock sets when it runs
+      out.'
+    note: 'offer timeout: open, then lapses'
+  - say: A no or a lapse puts the job back to pending. It joins the next window, skipping couriers who
+      already passed on it.
+  - say: A small program, the sweeper, runs every second. It finds offers past their time and puts their
+      jobs back. So a crashed server can't leave a job offered for ever.
+  - say: Here's a job at Fern Pizza on a quiet night. Leo says no. Priya says nothing, and her offer lapses.
+      Sol says yes.
+    board: offer-timeline
+  - say: At {{accept_pct}} accepting, a job takes {{offers_per_job}} on average. Each round costs a window
+      plus about {{response_s}} to settle. So a job waits about {{seq_wait_s}}.
+  - say: 'At worst, {{max_offers}} in a row lapse: {{offer_timeout_s}} plus a window each, {{max_wait_s}}.
+      Then the search widens. All {{max_offers}} fail for about {{escalated_pct}} of jobs.'
+  - say: One case is open. Two matchers, one each side of a block's edge, can both pick Dev.
+  term: offer-timeout
+- step: claim
+  frame: Dev sits at the edge between two blocks. The east matcher picks him for Crumb Bakery's job. The
+    west matcher picks him for a job at Fern Pizza.
+  ask: Two matchers pick Dev at the same moment. Where is that decided, and by what?
+  answers:
+    right:
+    - 'In the job store, in one transaction: set Dev''s job only if he holds none, and make the offer
+      in the same step.'
+    - An atomic check-and-set on Dev's row in the database. The loser's write changes nothing, it rolls
+      back, and its job waits for the next window.
+    wrong:
+    - says: Check he's free, then mark him busy
+      breaks: Both matchers check before either marks him.
+      shows: two-matchers@race
+    - says: Let the view's free flag decide
+      breaks: It's a copy, seconds old, on another machine. Both matchers can read it before either changes
+        it.
+    - says: A lock per courier
+      breaks: 'That works, at a cost. A lock is a mark only one program holds at a time, and one held by
+        a matcher that crashed blocks Dev until it times out.'
+  hint: The check and the write must happen as one thing. Which part of our system can do that?
+  beats:
+  - say: 'Both read Dev as free in the same millisecond. Then both mark him busy, and both send him an
+      offer. That''s a race: two programs acting on one value, where timing decides.'
+    board: two-matchers@race
+  - say: So make the claim one transaction in the job store. A transaction is a group of writes that all
+      happen, or none do.
+  - say: The couriers table says which job each courier holds. The claim sets Dev's job only if it's still
+      empty.
+  - say: Each job carries a version, a number that moves on every change. The claim moves the job to offered
+      only if its version is still the one the matcher read. The offer row goes in the same transaction.
+    board: tables
+  - say: An update that matches no row isn't an error. It just changes nothing. So after each update, the
+      program checks that one row changed, and rolls the whole transaction back if not.
+  - say: A write that happens only if the row still holds what we read is a conditional write.
+    board: two-matchers@guard
+    note: 'conditional write: only if unchanged'
+  - say: The east claim goes first and sets Dev's job. The west claim's first update finds no row, so it
+      rolls back. The Fern Pizza job stays pending for the next window.
+  - say: While the offer is open, Dev's reports still say he holds no job. So the offer service puts a
+      busy mark on him in the view, apart from his reports, lifted when the offer settles or after {{offer_timeout_s}}.
+    board: map@claim
+  - say: 'At the peak, {{peak_jobs_qps}} times {{offers_per_job}} is {{offers_qps}}. Two guarded writes
+      each, to make and settle, is {{offer_writes}}: far under {{db_writes}}.'
+    board: job-life@offered
+  - say: The store copies each write to a replica, a copy on another machine, before it answers. So a
+      failover, when the replica takes over, can't forget an offer a courier holds.
+  term: conditional-write
+- step: late-answer
+  frame: Dev's offer for Crumb Bakery's job opens at 19:02:02. No answer comes. At 19:02:17 the sweeper
+    puts the job back, and the next window offers it to Ana, who accepts. Then Dev's yes arrives.
+  ask: Dev's yes arrives four seconds after his offer ran out. What happens?
+  answers:
+    right:
+    - It's refused. The accept only works if his offer is still open and in time, by the job store's clock.
+      Dev is told the job is gone.
+    - The accept is a guarded write on the open offer, so a lapsed offer can't be accepted.
+    wrong:
+    - says: Whoever says yes gets the job
+      breaks: Then Dev and Ana both believe they hold Crumb Bakery's job.
+      shows: dev-late@arrives
+    - says: Each server checks the time against its own clock
+      breaks: Two servers whose clocks differ can disagree on whether the offer ran out.
+  hint: Ana already holds the job. What should the accept check before it writes?
+  beats:
+  - say: Here's the timeline. Dev's offer lapses, Ana takes the job, then Dev's yes arrives.
+    board: dev-late@arrives
+  - say: The accept is a second guarded transaction. It assigns the job only if Dev's offer is still open,
+      and not past its time by the job store's clock. If an update changes no row, it rolls back.
+  - say: Dev's offer is lapsed, and the job is Ana's. His write changes nothing, so his app is told the
+      job is gone, at once.
+    board: dev-late@refused
+  - say: Now the opposite. Kai taps yes on Mira's job in time, and it's assigned. But the reply to his
+      phone is lost, so his app sends the yes again.
+    board: lost-reply@first
+  - say: 'The second yes carries the same offer id. The offer service finds that offer already accepted
+      by Kai, and gives the same answer: the job is his.'
+    board: lost-reply@again
+  - say: An id that makes a repeated request get the first one's answer is an idempotency key. Here, the
+      offer id is that key.
+    board: job-life@assigned
+    note: 'idempotency key: same id, same answer'
+  - say: Kai now holds Mira's job. Then his phone goes quiet.
+  term: idempotency-key
+- step: take-back
+  frame: Kai accepts Mira's job at 19:02:07. He walks into Lotus Noodles to wait for the food, and his
+    reports stop.
+  ask: Kai accepts and then goes silent. How does Mira's job move on, and what if he comes back?
+  answers:
+    right:
+    - Treat his hold as a lease his reports renew. After a longer silence than a free courier gets, put
+      the job back with a guarded write that moves its version, so his later tap is refused.
+    - Time him out, a couple of minutes, and reassign with a version check so a stale 'picked up' fails.
+    wrong:
+    - says: Take it back after {{silent_s}}, like a free courier
+      breaks: Signal drops inside restaurants. Kai is in there, waiting for the noodles, and would lose
+        the job.
+    - says: Wait for Kai
+      breaks: If his phone died, Mira's noodles go cold.
+  hint: Where is Kai most likely to lose signal while he holds a job? How long should that be allowed?
+  beats:
+  - say: 'Holding a job is a lease: a hold that lapses unless it''s renewed. Kai''s reports renew it,
+      each one carrying the job he holds.'
+    note: 'lease: renewed by reports'
+  - say: The lease's clock can't live on the area nodes. If Kai drives into another node's block, the old
+      node stops hearing him, and would call him silent.
+  - say: So the gateway also writes each holder's report time to a small lease store. It's in memory, split
+      by courier id, so Kai's entry stays on one node wherever he drives.
+    board: map@take-back
+  - say: His view entry is hidden from searches after {{silent_s}}, as before. But his lease runs {{assigned_silent_s}}.
+      Restaurants often have weak signal.
+    board: kai-gone@quiet
+  - say: The sweeper reads the lease store. After {{assigned_silent_s}} with no report, it puts the job
+      back to pending in one guarded transaction, and moves its version on.
+    board: kai-gone@back
+  - say: If Kai comes back and taps picked up, his write carries the old version, and it's refused.
+    board: job-life@back
+  - say: He may really have the noodles, collected while his phone was off. So a refused picked up goes
+      to the support team. If the new courier hasn't collected yet, support can hand the job back.
+  - say: A job already picked up, the state that says the courier has the food, is different. It's never
+      given to anyone else. Support calls Kai instead.
+  - say: 'The cost: Mira''s job can sit with a silent courier for up to {{assigned_silent_s}}.'
+  term: lease
+- step: fair-share
+  frame: Another evening. Dev waits outside Lotus Noodles. Each time he's free, he's back there and wins
+    the next job. Kai, two streets away, waits half an hour for one.
+  ask: Dev wins every job at Lotus Noodles. Kai waits half an hour. What do we change?
+  answers:
+    right:
+    - Put idle time in the score, so a courier who has waited long ranks higher, and cap offers per courier
+      per hour.
+    - Weigh how long each courier has waited against their distance.
+    wrong:
+    - says: Pure rotation, where couriers take turns whatever the distance
+      breaks: Mira would wait while a courier drives across town.
+    - says: Push a courier down every time they say no
+      breaks: Then a courier who passes on one bad job goes without good ones. A no only skips them for
+        that job.
+  hint: Distance still matters. What else do you know about Kai that Dev doesn't have?
+  beats:
+  - say: Keep distance, and add idle time to the score. Every {{idle_rate}} waited counts as one minute
+      less driving, up to {{idle_cap}} off, so a long wait never beats a long drive. Lower wins.
+  - say: Dev is 1 minute away and has waited 2, so he scores 0.8. Kai is 3 minutes away and has waited
+      30, so he scores 0. Kai ranks first.
+  - say: The job store already knows when each courier's last job ended. The matcher reads it for its
+      shortlist.
+    board: map@fair-share
+  - say: A cap on how many offers one courier gets in an hour stops the nearest few being flooded. And
+      a no only skips a courier for that one job.
+  - say: Idle time counts only inside the shortlist, the {{shortlist}} nearest a pickup. A courier farther
+      out isn't scored, however long they've waited.
+  - say: Here's an evening's offers, before and after.
+    board: offer-counts@fair
+  - say: The cost is a slightly longer drive to some pickups. In return, every courier gets work.
+recap:
+- say: Here's the whole system. We followed Mira's job, and each step fixed one way it could go wrong.
+  board: map
+- say: A flood of reports gave us an in-memory view, cut into cells and split by area over nodes. Quiet
+    couriers drop out after a few missed reports.
+  board: flow-report
+- say: Jobs that arrive together are decided together, in a short window. Each is offered to one courier
+    at a time.
+- say: One transaction of guarded writes gives one courier one job. A late yes is refused, and a repeated
+    yes gets the same answer.
+  board: flow-job
+- say: A courier who vanishes loses the job after a longer lease. Idle time in the score keeps offers
+    fair.
+- say: 'If you remember one thing: positions are many and cheap, jobs are few and precious. Each side
+    gets the store that fits it.'

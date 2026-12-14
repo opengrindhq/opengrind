@@ -1,0 +1,716 @@
+# Courier dispatch: the story's spine, written before any other file, from the question alone.
+# Every other file of the question names these step ids. A number is an id in
+# numbers.yaml; a picture is an id in figures.yaml (map:<step> is the growing map's
+# stage for that step; <figure>:<group> is a staged figure shown up to that group).
+outline: 1
+question: hld-delivery-courier-dispatch-and-matching
+
+hard: >-
+  Three things. Couriers report where they are hundreds of times more often
+  than jobs arrive, so the live view must take a flood of writes and still
+  answer "who is free near here?" in milliseconds. Giving each job the nearest
+  courier the moment it arrives looks right and gives worse pairs in a burst.
+  And a job must end with exactly one courier, though couriers decline, answer
+  late, answer twice or vanish, and two matchers can pick the same courier.
+
+way_in:
+  main: follow-one-thing
+  also: [grow-by-pressure, two-people-one-thing]
+  why: >-
+    Dispatch is a journey: an order becomes a job, the job finds couriers, a
+    courier gets an offer, and the courier says yes, no or nothing. Following
+    Mira's noodle order along that path gives a newcomer one thing to watch,
+    and every step is a place where it can go wrong. It starts from a table of
+    couriers and a nearest-courier query, which anyone can follow. Then the
+    numbers press on the location side (the report rate breaks a database, a
+    scan reads the whole fleet, one node can't take every report), and the
+    people press on the job side: two jobs want one courier, two matchers race
+    for one courier, a yes arrives after the offer ran out. The problem from
+    the question, two jobs and two couriers, is paid off in step 6.
+
+example:
+  story: >-
+    Friday, 19:02. Mira orders noodles from Lotus Noodles. We follow her job
+    from the moment it's made to the moment a courier holds it. Four couriers
+    are near: Dev, a street away; Kai, two streets away; Noor, near by, whose
+    phone died two minutes ago; and Ana, a few streets further.
+    Later Dev answers an offer for another job too late, and Kai accepts
+    Mira's job and then goes silent inside the restaurant.
+  small: >-
+    Two jobs, two couriers, at 19:02. Job 1 is Mira's, at Lotus Noodles. Job 2
+    comes a second later, at Crumb Bakery. Dev is 2 minutes from Lotus Noodles
+    and 3 from Crumb Bakery. Kai is 3 minutes from Lotus Noodles and 12 from
+    Crumb Bakery. The question shows this as a problem to keep in mind: give
+    each job the nearest free courier as it arrives, and Job 1 takes Dev, so
+    Job 2 gets Kai, 2 plus 12 is 14 minutes of driving to pickups. Step 6 pays
+    it off: decided together, Kai takes Lotus Noodles and Dev takes Crumb
+    Bakery, 3 plus 3 is 6 minutes.
+  values:
+    customer: Mira
+    restaurant: Lotus Noodles
+    other_restaurant: Crumb Bakery
+    couriers: [Dev, Kai, Noor, Ana]
+    time: '19:02'
+    day: Friday
+
+scope:
+  asks:
+    - you: How many jobs, and how many couriers?
+      them: '{{jobs_per_day}} on an ordinary day, across one large country, the busiest hour several times the average. About {{couriers_online}} online at the peak.'
+    - you: How often does a courier's app report where it is?
+      them: 'Every {{ping_s}}, all day.'
+    - you: What is one job?
+      them: One pickup and one drop, for one courier. The order system says when the food will be ready. No stacking several drops for now.
+    - you: Does a good match matter more than a fast one?
+      them: A good match fast beats a perfect match late. A job should be offered within seconds, to a courier who gets there about when the food is ready.
+    - you: What if a courier says no, or doesn't answer?
+      them: Both happen all the time. The job must move on, and a courier whose app has gone quiet must stop getting offers.
+    - you: Do we work out routes and travel times?
+      them: No. A route service gives travel times, and you can call it. Pricing, payments and the customer app are out of scope.
+    - you: Must it be fair to couriers?
+      them: Yes. No courier should go without offers for long, and none should be flooded with them.
+  must:
+    - Keep a live view of where every online courier is, and whether they're free.
+    - Choose a free courier near the pickup who gets there about when the food is ready.
+    - Offer the job, and take a yes, a no or a silence.
+    - Give each job to exactly one courier, and each courier at most one job.
+    - Move a job on when its courier declines, answers late or vanishes.
+    - Stay fair to couriers, and keep up through the peak.
+  well:
+    - '{{ping_qps}} position reports and {{peak_jobs_qps}} new jobs at the peak.'
+    - A job is offered within seconds of arriving.
+    - A courier whose app went quiet stops getting offers within {{silent_s}}.
+    - Reports never slow matching, and no courier goes without offers for long.
+  not_now:
+    - Routes, travel times, pricing, payments and the customer app.
+    - Jobs with several drops, and one courier carrying two jobs. Both come back as variants for practice.
+    - Cities that share nothing. The whole country is one system; Go deeper says what changes if each city stands alone.
+
+numbers_that_matter:
+  - n: ping_qps
+    decides: 'The live view takes writes far faster than any part of the job side, so it lives in memory, split over several nodes.'
+  - n: peak_jobs_qps
+    decides: 'The job side is small. One database takes every job and offer.'
+  - n: ping_per_job
+    decides: 'Positions are the big load and jobs a small one, so the two sides get different stores.'
+  - n: index_bytes
+    decides: 'Every courier fits in one machine''s memory. The write rate, not the size, is what splits the view.'
+
+steps:
+  - id: nearest-query
+    title: Give each job the nearest free courier
+    reason:
+      kind: requirement
+      says: 'Mira''s job needs a free courier near Lotus Noodles, offered within seconds.'
+    idea: >-
+      One database, the job store, with two tables. Couriers has one row per
+      courier: where they are, whether they're free, and when they last
+      reported. The app talks to a gateway, a server that keeps each phone's
+      connection open, so we can push to it. The app updates its row every
+      {{ping_s}}. Jobs has one row per job, stored as pending before anything
+      else, so a crash can only delay a job. One dispatcher takes pending jobs
+      one at a time: it asks for the nearest free courier, marks them busy,
+      marks the job theirs, and pushes the job to their phone.
+    moves: [simplest-design, real-sql]
+    cost: Every report is a database write, and every job reads the whole couriers table to find the nearest.
+    leaves_open: Fine for a town. How many reports a second does our fleet send?
+    numbers: [ping_s]
+    term: null
+    pictures: [map:nearest-query, courier-table]
+    ask: What's the simplest way to give Mira's job a nearby free courier?
+    wrong:
+      - says: 'Ask the route service for every courier''s time to Lotus Noodles'
+        breaks: 'that''s one call per courier in the country, for every job'
+    exit: Why is the job stored as pending before anything else happens to it?
+
+  - id: live-positions
+    title: Keep up with every courier's reports
+    reason:
+      kind: number
+      n: ping_qps
+      against: db_writes
+      says: 'Couriers send {{ping_qps}} at the peak. One database takes about {{db_writes}}, and the jobs need it too.'
+    idea: >-
+      A position is worth something for a few seconds, then the next report
+      replaces it. So the live view keeps only each courier's latest report,
+      in an in-memory store such as Redis, and overwrites it. Each report also
+      says whether the courier holds a job, so the view knows who is free.
+      Every courier fits in {{index_bytes}}. If the store restarts, the next
+      round of reports fills it again within {{ping_s}}. The job store keeps
+      the jobs and who holds which, and sees only job writes. Reports also go
+      onto a log, without waiting, for anyone who wants the trail later.
+    moves: [breaking-number, options-with-verdicts]
+    options:
+      - try: 'A bigger database'
+        verdict: breaks
+        why: 'reports come hundreds of times faster than jobs, and every one would crowd the job writes'
+      - try: 'Write every report to the database, but in batches'
+        verdict: 'works at a cost'
+        why: 'disk writes to keep values that are stale in seconds'
+      - try: 'Keep the latest report per courier in memory'
+        verdict: 'our pick'
+    cost: A restart forgets every position until the next reports, up to {{ping_s}} of thin answers.
+    leaves_open: Finding couriers near Lotus Noodles still means reading every courier.
+    numbers: [ping_qps, db_writes, index_bytes, ping_s]
+    term: in-memory-store
+    pictures: [map:live-positions, rates]
+    ask: Couriers send {{ping_qps}}. One database takes about {{db_writes}}. Where do the positions live?
+    wrong:
+      - says: 'A bigger database'
+        breaks: 'reports outnumber jobs hundreds of times, and each one competes with the job writes'
+      - says: 'Batch the reports into the database'
+        works_at_a_cost: 'disk writes for values that are stale in a few seconds'
+    exit: Why don't live positions need to survive a restart?
+
+  - id: map-cells
+    title: Find nearby couriers without reading them all
+    reason:
+      kind: example
+      says: 'Mira''s job needs the {{nearby_couriers}} near Lotus Noodles. To find them, the dispatcher reads all {{couriers_online}}, {{scan_reads}} at the peak, nearly all thrown away.'
+    idea: >-
+      Cut the map into square cells {{cell_m}} wide, and keep a list of
+      couriers for each cell. A pickup reads its own cell and the eight around
+      it, so a pickup near a cell's edge still sees couriers just across it. A
+      report usually updates the courier in place. Only a courier who crosses
+      a cell's edge moves from one list to another: a courier goes
+      {{drift_ping_m}} between reports, so roughly {{cell_cross_pct}} of
+      reports, {{cell_moves_qps}}, move anyone.
+    moves: [one-hard-idea, tiny-example]
+    worked: >-
+      Dev reports three times on his way to Lotus Noodles. The first two land
+      in the same cell, so his entry changes in place. The third crosses an
+      edge: he leaves one cell's list and joins the next. Mira's pickup reads
+      Lotus Noodles' cell and its ring of eight, and finds Dev, Kai, Noor
+      and Ana.
+    options:
+      - try: 'Scan every courier in memory for each job'
+        verdict: breaks
+        why: 'each job reads the whole fleet to keep a handful, {{scan_reads}} at the peak, more than one machine reads'
+      - try: 'Cells of the map, each with its list of couriers'
+        verdict: 'our pick'
+    cost: A crowded cell holds a long list. Cells must be read as a ring, not one cell alone.
+    leaves_open: Each report is now several operations on one machine, which also answers every ring read.
+    numbers: [nearby_couriers, couriers_online, scan_reads, cell_m, drift_ping_m, cell_cross_pct, cell_moves_qps]
+    term: spatial-index
+    pictures: [map:map-cells, around-lotus, dev-moves]
+    ask: Mira's pickup needs the couriers near Lotus Noodles. How do we find them without reading the whole fleet?
+    wrong:
+      - says: 'Sort couriers by distance from the pickup'
+        breaks: 'the sort still reads every courier, for every job'
+      - says: 'One cell is enough'
+        breaks: 'a courier ten metres across the edge is never seen'
+    exit: Why does a pickup read a ring of cells, and why do most reports not move anyone between lists?
+
+  - id: split-by-area
+    title: Spread the reports over several nodes
+    reason:
+      kind: number
+      n: ping_qps
+      against: shard_ups
+      says: 'A report is about {{ops_per_report}} on the node: the entry, its cell''s list, its time. One node does about {{node_ops}} while it also answers ring reads, so it applies about {{shard_ups}}. Reports come at {{ping_qps}}.'
+    idea: >-
+      Split the cells over several nodes by area: each node owns a block of
+      neighbouring cells and takes the reports of the couriers inside it. A
+      pickup's ring lives on one node, or up to four where blocks meet at a
+      corner. We plan to use half of each node, so the reports need
+      {{busy_shards}}, and with a spare that takes over a failed node's cells,
+      {{index_shards}}. That assumes an even share, so each node gets many small
+      blocks, handed out so each takes about the same reports a second.
+    moves: [breaking-number, options-with-verdicts]
+    options:
+      - try: 'Split couriers by their id'
+        verdict: breaks
+        why: 'every node holds couriers near Lotus Noodles, so every job asks every node'
+      - try: 'Split by area'
+        verdict: 'our pick'
+    cost: >-
+      A courier crossing into another node's block moves between nodes: the
+      gateway, which remembers each courier's block, tells the old node to
+      delete the entry. A failed node's cells are empty until the failure is
+      noticed and the blocks move, and then up to {{ping_s}} more.
+    leaves_open: The view lists a courier until they stop sending reports. Some stop without logging out.
+    numbers: [ops_per_report, node_ops, shard_ups, ping_qps, busy_shards, index_shards, ping_s]
+    term: shard
+    pictures: [map:split-by-area, city-split]
+    ask: One node can't apply {{ping_qps}}. How do we split the view so a job still asks few nodes?
+    wrong:
+      - says: 'Split by courier id, the usual way'
+        breaks: 'the couriers near Lotus Noodles are spread over every node, so every job asks them all'
+    exit: Why split by area and not by courier, and what does a pickup at a block's corner read?
+
+  - id: quiet-couriers
+    title: Stop offering work to a courier who went quiet
+    reason:
+      kind: example
+      says: >-
+        At 19:00 Noor's phone dies. She never logs out.
+        The view still says she's free, near Lotus Noodles, and keeps saying
+        it. Every offer sent to her goes unanswered.
+    idea: >-
+      Each courier's entry carries the time of their last report, by the index
+      node's clock, not the phone's. An entry with no report for {{silent_s}}
+      drops out of searches by itself: a time-to-live. That's {{missed_pings}}
+      in a row, so one lost report never drops anyone. A hidden entry is
+      deleted a few minutes later, so the view never fills with couriers long
+      gone.
+    moves: [wrong-answer-failing]
+    cost: >-
+      For up to {{silent_s}} a dead phone still looks free, and a job may be
+      offered to it and wait out that offer. A courier who comes back shows
+      again with their next report.
+    leaves_open: The view shows only couriers who are really there. But Mira's job and Crumb Bakery's both want Dev.
+    numbers: [silent_s, missed_pings]
+    term: time-to-live
+    pictures: [map:quiet-couriers, noor-quiet]
+    ask: Noor's phone dies and she never logs out. What should the view say about her a minute later?
+    wrong:
+      - says: 'Drop a courier at the first missed report'
+        breaks: 'one report lost in a tunnel drops a working courier'
+      - says: 'Keep a courier until they log out'
+        breaks: 'a dead phone stays free for hours, and every offer to it lapses'
+    exit: Why drop a courier after several missed reports, and whose clock decides?
+
+  - id: batch
+    title: Match the jobs that arrive together
+    reason:
+      kind: example
+      says: 'The problem: nearest first gives Mira''s job Dev and Crumb Bakery''s job Kai, 14 minutes of driving to pickups. Swapped, it''s 6.'
+    idea: >-
+      Gather jobs for {{batch_window_s}} and decide them together. The matcher
+      takes the window's pending jobs and reads the free couriers near each
+      pickup. It keeps the {{shortlist}} nearest by straight line, and makes
+      one call per pickup to the route service for their times. Then it picks
+      the pairs with the lowest score in all: driving time, plus the food left
+      waiting by a late courier or the courier left waiting by an early one. A
+      job joins a window only when its ready time, less a typical drive and a
+      margin, comes round. Jobs come back after a no, about {{offers_per_job}}
+      windows each, so at the peak a window holds {{batch_jobs}}, which makes
+      {{batch_pairs}} to score, a small sum for one machine, and the route
+      service gets at least {{route_calls_qps}}. The matcher splits by area like
+      the view. When jobs outnumber couriers, the jobs left over stay pending,
+      and each window a job waits lowers its score, so a far job climbs until
+      it wins.
+    moves: [tiny-example, options-with-verdicts]
+    worked: >-
+      Dev is 2 minutes from Lotus Noodles and 3 from Crumb Bakery. Kai is 3
+      and 12. Alone, Mira's job takes the nearest, Dev, and Crumb Bakery's
+      job gets Kai: 2 plus 12 is 14. Together, the matcher tries both pairings
+      and picks Kai for Lotus Noodles and Dev for Crumb Bakery: 3 plus 3 is 6.
+    options:
+      - try: 'Nearest free courier, the moment a job arrives'
+        verdict: breaks
+        why: 'an early job takes the courier a later one needed far more'
+      - try: 'The best pairing of every job and every courier in the country'
+        verdict: breaks
+        why: 'too slow to finish, and the couriers have moved by the time it does'
+      - try: 'Gather a short window, decide it together'
+        verdict: 'our pick'
+    cost: >-
+      Every job waits up to {{batch_window_s}} before it's offered. If the
+      route service is slow, the matcher falls back to straight distance over
+      a courier's usual speed.
+    leaves_open: Kai is chosen for Mira's job. He can still say no, or nothing.
+    numbers: [batch_window_s, shortlist, offers_per_job, batch_jobs, batch_pairs, route_calls_qps]
+    term: batch-matching
+    pictures: ['pair-up:together', friday-burst, map:batch]
+    ask: Two jobs arrive a second apart, and Dev and Kai are free. How do we choose?
+    wrong:
+      - says: 'Give each job the nearest courier, it''s the fastest'
+        breaks: 'Mira''s job takes Dev, and Crumb Bakery waits 12 minutes for Kai'
+      - says: 'Wait a minute and find the best pairing'
+        works_at_a_cost: 'every job waits a minute, and couriers move in the meantime'
+    exit: What does the short wait buy, and what does it cost every job?
+
+  - id: one-offer
+    title: Offer a job and hear back
+    reason:
+      kind: requirement
+      says: 'Kai must accept Mira''s job. Couriers say no, or nothing, all the time.'
+    idea: >-
+      An offer service sends the matcher's pick to one courier. The offer
+      stays open {{offer_timeout_s}}, timed by the job store's clock. A no or
+      a lapse puts the job back to pending, and it joins the next window,
+      skipping couriers who already passed. A sweeper finds offers past their
+      time, so a crashed server can't leave a job offered for ever. At
+      {{accept_pct}} accepting, a job takes {{offers_per_job}} on average.
+      An offer takes about {{response_s}} to settle, so a job waits about
+      {{seq_wait_s}}. After {{max_offers}}, at worst {{max_wait_s}}, the job
+      widens its search; {{escalated_pct}} of jobs get that far.
+    moves: [options-with-verdicts, deciding-number]
+    options:
+      - try: 'Offer to every courier nearby, first yes wins'
+        verdict: breaks
+        why: 'many yeses for one job, most couriers see a job they can''t have, and the fastest phone wins'
+      - try: 'Offer to a small wave at once'
+        verdict: 'works at a cost'
+        why: 'quicker, but most of the wave is shown a job it loses'
+      - try: 'One courier at a time, back to the window on a no'
+        verdict: 'our pick'
+    cost: >-
+      A slower wait than a wave. The push to a phone can be lost; the offer
+      then lapses, and the app fetches its open offer when it reconnects.
+    leaves_open: Two matchers, one each side of a block's edge, can both pick Dev.
+    numbers: [offer_timeout_s, accept_pct, offers_per_job, response_s, seq_wait_s, max_offers, max_wait_s, escalated_pct]
+    term: offer-timeout
+    pictures: [map:one-offer, who-answers, offer-timeline]
+    ask: Kai is chosen for Mira's job, but he may say no. How do we offer it?
+    wrong:
+      - says: 'Send it to everyone nearby, first yes wins'
+        breaks: 'ten couriers say yes to one job, and nine are told it''s gone'
+      - says: 'On a no, offer it to the matcher''s second choice'
+        breaks: 'the matcher picked one courier per job, and the second choice may be another job''s pick by now'
+    exit: Why one courier at a time, and how long does a job wait at worst?
+
+  - id: claim
+    title: Give one courier one job, once
+    reason:
+      kind: example
+      says: 'Dev sits at a block''s edge. Two matchers each read him as free in the same millisecond, each mark him busy, and each send him an offer.'
+    idea: >-
+      Make the claim one transaction in the job store, of guarded writes. The
+      courier's row says which job they hold, if any. The claim sets it only
+      if it's still empty. The job carries a version that moves on every
+      change, and the claim moves it from pending to offered only if its
+      version is still the one the matcher read. The offer row goes in the
+      same transaction. After each update the program checks that one row
+      changed, and rolls back if not, so a failed guard writes nothing and the
+      job stays pending for the next window. After a claim, the offer service
+      puts a busy mark on Dev in the view, kept apart from his reports so they
+      can't clear it, lifted when the offer settles and expiring after
+      {{offer_timeout_s}}.
+    moves: [wrong-answer-failing, real-sql]
+    options:
+      - try: 'Read that Dev is free, then write that he''s busy'
+        verdict: breaks
+        why: 'both matchers read free before either writes'
+      - try: 'A lock per courier'
+        verdict: 'works at a cost'
+        why: 'a lock held by a crashed matcher blocks Dev until it times out'
+      - try: 'One transaction of guarded writes in the job store'
+        verdict: 'our pick'
+    cost: >-
+      Each offer costs the job store two guarded writes, one to make it and
+      one to settle it: {{offer_writes}}, far under {{db_writes}}. The store
+      copies each write to its replica before answering, so a failover can't
+      forget an offer a courier already holds.
+    leaves_open: An answer can arrive after its offer ran out.
+    numbers: [offers_qps, offer_writes, db_writes, offer_timeout_s]
+    term: conditional-write
+    pictures: [map:claim, two-matchers, tables, 'job-life:offered']
+    ask: Two matchers pick Dev at the same moment. Where is that decided, and by what?
+    wrong:
+      - says: 'Check he''s free, then mark him busy'
+        breaks: 'both matchers check before either marks him'
+      - says: 'The view''s free flag decides'
+        breaks: 'it''s a copy, seconds old, on another machine; two matchers can read it before either changes it'
+    exit: Why must the check and the write be one step, and what does the loser do?
+
+  - id: late-answer
+    title: Refuse a yes that comes too late
+    reason:
+      kind: example
+      says: >-
+        Dev's offer for Crumb Bakery's job runs out, the job goes back to the
+        window, and Ana accepts it. Then Dev's yes arrives, four seconds late,
+        held up on a weak signal.
+    idea: >-
+      The accept is a second guarded write: it assigns the job only if Dev's
+      offer is still open and not past its time, by the job store's own clock,
+      so no server's clock decides. Dev's write finds his offer lapsed and the
+      job Ana's, and fails, and Dev is told the job is gone. A yes sent twice,
+      because the reply was lost, carries the same offer id, finds the same
+      result and gets the same answer.
+    moves: [wrong-answer-failing, tiny-example]
+    cost: Dev tapped yes and gets nothing. His app says so at once.
+    leaves_open: Meanwhile Kai holds Mira's job. Then his phone goes quiet.
+    numbers: [offer_timeout_s]
+    term: idempotency-key
+    pictures: [map:late-answer, 'dev-late:refused', lost-reply, 'job-life:assigned']
+    ask: Dev's yes arrives four seconds after his offer ran out. What happens?
+    wrong:
+      - says: 'Whoever says yes gets the job'
+        breaks: 'Dev and Ana both believe they hold Crumb Bakery''s job'
+      - says: 'Each server checks the time it was sent against its own clock'
+        breaks: 'two servers whose clocks differ can disagree on whether it ran out'
+    exit: Why is a late yes refused, and why does a repeated yes get the same answer?
+
+  - id: take-back
+    title: Take back a job from a courier who vanished
+    reason:
+      kind: example
+      says: 'Kai accepts Mira''s job, walks into Lotus Noodles, and his reports stop.'
+    idea: >-
+      Holding a job is a lease, kept alive by the courier's reports. Its clock
+      can't live on the area nodes, since a holder who changes block stops
+      reporting to the old node. So the gateway writes each holder's report
+      time to a small lease store, in memory and split by courier id. Kai's
+      view entry is hidden after {{silent_s}}, but his lease runs
+      {{assigned_silent_s}}, longer than a free courier's, since signal drops
+      inside restaurants. The sweeper reads the lease store, and one
+      transaction of guarded writes puts the job back to pending and moves
+      its version. If Kai comes back and taps "picked up", his write finds the
+      version moved and is refused; support can hand the job back if the new
+      courier hasn't collected it. A job already picked up is never given to
+      someone else: a person on the support team calls the courier.
+    moves: [wrong-answer-failing]
+    cost: Mira's job can sit with a silent courier for up to {{assigned_silent_s}} before it moves on.
+    leaves_open: The design gives jobs out right. Does it give them out fairly?
+    numbers: [assigned_silent_s, silent_s]
+    term: lease
+    pictures: [map:take-back, kai-gone, 'job-life:back']
+    ask: Kai accepts and then goes silent. How does Mira's job move on, and what if he comes back?
+    wrong:
+      - says: 'Take it back after {{silent_s}}, like a free courier'
+        breaks: 'Kai is inside the restaurant, waiting for the noodles, and loses the job'
+      - says: 'Wait for Kai'
+        breaks: 'if his phone died, Mira''s noodles go cold'
+    exit: Why does a courier holding a job get longer than a free one, and what stops Kai picking it up later?
+
+  - id: fair-share
+    title: Share offers fairly
+    reason:
+      kind: example
+      says: 'Another evening, Dev waits outside Lotus Noodles. Each time he''s free again, he''s back there and wins the next job over Kai, two streets away, who waits half an hour for one.'
+    idea: >-
+      Add idle time to the score: every {{idle_rate}} waited counts as one
+      minute less driving, up to {{idle_cap}} off, so a courier who has waited
+      long ranks higher without beating a long drive. The job store already
+      knows when each courier's last job ended, on their row. Cap how many
+      offers one courier gets in an hour, so the nearest few aren't flooded. A
+      no doesn't push a courier down for later jobs. Idle time counts only
+      inside the {{shortlist}} nearest a pickup.
+    moves: [tiny-example]
+    worked: >-
+      Dev is 1 minute from Lotus Noodles and has waited 2. Kai is 3 minutes
+      away and has waited 30. Nearest alone, Dev wins again. With idle time in
+      the score, Dev scores 0.8 and Kai 0, so Kai ranks first.
+    cost: A slightly longer drive to some pickups, in return for every courier getting work.
+    leaves_open: Nothing. This is the final design.
+    numbers: [idle_rate, idle_cap, shortlist]
+    term: null
+    pictures: [offer-counts, map:fair-share]
+    ask: Dev wins every job at Lotus Noodles. Kai waits half an hour. What do we change?
+    wrong:
+      - says: 'Pure rotation, ignore distance'
+        breaks: 'Mira waits while a courier drives across town'
+    exit: How does idle time change who is offered Mira's job?
+
+final:
+  picture: map:final
+  flows:
+    - id: flow-report
+      title: One position report
+      lines:
+        - Kai's app sends his position, and the job he holds if any, to the gateway.
+        - The gateway sends it to the index node that owns his block, and tells his old node to delete him if he changed block.
+        - The node updates his entry in place, or moves him to another cell's list if he crossed an edge, and notes the time by its own clock.
+        - Without waiting, the gateway puts the report on the log for the trail.
+        - Since Kai holds a job, the gateway also renews his lease in the lease store.
+    - id: flow-job
+      title: Mira's job, from order to Kai
+      lines:
+        - The order system sends the job; the job store saves it as pending.
+        - The matcher for that area takes it with the window's other pending jobs.
+        - It reads free couriers in each pickup's ring from the live view.
+        - It asks the route service for the shortlist's times, and picks the pairs.
+        - It hands Kai's pair to the offer service.
+        - One transaction claims Kai and makes the offer, if he and the job are still free.
+        - The offer goes through the gateway to Kai's phone.
+        - Kai taps yes, and it comes back through the gateway.
+        - A second guarded write assigns the job, if his offer is still open.
+  stored: stores
+
+recap:
+  picture: map:final
+  check_yourself: from-exits
+
+go_deeper:
+  - id: hot-cell
+    title: 'A busy cell downtown'
+    covers: 'cells split finer where couriers crowd, a hot block moved to its own node, and hexagon grids'
+    pictures: [hot-cell]
+  - id: restart
+    title: 'An index node restarts at the peak'
+    covers: 'the spare taking its blocks, the first seconds of thin answers, why a job looks farther out instead of waiting, why held jobs are safe, and a lease store node restarting'
+    pictures: [restart]
+  - id: nobody-near
+    title: 'When nobody is near'
+    covers: 'widening the ring, then a person, and how many jobs reach each'
+    pictures: [widen]
+  - id: long-window
+    title: 'A window that runs long'
+    covers: 'a burst whose scoring takes longer than the window: capping a batch, carrying the rest, and a slow route service'
+  - id: several-cities
+    title: 'One system, or one per city'
+    covers: 'what splits by city with nothing shared, and couriers near a city''s edge'
+  - id: trail
+    title: 'Keeping the trail'
+    covers: 'the log of reports, cheap storage, how long to keep it, and why nothing live waits on it'
+  - id: other-ways
+    title: 'Other ways'
+    covers: 'the full assignment problem and its solvers, waves of offers, a courier with two jobs, and several drops per job'
+  - id: small-pushes
+    title: 'Four more pushes'
+    covers: 'how an offer finds a phone, a matcher or sweeper dying, an order sent twice, and a cancel during an offer'
+
+pictures:
+  - id: question
+    shows: 'Couriers reporting, jobs arriving, and a box with a question mark between them'
+    kind: 'question picture'
+    look: sketch
+    where: question
+  - id: map
+    shows: 'The system, a stage per step'
+    kind: 'growing system map'
+    look: sketch
+    where: 'every step'
+    stages: [nearest-query, live-positions, map-cells, split-by-area, quiet-couriers, batch, one-offer, claim, take-back, fair-share]
+    note: 'reports leave the job store at live-positions; the dispatcher becomes the matchers at batch; the offer service and sweeper join at one-offer; the lease store, read by the sweeper, joins at take-back'
+  - id: pair-up
+    shows: 'Two jobs and two couriers with their minutes: the case, nearest first, then together'
+    kind: 'map with two pairings, three stages'
+    look: sketch
+    where: [question, batch]
+    stages: [case, alone, together]
+  - id: courier-table
+    shows: 'The couriers table, with the nearest free courier found'
+    kind: 'table'
+    look: clean
+    where: nearest-query
+  - id: rates
+    shows: 'Reports a second against jobs a second and one database''s writes, to scale'
+    kind: 'bar chart to scale'
+    look: clean
+    where: [numbers, live-positions]
+  - id: around-lotus
+    shows: 'Lotus Noodles'' cell and its ring of eight, with the couriers near'
+    kind: 'grid with names, two stages'
+    look: sketch
+    where: map-cells
+    stages: [grid, ring]
+  - id: dev-moves
+    shows: 'Three reports from Dev: two in one cell, the third across an edge'
+    kind: 'sketch, two stages'
+    look: sketch
+    where: map-cells
+  - id: city-split
+    shows: 'The cells in blocks, one block per node, and rings across two and four blocks'
+    kind: 'sketch with blocks'
+    look: sketch
+    where: split-by-area
+  - id: noor-quiet
+    shows: 'Noor''s reports, then silence, then her entry dropping out of searches'
+    kind: timeline
+    look: clean
+    where: quiet-couriers
+  - id: friday-burst
+    shows: 'Jobs gathering in short windows, each window decided together'
+    kind: timeline
+    look: clean
+    where: batch
+  - id: who-answers
+    shows: 'One job offered to everyone, to a wave, and to one courier'
+    kind: 'three side-by-side drawings'
+    look: sketch
+    where: one-offer
+  - id: offer-timeline
+    shows: 'A job offered in turn: a no, a silence, a yes, with a window between'
+    kind: timeline
+    look: clean
+    where: one-offer
+  - id: two-matchers
+    shows: 'Two matchers reading and writing Dev at the same moment'
+    kind: 'sequence diagram, two stages'
+    look: sketch
+    where: claim
+    stages: [race, guard]
+  - id: tables
+    shows: 'The jobs, couriers and offers tables, with the version and the held job'
+    kind: 'tables'
+    look: clean
+    where: claim
+  - id: job-life
+    shows: 'A job''s states: pending, offered, assigned, picked up, back to pending'
+    kind: 'state diagram, staged'
+    look: clean
+    where: [claim, late-answer, take-back]
+    stages: [offered, assigned, back]
+  - id: dev-late
+    shows: 'Dev''s offer running out, Ana accepting, then Dev''s yes arriving'
+    kind: 'timeline, two stages'
+    look: clean
+    where: late-answer
+    stages: [arrives, refused]
+  - id: lost-reply
+    shows: 'A yes whose reply is lost, sent again with the same offer id'
+    kind: 'sequence diagram'
+    look: sketch
+    where: late-answer
+  - id: kai-gone
+    shows: 'Kai accepts, his reports stop, the job goes back'
+    kind: timeline
+    look: clean
+    where: take-back
+  - id: offer-counts
+    shows: 'Offers to Dev and Kai in an evening, nearest only against with idle time'
+    kind: 'bar chart'
+    look: clean
+    where: fair-share
+  - id: flow-report
+    shows: 'One position report'
+    kind: 'numbered flow, animated'
+    look: sketch
+    where: final
+  - id: flow-job
+    shows: 'Mira''s job, from order to Kai'
+    kind: 'numbered flow, animated'
+    look: sketch
+    where: final
+  - id: stores
+    shows: 'What''s stored where'
+    kind: tables
+    look: clean
+    where: final
+  - id: hot-cell
+    shows: 'A crowded cell split into smaller ones'
+    kind: 'sketch, two stages'
+    look: sketch
+    where: 'go deeper'
+  - id: restart
+    shows: 'An index node failing and the spare filling from reports'
+    kind: 'sequence diagram'
+    look: sketch
+    where: 'go deeper'
+  - id: widen
+    shows: 'The ring growing when nobody is near'
+    kind: 'grid, two stages'
+    look: sketch
+    where: 'go deeper'
+
+# numbers_draft: givens, then formulas (values for drafting only; numbers.yaml owns them)
+#   givens: couriers_online, ping_s, jobs_per_day, peak_factor, db_writes, node_ops,
+#     ops_per_report, target_util, spare_shards, state_bytes, nearby_couriers, shortlist,
+#     cell_m, courier_speed, silent_s, assigned_silent_s, batch_window_s, accept_pct,
+#     response_s, offer_timeout_s, max_offers, idle_rate, idle_cap
+#   ping_qps        = couriers_online / ping_s
+#   peak_jobs_qps   = jobs_per_day / DAY * peak_factor
+#   ping_per_job    = ping_qps / peak_jobs_qps
+#   index_bytes     = couriers_online * state_bytes
+#   scan_reads      = peak_jobs_qps * couriers_online   (entries read a second)
+#   drift_ping_m    = courier_speed * ping_s
+#   cell_cross_pct  = 100 * drift_ping_m / cell_m
+#   cell_moves_qps  = ping_qps * drift_ping_m / cell_m
+#   shard_ups       = node_ops / ops_per_report
+#   busy_shards     = ceil(ping_qps / (shard_ups * target_util / 100))
+#   index_shards    = busy_shards + spare_shards
+#   missed_pings    = silent_s / ping_s
+#   drift_silent_m  = courier_speed * silent_s
+#   offers_per_job  = 100 / accept_pct
+#   offers_qps      = peak_jobs_qps * offers_per_job
+#   route_calls_qps = offers_qps
+#   batch_jobs      = offers_qps * batch_window_s
+#   batch_pairs     = batch_jobs * shortlist
+#   seq_wait_s      = offers_per_job * (batch_window_s + response_s)
+#   max_wait_s      = max_offers * (batch_window_s + offer_timeout_s)
+#   escalated_pct   = 100 * ((100 - accept_pct) / 100) ** max_offers
+#   offer_writes    = 2 * offers_qps
