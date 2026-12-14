@@ -1,0 +1,186 @@
+# Practice on your own: the plan, and the checkpoints a design must pass, three hints each.
+brief: Design the payment system for an online marketplace. A customer pays an order by card through an
+  outside processor, and sellers are paid later. Money must never be lost, made up or charged twice, even
+  when calls fail or come back unclear. Expect {{payments_per_day}}, peaking at {{peak_payment_qps}} on
+  a sale day.
+plan:
+- part: 'Scope: what the processor offers, refunds, the wait'
+  minutes: 5
+- part: A plain charge, and repeats
+  minutes: 8
+- part: Crashes and unclear answers
+  minutes: 10
+- part: Charging in the background, and callbacks
+  minutes: 10
+- part: The record of money, and matching it
+  minutes: 10
+checkpoints:
+- id: card-number
+  case: Where does Noor's card number live in your design?
+  passes: Only at the processor. We hold a token that only it can turn back into her card.
+  steps:
+  - charge-in-request
+  hints:
+  - Which company is allowed to hold card numbers?
+  - The processor can give you something to charge by instead.
+  - Save the card with the processor, and keep only its token.
+- id: two-taps
+  case: Noor taps Pay twice, and the taps reach two servers at once. How many charges?
+  passes: One. Both carry one checkout key, the insert under a unique constraint lets one win, and the
+    other answers processing.
+  steps:
+  - idempotency-key
+  hints:
+  - What do the two requests have in common?
+  - Let the database decide which one is first.
+  - A key per checkout, saved with the payment in one insert, under a unique constraint.
+- id: second-tab
+  case: Noor opens checkout in a second tab and pays there too. How many payments?
+  passes: One. At most one payment per order that hasn't failed, so the second tab's insert fails, and it
+    answers with the order's live payment.
+  steps:
+  - idempotency-key
+  hints:
+  - Does the second tab carry the same checkout key?
+  - What else ties the two attempts together?
+  - Allow at most one payment per order that hasn't failed, with a unique index.
+- id: crash-after-charge
+  case: The processor charged Noor, and your server died before saving. Her browser retries. Is she charged
+    again?
+  passes: No. Our payment id went to the processor as its key, so the retry gets the first answer back.
+  steps:
+  - processor-key
+  hints:
+  - The checkout key stops a second row. What stops a second charge?
+  - The processor can spot a repeat if the call says which payment it is.
+  - Send our payment id as the processor's key, and call again with it.
+- id: timeout
+  case: A call times out after {{call_timeout_s}}. What does your record say, and what does Noor see?
+  passes: Unknown, neither failed nor succeeded. Noor sees processing, the order is held, and a checker
+    asks the processor.
+  steps:
+  - unknown-state
+  hints:
+  - Do you know whether she was charged?
+  - Both yes and no can be wrong here.
+  - Write unknown, and have a job ask the processor by your payment id.
+- id: no-record
+  case: A minute after a timeout, the processor says it has no record of Noor's charge. Is she unpaid?
+  passes: 'Not yet known: the first call may still be on its way. Resend with the same key, which charges
+    at most once.'
+  steps:
+  - unknown-state
+  - processor-key
+  hints:
+  - Could the first call still be travelling?
+  - A resend is safe if the processor can spot a repeat.
+  - While the key lives, send the same charge with the same key.
+- id: two-movers
+  case: The checker and a callback both learn that Noor's charge succeeded, at the same moment. Does the
+    payment move twice?
+  passes: No. Each move is one conditional update from an earlier state, so the second changes no row.
+  steps:
+  - unknown-state
+  - callbacks
+  hints:
+  - What does each part check before it changes the payment?
+  - The check and the change must be one step.
+  - Update only where the state is still an earlier one.
+- id: outage
+  case: The processor is down for twenty minutes at the sale-day peak. What does checkout do?
+  passes: It saves the payment and an outbox row in one transaction, and answers processing. Charges wait
+    on the queue.
+  steps:
+  - background
+  hints:
+  - Must checkout call the processor at all?
+  - The work still owed has to be saved as safely as the payment.
+  - Save an outbox row in the same transaction, and let a relay and workers charge later.
+- id: lost-notice
+  case: A worker moves Noor's payment to succeeded, then dies before telling the order service. Does the
+    teapot ship?
+  passes: Yes. The notice was an outbox row in the same transaction as the move, so the relay sends it.
+  steps:
+  - background
+  hints:
+  - How many writes does moving the payment and telling the order service take?
+  - The notice can ride in the same transaction.
+  - Add the notice as an outbox row with every move to succeeded or failed.
+- id: two-days
+  case: A command from before a two-day outage comes back. What does the worker send?
+  passes: It asks first by our payment id, since the processor forgot the key. It charges only if there's
+    no record and the payment is still within a day of checkout; past that, the payment fails and Noor is told.
+  steps:
+  - old-commands
+  hints:
+  - How long does the processor remember a key?
+  - What does it keep for good?
+  - Past a few hours, look the charge up by your payment id before charging.
+- id: late-callback
+  case: Noor's succeeded callback arrives, then an older processing one. What does her payment say?
+  passes: Succeeded. Moves only go forward, and the event id stops repeats.
+  steps:
+  - callbacks
+  hints:
+  - Which states can follow succeeded?
+  - Treat a callback like any other move.
+  - Save each event id once, and move only from an earlier state.
+- id: refund
+  case: Noor returns the cups for 15.00. What does your record add, and what is Kestrel owed?
+  passes: Three new entries that sum to zero, and nothing old changes. Kestrel's entries sum to 22.50
+    owed.
+  steps:
+  - ledger
+  hints:
+  - Would you change any row you already wrote?
+  - Each account gets an entry, and they must add up.
+  - Post processor minus 1500, Kestrel plus 1350, fee plus 150, and sum Kestrel's entries.
+- id: two-refunds
+  case: Two partial refunds of 30.00 arrive at once for Noor's 40.00 payment. How much is refunded?
+  passes: 30.00. One conditional update keeps the refunds within what was paid, so the second is refused.
+  steps:
+  - ledger
+  hints:
+  - What must the refunds never pass?
+  - Reading the total and then writing leaves a gap.
+  - Add to the refunded total only where it stays within the amount paid, in one update.
+- id: mismatch
+  case: The processor's daily file has a refund your ledger shows as unknown. What happens?
+  passes: The match moves the refund forward and posts its entries under the same transaction id, so nothing
+    posts twice.
+  steps:
+  - reconcile
+  hints:
+  - Whose record says the refund was paid?
+  - What do you match the file's lines on?
+  - Match by your own id and the amount, and fix with the same move and new entries.
+self_check:
+  mid:
+  - I asked what the processor offers, and whether a repeat is safe there.
+  - I charged with a token, never a card number.
+  - I made a second tap harmless with a unique key per checkout.
+  - I wrote unknown for a call with no answer.
+  senior:
+  - I gave the processor our payment id as its key.
+  - I kept asking the processor apart from resending a charge.
+  - I charged in the background, with an outbox row in the same transaction.
+  - I took callbacks once by id, moving only forward.
+  - I recorded money as entries that sum to zero, refunds included.
+  staff:
+  - I asked first for commands older than the processor's memory of a key.
+  - I matched the processor's daily file by our own id, and said what each difference means.
+  - I sent notices to the order service through the outbox.
+  - I covered a database failover and two fixers on one payment.
+variants:
+- id: subscriptions
+  title: Monthly subscriptions
+  change: Charge each customer's card once a month, without anyone tapping Pay. What makes each month's
+    charge happen exactly once?
+- id: wallet
+  title: A stored balance
+  change: Customers top up a balance and pay from it. How do you stop a balance going below zero when
+    two payments land at once?
+- id: currencies
+  title: Many currencies
+  change: Customers pay in their own currency, and sellers are owed in theirs. What changes in the record
+    of money?
