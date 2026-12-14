@@ -1,0 +1,194 @@
+# Practice on your own: the plan, and the checkpoints a design must pass, three hints each.
+brief: Design a classifieds board for about {{cities}}. Rosa posts her bike in Austin under for sale,
+  bikes; Ben browses and searches it, newest first. A listing lasts {{listing_days}} or ends sooner, and
+  must leave every page and search within a minute. Spam must not flood one city. The board gets {{views_per_day}}.
+plan:
+- part: 'Scope: sizes, how long a listing lasts, how fast it must vanish'
+  minutes: 5
+- part: 'A first design: one table, an index, an end time'
+  minutes: 7
+- part: 'Reads and search: cache, words, the newest page'
+  minutes: 13
+- part: Spreading searches, and ending in every copy
+  minutes: 10
+- part: Spam from one poster, then from a crowd
+  minutes: 10
+checkpoints:
+- id: newest-page
+  case: Ben opens Austin's bikes. How many rows does your query read?
+  passes: About one page. An index on city, category and id keeps them in order, so it reads 100 and stops.
+  steps:
+  - first-listing
+  hints:
+  - What order does Ben want, and how could the rows already be in it?
+  - Ids handed out in order grow with time.
+  - Index city, category and id, and read the newest 100.
+- id: ends-on-time
+  case: Rosa's listing reaches its end at 9:00. What runs at 9:00?
+  passes: Nothing. The row holds its end time, and every read filters on it.
+  steps:
+  - listing-ends
+  hints:
+  - What if the row knew when it ends?
+  - A read can check the time itself.
+  - Store the end time and filter on it; a sweeper only cleans up later.
+- id: one-clock
+  case: Two web servers' clocks are two seconds apart. Can they disagree about whether Rosa's listing
+    has ended?
+  passes: No. The database's own clock sets and checks the end time. The index's clock is within a fraction
+    of a second, far inside the minute.
+  steps:
+  - listing-ends
+  - ended-copies
+  hints:
+  - Who supplies the time in your query?
+  - The web servers needn't pass a time at all.
+  - Let the database's clock decide.
+- id: page-loads
+  case: At peak, {{page_reads}} need pages. Does each one reach the database?
+  passes: No. Built pages stay in a cache for {{page_ttl}}, and the database sees about {{db_after}}.
+  steps:
+  - many-readers
+  hints:
+  - How many different pages are those readers looking at?
+  - Most of them see the same few pages.
+  - Keep built pages in a cache for a short time.
+- id: hot-expiry
+  case: Austin's bikes page expires while hundreds of readers are on it. How many of them go to the database?
+  passes: One. The first reader rebuilds it while the others get the old copy, for at most another {{page_ttl}}.
+  steps:
+  - many-readers
+  hints:
+  - What do the readers who arrive during the rebuild get?
+  - An old copy is still fine for a few seconds.
+  - Let one reader rebuild, and serve the old copy meanwhile.
+- id: two-words
+  case: Ben searches road bike in Austin. What does your design read?
+  passes: The lists for road and bike, keeping ids on both. Results come from the index alone.
+  steps:
+  - word-search
+  hints:
+  - Think of the index at the back of a book.
+  - Each word can have a list of the listings that hold it.
+  - Intersect the two words' lists.
+- id: slow-write
+  case: A write began at 10:00:04 but commits after the indexer's mark has passed that time. Is it lost
+    from search?
+  passes: No. The indexer reads back {{overlap_s}} before its mark, and the database ends any transaction
+    past {{txn_timeout_s}}. It writes by id, so a repeat is harmless.
+  steps:
+  - word-search
+  hints:
+  - What time does the row's change time hold?
+  - It's from when the write began, not when it committed.
+  - Read back a little past the mark, and write each row by its id.
+- id: page-two
+  case: Ben reads page one of bike, three new bikes are posted, and he taps page two. Does he see repeats?
+  passes: No. Page two asks for ids older than the last one shown.
+  steps:
+  - common-words
+  hints:
+  - What happens to the list when new bikes arrive at the top?
+  - Skipping a count moves with the list. An id doesn't.
+  - Send back the last id shown, and ask for older ones.
+- id: search-load
+  case: '{{peak_searches}} arrive at peak. What does one search in Austin touch?'
+  passes: Austin's shard only. The index is split by city, each piece on two machines that share its load.
+  steps:
+  - many-searches
+  hints:
+  - Every search names one city.
+  - What if a city's listings lived together?
+  - Split the index by city.
+- id: thursday
+  case: Rosa's listing ended on Tuesday at 9:00. Does Ben's search find it on Thursday?
+  passes: No. The index holds the end time and every search filters on it, and the sweeper clears the
+    index before the table.
+  steps:
+  - ended-copies
+  hints:
+  - Which copy of the listing never heard it ended?
+  - An ending by the clock changes no row.
+  - Keep the end time in the index too, and filter every search on it.
+- id: sold-early
+  case: Rosa sells at noon and ends her listing. When does it leave search, and when does it leave pages?
+  passes: Search within {{poll_s}}, since the end is a write the indexer copies. Pages within {{page_worst}}.
+  steps:
+  - ended-copies
+  - many-readers
+  hints:
+  - An early end changes the row.
+  - The indexer copies changed rows.
+  - Search within a second; a cached page when it expires.
+- id: same-ad
+  case: One account posts the same ad again and again, changing a word whenever a copy is refused. What
+    stops it?
+  passes: A fingerprint stops exact copies, and the account's daily count per city stops it past {{post_limit}}.
+  steps:
+  - one-spammer
+  hints:
+  - What does a changed word do to a hash of the text?
+  - Something about the account must be limited too.
+  - Count each account's posts per city per day.
+- id: two-at-once
+  case: That account's fourth and fifth posts reach two web servers at the same moment. Can both slip
+    past a check that would refuse one?
+  passes: No. The check and the add are one atomic script on the shared store.
+  steps:
+  - one-spammer
+  hints:
+  - What does each server read if both read before either writes?
+  - Reading then writing leaves a gap.
+  - Run the check and the add as one script on the store.
+- id: retry
+  case: Rosa's save works but the reply is lost, and her app sends the post again. Is it refused, or
+    saved twice?
+  passes: Neither. The fingerprint keeps her post's request id, so her own retry passes. The row keeps
+    it too, in a column that allows no repeats, so the retry returns the row already saved.
+  steps:
+  - one-spammer
+  hints:
+  - The fingerprint is already taken. By whom?
+  - The app can send the same id with the same post.
+  - Keep the request id with the fingerprint and on the row, where it may appear only once.
+- id: flood
+  case: 400 new accounts post 3 ads each in Austin in an hour. What does Ben see, and what does an honest
+    new user in Austin see?
+  passes: The watch trips, and new accounts' posts in Austin's for sale are held and queued. Ben sees
+    only the first few until moderators reach them; the honest user sees that the listing is being checked.
+  steps:
+  - city-flood
+  hints:
+  - What do these posts share?
+  - Many new accounts, one city, at once.
+  - Count new accounts' posts per city against its usual, and hold them there when it jumps.
+self_check:
+  mid:
+  - I asked how long a listing lasts and how fast it must vanish.
+  - I used one table with an index on city, category and id.
+  - I stored an end time and filtered on it in every read.
+  - I cached built pages.
+  senior:
+  - I compared page loads with one database, and searches with one index machine.
+  - I filled the word index from changed rows, and split it by city.
+  - I paged by the last id shown.
+  - I found that an ended listing could linger in search, and fixed it in every copy.
+  - I checked spam in one atomic script.
+  staff:
+  - I bounded how old a page or a search result can be.
+  - I caught slow writes in the indexer, and swept the index before the table.
+  - I tied retries to a request id.
+  - I designed a flood watch per city with a moderation queue, and said what honest users see.
+  - I covered failover and a stalled indexer.
+variants:
+- id: nearby-cities
+  title: Search nearby cities at once
+  change: Ben wants road bikes in Austin and the towns around it, newest first. What changes in the search
+    and in paging?
+- id: best-match
+  title: Best match, not newest
+  change: Rank results by how well they match the words. What happens to the walk from the newest end?
+- id: alerts
+  title: Alerts for new matches
+  change: Ben wants a message whenever a new road bike is posted in Austin. Where would you check new
+    listings against saved searches?
