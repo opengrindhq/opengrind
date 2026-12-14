@@ -1,0 +1,273 @@
+# The interviewer's notes for the Network Connection Path Analyzer, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: Let's design a network path tool. Take Halden, a company whose IT team is run by Mei. Halden
+  has offices in several countries, and servers its staff rely on, such as payroll in a data centre in
+  Frankfurt. Mei wants to see each office's route to each server, hop by hop with its delay, and know
+  where a slowdown or a drop starts. How would you build it?
+clarifications:
+- ask: Who uses it, and how?
+  answer: The IT team. They look at a view of each office's route to each important server, and get an
+    alert when one slows down or drops.
+- ask: How many offices and servers?
+  answer: '{{offices}}, each tracing to {{targets}}: our own servers and the outside apps staff rely on.'
+  shows: question
+- ask: How often should a route be traced?
+  answer: Every {{interval_min}}, all day. And an engineer can start one trace now, from any office.
+- ask: How long do we keep results?
+  answer: A year, so we can say whether a route is slower than last month.
+- ask: Do we fix the routes we find?
+  answer: No. We show where the trouble is and who owns that part. Someone else calls them.
+- ask: Can we install software in the offices?
+  answer: Yes. Each office can spare one small machine.
+- ask: How quickly must a slowdown be flagged?
+  answer: Within about {{alert_delay_min}}. And Mei hates false alarms.
+- ask: Do we need the route back from the server?
+  answer: No. Only what we can see from the offices.
+- ask: What's happening right now?
+  answer: Since 9:00 this morning, Lisbon staff say payroll is slow.
+path:
+- phase: Scope, and what one trace is
+  minutes: 5
+  steps: []
+- phase: One trace, and every office on a schedule
+  minutes: 9
+  steps:
+  - one-trace
+  - office-agents
+  - hop-summary
+- phase: What the probes really say
+  minutes: 12
+  steps:
+  - same-flow
+  - slow-router
+  - merge-offices
+- phase: History and alerts
+  minutes: 10
+  steps:
+  - store-trends
+  - flag-baseline
+- phase: Routes that change
+  minutes: 9
+  steps:
+  - route-change
+  - compare-paths
+probes:
+- step: one-trace
+  first: How would one machine in Lisbon find the routers between it and payroll?
+  push:
+  - What does a router do with a packet it can't pass on?
+  - What exactly does the time you measure cover?
+  good: Sends probes with a hop count, the TTL, of one, two, three, and so on. Each dies one router further
+    on, and that router answers with 'time exceeded' from its own address. Times each answer, and knows
+    the delay is there and back.
+- step: office-agents
+  first: Lisbon slowed at 9:00 with nobody from IT there. How do traces run from every office, all day?
+  push:
+  - Who starts the connection, the office or your servers?
+  - What happens if one office's machine hangs?
+  good: An agent per office pulls its tests from a controller, runs them, and posts results to a collector,
+    which keeps the runs. The agent calls out, so office firewalls need no change. Each test has its own
+    fixed start time, an agent runs several tests side by side, and the load is {{traces_per_s}}, so one
+    collector and one database do.
+- step: hop-summary
+  first: Lisbon's hop 4 answered in 22, 180 and 23 ms. What do you show for it?
+  push:
+  - How many probes a hop would you send, and why?
+  - Will the servers notice your probes?
+  good: Shows the median and the share of probes lost, not the average, which one late reply drags to
+    75 ms. Sends about {{rounds}}, so loss reads in tenths. A server answers only the last hop's probes,
+    {{target_probes_s}} from all offices. A router that every route crosses answers up to {{router_probes_s}},
+    still small, though it may rate-limit some.
+- step: same-flow
+  first: In one run, Lisbon's hop 5 answers from router A2 on some probes and A3 on others, flipping probe
+    by probe. What's happening?
+  push:
+  - How does a router choose between two equal links?
+  - What does your tool change from one probe to the next?
+  good: Sees routers sharing traffic over parallel links, picked by a hash of addresses and ports; classic
+    traceroute changes the port per probe, so its probes scatter. Fixes the flow fields for every run
+    of an office and server, and tells probes apart by a field outside the hash. Names ECMP.
+- step: slow-router
+  first: Lisbon's hop 3 reads 160 ms and loses 4 probes in 10, but hop 4 reads 22 ms and the server loses
+    none. Do you flag hop 3?
+  push:
+  - Why might a router answer slowly, yet pass traffic fine?
+  - What would a real problem at hop 3 do to the later hops?
+  good: No. Routers forward in hardware but answer probes in a slow, rate-limited processor. Only extra
+    that carries on to the server counts. Flags a slowdown at the first hop where extra delay starts and
+    stays, and a drop the same way with loss, comparing each hop with earlier runs.
+- step: merge-offices
+  first: At 9:00 Pune slows too. Lisbon jumps at hop 4 and Pune at hop 8, from another provider. One cause
+    or two?
+  push:
+  - What if one router answers each office from a different address?
+  - Who do you tell Mei to call?
+  good: Lines hops up by address and by owning network, from an address-to-owner table, and draws one
+    tree per server. Both jumps start at the first hop inside Transit A, while Austin, on Transit C, is
+    fine, so the cause is most likely Transit A; at a handover the owner table can be off by one hop.
+    Compares each office with its own earlier runs.
+- step: store-trends
+  first: Mei asks whether 9:00 was this slow last month. What do you store, and in what shape?
+  push:
+  - How big is a year of results?
+  - What does a year's chart of one route read?
+  good: 'A time-series table with a row per hop per run, {{hop_rows_per_day}}, and raw results in object
+    storage. A year of every run is {{year_bytes}}, which fits one database, so it''s speed, not size:
+    nightly hourly rows let a year''s chart read {{hour_rows_year}}, not {{run_rows_year}}. The hourly
+    row takes the median of the runs and adds up probes sent and lost.'
+- step: flag-baseline
+  first: Pune usually reads 140 ms and Lisbon 34. When do you alert?
+  push:
+  - One odd run comes in. Does Mei get paged?
+  - Transit A slows and fifty routes go slow at once. What does Mei see?
+  good: 'Judges each route against its own usual median and spread at this hour, from the last week''s
+    runs, leaving out flagged ones. Slow means more than {{margin_ms}} and more than {{spread_count}} above
+    it: over 44 for Lisbon, over 155 for Pune. A drop means the server loses at least {{loss_margin}};
+    smaller loss needs many runs pooled. Alerts after {{runs_in_a_row}}, so within about {{alert_delay_min}},
+    and joins alerts that start in one network into one incident.'
+- step: route-change
+  first: Two days later, a Lisbon trace shows a Transit A router at hop 4 and a Transit B router at hop
+    5. No cable joins them. What happened?
+  push:
+  - How long does one run take?
+  - How could a run notice that it changed?
+  good: The route changed mid-run, and hop-by-hop probing, {{trace_s}} for a usual run of {{hops}} with
+    {{silent_hops}} silent, stitched two routes. Probes every hop at once in rounds, {{rounds_s}} a run,
+    and compares rounds. An office's {{targets}} back to back would take {{agent_busy_s}}, so tests run
+    side by side. A missing answer is a
+    gap that matches anything; a change needs the new address to hold. Splits the run there and drops
+    the round the change cut.
+- step: compare-paths
+  first: Lisbon has moved for good to a route 12 ms longer. What does your alerting do now?
+  push:
+  - What happens a week later?
+  - What if the route keeps switching back and forth?
+  good: Sees that flagged runs never enter the normal, so the old one never relearns and the alert never
+    clears. Gives each route a path id, a hash of its hop addresses, and matches a run with gaps to the
+    most recent known path it fits; a run that never reaches the server makes no new id. Keeps rows,
+    hourly rows, normals and charts per path. Raises one 'route changed, 12 ms longer' alert, judges the
+    new path against its first few runs plus {{margin_ms}} for its first day, and raises a flapping route
+    as one alert.
+- step: all-paths
+  first: Your probes follow one of the parallel paths. How would you find them all?
+  good: Varies the flow fields on purpose, since each flow lands on one link. With four links, sixteen
+    flows leave under a one in twenty chance of a miss. Keeps adding flows at later fan-outs, and runs
+    it rarely because it costs probes. Pins one address per test for an outside app with several.
+- step: return-path
+  first: Every delay you measure is there and back. What about the way back?
+  good: Answers can return by another route, so a jump may be on the way back, and one hop's delay minus
+    the last can go negative, from slow answering or a slower way back. Shows where extra starts, never
+    a delay per link, and traces back from an agent in the data centre, which covers only our own servers.
+- step: probe-kind
+  first: A firewall in front of payroll drops your probes. What now?
+  good: Sends TCP probes to the port the app uses, which the firewall must pass, and gets a connection
+    reply that also shows the port is open. Puts the probe number in the sequence number, which the reply
+    echoes plus one. Runs the agent with the one permission hand-built packets need, signs its calls,
+    and probes only listed servers.
+- step: quiet-agent
+  first: Austin's results stop arriving. Is Austin's route down?
+  good: Not necessarily. If results and heartbeats both stop, the agent or the whole office link is down,
+    and from outside we can't tell which. The view shows no data in grey and sends one alert, 'Austin
+    unreachable, agent or office link'. The agent keeps a bounded backlog while the collector is out of reach,
+    late results stay out of alerts, the collector keeps resent results once by run id, and agents keep
+    their last test list while the controller is down.
+- step: trace-now
+  first: An engineer in Pune wants a trace to payroll right now. How?
+  good: The controller adds the test, and the agent gets it at once on a call it keeps open. On-demand
+    results never move a normal, and a cap per server keeps a busy day from flooding it.
+wrong_roads:
+- says: Ask each router for its route table
+  exposes: The routers on the way belong to other companies, and nobody lets us log in.
+- says: Log in to each office from a central server and run the trace
+  exposes: Office firewalls refuse calls coming in, and one office that hangs stalls the rest.
+- says: Show the average of each hop's replies
+  exposes: One late reply in three drags it to three times the usual.
+  shows: hop-dots@three
+- says: Flag any hop that is slow or loses probes
+  exposes: Routers answer probes slowly while passing traffic fine, so every run would raise a false alarm.
+  shows: hop-delays@busy
+- says: Line up the offices' traces by hop number
+  exposes: Hop 4 is a different router for every office, so a shared cause never shows.
+- says: One fixed delay limit for every route
+  exposes: Far offices alert on every run, and near ones never alert at all.
+- says: Throw away any run whose hops disagree
+  exposes: It throws away the route changes Mei needs to see, and every run with one missing answer.
+  shows: broken-trace@shown
+- says: Keep one normal per office and server
+  exposes: After a route change, every run alerts, and since flagged runs never enter the normal, the
+    alert never clears.
+levels:
+  mid: Traces with a growing hop count, runs agents in every office that pull tests and post results,
+    and shows each hop's median and loss. Stores runs in a time-series table and alerts against each route's
+    own normal once pushed.
+  senior: Sees without a push that a router slow to answer isn't a slow route, and flags only extra that
+    carries to the server. Explains why one hop shows two routers and fixes the flow fields. Lines offices
+    up by address and owner, keeps hourly rows for the year, and alerts after a few bad runs in a row.
+  staff: Finds the mid-run route change alone and probes in rounds, with gaps that match anything. Keeps
+    normals per path, groups alerts by the network where they start, and covers the way back, hidden hops,
+    quiet agents and mapping every parallel path.
+rubric:
+- dimension: requirements
+  strong: Asks who looks, how often, how long to keep results, and whether software can go in the offices.
+    Separates the live view, the alerts and the year of history.
+  weak: Designs one traceroute run and never asks how often, from where, or for how long.
+  level:
+    mid: Asks about offices, servers and how often, once the opening is given.
+    senior: Asks how fast an alert is needed and what counts as a false alarm.
+    staff: Also asks what's out of scope, such as the way back, before designing.
+- dimension: estimation
+  strong: 'Sees the load is small, then sizes where it decides something: rows a day, a year of storage,
+    and what a year''s chart reads.'
+  weak: Opens with long arithmetic that decides nothing, or shards a database for a few runs a second.
+  level:
+    mid: Works out the runs a second and sees one collector is enough.
+    senior: Sizes a year of rows and sees it fits one database.
+    staff: Says the hourly rows are for chart speed, not storage, with the row counts.
+- dimension: architecture
+  strong: Agents that pull tests from a controller, a collector, a time-series table with hourly rows,
+    raw results in object storage, an owner table, a view and a flagger.
+  weak: A central server that logs in to offices, or one database of raw text.
+  level:
+    mid: Reaches agents, a collector and a store, with help on the shape of the rows.
+    senior: Adds the owner table and the hourly job, each tied to a need.
+    staff: Adds per-path normals and incidents, and says what changes at a thousand offices.
+- dimension: deepDive
+  strong: Explains why a hop can show two routers, why a slow hop may be harmless, and how a route change
+    stitches a trace, and fixes each.
+  weak: Takes every hop's delay and loss at face value.
+  level:
+    mid: Sees the slow-to-answer router once shown that later hops are fine.
+    senior: Explains parallel links and fixes the flow fields unprompted.
+    staff: Finds the mid-run change alone and designs rounds and path ids.
+- dimension: tradeoffs
+  strong: 'Says what each choice costs: one path seen out of several, a few minutes before an alert, hours
+    instead of runs for old data, a loose first day on a new path.'
+  weak: Presents every choice as free.
+  level:
+    mid: Names the cost of waiting for several bad runs once asked.
+    senior: Weighs keeping every run against hourly rows, with sizes.
+    staff: Names a cost for every choice unasked, and says when they'd choose differently.
+- dimension: communication
+  strong: Follows one trace, and names what the probes got wrong before each change.
+  weak: Draws the final system first, and can't say why each part is there.
+  level:
+    mid: Explains each part when asked why it's there.
+    senior: Leads the design, naming what breaks before each change.
+    staff: Keeps time across phases, and steers toward the hardest open problem.
+notes: 'Never hand over a fix. When a candidate is stuck, ask a smaller question about what the probes
+  show, such as what the later hops read. Don''t describe a mechanism or give its sizes; the good answers
+  above are for judging, not for saying. Let the candidate''s own trace show each flaw. The example: Lisbon''s
+  route is seven hops, office gateway, L1 and L2 at Lisbon''s provider, A1 and A2 at Transit A (A3 is
+  parallel to A2), the data centre''s edge, then payroll. Its medians are 1, 4, 9, 22, 31, 33 and 34 ms;
+  L2 sometimes reads 160 ms and loses 4 probes in 10. At 9:00 every hop from hop 4 reads 60 ms more. Pune
+  enters Transit A at its hop 8, usually reads 140 ms with a spread of 5, and reads 200 at 9:00; Lisbon''s
+  spread is 2. Austin crosses Transit C and is fine. Two days later at 9:02 Lisbon moves to Transit B,
+  B1 and B2, 12 ms longer. Keep two things apart: hop 5 showing A2 and A3 within one run, flipping probe
+  by probe, is parallel links, not a route change; A1 then B2, with the new route staying, is a route
+  change. If a candidate calls the first a route change, that''s a wrong road; if they call the second
+  parallel links, ask whether it flips back. A fixed delay limit and an alert on the first slow run both
+  fail; neither is a fix for the other. Keeping every run for a year with no hourly rows is a fair trade,
+  not an error, if they say what a year''s chart reads. An agent going quiet is shown as no data; a fully
+  dead office link looks the same, and the alert says so. Push on route changes only once the core works. Judge by what the candidate reached alone:
+  a step reached only after a nudge counts a level lower. Keep to the phase minutes, and move on when
+  a phase runs out, so every phase gets asked.'

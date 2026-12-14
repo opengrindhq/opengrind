@@ -1,0 +1,644 @@
+# Network Connection Path Analyzer: the story's spine, written before any other
+# file, from the question alone. Every other file of the question names these step
+# ids. A number is an id in numbers.yaml; a picture is an id in figures.yaml
+# (map:<step> is the growing map's stage for that step; <figure>:<group> is a
+# staged figure shown up to that group).
+outline: 1
+question: hld-network-connection-path-analyzer
+
+hard: >-
+  Scale isn't the hard part; trusting what the probes say is. A trace is many
+  small probes sent one after another, so a route that changes halfway stitches
+  two routes into one that never existed. Routers answer probes slowly and
+  sometimes not at all, while passing real traffic at full speed, so a slow or
+  silent hop is often no problem at all. And a trend only means something when
+  this week's hops are the same routers as last week's.
+
+way_in:
+  main: follow-one-thing
+  also: [grow-by-requirement, background-first]
+  why: >-
+    The question is about one thing: a trace from an office to a server. So we
+    follow one, from Lisbon to the payroll server, and add a part wherever it
+    gets stuck. A newcomer can watch a single probe die at a router in the first
+    minute, so the little background needed (what a hop is, how a probe finds
+    one) comes inside step 1, not before it. Then each requirement the question
+    lists (many offices, one clear view, trends, flags, routes that change) meets
+    the trace in turn, and each step shows the trace telling us something wrong
+    before we fix it. The problem set in the question, a trace showing a link
+    that doesn't exist, is paid off in step 9, once the reader knows enough to
+    tell a changed route from routers sharing the load.
+
+example:
+  story: >-
+    Mei runs IT at Halden, a company with offices in Lisbon, Pune and Austin and
+    its payroll server in a data centre in Frankfurt. This morning, Lisbon staff
+    say payroll has been slow since 9:00. We follow one trace from the Lisbon
+    office to the payroll server, seven hops long: the office gateway, two
+    routers at Lisbon's internet provider, two at a transit network, the data
+    centre's edge, then the server. Two days later, at 9:02, the provider moves
+    Lisbon's traffic from Transit A to Transit B, in the middle of a trace.
+  small: >-
+    Lisbon's trace before 9:00, as median delay at each hop: 1, 4, 9, 22, 31, 33
+    and 34 ms. Hop 3 sometimes reads 160 ms and loses 4 probes in 10, while hops 4
+    to 7 stay normal. At 9:00 this morning, every hop from 4 on reads 60 ms more:
+    82, 91, 93, 94. Pune's trace enters Transit A at its hop 8 and jumps there
+    too. Austin's route crosses Transit C instead and stays normal. The question
+    shows the 9:02 trace as a problem to keep in mind: hop 4 is a Transit A
+    router and hop 5 a Transit B router, a link no cable joins. Step 9 pays it
+    off.
+  values:
+    engineer: Mei
+    company: Halden
+    offices: [Lisbon, Pune, Austin]
+    target: 'the payroll server in Frankfurt'
+    transits: ['Transit A', 'Transit B', 'Transit C']
+    routers: 'L1 and L2 at Lisbon''s provider; A1, A2 and A3 at Transit A; B1 and B2 at Transit B'
+    change_time: '9:02'
+
+scope:
+  asks:
+    - you: Who uses it, and how?
+      them: The IT team. They look at a view of each office's route to each important server, and get an alert when one slows down or drops.
+    - you: Which offices, and which servers?
+      them: '{{offices}}, each tracing to {{targets}}: our own servers and the outside apps staff rely on.'
+    - you: How often?
+      them: Every {{interval_min}}, all day. And an engineer can start one trace now, from any office.
+    - you: How long do we keep results?
+      them: A year, so we can say whether a route is slower than last month.
+    - you: Do we fix what we find?
+      them: No. We show where it is and who owns that hop. Someone else calls the provider.
+  must:
+    - Trace the route from each office to each server, on a schedule and on demand, and show each hop with its delay and loss.
+    - Combine the offices' traces into one view that points at where a slowdown or a drop starts.
+    - Flag a slowdown or a drop when it happens.
+    - Keep results for a year, so a route can be compared with its own past.
+    - Stay right when a route changes during a trace.
+  well:
+    - A real slowdown is flagged within {{alert_delay_min}}, and a router that's only slow to answer is never flagged.
+    - The tool's own probes are too few for any router or server to notice.
+  not_now:
+    - The route back from the server, which the probes can't see. It comes back in Go deeper.
+    - Measuring bandwidth, or watching the office's own Wi-Fi.
+    - Fixing routes.
+
+steps:
+  - id: one-trace
+    title: Trace one route from one machine
+    reason:
+      kind: requirement
+      says: 'Mei wants to see every router between a Lisbon laptop and the payroll server, and how long each one takes to answer.'
+    idea: >-
+      Every packet carries a TTL, a hop count that each router lowers by one. A
+      router that lowers it to zero drops the packet and sends back a short
+      error, "time exceeded", from its own address. So we send a probe with TTL
+      1, then 2, then 3. Each one dies one router further on, and its error names
+      that router. The time from sending to the error is that hop's delay, there
+      and back. The tool that does this is called traceroute.
+    moves: [simplest-design, tiny-example, know-first]
+    worked: >-
+      Know first, a hop: one router a packet passes on its way. Lisbon's laptop
+      sends a probe with TTL 1. The office gateway lowers it to zero, drops it,
+      and answers in 1 ms. TTL 2 dies at the provider's first router, 4 ms. TTL 7
+      reaches the payroll server itself, which answers as the end of the road, in
+      34 ms. The tool prints one line a hop, as a text block.
+    cost: One machine, one moment, and a person reading lines of text.
+    leaves_open: Lisbon slowed at 9:00, when nobody in IT was at a laptop there. And Pune and Austin need the same.
+    numbers: []
+    term: ttl
+    pictures: [map:one-trace, ttl-probes]
+    ask: How can one machine learn which routers its packets pass, when routers don't say?
+    wrong:
+      - says: 'Ask each router for its route table'
+        breaks: 'the routers belong to other companies, and they won''t let us log in'
+      - says: 'Send one packet to the server and time it'
+        breaks: 'that gives the total, not where along the way the time went'
+    exit: Why does a probe with TTL 3 tell us about the third router and not the server?
+
+  - id: office-agents
+    title: Run traces from every office on a schedule
+    reason:
+      kind: requirement
+      says: 'Lisbon slowed at 9:00 this morning, with nobody at a laptop there. Mei needs every office traced all day, and each run kept so the next steps can compare it with the ones before.'
+    idea: >-
+      Put a small agent, a program that runs on its own, on one machine in each
+      office. A controller holds the list of tests: which office traces to which
+      server, and how often. Each agent asks the controller for its tests, runs
+      them, and posts each result to a collector, which keeps every run in a
+      database. The agent calls out, so no office firewall has to let anything
+      in. Each test starts at its own fixed time in the interval, and an agent
+      runs several tests side by side, so offices rarely hit one server at once.
+    moves: [options-with-verdicts]
+    options:
+      - try: 'A central server logs in to each office and runs traceroute'
+        verdict: breaks
+        why: 'office firewalls block calls coming in, and one office that hangs stalls the loop'
+      - try: 'A cloud service that traces from its own sites'
+        verdict: breaks
+        why: 'its routes start somewhere else, so they never pass Lisbon''s provider'
+      - try: 'An agent in each office that pulls its tests'
+        verdict: 'our pick'
+    cost: >-
+      An agent per office to install and keep updated. The load is tiny,
+      {{traces_per_s}}, so one collector and one database do. An agent that stops
+      posting shows as "no data", in grey; from outside, that looks the same as
+      an office whose whole link is down.
+    leaves_open: A result is still lines of text, three probes a hop. One probe in three lost reads as a third of traffic gone.
+    numbers: [traces_per_s]
+    term: agent
+    pictures: [map:office-agents, office-schedule]
+    ask: Nobody is at a Lisbon laptop at 9:00. How do traces run there, and in every other office, every few minutes?
+    wrong:
+      - says: 'A central server logs in to each office machine and runs the trace'
+        breaks: 'office firewalls refuse calls from outside, and one dead office stalls the rest'
+      - says: 'Trace from a few cloud sites instead'
+        breaks: 'a trace from the cloud never crosses Lisbon''s provider, where the trouble may be'
+    exit: Why does the agent call the controller, and not the other way round?
+
+  - id: hop-summary
+    title: Sum each hop up as loss and median delay
+    reason:
+      kind: example
+      says: 'Lisbon''s hop 4 reads 22, 180 and 23 ms. Is that hop slow? With three probes, one odd reply is a third of the answer, and loss can only read as thirds.'
+    idea: >-
+      Send more probes, still one hop at a time: all of hop 1's, then hop 2's,
+      and so on. The agent sends {{rounds}} and reports, per hop, its packet
+      loss (the share of probes with no answer), its median delay, and its
+      spread. One odd reply barely moves the median, and loss now reads in
+      tenths, not thirds.
+    moves: [tiny-example]
+    cost: >-
+      More probes per run, still far too few for anyone to notice: a server
+      gets {{target_probes_s}} from all offices together. A router that every
+      route crosses answers {{router_probes_s}} at worst, and may answer only
+      some of them.
+    leaves_open: With more probes, Lisbon's hop 5 now shows two different addresses in the same run.
+    numbers: [rounds, target_probes_s, router_probes_s]
+    term: packet-loss
+    pictures: [map:hop-summary, hop-dots]
+    ask: Hop 4 answered in 22, 180 and 23 ms. What should the view show for it?
+    wrong:
+      - says: 'The average'
+        breaks: 'one late reply drags it to 75 ms, three times the usual'
+      - says: 'The fastest reply'
+        breaks: 'it hides a hop that is slow most of the time'
+    exit: Why does the view show a median and a loss share, not the raw replies?
+
+  - id: same-flow
+    title: Keep every probe on the same path
+    reason:
+      kind: example
+      says: 'In one Lisbon run, hop 5 answers from Transit A''s router A2 on some probes and A3 on others. The route didn''t change.'
+    idea: >-
+      Routers often share traffic over parallel links. They pick a link by
+      hashing a packet's flow fields, its addresses and ports, so one connection
+      always takes one link. This is ECMP, equal-cost multipath. Classic
+      traceroute changes the port on every probe, so its probes scatter over the
+      links. We keep the flow fields fixed, the same for every run of one office
+      and server, and tell probes apart by a field routers don't hash on. Now
+      every probe follows the one path a real connection would, run after run.
+    moves: [wrong-answer-failing]
+    cost: A run sees one of the parallel paths, not all of them. Mapping them all is in Go deeper.
+    leaves_open: Hop 3 still reads 160 ms and loses 4 probes in 10, while later hops are fine. Is hop 3 a problem?
+    numbers: []
+    term: ecmp
+    pictures: [map:same-flow, 'parallel-links:scattered', 'parallel-links:fixed']
+    ask: Hop 5 answers from two different routers in the same run. Did the route change?
+    wrong:
+      - says: 'Yes, the route changed'
+        breaks: 'it flips back and forth probe by probe, within seconds; a changed route would stay changed'
+      - says: 'Average the two routers into one hop'
+        breaks: 'the view then shows a router that doesn''t exist, with a delay neither has'
+    exit: Why do probes with different ports take different links?
+
+  - id: slow-router
+    title: Tell a slow router from a slow route
+    reason:
+      kind: example
+      says: 'Lisbon''s hop 3 reads 160 ms with 4 probes in 10 lost. But hop 4 reads 22 ms and hop 7 loses none. Traffic passes hop 3 fine.'
+    idea: >-
+      A router forwards traffic in fast hardware. It answers our probes with its
+      small, busy processor, last in line, and only up to a set rate: ICMP rate
+      limiting. So a hop's own delay or loss can be just slow answering. Real
+      trouble carries on: if a link is slow or drops packets, every hop after it
+      shows it too, up to the server. So we compare each hop with the same hop in
+      the runs before, kept since step 2. A slowdown is flagged at the first hop
+      where the extra delay starts and stays to the end, and a drop at the first
+      hop where loss starts and stays to the end.
+    moves: [tiny-example, wrong-answer-failing]
+    worked: >-
+      Before 9:00 the medians are 1, 4, 9, 22, 31, 33, 34 ms, with hop 3 at 160 ms
+      on its bad runs. Hop 4 is back to 22, so hop 3's extra doesn't carry: hop 3
+      is slow to answer, nothing more. Its lost probes don't carry either, since
+      the server answers every one. At 9:00 they read 1, 4, 9, 82, 91, 93, 94.
+      Against the runs before, the extra 60 ms starts at hop 4 and stays to the
+      server. Hop 4, in Transit A, is where the slowdown starts, on the way
+      there or on the way back.
+    cost: A slowdown on the last link before the server looks the same as a slow server. The view says so, and names both.
+    leaves_open: The extra starts between L2 and A1, where Lisbon's provider hands over to Transit A. Lisbon's trace alone can't say which of the two is to blame.
+    numbers: []
+    term: icmp-rate-limiting
+    pictures: ['hop-delays:busy', 'hop-delays:carried', 'hop-delays:starts']
+    ask: Hop 3 reads 160 ms and loses 4 probes in 10, but hop 7 loses none. Should we flag hop 3?
+    wrong:
+      - says: 'Yes, flag any hop that is slow or loses probes'
+        breaks: 'hop 3 loses probes while traffic through it arrives whole at the server; every run would raise a false alarm'
+      - says: 'Only ever look at the server'
+        breaks: 'it tells us that the route is slow, never where, and where is what the question asks'
+    exit: Why does a delay only count if every later hop shows it too?
+
+  - id: merge-offices
+    title: Line up every office's trace in one view
+    reason:
+      kind: example
+      says: 'At 9:00 Lisbon and Pune both slow down. Lisbon''s jump is at hop 4, Pune''s at hop 8, and Pune uses another provider. Two traces, two different hop numbers, one cause?'
+    idea: >-
+      Line hops up by who they are, not by their number. A router may answer each
+      office from a different address, the one its probe came in on, so an
+      address alone can miss a shared router. So the collector also tags every
+      address with the network that owns it, from a table of which network holds
+      which addresses. One network under one owner, such as Transit A, is an
+      autonomous system. The view draws every office's route to the payroll
+      server as one tree that joins where routes share an address or a network.
+      Each part is coloured by how much extra delay starts there, against that
+      office's own runs before.
+    moves: [tiny-example]
+    worked: >-
+      Lisbon's jump starts at its hop 4 and Pune's at its hop 8. Both are the
+      first hop inside Transit A. Austin's route crosses Transit C and is normal.
+      The tree shows one cause: the slowdown most likely starts inside Transit A,
+      and the view names Transit A as its owner. At a handover the owner table
+      can be off by one hop, so it's the best bet, not a proof.
+    cost: The owner table must be kept fresh. A router that never answers leaves a gap, drawn as a dashed link; two gaps are never assumed to be the same router.
+    leaves_open: The view shows the last few days. Mei's real question is whether 9:00 is new, and the database holds runs only for days.
+    numbers: []
+    term: autonomous-system
+    pictures: [map:merge-offices, 'office-tree:lisbon', 'office-tree:offices', 'office-tree:shared']
+    ask: Lisbon jumps at hop 4 and Pune at hop 8. How do we tell whether it's one problem?
+    wrong:
+      - says: 'Show each office''s trace side by side, by hop number'
+        breaks: 'hop numbers mean different routers from different offices, so a shared router is hard to spot'
+      - says: 'Match hops by address only'
+        breaks: 'a router may answer Lisbon and Pune from two different addresses, so the shared part never joins'
+    exit: Why are hops matched by address and owner, and not by number?
+
+  - id: store-trends
+    title: Keep a year of results to compare
+    reason:
+      kind: requirement
+      says: 'Mei asks whether Lisbon was this slow at 9:00 last month. The database keeps whole runs for a few days, as one record each.'
+    idea: >-
+      The collector stores every run as rows in a time-series table, a table
+      ordered by time and built for "this key over these dates": one row per
+      hop per run, with office, server, time, hop address, probes sent and lost,
+      median and spread. The raw result goes to object storage, cheap file
+      storage, in case we need to look again. Each night a job turns each hour
+      into one row per hop: the median of the hour's runs, their spread, and the
+      probes sent and lost added up. Every run is kept for {{raw_days}}, and the
+      hourly rows for the year.
+    moves: [real-sql, deciding-number]
+    options:
+      - try: 'Keep only the latest run per office and server'
+        verdict: breaks
+        why: 'no history, so no trends'
+      - try: 'Keep every run''s rows for a year'
+        verdict: 'works at a cost'
+        why: 'it fits one database, but a year''s chart of one route reads a row for every run of the year'
+      - try: 'Every run for {{raw_days}}, then hourly rows for the year'
+        verdict: 'our pick'
+    why_enough: >-
+      The rows come to {{hop_rows_per_day}}, one per hop per run, and
+      {{year_bytes}} a year if all were kept. That fits one database, so size
+      doesn't force the hourly rows. They are a trade: a year's chart of one
+      route's server reads {{run_rows_year}}, one per run, against
+      {{hour_rows_year}} once runs become hours, and far less is kept.
+    cost: Older than {{raw_days}}, a chart shows hours, not single runs.
+    leaves_open: History is there, but nobody reads charts at 9:00. The tool has to say when something is wrong.
+    numbers: [hop_rows_per_day, year_bytes, raw_days, run_rows_year, hour_rows_year]
+    term: time-series
+    pictures: [map:store-trends, hop-rows, trend-week]
+    ask: Mei wants to compare 9:00 today with 9:00 last month. What do we keep, and in what shape?
+    wrong:
+      - says: 'Keep the raw text of every trace and search it'
+        works_at_a_cost: 'every chart re-reads and re-parses months of text'
+      - says: 'Average the hour''s medians into the hourly row'
+        breaks: 'one bad run drags the hour; the median of the runs, with probes sent and lost added up, keeps the hour honest'
+    exit: What is one row in the table, and why keep hourly rows for older data?
+
+  - id: flag-baseline
+    title: Flag a slowdown against its own normal
+    reason:
+      kind: example
+      says: 'A rule of "over 100 ms is slow" flags every Pune run, which is far from Frankfurt, and misses Lisbon going from 34 ms to 94.'
+    idea: >-
+      Compare each route with its own past. A flagger, a job that reads each
+      new run, compares it with a baseline. For each office and server, the
+      baseline, the usual median and spread at this hour of the day, comes from
+      the route's runs over the last week, leaving out flagged runs. A run is
+      slow when the server's delay is above the baseline by more than
+      {{margin_ms}} and by more than {{spread_count}}. A run is dropping when
+      the server loses at least {{loss_margin}}. We
+      alert after {{runs_in_a_row}} bad runs in a row, so one odd run raises
+      nothing, and clear after as many good ones. The alert names the hop and the
+      network where the extra starts, and alerts that start in the same network
+      within minutes join into one incident.
+    moves: [wrong-answer-failing, tiny-example]
+    worked: >-
+      Lisbon's baseline at 9:00 is 34 ms with a spread of 2, so slow means over
+      44. This morning's 94 is slow. Pune's is 140 with a spread of 5, so slow
+      means over 155, and its 200 is slow. Both start in Transit A, so Mei gets
+      one incident, not one alert per route.
+    cost: >-
+      A real slowdown takes up to about {{alert_delay_min}} to flag. A route that has
+      always been slow at 9:00 is its own normal, so only the trend chart shows
+      it.
+    leaves_open: Two days later, at 9:02, a trace's hops stop making sense.
+    numbers: [margin_ms, spread_count, loss_margin, runs_in_a_row, alert_delay_min]
+    term: baseline
+    pictures: [map:flag-baseline, 'baseline-band:fixed', 'baseline-band:band', alert-runs]
+    ask: Pune's normal is 140 ms and Lisbon's is 34. What counts as slow?
+    wrong:
+      - says: 'One limit for everyone, say 100 ms'
+        breaks: 'Pune is always over it and Lisbon at 94 never is'
+      - says: 'Alert on the first slow run'
+        breaks: 'one odd run in thousands a day pages Mei for nothing'
+      - says: 'Alert once per slow route'
+        breaks: 'when Transit A slows, every route through it alerts at once, and Mei gets dozens of pages for one cause'
+    exit: Why does each route get its own normal, and why wait for several runs?
+
+  - id: route-change
+    title: Catch a route that changes mid-trace
+    reason:
+      kind: example
+      says: 'The problem from the start. At 9:02 Lisbon''s provider moves its traffic to Transit B while a run is going. Hops 1 to 4 were probed before, over Transit A; hops 5 to 7 after, over Transit B.'
+    idea: >-
+      Probe in rounds. A round sends a probe to every hop at once and waits
+      {{timeout_s}} for the answers; each hop still gets {{rounds}}, one a round.
+      Each round is a snapshot of the route, so the agent compares rounds. A hop
+      that didn't answer in a round is a gap, and a gap matches any address. If
+      a hop's address changes and the new one holds for the rounds after, the
+      route changed between them. The agent splits the run there and keeps both
+      routes, each with its own rows, never mixing their delays. A round cut in
+      two by the change matches neither, and is dropped.
+    moves: [wrong-answer-failing, tiny-example]
+    worked: >-
+      One probe after another, hop by hop, a usual route of {{hops}} with
+      {{silent_hops}} silent takes {{trace_s}}, so a change anywhere in that time
+      stitches two routes. Lisbon's is quicker, but a change can still land
+      inside it. In rounds a run takes {{rounds_s}}; an office's {{targets}},
+      one after another, would take {{agent_busy_s}}, so the agent runs them
+      side by side. Rounds 1 to 3 show A1 and A2 at hops 4 and 5; round 4 shows
+      A1 and B2 and is dropped; rounds 5 to 10 show B1 and B2. Hop 3 gave no
+      answer in round 2, a gap, which matches. The run reports two routes, and a
+      route change at 9:02.
+    cost: A run split by a change has fewer rounds behind each half.
+    leaves_open: After 9:02, Lisbon stays on Transit B, which is 12 ms longer. Every run now looks slow next to a baseline learned on Transit A.
+    numbers: [trace_s, timeout_s, rounds_s, rounds, agent_busy_s]
+    term: null
+    pictures: [map:route-change, 'broken-trace:split', 'round-timeline:hop-by-hop', 'round-timeline:all-at-once', round-grid]
+    ask: This trace shows a Transit A router followed by a Transit B router. What went wrong, and how would we know?
+    wrong:
+      - says: 'Throw away any run whose addresses differ'
+        breaks: 'it throws away the very run that shows the route change Mei needs to see, and every run where a hop missed one answer'
+      - says: 'It''s parallel links again'
+        breaks: 'the flow fields are fixed since step 4, and the new route stays for the rest of the run'
+    exit: Why does probing in rounds let us see a change, when probing hop by hop hides it?
+
+  - id: compare-paths
+    title: Compare a route only with itself
+    reason:
+      kind: example
+      says: 'Lisbon now runs over Transit B, 12 ms longer than Transit A. Against a baseline learned on Transit A, every run is slow, and since flagged runs never enter the baseline, the alert never clears. And last month''s hop 5 was a different router.'
+    idea: >-
+      Give each route an id: a hash, a short fingerprint, of its list of hop
+      addresses, with a gap where a hop never answered. A run with a gap takes
+      the id of the most recent known path it matches, and a run that never
+      reaches the server never makes a new id. Rows and hourly rows carry the
+      path id, and baselines and trend charts are kept per path, from that
+      path's own last week of runs. A run on a new path raises one alert,
+      "route changed, 12 ms longer", and the new path starts its own baseline.
+      For its first day, a run is slow if it beats the path's first few runs by
+      more than {{margin_ms}}; then it is judged on its runs so far, and by hour
+      once it has a week. A route that keeps switching back and forth is a route flap, and is
+      flagged as one.
+    moves: [tiny-example]
+    cost: A new path's first day is judged loosely, against its first few runs. Each path keeps its own history and baseline.
+    leaves_open: Nothing. This is the final design.
+    numbers: []
+    term: route-flap
+    pictures: [map:compare-paths, 'path-ids:one-normal', 'path-ids:split']
+    ask: Lisbon moved to a slightly longer route for good. Should every run from now on be flagged slow?
+    wrong:
+      - says: 'Keep one baseline per office and server'
+        breaks: 'the old route''s normal flags every run on the new route, the alert never clears, and charts mix two sets of routers'
+      - says: 'Reset the baseline on any change'
+        works_at_a_cost: 'a route that flaps back and forth never has a baseline at all'
+    exit: Why are baselines and trends kept per path, not per office and server?
+
+final:
+  picture: map:final
+  flows:
+    - id: flow-run
+      title: One scheduled run, Lisbon to payroll
+      lines:
+        - Lisbon's agent asks the controller for its tests, and gets "payroll, every {{interval_min}}".
+        - At its spread-out start time, it sends {{rounds}} rounds of probes, every hop at once, with the pair's fixed flow fields.
+        - It checks the rounds agree, and works out each hop's loss, median and spread.
+        - It posts the result, with its path id, to the collector.
+        - The collector tags each hop with its owner, writes one row per hop to the time-series table, and the raw result to object storage.
+        - The flagger compares the run with that path's baseline. It's normal, so nothing is raised.
+    - id: flow-view
+      title: Mei opens the payroll view
+      lines:
+        - The view reads each office's latest run to the payroll server.
+        - It lines up hops by address and owner, and draws one tree.
+        - It colours each part by how much delay starts there, against that path's baseline.
+        - Mei clicks Lisbon to see the last month, read from the same table.
+  stored: stores
+
+recap:
+  picture: map:final
+  check_yourself: from-exits      # one question per step, from each step's exit
+
+go_deeper:
+  - id: all-paths
+    title: 'Mapping every parallel path'
+    covers: 'varying the source port on purpose to find every link of a fan-out of parallel paths, how many flows it takes to be fairly sure none were missed, and pinning one address for an outside app'
+    pictures: [fan-out]
+  - id: return-path
+    title: 'The way back'
+    covers: 'delay is there and back, the return route can differ and we never see it, why subtracting one hop''s delay from the next can go negative, what that means for a jump in delay, and why an agent in the data centre covers only our own servers'
+    pictures: [return-route]
+  - id: probe-kind
+    title: 'Which probes get through'
+    covers: 'UDP, ICMP and TCP probes; firewalls that drop some; probing the server on the port its app uses, with the probe number in the sequence number; the agent needs permission to send hand-built packets, proves who it is, and probes only listed servers'
+  - id: hidden-hops
+    title: 'Hops that hide or never answer'
+    covers: 'routers that never reply, tunnels that hide hops, and drawing gaps honestly'
+  - id: quiet-agent
+    title: 'An office goes quiet'
+    covers: 'heartbeats, why a quiet agent and a dead office link look the same, an agent keeping a bounded backlog while the collector is out of reach, late results kept out of alerts, resent results kept once by their run id, and the last test list kept while the controller is out of reach'
+    pictures: [quiet-office]
+  - id: trace-now
+    title: 'Trace now, from any office'
+    covers: 'on-demand traces through the controller, agents that hold a call open for new work, and a cap so a busy day can''t flood a server'
+  - id: bigger
+    title: 'A thousand offices'
+    covers: 'when the collector and table need splitting, by server, why shared routers and the view still grow, and what stays the same'
+
+pictures:
+  - id: question
+    shows: 'Three offices tracing to the payroll server, and one view out'
+    kind: 'question picture'
+    look: sketch
+    where: question
+  - id: broken-trace
+    shows: 'Lisbon''s 9:02 trace: a Transit A hop, then a Transit B hop'
+    kind: 'trace drawn as a route, two stages'
+    look: sketch
+    where: [question, route-change]
+    stages: [shown, split]
+  - id: map
+    shows: 'The system, a stage per step'
+    kind: 'growing system map'
+    look: sketch
+    where: 'every step'
+    stages: [one-trace, office-agents, hop-summary, same-flow, merge-offices, store-trends, flag-baseline, route-change, compare-paths]
+    note: 'the laptop of one-trace becomes the Lisbon agent at office-agents; slow-router shows the stage before; the final stage adds nothing new'
+  - id: ttl-probes
+    shows: 'Probes with TTL one, two and three, each dying one router further on'
+    kind: 'route drawing, animated'
+    look: sketch
+    where: one-trace
+  - id: office-schedule
+    shows: 'Agents pulling tests, start times spread over the interval'
+    kind: timeline
+    look: clean
+    where: office-agents
+  - id: hop-dots
+    shows: 'Probes at hop four, three then ten, then its loss and median'
+    kind: 'dot strip, three stages'
+    look: clean
+    where: hop-summary
+  - id: parallel-links
+    shows: 'Probes at hop five over two parallel links, ports changing then fixed'
+    kind: 'route drawing, animated'
+    look: sketch
+    where: same-flow
+    stages: [scattered, fixed]
+  - id: hop-delays
+    shows: 'Median delay by hop: hop three busy, then the jump at hop four'
+    kind: 'hops in a row, three stages'
+    look: clean
+    where: slow-router
+    stages: [busy, carried, starts]
+  - id: office-tree
+    shows: 'Lisbon, Pune and Austin routes joined by address and owner'
+    kind: 'tree, three stages'
+    look: sketch
+    where: merge-offices
+    stages: [lisbon, offices, shared]
+  - id: hop-rows
+    shows: 'The rows of one run'
+    kind: 'table, with the month query as SQL beside it'
+    look: clean
+    where: store-trends
+  - id: trend-week
+    shows: 'Lisbon to payroll at 9:00, morning by morning'
+    kind: 'columns over days'
+    look: clean
+    where: store-trends
+  - id: baseline-band
+    shows: 'Lisbon and Pune against a fixed line, then each against its own normal'
+    kind: 'bands on a delay axis, two stages'
+    look: clean
+    where: flag-baseline
+    stages: [fixed, band]
+  - id: alert-runs
+    shows: 'A morning of Lisbon runs, and when the alert is raised'
+    kind: timeline
+    look: clean
+    where: flag-baseline
+  - id: round-timeline
+    shows: 'One run across the 9:02 change: hop by hop, then in rounds'
+    kind: 'timeline, two stages'
+    look: clean
+    where: route-change
+    stages: [hop-by-hop, all-at-once]
+  - id: round-grid
+    shows: 'The address at each hop, round by round'
+    kind: 'grid, rows appear one by one'
+    look: clean
+    where: route-change
+  - id: path-ids
+    shows: 'Lisbon''s runs under one normal, then one per path'
+    kind: 'runs in rows, two stages'
+    look: clean
+    where: compare-paths
+    stages: [one-normal, split]
+  - id: flow-run
+    shows: 'One scheduled run, Lisbon to payroll'
+    kind: 'numbered flow, animated'
+    look: sketch
+    where: final
+  - id: flow-view
+    shows: 'Mei opens the payroll view'
+    kind: 'numbered flow'
+    look: sketch
+    where: final
+  - id: stores
+    shows: 'What''s stored where'
+    kind: tables
+    look: clean
+    where: final
+  - id: fan-out
+    shows: 'Probes with different flow fields finding four parallel links, if each lands apart'
+    kind: 'route drawing'
+    look: sketch
+    where: 'go deeper'
+  - id: return-route
+    shows: 'A probe going out over Transit A and its answer back over Transit B'
+    kind: 'route drawing'
+    look: sketch
+    where: 'go deeper'
+  - id: quiet-office
+    shows: 'Austin''s agent going quiet: no data, agent or office link'
+    kind: timeline
+    look: clean
+    where: 'go deeper'
+
+# numbers_draft: each number the steps and scope show, with its formula sketch.
+# Run with python; none typed by hand. Givens are new (the old folder had no scale).
+# Givens:
+#   offices        offices with an agent, 40
+#   targets        servers each office traces to, 20
+#   interval_min   minutes between runs of one test, 5
+#   hops           hops on a usual route, 15
+#   rounds         probes per hop per run, 10
+#   raw_days       days every run's rows are kept, 90
+#   row_bytes      bytes per stored hop row, 64
+#   runs_in_a_row  bad runs before an alert, 3
+#   rtt_avg_ms     average reply time across a route's hops, 20 ms
+#   timeout_s      wait for a probe that never answers, 2 s
+#   silent_hops    hops on a usual route that never answer, 2
+#   margin_ms      the least extra delay that counts as slow, 10 ms
+#   spread_count   spreads above the baseline that count as slow, 3
+#   loss_margin    extra probes lost at the server in one run that count as a drop, 2
+# Formulas:
+#   traces_per_s     = offices * targets / (interval_min * 60)            (2.67 a second)
+#   target_probes_s  = offices * rounds / (interval_min * 60)             (1.33 a second at one server)
+#   hop_rows_per_day = offices * targets * (1440 / interval_min) * hops    (3.46 million)
+#   year_bytes       = hop_rows_per_day * 365 * row_bytes                  (80.7 GB, one copy)
+#   run_rows_year    = 1440 / interval_min * 365                           (105,120: one route's server, a row a run)
+#   hour_rows_year   = 24 * 365                                            (8,760)
+#   alert_delay_min  = runs_in_a_row * interval_min                        (15 minutes)
+#   trace_s          = hops * rounds * rtt_avg_ms / 1000
+#                      + silent_hops * rounds * timeout_s                  (43 s, hop by hop)
+#   rounds_s         = rounds * timeout_s                                  (20 s, in rounds)
+#   router_probes_s  = offices * targets * rounds / (interval_min * 60)   (worst case, one router every route crosses)
+#   agent_busy_s     = targets * rounds_s                                  (one office's tests back to back, longer than the interval)
+# Example values (figure givens, not numbers.yaml): Lisbon medians 1, 4, 9, 22,
+# 31, 33, 34 ms; hop 3 at 160 ms with 4 in 10 lost; 9:00 jump of 60 ms from hop 4;
+# hop 4 replies 22, 180, 23 ms (average 75, median 23); Transit B 12 ms longer;
+# Lisbon baseline 34 spread 2 (slow over 44); Pune 140 spread 5 (slow over 155),
+# 200 at 9:00; Pune's Transit A hop is hop 8; the fixed limit 100 ms.
