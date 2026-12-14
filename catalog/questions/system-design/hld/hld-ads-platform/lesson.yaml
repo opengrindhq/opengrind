@@ -1,0 +1,478 @@
+# Sam's lesson for Ads Platform: one entry per outline step, in its order, written ahead for speech.
+# Numbers are {{id}} from numbers.yaml; a board is a figure, figure@group, or map@step.
+steps:
+- step: one-database
+  frame: We're building the ads behind a search and video site. Kestrel Shoes, a running-shoe brand, runs
+    a campaign for the words running shoes. Noor searches running shoes in Lisbon, and up to four ads
+    go on her page. Let's start with the simplest thing that works.
+  ask: What's the simplest system that picks four ads for a page and bills a click?
+  answers:
+    right:
+    - One database with a campaigns table. Each page queries the live campaigns that match and have budget
+      left, ranks them and keeps four. A click adds its price to the campaign's spend.
+    - A table of campaigns, one query per page that ranks by bid times the chance of a click, and one
+      update per click.
+    wrong:
+    - says: Show the highest bids
+      breaks: No. A bid is paid only when someone clicks. Pebble bids 120 cents, but only 1 in 100 click,
+        so a show earns it 1.2 cents. Lark's earns 3.
+      shows: three-bids
+    - says: Cache the ranked ads for each search
+      breaks: Not yet. One database is enough for a small site. We'll weigh that when the traffic arrives,
+        in the next step.
+  hint: 'Think of one table and two queries: one when a page loads, one when someone clicks.'
+  beats:
+  - say: 'Start with one database. A campaigns table holds a row per campaign: its words, its countries,
+      its bid, its daily budget, what it''s spent today, and whether it''s live.'
+    board: campaign-table
+    note: one row per campaign
+  - say: When Kestrel edits its campaign, a campaign service writes that row.
+  - say: For each page, an ad service asks the database for live campaigns that match the search and the
+      country, meaning their targeting fits, and still have budget left.
+    board: map@one-database
+  - say: Three match Noor's search. Kestrel bids 80 cents, and 3 in 100 people click its ad. Pebble bids
+      120, but 1 in 100 click. Lark bids 60, and 5 in 100 click.
+    board: three-bids@bids
+  - say: 'A bid is paid only on a click. So multiply: bid times the chance of a click is what one show
+      earns. Lark earns 3 cents a show, Kestrel 2.4, Pebble 1.2.'
+    board: three-bids@ranked
+    note: rank by bid times chance
+  - say: 'Ranking like that and keeping the top four is the first half of the auction. The auction picks
+      a page''s ads, and what each click costs, from the advertisers'' bids.'
+    note: auction
+  - say: Its other half sets each winner's price for a click, never more than its bid. When Noor clicks,
+      a click server adds that price to Kestrel's spend, in the same database.
+  - say: Now the size. {{requests_per_day}} ask for ads, and the busiest hour runs {{peak_factor}} the
+      average. That's {{peak_rps}}, each a query over {{ads_total}}. Next we'll see if one database can
+      keep up.
+  term: auction
+- step: index-in-memory
+  frame: At the busiest hour, {{peak_rps}} ask for ads, and each must be answered within {{latency_ms}}.
+    One database answers about {{db_reads}} of these queries.
+  ask: Where should the ads live, so every page is answered in time?
+  answers:
+    right:
+    - In memory on every ad server. All the ads fit, so each server holds a full copy and no page asks
+      a database.
+    - A full index of the ads in each server's memory, rebuilt from the database every minute.
+    wrong:
+    - says: Add copies of the database
+      breaks: Not a good trade. It takes {{db_replicas}}, and every page still waits on a network trip
+        and a query inside its time.
+    - says: Cache the ranked ads for each search
+      breaks: No. A cache is a fast store of ready answers, but rare searches miss it, and a cached list
+        keeps showing an ad that was paused.
+    - says: Split the ads across servers
+      breaks: Not needed. Every page would then ask several servers, though one full copy fits on each.
+  hint: How much memory do all the ads take? Compare it with one server's memory.
+  beats:
+  - say: Here's one database beside the busiest hour. It hardly shows.
+    board: traffic@one-db
+    note: 'one database: far too few'
+  - say: 'Copies of the database would take {{db_replicas}}: the busiest hour over what one copy answers.
+      And every page would still wait on a network trip.'
+  - say: So look at the size. There are {{ads_total}}, at about {{ad_bytes}} each. That's {{index_bytes}},
+      which fits easily in one server's memory.
+    note: every ad fits in memory
+  - say: So every ad server holds every ad, and a page asks no database at all.
+    board: map@index-in-memory
+  - say: 'The ads are kept as an inverted index: a map from each word to the ads that want it. The key,
+      the thing we look up, is a word and a country.'
+    board: running-shoes
+    note: 'inverted index: word to ads'
+  - say: Running shoes in Portugal leads straight to Kestrel, Lark and Pebble. A video page has no search
+      words, so it matches on words that describe the video.
+  - say: An index builder makes the copies. It's a job on its own machine, with a spare ready to take over.
+      Each minute it reads the database and builds a new copy. Every server loads it beside the old one,
+      then switches over.
+  - say: The database is now the campaign store. Edits go there, and pages never read it. Clicks still
+      write to it, and we'll come back to that.
+  - say: 'For now, a campaign that has spent its budget drops out at the next copy. The cost: an edit
+      reaches serving up to a minute later. Fine for a new campaign, but not for a pause.'
+  term: inverted-index
+- step: revoke
+  frame: At 10:00:05, Kestrel takes Spain out of its campaign, because its Spanish shop is closed for
+    a holiday. The next copy of the index leaves at 10:01.
+  ask: What does someone in Spain see until 10:01, and how do we stop it within seconds?
+  answers:
+    right:
+    - They see Kestrel's ad for almost a minute. Send edits that take reach away at once, as small numbered
+      messages, and let the rest wait for the copy.
+    - Push pauses and narrower targeting to every server straight away, numbered so a missed one is noticed.
+    wrong:
+    - says: Send a new copy every second
+      breaks: No. That's {{index_bytes}} to every server every second, for a handful of edits.
+    - says: Have the server check the database before it shows an ad
+      breaks: No. That's the database on every page again, at {{peak_rps}}.
+    - says: Send every edit at once
+      breaks: It works, at a cost. Servers would patch their index while serving, for edits that could wait
+        a minute.
+  hint: Which edits are harmful to delay, and which aren't?
+  beats:
+  - say: Until 10:01, people in Spain keep seeing Kestrel's ad. The question says that must never happen.
+    board: pause-wait@copy-only
+    note: almost a minute too long
+  - say: Split the edits in two. An ad's reach is the set of pages it may show on. Edits that add reach,
+      like a new campaign, can wait for the next copy. Edits that take reach away can't.
+  - say: 'So a pause, a removal or a narrower targeting goes out at once, as a revocation: a small message
+      that takes an ad out of serving.'
+    board: pause-wait
+    note: 'revocation: sent at once'
+  - say: Edits are few. {{edits_per_day}} is {{edit_rate}}, so this stream is tiny.
+  - say: A message can get lost. So each one carries a number, one more than the last. A server that gets
+      43 after 41 asks the index builder for 42.
+    board: missing-number@asks
+    note: numbered, so a gap shows
+  - say: 'But if the last message is lost, no gap shows. So once a second the builder sends a heartbeat:
+      a short message naming the latest number.'
+    board: missing-number@beat
+  - say: A server that hears nothing for {{stale_s}} stops showing ads until it catches up. Its pages
+      get no ads meanwhile. We lose a little money, but never show an ad outside its targeting.
+  - say: Next, each copy records the last revocation in it. A server that loads a copy first applies any
+      later ones, so an old copy can't bring a paused ad back.
+    board: map@revoke
+  - say: Last, the pause must outlive a lost data center. The campaign store keeps each edit and its number
+      in three data centers, and says saved once two have it. The builder's spare, in another data center,
+      takes over within a second or two, before any server's {{stale_s}} run out.
+  term: revocation
+- step: two-stage
+  frame: Back to the page. Noor's search matches about {{candidates}}. Scoring one in full means working
+    out its chance of a click from her search, the ad and its past shows. That takes {{full_rank_us}}
+    of one core's time.
+  ask: How do we choose four of them within {{latency_ms}}?
+  answers:
+    right:
+    - 'Score in two stages: a cheap score for every match, then a full score for the best few, then the
+      auction.'
+    - Filter cheaply first, keep a few dozen, and score only those in full.
+    wrong:
+    - says: Score every match in full
+      breaks: Not on one core. {{candidates}} times {{full_rank_us}} is {{full_all_ms}}, against {{latency_ms}}.
+      shows: time-per-request@full
+    - says: Score every match in full, spread over more cores
+      breaks: It fits in time, but it's a bad trade. Every page burns {{full_all_ms}} of core time, {{full_times}}
+        what two stages of scoring take, so we'd need that many times the servers.
+    - says: Cache the ranked ads for common searches
+      breaks: No, for the reason in step 2. Rare searches miss, and a cached list doesn't see a pause.
+  hint: Does every match need the expensive score, or only the ones that might win?
+  beats:
+  - say: Do the sum. {{candidates}} times {{full_rank_us}} is {{full_all_ms}} on one core. A core is one
+      of a server's processors.
+    board: time-per-request@full
+    note: 'full scoring: too slow'
+  - say: Spread over many cores, it would fit in time. But each page would burn {{full_all_ms}} of core
+      time. That's {{full_times}} what the plan we're about to build needs, so that many times the servers.
+  - say: So score in two stages. First a cheap score for every match, from a few numbers kept in the index,
+      like its past click rate and its bid. That's {{cheap_score_us}} each.
+    board: noor-matches@cheap
+  - say: Keep the best {{finalists}}. Score only those in full, at {{full_rank_us}} each. Then run the
+      auction.
+    board: noor-matches@full
+    note: cheap pass, then full score
+  - say: A cheap score for every match, then a full score for the best few, is two-stage ranking.
+  - say: Now the time. {{candidates}} cheap scores and {{finalists}} full ones come to {{cpu_ms}}. That
+      leaves {{latency_room}} of the {{latency_ms}} for the network and waiting.
+    board: time-per-request
+  - say: Where does an ad's chance of a click come from? A job counts each ad's shows and clicks every
+      hour, and the builder puts the rates in the next copy. A new ad borrows the average of ads like it,
+      and gets a few trial shows.
+  - say: 'The cost: the cheap score can drop the ad the full score would pick. On a small sample of pages
+      we score everything in full too, and keep more finalists if the misses grow.'
+  term: two-stage-ranking
+- step: lose-region
+  frame: 'How many servers does this take? We run {{regions}}: West, East, North and South, each taking
+    the pages nearest to it.'
+  ask: East fails at the busiest hour. What does each of the other three take, and how many servers must
+    each have?
+  answers:
+    right:
+    - Each takes a third of the busiest hour. Size every data center for that, at the load we plan for,
+      so losing any one still fits.
+    - 'Size for the busiest hour with one data center gone: {{servers_per_region}} each, {{servers_total}}
+      in all.'
+    wrong:
+    - says: Size for the average
+      breaks: No. With East gone at the busiest hour, each server is asked for {{avg_sized_load}} of what
+        it can do.
+      shows: server-load@avg
+    - says: Size for the busiest hour with all four up
+      breaks: Not quite. With East gone, servers run at {{peak_sized_load}}, above the {{target_util}}
+        we plan for, with little room for a burst.
+      shows: server-load
+    - says: Start new servers when one fails
+      breaks: Not on its own. New servers take minutes to start, and pages wait meanwhile.
+  hint: What's the worst hour, and how many data centers are left in it?
+  beats:
+  - say: One server first. It has {{cores_per_server}}, and a page takes {{cpu_ms}} of core time. So one
+      server takes {{server_rps}} with every core busy. We plan to run it at {{target_util}} of that, so
+      a burst still fits.
+  - say: 'Now East fails at the busiest hour. Its pages move to the other three, so each takes {{peak_rps}}
+      split three ways: {{peak_per_region_after}}.'
+    board: east-lost
+    note: busiest hour, one gone
+  - say: Sized for an average hour, each server would be asked for {{avg_sized_load}} of what it can do.
+      Pages would queue.
+    board: server-load@avg
+  - say: Sized for the busiest hour with all four up, servers would run at {{peak_sized_load}} with East
+      gone. That's well above the {{target_util}} we plan for.
+    board: server-load
+  - say: So size for the worst moment. Each data center must take {{peak_per_region_after}} with servers
+      at {{target_util}} of {{server_rps}}. That's {{servers_per_region}} servers each, {{servers_total}}
+      in all.
+  - say: 'That''s N+1: enough spare that losing any one part still fits. Here, four data centers where
+      three would do.'
+    note: 'N+1: lose one, still fits'
+  - say: A global router, the front door for every page, sends each one to a nearby data center. When
+      East stops answering, it spreads East's pages over the other three by the room each has left.
+    board: map@lose-region
+  - say: New servers take minutes to start. So each request also has a deadline of {{deadline_ms}}, and
+      then the server sends the best ads it has so far. Fewer ads, never a late page.
+  - say: The cost is {{spare_pct}} more servers than the busiest hour needs with all four up. Serving
+      is done. Now the money.
+  term: n-plus-one
+- step: pacing
+  frame: Now the problem from the question. Kestrel's campaign is wide, running shoes and words like it
+    in many countries. At the busiest hour it could win {{hot_share_pct}} of all the ads we show.
+  ask: Kestrel's ad could win {{hot_share_pct}} of all shows at the busiest hour. What happens to its day's
+    budget, and what would you do?
+  answers:
+    right:
+    - It's gone in minutes. Hold Kestrel to a plan for the day, so it spends in step with the day's traffic.
+    - 'Spread the budget over the day: a campaign may spend only its share so far, with a cap on catching
+      up.'
+    wrong:
+    - says: Stop showing it once spend reaches the budget
+      breaks: Too late. It could stop within {{hot_gone_min}}, and clicks already on the way pass the budget
+        by about {{hot_over_unpaced_share}}.
+      shows: kestrel-morning@free
+    - says: Count spend from the logs overnight
+      breaks: No. Nobody would see the budget pass until the next day.
+    - says: Give each data center a quarter of the budget
+      breaks: No. One runs dry while another sits on money it can't use, and a dead one holds its quarter
+        all day.
+    - says: Hand each data center a share of the budget for a short time
+      breaks: Not yet. First we need to know how fast Kestrel may spend at all. Sharing it across data
+        centers is the next step.
+  hint: Work out how much Kestrel spends a minute at the busiest hour, then compare it with its budget.
+  beats:
+  - say: 'Work it out. The busiest hour shows {{peak_imps}}: {{ads_per_page}} on each of {{peak_rps}}.
+      Kestrel''s share is {{hot_imps}}.'
+  - say: '{{kestrel_ctr}} of those get a click, and a click costs up to its bid, {{kestrel_bid}}. That''s
+      {{hot_unpaced}}.'
+    board: kestrel-morning@free
+  - say: Its budget is {{hot_budget}}. Paying its full bid, it's gone in as little as {{hot_gone_min}},
+      and Kestrel's ad vanishes for the rest of the day.
+    note: gone in minutes
+  - say: And people click up to about {{click_window_s}} after a show. So clicks keep coming after the
+      budget ends, worth about {{hot_over_unpaced_share}} of it more.
+  - say: So hold each campaign to a plan. By any time of day, it may have spent the share of its budget
+      that matches the share of the day's traffic so far. That's pacing.
+    note: 'pacing: spend to a plan'
+  - say: 'The busiest hour runs {{peak_factor}} the average. So Kestrel''s plan there is its {{hot_budget}}
+      spread over the day, doubled: {{hot_plan}}.'
+  - say: A campaign behind its plan may catch up, but never faster than {{pace_burst}} the plan. For Kestrel
+      that's {{hot_paced}}, across all four data centers.
+    board: kestrel-morning
+  - say: A budget service holds each plan, and each campaign's spend, read from the database every second.
+      For now there's one. After the full score, the server asks it once about the {{finalists}} it kept.
+  - say: A campaign ahead of its plan gets a no and drops out, so the next ad moves up. Then the server
+      runs the auction on the rest.
+    board: map@pacing
+  - say: When the budget does run out, late in the day, clicks still on the way are worth about {{hot_over_paced_share}}.
+      We never bill those past the budget. We pay for them, and the last step shows where the bill stops.
+  term: pacing
+- step: slices
+  frame: 'Every page now asks one budget service: {{peak_rps}} at the busiest hour. That service sits
+    in one data center.'
+  ask: How do servers in four data centers keep Kestrel to one budget, without each page crossing to one
+    service?
+  answers:
+    right:
+    - Give each data center's budget service a slice of Kestrel's budget for a short time. Pages ask their
+      own data center, and Kestrel's home hands out the slices.
+    - Hand out small leases of the budget to each data center, and count each one until its last clicks
+      are in.
+    wrong:
+    - says: One budget service, asked by every page
+      breaks: No. Three data centers in four must cross to it, {{cross_dc_ms}} there and back, more than
+        the whole {{latency_ms}}. And if it fails, no paid ad shows.
+      shows: trip-time
+    - says: Each server counts its own spend and shares it now and then
+      breaks: No. In between, every server thinks the budget is still there. The more servers, the further
+        past it Kestrel goes.
+    - says: Split each slice over the servers
+      breaks: No. Split over {{servers_per_region}}, each holds about {{slice_per_server}} at most. Quiet
+        servers sit on theirs while busy ones run dry and ask again.
+    - says: Give each data center a fixed quarter
+      breaks: No. One runs dry while another sits on money it can't use.
+  hint: What if each data center could spend a little of Kestrel's money for a short while, without asking
+    anyone far away?
+  beats:
+  - say: 'The budget service sits in one data center. Pages in the other three must cross to it: {{cross_dc_ms}}
+      there and back, more than the {{latency_ms}} we have.'
+    board: trip-time
+    note: 'one service: too far'
+  - say: 'So hand out the budget in slices. Kestrel''s spend lives in one data center, its home, and every
+      data center runs its own budget service. East''s asks the home for a slice: money East may spend
+      within {{lease_s}}. A slice for a short time like this is a lease.'
+    board: east-share@take
+    note: 'lease: a slice for a short time'
+  - say: A slice is sized to what East spent of the last one, with a small floor, so a quiet data center
+      can still show the ad. East asks again when a slice is mostly spent or nearly over.
+  - say: 'The home caps the total. All the slices it gives in any {{lease_s}}, across all four data centers,
+      add up to at most Kestrel''s fastest rate, {{hot_paced}}, for that long: {{lease_dollars}}. And what''s
+      billed, plus what''s in open slices, never passes the budget.'
+  - say: 'Now a page asks the budget service in its own data center, which answers from memory. A yes means
+      room for a show at the ad''s bid. After the auction, the slice pays each show''s expected cost: the
+      price times the chance of a click.'
+    board: east-share
+  - say: A slice counts as fully spent until it ends, plus {{clock_margin_s}} for clocks that drift, plus
+      {{click_window_s}} for its last clicks. That's {{stranded_s}} from its start. After that, the home
+      counts only the clicks billed against it, and gives the rest out again.
+  - say: Say East takes a slice at 11:00:00 and fails at 11:00:05. Kestrel's home waits until 11:01:35,
+      and until then the slice counts as spent in full.
+    board: east-dies
+    note: 'a dead slice: less spend'
+  - say: So a dead data center makes Kestrel spend less for a minute or so, never more. Clicks on East's
+      last shows reach other data centers and are billed as usual.
+    board: map@slices
+  - say: 'The cost: a new service in every data center, run on several machines with standbys, and money
+      stranded for {{stranded_s}} when one dies. That''s lost money for us, never an overcharge.'
+  term: budget-lease
+- step: click-log
+  frame: Who writes the real spend? So far, a click writes the database while Noor waits for Kestrel's
+    page.
+  ask: Noor clicks Kestrel's ad. Should her page wait until the click is billed?
+  answers:
+    right:
+    - No. Write the click to a log that keeps it safe, send Noor on, and let a worker bill it from the
+      log.
+    - 'Answer first and bill later: log the click safely, redirect, and bill from the log.'
+    wrong:
+    - says: Bill during the click
+      breaks: No. At {{peak_clicks}}, Noor waits on a money write, and a database outage blocks the shop's
+        page.
+    - says: Send the click on without waiting for the log to keep it
+      breaks: No. A click lost in an outage is money we never bill.
+    - says: Have the worker remember the clicks it has billed
+      breaks: Not yet. First get billing off Noor's path. Clicks that arrive twice are the next step.
+  hint: Does Noor care when Kestrel is billed?
+  beats:
+  - say: Billing is our problem, not Noor's. If the database is slow or down, she waits, or never reaches
+      the shop.
+    note: billing isn't Noor's problem
+  - say: 'And clicks come at {{peak_clicks}}: {{ctr_pct}} of {{peak_imps}}. One database node, one machine
+      of the store, takes about {{counter_node_wps}}. So billing needs nodes of its own.'
+  - say: 'So answer first, bill later. Every ad is shown with a signed link: data with a code only our
+      servers can make, so nobody can change it.'
+  - say: 'The link holds what the bill needs: a click id made at the show, the campaign, the ad, the price,
+      and the show''s time.'
+  - say: The click server checks the signature, and refuses a link over a day old. It writes the click
+      to an event log, a list of events that only grows, kept in order and copied. Workers read it at their
+      own pace.
+    board: noor-click@answer
+    note: 'event log: kept, in order'
+  - say: The log keeps each click in three data centers, and says yes once two have it. Then Noor goes
+      on to Kestrel's page. With no yes within {{log_timeout_ms}}, she goes anyway, and that click is never
+      billed.
+  - say: A click worker reads the log and bills. It's now the only writer of spend.
+    board: noor-click
+  - say: Spend moves to a billing store split by campaign, so each campaign's spend sits on one node.
+      With each node run at {{target_util}} of {{counter_node_wps}}, the busiest hour needs {{counter_nodes}}.
+    board: map@click-log
+  - say: Shows go on the log too, without waiting, for the daily reports. A lost show only makes a count
+      a little low.
+  - say: Spend now lags by seconds. That's safe. The slices already count every show at its expected cost,
+      and the home frees a slice only once the worker has billed past its end and click window. But a log
+      can deliver a click twice.
+  term: event-log
+- step: bill-once
+  frame: The worker bills Noor's click, then restarts before it tells the log. So the log sends the click
+    again.
+  ask: What in the data stops Kestrel paying twice?
+  answers:
+    right:
+    - A ledger with one row per billed click, keyed by the click id, so a second row with the same id
+      is refused.
+    - A unique key on the click id in the billing store.
+    wrong:
+    - says: Make the log deliver each click exactly once
+      breaks: No. The worker can still bill and crash before it tells the log.
+    - says: Remember recent click ids in the worker's memory
+      breaks: No. A restart forgets them, and a restart is exactly when a click comes back.
+    - says: Make the click id when Noor clicks
+      breaks: No. Then a double click makes two ids, and both get billed.
+  hint: What does a resent click have in common with the first one?
+  beats:
+  - say: 'It''s not rare. {{dup_pct}} of {{clicks_per_day}} arrive twice: {{dup_clicks_day}}. Billed each
+      time, at the average {{cpc_cents}} a click, that''s {{dup_overcharge}}.'
+    board: click-twice@delivered
+  - say: 'So keep a ledger in the billing store: one row per billed click. Its key, the column that must
+      be unique, is the click id.'
+    note: 'ledger: one row per click'
+  - say: A second row with the same click id is refused. So the second delivery bills nothing.
+    board: click-twice
+  - say: 'The click id is an idempotency key: an id that makes doing the same thing twice count once.'
+    note: 'idempotency key: the click id'
+  - say: It's made when the ad is shown, not when it's clicked. So a resent event and a double click both
+      carry the same id.
+  - say: Every copy names the same campaign, so it reaches the same node and the same ledger.
+    board: map@bill-once
+  - say: The cost is a row for every billed click, {{clicks_per_day}}. So the ledger is split by day, and
+      old days move to cheap file storage. Old links are refused, so no click needs them.
+  - say: 'And the worker now writes twice: the spend, and the row.'
+  term: idempotency-key
+- step: one-transaction
+  frame: The worker adds Noor's click to Kestrel's spend, then dies before writing the ledger row.
+  ask: What does the retry find, and how do we keep the spend and the ledger in step?
+  answers:
+    right:
+    - The ledger takes the row, and the spend counts the click twice. Make the cap, the spend and the
+      row one transaction on Kestrel's node.
+    - Write both in one transaction, which commits only when two of three copies have it.
+    wrong:
+    - says: Write the ledger row first, then the spend
+      breaks: No. A crash between them leaves a bill the spend never saw.
+      shows: worker-crash@two-writes
+    - says: Copy the spend to the other data centers later
+      breaks: No. A copy that takes over would miss the last bills, and the spend reads low.
+    - says: Fix the spend each night from the ledger
+      breaks: Not on its own. All day the spend would read wrong, and slices would be given against it.
+  hint: What if the two writes could only happen together?
+  beats:
+  - say: On the retry, the ledger takes the row, and the spend counts the click twice.
+    board: worker-crash@two-writes
+  - say: 'So make it one transaction: several writes that all happen, or none do.'
+    note: 'transaction: all or none'
+  - say: Spend and ledger are both split by campaign, so Kestrel's spend row and its ledger rows sit on
+      one node. The transaction never leaves it.
+    board: money-tables
+  - say: In it, the worker reads what's left of the budget, cuts the price to it, writes the ledger row
+      and adds to the spend. A refused row undoes all of it.
+    board: worker-crash
+  - say: That answers the end of the problem. A click after the budget is gone is cut to nothing. Kestrel
+      never pays past {{hot_budget}}, and we pay the rest.
+  - say: The billing store keeps three copies in three data centers. A transaction commits, becoming final,
+      once two have it. So no billed click is lost with a data center. Slices are written the same way.
+    board: map@one-transaction
+  - say: If Kestrel's home fails, the two copies left are a majority. They pick one to take over within
+      seconds, knowing every bill and open slice. A home that's only cut off can't commit, so two homes
+      never bill at once.
+  - say: 'The cost: the locked row waits a round trip for a copy, up to {{cross_dc_ms}}. So one row takes
+      only about {{row_commits}}.'
+  - say: So the worker bills a campaign's waiting clicks as one batch, in one transaction. That slows billing,
+      never a person.
+  term: transaction
+recap:
+- say: Here's the whole system. We followed Kestrel's campaign from one database to here.
+  board: map
+- say: 'Serving: every ad in every server''s memory, pauses sent at once, a cheap score first, and servers
+    sized to lose a data center.'
+  board: flow-show
+- say: 'Money: a plan for each budget, and short slices of it in each data center. Each slice stays counted
+    until its last clicks are billed.'
+- say: 'Clicks: answered first, kept on a log, and billed once, by a ledger keyed by the click id, in
+    one transaction.'
+  board: flow-click
+- say: If you remember one thing, make it this. The page never waits on money, and money never trusts
+    one delivery.

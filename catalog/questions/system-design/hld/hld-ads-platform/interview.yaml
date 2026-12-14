@@ -1,0 +1,282 @@
+# The interviewer's notes for Ads Platform, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: Let's design the ads platform for a search and video site with billions of users. Take Kestrel
+  Shoes, a running-shoe brand with a campaign for the words running shoes. When someone searches, we choose
+  up to four ads before the page loads, and bill the advertiser for each click. Where would you start?
+clarifications:
+- ask: How much traffic do we serve?
+  answer: About {{requests_per_day}}, each asking for up to {{ads_per_page}}. The busiest hour runs {{peak_factor}}
+    the average.
+  shows: question
+- ask: How do advertisers pay?
+  answer: Per click, at the price the auction sets. Shows are counted for reports, not billed.
+- ask: How strict is a budget?
+  answer: We never bill past a campaign's daily budget. If we show too much, we pay for it ourselves,
+    so keep that tiny.
+- ask: How fast must ads be chosen?
+  answer: Within {{latency_ms}} on our side.
+- ask: How soon must an edit take effect?
+  answer: A new or changed campaign within about a minute. A pause, or a narrower targeting, within seconds.
+- ask: What if a data center fails?
+  answer: We run {{regions}}. Losing one must not stop serving, and no billed click may be lost.
+- ask: Are all clicks real?
+  answer: No. Repeats and bots aren't billed. And our own systems may deliver a click twice.
+- ask: How many ads are running?
+  answer: About {{ads_total}}.
+- ask: How often do people click?
+  answer: About {{ctr_pct}} of ads shown get a click, and a click costs {{cpc_cents}} on average.
+- ask: What does a video page match on?
+  answer: It has no search words. Each video has words that describe it.
+- ask: How big is Kestrel?
+  answer: Its daily budget is {{hot_budget}}, and it bids {{kestrel_bid}} a click. Its campaign is wide.
+- ask: When does a campaign's day start and end?
+  answer: At midnight in the advertiser's own time zone.
+path:
+- phase: Scope, and the traffic
+  minutes: 5
+  steps: []
+- phase: A first design, then serving from memory
+  minutes: 10
+  steps:
+  - one-database
+  - index-in-memory
+  - revoke
+- phase: Choosing in time, and losing a data center
+  minutes: 10
+  steps:
+  - two-stage
+  - lose-region
+- phase: Budgets across four data centers
+  minutes: 15
+  steps:
+  - pacing
+  - slices
+- phase: Clicks and bills
+  minutes: 10
+  steps:
+  - click-log
+  - bill-once
+  - one-transaction
+probes:
+- step: one-database
+  first: What's the simplest design that picks the ads for a page?
+  push:
+  - Three ads match. Pebble Running bids 120 cents and 1 in 100 people click it. Lark Sports bids 60 cents
+    and 5 in 100 click. Which goes first?
+  good: 'One table of campaigns, one query per page, one update per click. Ranks by bid times the chance
+    of a click, not by bid: Pebble earns 1.2 cents a show, Lark 3, so Lark goes first.'
+- step: index-in-memory
+  first: One database answers about {{db_reads}} of those queries a second. What now?
+  push:
+  - How big are all the ads together?
+  - What happens when Kestrel edits its campaign?
+  good: Sizes the ads ({{ads_total}} at {{ad_bytes}}, so {{index_bytes}}) and holds a full index in every
+    server's memory, rebuilt from the store each minute. Turns down database copies ({{db_replicas}},
+    and a network trip in every page) and a cache of ranked lists (rare searches miss, pauses aren't seen).
+- step: revoke
+  first: Kestrel takes Spain out of its campaign at 10:00:05, and the next copy goes out at 10:01. What
+    do people in Spain see?
+  push:
+  - One server misses that message. What happens?
+  - What if the message lost was the last one sent?
+  - A server restarts and loads a copy from before the edit. What then?
+  good: Sends edits that take reach away at once, numbered, so a server that sees a gap asks again. A
+    heartbeat each second names the latest number, and a server silent for {{stale_s}} stops showing ads.
+    Each copy records its last revocation, so a server loading it applies later ones. The campaign store
+    keeps each edit and its number in three data centers, and the builder's spare elsewhere takes over
+    within a second or two.
+- step: two-stage
+  first: About {{candidates}} match a search, and a full score takes {{full_rank_us}} each on one core.
+    Does that fit in {{latency_ms}}?
+  push:
+  - What if you spread the scoring over many cores?
+  - What does your shortcut cost, and how would you know?
+  - Where does an ad's chance of a click come from, and what does a new ad get?
+  good: 'Works out {{full_all_ms}} on one core, and sees that spreading it costs {{full_times}} the servers.
+    Scores every match cheaply, then {{finalists}} in full: {{cpu_ms}} a page, leaving {{latency_room}}.
+    Measures what the cheap pass drops on a sample of pages. A job counts shows and clicks into each copy;
+    a new ad borrows the average of ads like it and gets trial shows.'
+- step: lose-region
+  first: One server takes {{server_rps}}. How many do you run, and where?
+  push:
+  - East fails at the busiest hour. What does each other data center take?
+  - What does a page see while servers are overloaded?
+  good: 'Sizes for the busiest hour with one data center gone: {{peak_per_region_after}} each, {{servers_per_region}}
+    per data center at {{target_util}}, {{servers_total}} in all. Knows sizing for the average gives {{avg_sized_load}},
+    and for all four up gives {{peak_sized_load}}. Adds a router that spreads a lost data center''s pages
+    by the room each other one has, and a deadline of {{deadline_ms}} that sends the best ads found so far.'
+- step: pacing
+  first: Kestrel could win {{hot_share_pct}} of the busiest hour's shows, and {{kestrel_ctr}} of its shows
+    get a click. What happens to its budget?
+  push:
+  - People click up to {{click_window_s}} after a show. What does that do when the budget runs out?
+  - How would you make the budget last?
+  good: Works out {{hot_unpaced}} at the full bid, a budget gone in as little as {{hot_gone_min}}, and
+    about {{hot_over_unpaced_share}} more in clicks still coming. Holds spend to a plan that follows the
+    day's traffic, {{hot_plan}} at the busiest hour, with catching up capped at {{pace_burst}} the plan
+    across all data centers. Asks about the finalists before the auction, so a refused ad drops out. Late
+    clicks are then worth about {{hot_over_paced_share}}, and never billed past the budget.
+- step: slices
+  first: Every page, in all four data centers, asks one service whether Kestrel may show. What breaks?
+  push:
+  - How could each data center decide on its own, without overspending?
+  - East fails just after taking money from Kestrel's budget. What does Kestrel lose, and when does it
+    come back?
+  good: Sees the {{cross_dc_ms}} round trip is more than {{latency_ms}}, and one service stops every paid
+    ad when it fails. Gives each data center's budget service short slices from the campaign's home, sized
+    to recent use with a floor, and asks again before one runs out. Caps all slices given in any {{lease_s}}
+    at {{lease_dollars}}. Charges each show its price times its chance of a click, after the auction.
+    Counts a slice in full until its end, a clock margin and the click window, {{stranded_s}}, so a dead
+    data center means less spend, never more. Gives budget services standbys.
+- step: click-log
+  first: Noor clicks Kestrel's ad. What happens before her page opens?
+  push:
+  - The billing database is slow. What does Noor see?
+  - Where does the price come from when the click arrives?
+  good: 'Answers first, since Noor mustn''t wait on billing: checks a signed link holding the click id,
+    campaign, ad, price and show time, and refuses one over a day old. Writes the click to a log kept
+    in three data centers, redirects, and bills from the log. Sizes clicks at {{peak_clicks}} against {{counter_node_wps}}
+    a node, splitting spend by campaign over {{counter_nodes}}. If the log can''t confirm within {{log_timeout_ms}},
+    the click goes unbilled. Frees a slice only once the worker has billed past its end and click window.'
+- step: bill-once
+  first: The log delivers a click twice. What happens?
+  push:
+  - The worker restarts right after billing. What does it remember?
+  - Noor double-clicks. Is that one bill or two?
+  good: 'A ledger row per click with the click id as a unique key, so a repeat is refused. Makes the id
+    at the show, so a resend and a double click share it. Sizes the repeats: {{dup_clicks_day}}, worth
+    {{dup_overcharge}}. Splits the ledger by day and moves old days to file storage.'
+- step: one-transaction
+  first: The worker updates the spend, then crashes before writing the ledger row. What now?
+  push:
+  - Kestrel's budget is already spent when a click arrives. What's billed?
+  - Kestrel's home data center fails. What happens to its bills?
+  good: Puts the cap, the spend and the ledger row in one transaction on the campaign's node, committed
+    once two of three copies in three data centers have it. A late click is cut to what's left, so the
+    bill stops at the budget. If the home fails, the two copies left elect one by majority, and a cut-off
+    old home can't commit. Since the locked row waits a round trip, about {{row_commits}}, the worker bills
+    a campaign's waiting clicks in batches.
+- step: price-paid
+  first: What does the winner pay for a click?
+  good: Just enough to keep its place above the next ad. Lark, with 5 in 100 clicking, needs only 48 cents
+    to beat Kestrel's 2.4 cents a show. That removes most of the reason to bid low, though with four places
+    an advertiser can still gain by bidding lower for a cheaper place.
+- step: daily-check
+  first: How do you know yesterday's bills are right?
+  good: Keeps raw clicks for {{raw_days}}, compares them with the ledger by click id each night, and fixes
+    gaps with adjustment rows. Dropped bot clicks have rows with no charge and a reason, so they aren't
+    taken for gaps. A click after midnight on an earlier show goes to the show's day, in the advertiser's
+    time zone.
+- step: missed-pause
+  first: A server never got Kestrel's pause, and its heartbeats look fine. What stops the ad?
+  good: Each slice carries the campaign's version, and each budget answer passes it on. A server holding
+    an older one stops the ad and fetches what it missed, within a slice's life, {{lease_s}}.
+- step: hot-campaign
+  first: Is Kestrel's spend row a hot spot?
+  good: 'Sees a locked row takes about {{row_commits}}, against Kestrel''s {{kestrel_clicks}} at most, so
+    bills in batches. For a giant campaign, splits its spend over rows on different nodes, each with a
+    part of the budget and its own ledger, with the click id picking the part.'
+- step: breaks-first
+  first: What would you watch to see this breaking?
+  good: Revocation lag, the share of pages hitting the deadline, slices refused and budget answer times,
+    how far the click worker is behind the log, and money stranded or paid past budgets.
+wrong_roads:
+- says: Query a database for every page
+  exposes: One database answers about {{db_reads}}, and the busiest hour has {{peak_rps}}.
+  shows: traffic
+- says: Rebuild the index now and then, and let pauses wait for it
+  exposes: Spain keeps seeing Kestrel's ad for up to a minute after it's taken out.
+  shows: pause-wait@copy-only
+- says: Size the servers for the average
+  exposes: With East gone at the busiest hour, each server is asked for {{avg_sized_load}} of what it
+    can do.
+  shows: server-load@avg
+- says: Count spend from the logs overnight
+  exposes: Kestrel's budget is gone in {{hot_gone_min}} at the busiest hour, and nobody sees it until
+    the next day.
+  shows: kestrel-morning@free
+- says: One shared spend counter, checked on every page
+  exposes: Three data centers in four cross to it, {{cross_dc_ms}} there and back, beyond the {{latency_ms}}
+    allowed. And one failure stops every paid ad.
+  shows: trip-time
+- says: Each server counts its own spend and syncs now and then
+  exposes: Between syncs every server thinks the budget is still there, so more servers pass it further.
+- says: Bill each click event as it arrives
+  exposes: '{{dup_clicks_day}} arrive twice, and each would be billed.'
+  shows: click-twice@delivered
+- says: Write the spend and the ledger row in two steps
+  exposes: A crash between them counts a click twice, or leaves a bill the spend never saw.
+  shows: worker-crash@two-writes
+levels:
+  mid: Starts from one database and moves the ads into every server's memory. Ranks by bid times the chance
+    of a click. Answers the click first and bills from a log, with a ledger keyed by the click id once
+    pushed. Sizes the servers with help.
+  senior: Sends pauses at once, numbered so a gap is noticed. Scores in two stages with the time worked
+    out, and sizes for the busiest hour with a data center gone. Works out how fast a busy budget goes,
+    holds it to a plan, and makes the cap, the spend and the ledger row one transaction.
+  staff: Shares one budget across data centers with short slices from the campaign's home, charged at
+    expected cost and held until late clicks are in, and shows a dead data center only strands money.
+    Covers heartbeats, a copy taking over a lost home, the daily check of the bills, and what to watch.
+rubric:
+- dimension: requirements
+  strong: Asks how advertisers pay, how strict a budget is, the time allowed, how fast a pause must land,
+    and what happens when a data center fails. Separates serving from money.
+  weak: Designs ad selection only, and never asks about budgets, pauses or failures.
+  level:
+    mid: Asks about traffic and the time allowed once the opening is given.
+    senior: Asks how strict the budget is and how fast a pause must land.
+    staff: Also asks whether clicks can repeat and what a lost data center may cost, before designing.
+- dimension: estimation
+  strong: 'Does each sum where it decides something: pages against one database, core time per page, servers
+    with a data center gone, and how fast a busy budget goes.'
+  weak: Opens with long arithmetic that decides nothing, or never sizes the servers or the budget's speed.
+  level:
+    mid: Compares the busiest hour with what one database answers.
+    senior: Works out core time per page and the servers with one data center gone.
+    staff: Works out how fast Kestrel's budget goes, and what clicks still on the way add.
+- dimension: architecture
+  strong: An index in every server's memory with pauses sent at once, a router, a budget service in each
+    data center with slices from a home, a click log, and a billing store with a ledger.
+  weak: One database read on every page and written on every click.
+  level:
+    mid: Reaches the index in memory and a click log, with help on the budget.
+    senior: Adds pauses sent at once, two stages of scoring and one transaction for each bill.
+    staff: Adds slices of the budget per data center, and the copy that takes over a lost home, each tied
+      to a need.
+- dimension: deepDive
+  strong: Shows why a dead data center's slice can only make a campaign spend less, and why a bill is
+    never counted twice or lost.
+  weak: Names a ledger or a lock without saying what a crash or a repeat does.
+  level:
+    mid: Sees a repeated click needs a unique key once shown a case.
+    senior: Finds the crash between two writes alone, and fixes it with one transaction.
+    staff: Works through a data center dying with a slice, and the home failing, end to end.
+- dimension: tradeoffs
+  strong: 'Says what each choice costs: memory and a minute''s delay for the index, spare servers, auctions
+    Kestrel doesn''t win, stranded money, and a slower commit.'
+  weak: Presents every choice as free.
+  level:
+    mid: Names the cost of the index once asked.
+    senior: Weighs sizing for one data center gone against its spare servers.
+    staff: Names a cost for every choice unasked, and says when they'd choose differently.
+- dimension: communication
+  strong: Follows one campaign through, starts simple, and names the number that breaks each step before
+    fixing it.
+  weak: Draws the final system first, and can't say why each part is there.
+  level:
+    mid: Explains each part when asked why it's there.
+    senior: Leads the design, naming what breaks before each change.
+    staff: Keeps time across phases, and steers toward the money once serving holds.
+notes: 'Never hand over a fix. When a candidate is stuck, ask a smaller question about the case, such
+  as how much Kestrel spends a minute at the busiest hour. Don''t describe a mechanism or give its sizes;
+  the good answers above are for judging, not for saying. Let the candidate''s own numbers show that Kestrel''s
+  budget goes in minutes: give the share and the click rate when asked, and let them work it out. Don''t
+  name slices of the budget for them. Tell two look-alikes apart: each server counting its own spend and
+  syncing now and then is a wrong road, since nothing caps what a server spends between syncs; a data
+  center''s budget service spending a slice from the home is the design, since the home caps every slice.
+  A data center whose budget service is down counting as down for the router is the design''s safe failure,
+  not a wrong road. For serving, database copies work at a cost ({{db_replicas}} and a network trip in every
+  page), and a cache of ranked lists breaks (rare searches miss, pauses aren''t seen): both lose to the
+  index in memory. Push on the money only once serving holds. Judge by what the candidate reached alone:
+  a step reached only after a nudge counts a level lower. Keep to the phase minutes, and move on when
+  a phase runs out, so every phase gets asked.'
