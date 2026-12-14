@@ -1,0 +1,489 @@
+# Sam's lesson for Live Comments: one entry per outline step, in its order, written ahead for speech.
+# Numbers are {{id}} from numbers.yaml; a board is a figure, figure@group, or map@step.
+steps:
+- step: small-room
+  frame: We're designing live comments. Mira streams a cup semi-final with her own commentary, and viewers
+    comment as they watch. Start with a small room of a few hundred people.
+  ask: Tomas posts a comment. How does it reach the phones of everyone watching?
+  answers:
+    right:
+    - Each phone keeps a connection open to a server, and the server pushes each comment down every connection
+      for that video.
+    - Use WebSockets. The server writes each new comment to every viewer's open connection.
+    wrong:
+    - says: Each phone asks the server for new comments every second
+      breaks: It works, at a cost. That's a request a second from every viewer, and nearly every answer
+        is "nothing new".
+    - says: Send the comments along with the video
+      breaks: Another system carries the video. We only know where each viewer's video is, so comments
+        need a path of their own.
+    - says: Pick a few comments for each viewer
+      breaks: Good instinct, and we'll get there. In a room of a few hundred, everyone can read everything.
+        Let's first make it work.
+  hint: Posting is a request from the phone. But who starts the conversation when a new comment arrives?
+  beats:
+  - say: Posting is the easy half. Tomas's app sends a plain request to a comment service, a server that
+      takes comments in. It stores the comment in a database table, keyed by the video, so the video's
+      id files all its comments together.
+    board: map@small-room
+  - say: Receiving is the hard half. The server must reach each phone the moment a comment arrives, without
+      waiting to be asked.
+  - say: 'So each viewer''s app keeps one connection open to a connection server, for as long as it watches.
+      That connection is a WebSocket: a line that stays open, so either end can send at any time.'
+    note: 'WebSocket: a line that stays open'
+  - say: When "What a save!" comes in, the connection server writes it to every open connection for
+      that video.
+    board: small-room@send-out
+  - say: 'Asking every second would also work, at a cost: a request a second from every viewer, nearly
+      all for nothing.'
+  - say: 'The cost of our pick: every comment goes to every viewer. The work grows with comments times
+      viewers. A few hundred fit on one server. Mira''s room has {{big_viewers}}.'
+  term: websocket
+- step: many-servers
+  frame: Mira's room has {{big_viewers}}. One connection server can hold {{conn_capacity}}.
+  ask: Mira's room has {{big_viewers}}, and one server holds {{conn_planned}}. Where does each viewer
+    connect, and how does a comment find them?
+  answers:
+    right:
+    - Many connection servers. Place a room's viewers together by video, and give each room a channel
+      that the servers holding it subscribe to.
+    - Put viewers of the same video on the same few servers, and publish each comment once to those servers
+      through pub/sub.
+    wrong:
+    - says: Every viewer subscribes to a topic for the video
+      breaks: That's a million subscriptions in one place, and every join at kick-off lands on it at once.
+    - says: Put each viewer on whichever server is least busy
+      breaks: It works, at a cost. Every server ends up holding a slice of every big room, so every server
+        takes every big room's comments.
+      shows: placement@scattered
+    - says: Choose a few comments in one place for the whole room
+      breaks: 'We''ll need exactly that soon. Right now the question is simpler: how a comment finds the
+        servers at all.'
+  hint: If a server holds a few of Mira's viewers, it needs all of Mira's comments. How do you keep the
+    number of such servers small?
+  beats:
+  - say: One server can hold {{conn_capacity}}. We plan to fill {{conn_target}} of it, to leave room for
+      spikes. That's {{conn_planned}} on each server.
+  - say: So we run many connection servers in every region. A region is one part of the world with its
+      own data centres, the buildings that hold the servers. Each app connects to a server in its own region.
+  - say: Mira, Juno and Pix are three live rooms. Put viewers anywhere with space, and every server holds
+      a slice of every room. Then every server needs every room's comments.
+    board: placement@scattered
+  - say: So place viewers by video. Each region keeps a placement table of which servers hold which room,
+      and how full each is. The app asks for a server for Mira's video, and gets one already holding her
+      room if it has space.
+    board: placement@together
+  - say: Her million viewers then sit together on {{room_servers}}, a few in each region.
+  - say: 'To reach those servers, each room gets a channel on a pub/sub service, such as Redis pub/sub.
+      Pub/sub is short for publish and subscribe: send a message once to a channel, and every subscriber
+      gets a copy.'
+    board: map@many-servers
+    note: 'pub/sub: send once, every subscriber gets it'
+  - say: A server subscribes to Mira's channel when its first viewer of her room arrives. The comment
+      service publishes each comment once.
+  - say: 'The cost: each of those servers still writes every comment to every viewer it holds. Let''s
+      count what that means.'
+  term: pub-sub
+- step: cap-per-viewer
+  frame: Each server writes every comment to every viewer it holds. Let's count the bytes for one full
+    server.
+  ask: At the save, {{burst_rate}} arrive. How many can one person read, and what should a server send
+    them?
+  answers:
+    right:
+    - A person reads a few a second. Send each viewer a small batch a couple of times a second, with at
+      most a few comments in it.
+    - Cap what each viewer gets at what a person can read, so the server's work no longer grows with the
+      burst.
+    wrong:
+    - says: Buy bigger network cards
+      breaks: The server could send it all, and still nobody could read it.
+      shows: server-load@burst
+    - says: Send everything and let the app drop what it can't show
+      breaks: The bytes have already crossed the network to every phone. Dropping them there saves nothing.
+    - says: Show the top few comments of the room
+      breaks: That's where we're going. First, decide how many a viewer gets. Which few comes next.
+  hint: Start from the reader, not the server. How many comments a second can you actually read?
+  beats:
+  - say: 'On a quiet stretch, Mira''s room gets {{steady_rate}}. A comment as sent is about {{comment_bytes}}:
+      its text, the author''s name, its ids, and the point in the video it''s about.'
+  - say: One full server sends each comment to each of its {{conn_planned}}. That's {{server_quiet_bytes}}.
+      Its network card, the part that puts bytes on the wire, sends {{nic_bytes}}. Even the quiet room
+      breaks it.
+    board: server-load@quiet
+  - say: At the save, the room gets {{burst_rate}}. Every one to every viewer is {{naive}} in all, and
+      {{server_all_bytes}} from one server.
+    board: server-load@burst
+  - say: So start from the reader. A person can follow about {{shown_rate}}.
+  - say: Each server collects comments and sends them as a group every {{batch_ms}}. A group sent together
+      on a timer is a batch, and this is batching. A batch holds {{per_batch}} at most.
+    note: 'batching: a small group, twice a second'
+  - say: Now a full server sends {{server_bytes}}, however many people write.
+    board: server-load@cap
+  - say: For now, each server keeps the newest comments it has when its batch goes.
+    board: map@cap-per-viewer
+  - say: 'The cost: most comments of a burst are never shown to the room. Only their authors see them.'
+  term: batching
+- step: one-pick
+  frame: Each server keeps its own newest few. Tomas and his brother watch side by side, on two servers.
+    Each server's timer ticks at its own moment, and thousands of comments arrive between ticks.
+  ask: Tomas and his brother sit side by side on two servers. Who should choose what they see?
+  answers:
+    right:
+    - One place per room. A hub for the video picks each batch once, and every server sends the same batch.
+    - Choose once for the whole room in one place, by rules plus a random place, then send that batch
+      to every server.
+    wrong:
+    - says: Each server picks at random
+      breaks: It works, at a cost. Two people side by side see different rooms, and every server still
+        needs every comment.
+      shows: two-servers@apart
+    - says: Show the most liked comments
+      breaks: A comment half a second old has no likes yet.
+    - says: Let each app pick from everything
+      breaks: Then every comment crosses the network to every phone again. That's the cost we just removed.
+    - says: Pick the hub's machine by a hash of the video's id
+      breaks: A hash, a fixed way of turning the id into a number, finds a machine. But when that machine
+        dies, the hash still points at it. A small directory that records each room's owner can move the
+        room.
+  hint: If both brothers should see the same room, how many places can make the choice?
+  beats:
+  - say: Here's what each server keeps. The brothers see different rooms. Mira's "Did you all see that?"
+      is on neither, and one server's newest three are SAVE, SAVE and a slur.
+    board: two-servers@apart
+  - say: So one place chooses, once, for the whole room. Each live video gets one owner, a hub, on one
+      machine. A room directory, a small store whose copies agree before they answer, records which machine
+      runs each room's hub.
+  - say: The comment service looks up the hub there and sends it every comment. Each batch, the hub picks
+      by plain rules. Mira and her moderators first. Then one author not shown lately, drawn at random,
+      with the same text counted once.
+    board: map@one-pick
+  - say: The last place is the random place, a comment drawn by chance from all that arrived. A topic many
+      people write about wins more draws, so the room's mood shows. Choosing a few with chance in it like
+      this is sampling.
+    note: 'sampling: a few, with chance'
+  - say: Here are ten comments in half a second. Mira goes first. The hub then draws one author not shown
+      lately, counting the five SAVEs as one, and gets Tomas. The random place lands on a SAVE, with five
+      chances in ten.
+    board: one-batch@random
+  - say: Vik's links and the slur weren't drawn this time. Nothing yet stops them being drawn. We'll come
+      to that.
+  - say: Every server sends the same batch, so the brothers see the same room. Tomas's app shows his own
+      comment at once, and matches the room's copy by its id.
+    board: two-servers@one-chooser
+  - say: 'The cost: at the save, {{arrive_batch}} arrive for each batch, so only {{pick_chance}} reach
+      the room. That''s the product, not a fault. And the whole room now goes through one machine.'
+  term: sampling
+- step: keep-every-comment
+  frame: The table from the first step keeps the comments, but nothing orders them or records which were
+    shown. And every comment we accepted must be kept, for the recording, for Mira and for any appeal.
+  ask: Tomas's phone sends "What a save!", loses the answer, and sends it again. What do we store, and
+    in what order?
+  answers:
+    right:
+    - The hub numbers each comment in its room and appends it to a log. The phone's id lets the hub spot
+      the retry, so it's stored once.
+    - Order by a number the hub gives, keep every comment in a durable log, and drop the retry by its
+      id.
+    wrong:
+    - says: Order comments by the time on the phone
+      breaks: A phone three minutes fast would jump its comments ahead of everyone's.
+    - says: Store a comment only if it's picked
+      breaks: The recording, Mira and any appeal need every accepted comment, shown or not.
+    - says: Let the database refuse a repeat with a unique key
+      breaks: 'That works if every copy reaches one place. Here they do: every comment of the room goes
+        through its hub, so the hub can spot it.'
+  hint: One machine already sees every comment of the room, in the order they come. What could it hand
+    out?
+  beats:
+  - say: Order first. The hub sees every comment of the room. So it gives each one the next number in
+      its room. For now, order is that number, not any clock.
+  - say: Then keep it. The hub appends every comment, picked or not, to a log split by video, such as
+      Kafka. A log is a list that only grows, read in order. It replaces the table.
+    board: map@keep-every-comment
+  - say: The log keeps {{log_copies}} of each comment, on different machines. Tomas hears his comment
+      was accepted once most copies hold it. If a log machine dies, only a copy with every accepted comment
+      may take its place. His own screen doesn't wait.
+    board: tomas-retry@append
+  - say: The hub also appends each batch it sends. So the log knows which comments the room was shown.
+  - say: Now the retry. The phone gives every comment an id when Tomas writes it, and a retry keeps it.
+      An id like this, which makes sending twice the same as once, is an idempotency key.
+    note: 'idempotency key: twice is the same as once'
+  - say: The hub remembers the ids from its room's last few minutes. The retry gets the number the first
+      one got, and is stored once.
+    board: tomas-retry@again
+  - say: 'The cost: a comment waits for the log''s copies before Tomas is told. And every batch still
+      crosses the ocean once for each of the room''s far servers.'
+  term: idempotency-key
+- step: region-copies
+  frame: The hub runs in one region. Lena is in another, across an ocean. Each batch crosses the ocean
+    once for each of the room's servers there.
+  ask: Lena's region has {{region_servers}} of the room's servers. Should each one talk to the hub across
+    the ocean?
+  answers:
+    right:
+    - No. Put a relay in each region. The hub sends each batch to it once, and it sends on to that region's
+      servers.
+    - Copy once per region, then fan out nearby, and keep recent batches there for servers that join.
+    wrong:
+    - says: Put one hub in every region
+      breaks: Then the regions pick different shares, and the room splits again.
+    - says: The relays save the servers' bandwidth
+      breaks: They don't. The last level still sends every viewer their own copy. Relays save crossings
+        and joins.
+    - says: The hub is overloaded, so it must change
+      breaks: It isn't. It sends {{per_batch}} twice a second. This step is a trade, not a rescue.
+  hint: What crosses the ocean today, and how many times? What happens at kick-off when every far server
+    needs recent batches?
+  beats:
+  - say: Look at the hub's load first. It sends {{per_batch}} twice a second, a few lines of text. Nothing
+      is about to break. This is a trade.
+  - say: Today each batch crosses the ocean once for each of Mira's servers in Lena's region. And at kick-off,
+      every new server asks the far hub for recent batches at once.
+    board: crossings@direct
+  - say: So each of the {{regions}} runs copy points, called relays, in place of the room's one channel.
+      A region has a few, and the room directory gives each room to one. The hub sends each batch once
+      to the room's relay in each region, which sends it on to that region's servers.
+    board: crossings@by-region
+    note: 'relay: one crossing, then nearby'
+  - say: The relay keeps each room's last few batches, so a joining server gets them nearby. A server
+      subscribes to its relay only for its first viewer of a room.
+    board: map@region-copies
+  - say: A relay can die. So the hub sends a batch even when it's empty. A region whose relay goes quiet
+      for a second moves the room to a standby, a spare relay kept ready. Viewers miss about a second.
+  - say: 'The hub, relays and servers now form a tree, each level sending to many below. The cost: one
+      more hop, and spare relays in every region. It saves crossings and joins, not bytes.'
+  term: relay
+- step: quick-checks
+  frame: Vik runs a script that posts a link into Mira's room as fast as it can. It changes the link's
+    tail each time, so no two are the same text.
+  ask: Vik's script posts {{vik_rate}}. How often does his link reach the room, and where do we stop him?
+  answers:
+    right:
+    - Often, because the random place draws from every comment. Limit each viewer in the comment service,
+      before the hub, with a gap per viewer and room.
+    - 'Check every comment before the hub: bans, a gap per viewer, blocked words, repeats. Keep the limits
+      in a store keyed by viewer and room.'
+    wrong:
+    - says: The hub already counts repeats as one
+      breaks: Vik changes the link's tail, so no two match. And the random place draws per comment, so
+        more copies mean more wins.
+      shows: vik-share@unlimited
+    - says: Keep a count per room in a shared store
+      breaks: Every comment of the burst would update one entry on one machine.
+    - says: Count each viewer's comments at the hub
+      breaks: It works, at a cost. His comments still cross to the hub and fill the log first.
+    - says: Score every comment with a model
+      breaks: We'll need that next, for what no rule catches. A plain limit stops Vik for far less.
+  hint: His share of the random place depends on his share of all comments. Where can you cut his share
+    before it reaches the hub?
+  beats:
+  - say: On a quiet stretch, Vik sends {{vik_share}} of every comment reaching the hub. The random place
+      draws from every comment, so his link wins it about every {{vik_every}}. On a million screens.
+    board: vik-share@unlimited
+  - say: So the comment service checks every comment before the hub. Is the viewer banned? Did they post
+      in this room within the last {{user_gap_s}}?
+    board: map@quick-checks
+  - say: Is a blocked word in it, once the text is lower-cased, with accents, spacing and look-alike symbols
+      removed? Is it a repeat, or a link from a new account?
+  - say: A cap like this on how often one viewer may post is a rate limit.
+    note: 'rate limit: per viewer and room'
+  - say: A retry mustn't be refused as a repeat. A comment with the same id and text as the viewer's last
+      one that passed is a retry. It skips the gap and repeat checks, but faces the rest. The hub then
+      drops it by its id before any draw.
+  - say: The limits live in a store, a fast shared table in memory, keyed by viewer and room. Each viewer
+      has an entry of their own, so a busy room spreads over the whole store.
+  - say: A small script, a few lines the store runs itself, checks the last post and sets the new time
+      in one atomic step, by the store's clock. So two comments sent together can't both slip through.
+      It saves the id and text only when the comment passes.
+  - say: The time of the last post expires after one gap, the last id and text after a few minutes. Bans and
+      blocked words live in a database, copied into each comment service machine's memory.
+  - say: Now Vik may post once every {{user_gap_s}}. His share drops to {{vik_after}}, like any keen viewer's.
+    board: vik-share@limited
+  - say: 'The cost: about {{checks_ms}} per comment, and a store read and write. A viewer gets at most
+      {{user_per_min}} a minute. Mira can turn on slow mode, a longer gap for her whole room, which allows
+      {{slow_per_min}} a minute.'
+  term: rate-limit
+- step: score-first
+  frame: At the save, someone posts a slur that no word list knows. It passes every quick check.
+  ask: A slur nobody blocked is posted at the save. What must happen before the hub can pick it?
+  answers:
+    right:
+    - A model scores it first, inside a short time budget. Only a low score may be picked, and a comment
+      with no score in time is never picked.
+    - Score every comment before it can be shown, and treat a late score as not safe.
+    wrong:
+    - says: Show it, and remove it when people report it
+      breaks: A million people have read it before the first report arrives.
+    - says: People approve each comment
+      breaks: Nobody approves {{burst_rate}}.
+    - says: Wait for the model however long it takes
+      breaks: A slow model would make every comment late. The budget needs an answer for late.
+  hint: 'If the model is slow, which is worse: a late room, a dirty room, or a calmer room?'
+  beats:
+  - say: A model scores every comment before the hub may pick it. The model is a program trained on past
+      abuse and spam. It gets a time budget of {{model_ms}}, the longest it may take.
+    board: map@score-first
+  - say: A low score may be picked. A middle score is held for a moderator, and never picked unless they
+      clear it.
+    board: three-scores@rows
+  - say: A high score is shown to its author only. They see it posted, and nobody else does. That's a
+      shadow ban, so a spammer doesn't learn what to change. Their account gets a strike too, a mark kept
+      for days that lengthens their gap.
+    note: 'shadow ban: author only'
+  - say: 'No score in time means never picked, unless a trusted account wrote it: Mira, her moderators,
+      and a short list of long-standing viewers. When the model is slow or down, the room goes calmer,
+      not dirtier.'
+  - say: The log keeps each comment's score. And Mira or a moderator can still remove a comment that went
+      out. The hub logs the removal first, then sends it in the next batches to every app.
+  - say: The model's time is part of the path. Add up the parts, from the phone to a far screen. The budget
+      is {{latency}}, inside our second or two.
+    board: budget@rows
+  - say: 'The cost: {{scorers}} scoring machines at the peak, and some good comments held by a strict
+      model. And the final is far bigger than Mira''s room.'
+  term: shadow-ban
+- step: split-room
+  frame: Mira's room is the biggest on a normal day. Once a year there's a final, and its hub is still
+    one machine.
+  ask: The final's burst is {{mega_rate}}, and one hub takes {{hub_capacity}}. What in your design is
+    keyed by the video?
+  answers:
+    right:
+    - The hub, the room's log and any room count. Split the room's intake by author across several hubs,
+      and keep one hub that picks for the room.
+    - Shard the big room by author. Each part numbers and logs its comments, and sends a few candidates
+      to the room's hub, with a count of what arrived.
+    wrong:
+    - says: A bigger machine for the hub
+      breaks: We can't count on one machine that much faster, and next year's final is bigger.
+    - says: Split the room by video
+      breaks: It's one video.
+    - says: Split at random, and let each part pick its own share
+      breaks: It works, at a cost. The room is split again, and one word written by thousands fills every
+        part's picks.
+    - says: Turn on slow mode for everyone
+      breaks: That changes the room to save our machines. Slow mode is Mira's tool, not ours.
+  hint: Make a list of everything with the video's id as its key. Which of those can be split, and which
+    must stay one?
+  beats:
+  - say: One hub takes {{hub_capacity}}, and Mira's burst uses {{hub_use}} of that. At the final, a big
+      moment brings {{mega_rate}}.
+    board: final-load@final
+  - say: 'List what''s keyed by the video: the hub, the room''s log, and any count for the room. Limits
+      are keyed by viewer and room, so they spread already.'
+  - say: 'The final''s video is a hot key: one key that sends its machine more than it can take.'
+    note: 'hot key: one key, too much'
+  - say: So split the room's intake, the work of taking in every comment, by author into {{slices}}. Each
+      part is a hub of its own, run at {{hub_target}} of what it takes.
+    board: final-room@intake
+  - say: Each part numbers and logs its own authors' comments. A retry comes from the same author, so
+      it reaches the same part.
+  - say: Each batch, each part sends the room's hub its candidates, the comments it offers. They are any
+      from Mira's side, a few from different authors, and one drawn at random with a count of all that arrived.
+    board: final-room@pick
+  - say: The room's hub skips authors it showed lately. For the random place it takes one part's random
+      comment, weighted by that part's count, so every comment keeps the same chance. It never waits for
+      a slow part.
+    board: final-load@split
+  - say: The split is planned with the final's schedule, and turned on before kick-off. Small rooms keep
+      one hub.
+    board: map@split-room
+  - say: A room can also blow up without warning. Its hub watches its own rate, and past {{hub_target}}
+      it asks for parts, from a point marked in its log. Until they're up, the comment service turns the
+      excess away with "try again in a moment".
+  - say: 'The cost: a few hours of extra hubs, and a hop of {{part_ms}} from part to hub, which stretches
+      the path to {{latency_split}}. Two parts'' numbers don''t compare, so shown comments go by batch number
+      and place in the batch.'
+  term: hot-key
+- step: video-moment
+  frame: Here's the problem from the start. Tomas is two seconds behind live. Lena's video runs seventeen
+    seconds after live, so fifteen after his. His comment reaches her app a second after he posts, fourteen
+    seconds before her save.
+  ask: Tomas is near live, and Lena's video runs fifteen seconds after his. When should Lena see "What
+    a save!"?
+  answers:
+    right:
+    - When her video reaches the save. Stamp each comment with where the author's video was, and let her
+      app hold it until then.
+    - Tie each comment to a moment in the video, not to a clock, and hold it on each viewer's app until
+      that moment.
+    wrong:
+    - says: Delay every comment by fifteen seconds
+      breaks: Viewers near live would see comments about moments long gone, and Lena may be further behind.
+    - says: Use the time on Tomas's phone
+      breaks: It says when he typed, not what his video showed. And a phone's clock can be off.
+    - says: Order comments by when they arrived
+      breaks: 'That''s what Lena sees now: the comment fourteen seconds early.'
+      shows: two-screens@early
+  hint: Everyone shares the video. What does Tomas's video say at the moment he types?
+  beats:
+  - say: Here are both screens just after Tomas posts. Lena reads the comment fourteen seconds before
+      her save.
+    board: two-screens@early
+  - say: Every viewer shares the video. So stamp each comment with where the author's video was. Tomas's
+      comment carries the save's moment.
+    board: map@video-moment
+  - say: The comment service checks the stamp against the live edge, the newest moment of the broadcast.
+      A stamp past it is set back to the edge.
+    note: 'live edge: the newest moment'
+  - say: Lena's app knows where her video is. It holds each comment until her video reaches its moment.
+    board: save-moment@holds
+  - say: A viewer near live shows the comment at once. On screen, comments go by moment, then by number.
+    board: two-screens@held
+  - say: The hold needs a bound. A person reads {{shown_rate}}, so {{hold_min}} of reading is {{hold_comments}}.
+      The app keeps at most that, and drops the oldest past it.
+  - say: 'The cost: one more field to check. A viewer who rewinds past the hold sees no live comments until
+      they catch up, and the app says so. Comments are never shown early.'
+  term: live-edge
+- step: replay
+  frame: The broadcast ends, and the video stays up as a recording. Its comments should appear at the
+    moment they were written about.
+  ask: Next week someone watches the recording. How do they see "What a save!" at the save?
+  answers:
+    right:
+    - After the broadcast, build static files of comments, one per stretch of video, sorted by moment,
+      and serve them from a CDN.
+    - Cut the log into files by stretch of video, and have the app fetch the file for where it's playing,
+      plus the next.
+    wrong:
+    - says: Replay comments by when they arrived
+      breaks: Each author was some seconds behind, so comments land early. And a break in the broadcast
+        shifts every later one.
+    - says: Read the log as the recording plays
+      breaks: 'It works, at a cost: a read of the log for every viewer of every recording, for answers
+        that never change.'
+    - says: Show every comment of the broadcast
+      breaks: 'It works, at a cost: a burst becomes thousands in one second of video, far more than anyone
+        reads.'
+  hint: The comments of a finished broadcast never change. Where do you put things that never change and
+    many people read?
+  beats:
+  - say: Every comment already carries its moment, so the recording only needs them by moment.
+  - say: After the broadcast, a builder, a job that runs once, reads the room's log. It writes one file
+      per {{bucket_s}} of video, sorted by moment.
+    board: map@replay
+  - say: It takes low-score comments and ones a moderator cleared, leaving out any removed. The live picks
+      go first, found in the logged batches, then others, up to {{file_comments}} a file.
+    board: replay-files@files
+  - say: The files never change, so a CDN serves them. A CDN, a content delivery network, is a set of
+      servers near the viewers that keep copies of files.
+    note: 'CDN: copies near viewers'
+  - say: The app fetches the file for the stretch it's playing, and the next one ahead.
+    board: replay-files@ahead
+  - say: 'The cost: a build after each broadcast. A comment removed later means its file is rebuilt under
+      a new version. The app learns each file''s version from a small index the CDN keeps for only a minute.'
+  term: cdn
+recap:
+- say: Here's the whole system. We started with one server and a small room, and let each number or viewer
+    break it.
+  board: map
+- say: A million viewers gave us many servers, placed by video. More than anyone can read gave us a small
+    batch per viewer. Different rooms side by side gave us one hub that picks.
+- say: Comments that must last gave us numbers and a log. Long crossings gave us relays in each region. Vik
+    gave us limits, and abuse gave us a model that scores first.
+  board: flow-comment
+- say: The final gave us a room split by author. Lena gave us a stamp with the video's moment, and the
+    recording gave us static files.
+  board: flow-replay
+- say: If you remember one thing, make it this. Nobody reads a million comments, so choose once for the
+    room, and keep everything else cheap.
