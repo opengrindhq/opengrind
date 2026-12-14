@@ -1,0 +1,276 @@
+# The interviewer's notes for Notification System, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: 'Let''s design a notification service. Teams inside a company send it requests, and it delivers
+  by push, email and text. Take Noor: she''s signing in, so the sign-in team wants her to get a code by
+  text. How would you build the service behind that?'
+clarifications:
+- ask: Who sends notifications, and how many?
+  answer: Dozens of teams, for orders, reminders, account security and marketing. About {{requests_day}},
+    and the busiest hour runs at {{peak_factor}} the day's average.
+  shows: question
+- ask: How fast must each kind arrive?
+  answer: A security code within {{code_deadline}}, or the person gives up signing in. An order update
+    within a minute or so. Marketing can take hours.
+- ask: What can a person choose?
+  answer: For each category, which channels they want, or none, and a stretch of night when they don't
+    want to be woken. Codes can't be turned off. Marketing needs consent, and a reply of stop to a text
+    must stop texts.
+- ask: What has Noor chosen?
+  answer: Codes by text, order updates by push and by text, and offers by push only.
+- ask: Which is worse, a message twice or a message missed?
+  answer: For a code, missing it; a second copy of a code is harmless. For anything else, twice is worse,
+    and a second text is paid for twice.
+- ask: Do we deliver the messages ourselves?
+  answer: No. Pushes go through each phone platform's own push service. For email and texts there are
+    two providers each, under contract.
+- ask: What do the providers allow?
+  answer: A text account accepts about {{sms_account_rate}}, and an email account about {{email_account_rate}}.
+    They refuse calls over that. You can ask them about a send by a reference you gave them.
+- ask: How big do campaigns get?
+  answer: The largest goes to an audience of {{campaign_users}}. A team can cancel a campaign while it
+    runs, or schedule a message for later.
+- ask: Does a team need to know what happened?
+  answer: Yes. It looks up whether each send went out, was delivered or failed.
+- ask: Is there an inbox inside the app, or several regions?
+  answer: Not for now. One region, no inbox. Say what you'd change for them if there's time.
+path:
+- phase: 'Scope: who sends, how fast, what a person chooses'
+  minutes: 5
+  steps: []
+- phase: 'A first design: accept, store and plan'
+  minutes: 10
+  steps:
+  - send-in-call
+  - accept-first
+  - team-key
+  - plan-sends
+- phase: 'Repeats: two senders, and a sender that dies mid-call'
+  minutes: 12
+  steps:
+  - claim
+  - lost-answer
+- phase: Codes ahead of a sale, and each account's rate
+  minutes: 10
+  steps:
+  - codes-first
+  - pace
+- phase: Campaigns, failing providers and the night
+  minutes: 10
+  steps:
+  - campaign
+  - failures
+  - quiet-hours
+probes:
+- step: accept-first
+  first: The email provider is slow for an hour. What do the teams calling you see?
+  push:
+  - What does the team hear, and when?
+  - Your server crashes right after answering. What's lost?
+  good: Sees that a call made inside the team's request makes the team wait for the provider. Stores the
+    request, queues its id and answers at once, storing before answering so a crash loses nothing the
+    team was told about. A sweep re-queues stored requests that never reached the queue.
+- step: team-key
+  first: Your yes to the sign-in team is lost, and it calls again. What does Noor get?
+  push:
+  - Why can't the team send back the id you made?
+  - The same retry arrives with different content. What then?
+  good: Has the team send its own key, such as the sign-in attempt's id, and keeps one row per team and
+    key, so the repeat returns the first id. Keeps a hash of the content to refuse a reused key with new
+    content. Each request carries an expiry set by its template.
+- step: plan-sends
+  first: Noor wants codes by text and order updates by push and text. Who decides what goes where?
+  push:
+  - A planner crashes halfway through a request. What happens when it runs again?
+  good: Puts a planner between the request and the senders that reads the person's settings and makes
+    one send per channel and address. Builds each send's id from the request, the channel and the address,
+    so a rerun makes the same ids. Knows each request becomes about {{per_request}}, so {{deliv_peak}}
+    at peak.
+- step: claim
+  first: The queue hands Noor's code to two senders at once. What happens?
+  push:
+  - Your check reads the record and then sends. Walk me through two senders doing that together.
+  - Where does the team's status come from?
+  good: Keeps one record per send, keyed by the send's id, and has each sender claim it with one conditional
+    write that succeeds only while it's queued. A read then a write lets both in. The sender records sent
+    before acknowledging the queue. That's {{log_writes}} at peak, split by the request part of the send
+    id, so a status call reads one machine.
+- step: lost-answer
+  first: A sender calls the text provider with Noor's parcel text, then crashes before the answer. What
+    happens to that text?
+  push:
+  - How long does the sender's hold on the send last?
+  - The next sender picks it up. Does it just send it?
+  - Would you handle a security code the same way?
+  good: Makes the claim end on its own after a set time longer than the call's timeout ({{claim_s}} against
+    {{call_timeout}}), calls only with that much left, and renews the lease by a conditional write before
+    any resend. The next sender asks the provider by our reference, the send's id, and resends only if
+    never seen, settling it in about {{settle_s}}. Says exactly once can't be had, as a call still in the
+    provider's backlog can miss the lookup. A code with no answer goes again through the other provider;
+    a push is resent with a replace key.
+- step: codes-first
+  first: The marketing team queues a sale to {{campaign_users}}, and a moment later Noor's code arrives.
+    When does the code go out?
+  push:
+  - What if the code had a higher priority on the same queue?
+  - Who decides which messages are urgent?
+  good: 'Works out the wait: {{campaign_sends}} ahead at {{all_email_rate}} is {{hol_wait}}, against {{code_deadline}}.
+    Rejects a priority field, since the code still waits for a busy sender. Gives each class its own queues,
+    with planners and senders of its own for codes, and lets the template fix the class.'
+- step: pace
+  first: Your senders can make {{send_capacity}}, and the email accounts take {{all_email_rate}}. What
+    happens when the sale starts?
+  push:
+  - How do many senders share one account's rate?
+  - Where does a code's share come from when marketing is busy?
+  good: Keeps a shared bucket of tokens per provider account in a store such as Redis, refilled at the
+    account's rate by the store's clock, taken with one atomic script before each call and before the
+    claim. Lets codes take any token, stops everyday sends at the codes' part, {{code_floor}}, and gives
+    marketing a second bucket at {{bulk_cap}}, so the sale takes {{campaign_min}}. Falls back to even
+    shares if the store is down.
+- step: campaign
+  first: The job expanding the sale to {{campaign_users}} dies partway. What now?
+  push:
+  - The team cancels the sale while it runs. How much still goes out?
+  - Someone unsubscribes halfway through. Do they still get it?
+  good: Freezes the audience and cuts it into pages of {{page_size}}, one task each on a queue, so any
+    planner can take the next and a rerun queues the same ids. Takes a new page only while the marketing
+    queue is short, so a cancel or unsubscribe takes effect within minutes. Senders check the campaign
+    and consent before each marketing send, from a cache of recent unsubscribes and cancels, since that's
+    up to {{bulk_email_rate}} checks.
+- step: failures
+  first: At the evening peak the main text provider fails most calls, and a push comes back saying the
+    device is gone. What does each sender do?
+  push:
+  - You retry with backoff. What happens to a security code?
+  - How do you decide the provider is down, and when it's back?
+  good: Reads each failure. Retries a refusal for now with a growing, jittered delay until expiry; marks
+    a dead token or bounced address dead and skips it; stops calling a provider when more than half its
+    calls fail over ten seconds, moving new texts to the other one, and tries again after thirty seconds. A failed code
+    goes at once to the other provider. Each provider has {{sms_accounts}}, enough for the peak alone.
+- step: quiet-hours
+  first: It's 23:40 for Noor. Her code, a parcel update and the sale arrive together. What does she get?
+  push:
+  - What happens at the end of the night, when everything held goes out?
+  good: 'A rule per class and channel: the code now, the parcel push now and silent, its text in the morning,
+    the sale''s push held. A timer lets held sends out when the night ends in the person''s time zone,
+    dropping expired ones. Spreads the morning over {{release_min}}, since the {{held_texts}} held everyday
+    texts at once would fill both providers'' text accounts for {{held_drain_s}}.'
+- step: paused-sender
+  first: A sender pauses for longer than its claim, then wakes and writes sent. What stops that write?
+  good: Adds one to an attempt count with each claim, and requires a write of sent to name its attempt,
+    so the late write from attempt one is refused once attempt two exists. Knows it refuses a late write,
+    not a late call, so a pause between checking the lease and calling can still send a copy.
+- step: lookup-down
+  first: At the peak, the provider's lookup goes down, and thousands of texts have no answer. What happens
+    to them?
+  good: Codes go again through the other provider. Everything else waits and asks again with a growing
+    delay, never resending blind, and shows as failed with its outcome unknown if it expires first. With
+    a provider that takes our send id as its own idempotency key, resends need no lookup.
+- step: log-down
+  first: The store holding each send's record is down. Do codes stop?
+  good: Codes skip the log at both planner and sender, since a second code is harmless; everything else
+    waits safely on its queue. Knows a replica that lags the confirmed writes loses them on failover, so
+    a lost claim looks queued and goes again blind; has the log confirm a write only once a replica has
+    it.
+- step: push-slow
+  first: A phone platform's push service slows down for an hour. What happens to a code sent by push?
+  good: Push has no second provider, so codes also go by text where the person has a number, the one
+    exception to their choices, since codes can't be turned off. Everyday pushes wait and are dropped
+    only if they expire, and campaign planning pauses on its own as its queue stops draining.
+wrong_roads:
+- says: Call the provider inside the team's request
+  exposes: Every team waits for the slowest provider, and a crash loses the request.
+  shows: slow-email@waiting
+- says: Retry any call that times out
+  exposes: 'A provider that sent and lost its answer gets a second send: up to {{sms_unknown_day}} texts
+    a day paid for twice.'
+  shows: timed-out@lost
+- says: Check the record, then send if it says queued
+  exposes: Two senders both read queued before either writes, and both send.
+  shows: two-senders@twice
+- says: One queue with a priority field for codes
+  exposes: The code still waits for a sender busy with sale emails when the provider is slow.
+- says: Let teams set their own priority
+  exposes: Every team marks its messages urgent, and marketing ends up in the fast line.
+- says: Expand the whole campaign in one job, as fast as possible
+  exposes: A crash repeats the work or loses its place, and an hour of sends queued ahead makes cancels
+    and unsubscribes late.
+  shows: big-audience@one-job
+- says: Send everything through both providers to be safe
+  exposes: Every message arrives twice.
+- says: Hold every notification during the night
+  exposes: A code is held, and the person can't sign in.
+  shows: three-at-night@arrive
+levels:
+  mid: Stores each request before answering and sends from a queue, plans one send per channel the person
+    allows, and gives codes their own queue once pushed. Handles a team's retry once shown it.
+  senior: Has the team send its own key, builds send ids that come out the same on a rerun, and claims
+    each send with one conditional write. Works out the code's wait behind the sale and splits lines by
+    class. Paces every provider account with a shared limit.
+  staff: Settles a lost answer by asking the provider, with a claim that outlasts the call's timeout,
+    and says exactly once can't be had. Plans campaigns in pages only as fast as they leave, reads each
+    failure to pick retry, stop or switch, and covers a paused sender, a lookup that's down and the morning
+    after the night.
+rubric:
+- dimension: requirements
+  strong: Asks how fast each kind must arrive, which is worse, twice or missed, what a person chooses,
+    and what the providers allow. Separates codes from everyday and marketing.
+  weak: Designs one pipeline for every message, and never asks about deadlines, choices or provider limits.
+  level:
+    mid: Asks about channels and a person's choices once the opening is given.
+    senior: Asks which is worse, twice or missed, and how fast a code must arrive.
+    staff: Also asks about provider limits, lookups by reference, cancels and schedules before designing.
+- dimension: estimation
+  strong: 'Gives the request count up front, then does each sum where it decides something: the code''s
+    wait behind the sale, the senders against the accounts, the morning wave.'
+  weak: Opens with long arithmetic that decides nothing, or never compares the sale with a code's deadline.
+  level:
+    mid: Turns requests into sends a second at peak.
+    senior: Works out the code's wait behind the sale without being asked.
+    staff: Sizes accounts per provider for the peak alone, and the morning release.
+- dimension: architecture
+  strong: An API that stores then answers, a request store keyed by the team's key, planners, queues per
+    channel and class, senders, a delivery log, shared rate buckets, a timer, and providers reporting
+    back.
+  weak: The API calls providers inside the request, or one queue feeds one kind of worker for everything.
+  level:
+    mid: Reaches a queue, planners and senders, with help on the log.
+    senior: Adds the delivery log and split lines unprompted.
+    staff: Ties every part to the failure it guards against, and pages campaigns.
+- dimension: deepDive
+  strong: 'Walks through a sender that dies mid-call: a claim that ends, a lookup by reference, a resend
+    only if never seen. Explains why a read then a write lets two senders in.'
+  weak: Says the queue delivers exactly once, or retries every timeout.
+  level:
+    mid: Sees the double send once shown two senders.
+    senior: Makes the claim one conditional write, and asks the provider before a resend.
+    staff: Bounds the claim against the call's timeout, fences a paused sender, and says where a rare
+      double remains.
+- dimension: tradeoffs
+  strong: 'Says what each choice costs: the team waits for status, a lookup per lost answer, idle code
+    senders, more queues, a morning spread, accounts paid to carry the peak alone.'
+  weak: Presents every choice as free.
+  level:
+    mid: Names the cost of the queue once asked.
+    senior: Weighs a priority field against separate lines, with the numbers.
+    staff: Names a cost for every choice unasked, and says when codes may be sent twice and texts may
+      not.
+- dimension: communication
+  strong: Starts simple, follows one message through, and names the failure that breaks each step before
+    fixing it.
+  weak: Draws the final system first, and can't say why each part is there.
+  level:
+    mid: Explains each part when asked why it's there.
+    senior: Leads the design, naming what breaks before each change.
+    staff: Keeps time across phases, and steers toward repeats and the lost answer.
+notes: 'Never hand over a fix. When a candidate is stuck, ask a smaller question about the failure, such
+  as what the second sender sees. The good answers above are for judging, not for saying. Let the candidate''s
+  own run show each failure: don''t say that a priority field fails, ask when the code leaves while every
+  sender is busy with sale emails. Listen hardest for the lost answer. Most candidates either retry blind
+  or say the queue delivers once; ask what Provider A did with the first call. Two retry ideas both fail
+  here: resending every timeout doubles texts, and marking it failed loses texts, so neither works for
+  an order text. For a code, resending is right, since a second code is harmless. A candidate who pauses
+  each sender to an even share has a working answer at a cost; ask what an idle sender wastes. A code
+  sent through the other provider while the main one fails is the design, not a wrong road. Judge by what
+  the candidate reached alone: a step reached only after a nudge counts a level lower. Keep to the phase
+  minutes, and move on when a phase runs out, so every phase gets asked.'

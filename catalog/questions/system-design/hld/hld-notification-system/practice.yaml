@@ -1,0 +1,201 @@
+# Practice on your own: the plan, and the checkpoints a design must pass, three hints each.
+brief: Design a notification service. Teams send requests for one person or a campaign, and it delivers
+  by push, email and text, on the channels each person allows. About {{requests_day}} arrive, and the
+  largest campaign reaches {{campaign_users}}. A security code must arrive within {{code_deadline}}, and
+  a failed provider is retried without sending twice.
+plan:
+- part: 'Scope: deadlines, choices, providers, twice or missed'
+  minutes: 5
+- part: Accept, store and plan the sends
+  minutes: 10
+- part: Repeats and the lost answer
+  minutes: 12
+- part: Codes ahead of a sale, and each account's rate
+  minutes: 10
+- part: Campaigns, failures and the night
+  minutes: 8
+checkpoints:
+- id: slow-provider
+  case: The email provider takes several seconds to answer for an hour. How long does a team's call to
+    you take?
+  passes: A moment. The request is stored and its id queued before the answer; workers call the provider
+    later.
+  steps:
+  - accept-first
+  hints:
+  - What does the team really need before you answer?
+  - Your answer only has to promise you won't lose the request.
+  - Store it, queue its id, answer; send in the background.
+- id: crash-after-yes
+  case: Your API crashes just after a team heard yes. Is the request still sent?
+  passes: Yes. It was stored before the answer, and a sweep queues any stored request that never reached
+    the queue.
+  steps:
+  - accept-first
+  hints:
+  - What was written down before the yes?
+  - Store first, then answer, never the other way round.
+  - A sweep finds stored requests nobody queued.
+- id: lost-yes
+  case: Your yes to the sign-in team is lost, and it calls again. How many codes does Noor get?
+  passes: One. The team's own key is unique per team in the request store, so the repeat gets the first
+    id back.
+  steps:
+  - team-key
+  hints:
+  - What is the same in both calls?
+  - Your own id was in the answer that was lost.
+  - Have the team send its own key, and keep one row per team and key.
+- id: two-channels
+  case: Noor wants order updates by push and by text. The orders team sends one parcel update. What goes
+    out?
+  passes: Two sends, a push and a text, each with an id built from the request, the channel and the address.
+  steps:
+  - plan-sends
+  hints:
+  - Who knows Noor's choices?
+  - One request can become several sends.
+  - A planner reads her settings and makes one send per channel and address.
+- id: planner-rerun
+  case: A planner crashes after queuing one of Noor's two sends. Another planner runs the request again.
+    What happens?
+  passes: It makes the same two ids. It queues every send whose record isn't finished, and the claim stops
+    any copy.
+  steps:
+  - plan-sends
+  - claim
+  hints:
+  - Would a rerun make new ids or the same ones?
+  - Build the id from what doesn't change.
+  - Same ids, a record per send, and a claim before each send.
+- id: two-senders
+  case: The queue hands Noor's code to two senders at the same moment. How many texts does she get?
+  passes: One. Each sender claims the send with one conditional write; only one succeeds.
+  steps:
+  - claim
+  hints:
+  - Can both senders read queued before either writes?
+  - It must be a single write that only one can win.
+  - Set claimed only where the state is still queued.
+- id: dies-mid-call
+  case: A sender calls Provider A with Noor's parcel text and crashes before the answer. Provider A had
+    sent it. What happens next?
+  passes: The claim ends after {{claim_s}}. The next sender asks Provider A by the send's id, hears sent,
+    records it, and sends nothing.
+  steps:
+  - lost-answer
+  hints:
+  - Who could know whether the text went out?
+  - The claim must end on its own, and the provider can be asked.
+  - Claims last longer than the call's timeout; ask by the reference before any resend.
+- id: code-no-answer
+  case: A call with Noor's code gets no answer. Do you ask Provider A, or send again?
+  passes: Send again at once through Provider B. A second code is harmless, and she has only {{code_deadline}}.
+  steps:
+  - lost-answer
+  - failures
+  hints:
+  - What does a second copy cost for a code?
+  - Is there time to wait for a lookup?
+  - Codes go again at once, through the other provider.
+- id: code-behind-sale
+  case: The Spring Sale's {{campaign_sends}} are queued, then Noor's code. When does the code go out?
+  passes: Within seconds. Codes have their own queues, planners and senders, so the sale is never in front
+    of them.
+  steps:
+  - codes-first
+  hints:
+  - How long would one line take to reach the code?
+  - A priority field still waits for a free sender.
+  - Give each class its own line, with code senders of their own.
+- id: account-burst
+  case: The sale starts and every sender calls as fast as it can. Does any account go over its rate?
+  passes: No. Every sender takes a token from its account's shared bucket before each call, and marketing
+    may use at most {{bulk_cap}}.
+  steps:
+  - pace
+  hints:
+  - Whose limit is it, the sender's or the account's?
+  - Keep one count every sender shares.
+  - A shared bucket per account, refilled at its rate, with a part kept for codes.
+- id: job-dies
+  case: The job planning the sale dies partway through {{campaign_users}}. What does the restart cost?
+  passes: Little. The audience is frozen into pages on a queue; only the page in progress runs again,
+    with the same ids.
+  steps:
+  - campaign
+  hints:
+  - What if the work were many small pieces?
+  - Any planner can take the next piece.
+  - Freeze the audience, cut it into pages, and queue each page as a task.
+- id: cancel-sale
+  case: The marketing team cancels the sale while it runs. How many emails still go out?
+  passes: Only those already handed to a provider. Planning stops, and senders drop the few minutes of
+    queued sends, recorded as cancelled.
+  steps:
+  - campaign
+  hints:
+  - How much of the sale is queued at any moment?
+  - Plan a page only while the marketing queue is short.
+  - Senders check the campaign before each marketing send.
+- id: provider-fails
+  case: Provider A fails most text calls at the evening peak. What happens to new texts?
+  passes: Senders stop calling it once more than half its calls fail over ten seconds, and send through
+    Provider B, which has accounts for the peak alone.
+  steps:
+  - failures
+  hints:
+  - Does retrying a provider that's down help?
+  - Notice when most calls fail, and stop calling it.
+  - A breaker per account, and the other provider for new texts.
+- id: dead-phone
+  case: A push to Noor's old phone says the device is gone. What happens to it, and to her next update?
+  passes: It isn't retried. The token is marked dead, and later sends skip it; her text for the update
+    already went.
+  steps:
+  - failures
+  hints:
+  - Could this ever succeed on a retry?
+  - Some failures are permanent.
+  - Mark the address dead and skip it from then on.
+- id: three-at-night
+  case: At 23:40 in Noor's night, her code, a parcel update and the sale arrive. What reaches her phone,
+    and when?
+  passes: The code now, the parcel push now and silent, its text in the morning, and the sale's push held
+    until morning.
+  steps:
+  - quiet-hours
+  hints:
+  - Which one is she waiting for?
+  - The rule depends on the class and the channel.
+  - Codes now, everyday silently or in the morning, marketing held.
+self_check:
+  mid:
+  - I asked how fast each kind must arrive, and what a person chooses.
+  - I stored each request before answering, and sent from a queue.
+  - I planned one send per channel the person allows.
+  - I kept codes apart from marketing.
+  senior:
+  - I had the team send its own key, and kept one row per team and key.
+  - I built send ids that come out the same on a rerun.
+  - I claimed each send with one conditional write.
+  - I worked out the code's wait behind the sale.
+  - I paced each provider account with a shared limit.
+  staff:
+  - I settled a lost answer by asking the provider, with a claim longer than the call's timeout.
+  - I said where a rare double remains, and why codes may be sent twice.
+  - I planned campaigns in pages, only as fast as they leave.
+  - I read each failure to choose retry, stop or switch, and covered the night.
+variants:
+- id: inbox
+  title: An inbox inside the app
+  change: Add an inbox in the app that keeps every notification a person got. What new store do you need,
+    and how does it relate to the other channels?
+- id: two-regions
+  title: Two regions
+  change: Run the service in two regions, each able to take over. How do you keep a send from going out
+    from both?
+- id: digests
+  title: Daily digests
+  change: Bundle a person's everyday notifications into one email a day. What holds them, and what happens
+    to one that's urgent?
