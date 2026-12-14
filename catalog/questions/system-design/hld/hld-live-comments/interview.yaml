@@ -1,0 +1,263 @@
+# The interviewer's notes for Live Comments, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: Let's design live comments for a video app. Take Mira, a creator who streams a cup semi-final
+  with her own commentary, and a million people watch. Viewers comment as they watch. How would you build
+  it?
+clarifications:
+- ask: How many people watch, and how big does one room get?
+  answer: About {{peak_viewers}} across every live video at the evening peak. The biggest room on a normal
+    day has {{big_viewers}}. A final once a year has {{mega_viewers}}.
+  shows: question
+- ask: How many of them write, and how bursty is it?
+  answer: On a quiet stretch, {{comment_share}} of a room post in a minute. At a big moment, {{burst_share}}
+    of the room post within {{burst_s}}.
+- ask: Must every viewer see every comment?
+  answer: No. Viewers should feel the room, see their own comment at once, and see the creator's replies.
+    The creator's tools may show more.
+- ask: How fast must a comment appear?
+  answer: Within one to two seconds of posting, for viewers close to live.
+- ask: Do all viewers watch the same moment?
+  answer: No. The video reaches each viewer a few seconds behind live, more on a weak network. Two viewers
+    can be ten seconds or more apart.
+- ask: What must be kept out?
+  answer: Abuse and spam. Creators keep lists of blocked words, and they and their moderators can remove
+    a comment or ban a viewer.
+- ask: Can a comment be lost, and does order matter?
+  answer: A few missing from the live screen is fine. A comment we accepted must be kept, for the recording,
+    the creator and any appeal. The order should look sensible; one exact order across the service isn't
+    needed.
+- ask: What happens when the broadcast ends?
+  answer: The video stays up as a recording, and its comments should appear at the moment they were written
+    about.
+- ask: Do we carry the video too?
+  answer: No. Another system carries it, and each viewer's app knows where its video is.
+path:
+- phase: Scope, and the room sizes
+  minutes: 5
+  steps: []
+- phase: 'Getting a comment to viewers: open connections, many servers'
+  minutes: 8
+  steps:
+  - small-room
+  - many-servers
+- phase: What each viewer sees, and who chooses it
+  minutes: 12
+  steps:
+  - cap-per-viewer
+  - one-pick
+- phase: Keeping comments, regions, limits and moderation
+  minutes: 12
+  steps:
+  - keep-every-comment
+  - region-copies
+  - quick-checks
+  - score-first
+- phase: The final, the video's moment and the recording
+  minutes: 8
+  steps:
+  - split-room
+  - video-moment
+  - replay
+probes:
+- step: small-room
+  first: A viewer posts a comment. How does it reach everyone watching within a second?
+  push:
+  - Who starts the conversation when a new comment arrives?
+  good: Posts over a plain request, and keeps one open connection per viewer, such as a WebSocket, so
+    the server pushes. Knows asking every second works but wastes a request a second per viewer.
+- step: many-servers
+  first: Mira's room has {{big_viewers}}, and one server holds {{conn_planned}}. Where does each viewer
+    connect?
+  push:
+  - How does a comment find every server that holds her viewers?
+  - What if each viewer goes to the least busy server?
+  good: Runs many connection servers per region, places a room's viewers together by video, and gives
+    each room a channel that servers subscribe to on their first viewer. Sees that placing anywhere makes
+    every server take every big room's comments.
+- step: cap-per-viewer
+  first: At the big moment, {{burst_rate}} arrive in Mira's room. What does one server send?
+  push:
+  - What does one server's network card take?
+  - How many comments can a person read?
+  good: Works out that every comment to every viewer breaks a server's network card, even on a quiet stretch.
+    Caps each viewer at what a person can read, about {{shown_rate}}, sent as a small batch every {{batch_ms}},
+    so the server's bytes stop growing with the burst.
+- step: one-pick
+  first: Two brothers watch side by side on different servers. Do they see the same comments?
+  push:
+  - Who should choose which few are shown?
+  - How does the choice let the creator's replies through, and still let anyone be seen?
+  good: 'Sees that servers choosing on their own give different rooms. Picks once per room in one place,
+    a hub whose machine a small consistent directory records: creator first, then one author not shown
+    lately drawn at random, repeats counted once, plus a random place drawn from every comment.'
+- step: keep-every-comment
+  first: Which comments do you keep, and how do you order them?
+  push:
+  - A phone loses the answer and sends the comment again. What do you store?
+  - Why not order by the phone's clock?
+  good: Keeps every accepted comment, shown or not, in a log split by video with several copies, says
+    it's accepted once most copies hold it, and orders by a number the room's owner hands out. Uses a
+    client id on each comment to store a retry once; the owner remembers recent ids.
+- step: region-copies
+  first: Lena watches in another region, across an ocean. What crosses the ocean for her room?
+  push:
+  - What happens at kick-off when many far servers join at once?
+  - Does your answer save any bandwidth on the servers?
+  good: Sends each batch once per region to a copy point that fans out nearby and keeps the last few batches
+    for joining servers. A region runs a few, each holding some rooms. Says it saves crossings and joins, not bytes, and that the hub's own load was
+    small.
+- step: quick-checks
+  first: One viewer's script posts {{vik_rate}}, changing the link a little each time. How often does
+    it reach the room?
+  push:
+  - Where would you stop him, and what is the key of that limit?
+  - Could a retry of an honest comment be refused?
+  good: Works out his share of the random place, and limits each viewer per room before the owner of the
+    room, in a store keyed by viewer and room with one atomic check-and-set that expires after one gap.
+    Lets a comment with the same id and text as the last one that passed skip the gap and repeat checks,
+    never the ban, word or model checks, and saves the id only when a comment passes.
+- step: score-first
+  first: A slur that no word list knows is posted at the big moment. What happens?
+  push:
+  - Your model takes too long. What happens to the comment?
+  - What does the person who wrote it see?
+  good: Scores every comment before it can be shown, inside about {{model_ms}}. Never shows an unscored
+    comment except from long-trusted accounts, so a slow model makes the room calmer. Shows a high-scoring
+    comment to its author only. Keeps the score in the log, and sends removals down with the batches.
+- step: split-room
+  first: The final's big moment brings {{mega_rate}}. One room owner takes {{hub_capacity}}. What breaks?
+  push:
+  - What in your design is keyed by the video?
+  - Who decides to split, and when?
+  good: Lists what is keyed by the video, splits the big room's intake by author across about {{slices}}
+    parts that number and log, and keeps one owner that picks from their candidates. Each part offers
+    one random comment with its arrival count, and the owner weights by count. Plans the split before
+    kick-off; for a surprise surge, the hub watches its rate and asks for parts past {{hub_target}}, while
+    the comment service turns the excess away with try again.
+- step: video-moment
+  first: One viewer is fifteen seconds behind another. When should the slower one see a comment about
+    a goal?
+  push:
+  - Whose clock would you trust?
+  - What if a viewer pauses for a minute?
+  good: Stamps each comment with the author's position in the video, checks it against the newest moment
+    of the broadcast, and has each app hold a comment until its own video gets there. Caps the hold by
+    count, {{hold_comments}}, about {{hold_min}} of reading, dropping the oldest; never shows early.
+- step: replay
+  first: The broadcast ends. How do comments play back with the recording?
+  push:
+  - Why not query the log as people watch?
+  good: Builds static files per stretch of video from the log after the broadcast, sorted by moment, with
+    low-score or cleared comments and none removed, live picks first, capped per file. Serves them from
+    a content network, and rebuilds a file under a new version on a later removal, named in a small index
+    kept only a minute.
+- step: hub-takeover
+  first: A room's owner stops answering, then wakes up. What happens?
+  good: A directory holds each room's owner and lease; when the lease lapses it names a new owner with
+    a higher owner number, which writes it to the log before reading the last number. The log and the
+    relays refuse the old owner. Nothing accepted is lost, since it's in the log, and the new owner resends
+    recent removals.
+- step: removals
+  first: A moderator removes a comment that already went out. What happens?
+  good: The hub logs the removal first, repeats a marker in every batch for as long as an app may hold a comment,
+    drops it from the relays' recent batches, and rebuilds the recording's file.
+- step: server-dies
+  first: A connection server holding {{conn_planned}} dies. What happens next?
+  good: Apps notice the batches stop, and reconnect after a short random wait, placed by video on another
+    server, which gets the last few batches from its region's copy point. Viewers miss a few seconds of
+    comments.
+wrong_roads:
+- says: Send every comment to every viewer
+  exposes: That's {{naive}} at the big moment, and more bytes than a server's network card, even on a
+    quiet stretch.
+  shows: server-load
+- says: Make every viewer a subscriber of a broker topic for the video
+  exposes: A million subscriptions in one place, and every join at kick-off lands on it.
+- says: Let each server choose its own share
+  exposes: Viewers side by side see different rooms.
+  shows: two-servers@apart
+- says: Order comments by the time on each phone
+  exposes: A phone three minutes fast jumps ahead of everyone, and it says nothing about what each viewer's
+    video showed.
+- says: Show comments first and moderate after reports
+  exposes: A million people read it before the first report.
+- says: Keep a count per room in a shared store
+  exposes: Every comment of the burst updates one entry on one machine.
+- says: Replay comments by when they arrived
+  exposes: Every comment lands seconds early, and a break in the broadcast shifts all later ones.
+- says: Pick each room's hub machine by a hash of the video's id
+  exposes: Every server finds the same machine, but when it dies the hash still points there. A small directory
+    that records each room's owner and lease can move the room.
+levels:
+  mid: Reaches open connections, many servers placed by video with a channel per room, and a cap on what
+    each viewer gets once pushed. Keeps comments in a log and limits each viewer. Needs help on who chooses
+    the share.
+  senior: Caps each viewer from the numbers without a push, and picks once per room in one place so everyone
+    sees the same room. Keeps every comment numbered in a log with retries stored once, limits per viewer
+    and room before the hub, and scores before showing with an answer for a late model.
+  staff: Also sends once per region and says what that does and doesn't save, splits the final's room
+    by author while one owner still picks, and stamps comments with the video's moment for live and recording.
+    Covers a hub dying while only slow, removals after a comment went out, and a server's viewers reconnecting
+    at once.
+rubric:
+- dimension: requirements
+  strong: Asks how big rooms get, how bursty, whether everyone sees everything, how fast, what to keep
+    out, what must be kept, and whether viewers watch the same moment.
+  weak: Treats it as a group chat and never asks what a viewer should see.
+  level:
+    mid: Asks room size and speed.
+    senior: Asks whether every viewer must see every comment, and what must be kept.
+    staff: Also asks about viewers at different delays and the recording, before designing.
+- dimension: estimation
+  strong: 'Gives the room sizes, then does each sum where it decides something: one server''s bytes against
+    its network card, one batch against a burst, and the final against one hub.'
+  weak: Opens with long arithmetic that decides nothing, or never counts what fan-out costs.
+  level:
+    mid: Counts comments a second in the biggest room.
+    senior: Shows that every comment to everyone breaks a server, even when quiet.
+    staff: Also works the final against one owner and the time budget from post to screen.
+- dimension: architecture
+  strong: Connection servers placed by video, one owner per room that numbers, logs and picks, a copy
+    point per region, checks and a model before the owner, and static files for the recording.
+  weak: One broker topic per video with a million subscribers, and every comment to every viewer.
+  level:
+    mid: Reaches connection servers and a channel per room.
+    senior: Adds one owner per room that picks and logs, and checks before it.
+    staff: Adds regional copy points, the split for the final and the recording files, each tied to a
+      need.
+- dimension: deepDive
+  strong: Explains how the owner picks and why it is the same for everyone, how a retry is stored once,
+    why a late score means not shown, and how a comment lines up with each viewer's video.
+  weak: Names a broker and a filter without saying how either behaves under a burst.
+  level:
+    mid: Explains the cap per viewer once shown the numbers.
+    senior: Designs the picking rules and the retry, and the late-model rule.
+    staff: Designs the moment stamp and hold, and a hub that dies while only slow.
+- dimension: tradeoffs
+  strong: 'Says what each choice costs: most comments unseen, one machine per room, an extra hop per region,
+    a store read per comment, scoring machines, held good comments, a build per broadcast.'
+  weak: Presents every choice as free.
+  level:
+    mid: Names the cost of the cap once asked.
+    senior: Weighs picking per server against one owner, and limits at the owner against before it.
+    staff: Says what a regional copy point doesn't save, and when they would split a room.
+- dimension: communication
+  strong: Starts with a small room, and names the number or viewer that breaks each step before fixing
+    it.
+  weak: Draws the final system first, and can't say why each part is there.
+  level:
+    mid: Explains each part when asked why it's there.
+    senior: Leads the design, naming what breaks before each change.
+    staff: Keeps time across phases, and steers to the hardest open problem.
+notes: 'Never hand over a fix. When a candidate is stuck, ask a smaller question, such as how many comments
+  a person can read, or whether two viewers side by side see the same thing. The good answers above are
+  for judging, not for saying. Listen first for the fan-out sum: most candidates send every comment to
+  every viewer and never count it; let their own numbers show it breaks. Don''t name the picking or the
+  late-score rule; let the candidate describe them. A candidate who limits Vik at the hub is on a road
+  that works at a cost; ask where his comments already went. A fallback where the comment service keeps
+  a looser limit in its own memory while the limits store is down is fine; it is not the wrong road of
+  counting per room. Regional copy points are a trade, not a fix for an overloaded hub; a candidate who
+  says they save server bandwidth is wrong. Both a random split of the final''s room and per-server picking
+  fail the same-room requirement. Judge by what the candidate reached alone: a step reached only after
+  a nudge counts a level lower. Keep to the phase minutes, and move on when a phase runs out, so every
+  phase gets asked.'
