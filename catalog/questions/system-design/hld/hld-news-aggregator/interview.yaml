@@ -1,0 +1,242 @@
+# The interviewer's notes for News Aggregator, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: Let's design a news aggregator. It collects articles from thousands of publishers, shows the
+  articles about one event as one story, and gives each reader a ranked front page of their own. Take
+  one reader, Noor, who follows science. How would you build it?
+clarifications:
+- ask: How many publishers, and how much do they post?
+  answer: About {{publishers}}. About {{big_publishers}} post all day, and the rest much less. Together,
+    about {{articles_per_day}}.
+  shows: question
+- ask: How fresh do stories need to be?
+  answer: On a page within a few minutes. A busy publisher's post within about {{fresh_target_min}}.
+- ask: How many readers?
+  answer: '{{dau}}, each opening the front page about {{loads_per_reader}}. The busiest evening hour has
+    {{peak_factor}} the average.'
+- ask: Do we host the articles?
+  answer: No. A title, a snippet, an image link and the text we need for grouping. Readers click through.
+- ask: What makes a page personal?
+  answer: The reader's interests, plus how big and how fresh a story is. Each reader comes with an interest
+    vector; we only read it. Signed-out readers get a shared page.
+- ask: What about edits and removals?
+  answer: A removed article stops showing within about a quarter of an hour of us being told, and soon
+    after we notice when nobody tells us. Publishers can also send a takedown.
+- ask: Which languages?
+  answer: Many. Stories are grouped within one language only.
+- ask: Do we need search or notifications?
+  answer: Not now.
+path:
+- phase: Scope, and the two sizes
+  minutes: 5
+  steps: []
+- phase: 'Collecting: a first design, and how often to check'
+  minutes: 8
+  steps:
+  - first-page
+  - how-often
+- phase: Grouping one event, and two articles at once
+  minutes: 12
+  steps:
+  - same-event
+  - two-at-once
+- phase: Ranking for each reader at the evening peak
+  minutes: 12
+  steps:
+  - personal
+  - keep-pages
+- phase: Edits, removals and takedowns
+  minutes: 8
+  steps:
+  - look-again
+  - pulled-story
+  - takedown
+probes:
+- step: how-often
+  first: Harbour Post, a busy outlet, posts every few minutes. Ridge Weekly, a small one, posts twice
+    a week. How often do you check each?
+  push:
+  - What does checking everyone every minute cost?
+  - What if a publisher pings you when it posts?
+  good: 'Gives each publisher its own interval from its recent post rate, between a short bound of {{big_poll_min}}
+    and a long one of {{small_poll_min}}. Asks for the feed only if it changed, caps requests per publisher,
+    and treats pings as hints. Knows everyone every minute is {{poll_flat_qps}} against {{poll_qps}}:
+    a trade, not a break.'
+- step: same-event
+  first: Two outlets report the same quake, titled "Quake shakes Tarvo" and "Tremor rattles Tarvo valley".
+    How do you show them as one story?
+  push:
+  - Why not match on the text?
+  - What do you compare a new article with?
+  good: Compares articles by meaning with a model's vectors, keeps an average per story, and joins the
+    nearest open story if close enough. Says titles and text hashes miss two outlets' own words, and that
+    comparing with the average keeps a chain of near events apart. Knows the open stories, {{open_clusters}},
+    fit in memory at {{cluster_bytes}}.
+- step: two-at-once
+  first: Two of those articles reach two of your workers a few milliseconds apart. What happens?
+  push:
+  - Would a faster search fix it?
+  - How many workers may file one language's articles?
+  - Is that fast enough?
+  good: 'Sees both search before either writes, so two stories open. Lets one consumer per language file
+    articles in turn, fed by a queue, with the slow vectors made in parallel. Sizes it: the busiest language
+    gets {{lang_peak_qps}} at peak, so its consumer is busy {{cluster_busy}} of the time. Commits its
+    queue place after the write, and skips a replayed article with the same hash.'
+- step: personal
+  first: How do you put the quake at the top of Noor's page, and the Cup final at the top of a sport fan's?
+  push:
+  - Do you score every story there is?
+  - What about readers of a small language?
+  good: Scores closeness to the reader's interests, size and freshness. Scores only a pool of each language's
+    biggest and freshest stories, {{candidate_pool}}, held in each ranker's memory and reloaded every
+    minute.
+- step: keep-pages
+  first: At the evening peak you get {{peak_read_qps}}. How often do you rank a page?
+  push:
+  - What does ranking every load cost?
+  - Why not rank everyone ahead of time?
+  - How fresh is a page then?
+  good: Works out ranking every load, {{every_load_cores}}, against ranking ahead, {{ahead_cores}}. Ranks
+    on a miss and keeps the page for {{feed_ttl_min}}, so {{ranker_cores}}. Adds up the waits to {{fresh_big_min}}
+    for a busy publisher's post, and serves a shared page when the rankers are full.
+- step: look-again
+  first: Ridge Weekly quietly deletes an article at 11:00 and tells nobody. How do you find out?
+  push:
+  - What if Ridge Weekly's site is down for an hour?
+  - What stops the article coming back?
+  - What if the page now sends you to the home page?
+  good: Rechecks on a schedule that spreads out with age, and every {{pool_recheck_min}} for articles
+    on pages. Counts only a not found or gone answer seen twice. Marks the article removed for good rather
+    than deleting its row, so a late recheck or a replay can't bring it back. Treats a redirect home or a
+    near-empty page as suspect, and confirms it the same way.
+- step: pulled-story
+  first: That article's story is on nearly every reader's kept page. What do you do about those pages?
+  push:
+  - Why not delete them?
+  - What do the pages hold?
+  good: 'Doesn''t delete them: at peak that sends {{cold_over}} the load to the rankers. Keeps only story
+    ids in a page and reads the story rows on each load, with a row cache of {{row_cache_s}}, skipping
+    removed stories and filling from spares. Or lets pages run out and says that meets the limit but delays
+    edits.'
+- step: takedown
+  first: Harbour Post sends a takedown while the English grouping consumer is down after a bad release,
+    maybe for an hour. How is it gone in a quarter of an hour?
+  push:
+  - Who writes the story row?
+  - How do you know the takedown is real?
+  good: Writes the address at once to a small removed list that each feed server reloads every {{row_cache_s}},
+    and queues a gone event for the consumer. Keeps one writer for stories. Checks a signature with the
+    publisher's key, and that the address belongs to that publisher; an unsigned request only moves a
+    recheck earlier. Drops an address from the list once the consumer has applied it.
+- step: owner-stops
+  first: Your English consumer stalls for a minute, then wakes up. Meanwhile another has taken over. What
+    happens?
+  good: A lease with a rising number that the story store checks on every write, so the old one's writes
+    are refused. The new one records its number in the story store first, then rebuilds and resumes from
+    the committed place; a replay with the same text hash and fetch time is skipped.
+- step: wire-copies
+  first: A wire story is printed word for word by fifty outlets. Is it the biggest story of the day?
+  good: Folds copies into one article with a fingerprint where near texts get near fingerprints, and counts
+    distinct reports for a story's size, so all copies of one wire story count once, and one publisher counts
+    once.
+- step: breaking-news
+  first: A big story breaks. Noor's page was kept a minute ago. When does Noor see it?
+  good: Up to the keep time. Keeps a short breaking list per language, read on every load like the removed
+    list, and puts the story near the top.
+- step: stories-drift
+  first: Two open stories turn out to be the same event. What now?
+  good: The language's consumer merges them itself, so it can't race with a join. The old story points
+    to the new one, and kept pages follow the pointer.
+wrong_roads:
+- says: Match articles on their titles or a hash of their text
+  exposes: Two outlets in their own words share almost nothing; a hash only catches reprints.
+  shows: three-matches@by-hash
+- says: Let any worker search and write the stories at once
+  exposes: Two articles about one event, a few milliseconds apart, each open a story.
+  shows: two-workers@race
+- says: One worker does all the grouping, embedding too
+  exposes: Making vectors is slow, about {{embed_per_s}} a core; only the search and write need one writer.
+- says: Rank every reader's page on every load
+  exposes: It works at a cost of {{every_load_cores}}; most loads repeat a page from a minute ago.
+  shows: ranking-cores@two-ways
+- says: Rank everyone ahead of time
+  exposes: '{{ahead_cores}}, nearly all for readers who aren''t there.'
+  shows: ranking-cores@two-ways
+- says: Delete every kept page that lists a pulled article
+  exposes: At peak, the top story is on nearly every page, so the rankers get {{cold_over}} their load.
+  shows: ranking-cores@cleared
+- says: Delete the row of a removed article
+  exposes: A late recheck or a replay writes it back.
+- says: Send a takedown through the grouping queue
+  exposes: It waits for a stopped consumer, past the quarter hour.
+  shows: takedown-wait@wait
+levels:
+  mid: Collects with a crawler into a table, checks busy publishers more often, groups by meaning into
+    stories, and ranks a page per reader. Keeps pages in a cache once pushed, and handles removals with
+    rechecks.
+  senior: Sets each publisher's interval from its post rate. Finds the two-workers race and fixes it with
+    one consumer per language behind a queue, sized against the busiest language. Ranks from a pool, on
+    a miss, with the core counts worked out. Marks removals for good.
+  staff: Separates the slow embedding from the one-writer filing, and says how a stalled consumer is fenced
+    off. Keeps story ids in pages and reads rows on load rather than purging the cache, with the peak
+    load to show why. Adds a removed list for takedowns and confirmed rechecks, and states every freshness
+    and removal bound honestly.
+rubric:
+- dimension: requirements
+  strong: Asks how many publishers and how they differ, how fresh, how many readers, what makes a page
+    personal, and how fast a removal must show.
+  weak: Designs one ranked list, and never asks about freshness or removals.
+  level:
+    mid: Asks about publishers, readers and freshness.
+    senior: Asks how fast removals must show, and whether languages mix.
+    staff: Separates a busy publisher's budget from a quiet one's, and told from untold removals, before
+      designing.
+- dimension: estimation
+  strong: 'Gives the two sizes up front, then does each sum where it decides something: the checks a second,
+    one consumer''s load, the ranker cores.'
+  weak: Opens with long arithmetic that decides nothing, or never sizes the ranking.
+  level:
+    mid: Works out page loads at peak.
+    senior: Sizes the rankers three ways and the busiest language's consumer.
+    staff: Adds up the freshness path and the load of an emptied cache, and says what each decides.
+- dimension: architecture
+  strong: A scheduler and crawlers, an article queue, embedding workers, a language queue with one consumer
+    each, a story store, rankers with pools, a page cache, and a removed list.
+  weak: One service that fetches, groups and ranks on every page load.
+  level:
+    mid: Reaches crawlers, a grouping step, a ranker and a cache.
+    senior: Puts the grouping behind a queue with one writer per language.
+    staff: Keeps ids in pages, adds the removed list, and ties each part to a need.
+- dimension: deepDive
+  strong: Explains why two workers open two stories and why one consumer stops it. Explains why a removed
+    article is a mark, not a deleted row.
+  weak: Names vectors and a cache without saying what breaks without them.
+  level:
+    mid: Sees the two-workers race once shown a case.
+    senior: Finds the race alone and sizes the fix.
+    staff: Covers a stalled consumer, replays and events that cross.
+- dimension: tradeoffs
+  strong: 'Says what each choice costs: polling bytes, a threshold to tune, one consumer''s speed, a page
+    minutes old, row reads on every load.'
+  weak: Presents every choice as free.
+  level:
+    mid: Names the cost of the cache once asked.
+    senior: Weighs ranking on every load, ahead and on a miss with numbers.
+    staff: Names a cost for every choice unasked, and says when they'd choose differently.
+- dimension: communication
+  strong: Starts simple, and names what breaks each step before fixing it.
+  weak: Draws the final system first, and can't say why each part is there.
+  level:
+    mid: Explains each part when asked.
+    senior: Leads the design, naming what breaks before each change.
+    staff: Keeps time across phases, and steers toward the race and the removals.
+notes: 'Never hand over a fix. When a candidate is stuck, ask a smaller question about the case, such
+  as what each worker sees when it searches. Don''t describe a mechanism or give its sizes; the good answers
+  above are for judging, not for saying. Listen for the race. Most candidates let any worker group any
+  article and never see two stories open for one event; let their own walk through the two articles show
+  it, and don''t say the flaw first. A candidate who checks every publisher every minute isn''t wrong:
+  ask what it costs, since it''s a trade. Ranking every load also works at a cost; ask for the numbers.
+  Keeping pages and letting them run out meets the removal limit; ask what it does to edits. Deleting
+  kept pages is the real wrong road at peak. A consumer that stops is not a second writer: a second writer
+  is two consumers on one language at once. Judge by what the candidate reached alone: a step reached
+  only after a nudge counts a level lower. Keep to the phase minutes, and move on when a phase runs out,
+  so every phase gets asked.'

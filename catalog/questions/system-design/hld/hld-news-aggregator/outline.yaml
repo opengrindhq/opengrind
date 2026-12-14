@@ -1,0 +1,665 @@
+# News Aggregator: the story's spine, written before any other file, from the question alone.
+# Every other file of the question names these step ids. A number is an id in
+# numbers.yaml; a picture is an id in figures.yaml (map:<step> is the growing map's
+# stage for that step; <figure>:<group> is a staged figure shown up to that group).
+# v2, 14 Dec 2026: the outline review folded in (a shared index, then one per consumer;
+# two queues; gone seen twice; a confirmed recheck writes the removed list too; pools
+# per language; how-often as a trade; honest bounds; two more go-deeper pushes).
+outline: 1
+question: hld-news-aggregator
+
+hard: >-
+  It is three small problems that must agree. Publishers differ wildly, so one
+  way of checking them is either wasteful or slow. Two articles about one event,
+  handled at the same moment, can each open a story of their own. And every
+  reader wants a page of their own, while a pulled article must vanish from
+  pages that were already built.
+
+way_in:
+  main: grow-by-requirement
+  also: [grow-by-pressure, two-people-one-thing]
+  why: >-
+    The question names four jobs: collect, group, rank for each reader, and
+    follow edits and removals. A newcomer can follow a crawler, a table and a
+    newest-first page in the first minute. Then each job is met in turn, and
+    each one changes something the last step built. Two pressures join in: a
+    number (page loads at peak) decides how often we rank, and a race (two
+    articles about one event at the same moment) decides how many workers may
+    group one language. The problem set in the question, two outlets reporting
+    one quake in their own words, is half answered in step 3 and fully in step 4.
+
+example:
+  story: >-
+    A quake hits the town of Tarvo early one morning. Harbour Post, a busy
+    publisher that posts all day, and Ridge Weekly, a quiet one that posts
+    twice a week, both report it, seconds apart and in their own words. Noor,
+    a reader who follows science, opens the front page. Later Ridge Weekly
+    quietly pulls its article, which had the strength of the quake wrong. That
+    evening, with the Tarvo story on nearly every page, Harbour Post sends a
+    takedown for one of its articles.
+  small: >-
+    Two open stories in English, "Ferry strike" and "Cup final". At 6:16 two
+    workers each take one quake article: Harbour Post's "Quake shakes Tarvo" and
+    Ridge Weekly's "Tremor rattles Tarvo valley", a few milliseconds apart. Each
+    searches the open stories, finds nothing close, and opens a story. Noor sees
+    the quake twice. The question shows only the two titles, as a problem to
+    keep in mind: how does Noor get one story? Step 3 groups by meaning; step 4
+    stops the two workers from both opening one.
+  values:
+    reader: Noor
+    event: 'the Tarvo quake'
+    busy_publisher: 'Harbour Post'
+    quiet_publisher: 'Ridge Weekly'
+    titles: ['Quake shakes Tarvo', 'Tremor rattles Tarvo valley']
+    other_stories: ['Ferry strike', 'Cup final']
+    time: '6:16'
+
+scope:
+  asks:
+    - you: How many publishers, and how much do they post?
+      them: About {{publishers}}, of which {{big_publishers}} post all day. Together they post about {{articles_per_day}}.
+    - you: How fresh must a story be?
+      them: On a reader's page within a few minutes. For a busy publisher, within about {{fresh_target_min}} of posting.
+    - you: How many readers?
+      them: '{{dau}}, each opening the front page about {{loads_per_reader}}.'
+    - you: Do we host the article text?
+      them: No. Keep a title, a snippet, an image link and the text we need for grouping. The reader clicks through to the publisher.
+    - you: What makes a front page personal?
+      them: The reader's interests, plus how big and how fresh a story is. A reader who isn't signed in gets a shared page.
+    - you: What if a publisher edits or removes an article?
+      them: A removed article stops showing within about a quarter of an hour of us being told, and soon after we notice when nobody tells us. A publisher may also send a takedown.
+    - you: Which languages?
+      them: Many. Stories are grouped within one language only.
+  must:
+    - Collect articles from thousands of publishers, all day.
+    - Show the articles about one event as one story.
+    - Give each reader a ranked front page of their own.
+    - Follow edits and removals after the first fetch.
+  well:
+    - A busy publisher's post on pages within about {{fresh_target_min}}; any post within minutes.
+    - '{{peak_read_qps}} at peak, and a slow publisher never slows a page.'
+    - A removed article gone within about a quarter of an hour of us being told.
+    - Never overload a publisher.
+  not_now:
+    - Paywalls, comments, search, notifications and ad targeting.
+    - Translation across languages, and learning interests from clicks. We only read each reader's interest vector.
+
+numbers_that_matter:
+  - n: crawl_qps
+    decides: >-
+      Collecting is the small side: feed checks, article fetches and rechecks
+      together. A modest fleet of crawlers is enough.
+  - n: peak_read_qps
+    decides: >-
+      Reading is far bigger, so the page load is where the cost lives, and
+      where most of the design goes.
+
+steps:
+  - id: first-page
+    title: Collect articles and show the newest
+    reason:
+      kind: requirement
+      says: 'Readers open a front page and see what publishers just posted.'
+    idea: >-
+      A crawler wakes on one timer, every few minutes, and reads each
+      publisher's feed, its list of newest articles. Each new link is fetched,
+      and a row goes into an articles table: address, title, snippet, time. The
+      address is unique, so a link seen twice is one row. The front page is a
+      query: the newest articles, newest first.
+    moves: [simplest-design, real-sql]
+    cost: One timer for every publisher, and a page that is just a list of articles.
+    leaves_open: >-
+      How often should the timer fire? Harbour Post posts every few minutes;
+      Ridge Weekly posts twice a week.
+    numbers: []
+    term: feed
+    pictures: [map:first-page, articles-table, newest-page]
+    ask: What's the simplest thing that gets publishers' new articles onto a page?
+    wrong:
+      - says: 'Wait for each publisher to tell us when it posts'
+        breaks: 'many publishers never send word, and a lost message is never noticed'
+    exit: What does the crawler read from each publisher, and what does the page query?
+
+  - id: how-often
+    title: Decide how often to check each publisher
+    reason:
+      kind: number
+      n: poll_flat_qps
+      against: poll_qps
+      says: >-
+        Checking every publisher each minute is {{poll_flat_qps}}, and nearly
+        all of them find nothing new. Checking every five minutes leaves Harbour
+        Post's news up to five minutes late, half its budget.
+    idea: >-
+      Give each publisher its own interval, set from how often it posted over
+      the last day, between a short bound of {{big_poll_min}} and a long one of
+      {{small_poll_min}}. A publisher that posts all day stays at the short
+      bound. Each check asks for the feed only if it changed since last time,
+      so a quiet feed costs one small answer. A cap per publisher keeps us
+      polite however many crawlers run. A ping from a publisher only moves its
+      next check earlier.
+    moves: [options-with-verdicts, deciding-number]
+    options:
+      - try: 'Check everyone every minute'
+        verdict: 'works at a cost'
+        why: 'several times the checks and the bytes, nearly all finding nothing, and a quiet publisher asked every minute for two posts a week'
+      - try: 'Check everyone every five minutes'
+        verdict: 'works at a cost'
+        why: 'Harbour Post is up to {{small_poll_min}} late, half its budget, before the rest of the path adds its waits'
+      - try: 'An interval per publisher, set by how often it posts'
+        verdict: 'our pick'
+    cost: >-
+      A quiet publisher that suddenly posts is noticed up to {{small_poll_min}}
+      late. Ridge Weekly's quake report is one of those.
+    leaves_open: Harbour Post and Ridge Weekly both report the quake. The page shows two unrelated rows.
+    numbers: [publishers, big_publishers, poll_flat_qps, poll_qps, big_poll_min, small_poll_min]
+    term: adaptive-polling
+    pictures: [map:how-often, two-publishers, checks-a-second]
+    ask: Harbour Post posts all day and Ridge Weekly twice a week. Should both be checked the same way?
+    wrong:
+      - says: 'Check everyone every minute'
+        works_at_a_cost: 'several times the checks, nearly all of them finding nothing'
+      - says: 'Rely on pings from publishers'
+        breaks: 'many send none, and a lost ping is never noticed'
+      - says: 'Lengthen the wait after every empty check'
+        breaks: 'Harbour Post often goes a few minutes without a post, so it would drift to the long bound and be late'
+    exit: What sets a publisher's interval, and what does a quiet publisher cost us?
+
+  - id: same-event
+    title: Show one event as one story
+    reason:
+      kind: example
+      says: 'The problem: "Quake shakes Tarvo" and "Tremor rattles Tarvo valley" are one event, and Noor sees two rows.'
+    idea: >-
+      Turn each article's text into an embedding, a list of numbers where
+      articles about the same thing sit close together. A story keeps the
+      average of its articles' embeddings. The open stories sit in one shared
+      index, kept in memory, that every grouping worker searches and writes. A
+      new article finds the nearest open story; if it is close enough, it
+      joins, and otherwise it opens a story. Comparing with the average, not
+      the latest article, makes a chain of near events less likely to become
+      one story. A story stays open for {{open_days}}. For now, any worker may
+      take any article.
+    moves: [tiny-example, options-with-verdicts, know-first]
+    worked: >-
+      Know first, nearest by meaning. Two embeddings are close when their
+      articles say similar things in any words. The open stories are "Ferry
+      strike" and "Cup final". Harbour Post's quake article is far from both,
+      so it opens "Tarvo quake". Ridge Weekly's comes next, lands close to
+      "Tarvo quake", and joins it.
+    options:
+      - try: 'Match on the same title'
+        verdict: breaks
+        why: 'outlets word titles differently, as the two quake titles show'
+      - try: 'A near-duplicate hash of the text'
+        verdict: breaks
+        why: 'it catches a reprinted wire story, not two outlets writing their own'
+      - try: 'Nearest open story by meaning'
+        verdict: 'our pick'
+    cost: >-
+      A model turns every article into an embedding, and one closeness
+      threshold has to be tuned. Too loose and events merge; too tight and one
+      event splits.
+    leaves_open: Two quake articles reach two workers a few milliseconds apart.
+    numbers: [open_days, open_clusters, cluster_bytes]
+    term: embedding
+    pictures: [three-matches, story-points, map:same-event]
+    ask: Two outlets report one quake in their own words. How do we know they belong together?
+    wrong:
+      - says: 'Same title, or same words'
+        breaks: '"Quake shakes Tarvo" and "Tremor rattles Tarvo valley" share one word'
+      - says: 'Compare with the story''s newest article'
+        breaks: 'each article can drift a little, so a chain of near events becomes one story'
+    exit: Why compare a new article with a story's average and not its newest article?
+
+  - id: two-at-once
+    title: Handle two articles about one event at once
+    reason:
+      kind: example
+      says: >-
+        At 6:16 one worker takes Harbour Post's article and another takes Ridge
+        Weekly's. Each searches, each finds nothing close, each opens a story.
+        Noor sees the quake twice.
+    idea: >-
+      Let only one worker write a language's stories. Crawlers put each article
+      on an article queue, a list of messages kept for a few days. Many
+      embedding workers take from it, since embedding is the slow part and
+      shares nothing. Each puts the article and its embedding on a second
+      queue, split by language. One consumer per language reads its part, one
+      article at a time, and holds that language's open stories in memory. So
+      the second quake article always finds the story the first one opened. It
+      commits its place in the queue only after the story row is written, so a
+      crash replays from there. Each message carries the text hash and fetch
+      time: the same hash or an older fetch is skipped, a newer one replaces
+      the old version. A restart rebuilds the open stories from the story store.
+    moves: [wrong-answer-failing, options-with-verdicts, deciding-number]
+    options:
+      - try: 'Make the search faster'
+        verdict: breaks
+        why: 'the gap is between the search and the write, and both workers still fall in it'
+      - try: 'Lock the language in the story store for each article'
+        verdict: 'works at a cost'
+        why: 'one writer at a time anyway, plus a network lock per article'
+      - try: 'One consumer per language, fed by a queue'
+        verdict: 'our pick'
+    why_enough: >-
+      The busiest language gets {{lang_peak_qps}} at peak. One consumer files
+      an article, search and story write, fast enough that this keeps it busy
+      {{cluster_busy}} of the time. The embedding, which is the heavy part,
+      needs {{embed_workers}} and runs in parallel.
+    cost: >-
+      A language is grouped as fast as one consumer goes. If it stops, that
+      language's new articles wait in the queue; Go deeper says how another
+      takes over without two writing at once.
+    leaves_open: Every reader sees the same newest-first list of stories. Noor wants a page of their own.
+    numbers: [lang_peak_qps, cluster_busy, embed_workers]
+    term: single-writer
+    pictures: [two-workers, article-path, map:two-at-once]
+    ask: Two quake articles reach two workers a few milliseconds apart. What does each one see?
+    wrong:
+      - says: 'A faster search'
+        breaks: 'both still search before either writes'
+      - says: 'A unique key on the event'
+        breaks: 'there is no exact key; closeness is the only match'
+      - says: 'Merge duplicate stories later'
+        works_at_a_cost: 'Noor sees the quake twice until the merge runs; we keep a merge only for stories that drift together'
+    exit: Why does one consumer per language stop two stories for one event, and why is it fast enough?
+
+  - id: personal
+    title: Rank a page for each reader
+    reason:
+      kind: requirement
+      says: 'Noor follows science. Their page should put the quake above the Cup final.'
+    idea: >-
+      Each reader has an interest vector, an embedding of what they read, kept
+      in a profile store. A ranker scores stories for Noor: closeness to their
+      interests, plus how many outlets a story has and how fresh it is. It
+      doesn't score every story. Each language has a pool, its
+      {{candidate_pool}} biggest and freshest stories, and every minute each
+      ranker loads every language's pool into memory. A reader who isn't signed
+      in gets a shared page for their language. For now, the ranker runs on
+      every load.
+    moves: [tiny-example]
+    worked: >-
+      Three stories for Noor: Tarvo quake, Cup final, Ferry strike. Each gets
+      a closeness to Noor's interests, a size and a freshness, and the three add
+      up to a score. The quake leads Noor's page; a reader who follows sport
+      gets the Cup final first.
+    cost: A rank for every page load.
+    leaves_open: At the evening peak that is {{peak_read_qps}}, each one a rank.
+    numbers: [candidate_pool, languages, pools_bytes]
+    term: candidate-pool
+    pictures: [noor-scores, map:personal]
+    ask: What does the ranker need to put the quake at the top of Noor's page?
+    wrong:
+      - says: 'Score every story there is'
+        works_at_a_cost: 'most are old or tiny and never make a page; a fixed set of the biggest and freshest is enough'
+      - says: 'Rank by freshness alone'
+        breaks: 'every reader gets the same page, and Noor''s science interest counts for nothing'
+      - says: 'One pool of the biggest stories in every language'
+        breaks: 'the big languages fill it, and a reader of a small language finds nothing'
+    exit: Which stories does the ranker score for a page, and where do they live?
+
+  - id: keep-pages
+    title: Afford a ranked page at the evening peak
+    reason:
+      kind: number
+      n: peak_read_qps
+      against: rank_per_s
+      says: 'Ranking every load takes {{every_load_cores}}.'
+    idea: >-
+      Rank only when a reader has no page kept. The ranker returns
+      {{feed_entries}} for Noor, and a page cache keeps them for
+      {{feed_ttl_min}}. Loads come in short bursts: open the page, read an
+      article, come back. So only {{cache_miss_pct}} of loads need a rank. When
+      the cache is empty and the rankers are full, a reader gets the shared
+      page until theirs is ranked.
+    moves: [breaking-number, options-with-verdicts]
+    options:
+      - try: 'Rank on every load'
+        verdict: 'works at a cost'
+        why: '{{every_load_cores}}, and Noor''s second load a minute later is ranked again for the same answer'
+      - try: 'Rank every reader ahead of time, every few minutes'
+        verdict: 'works at a cost'
+        why: '{{ahead_cores}}, nearly all for readers who are not there'
+      - try: 'Rank on a miss, and keep the page for minutes'
+        verdict: 'our pick'
+    why_enough: >-
+      The page cache adds the last wait to a new post's path: the check, the
+      grouping, the pool load, then a kept page. While the queue is current
+      and the story makes the pool, a busy publisher's post reaches a page in
+      at most {{fresh_big_min}}, inside its budget. A quiet one's takes up to
+      {{fresh_quiet_min}}, and we say so.
+    cost: A page can be {{feed_ttl_min}} old. {{ranker_cores}} with headroom.
+    leaves_open: Noor's kept page lists the Tarvo story. What if an article in it is pulled?
+    numbers: [peak_read_qps, every_load_cores, ahead_cores, miss_qps, ranker_cores, fresh_big_min, fresh_quiet_min]
+    term: ttl
+    pictures: [ranking-cores, noor-twice, post-to-page, map:keep-pages]
+    ask: 'At peak, {{peak_read_qps}}. How often do we rank Noor''s page?'
+    wrong:
+      - says: 'Rank everyone in the background'
+        works_at_a_cost: '{{ahead_cores}}, almost all for readers who are not there'
+      - says: 'Keep pages for an hour'
+        breaks: 'a busy publisher''s news would miss its budget'
+    exit: Why rank on a miss rather than on every load, or ahead of time?
+
+  - id: look-again
+    title: Notice an article that changed or went away
+    reason:
+      kind: example
+      says: >-
+        At 11:00 Ridge Weekly quietly deletes its quake article, which had the
+        strength wrong. Nobody tells us. We fetched it once at 6:16 and never looked
+        again.
+    idea: >-
+      Recheck each article a few times, at an hour, six hours, a day and a week
+      after it was posted. An article in a pool story, which is every article
+      a page can show, is rechecked every {{pool_recheck_min}}. We keep a hash
+      of each article's text. A changed hash sends the article back through the
+      queue. Only a "not found" or "gone" answer, seen twice a minute apart,
+      sends a gone event; a redirect home or a near-empty page gets the same
+      second check, and an error or a timeout is tried again later. The
+      language's consumer marks the article removed and takes its embedding,
+      kept in the story row, out of the story's average.
+      Removed is a state, never a deleted row, and it is final, so a late
+      recheck or a replayed event can't bring the article back.
+    moves: [wrong-answer-failing, numbered-flow]
+    cost: >-
+      Rechecks add {{recheck_qps}} to our requests to publishers, more than
+      the feed checks. An article on no page goes up to six days between its
+      last two rechecks, and after the last one only a takedown or a ping finds
+      a removal. Rechecks share each publisher's cap; the cap wins, and the
+      most-shown articles go first.
+    leaves_open: The story row has changed, but Noor's kept page, and millions of others, still list the Tarvo story.
+    numbers: [pool_recheck_min, recheck_qps]
+    term: tombstone
+    pictures: [article-life, pulled-article, map:look-again]
+    ask: Ridge Weekly deletes its article at 11:00 and tells nobody. How and when do we find out?
+    wrong:
+      - says: 'Fetch once, never again'
+        breaks: 'edits and removals never show'
+      - says: 'Delete the article''s row'
+        breaks: 'a late recheck or a replayed event writes it back'
+      - says: 'Remove it on the first failed fetch'
+        breaks: 'one outage at the publisher removes good articles for good'
+    exit: Why is a removed article a state and not a deleted row?
+
+  - id: pulled-story
+    title: Keep a pulled article off pages already built
+    reason:
+      kind: example
+      says: >-
+        The Tarvo story is the day's top story. It sits on nearly every kept
+        page, and each still shows Ridge Weekly's pulled article.
+    idea: >-
+      A kept page holds story ids only, never their text. On every load the
+      feed service reads the story rows for the ids it shows, so an edit or a
+      removal shows within seconds. A story with every article removed is
+      skipped, and the gap is filled from the spares. The shared page is kept as
+      ids too. A page keeps
+      {{feed_entries}} and shows {{page_size}}. Each feed server keeps a row
+      for {{row_cache_s}}, so the reads stay cheap.
+    moves: [options-with-verdicts]
+    options:
+      - try: 'Delete every kept page that lists the story'
+        verdict: breaks
+        why: 'nearly the whole cache empties, and the rankers get {{cold_over}} the load they were bought for'
+      - try: 'Let kept pages run out'
+        verdict: 'works at a cost'
+        why: 'the pulled article shows up to {{feed_ttl_min}} longer, inside the quarter hour; an edited title waits as long'
+      - try: 'Keep ids, read the story rows on every load'
+        verdict: 'our pick'
+    cost: >-
+      {{story_row_reads}} at peak, nearly all from the row cache, and a removal
+      waits on that cache for up to {{row_cache_s}}.
+    leaves_open: A gone event still waits its turn in the queue. What if the queue is behind?
+    numbers: [cold_over, feed_entries, page_size, story_row_reads, row_cache_s]
+    term: cache-invalidation
+    pictures: [noor-kept-page, 'ranking-cores:cleared', map:pulled-story]
+    ask: The Tarvo story is on nearly every kept page. How do we keep Ridge Weekly's pulled article off them?
+    wrong:
+      - says: 'Delete every kept page that lists it'
+        breaks: 'at the evening peak that empties nearly the whole cache onto the rankers'
+    exit: Why don't we delete kept pages when an article is pulled?
+
+  - id: takedown
+    title: Honour a takedown while the queue is behind
+    reason:
+      kind: example
+      says: >-
+        At 19:00 Harbour Post sends a takedown for one of its Tarvo articles. The
+        English consumer is down after a bad release, and may stay down for an
+        hour, so the gone event could wait that long, far past the quarter hour.
+    idea: >-
+      A takedown is a call signed with the publisher's key, for an address that
+      belongs to that publisher. It writes the
+      article's address at once to a small removed list in the story store, and
+      also puts a gone event on the queue. A recheck that confirms an article
+      gone does the same. The feed service reads the removed list with the
+      story rows, reloading it every {{row_cache_s}}, so the article is hidden
+      within that on every page. The consumer applies the gone event when it
+      reaches it; then the address leaves the list, and the tombstone stays. An
+      unsigned request only moves the
+      article's next recheck earlier.
+    moves: [wrong-answer-failing]
+    cost: >-
+      A second, small thing the feed service reads on every load. Only the
+      takedown call and a confirmed recheck write the removed list, and only
+      the consumer writes stories.
+    leaves_open: Nothing. This is the final design.
+    numbers: []
+    term: signed-request
+    pictures: [takedown-wait, map:takedown]
+    ask: A takedown arrives while the English consumer is down. How is it gone within the quarter hour?
+    wrong:
+      - says: 'Send it through the queue like any gone event'
+        breaks: 'it waits for the consumer, up to an hour'
+      - says: 'Let the takedown call edit the story row'
+        breaks: 'two writers on one story again'
+    exit: Why does a takedown skip the queue, and who writes what?
+
+final:
+  picture: map:final
+  flows:
+    - id: flow-article
+      title: A new article, from feed to story
+      lines:
+        - The scheduler says Harbour Post is due. A crawler asks for its feed if it changed, finds a new link, and fetches the page.
+        - It keeps the address, text and hash, and puts the article on the article queue.
+        - An embedding worker takes the article and turns its text into an embedding.
+        - It puts both on the language queue, under English.
+        - The English consumer takes it, and finds the nearest open story, Tarvo quake.
+        - It joins the story, writes the story row, then commits its place. Within a minute, the rankers load the grown story with the English pool.
+    - id: flow-page
+      title: Noor opens the front page
+      lines:
+        - Noor opens the front page.
+        - The feed service asks the page cache for Noor's kept page, and finds none.
+        - It asks a ranker for a page.
+        - The ranker reads Noor's interest vector and scores the English pool, which it holds in memory.
+        - It returns the best {{feed_entries}} as ids, and the feed service keeps them for {{feed_ttl_min}}.
+        - The feed service reads the story rows and the removed list for those ids, skips anything removed, and shows the first {{page_size}}.
+    - id: flow-removal
+      title: An article goes away
+      lines:
+        - A recheck of Ridge Weekly's quake article gets "gone", and so does a second one a minute later.
+        - The crawler writes the address to the removed list.
+        - It puts a gone event on the language queue.
+        - Within seconds, every feed server has reloaded the removed list, and pages hide the article.
+        - When the English consumer reaches the event, it marks the article removed and updates the Tarvo story.
+  stored: stores
+
+recap:
+  picture: map:final
+  check_yourself: from-exits
+
+go_deeper:
+  - id: owner-stops
+    title: 'When a language''s consumer stops'
+    covers: 'a lease with a rising number that the story store checks on every write, so a slow old owner cannot write; the new owner records its number in the story store before it rebuilds; resuming from the committed place, where a replay with the same hash and fetch time is skipped; how long an hour of backlog takes, with the embeddings already made'
+    pictures: [consumer-stops]
+  - id: stories-drift
+    title: 'Two stories that turn out to be one'
+    covers: 'a merge run inside the same consumer, so it cannot race; the old story id points at the new one, and kept pages follow it; a page that lists both shows it once'
+    pictures: [two-stories]
+  - id: wire-copies
+    title: 'The same wire story, printed many times'
+    covers: 'a near-duplicate hash folds reprints into one article; a story''s size counts distinct reports, so all copies of a wire story count once and one publisher counts once'
+  - id: breaking-news
+    title: 'Breaking news faster than a kept page'
+    covers: 'a kept page delays a big new story up to the keep time; a small breaking list per language, read on every load like the removed list, puts it on top at once'
+  - id: cold-cache
+    title: 'The page cache empties at peak'
+    covers: 'the rankers turn work away when full, the shared page covers the overflow, and the cache refills reader by reader'
+  - id: collecting
+    title: 'Pings, two addresses and a crawler crash'
+    covers: 'pings and publisher site lists as hints; the canonical address, which joins two links to one article; a crash between keeping a page and queueing it; backing off when a publisher refuses us'
+  - id: big-language
+    title: 'A language outgrows one consumer'
+    covers: 'splitting it by topic, each part with its own consumer and its own open stories; the classifier can split one event, and a matcher sends a merge message to each owner, one adding the articles and the other writing a pointer'
+  - id: new-model
+    title: 'A better embedding model'
+    covers: 'old and new embeddings cannot be compared, so a new set of open stories is built beside the old one, re-embedded from the article store''s saved text onto a new queue; pages switch only once readers'' interest vectors come in the new model too'
+
+pictures:
+  - id: question
+    shows: 'Publishers in, stories grouped, a front page out'
+    kind: 'question picture'
+    look: sketch
+    where: question
+  - id: map
+    shows: 'The system, a stage per step'
+    kind: 'growing system map'
+    look: sketch
+    where: 'every step'
+    stages: [first-page, how-often, same-event, two-at-once, personal, keep-pages, look-again, pulled-story, takedown]
+    note: 'the feed service runs the page query from the start; a scheduler comes at how-often; grouping workers and a shared index at same-event give way at two-at-once to two queues, embedding workers and one consumer per language; rankers and profiles come at personal; the page cache at keep-pages; the removed list and the takedown service at takedown'
+  - id: outlets
+    shows: 'Two quake reports with different titles, then one story'
+    kind: 'side-by-side cards, two stages'
+    look: sketch
+    where: [question, same-event]
+    stages: [posts, story]
+  - id: articles-table
+    shows: 'The articles table and the newest-first query'
+    kind: 'table and SQL'
+    look: clean
+    where: first-page
+  - id: newest-page
+    shows: 'The front page as a list of newest articles, the quake twice'
+    kind: 'mock screen'
+    look: clean
+    where: first-page
+  - id: two-publishers
+    shows: 'Half an hour of posts and checks for Harbour Post and Ridge Weekly'
+    kind: 'timeline, staged'
+    look: clean
+    where: how-often
+    stages: [posts, one-timer, own-pace]
+  - id: checks-a-second
+    shows: 'Feed checks a second: everyone each minute against by publisher'
+    kind: 'bar chart to scale'
+    look: clean
+    where: how-often
+  - id: three-matches
+    shows: 'The two quake articles under title, hash and meaning'
+    kind: 'step-through'
+    look: sketch
+    where: same-event
+  - id: story-points
+    shows: 'Open stories as points, and a new article joining the nearest'
+    kind: 'points on a plane, staged'
+    look: sketch
+    where: same-event
+  - id: two-workers
+    shows: 'Two workers search and write at the same moment'
+    kind: 'timeline, two lanes, staged'
+    look: clean
+    where: two-at-once
+  - id: article-path
+    shows: 'The article queue, embedding workers, the language queue, one consumer each'
+    kind: 'hand-made drawing, staged'
+    look: sketch
+    where: two-at-once
+  - id: noor-scores
+    shows: 'Three stories scored for Noor'
+    kind: table
+    look: clean
+    where: personal
+  - id: ranking-cores
+    shows: 'Ranker cores for every load, everyone ahead, on a miss, and an emptied cache'
+    kind: 'bar chart to scale, staged'
+    look: clean
+    where: [keep-pages, pulled-story]
+    stages: [two-ways, on-miss, cleared]
+  - id: noor-twice
+    shows: 'Noor loads the page twice within minutes'
+    kind: timeline
+    look: clean
+    where: keep-pages
+  - id: post-to-page
+    shows: 'The waits from a post to a page, busy and quiet'
+    kind: 'bands on a time axis'
+    look: clean
+    where: keep-pages
+  - id: article-life
+    shows: 'When one article is rechecked over its life'
+    kind: 'strips'
+    look: clean
+    where: look-again
+  - id: pulled-article
+    shows: 'Ridge Weekly''s article from live to removed'
+    kind: 'sequence'
+    look: sketch
+    where: look-again
+  - id: noor-kept-page
+    shows: 'Noor''s kept page: ids, the shown part, a skipped story'
+    kind: 'list strip, staged'
+    look: sketch
+    where: pulled-story
+  - id: takedown-wait
+    shows: 'A takedown while the English consumer is down'
+    kind: 'timeline, two paths'
+    look: clean
+    where: takedown
+  - id: flow-article
+    shows: 'A new article, from feed to story'
+    kind: 'numbered flow'
+    look: sketch
+    where: final
+  - id: flow-page
+    shows: 'Noor opens the front page'
+    kind: 'numbered flow'
+    look: sketch
+    where: final
+  - id: flow-removal
+    shows: 'An article goes away'
+    kind: 'numbered flow'
+    look: sketch
+    where: final
+  - id: stores
+    shows: 'What''s stored where'
+    kind: tables
+    look: clean
+    where: final
+  - id: consumer-stops
+    shows: 'A new consumer takes over a language'
+    kind: sequence
+    look: sketch
+    where: 'go deeper'
+  - id: two-stories
+    shows: 'Two stories joined, the old id pointing on'
+    kind: 'hand-made drawing'
+    look: sketch
+    where: 'go deeper'
+
+# numbers_draft (numbers.yaml holds the real ones):
+#   poll_flat_qps = publishers / big_poll         poll_qps = big / big_poll + rest / small_poll
+#   recheck_qps   = article_qps * rechecks + languages * pool * articles_per_story / pool_recheck
+#   crawl_qps     = poll_qps + article_qps + recheck_qps
+#   open_clusters = articles_per_day / articles_per_story * open_days; cluster_bytes = * embedding_bytes
+#   lang_peak_qps = peak_article_qps * top_lang_pct; cluster_busy = lang_peak_qps / ann_per_s
+#   embed_workers = ceil(peak_article_qps / embed_per_s / util); pools_bytes = languages * pool * embedding_bytes
+#   every_load_cores, ahead_cores, miss_qps, ranker_cores; fresh_big_min, fresh_quiet_min
+#   cold_over = every_load_cores / ranker_cores; story_row_reads = peak_read_qps * page_size
+#   go deeper: catchup_min = lang_peak_qps * HOUR / (ann_per_s - lang_peak_qps)
