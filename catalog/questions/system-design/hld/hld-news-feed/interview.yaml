@@ -1,0 +1,213 @@
+# The interviewer's notes for News Feed, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: Let's design the home feed of a social app. People follow accounts, and when they open the app
+  they see those accounts' newest posts first, and can scroll back. How would you build it?
+clarifications:
+- ask: How many people use it, and how often?
+  answer: '{{dau}} open the feed each day, several times each. They write {{posts_per_day}}.'
+  shows: question
+- ask: How many followers does an account have?
+  answer: Most have about {{avg_followers}}. A few have {{celeb_followers}}.
+  shows: two-authors@problem
+- ask: How many accounts does a person follow?
+  answer: About {{avg_follows}} on average.
+- ask: How fresh must a feed be?
+  answer: Other people's posts can arrive a few seconds late. Your own post must show at once.
+- ask: How fast must a feed open?
+  answer: In a few hundred milliseconds.
+- ask: Can posts be edited or deleted?
+  answer: Both. A deleted post must leave everyone's feed quickly.
+- ask: How far back can people scroll?
+  answer: As far as they like. The newest {{feed_length}} must be quick, and older ones can be slower.
+- ask: Is ranking in scope?
+  answer: Newest first for now. Show where ranking would plug in.
+- ask: Are images part of it?
+  answer: They're stored elsewhere. A post names them by id.
+- ask: Likes, comments, notifications?
+  answer: Not now.
+- ask: Privacy settings and blocked accounts?
+  answer: Later. They filter a page after it's built.
+path:
+- phase: Scope, and the sizes
+  minutes: 5
+  steps: []
+- phase: 'A first design: two tables, a feed built at open, and paging'
+  minutes: 8
+  steps:
+  - pull-on-open
+  - cursor
+- phase: Ready lists, and the queue that fills them
+  minutes: 12
+  steps:
+  - feed-lists
+  - fan-out-queue
+- phase: The author's own post, and big accounts
+  minutes: 12
+  steps:
+  - own-post
+  - celebrities
+- phase: Deletes, and people who come back
+  minutes: 8
+  steps:
+  - delete
+  - rebuild
+probes:
+- step: pull-on-open
+  first: Leo opens the app. Walk me through what's read.
+  push:
+  - He follows {{avg_follows}}, spread over many machines. How long does he wait?
+  good: Stores posts with an index on author and time, and follows both ways. Builds the feed at open
+    by merging the followed authors' newest posts, and sees that each open reads every followed account,
+    with the slowest machine setting the wait.
+- step: cursor
+  first: Leo is on page two when a new post arrives. What does page two show?
+  push:
+  - Two posts are made in the same millisecond. Can your paging skip one?
+  good: Pages by the last id shown, with ids that start with the time and never tie, so new posts can't
+    shift Leo's place.
+- step: feed-lists
+  first: Opens far outnumber posts. Where would you put the work?
+  push:
+  - At peak, what does building every feed at open cost, against preparing it when a post is written?
+  - What exactly do you keep for each person, and how much memory is that?
+  good: Compares {{pull_lookups}} with {{peak_fanout_qps}}, and keeps a list of post ids per person, filled
+    when a post is written. Says why ids and not posts, and sizes the lists at {{feed_cache_memory}},
+    kept only for active people.
+- step: fan-out-queue
+  first: A cache node restarts just as Maya posts. What does she see?
+  push:
+  - A worker dies halfway through her followers. What happens to the rest?
+  good: Saves the post, queues an event and answers; workers fill the lists in the background. Knows a
+    repeated add changes nothing, so a worker that dies halfway can start again.
+- step: own-post
+  first: Maya posts and reloads a second later. Is her post there?
+  push:
+  - Her other phone opens the app at the same moment. Does it show the post?
+  good: Writes the author's own list in the request and leaves followers' lists to the background, so
+    the author always sees their own post, on every device.
+- step: celebrities
+  first: An account with {{celeb_followers}} posts. Walk me through what happens.
+  push:
+  - How long does your fleet spend on that one post, and what waits behind it?
+  - Leo follows Maya and that account. What does his open read?
+  good: 'Works out {{celeb_fanout_seconds}} of fleet time, stops copying posts of accounts over a line,
+    keeps the big accounts each person follows beside the list, reads their newest posts at open and merges by id. Says why reading them at open is cheap: few per
+    person, and hot in the cache.'
+- step: delete
+  first: An author deletes a post a minute after posting. Its id is in every follower's list. What does
+    a follower see on their next open?
+  push:
+  - And if the author edits it instead?
+  good: Marks the post deleted in the post store, and leaves that mark in the cache so a late fill can't
+    bring the body back. An open skips ids marked deleted, a cleanup trims the lists later, and an edit changes the body in one place. Reads a few extra
+    ids so a page isn't short.
+- step: rebuild
+  first: Leo comes back after a month, and his list was dropped. What happens when he opens the app?
+  push:
+  - While he was away, Maya posted. What did your workers do with that post for Leo?
+  good: Rebuilds the list on a miss from his follows, leaving out the big accounts he follows but keeping
+    his own posts, then saves and serves it. Workers check and add in one step, only to lists that exist,
+    so no list of one. Rate-limits rebuilds, and past the limit serves a first page built at open.
+- step: big-line
+  first: Where exactly do you draw the line for a big account?
+  push:
+  - An account hovers right at that line all day. What happens?
+  good: 'Derives the line from one second of fleet time, with a long follower list split into chunks
+    for many workers, uses two lines so an account doesn''t flip, and
+    handles crossing it: the merge drops a repeated id, and posts are filled in when an account drops
+    below. Copies hot bodies onto a few cache nodes.'
+- step: lost-event
+  first: The post server dies right after saving a post. Do the followers ever get it?
+  push:
+  - Maya's app never got an answer, so it sends the post again. What now?
+  good: Saves the event in the same write as the post, and a relay sends it. A repeated send is harmless.
+    The app sends a key with each post, kept for a day, so a retried post is saved once.
+- step: time-ids
+  first: Many servers make post ids at once. How do they sort by time and never clash?
+  good: Time first, then the machine's number, then a counter. Waits when a clock steps back, and accepts
+    a few milliseconds of disorder across machines.
+- step: follow-unfollow
+  first: Leo follows someone new. When do their posts show in his feed?
+  push:
+  - And when he unfollows Jon?
+  good: Fills the new account's recent posts into his list with a short job. On unfollow, takes the ids
+    out, and filters pages by the follows until that's done.
+- step: failures
+  first: The workers fall a minute behind. What does Leo see, and what do you do?
+  push:
+  - A feed cache node dies. What happens to those people's feeds?
+  good: Watches how far the workers are behind the queue, adds workers, then sheds work for people not
+    active today, marking their lists as behind. Keeps two copies of each list, and rebuilds a copy that takes
+    over, since it may lack the last ids. Rebuilds on a miss with rate limits, and closes the race
+    between a rebuild and a post fanning out.
+- step: ranked-paging
+  first: Product wants a ranked feed. What happens to your paging?
+  good: Sees that the last id no longer marks a place. Keeps a ranked list per session for the cursor
+    to point into, and shows a new posts button instead of reshuffling.
+- step: sizing
+  first: How big is your feed cache, and how do you split the stores?
+  good: Builds {{feed_cache_memory}} up from ids, memory overhead and copies. Splits lists by person,
+    posts by author, keeps follows both ways, and spreads a huge account's follower rows.
+- step: regions
+  first: Your users are on every continent. What changes?
+  good: A feed cache per region, with each person's list in their home region. Posts copied between regions,
+    and workers writing to each follower's home region within the few seconds allowed.
+wrong_roads:
+- says: Build every feed at open with one join, at any scale
+  exposes: At peak that's {{pull_lookups}}, spread over many machines, and each open waits on the slowest.
+  shows: work-chart@pull
+- says: Page with skip and take
+  exposes: A new post at the top shifts every page, so Leo sees a post twice.
+  shows: page-shift@offset
+- says: Copy whole posts into each follower's list
+  exposes: The cache grows about sixty times larger, and an edit or delete must find every copy.
+- says: Write every follower's list inside the post request
+  exposes: The author waits for the slowest list, and one slow cache node fails the post.
+- says: Copy every account's posts the same way
+  exposes: One post from an account with {{celeb_followers}} takes the fleet {{celeb_fanout_seconds}},
+    and every post behind it waits.
+  shows: fleet-time
+- says: Delete by removing the id from every list
+  exposes: A second fan-out per delete, and the post shows until it ends.
+- says: Let workers start a list for someone who has none
+  exposes: That list holds one post, and the person's next open shows a feed of one.
+levels:
+  mid: Builds the feed at open from two tables, pages by the last id, and moves to ready lists of post
+    ids filled when a post is written once shown the numbers. Puts the copying behind a queue when pushed.
+  senior: Compares opens with post writes and picks ready lists of ids without a push, saying why ids.
+    Fans out from a queue, writes the author's own list in the request, pulls big accounts at open and
+    merges by id, and deletes with a mark in the post store.
+  staff: Derives the big-account line from fleet time, with two lines so accounts don't flip, and handles
+    an account crossing it. Closes the gap between saving and queueing, rebuilds lists on a miss without
+    letting workers make lists of one, and covers falling behind, a lost cache node, ranked paging and
+    regions.
+rubric:
+- dimension: requirements
+  strong: Asks how many people and followers, how fresh, whether posts are edited or deleted, how far
+    back, and whether ranking is in. Separates the author's own view from everyone else's.
+  weak: Designs a feed without asking about big accounts, freshness or deletes.
+- dimension: estimation
+  strong: 'Gives the sizes up front, then does each sum where it decides something: opens against post
+    writes, the cache''s memory, the fleet time of one big account''s post.'
+  weak: Opens with long arithmetic that decides nothing, or never compares reads with writes.
+- dimension: architecture
+  strong: A post store with an author index, a graph store, a feed cache of id lists, a queue with fan-out
+    workers, and a feed service that merges the list with big accounts' posts.
+  weak: One database joined on every open, or whole posts copied into every list.
+- dimension: deepDive
+  strong: Handles big accounts with a line from fleet time, deletes with a mark where the post is stored,
+    and returning people with a rebuild that workers can't spoil.
+  weak: Names the split for big accounts without saying where the line is or how an open merges them.
+- dimension: tradeoffs
+  strong: 'Says what each choice costs: memory for the lists, a few seconds for followers, two paths for
+    big accounts, a short page after a delete, a slow first open after a long absence.'
+  weak: Presents every choice as free.
+- dimension: communication
+  strong: Starts with the simple join, and names the number or case that breaks each step before fixing
+    it.
+  weak: Draws the final system first, and can't say why each part is there.
+notes: 'Listen for when the candidate decides to do the work. Many jump straight to preparing feeds at
+  post time; ask for the numbers that justify it. Don''t name the split for big accounts: let them find
+  that one post to millions is the problem, and ask how an open then gets those posts. Push on deletes
+  and returning people only once the core works. A candidate who keeps building at open with heavy caching
+  and sizes it is fine; ask what each open waits on.'

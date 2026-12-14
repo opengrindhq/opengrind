@@ -1,0 +1,252 @@
+# The interviewer's notes for Rate Limiter, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: Let's design the rate limiter for our public API. A customer on the standard plan may call each
+  route {{plan_limit}} a minute, and every answer says how many are left. Requests land on {{api_servers}}
+  behind one load balancer. Take Juniper, a small company on the standard plan, and Orca, our biggest
+  customer. How would you decide whether to allow each request?
+clarifications:
+- ask: Who is a limit for, a customer or an address?
+  answer: A customer on a route, one kind of call our API offers. A standard plan allows {{plan_limit}} a minute on each route. Sign-in
+    is called before we know who's calling, so it's limited by address.
+- ask: How much traffic, over how many servers?
+  answer: '{{peak_rps}} at the busiest hour, over {{api_servers}}. Our biggest customer, Orca, has its
+    own contract, far above any plan, and sends about {{big_rps}} on its busiest route.'
+  shows: question
+- ask: How exact must a limit be?
+  answer: Plans are sold as a number in any rolling minute, any minute-long span. Forgetting a request
+    a few seconds before its minute is up is fine. Refusing an honest customer under its limit is not.
+- ask: How much time may the check add?
+  answer: Customers shouldn't notice. At most {{budget_ms}}, at the slowest.
+- ask: How do limits change?
+  answer: Our staff change them a few times a week. A change starts at a time we choose, on every server
+    at once, and we can undo it.
+- ask: Who checks the API key?
+  answer: Another service. It hands you the customer and its plan.
+- ask: What should a refused caller get back?
+  answer: That's yours to decide. Customers want to know what's left, and when to try again.
+- ask: Do we queue refused work for later?
+  answer: No. Refuse it, and let the client decide.
+- ask: Do we handle huge network floods?
+  answer: No. Floods big enough to fill the network are stopped before our load balancer. One customer's
+    broken script is yours.
+- ask: One region, or several?
+  answer: One region for now.
+path:
+- phase: 'Scope: who a limit is for, how exact, how fast'
+  minutes: 5
+  steps: []
+- phase: How to count a minute
+  minutes: 12
+  steps:
+  - fixed-window
+  - token-bucket
+  - buckets
+- phase: What a caller hears, and callers with no API key
+  minutes: 5
+  steps:
+  - refusal
+  - by-address
+- phase: Many servers, one count
+  minutes: 13
+  steps:
+  - shared-count
+  - shard-store
+  - batches
+- phase: A flood, a failed node, a changed limit
+  minutes: 10
+  steps:
+  - flood
+  - store-down
+  - change-limits
+probes:
+- step: fixed-window
+  first: Juniper sends four requests just before 10:01 and four just after. What does your count do?
+  push:
+  - What's the most it lets through in a few seconds?
+  good: Sees that a count per clock minute starts again at 10:01, and lets up to twice the limit through
+    around the boundary.
+- step: token-bucket
+  first: Can you stop that burst without a count that starts again at a fixed moment?
+  push:
+  - How many can Juniper send at once, and how fast after that?
+  - Count from 10:00:12 to 10:01:00, under a minute. How many got in?
+  good: Refills at the limit's pace, sizes the burst to the limit, and sees that this promises a pace
+    with a burst, not a number in any rolling minute.
+- step: buckets
+  first: Our plans promise a number in any rolling minute. How do you keep that, and what does it cost
+    for Orca, our biggest customer?
+  push:
+  - Can you do it with a fixed few numbers per key?
+  - How early can your count forget a request?
+  good: Names the exact way, a time per request, and sizes it for Orca at about {{log_bytes_big}}. Moves
+    to a few short counts per key, summed on every check, and says a request can be forgotten up to one
+    of them early, so the worst rolling minute holds twice the limit. Shows why weighting the last minute
+    undercounts a burst at its end.
+- step: refusal
+  first: A request is refused. What does the caller get back?
+  push:
+  - Should a refused request count against the limit?
+  good: A 429 with Retry-After worked out from the counts, oldest first until there's room, headers for
+    the limit and what's left on every answer, and refused requests not counted, so a client that retries
+    gets back in.
+- step: by-address
+  first: Sign-in has no customer yet. What do you count?
+  push:
+  - Which address do you trust?
+  - What about a whole office behind one address?
+  good: Counts by the address our load balancer saw, set in a header it controls, keeps address limits
+    generous, and lets unused keys expire.
+- step: shared-count
+  first: Juniper's requests are spread over all {{api_servers}}, and each server counts alone. What goes
+    wrong?
+  push:
+  - Two servers check Juniper at the same moment, with four counted. What happens?
+  - What does your check cost on every request?
+  good: Sees the limit multiplied to {{split_admit}}, keeps one shared count in an in-memory store, and
+    does the check and the add as one step on the store, not a read and then a write. Fits the round trip
+    in the budget.
+- step: shard-store
+  first: Every request of the API is now a check. One store node serves about {{shard_ops}}. What now?
+  push:
+  - You add a node. What happens to the counts of keys that move?
+  good: Splits keys over nodes, each key whole on one node, sized by checks rather than memory. Places
+    them so a new node moves only a few keys, and knows a moved key starts from zero unless its counts
+    are moved too.
+- step: batches
+  first: Orca alone is {{big_share}} of one store node. What happens when Orca grows?
+  push:
+  - Can you take most of Orca's checks off that node without losing the count?
+  - Would you do that for every customer?
+  - Why not count on each server and send the counts every tenth of a second?
+  good: Has each server take a short stretch of permits for a busy key in one step, about a tenth of a
+    second of its own traffic, and spend them from memory. Caps a batch for small limits, limits it to busy keys, and says what's lost at the edge of
+    a full window and when a server dies. Sees that counting locally and syncing is batches without the
+    exact count.
+- step: flood
+  first: Juniper's script loops at {{flood_rps}}. Every request is refused. Is the store fine?
+  push:
+  - How many of those requests need to reach the store?
+  good: Sees that each refusal is still a check on one node, and has each server refuse from memory until
+    the retry time. Works out that each server then asks about once a bucket.
+- step: store-down
+  first: Juniper's node stops answering. What does a server do with Juniper's next request?
+  push:
+  - What does an honest customer see, and what does the looping script get?
+  good: Never refuses an honest customer for our outage. Times out well inside the budget, counts locally
+    up to the full limit on each server, stops calling the node for a moment, and goes back once the copy
+    takes over. Says what that lets through, and for how long.
+- step: change-limits
+  first: Staff raise Juniper's limit. How does it start at the same moment everywhere, and how do you
+    undo it?
+  push:
+  - One server missed the change. What happens?
+  good: Publishes versions with a start time, pushed ahead, and undoes with a newer version. Sends the
+    limit with each check so counts carry over, gives back unspent permits at the switch, and bounds what
+    a server that missed the push lets through.
+- step: where-it-runs
+  first: 'Where does your check run: in the load balancer, in a service of its own, or in each API server?'
+  good: Weighs the hop, whether the place knows the customer, and the size at {{peak_rps}}, and picks
+    one with its cost.
+- step: pace-limits
+  first: A customer wants ten a second, with bursts up to fifty. What changes?
+  good: Uses a bucket of tokens sized by the burst, in the same store, refilled and taken in one step.
+    Knows a queue that lets requests out at a steady pace suits work sent to a fragile system.
+- step: stacked-limits
+  first: A plan also caps each second, and a report costs more than a lookup. How do you check several
+    limits on one request?
+  good: Gives each limit its own key, weights routes by cost, and checks every key of one request in one
+    step, with the keys placed on one node.
+- step: sign-in-limits
+  first: Sign-in allows five tries a minute for each account name. Is your way of counting still fine?
+  good: Keeps the address limit generous and puts the small one on the account name. Sees that counts
+    of {{bucket_s}} are coarse for five, and keeps each try's time instead. Limits a home's whole IPv6
+    block, not one address.
+- step: retries
+  first: A thousand clients are told to come back at the same second. Then what?
+  good: Adds a small random wait to Retry-After on the server, since most callers don't use our libraries,
+    backs off in our client libraries, and refuses a client that ignores them from memory.
+- step: failures
+  first: A node's copy takes over. What has it missed?
+  good: The last few checks, so a few extra requests get through, within what the question allows. Knows
+    buckets follow the store's clock and line up on the copy's, that a node restarting with no copy loses
+    up to a window of counts, and that a dead server's permits stay counted.
+- step: watching
+  first: What would you watch and alert on?
+  good: Refusals by route and customer, the check's slowest times against the budget, timeouts and local
+    counting, keys near their limit, and a dry run before a lower limit starts.
+- step: regions
+  first: Juniper calls two regions. Whose limit is it?
+  good: Gives each region a share, swaps counts every few seconds and moves the shares, and says a customer
+    can briefly get a little past its limit.
+wrong_roads:
+- says: Each server counts on its own
+  exposes: Juniper's requests are spread over every server, so together they allow {{split_admit}} a minute.
+  shows: forty-counters@problem
+- says: Count each clock minute
+  exposes: R2 to R9, eight requests in seven seconds, all get through around 10:01.
+  shows: ten-requests@fixed-window
+- says: Weight the last clock minute's count by how much of it is still in the window
+  exposes: It guesses the last minute was even. R2 to R5 came in its last four seconds, so R7 gets in at
+    10:01:01.
+  shows: ten-requests@buckets
+- says: A token bucket keeps the plan's number in any rolling minute
+  exposes: R1 to R6 all get in between 10:00:12 and 10:01:00, six in under a minute on a plan of five.
+  shows: ten-requests@token-bucket
+- says: Keep the time of every request
+  exposes: Orca's minute alone is {{log_bytes_big}}.
+  shows: log-memory@log
+- says: Read the count, then write it plus one
+  exposes: Two servers each read four, both allow, and Juniper gets six.
+  shows: race@writes
+- says: Trust the address the caller sends
+  exposes: An attacker sends a new address with every request.
+  shows: trusted-address@sent
+- says: Refuse when the store can't answer
+  exposes: Honest customers are refused for our outage.
+  shows: down-options@rows
+levels:
+  mid: Keeps a count per customer and route in a shared store, refuses with a 429 and Retry-After, and
+    sees why a clock minute lets a burst through. Limits callers with no API key by address. Splits the store
+    by key once pushed.
+  senior: Runs the ways of counting on a small case, and picks a few short counts per key with what each
+    costs. Makes the check and the add one step on the store, and sizes the store by checks. Handles the
+    biggest customer and a flood without a check per request, and keeps honest customers working when
+    a node fails.
+  staff: Says what each way of counting promises, and how early a request can be forgotten. Bounds what
+    batches, remembered refusals and local counting each let through, and for how long. Changes limits
+    by version at a stated time, with rollback. Covers where the check runs, clients that retry together,
+    and limits across regions.
+rubric:
+- dimension: requirements
+  strong: Asks who a limit is for, how exact it must be, what the check may cost, and how limits change.
+    Separates customers from callers with no API key.
+  weak: Assumes one global limit per address, and never asks what a refused caller should hear.
+- dimension: estimation
+  strong: 'Does each sum where it decides something: servers that multiply a limit, one node against the
+    whole API, the biggest customer''s share of its node, a flood''s checks.'
+  weak: Opens with arithmetic that decides nothing, or never sizes the store.
+- dimension: architecture
+  strong: A library in each API server, a shared store split by key with a copy per node, permits for
+    busy keys, a table of refusals, and a policy service with versions.
+  weak: A separate count on every server, or a check that reads and then writes.
+- dimension: deepDive
+  strong: Runs the ways of counting on one small case and shows where each breaks. Shows why the check
+    and the add must be one step, and why permits keep the count exact.
+  weak: Names a counting method from memory without saying what it lets through.
+- dimension: tradeoffs
+  strong: 'Says what each choice costs: a request forgotten up to a bucket early, a round trip per check,
+    permits stranded at the edge, extra requests while a node fails over.'
+  weak: Presents every choice as free, or refuses honest customers when something of ours breaks.
+- dimension: communication
+  strong: Draws a small timeline early, runs it through each idea, and names the case or number that breaks
+    each step before fixing it.
+  weak: Draws the final system first, and can't say why each part is there.
+notes: 'Listen for the boundary. Most candidates name a way of counting from memory: ask them to run four
+  requests before 10:01 and four after through it. Don''t name the ways for them, and don''t say a clock
+  minute falls short: let their run show it. Neither a token bucket nor a weighted two-minute count keeps
+  the rolling-minute promise; never say either could. The other turn is the
+  problem from the question. A candidate who counts on each server has multiplied the limit by {{api_servers}}; let them
+  find it. Push on the biggest customer and the flood only once one shared count works. A candidate who
+  keeps a bucket of tokens and says plans are sold as a pace is fine; ask what the headers would say is
+  left. When the store is down, counting on each server up to the full limit is the right fallback, not
+  the wrong road of counting on each server: it is short, and no honest customer is refused.'

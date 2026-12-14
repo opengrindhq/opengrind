@@ -1,0 +1,219 @@
+# The interviewer's notes for URL Shortener, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: Let's design a link shortener. Someone pastes a long address and gets a short link back. Anyone
+  who opens the short link lands on the long address. The owner can see how many times it was opened,
+  and can delete it. Where would you start?
+clarifications:
+- ask: How many links are made?
+  answer: About {{new_per_day}}.
+  shows: question
+- ask: How often is each link opened?
+  answer: About {{read_write_ratio}} times over its life.
+- ask: How busy is the busiest hour?
+  answer: About {{peak_factor}} times the day's average.
+- ask: How long do links last?
+  answer: '{{retention_years}}. The owner can delete one at any time.'
+- ask: If two people shorten the same address, do they get the same code?
+  answer: No. Each owns their link, sees its count and can delete it.
+- ask: What counts does the owner see?
+  answer: Opens per link, per day. A few seconds late is fine.
+- ask: Are links private?
+  answer: No, anyone with a link may open it. But codes shouldn't be easy to walk through one by one.
+- ask: If making links breaks, must opens keep working?
+  answer: Yes. Opens matter most. They must be fast, and keep working while making links is down.
+- ask: Can people pick their own code, or set an expiry date?
+  answer: Nice to have. Leave them for later.
+- ask: Can the owner change where a link points?
+  answer: Not now.
+path:
+- phase: Scope, and the sizes
+  minutes: 5
+  steps: []
+- phase: 'A first design: one table, short codes, shards by code'
+  minutes: 5
+  steps:
+  - first-link
+  - code-length
+  - split-store
+- phase: Picking codes on many servers
+  minutes: 10
+  steps:
+  - pick-codes
+- phase: The redirect, the cache, and counting opens
+  minutes: 15
+  steps:
+  - which-redirect
+  - cache
+  - count-events
+- phase: Deleting everywhere, and a viral link
+  minutes: 10
+  steps:
+  - delete-link
+  - hot-link
+probes:
+- step: first-link
+  first: Walk me through one create and one open, end to end.
+  push:
+  - What exactly does the server send back when someone opens a link?
+  good: Inserts a row and returns its code, then answers an open with a redirect carrying the long address,
+    so the browser fetches the page itself.
+- step: code-length
+  first: How long is a code?
+  push:
+  - How many links must the codes cover?
+  - Which characters may a code use?
+  good: Works out the links kept over the years, and gets {{code_length}} in base 62 from that sum, not
+    from habit. Knows digits alone need {{digits_length}}.
+- step: split-store
+  first: After {{retention_years}}, where do the links live?
+  push:
+  - What decides which machine holds a link?
+  good: 'Sizes the store at {{stored_bytes}} with copies, splits it by a hash of the code, and says why
+    the owner is the wrong key: an open knows only the code.'
+- step: pick-codes
+  first: Two servers make links in the same second. How does each get a code no one else has?
+  push:
+  - Two people shorten the same address. What happens when one of them deletes theirs?
+  - Can someone walk from one code to the next?
+  - What does your way cost as the codes fill up?
+  good: Runs at least two ways on the same case. Picks random codes inserted only if free, or scrambled
+    blocks from an allocator, and names each one's cost. Knows the shard's key refuses a taken code, and
+    gives the retry share by the last year, {{fill_share}}.
+- step: which-redirect
+  first: Which status code does your redirect send, and why?
+  push:
+  - Someone opened a link yesterday. The owner deleted it last night. What happens when they open it today?
+  - Wouldn't letting browsers remember the answer save you load?
+  good: Sends a 302 so every open comes back, and explains that a 301 lets the browser skip the service,
+    which breaks counting and deleting.
+- step: cache
+  first: Opens reach {{peak_read_qps}} at peak. What does each one wait on?
+  push:
+  - Most opens are for a few popular links. Does that help you?
+  - Can one machine answer all those lookups?
+  good: Puts popular codes in memory in front of the shards, reads the shard on a miss and fills it, sizes
+    it near {{cache_size}}, and spreads it over nodes by code. Says a cached copy can go stale.
+- step: count-events
+  first: The owner wants opens per day. How do you count without slowing a redirect?
+  push:
+  - Counting gets slow. What happens to the person opening the link?
+  - Can one open be counted twice?
+  good: Answers first and puts an event on a queue after. A worker adds up opens per code per day and
+    writes totals every few seconds. Drops repeats by event id, and says counts lag a little.
+- step: delete-link
+  first: The owner deletes a link. From when can nobody open it any more?
+  push:
+  - A slow open read the row just before the delete. What does it do next?
+  - Can the deleted code go to someone else later?
+  good: Keeps the row marked deleted, so the code is never reused. Sees the race where a slow refill puts
+    a deleted link back, and writes a gone marker that refills can't cover, answering 410.
+- step: hot-link
+  first: A chef with millions of followers shares one link. It gets {{viral_qps}}. What breaks?
+  push:
+  - Does adding more machines help?
+  - What does your fix cost a delete?
+  good: Sees that one cache node holds the code and can't take the load. Keeps busy codes in each redirect
+    server for a few seconds, and says a deleted link may work there for up to {{near_ttl}}.
+- step: sizing
+  first: How many redirect servers and cache nodes do you need at peak, and what gives way first?
+  good: 'Sizes each part for the peak at half its most: {{redirect_servers}} and {{cache_nodes}}. Names
+    what breaks first as opens grow, how they''d see it, and what they''d do.'
+- step: store-choice
+  first: You need more shards. What moves?
+  push:
+  - The leader dies right after a create. Can that code end up pointing to two addresses?
+  - Rows are moving to the new shard. Can one code be inserted on both?
+  - A whole shard is down. Do creates stop?
+  good: Sees that the hash mod the shard count moves most codes, and uses a ring or many small fixed
+    shards so only a small share moves. Copies a range, then hands it over at once, so a code is never
+    insertable on two machines. Confirms a create only once two of three copies hold it, and reads a
+    link made a moment ago from the shard's leader. A create that hits a dead shard draws another code.
+- step: create-twice
+  first: A create's reply is lost, and the browser sends it again. Does the owner get two links?
+  push:
+  - The first try died after saving the key, before writing the row. What does the retry do?
+  - Two copies of one create arrive at once. What happens?
+  good: No. The browser sends an idempotency key with every retry. The server saves the key with a code
+    only if the key is new, then inserts the row with the key inside it, only if the code is free. A
+    refused insert whose row holds the same key means the link is already made, so it returns it.
+- step: cold-cache
+  first: The cache restarts at the busiest hour. What happens in the first second?
+  good: Merges misses for one code on each server into one read, warms the cache from yesterday's busiest
+    codes, restarts nodes one at a time, and caps the reads each shard takes.
+- step: count-once
+  first: How do you count each open exactly once?
+  push:
+  - The queue was down for ten minutes. Does the nightly recount bring those opens back?
+  - Do link-preview fetchers and bots count as opens?
+  good: Drops repeats by event id, with the queue split by code so repeats reach one counter. Saves totals
+    and the queue position in one transaction. Corrects the counts with a nightly recount, which is exact
+    only for events that reached the queue; events dropped in an outage stay lost. Skips HEAD requests
+    and known bots.
+- step: abuse
+  first: Someone opens random codes as fast as they can. What do they find, and how do you stop them?
+  good: Says a guess hits {{fill_share}} of the time by the last year, so a code is no secret. Limits
+    how fast one source makes or opens links, before the leader read that each unknown code costs. Caches
+    unknown codes for a few seconds only, and has a create write over that marker. Watches for a rise
+    in unknown codes.
+wrong_roads:
+- says: Hash the long address and keep the first few characters
+  exposes: Two people who shorten one address share a code and a row, so one's delete kills the other's
+    link. Different addresses can share a code too.
+  shows: code-compare@hash
+- says: One counter hands out every code, written in base 62
+  exposes: No one counter is left once the table is split, and codes that count up can be walked.
+  shows: walk-codes@counted
+- says: Split the links by owner
+  exposes: An open knows only the code, so it would ask every shard.
+- says: Send a 301 so browsers remember the redirect
+  exposes: 'Repeat opens never come back: they can''t be counted, and a delete can''t stop them.'
+  shows: leo-week@permanent
+- says: Add one to the link's count inside every redirect
+  exposes: A store write inside every open, {{peak_read_qps}} at peak, and a slow store slows every redirect.
+- says: On delete, just clear the cache entry
+  exposes: A slow open that read the row just before the delete puts it back just after.
+  shows: delete-race@race
+- says: Add cache nodes for a viral link
+  exposes: The link's code still lives on one node.
+  shows: viral@rates
+levels:
+  mid: One table, then codes in base 62 sized from the links kept, shards by code, and a cache in front.
+    Sends a redirect, and counts opens off the request path. Finds a way to make unique codes on many
+    servers once pushed.
+  senior: 'Runs ways to pick codes on the same case, and picks one with its cost: random codes inserted
+    only if free, or scrambled blocks. Sends a 302, and says why a 301 breaks counting and deleting. Sizes
+    the cache from the popular links, spreads it by code, and counts opens through a queue that may deliver
+    twice.'
+  staff: Sees the race between a delete and a slow refill, and fixes it with a marker that refills can't
+    cover. Handles a viral link with a local cache in each redirect server, and says what it costs a delete.
+    Covers a create sent twice, a cold cache at peak, counting each open once, adding shards and scanners.
+rubric:
+- dimension: requirements
+  strong: Asks how many links, how often each is opened, how long they last, whether the same address
+    shares a code, and what counts the owner sees. Separates the four things users do.
+  weak: Designs only make and open, and never asks about deletes, counts or how long links last.
+- dimension: estimation
+  strong: 'Gives the sizes up front, then does each sum where it decides something: the code''s length,
+    the storage, the opens at peak, a viral link against one node.'
+  weak: Opens with long arithmetic that decides nothing, or picks a code length by habit.
+- dimension: architecture
+  strong: A load balancer, create and redirect servers apart, shards by code, a cache spread by code,
+    and a queue with a counter and a stats table.
+  weak: One server and one database, with the count written inside every redirect.
+- dimension: deepDive
+  strong: Compares ways to pick codes on one case, and handles a taken code. Explains why a 302 keeps
+    counting and deleting possible, and closes the race between a delete and a refill.
+  weak: Names a hash or a counter for codes without checking what happens when two clash or one is deleted.
+- dimension: tradeoffs
+  strong: 'Says what each choice costs: retries for random codes, load for a 302, stale copies for the
+    cache, a few seconds'' lag for counts, delete freshness for local caches.'
+  weak: Presents every choice as free.
+- dimension: communication
+  strong: Starts with one table, and names the need or the number that moves each step before changing
+    the design.
+  weak: Draws the final system first, and can't say why each part is there.
+notes: 'Listen for the code. Most candidates hash the address or count up from one counter; run two people
+  shortening the same address through it. Don''t name the status codes for them: ask what happens to yesterday''s
+  open after a delete. Let them find the delete race by asking what a slow open does next. A candidate
+  who picks scrambled blocks and sizes the allocator is fine; ask what the key costs. Push on a viral
+  link only once the core works.'

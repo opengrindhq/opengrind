@@ -1,0 +1,664 @@
+# URL Shortener: the story's spine, written before any other file, from the question alone.
+# Every other file of the question names these step ids. A number is an id in
+# numbers.yaml; a picture is an id in figures.yaml (map:<step> is the growing map's
+# stage for that step; <figure>:<group> is a staged figure shown up to that group).
+# Example values (Maya's row number, the shard count, the race's times) are figure givens:
+# the figures compute the codes and the shard, nobody types them.
+# v2: gate 0's review folded in (random codes with insert-if-free picked, scramble and
+# code blocks merged into one step, the service split folded into it, redirect choice
+# moved before the cache, the cache's reason made honest, a viral link above one node).
+outline: 1
+question: hld-url-shortener
+
+hard: >-
+  Three things. Every code must be short and unique, made on many servers at
+  once with no clash, and not easy to walk through. Opens outnumber new links
+  {{read_write_ratio}} to one, so a redirect must be fast, yet every open must
+  be counted. And which redirect we send decides whether counting and deleting
+  work at all.
+
+way_in:
+  main: grow-by-requirement
+  also: [compare-on-one-input, grow-by-pressure]
+  why: >-
+    The question names what users do: make a link, open it, see its count, and
+    delete it. So it starts from one server and one table, which a newcomer can
+    follow in the first minute, and meets each need in turn. The one real
+    correctness problem, picking a code on many servers, is a side-by-side run:
+    Maya's and Tom's same address, and Ana's other one, through four ways at once.
+    Then the opens' numbers press on the read path, one fix at a time. A problem
+    in the question (Leo on Tuesday) is paid off when we choose the redirect,
+    and finished when we delete a link everywhere.
+
+example:
+  story: >-
+    Maya runs a bakery. She shortens her winter menu's long address and prints
+    the short link on her flyers. Her friend Leo opens it on Monday. That night
+    Maya deletes the link, and on Tuesday Leo taps it again. Later a chef with
+    millions of followers shares the link, and Maya's menu goes viral.
+  small: >-
+    The question shows the problem to keep in mind: Leo opened Maya's link on Monday, Maya
+    deleted it that night, and Leo taps it again on Tuesday. Where does he land,
+    and does Maya's count go up? Step which-redirect answers it, and step
+    delete-link finishes it. For codes, Maya's link is row 1,041
+    of the table, and Leo tries 1,042, Priya's photo album. For the comparison,
+    Maya and Tom shorten the same menu address in the same second on two
+    servers, and Ana shortens a different one.
+  values:
+    owner: Maya
+    visitor: Leo
+    same_address: Tom
+    other_address: Ana
+    neighbour: Priya
+    long_address: 'bakery.example/menus/winter?lang=en&from=flyer'
+    short_host: 'short.example'
+    row: 1041
+    next_row: 1042
+    shard_count: 256
+    shard_hash: 'crc32 of the code, mod the shard count'
+    random_seed: 1041
+
+scope:
+  asks:
+    - you: How many links are made, and how often is each one opened?
+      them: About {{new_per_day}}, and each is opened {{read_write_ratio}} times over its life.
+    - you: How long do links last?
+      them: '{{retention_years}}. The owner can delete one at any time.'
+    - you: If two people shorten the same address, do they get the same code?
+      them: No. Each owns their link, sees its count and can delete it.
+    - you: What counts does the owner see?
+      them: Opens per link, per day. A few seconds late is fine.
+    - you: Are links private?
+      them: No, anyone with a link may open it. But codes shouldn't be easy to walk through one by one.
+    - you: Can people pick their own code, or set an expiry date?
+      them: Nice to have. Leave them for later.
+  must:
+    - Make a short link from a long address.
+    - Send anyone who opens the short link to the long address.
+    - Show the owner how many times the link was opened, day by day.
+    - Let the owner delete the link.
+  well:
+    - '{{new_per_day}}, each opened {{read_write_ratio}} times, kept {{retention_years}}.'
+    - Redirects are fast, and keep working when making links is down.
+    - A code never points to two addresses, and codes are hard to walk through.
+    - Counts may lag by a few seconds.
+  not_now:
+    - Accounts, teams and billing, and previews of the destination page.
+    - Changing where an existing link points.
+    - Codes the owner picks, and expiry dates. Both come back in Go deeper.
+
+steps:
+  - id: first-link
+    title: Make a link and open it
+    reason:
+      kind: requirement
+      says: 'Maya pastes her menu''s long address and gets a short link. Leo opens it and lands on the menu.'
+    idea: >-
+      One server and one table. The table has a row per link: its number, the
+      long address and the owner. Making a link inserts a row, and the database
+      gives it the next number. That number is the code: Maya's row is 1,041, so
+      her link is short.example/1041. Opening it looks the row up by its code and
+      answers with a redirect, a reply that tells the browser to go to the long
+      address instead.
+    moves: [simplest-design, real-sql]
+    cost: Nothing yet. For a small app this is the whole design.
+    leaves_open: The numbers grow as links pile up. After years they'd be long codes to type.
+    numbers: []
+    term: redirect
+    pictures: [map:first-link, make-and-open]
+    ask: What's the least we need to make a link, and to send Leo to the menu?
+    wrong:
+      - says: 'Fetch the menu ourselves and pass the page on to Leo'
+        breaks: 'we''d carry every page''s bytes, and Leo''s address bar would show our link, not the menu'
+    exit: What does the server send back when Leo opens the link, and what does his browser do with it?
+
+  - id: code-length
+    title: Keep codes short
+    reason:
+      kind: number
+      n: total_links
+      says: 'Over the years we keep {{total_links}}. Written in digits, the last ones are long and hard to type off a flyer.'
+    idea: >-
+      Use more symbols per character: digits, small letters and capitals, 62 in
+      all. Each character now has 62 choices instead of 10, so {{code_length}}
+      cover every link we'll keep. Writing a number this way is called
+      base 62.
+    worked: >-
+      Know first, writing a number in base 62. Divide by 62 and keep the
+      remainders, like digits. Maya's 1,041 is 16 sixty-twos and 49 left over.
+      16 is g and 49 is N, so 1,041 is gN.
+    moves: [breaking-number, options-with-verdicts, know-first]
+    options:
+      - try: 'Digits only'
+        verdict: 'works at a cost'
+        why: 'the last codes are long, and hard to type off a flyer'
+      - try: 'Add two punctuation marks, for 64 symbols'
+        verdict: 'works at a cost'
+        why: 'still {{code_length}}, so nothing is gained, and punctuation is easy to misread'
+      - try: 'Digits and both cases of letters'
+        verdict: 'our pick'
+    cost: >-
+      Codes care about capitals, so a code read aloud can go wrong. And they still
+      count up: Leo changes Maya's gN to gO and lands on Priya's photo album.
+    leaves_open: Every link we keep for years still sits in one table, on one machine.
+    numbers: [total_links, code_length]
+    term: base-62
+    pictures: [map:code-length, code-lengths, base62-trace, 'walk-codes:counted']
+    ask: How short can a code be, and still cover every link we'll ever keep?
+    wrong:
+      - says: 'Six characters is plenty'
+        breaks: 'six characters give fewer codes than the links we''ll keep, as the table shows'
+    exit: Why does using letters as well as digits make codes so much shorter?
+
+  - id: split-store
+    title: Hold years of links
+    reason:
+      kind: number
+      n: stored_bytes
+      says: 'Every link we keep, with three copies against a dead disk, comes to {{stored_bytes}}. No one machine holds that.'
+    idea: >-
+      Split the table over many machines by code, each part kept as three copies
+      on different machines. Each part is a shard. A hash of the code picks the
+      shard, so a lookup by code goes to exactly one. Maya's gN hashes to one
+      shard, and only that shard's machines hold her row.
+    moves: [breaking-number, options-with-verdicts]
+    options:
+      - try: 'Split by owner'
+        verdict: breaks
+        why: 'an open knows only the code, so it would have to ask every shard'
+      - try: 'Split by code'
+        verdict: 'our pick'
+    cost: >-
+      There's no one table any more, so there's no one counter handing out the
+      next number. Adding shards later moves rows (Go deeper).
+    leaves_open: Where does a new code come from now? And counting up still lets Leo walk from Maya's code to Priya's.
+    numbers: [stored_bytes]
+    term: sharding
+    pictures: [map:split-store, shards]
+    ask: The links no longer fit on one machine. How do we split them so an open still finds Maya's link in one lookup?
+    wrong:
+      - says: 'Split by owner, so Maya''s links sit together'
+        breaks: 'Leo''s open knows only the code, so it would ask every shard'
+    exit: Why does the code, and not the owner, decide where a link lives?
+
+  - id: pick-codes
+    title: Pick random codes, insert if free
+    reason:
+      kind: example
+      says: >-
+        We now run many servers behind a load balancer, which spreads requests
+        over them. Create servers make links; redirect servers only open them, so a
+        bad create release can't stop opens. Maya and Tom shorten the same menu
+        address in the same second, on two create servers. Ana shortens another.
+        No one counter is left, and Leo mustn't walk from code to code.
+    idea: >-
+      Pick {{code_length}} at random, from a secure random source, and insert
+      the row only if that code is free. The code's shard holds each code once, so when two servers
+      draw the same code, one insert succeeds and the other is refused and draws
+      again. Random codes need no shared counter, and they are hard to walk:
+      Maya's new code tells Leo nothing about anyone else's.
+    moves: [compare-on-one-input, options-with-verdicts, wrong-answer-failing]
+    options:
+      - try: 'Hash the address, and keep the first {{code_length}}'
+        verdict: breaks
+        why: >-
+          Maya and Tom get one code and share one row, so Tom's delete kills
+          Maya's link. And different addresses share codes too, so every create
+          must check anyway.
+      - try: 'A time and a server id in one number, Snowflake-style'
+        verdict: breaks
+        why: 'it needs a 64-bit number, which is {{time_id_length}} in base 62, not {{code_length}}'
+      - try: 'Count in blocks from a small allocator, then scramble each number'
+        verdict: 'works at a cost'
+        why: >-
+          No retries. But it adds an allocator, which must save its high mark
+          before it hands out a block, and a secret scramble key that can never
+          change, or new codes land on old ones.
+      - try: 'Random characters, insert only if the code is free'
+        verdict: 'our pick'
+    cost: >-
+      A create retries when its code is taken, {{fill_share}} of creates by the
+      last year. And random codes aren't secret: once {{fill_share}} of codes are
+      in use, a scanner's random guess hits a real link that often. Go deeper
+      limits scanners.
+    leaves_open: Making links is settled. Now Leo taps Maya's link again on Tuesday, after she deleted it.
+    numbers: [code_length, time_id_length, fill_share]
+    term: collision
+    pictures: [map:pick-codes, 'code-compare:random', insert-retry, 'walk-codes:random']
+    ask: Two servers make links in the same second, with no shared counter. How does each get a code no one else has, that Leo can't guess?
+    wrong:
+      - says: 'Hash the long address'
+        breaks: 'Maya and Tom get the same code and share one row, so Tom''s delete kills Maya''s link'
+      - says: 'A time and a server id, Snowflake-style'
+        breaks: 'the number is {{time_id_length}} in base 62, far past {{code_length}}'
+    exit: Two create servers draw the same code in the same instant. What happens to each?
+
+  - id: which-redirect
+    title: Choose which redirect to send
+    reason:
+      kind: example
+      says: 'Back to the problem from the start. Leo opened Maya''s link on Monday. That night she deleted it. On Tuesday he taps it again. Where does he land, and does her count go up?'
+    idea: >-
+      There are two kinds of redirect. A 301 says "moved for good": the browser
+      remembers it and never asks us again. A 302 says "moved for now": the
+      browser asks us every time. We send a 302. Every open reaches us, so we
+      can count it, and we decide each time where it goes. We mark it no-store,
+      so no proxy keeps it either. On Tuesday Leo's tap finds the row marked
+      deleted, and we tell him the link is gone.
+    moves: [tiny-example, options-with-verdicts]
+    options:
+      - try: 'A 301, so browsers remember'
+        verdict: breaks
+        why: 'on Tuesday Leo''s browser goes straight to the menu; we never see it, so we can''t count it or stop it'
+      - try: 'Let a content delivery network keep answers for a minute'
+        verdict: 'works at a cost'
+        why: 'opens it answers never reach us, so counts miss them, and a delete waits out the minute'
+      - try: 'A 302, so every open reaches us'
+        verdict: 'our pick'
+    cost: No browser takes any load off us. Every open reaches a redirect server.
+    leaves_open: Opens far outnumber new links, and every one reads a shard.
+    numbers: []
+    term: temporary-redirect
+    pictures: ['leo-week:temporary', redirect-choices, map:which-redirect]
+    ask: Should Leo's browser remember where Maya's link goes?
+    wrong:
+      - says: 'A 301, because it saves load'
+        breaks: 'Leo''s Tuesday open never reaches us, so it isn''t counted and the delete can''t stop it'
+    exit: Why does a 301 break both counting and deleting?
+
+  - id: cache
+    title: Answer most opens from memory
+    reason:
+      kind: number
+      n: peak_read_qps
+      says: >-
+        Opens reach {{peak_read_qps}} at peak, {{read_write_ratio}} for every new
+        link. Spread over the shards and their copies, that load fits. But every
+        open waits on a disk read, and most are for the same few popular links.
+    idea: >-
+      Put a cache in front of the shards: memory holding code and long address
+      pairs. A redirect server asks the cache first. On a miss, it reads the
+      shard and fills the cache, with a lifetime no longer than the link's. A
+      memory lookup is far faster and cheaper than a disk read. We assume a few
+      links take most opens, so {{cache_size}} answers most of them, and a full
+      cache drops the entries used least recently. No one cache node can carry
+      every open, so the cache is spread over nodes by code, like the shards.
+    moves: [breaking-number, options-with-verdicts, numbered-flow]
+    options:
+      - try: 'Read the shards for every open, and add copies as opens grow'
+        verdict: 'works at a cost'
+        why: 'the copies keep up, but every open waits on a disk, and a disk read costs more than a memory lookup'
+      - try: 'A cache in front of the shards'
+        verdict: 'our pick'
+    cost: A copy in the cache doesn't change when its row does. It can be stale until its lifetime ends.
+    leaves_open: Opens are fast now. But Maya wants to know how many there were.
+    numbers: [peak_read_qps, read_write_ratio, cache_size]
+    term: cache
+    pictures: [map:cache, cache-hit, cache-nodes]
+    ask: Most opens are for a few popular links. Must every one of them wait on a disk?
+    wrong:
+      - says: 'Add read copies of the store'
+        works_at_a_cost: 'they carry the load, but every open still waits on a disk read'
+    exit: What does a redirect server do when the cache doesn't have Maya's code?
+
+  - id: count-events
+    title: Count opens without slowing them
+    reason:
+      kind: requirement
+      says: 'Maya wants to see how many times her link was opened, day by day. An open must never wait for that count.'
+    idea: >-
+      Answer first, count later. After a redirect server answers, it puts an
+      event on a message queue, such as Kafka: the code, the time and an event
+      id. A counter worker reads the queue, adds up opens per code per day in
+      memory, and writes the totals to a stats table every few seconds. Maya's
+      stats page reads that table. Opens answered from the cache count too: the
+      event comes from the redirect server, not from the shard.
+    moves: [options-with-verdicts, numbered-flow]
+    options:
+      - try: 'Add one to a count in the store inside every redirect'
+        verdict: 'works at a cost'
+        why: 'a store write inside every open, {{peak_read_qps}} at peak, and a slow store slows every redirect'
+      - try: 'Read the servers'' logs overnight'
+        verdict: 'works at a cost'
+        why: 'nothing added to an open, but counts are a day late'
+      - try: 'Put an event on a queue, and add up later'
+        verdict: 'our pick'
+    cost: >-
+      Counts lag a few seconds. And a queue may hand the same event over twice,
+      so the counter drops repeats by event id (Go deeper).
+    leaves_open: Maya deletes her link. Leo's Tuesday open reaches us, but the cache still holds her code.
+    numbers: [peak_read_qps]
+    term: message-queue
+    pictures: [map:count-events, count-path]
+    ask: Every open should count, but no open may wait for its count. How?
+    wrong:
+      - says: 'Add one to the link''s row on every open'
+        works_at_a_cost: 'a store write inside every redirect, and a slow store makes every open slow'
+    exit: If the queue slows down, what happens to Leo's open, and what happens to Maya's count?
+
+  - id: delete-link
+    title: Delete a link everywhere
+    reason:
+      kind: example
+      says: 'Maya deletes her link at 21:00. Her row is marked deleted, but the cache still sends her code to the menu. Leo lands there until the entry runs out.'
+    idea: >-
+      A delete marks the row deleted and keeps it, so the code is never handed
+      out again. Then it writes a gone marker into the cache where the entry
+      was. This marker is a tombstone. A redirect that finds it answers 410
+      Gone. A redirect filling the cache after a miss only writes where nothing
+      is, so it can never cover the marker. The marker lives as long as an
+      entry; after that, a miss reads the deleted row and writes the marker
+      again. On Tuesday Leo gets 410 Gone.
+    worked: >-
+      Why clearing the entry isn't enough. At 21:00:00.000 a redirect misses on
+      Maya's code and reads her row. At .010 the delete marks the row deleted and
+      clears the cache. At .020 the slow redirect writes the old row into the
+      cache. Maya's link works again until the entry runs out. With a marker,
+      the write at .020 finds the marker and does nothing.
+    moves: [wrong-answer-failing, tiny-example]
+    options:
+      - try: 'Clear the cache entry'
+        verdict: breaks
+        why: 'a redirect that read the row just before the delete refills the entry just after it'
+      - try: 'Leave the entry to run out'
+        verdict: 'works at a cost'
+        why: 'a deleted link works for the rest of the entry''s lifetime'
+      - try: 'Write a marker that refills can''t cover'
+        verdict: 'our pick'
+    cost: Markers take a little cache memory, and deleted rows stay on the shards.
+    leaves_open: The cache treats every code alike. One code far busier than the rest is a new problem.
+    numbers: []
+    term: tombstone
+    pictures: [map:delete-link, 'delete-race:race', 'delete-race:marker', 'leo-week:gone']
+    ask: Maya deletes her link. What must happen in the cache, and why isn't clearing the entry enough?
+    wrong:
+      - says: 'Delete the row and clear the cache entry'
+        breaks: 'a slow redirect that read the row before the delete puts it back just after'
+    exit: Why must a refill only write where nothing is?
+
+  - id: hot-link
+    title: Survive a viral link
+    reason:
+      kind: number
+      n: viral_qps
+      against: node_budget
+      says: >-
+        A chef shares Maya's link: {{viral_qps}}. Her code lives on one cache
+        node, sized for {{node_budget}} for all its codes together. No one node
+        can answer that many, however it's sized.
+    idea: >-
+      Give each redirect server a tiny cache of its own, for its busiest codes,
+      with a lifetime of {{near_ttl}}. Most of the chef's crowd is answered from
+      the server's own memory. On each server, misses for one code share one
+      read, so the cache node sees about one read of Maya's code per redirect
+      server per {{near_ttl}}, about {{near_reads}}. Every open still puts its
+      event on the queue, so her count stays right.
+    moves: [breaking-number, options-with-verdicts]
+    options:
+      - try: 'Add cache nodes'
+        verdict: breaks
+        why: 'Maya''s code still lives on one of them'
+      - try: 'Copy the busy code onto several nodes'
+        verdict: 'works at a cost'
+        why: 'we must spot which codes are hot and move copies as that changes, and a delete must reach every copy'
+      - try: 'A tiny cache inside each redirect server'
+        verdict: 'our pick'
+    cost: >-
+      We give up some delete freshness. The tiny caches never see the tombstone,
+      so a deleted link can still redirect from one of them for up to {{near_ttl}}.
+    leaves_open: Nothing. This is the final design.
+    numbers: [viral_qps, node_budget, near_ttl, near_reads]
+    term: hot-key
+    pictures: [map:hot-link, viral, near-cache]
+    ask: Maya's code gets {{viral_qps}}, all on one cache node. What do we do?
+    wrong:
+      - says: 'Add more cache nodes'
+        breaks: 'Maya''s code still lives on just one'
+      - says: 'Copy her code onto every node'
+        works_at_a_cost: 'we must find hot codes and move them, and a delete must reach every copy'
+    exit: How often does Maya's code reach its cache node now, and what did that cost the delete?
+
+final:
+  picture: map:final
+  flows:
+    - id: flow-create
+      title: Maya makes a link
+      lines:
+        - Maya's browser sends the long address. The load balancer passes it to a create server.
+        - The create server draws random characters for a code.
+        - It inserts the row, with the code, the address and Maya as owner, on the code's shard, only if the code is free.
+        - If the code is taken, it draws again and retries.
+        - It answers with the short link.
+    - id: flow-open
+      title: Leo opens it
+      lines:
+        - Leo's browser asks for Maya's code. The load balancer passes it to a redirect server.
+        - The redirect server checks its own tiny cache, then the cache.
+        - On a miss, it reads the row from the code's shard, and fills the cache only where nothing is.
+        - It answers Leo with a 302 to the menu.
+        - Then it puts an open event on the queue.
+        - A counter worker adds the event to the code's count for the day. Maya's stats page reads those counts.
+    - id: flow-delete
+      title: Maya deletes it
+      lines:
+        - Maya's delete goes to a create server, which checks that she owns the link.
+        - It marks the row deleted on the code's shard, so the code is never reused.
+        - It writes a tombstone into the cache in place of the entry.
+        - Leo's next open finds the tombstone and gets 410 Gone, except from a server's tiny cache for up to {{near_ttl}}.
+  stored: stores
+
+recap:
+  picture: map:final
+  check_yourself: from-exits      # one question per step, from each step's exit
+
+go_deeper:
+  - id: sizing
+    title: 'Sizing it, and what breaks first'
+    covers: 'redirect servers and cache nodes for the peak with headroom; servers for a viral crowd, which start in about a minute; the stats table''s rows; and what gives way first as load grows, with how you''d see it coming'
+    pictures: [breaks-first]
+  - id: store-choice
+    title: 'The store, and adding shards'
+    covers: 'SQL or a key-value store for a lookup by code; adding shards with consistent hashing or many small fixed shards, so few rows move; copying a range, then handing it over at once, so a code is never insertable on two machines; a create confirmed by two of three copies; a copy that lags, so a link opened the moment it is made is read from the shard''s leader; a shard that is down'
+    pictures: [store-growth]
+  - id: create-twice
+    title: 'A create sent twice'
+    covers: 'a lost reply and a retry: the idempotency key, saved with a code only if new, then carried inside the link row, so a refused insert that holds our key means the link is already made'
+    pictures: [create-twice]
+  - id: cold-cache
+    title: 'The cache restarts at peak'
+    covers: 'every open misses at once: merging misses for the same code on one server, warming the cache before traffic, and capping reads so the shards survive'
+    pictures: [cold-cache]
+  - id: count-once
+    title: 'Counting each open once'
+    covers: 'a queue that delivers twice, event ids, a queue split by code so repeats reach one counter, saving totals and the queue position together, a queue that is down, a nightly recount that is exact for events that reached the queue, and bots and HEAD requests'
+    pictures: [count-once]
+  - id: aliases-expiry
+    title: 'Custom codes and expiry dates'
+    covers: 'an owner''s chosen code, which insert-if-free checks like any other; reserved words; expired links answering 410, and a job that cleans them up'
+  - id: regions
+    title: 'Several regions'
+    covers: 'opens answered in each region; creates in any region, each insert checked by the code''s shard; and deletes reaching every region''s cache through an outbox, with the seconds that takes'
+  - id: abuse
+    title: 'Abuse and scanning'
+    covers: 'how often a random guess hits a real link; limiting how fast one source can make or open links; caching unknown codes for a few seconds, with a create writing over that marker; the leader read on a miss, which a scan multiplies; spotting scans by a rise in opens of unknown codes; checking destinations when a link is made'
+
+pictures:
+  - id: question
+    shows: 'Maya pastes a long address and gets a short link back'
+    kind: 'mock screen'
+    look: sketch
+    where: question
+  - id: leo-week
+    shows: 'Leo''s Monday open, Maya''s delete, and Leo''s Tuesday tap, under each redirect, and once the delete reaches everywhere'
+    kind: 'timeline, four stages'
+    look: clean
+    where: [question, which-redirect, delete-link]
+    stages: [problem, permanent, temporary, gone]
+  - id: map
+    shows: 'The system, a stage per step'
+    kind: 'growing system map'
+    look: sketch
+    where: 'every step'
+    stages: [first-link, code-length, split-store, pick-codes, which-redirect, cache, count-events, delete-link, hot-link]
+    note: >-
+      code-length adds a base 62 label to the server; the one table becomes
+      shards at split-store; pick-codes brings the load balancer, create servers
+      and redirect servers, and the server's counter is crossed out; the
+      browser's own memory of a 301 is crossed out at which-redirect; cache
+      nodes come at cache; delete-link marks the cache with a tombstone; the
+      tiny caches come at hot-link
+  - id: make-and-open
+    shows: 'The links table with Maya''s row; Maya''s insert, then Leo''s lookup and the redirect'
+    kind: 'table and SQL, then a numbered sequence'
+    look: sketch
+    where: first-link
+  - id: code-lengths
+    shows: 'Codes each length gives in base 62, against the links we keep'
+    kind: 'plain table, a row per length'
+    look: clean
+    where: code-length
+  - id: base62-trace
+    shows: 'Maya''s row number written in base 62, one division at a time'
+    kind: 'code trace, step-through'
+    look: clean
+    where: code-length
+  - id: walk-codes
+    shows: 'Maya''s code and her two neighbours'', counted up and then random'
+    kind: 'side-by-side lists, two stages'
+    look: sketch
+    where: [code-length, pick-codes]
+    stages: [counted, random]
+  - id: shards
+    shows: 'Maya''s code gN hashed to its shard out of the shard count, and that shard''s three machines'
+    kind: 'hand-made drawing'
+    look: sketch
+    where: split-store
+  - id: code-compare
+    shows: 'Maya, Tom and Ana run through four ways to pick a code'
+    kind: 'side-by-side table, a column at a time'
+    look: clean
+    where: pick-codes
+    stages: [hash, time-id, blocks, random]
+  - id: insert-retry
+    shows: 'Two create servers draw the same code; one insert succeeds, the other is refused and draws again'
+    kind: 'numbered sequence'
+    look: sketch
+    where: pick-codes
+  - id: redirect-choices
+    shows: '301, a delivery network and 302, side by side'
+    kind: table
+    look: clean
+    where: which-redirect
+  - id: cache-hit
+    shows: 'One open: a hit, then a miss that reads the shard and fills the cache'
+    kind: 'numbered flow, two stages'
+    look: sketch
+    where: cache
+  - id: cache-nodes
+    shows: 'Codes spread over cache nodes by code, with Maya''s on one node'
+    kind: 'hand-made drawing'
+    look: sketch
+    where: cache
+  - id: count-path
+    shows: 'Leo gets his answer at once; his open event travels on to the count'
+    kind: 'sequence, animated'
+    look: sketch
+    where: count-events
+  - id: delete-race
+    shows: 'A slow refill against a delete, without and with a tombstone'
+    kind: 'timeline with two lanes, two stages'
+    look: clean
+    where: delete-link
+    stages: [race, marker]
+  - id: viral
+    shows: 'Opens a second of Maya''s code against one cache node''s budget'
+    kind: 'bar chart to scale'
+    look: clean
+    where: hot-link
+  - id: near-cache
+    shows: 'The chef''s crowd answered by each redirect server''s tiny cache; a trickle reaches the node'
+    kind: 'hand-made drawing, animated'
+    look: sketch
+    where: hot-link
+  - id: flow-create
+    shows: 'Maya makes a link'
+    kind: 'numbered flow'
+    look: sketch
+    where: final
+  - id: flow-open
+    shows: 'Leo opens it'
+    kind: 'numbered flow, animated'
+    look: sketch
+    where: final
+  - id: flow-delete
+    shows: 'Maya deletes it'
+    kind: 'numbered flow'
+    look: sketch
+    where: final
+  - id: stores
+    shows: 'What''s stored where: links on shards, the cache, the queue, the stats table'
+    kind: tables
+    look: clean
+    where: final
+  - id: breaks-first
+    shows: 'What gives way first as load grows, how you''d see it, what you''d do'
+    kind: table
+    look: clean
+    where: 'go deeper'
+  - id: store-growth
+    shows: 'A shard added: the rows that move with hash mod the shard count, and with consistent hashing'
+    kind: 'side-by-side drawing, two stages'
+    look: sketch
+    where: 'go deeper'
+  - id: create-twice
+    shows: 'A create, a lost reply, and the retry that finds the same link'
+    kind: 'numbered sequence'
+    look: sketch
+    where: 'go deeper'
+  - id: cold-cache
+    shows: 'A thousand misses for one code merged into one shard read'
+    kind: 'hand-made drawing, animated'
+    look: sketch
+    where: 'go deeper'
+  - id: count-once
+    shows: 'One open event delivered twice, and the counter dropping the repeat'
+    kind: step-through
+    look: sketch
+    where: 'go deeper'
+
+# numbers_draft: every number a step shows, with its formula sketch. Givens first.
+#   given new_per_day        100 million links a day
+#   given read_write_ratio   100 opens per link
+#   given peak_factor        3, peak over average
+#   given retention_years    5 years
+#   given bytes_per_record   500 bytes a link row
+#   given replicas           3 copies
+#   given id_bits            64, the width of a time-plus-server-id number
+#   given hot_links          100 million links worth caching (an assumption: they take most opens)
+#   given cache_entry_bytes  200 bytes a cache entry
+#   given cache_node_ops     100,000 lookups a second one cache node answers at most
+#   given target_util        0.5, share of capacity each node is sized to use
+#   given viral_qps          300,000 opens a second of one viral link (above cache_node_ops)
+#   given near_ttl           5 seconds, a tiny cache entry's lifetime
+#   given server_reads       20,000 opens a second one redirect server answers (for redirect_servers)
+#   total_links     = new_per_day * 365 * retention_years            (182.5 billion)
+#   code_length     = ceil(log(total_links) / log(62))               (7 characters; 62**6 = 56.8 billion is short)
+#   code_space      = 62 ** code_length                              (aside: 3.52 trillion codes)
+#   fill_share      = total_links / code_space                       (5.2%, about 1 in 19: a random code taken by the last year)
+#   time_id_length  = ceil(id_bits / log2(62))                       (11 characters)
+#   storage         = total_links * bytes_per_record                 (aside: 91 TB, one copy)
+#   stored_bytes    = storage * replicas                             (274 TB)
+#   write_qps       = new_per_day / DAY                              (aside: 1,157 a second)
+#   read_qps        = write_qps * read_write_ratio                   (aside: 115,741 a second)
+#   peak_read_qps   = read_qps * peak_factor                         (347,000 a second)
+#   cache_size      = hot_links * cache_entry_bytes                  (20 GB)
+#   node_budget     = cache_node_ops * target_util                   (50,000 a second)
+#   redirect_servers = ceil(peak_read_qps / (server_reads * target_util))   (aside: 35, go deeper sizing)
+#   near_reads      = redirect_servers / near_ttl                    (aside: 7 reads a second at normal peak)
+# Figure givens computed by the figures, not typed: gN = base 62 of 1041, gO of 1042;
+# gN's shard = crc32('gN') mod 256 (8 today); random codes drawn with random_seed.
+# Step numbers: code-length [total_links, code_length]; split-store [stored_bytes];
+# pick-codes [code_length, time_id_length, fill_share]; cache [peak_read_qps,
+# read_write_ratio, cache_size]; count-events [peak_read_qps]; hot-link [viral_qps,
+# node_budget, near_ttl]. 11 distinct ids shown in steps (scope adds the givens
+# new_per_day, read_write_ratio, retention_years).

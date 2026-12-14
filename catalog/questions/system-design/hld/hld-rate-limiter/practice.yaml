@@ -1,0 +1,195 @@
+# Practice on your own: the plan, and the checkpoints a design must pass, three hints each.
+brief: Design the rate limiter for a public API. A standard plan allows {{plan_limit}} a minute on each
+  route, in any rolling minute, and every answer says what's left. Requests land on {{api_servers}}, {{peak_rps}}
+  at the busiest hour, and the check may add at most {{budget_ms}}.
+plan:
+- part: 'Scope: who a limit is for, how exact, how fast'
+  minutes: 5
+- part: How to count a minute, on one server
+  minutes: 10
+- part: What a refused caller hears, and callers with no API key
+  minutes: 5
+- part: One count across many servers
+  minutes: 15
+- part: A flood, a failed node and a changed limit
+  minutes: 10
+checkpoints:
+- id: boundary
+  case: Shrink the limit to five a minute. R2 to R5 arrive at 10:00:56 to :59, and R6 to R9 at 10:01:00
+    to :03. How many does your design let in?
+  passes: Five at most. With R1 still in the window, R6 to R9 are refused, though a new clock minute
+    has begun.
+  steps:
+  - fixed-window
+  - buckets
+  hints:
+  - What happens to your count when the clock reaches 10:01?
+  - A count that starts again at 10:01 lets four more in at once.
+  - Count the last minute in a few short buckets, not per clock minute.
+- id: rolling-minute
+  case: R1 came at 10:00:12 and R6 at 10:01:00, under a minute later. Do R1 to R6 all get in?
+  passes: 'No. Five in any rolling minute: R6 finds R1''s bucket still in the window, and is refused.'
+  steps:
+  - token-bucket
+  - buckets
+  hints:
+  - Does your design promise a pace, or a number in any minute?
+  - A bucket of tokens refilled one at a time lets R6 in.
+  - Keep six buckets of {{bucket_s}}, and sum them on every check.
+- id: big-memory
+  case: Orca sends {{big_rps}} on one route. How much memory does its count take?
+  passes: A fixed few counts per key, however busy, not a time per request.
+  steps:
+  - buckets
+  hints:
+  - Does your count grow with the number of requests?
+  - A time per request is {{log_bytes_big}} for Orca's minute.
+  - Six counts of {{bucket_s}} per key, whatever its rate.
+- id: retry-after
+  case: R6 is refused at 10:01:00. What does Juniper get back, and when should it try again?
+  passes: A 429 with Retry-After of ten seconds, the moment R1's bucket leaves, and headers with the limit
+    and what's left.
+  steps:
+  - refusal
+  hints:
+  - Juniper's app needs to know when, not only no.
+  - Your buckets say when the oldest counted requests leave.
+  - Answer 429 with Retry-After, the moment enough of the oldest buckets leave to make room.
+- id: keeps-retrying
+  case: Juniper's client retries every second from R6 to R9. Does R10 get in at 10:01:10?
+  passes: Yes. Refused requests aren't counted, so R10 finds room once R1's bucket leaves.
+  steps:
+  - refusal
+  hints:
+  - What do R6 to R9 add to the newest bucket?
+  - If they counted, R10 would find nine in the window, and wait until 10:02:00.
+  - Don't count a refused request.
+- id: fake-address
+  case: A sign-in flood sends a new address in its own header with every request. Does your limit hold?
+  passes: Yes. The address is the one the load balancer saw, set in a header the load balancer controls.
+  steps:
+  - by-address
+  hints:
+  - Who wrote the address you count?
+  - A caller can put anything in its own header.
+  - Have the load balancer drop the caller's value and set the address it saw.
+- id: many-servers
+  case: Juniper's requests spread over {{api_servers}}. How many can it get in one minute?
+  passes: '{{plan_limit}}. Every server checks one shared count.'
+  steps:
+  - shared-count
+  hints:
+  - How much of Juniper does each server see?
+  - 'Each server alone would allow the full limit: {{split_admit}} in all.'
+  - Keep one count per customer and route in a shared store.
+- id: same-moment
+  case: Two servers check Juniper at the same moment, with four counted. Can both get in?
+  passes: No. The store checks and adds in one step, so the second sees five.
+  steps:
+  - shared-count
+  hints:
+  - What does each server read?
+  - A read and then a write lets both see four.
+  - Run the sum and the add as one script on the store.
+- id: one-node
+  case: '{{peak_rps}} checks at the busiest hour, and one store node serves about {{shard_ops}}. Where
+    does Juniper''s count live?'
+  passes: On one of several nodes, chosen by its key, so its check is still one step in one place.
+  steps:
+  - shard-store
+  hints:
+  - Is memory or checks the limit here?
+  - A check needs only one key's buckets.
+  - Split keys over nodes, each key whole on one node.
+- id: add-node
+  case: You add a fourth store node to three. How many customers start their minute from zero?
+  passes: Only the keys that move to the new node, about one in four, not most of them.
+  steps:
+  - shard-store
+  hints:
+  - What happens to a key that moves?
+  - With hash mod the number of nodes, most keys move.
+  - Place keys on a ring, so a new node takes only the keys next to it.
+- id: big-key
+  case: Orca alone is {{big_share}} of its node, and a second customer like it lands there. What happens?
+  passes: Nothing breaks. Each server takes Orca's permits in batches, so its key costs about {{lease_calls}}.
+  steps:
+  - batches
+  hints:
+  - Does every one of Orca's requests need its own check?
+  - A server could take several permits at once, in one step.
+  - For busy keys, take a tenth of a second's permits at once, and spend them from memory.
+- id: flood
+  case: Juniper's script loops at {{flood_rps}}, all refused. How many checks reach Juniper's node?
+  passes: About {{flood_calls}}. Each server remembers the refusal until its retry time.
+  steps:
+  - flood
+  hints:
+  - Is a refusal free for the store?
+  - The refusal already says when room could appear.
+  - Refuse from memory until the retry time, then check once.
+- id: node-down
+  case: Juniper's node stops answering for a few seconds. Is an honest Juniper refused? What does a looping
+    script get?
+  passes: Juniper isn't refused. Each server counts alone up to the full limit, so a flood gets at most
+    every server's limit, until the copy takes over.
+  steps:
+  - store-down
+  hints:
+  - Whose fault is the outage?
+  - Allowing everything lets the whole flood through.
+  - Count locally up to the full limit on each server, and stop calling the node for a moment.
+- id: noon
+  case: Staff raise Juniper's limit at noon. One server missed the push. What happens, and how do you
+    undo it?
+  passes: Every other server switches at noon. The one that missed it sends the old limit for a few seconds,
+    until it asks. Undo is a newer version.
+  steps:
+  - change-limits
+  hints:
+  - How would every server know when to switch?
+  - A change needs a start time, sent ahead of it.
+  - Publish versions with start times; roll back with a newer version.
+- id: same-second
+  case: A thousand clients are told to come back at the same second. What happens then?
+  passes: The limiter adds a small random wait to each Retry-After, so they return spread out.
+  steps:
+  - retries
+  hints:
+  - What do they all do at that second?
+  - Most are refused again, together.
+  - Add a small random wait to Retry-After on the server, since most callers don't use our libraries.
+self_check:
+  mid:
+  - I asked who a limit is for, how exact it must be and what the check may cost.
+  - I showed why a clock-minute count lets a burst through.
+  - I refused with a 429 and Retry-After, and didn't count refusals.
+  - I limited callers with no API key by the address our load balancer saw.
+  - I kept one shared count, not a count per server.
+  senior:
+  - I ran each way of counting on the same small case.
+  - I picked a few short counts per key, and said how early they forget.
+  - I made the check and the add one step on the store.
+  - I split the store by key, and sized it by checks.
+  - I took the biggest customer's checks off its node without losing the count.
+  staff:
+  - I refused a flood without a check per request.
+  - I kept honest customers working when a node failed, and said what that let through.
+  - I changed limits by version at a stated time, with rollback.
+  - I covered where the check runs, clients that retry together, and other regions.
+variants:
+- id: per-second
+  title: A per-second cap as well
+  change: Plans also cap each second, so a burst inside the minute is refused. What do you keep, and how
+    do you check both on one request?
+- id: weighted-routes
+  title: Routes that cost more
+  change: A report costs ten times what a lookup does. Make the limit count work, not calls.
+- id: outgoing
+  title: Calling a partner gently
+  change: We call a partner's API that takes at most fifty calls a second. Our work arrives in bursts.
+    Delay instead of refusing.
+- id: two-regions
+  title: Two regions
+  change: The API runs in two regions, and Juniper calls both. Keep one limit without a check across the
+    ocean.

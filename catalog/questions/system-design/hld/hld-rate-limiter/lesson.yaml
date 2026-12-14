@@ -1,0 +1,469 @@
+# Sam's lesson for Rate Limiter: one entry per outline step, in its order, written ahead for speech.
+# Numbers are {{id}} from numbers.yaml; a board is a figure, figure@group, or map@step.
+steps:
+- step: fixed-window
+  frame: We're building the limiter for our public API. A customer on the standard plan may call each
+    route {{plan_limit}} a minute. Start with one customer, one route and one server.
+  ask: What's the simplest way to refuse Juniper once it has used its minute?
+  answers:
+    right:
+    - Keep a count per customer, route and clock minute. Add one per request, and refuse past the limit.
+    - A count for each clock minute that starts again at zero when the minute changes.
+    wrong:
+    - says: One count per customer that never resets
+      breaks: After five requests, Juniper is refused for good.
+  hint: The limit is per minute. What would you count, and when would it start again?
+  beats:
+  - say: Juniper is a small company on our standard plan. Its real limit is too many to draw, so shrink
+      it to five a minute.
+    board: ten-requests@header
+    note: 'plan: 5 a minute'
+  - say: Juniper sends ten requests. R1 comes at 10:00:12. R2 to R5 come a second apart from 10:00:56.
+      R6 to R9 come a second apart from 10:01:00, and R10 at 10:01:10.
+    board: ten-requests@times
+  - say: The limiter is a small library inside the API server. It keeps a hash map, a table in memory,
+      from customer, route and clock minute to a count. The customer and route are the count's key.
+    board: map@fixed-window
+    note: customer, route, minute → count
+  - say: It reads each plan's limit from a table when it starts. A request that fits adds one to its count.
+      Past the limit, a request is refused, and adds nothing. We'll see why later.
+  - say: When the clock reaches 10:01, a new count starts at zero, and the old minute's count is dropped.
+      That's a fixed window.
+    note: 'fixed window: starts again each minute'
+  - say: Run the ten through it. R1 to R5 fill 10:00. R6 to R10 fill 10:01. Every one gets in.
+    board: ten-requests@fixed-window
+  - say: Look at R2 to R9. All eight got in, between 10:00:56 and 10:01:03.
+  - say: The price is one small count per customer and route. Counting gets no cheaper. And it all runs on
+      one server for now; many servers come much later.
+  term: fixed-window
+- step: token-bucket
+  frame: Eight requests in seven seconds got in, on a plan of five a minute. The count reset at 10:01,
+    and let them all through.
+  ask: How can we stop the burst at 10:01 without a count that resets?
+  answers:
+    right:
+    - Refill at the limit's pace. Give Juniper five tokens that grow back one every 12 seconds, and let
+      each request take one.
+    - A token bucket the size of the limit, refilling at the limit's pace.
+    wrong:
+    - says: A bucket of one token
+      breaks: R3 is refused at 10:00:57, though Juniper has sent only two that minute.
+    - says: Keep the time of every request allowed, and count the last minute's
+      breaks: It works, at a cost. It's exact, but Orca's minute alone is {{log_bytes_big}}.
+      shows: log-memory@log
+    - says: A bucket of five keeps Juniper under five a minute
+      breaks: R1 to R6 all get in between 10:00:12 and 10:01:00, in under a minute. That's six, on a plan
+        of five.
+      shows: ten-requests@token-bucket
+  hint: What if Juniper's allowance grew back a little at a time, instead of all at once at 10:01?
+  beats:
+  - say: Don't reset at all. Give Juniper a token bucket. It holds five tokens, and refills at the limit's
+      pace, one every 12 seconds.
+    board: map@token-bucket
+    note: 'token bucket: refills at a steady pace'
+  - say: 'A request takes a whole token, or is refused. The limiter keeps two numbers per key: the tokens,
+      and when it last refilled.'
+    board: token-refill@full
+  - say: On each request, it first adds what the time since has earned. It never fills past five.
+  - say: R1 takes one of five. By R2, 44 seconds later, the bucket is full again.
+    board: token-refill@each
+  - say: R2 to R5 come a second apart. Each second earns only a twelfth of a token, so they leave about
+      one and a quarter. R6 takes the last whole one.
+  - say: R7 to R9 find less than one, and are refused. By 10:01:10 a whole token has grown back, so R10
+      gets in.
+  - say: The bucket's size is the burst it allows. A bucket of one would refuse R3, though Juniper has
+      sent only two that minute.
+  - say: 'Now look from 10:00:12 to 10:01:00, under a minute. R1 to R6 all got in: six, on a plan of five.'
+    board: ten-requests@token-bucket
+  - say: 'That''s what a token bucket promises: a pace, with a burst. Many APIs sell exactly that. Our
+      plans are sold another way.'
+  term: token-bucket
+- step: buckets
+  frame: Our plans promise five in any rolling minute, any minute-long span, and every answer will say
+    what's left of it. R1 to R6, all in under a minute, is one too many.
+  ask: Can we keep five in any minute with a fixed few numbers per key?
+  answers:
+    right:
+    - Split the minute into six buckets of ten seconds, each with a count. Sum the six on every check.
+    - Keep a few short counts that move with time, dropping the oldest as a new one starts.
+    wrong:
+    - says: Keep the time of every request allowed, and count the last minute's
+      breaks: It works, at a cost. It's exact, but Orca's minute alone is {{log_bytes_big}}.
+      shows: log-memory@log
+    - says: Two clock-minute counts, the last one weighted by how much of it is still in the window
+      breaks: It guesses the last minute was even. R2 to R5 came in its last four seconds, so R7 gets
+        in at 10:01:01.
+      shows: ten-requests@buckets
+  hint: Between one count per minute and one time per request, what if you counted in short pieces?
+  beats:
+  - say: The exact way is a sliding log. Keep the time of every request allowed, and count those in the
+      last minute. It lets R1 to R5 in, and no more. But Orca, our biggest customer, would need {{log_bytes_big}}
+      for one minute.
+    board: log-memory@log
+  - say: 'A sliding window counter keeps two counts: this clock minute''s and the last one''s. The window
+      is the minute a check looks back over. The last minute counts only for the share of it still inside.'
+  - say: At R7, a second past 10:01, nearly all of the last minute is still in. So its five count as a
+      little under five. R6 was refused, so it added nothing, and R7 gets in. The counter guessed that
+      minute was even.
+  - say: 'Our pick sits between them. Split the minute into six buckets of {{bucket_s}}, each with one
+      count. They start on the clock: 10:00:10, 10:00:20, and so on.'
+    board: map@buckets
+    note: six buckets of 10 seconds
+  - say: A request adds one to the newest bucket. The window is the newest bucket and the five before
+      it. The oldest is dropped as a new one starts.
+    board: bucket-slide@requests
+  - say: R6 finds R1's bucket still in the window. That's five in all, so R6 is refused.
+    board: bucket-slide@at-r6
+  - say: At 10:01:10, a new bucket starts, and R1's whole bucket leaves. So R10 gets in.
+    board: bucket-slide@at-r10
+  - say: That's two seconds before R1's minute is up. A request is forgotten up to one bucket early, never
+      more. This is a bucketed sliding window.
+    board: ten-requests@buckets
+    note: bucketed sliding window
+  - say: At worst, a full limit just before a bucket ends and another as it leaves make twice the limit
+      in a rolling minute, as a token bucket can. But any span a bucket shorter than the minute holds
+      at most the limit, and the question accepts that.
+  - say: The price is six counts per key, and a sum of six on each check. Here are all five ways, side by
+      side.
+    board: ways-to-count
+  term: bucketed-sliding-window
+- step: refusal
+  frame: R6 to R9 are refused. Juniper's app needs to know that, and when to try again. And every caller
+    wants to know what's left.
+  ask: R6 is refused. What exactly does Juniper get back?
+  answers:
+    right:
+    - A 429 Too Many Requests, with a Retry-After header that says to come back in ten seconds.
+    - A 429 with Retry-After, plus headers on every answer for the limit and what's left.
+    wrong:
+    - says: Count the refused requests too
+      breaks: R6 to R9 fill the newest bucket, so R10 is refused at 10:01:10. A client that keeps retrying
+        never gets back in.
+      shows: refused-counted@counted
+    - says: Return a 500, or drop the connection
+      breaks: The client can't tell a limit from a fault, so it retries at once.
+  hint: What would Juniper's app need to know, to wait the right amount and no longer?
+  beats:
+  - say: A header is a named line at the top of an HTTP answer. Every answer carries three. RateLimit-Limit
+      is the limit, RateLimit-Remaining is what's left, and RateLimit-Reset says how long before there's
+      room again.
+    board: map@refusal
+    note: three headers on every answer
+  - say: A refusal has the status 429 Too Many Requests, the HTTP code for a caller over its limit. It carries a Retry-After header, which says how long to
+      wait.
+    board: refusal-screen
+    note: 'Retry-After: how long to wait'
+  - say: Its body holds a fixed code, so a client can test for it without reading the message.
+  - say: The limiter works out the wait from its buckets. It walks them oldest first, to the moment enough
+      have left to make room.
+  - say: 'For R6, R1''s bucket is enough. R6 is told ten seconds: 10:01:10, the moment R1''s bucket leaves.
+      That''s when R10 gets in.'
+  - say: A refused request isn't counted. If it were, R6 to R9 would fill the newest bucket. At R10, the
+      window would hold eight, plus R10 itself. R10 would be refused, and told to come back at 10:02:00.
+    board: refused-counted@counted
+  - say: So a client that keeps retrying would never get back in.
+  - say: Never answer a limit with a 500, or by dropping the connection. The client can't tell a limit
+      from a fault, so it retries at once.
+  - say: A client that ignores Retry-After is refused again, cheaply.
+  term: retry-after
+- step: by-address
+  frame: Every limit so far needs a customer. But sign-in and sign-up are called before we know who's
+    calling. And they're what attackers flood.
+  ask: There's no customer on a sign-in request. What do we count?
+  answers:
+    right:
+    - Count the same buckets by the caller's address, as our load balancer saw it.
+    - Count by address, taken from a header our load balancer sets, with a generous limit.
+    wrong:
+    - says: Use the address in the caller's own header
+      breaks: An attacker sends a new address with every request.
+      shows: trusted-address@sent
+    - says: A tight limit per address
+      breaks: A whole office shares one address, and is refused together.
+  hint: Who can you trust to tell you where a request came from?
+  beats:
+  - say: A customer's app sends an API key with every request, a secret that says who's calling. A
+      sign-in has none yet, so count the same buckets by address. The address becomes the key.
+    board: map@by-address
+    note: no API key? count by address
+  - say: But which address? A caller can put any address it likes in its own header. An attacker would
+      send a new one with every request.
+    board: trusted-address@sent
+  - say: Our load balancer is the machine in front of our API servers. It spreads requests over them,
+      and it's the one that sees where each request really came from.
+  - say: 'So our load balancer drops what the caller sent, and sets an X-Forwarded-For header itself:
+      the address it saw.'
+    board: trusted-address@set
+    note: 'X-Forwarded-For: set by our load balancer'
+  - say: Address limits are generous. An office, or a mobile network, puts many people behind one address.
+  - say: That costs a little fairness. A few honest people behind one busy address can still be refused
+      together.
+  - say: Every key expires one window after its last request. So an attacker who changes address often
+      leaves nothing behind.
+  - say: Sign-in also gets a small limit per account name, a few tries a minute, so no one can guess one
+      account's password. For a limit that small, keeping the time of each try costs almost nothing.
+  - say: All of this still runs on one server.
+  term: x-forwarded-for
+- step: shared-count
+  frame: We have {{api_servers}}, and Juniper's requests are spread over all of them. Until now, each
+    one counts Juniper alone.
+  ask: Juniper's requests are spread over every server. Where does its count live?
+  answers:
+    right:
+    - In one shared in-memory store, such as Redis, that every server asks on every request.
+    - One count per customer and route in a shared store, checked and added in one step.
+    wrong:
+    - says: Each server keeps its own count
+      breaks: Each sees only its share, and never refuses. Together they allow {{split_admit}} a minute.
+      shows: forty-counters@problem
+    - says: Give each server a share of the limit
+      breaks: Servers come and go every day, and every share would have to change with them, on every
+        server at once.
+    - says: Send each customer to one server
+      breaks: It works, at a cost. The load balancer must know customers, Orca loads one server, and adding
+        a server moves customers and resets their counts.
+    - says: Read the count, then write it plus one
+      breaks: Two servers each read four. Both allow, and Juniper gets six.
+      shows: race@writes
+  hint: Each server sees only its share of Juniper. What could see all of it?
+  beats:
+  - say: Say Juniper sends {{split_admit}} in one minute. Each server sees only its share, {{plan_limit}},
+      so none refuses anything.
+    board: forty-counters@problem
+  - say: So keep one count per customer and route in a shared store, such as Redis. It keeps its data
+      in memory, so a check takes well under a millisecond. Every server asks it.
+    board: map@shared-count
+    note: one shared count
+  - say: The limiter stays a library inside each API server. It runs right after the API key check, which
+      already knows the customer. So it adds no hop of its own.
+  - say: The obvious check, read and then write, has a race. Two of Juniper's requests reach two servers
+      at the same moment. Each reads four. Both allow, both write five, and Juniper gets six.
+    board: race@writes
+  - say: 'So the check and the add must be one atomic operation: steps that run as one, so nothing else
+      runs between them.'
+    note: 'atomic: check and add as one step'
+  - say: The store runs a small script, a few commands run as one step. It drops the buckets that have left, sums the six,
+      and adds one only if there's room.
+    board: check-script@run
+  - say: The limiter sends the limit along with each check, so the store knows nothing about plans. The
+      script reads the node's own clock, so one clock decides which bucket is newest.
+  - say: 'Every request now makes one network call: {{check_ms}} at the slowest, inside our {{budget_ms}}.'
+    board: forty-counters@shared
+  - say: For now, the store is one machine, a node.
+  term: atomic-operation
+- step: shard-store
+  frame: Every request of the whole API is now a check on one store. That's {{peak_rps}} at the busiest
+    hour.
+  ask: One node serves about {{shard_ops}}. We have {{peak_rps}}. What now?
+  answers:
+    right:
+    - Split the keys over several store nodes, each key on exactly one node.
+    - Split the store by key, placed so that adding a node moves only a few keys.
+    wrong:
+    - says: A bigger store machine
+      breaks: Checks run out, not memory. One node's checks a second barely grow with its size.
+    - says: Split each key's count over several nodes
+      breaks: The sum and the add are no longer one step in one place.
+    - says: Place keys by hash mod the number of nodes
+      breaks: Adding a node moves most keys, and each moved key starts its minute again from zero.
+  hint: Each check needs only one key's buckets. Does every key have to live in the same place?
+  beats:
+  - say: One node serves about {{shard_ops}}, with room for spikes. That's far below what we ask of it.
+    board: node-load@store
+  - say: So split the keys over several store nodes. Use enough that the average node is well under what
+      it can serve.
+    board: node-load@split
+  - say: Each key lives on exactly one node. So its check is still one step in one place.
+    board: map@shard-store
+    note: each key on one node
+  - say: Which node holds a key? A hash turns a name into a number that looks random, but always the same
+      for that name.
+  - say: Put the nodes on a ring, at points their hashes pick. Hash Juniper's
+      key onto the ring, and walk clockwise. The first node it meets holds it.
+    board: hash-ring@lands
+  - say: Add a fourth node to three. Only the keys between it and the node before it move, about one in
+      four. That's consistent hashing. Each node takes many points on the ring, so the keys spread evenly.
+    board: hash-ring@joins
+    note: 'consistent hashing: few keys move'
+  - say: With hash mod three, the hash's remainder after dividing by three, three keys in every four would
+      move. That matters here, because a moved key's counts don't follow it. It starts its window again from
+      zero.
+  - say: The price is more machines to run, and the few keys that move start from zero. So add nodes one
+      at a time, at a quiet hour.
+  term: consistent-hashing
+- step: batches
+  frame: Each key lives on one node, so every check of Orca, our biggest customer, lands on one node.
+    Orca alone is {{big_share}} of that node.
+  ask: All of Orca's checks hit one node. How do we take most of them away without losing the count?
+  answers:
+    right:
+    - Each server takes Orca's permits in batches from the store, and spends them from memory.
+    - For busy keys only, take a tenth of a second's permits at once, added to the count in one step.
+    wrong:
+    - says: Add store nodes
+      breaks: It works, at a cost. It thins out the other keys on Orca's node, but Orca's own checks still
+        land on one node, and grow with Orca.
+    - says: Batches for every key
+      breaks: It works, at a cost. Juniper's few requests leave permits stranded on server after server,
+        counted against it.
+      shows: batch-permits@juniper
+  hint: Orca's checks come from every server. Does each server need to ask about every single request?
+  beats:
+  - say: Orca's node runs near full, while the others have room. It fits, just. If Orca grows, or a second
+      customer like it lands there, that node overflows.
+    board: node-load@orca
+  - say: A permit is the right to let one request in. For a busy key, each server takes permits in batches.
+      A batch is a tenth of a second of that server's own Orca traffic. For Orca, that's about {{big_lease}}.
+    board: map@batches
+  - say: The node adds the whole batch to the newest bucket in one step, as it would add one. It hands
+      out permits only while the sum has room, so the count stays exact.
+    board: batch-permits@batches
+  - say: The server spends the permits from memory. It asks for the next batch when half are used, so
+      no request waits.
+  - say: 'A batch like this is a lease: permits a server takes from the shared count and spends from memory.'
+    note: 'lease: permits spent from memory'
+  - say: Each server asks about once a tenth of a second. So over all the servers, Orca's key now costs
+      about {{lease_calls}}, whatever its rate.
+    board: node-load@batches
+  - say: A batch is capped at a quarter of an even split of the key's limit over the servers. Otherwise
+      a small key under a flood would hand its whole limit to the first two servers.
+  - say: Only keys whose batch would hold two permits or more get batches. Juniper, at a few requests a
+      minute, is still checked one request at a time.
+    board: batch-permits@juniper
+  - say: A server gives back unused permits when their bucket ends. One that dies first can't, so its
+      permits stay counted until their bucket leaves.
+  - say: Batches give up a little exactness at the edges. Near the end of a full window, the last permits can sit
+      on one server while another refuses, for a moment. And a server spending a batch says what's left
+      is the permits it still holds, never more than the truth.
+  term: lease
+- step: flood
+  frame: That night, a bug in Juniper's sync script, the program that sends its data to us, makes it loop. It sends {{flood_rps}}, all on Juniper's
+    key. Juniper is at its limit, so it gets no permits.
+  ask: Every one of Juniper's requests is refused. Why is the store still in trouble?
+  answers:
+    right:
+    - Each refusal is still a check on Juniper's node. Each server should remember the refusal until its
+      retry time, and refuse from memory.
+    - Every refused request still asks the store. Keep the refusal on each server until the retry time.
+    wrong:
+    - says: Batches handle it
+      breaks: A key at its limit gets no permits, so each request is still a check.
+    - says: Count refused requests too
+      breaks: It's still a check per request, and the client never gets back in.
+  hint: The store's refusal already says when Juniper may try again. What could a server do with that?
+  beats:
+  - say: Each request is refused, but each refusal is still a check. They all land on Juniper's node,
+      which serves about {{shard_ops}} for every key it holds.
+    board: node-load@flood
+  - say: So every other customer on that node slows down.
+  - say: But the store's refusal already says how long it lasts. So the limiter remembers it, and refuses
+      Juniper from memory until the retry time, with no call.
+    board: map@flood
+  - say: 'That''s a negative cache: a no, remembered for a while, so the same question isn''t asked again.'
+    board: remembered-refusal@memory
+    note: 'negative cache: remember the no'
+  - say: Room can only appear when a bucket leaves, once every {{bucket_s}}. So each server checks again
+      at most once a bucket.
+  - say: The flood now costs Juniper's node about {{flood_calls}}, however hard Juniper floods.
+    board: node-load@remembered
+  - say: Each answer from memory says nothing is left, with the remembered retry time.
+  - say: Each server keeps a small table of refused keys, each with its retry time. An entry goes when
+      its time comes, and the table is capped in size.
+  - say: If room appears early, say when another server gives permits back, a remembered refusal lasts
+      up to one bucket too long.
+  term: negative-cache
+- step: store-down
+  frame: Later that night, Juniper's node stops answering. Each node has a copy on another machine, which
+    takes over in seconds. But the limiter has only {{budget_ms}} in all, so it can't wait.
+  ask: Juniper's node stops answering. What does a server do with Juniper's next request?
+  answers:
+    right:
+    - Count Juniper in its own memory, with the same buckets, up to the full limit, until the node's copy
+      takes over.
+    - Let requests through, but hold each server to the full limit on its own, and stop calling the node
+      for a moment.
+    wrong:
+    - says: Refuse it
+      breaks: Juniper is refused for our outage.
+      shows: down-options@rows
+    - says: Allow everything
+      breaks: It works, at a cost. No honest customer is refused, but Juniper's looping script gets all
+        {{flood_rps}} through.
+    - says: Each server allows a share of the limit
+      breaks: If all of Juniper's requests reach one server, over one connection it keeps open, Juniper
+        is held to {{fallback_split}} a minute, for our fault.
+  hint: Who should pay for our outage, Juniper or us? And what still stops the looping script?
+  beats:
+  - say: A server can do four things when it can't check. Run each against an honest customer, and against
+      Juniper's looping script.
+    board: down-options
+  - say: Refuse, and honest customers are refused for our outage. Allow everything, and the loop gets
+      all {{flood_rps}} through.
+  - say: Allow a share of the limit on each server. If all of Juniper's requests reach one server, over
+      one connection it keeps open, Juniper gets {{fallback_split}} a minute, for our fault.
+  - say: So each server allows the full limit. A check waits at most {{timeout_ms}}. When it times out,
+      the limiter counts that key in its own memory, with the same buckets, on that server alone.
+    board: map@store-down
+  - say: Not refusing when the shared check can't run is called fail open. Ours fails open with a guard,
+      the full limit on each server.
+    note: 'fail open: don''t refuse when we can''t check'
+  - say: After about three timeouts in a row, the limiter stops calling the node for a moment, so checks
+      don't each wait out the timeout. That's a circuit breaker. It tries again now and then, until the copy has taken over.
+    board: failover@limiter
+  - say: Then it goes back to the shared count.
+  - say: Some exactness goes while a node is down. Its customers can get up to every server's full
+      limit. Only that node's keys, and only until its copy takes over.
+  - say: The local counts aren't added back. So a customer can use its limit locally, and then again on
+      the shared count, once.
+  - say: A route that moves money can be marked strict. While it can't check, it answers unavailable,
+      never a 429, so the client knows the fault is ours.
+  term: fail-open
+- step: change-limits
+  frame: Limits so far never change. Next week, our staff raise Juniper's limit. It must start at noon
+    on every server, and we must be able to undo it.
+  ask: How does Juniper's new limit start at noon on every server, and how do we undo it?
+  answers:
+    right:
+    - Publish each change as a new version with a start time, pushed to every limiter ahead of it, so
+      all switch at noon. Undo is a newer version.
+    - Keep limits as versions with start times in a policy service. Roll back by publishing the old limit
+      as a new version.
+    wrong:
+    - says: Edit the limit, and let servers reload it every minute
+      breaks: Servers switch at different moments in that minute, and nobody can say when the change began.
+  hint: If every server knew ahead of time when the change starts, when would each one switch?
+  beats:
+  - say: A limit is never edited in place. Each change is a new version, a saved copy never changed after,
+      with a start time.
+    board: map@change-limits
+    note: a new version, with a start time
+  - say: A policy service, a small service of ours, keeps every version. It pushes each new one to every
+      limiter ahead of its start. So at noon, they all switch together, within a few milliseconds of clock
+      difference.
+    board: publish-timeline@push
+  - say: Undoing a change is one more version, with the old limit, starting now.
+  - say: The store doesn't keep limits. Each check carries the limit, and the store compares the counts
+      against it. So the counts need no change.
+  - say: At the switch, each limiter gives back the permits it hasn't spent. Then it drops its batches and
+      its remembered refusals. Both were worked out under the old limit.
+  - say: A limiter that missed the push gets the version when it next asks. A new server asks when it
+      starts.
+    board: publish-timeline@catch-up
+  - say: Until it asks, for a few seconds, it sends the old limit. The counts are shared, so at most the
+      difference between the two limits gets through.
+recap:
+- say: Here's the whole system. We started with one count on one server, and let each case and each number
+    break it.
+  board: map
+- say: Ten requests chose how to count. Not a clock minute, not a pace, but six buckets of {{bucket_s}}.
+  board: ways-to-count
+- say: Every answer says what's left, and a refusal says when to come back. Callers with no API key are counted
+    by the address our load balancer saw.
+  board: flow-check
+- say: Many servers share one count, checked and added in one step, on a store split by key. Busy keys
+    take permits in batches, and a flood is refused from memory.
+- say: When a node fails, each server counts alone, up to the full limit. Limits change by version, at
+    a stated time.
+  board: flow-change
+- say: If you remember one thing, make it this. Put the count where every server sees it, and make the
+    check and the add one step.
