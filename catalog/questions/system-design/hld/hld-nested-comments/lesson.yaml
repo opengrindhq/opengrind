@@ -1,0 +1,419 @@
+# Sam's lesson for Nested Comments: one entry per outline step, in its order, written ahead for speech.
+# Numbers are {{id}} from numbers.yaml; a board is a figure, figure@group, or map@step.
+steps:
+- step: one-table
+  frame: We're building the comment section of a photo app. Rosa posts a photo of a lighthouse. Theo asks
+    where it is, Rosa answers, and Priya replies to Rosa's answer. Let's start with the simplest thing
+    that works.
+  ask: Priya replies to Rosa's answer. What's the least we store so her reply shows under Rosa's?
+  answers:
+    right:
+    - One table with a row per comment, and a parent column holding the id of the comment it answers.
+    - Each comment keeps its parent's id. Read the photo's rows and build the tree from them.
+    wrong:
+    - says: Keep each comment's replies inside it, as one nested document
+      breaks: It works, at a cost. Every reply rewrites the whole document of its top comment. And if the
+        server reads the document and writes it back whole, two replies at once can overwrite each other.
+    - says: Store the whole chain of ids above each comment
+      breaks: Good instinct, and we'll get there when one parent column gets slow. For now, one parent
+        id is all a reply needs.
+    - says: Use a graph database
+      breaks: A graph store works, but a thread is a simple tree read in one order. One table keeps it
+        in the database we already have.
+  hint: Every reply answers exactly one comment. What's the one fact about the tree each row must hold?
+  beats:
+  - say: Here's Rosa's photo, with seven comments. Ids are shortened to two digits, in the order they
+      were written.
+    board: thread-tree@tree
+  - say: Keep one table in the database, with one row per comment. A row holds the comment's id, the photo,
+      the author, the text and the time.
+    board: comments-table@columns
+  - say: 'And one more thing: its parent, the id of the comment it answers. A comment on the photo itself
+      has no parent.'
+    board: comments-table@rows
+    note: a row per comment, with its parent
+  - say: 'Ids come from the database''s own counter, so they grow with time. Priya''s reply is one insert:
+      a new row whose parent is Rosa''s answer, 03.'
+  - say: To show the photo, the server reads every row of the photo in one query. A query is one request
+      to the database. Then the server groups the rows by parent, and hangs each group under its parent.
+    board: thread-tree@rows
+  - say: A row that keeps only its parent's id is an adjacency list. Each row knows its parent, and nothing
+      more about the tree.
+    note: 'adjacency list: just the parent'
+  - say: That's fine for Rosa's seven comments. But every open reads every comment on the photo, and sends
+      them all to the phone.
+    board: map@one-table
+  term: adjacency-list
+- step: long-thread
+  frame: A famous account shares Rosa's photo, and it goes viral. It gets {{viral_comments}}. At about
+    {{comment_bytes}} each, that's {{viral_thread_bytes}} to every phone that opens it.
+  ask: The photo has {{viral_comments}}. Theo opens it. What do we send him first?
+  answers:
+    right:
+    - One page, say the first {{page_size}}, and the next page when he scrolls.
+    - Pages of top comments, where the next page asks for the comments after the last id shown.
+    wrong:
+    - says: All of them, and let the phone page
+      breaks: That's {{viral_thread_bytes}} to every phone that opens the photo.
+      shows: thread-size@whole
+    - says: Page numbers, with OFFSET
+      breaks: It works, at a cost. OFFSET tells the database to skip that many rows first. If a comment on page one is deleted, the rest move up, so page two
+        skips one. And a late page still walks every row before it.
+      shows: page-two@by-number
+    - says: Send each comment's replies in the same page
+      breaks: Not yet. For now, replies load when someone taps. We'll come back to what a page shows under
+        each comment.
+  hint: Page two must start right after the last comment Theo saw. What could his phone send to say where
+    that was?
+  beats:
+  - say: One page of {{page_size}}, at {{comment_bytes}} each, is {{top_page_bytes}}. Here's the whole
+      thread against one page, to scale.
+    board: thread-size
+  - say: So send the comments on the photo a page at a time, {{page_size}} to a page, oldest first. For
+      now, replies load only when someone taps.
+    note: a page at a time
+  - say: With page numbers, page two skips the first {{page_size}}. But say a comment on page one is deleted
+      while Theo reads. Everything moves up one, and the first comment of page two is never shown.
+    board: page-two@by-number
+  - say: 'So the phone keeps the id of the last comment it showed, and asks for the comments after it.
+      That id is a cursor: the last item a page showed, sent back to ask for what comes next.'
+    board: page-two@after-last
+    note: 'cursor: the last id shown'
+  - say: An index makes this fast. An index is a sorted copy of some columns that points back to the rows.
+      Ours is on photo, parent and id, so a page is one short range read, of rows that sit side by side
+      in the index.
+  - say: 'The cost: Theo can''t jump to page fifty, only scroll on. On a phone, nobody asks to.'
+    board: map@long-thread
+  - say: 'Now look under Theo''s comment: Rosa''s answer, Priya''s reply, then Theo again. One tap per
+      level means one query per level, each waiting for the last.'
+  term: cursor
+- step: deep-chain
+  frame: Theo taps View replies. The server reads his comment's children and finds Rosa's answer. Then
+    Rosa's children, then Priya's. Three levels, three queries, each waiting for the one before.
+  ask: Theo's chain is three levels deep. How do we fetch all of it, in reading order, in one read?
+  answers:
+    right:
+    - 'Store a path on each comment: the ids from its top comment down to itself. Everything under Theo
+      starts with his id, so it''s one range, and sorting by path gives reading order.'
+    - Keep the chain of ids above each row, and read one range of an index on photo and path.
+    wrong:
+    - says: Sort the replies by time
+      breaks: Replies to different comments mix together. Kofi's Same question lands between Rosa's answer
+        and Priya's reply to it.
+      shows: thread-tree@tree
+    - says: A recursive query
+      breaks: It works, at a cost. A recursive query is one statement that repeats a lookup, level by level.
+        The database still looks up one level at a time. And to return Theo's first two replies in order,
+        it must walk all his replies and sort them.
+      shows: chain-reads@level-by-level
+    - says: A closure table, or nested sets
+      breaks: A closure table writes a row for every comment above a reply. Nested sets renumber every
+        comment after a new reply, on a thread that gets replies all the time.
+      shows: tree-tables
+  hint: What if each comment carried the whole chain of ids above it? What would all of Theo's replies
+    have in common?
+  beats:
+  - say: Here's what a query per level costs.
+    board: chain-reads@level-by-level
+  - say: 'Store a path on every comment: the ids from its top comment down to itself, joined by dots.
+      Priya''s reply is 01.03.05: Theo''s, then Rosa''s, then hers.'
+    board: thread-tree@paths
+    note: 'path: ids from the top down'
+  - say: A reply's path is its parent's path plus its own id. So the insert reads the parent's path, takes
+      the next id, then writes its own row.
+  - say: Sort the paths, and you get the thread top to bottom. Each reply comes right after its parent.
+      Ids grow with time, so siblings come oldest first.
+    board: path-order@sorted
+  - say: 'Everything under Theo starts 01 and a dot, so it''s one range: from 01-dot up to 01-slash, since
+      a slash''s byte comes right after a dot''s. With an index on photo and path, that''s one read.'
+    board: path-order@theo-range
+  - say: Two details. Each id is padded to {{id_digits}}, or 10 would sort before 9. Our pictures still
+      shorten ids to two digits.
+  - say: And the column is compared byte by byte. Some ways of ordering text skip the dot, and that would mix
+      branches.
+  - say: Top comments still page by parent and id, as before. In path order they aren't next to each other,
+      because each one's replies sit between them.
+  - say: 'A path stored on every row is a materialized path: each row keeps the ids from its top comment
+      down to itself.'
+    board: chain-reads@one-read
+    note: materialized path
+  - say: 'It costs space: {{level_bytes}} a level, an id and a dot. So we cap depth at {{max_depth}},
+      and a reply past that sits beside its parent. Nobody nests that deep by hand.'
+    board: map@deep-chain
+  term: materialized-path
+- step: big-reply-tree
+  frame: On the viral photo, Theo's comment is first, so everyone sees it. It has {{theo_replies}} under
+    it. At {{comment_bytes}} each, that's {{theo_tree_bytes}} on every open, for one comment.
+  ask: Theo's comment has {{theo_replies}} under it. What does the first page show under it?
+  answers:
+    right:
+    - Its first couple of replies in reading order, then a View more replies line that loads the next
+      part on a tap.
+    - A few replies, folded, with the next ones read by path after the last one shown.
+    wrong:
+    - says: All of them
+      breaks: That's {{theo_tree_bytes}} under one comment, on every open.
+    - says: Only direct replies, each with its own more button
+      breaks: It works, at a cost. A deep chain then opens one tap and one query per level, the cost the
+        path just removed.
+    - says: Keep a reply count on each comment for the fold
+      breaks: Good thought, and that's the very next step. First, decide what the page shows.
+  hint: The reader sees a few replies, then a line to see more. What does that line need, to load the
+    next part?
+  beats:
+  - say: 'Show a little, and fold the rest. Under each top comment, page one shows its first {{preview_replies}},
+      in reading order, then a line: View N more replies.'
+    board: folded-screen@screen
+    note: first two, then the fold
+  - say: 'A tap on that line loads the next {{page_size}} of that tree: the range under Theo''s path,
+      after the last path shown. The last path is the cursor here, as the last id was for top comments.'
+    board: more-replies@next
+  - say: The screen indents a few levels. A deeper reply shows Continue this thread, which opens it as
+      the top of a new screen, with the same range read from its own path.
+  - say: Loading a part of the page only when someone asks to see it is lazy loading.
+    note: lazy loading
+  - say: So page one is one read for the top comments, plus one small read under each of the {{page_size}}.
+      That's {{reads_per_open}}, run side by side.
+    board: folded-screen@reads
+  - say: One blind spot. Paths compare level by level, like words in a dictionary. Say a new reply lands
+      under Rosa's answer, with the path 01.03.10. That sorts before 01.04, because 03 comes before 04 at
+      the second level.
+    board: more-replies@late
+  - say: If Theo has scrolled past 01.04, View more never returns it. He sees it the next time he unfolds
+      Theo's thread from the top. We left live updates out, so that's allowed.
+  - say: And the fold says View N more. Where does N come from, without reading every reply?
+    board: map@big-reply-tree
+  term: lazy-loading
+- step: reply-count
+  frame: 'Store the count. Each comment gets a reply count, and the photo''s row keeps its total. Now
+    the problem from the start: Ines and Kofi reply to Theo at the same instant, 9:14:07. His count shows
+    4.'
+  ask: Ines and Kofi reply to Theo at the same instant. How does his count go from 4 to 6, not 5?
+  answers:
+    right:
+    - Have the database add one, count equals count plus one, in the insert's transaction, so the row's
+      lock makes the second reply wait.
+    - Never read and write the count in the server. Each reply sends an add-one that the database applies
+      under a lock.
+    wrong:
+    - says: Read the count, add one, write it back
+      breaks: Both servers read 4 and both write 5. The second write wipes out the first.
+      shows: two-replies@both-five
+    - says: Count the replies on every open
+      breaks: 'It works, at a cost: {{theo_replies}} rows read for Theo''s comment, every time anyone
+        opens the photo.'
+    - says: Add up the counts later, in a background job
+      breaks: Not yet. That's where we'll end up for a viral photo. For now, the simplest right answer
+        is one transaction per reply.
+  hint: The trouble is the read in the server. What if the database did the adding itself?
+  beats:
+  - say: Each server reads 4, adds one in its own memory, and writes 5. Two replies, and the count went
+      up by one.
+    board: two-replies@both-five
+  - say: Two writers read the same value, and the second write wipes out the first. That's a lost update.
+    note: lost update
+  - say: 'So the server never reads the count. It tells the database: set the count to the count plus
+      one. The database holds a lock on the row while it changes it. A lock makes any other writer of
+      that row wait.'
+  - say: 'The insert and its additions run as one transaction: a group of changes saved all together,
+      or not at all. Saving it is called a commit.'
+  - say: Ines's transaction locks Theo's row and makes it 5. Kofi's waits for the lock, then makes it
+      6.
+    board: two-replies@one-after-other
+    note: add in the database, under a lock
+  - say: A reply adds one to every comment above it, and to the photo. The path already lists them. Priya's
+      reply adds one to Theo's comment, Rosa's answer and the photo.
+    board: priya-reply@adds
+  - say: Two transactions could each lock one row and wait for the other's, forever. That's a deadlock.
+  - say: 'So every transaction locks its rows in path order: the top comment first, and the photo last.
+      Then one of them always gets every row first.'
+  - say: 'Now the fold has its N: the count, less the live replies already on screen. N can count a reply
+      that sorts behind the cursor, so the phone drops the line once a tap returns less than a full page.'
+    board: map@reply-count
+  - say: From here on, the Lighthouse photo has nine comments, and Theo's count is 6.
+  term: lost-update
+- step: removed-reply
+  frame: Rosa deletes her answer, On the north coast. It says where the lighthouse is, and she'd rather
+    it didn't. Priya's reply and Theo's question sit under it.
+  ask: Rosa deletes her answer. What happens to Priya's reply and Theo's question under it?
+  answers:
+    right:
+    - Keep the row but wipe its text and author, and show Comment deleted. The replies keep their parent
+      and their paths.
+    - Mark it deleted and empty it, instead of removing the row, and take one off the counts above it.
+    wrong:
+    - says: Delete the row
+      breaks: Priya's reply then points to a parent that's gone, so it floats on its own, or the page
+        drops it.
+      shows: gap-in-thread@row-gone
+    - says: Delete it and its replies
+      breaks: 'It works, at a cost: Priya loses her reply because Rosa deleted hers.'
+  hint: The replies need their parent to stay put. Does the parent need to keep its words?
+  beats:
+  - say: If we remove the row, Priya's reply points at a parent that's gone.
+    board: gap-in-thread@row-gone
+  - say: So keep the row, and empty it. Wipe the text and author at once, mark it deleted, and show Comment
+      deleted in its place.
+    board: gap-in-thread@row-kept
+    note: keep the row, wipe the words
+  - say: Marking a row deleted and emptying it, instead of removing it, is a soft delete.
+    note: soft delete
+  - say: It no longer counts as a reply. So the same transaction takes one off Theo's count and the photo's,
+      in path order. Theo goes from 6 to 5, and the photo from 9 to 8.
+  - say: A second tap on delete must change nothing. So the transaction first locks Theo's row, keeping
+      path order. Then it sets the mark, only where the row isn't marked yet.
+  - say: If that changed no row, the comment was already deleted. The server rolls back, which undoes
+      the whole transaction.
+  - say: 'A deleted comment takes no new replies: the insert refuses a parent it sees is deleted. A reply
+      already on its way may still land under Comment deleted, which does no harm.'
+  - say: Once a day, a job removes deleted rows that have had nothing under them for a day.
+    board: map@removed-reply
+  - say: So far, everything lives in one database. The app gets {{comments_per_day}}, kept for years.
+  term: soft-delete
+- step: many-years
+  frame: The app gets {{comments_per_day}}, kept for {{keep_years}}. At about {{row_bytes}} each with
+    indexes, that's {{stored_bytes}}. One database holds about {{db_bytes}} comfortably.
+  ask: Years of comments come to {{stored_bytes}}. How do we split them so a thread still reads as one
+    range?
+  answers:
+    right:
+    - 'Split by photo: hash the photo''s id to pick a database, so a whole thread lives on one.'
+    - Shard by photo id, so every read and a reply's transaction stay on one machine.
+    wrong:
+    - says: A bigger database
+      breaks: None holds {{stored_bytes}}, and it keeps growing.
+      shows: storage-growth
+    - says: Split by comment id
+      breaks: A page then reads every shard, and a reply's additions land on other shards, outside its
+        transaction.
+      shows: two-splits@by-comment
+    - says: Split by year
+      breaks: 'It works, at a cost: old photos still get replies, so every year''s database takes writes,
+        and one thread spans years.'
+  hint: Every read we've built asks for one photo's comments. What if each photo lived in one place?
+  beats:
+  - say: 'Writes still fit one database: {{write_rate}} in the busiest hour, which is the day''s average
+      times {{peak_factor}}. Space doesn''t.'
+    board: storage-growth
+    note: space, not writes
+  - say: 'That''s {{shards}} at least, and growing. So split the rows over many databases. Each one is
+      a shard: a database that holds one part of the rows.'
+  - say: Split by photo. A hash turns the photo's id into a number that looks random. That number puts
+      the photo in one of many fixed buckets, and a small table says which shard holds each bucket.
+  - say: So all of one photo's comments live on one shard. A new shard takes over some buckets from the
+      others.
+    board: two-splits@by-photo
+  - say: The field that decides which database a row lives on is the shard key. Here, it's the photo's
+      id.
+    note: 'shard key: the photo'
+  - say: Every read so far is still one range on one machine. A reply and its additions are still one
+      transaction.
+    board: map@many-years
+  - say: Reads spread out too. The app gets {{opens_per_day}}, and a usual photo opens with {{usual_open_reads}}.
+  - say: In the busiest hour, that's {{shard_open_reads}} for each shard. One serves about {{shard_reads}},
+      so that fits.
+  - say: 'One catch: ids. Step one''s ids came from each database''s own counter, and two shards would
+      hand out the same ids. So ids now start with the time, then the machine''s number, one given to each
+      database server, then a counter. They still grow with time, and still fit {{id_digits}}, so paths
+      still sort.'
+  - say: 'The cost: all of a viral photo''s traffic lands on its one shard. And every reply adds one to
+      the photo''s row.'
+  term: shard-key
+- step: viral-replies
+  frame: The viral photo gets {{hot_replies}} in its first minutes. Every one adds one to the photo's
+    row, and holds the row's lock until it commits.
+  ask: The viral photo gets {{hot_replies}}, and every one adds to the photo's own count. What now?
+  answers:
+    right:
+    - Take the additions out of the insert. Write a small outbox row with each reply, and have a worker
+      add up a second of them and apply one update per row.
+    - 'Batch the counts: each second, sum the pending changes per row from a table in the same database,
+      and write once.'
+    wrong:
+    - says: Add more shards
+      breaks: The photo's count is one row, on one shard. More shards don't split a row.
+      shows: photo-count-load
+    - says: Add up in each server's memory, and write now and then
+      breaks: A server that crashes loses the additions it held, and a count must never lose a reply.
+    - says: Split the photo's count over several rows
+      breaks: 'It works, at a cost: it fixes the photo''s row only. Any comment that turns hot needs the
+        same split, and something must spot it.'
+  hint: Does the photo's row need one change per reply, or one change a second with the total?
+  beats:
+  - say: One row takes about {{row_updates}}, one change after another, since each holds the lock. The
+      viral photo asks for {{hot_replies}}.
+    board: photo-count-load
+  - say: 'The photo''s row is a hot key: one key that sends one row, or one machine, more than it can
+      take.'
+    note: hot key
+  - say: 'So take the additions out of the insert. An outbox table is a table of changes waiting to be
+      applied. The insert writes the comment and, in the same transaction, one small outbox row: the photo,
+      the path, and plus one.'
+    board: map@viral-replies
+    note: an outbox row with each reply
+  - say: 'A counter worker runs beside each shard: a small process, with a spare that takes over if it
+      stops. Once a second, it reads the outbox and adds up the changes per row.'
+    board: counter-worker@sums
+  - say: Then, in one transaction, it applies one update per row, and deletes the outbox rows it used.
+    board: counter-worker@apply
+  - say: If it crashes halfway, the transaction rolls back. The outbox rows are still there, so the next
+      run applies them. Nothing is lost, and nothing is added twice.
+  - say: 'A delete works the same way: it marks the row, and writes a minus one to the outbox.'
+  - say: 'The cost: counts trail the replies by a second or two. Your own reply shows at once, because
+      your phone keeps it and shows it itself.'
+  term: hot-key
+- step: viral-page
+  frame: Everyone opening the viral photo reads the same first page, from one shard. It gets {{hot_opens}}.
+  ask: '{{hot_opens}} open the viral photo''s comments, all on one shard. Does each need its own reads?'
+  answers:
+    right:
+    - No. Build page one once, and keep it in each server's memory for a couple of seconds.
+    - Keep a copy of page one for a moment, close to the servers, so the shard sees a rebuild now and
+      then, not every open.
+    wrong:
+    - says: Copies of the shard
+      breaks: 'It works, at a cost: every copy still does every read of every open, so one photo needs
+        many copies.'
+      shows: page-reads@load
+    - says: A shared cache, such as Redis
+      breaks: 'Fine for most photos. But every open of the viral photo reads one key on one cache machine:
+        {{hot_page_rate}}. A usual network card sends {{nic_rate}}, so that''s nearly all of it.'
+    - says: Keep page one until something changes
+      breaks: On a viral photo something changes every moment, and a missed change leaves a deleted comment
+        showing.
+  hint: Everyone sees the same first page. How often does it really need to be built?
+  beats:
+  - say: 'Each open makes {{reads_per_open}}: one for the top comments, and one under each. Times {{hot_opens}},
+      that''s {{hot_reads}}. One database serves about {{shard_reads}}.'
+    board: page-reads@load
+  - say: Everyone sees the same page one. So build it once, and keep it. A copy of an answer kept close
+      at hand, so it isn't worked out again, is a cache.
+    note: 'cache: a copy kept close'
+  - say: 'A shared cache is the usual answer. But page one holds {{page_size}} top comments and {{preview_replies}}
+      under each, about {{page_bytes}}. Every open would read that one key: {{hot_page_rate}} from one
+      machine. A usual network card sends {{nic_rate}}, so that''s nearly all of it.'
+  - say: So each server keeps page one in its own memory, for {{cache_ttl}}.
+    board: page-one-copy
+    note: page one, for a moment
+  - say: When the copy expires, the next open on that server rebuilds it. The other opens on that server
+      get the old copy meanwhile. The very first time, there's no old copy, so they wait for that one build.
+  - say: We run {{app_servers}}, and each rebuilds once every {{cache_ttl}}. So the shard sees {{rebuild_reads}}.
+    board: page-reads@kept
+  - say: Each server keeps a bounded number of pages, and drops the least recently opened. Later pages
+      still go to the shard. Far fewer people read them.
+  - say: 'The cost: page one can be up to {{cache_ttl}} old, on top of the counter''s second.'
+  - say: Your own reply must still show at once, even on a refresh that gets an old page one. So the phone
+      keeps the replies it just sent, and merges them by id into any page it gets, until they appear there.
+    board: map@viral-page
+  term: cache
+recap:
+- say: Here's the whole system. We started with one table and a parent column.
+  board: map
+- say: A long thread gave us pages by cursor. Deep chains gave us a path on every comment, so a reply
+    tree is one range, in reading order.
+- say: Long trees fold. Counts change in the database, in path order, so a race never loses a reply.
+  board: flow-reply
+- say: A delete keeps the row, emptied. Years of comments split by photo, so a thread stays on one shard.
+- say: A viral photo gave us an outbox with a counter worker, and page one kept in each server's memory.
+  board: flow-open
+- say: 'If you remember one thing, make it this: every read we built is one range, on one shard.'
