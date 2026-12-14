@@ -1,0 +1,274 @@
+# The interviewer's notes for Multi-Device Screenshot Capture, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: Let's design a screenshot service for testing teams. Take Priya, a tester at Fernleaf, a small
+  online shop. She sends one page, say her checkout page, and wants a picture of it on dozens of browsers
+  and screen sizes, back within a few minutes and grouped by run. How would you build it?
+clarifications:
+- ask: Which browsers and screen sizes?
+  answer: Chrome, Firefox, Edge and Safari on desktop, Chrome on Android and Safari on iPhone. The team
+    picks the sizes for each run.
+- ask: Real phones, or simulated ones?
+  answer: Simulated is fine for now.
+- ask: Must the desktop browsers run on Windows?
+  answer: Not yet. Linux draws text a little differently, and that's fine for now.
+- ask: The whole page, or only what fits on the screen?
+  answer: The whole page, top to bottom.
+- ask: How fast is a few minutes?
+  answer: A usual run of {{devices_per_run}} done within {{target_minutes}}.
+- ask: How many runs do we get?
+  answer: About {{runs_day}}, with {{devices_per_run}} in a usual one.
+  shows: question
+- ask: When is it busiest?
+  answer: Office hours and after code merges. The busiest hour is about {{peak_factor}} the average.
+- ask: How long does one capture take?
+  answer: About {{capture_s}}, from starting the browser to the image.
+- ask: How do testers get the results?
+  answer: On a page for the run, and through the API for build scripts. A script may give us an address
+    to call when its run ends.
+- ask: How long do we keep the images?
+  answer: '{{retention_days}}. Older runs can go.'
+- ask: Are some customers much bigger than others?
+  answer: Yes. A big shop may send a run for every one of its pages at once.
+- ask: Should we compare each image with the last run's?
+  answer: Not now. Just take and keep the pictures.
+path:
+- phase: Scope, and the run's size and time
+  minutes: 5
+  steps: []
+- phase: 'A first design: one machine, then a run id'
+  minutes: 7
+  steps:
+  - capture-loop
+  - run-id
+- phase: 'Spreading the work: jobs, pools, storage'
+  minutes: 12
+  steps:
+  - fan-out
+  - pools
+  - shared-store
+- phase: Finishing a run, and failures
+  minutes: 16
+  steps:
+  - finish-run
+  - retry
+  - count-once
+  - give-up
+- phase: A big customer's batch
+  minutes: 5
+  steps:
+  - fair-share
+probes:
+- step: capture-loop
+  first: Walk me through what happens for one device.
+  push:
+  - Why not take one picture and resize it?
+  - How long does a whole run take that way?
+  good: Starts a real browser per device at that size, loads the page, waits for it to settle, and captures
+    the whole page. Knows Safari has no headless mode, so it runs on a signed-in desktop and the page is
+    scrolled and stitched. Knows a page lays itself out again at each width, and each browser draws it
+    differently. Notes that {{devices_per_run}} in turn, at {{capture_s}} each, take {{serial_minutes}}.
+- step: run-id
+  first: The run takes minutes. What does Priya's script get back, and when?
+  push:
+  - The connection drops halfway. What's lost?
+  good: Answers at once with a run id, writes a run row and a row per capture, and takes the pictures
+    in the background. The script asks by id, or gets a call to its webhook address.
+- step: fan-out
+  first: How do you get {{devices_per_run}} done within {{target_minutes}}?
+  push:
+  - How many browsers are busy at once in the busiest hour?
+  - Why not one very big machine?
+  good: 'Splits the run into a job per capture on a queue that free browsers take from. Works out the
+    peak: {{captures_day}} is {{avg_captures}} on average, {{peak_factor}} that in the busiest hour, so {{peak_captures}}, each
+    holding a browser for {{capture_s}}: {{browsers_busy}} at once. A Linux worker runs {{browsers_per_linux}},
+    so it takes many machines.'
+- step: pools
+  first: Safari runs only on a Mac. What changes?
+  push:
+  - Why not make every machine a Mac?
+  - Why not run Safari's engine on Linux, without a screen?
+  good: 'Two pools with a queue each, and the server puts each job on the queue for its browser. Sizes
+    each to run {{util}} busy at peak: {{linux_machines}} and {{mac_machines}}. Knows Safari allows one
+    automated session per machine, so a Mac holds {{browsers_per_mac}} as virtual machines. Knows the
+    Android emulator needs far more memory than a browser. Says Macs are expensive and run short first.
+    On the engine: the same family, but fonts and behaviour differ from the Safari people use, so it
+    suits quick checks at most.'
+- step: shared-store
+  first: Where do the images go, and how does the run page show them?
+  push:
+  - How much space is that over the keep period?
+  good: Uploads each image to object storage under the run and the device; the capture's row keeps the
+    name, and the page loads images through short-lived links. {{image_bytes_day}} a day, {{stored_bytes}}
+    over {{retention_days}}, deleted by an expiry rule; old run and capture rows are deleted too. Keeps
+    images out of the database.
+- step: finish-run
+  first: The last two captures finish at the same moment. Who decides the run is done?
+  push:
+  - Each worker counts the done rows. What can go wrong?
+  - Why not commit first, then count?
+  - The worker dies right after deciding. What then?
+  good: Keeps a count on the run row and changes it in the same transaction as the capture's row. Updates
+    to one row take turns, so exactly one worker reads the total, and that same update marks the run
+    finished, so a crash can't leave a full count on an open run. Committing first and counting after
+    never misses the total, but two workers may both see it, so marking finished must be conditional.
+    Calls the webhook, records that the call went out, and has a sweeper send any call that was lost.
+- step: retry
+  first: A Mac restarts in the middle of a capture and says nothing. What happens to that job?
+  push:
+  - How long before another machine picks it up?
+  - A site is down for ten seconds. What happens to its jobs?
+  good: 'The queue hides a taken job for {{lease_s}} and shows it again unless the worker deletes it;
+    the worker deletes only after storing the image and updating the row. A reported failure goes back
+    after a growing delay, up to {{max_delay_s}}. A page that fails to load within {{attempt_timeout_s}}
+    fails the attempt; one that loads but never goes quiet is captured with a note. Gives up after {{max_attempts}}:
+    about {{worst_capture_s}} of attempts, against {{target_s}} asked, because the page timeout plus the
+    longest delay fills one lease, with a few seconds on top for starting the browser.'
+- step: count-once
+  first: Can one capture be finished twice? What happens to the run's count?
+  push:
+  - What makes the second finish harmless?
+  good: Sees that a worker past its lease can wake and finish after another one. Marks the capture done
+    only if it's still waiting, and adds one to the run only if that changed the row, in one transaction.
+    The same image name makes the second upload harmless. A double click on try again is guarded the same
+    way.
+- step: give-up
+  first: One capture fails on every attempt. When does the run end, and what does the tester see?
+  push:
+  - Who writes the failure into the database?
+  - The tester fixes the page. How do they try again?
+  good: After {{max_attempts}}, the job moves to a queue of given-up jobs. A reader marks the row failed
+    if it's still waiting, counts it, and can finish the run and call the webhook. Each failing worker
+    saved its error first, and a row with none says the machine was lost. A try-again button, in one transaction,
+    sets the row back to waiting only if it is still failed, and only then lowers the count, reopens the
+    run and queues the job.
+- step: fair-share
+  first: A big shop sends a run for every one of its pages at once. What happens to everyone else?
+  push:
+  - How long does a small team wait behind them?
+  - Where does the list of waiting teams live?
+  good: 'Works out the wait: {{big_safari}} on {{mac_browsers}} Mac browsers at {{capture_s}} each is
+    {{big_drain_min}}. Gives each team its own queue per pool, and lets a free browser take from the waiting
+    teams in turn. Keeps the list of waiting teams in a shared store, and takes the next team and drops
+    an emptied one in one script on that store, so no job is stranded. The big batch still gets every
+    free browser when the pool is quiet.'
+- step: page-ready
+  first: How does a worker know a page is ready for its picture?
+  good: Waits for the page to load and the network to go quiet, scrolls to load images further down, and
+    caps the wait for quiet inside the page timeout, then captures anyway with a note. Only a page that
+    doesn't load fails. Turns off animations and hides parts that change every time.
+- step: sandbox
+  first: These pages are written by strangers. What could one do to your workers?
+  good: Runs each page in a fresh, closed-off browser that reaches only the open web, never our network
+    or the cloud's metadata address. The worker program, outside that box, alone reaches the queue, the
+    database and storage. Refuses page and webhook addresses that point at private or internal addresses,
+    redirects included. Caps time, memory and image size, and throws the browser away after each job.
+- step: scale-pools
+  first: The busiest hour is {{peak_factor}} the average. Do you run the peak's machines all day?
+  good: Adds and removes machines by queue length and the oldest job's wait. Linux workers follow the
+    day closely; Macs start slowly and are often rented by the day, so that pool changes slowly and keeps
+    spares.
+- step: stuck-run
+  first: Could a run stay open for ever? How would you find it?
+  good: The server stamps each row once its job is queued, and a sweeper requeues old rows with no stamp.
+    It sends webhook calls that never went out. A run still open {{deadline_min}} after it was asked,
+    far past the {{big_drain_min}} the biggest batch takes, is closed, with each waiting capture marked
+    timed out by the conditional update. The database copies each commit to its standby before answering,
+    so a failover can't lose finishes whose jobs are already deleted.
+- step: webhooks
+  first: The script's request times out, and it sends the same run again. What happens?
+  good: The script sends a key of its own with each request. The server writes it in the same transaction
+    as the run's row, under a rule that each team's keys are unique, so of two copies arriving together
+    one fails the rule and returns the other's run id. Webhook calls are signed and retried, and asking
+    by id is the fallback.
+wrong_roads:
+- says: One big machine with many browsers
+  exposes: A Linux worker runs {{browsers_per_linux}} at once, and the busiest hour needs {{browsers_busy}}.
+  shows: busy-browsers
+- says: One queue for every job, and workers skip what they can't run
+  exposes: Linux workers keep reading past the same Safari jobs, and those wait.
+  shows: wrong-machine@one-queue
+- says: Keep the images in the database
+  exposes: '{{image_bytes_day}} a day swell the database, its backups and its copies.'
+  shows: storage-growth
+- says: Each worker counts the done rows to see if it was last
+  exposes: Inside their own transactions, two last workers both read one short, and nobody finishes the
+    run.
+  shows: last-two@counting-rows
+- says: Delete the job when a worker takes it
+  exposes: A worker that dies loses the job for good, and the run never ends.
+- says: Retry inside the worker
+  exposes: A worker that dies takes its retries with it.
+- says: Add one to the run on every finish
+  exposes: A capture finished by two workers counts twice, and the run ends with a hole in it.
+  shows: twice@both-count
+- says: Retry a failing capture until it works
+  exposes: A page that always crashes keeps the run open for ever, and a Mac busy on it.
+levels:
+  mid: Splits a run into jobs on a queue, keeps runs and captures in a database and images in object storage,
+    and answers with a run id. Sees that Safari needs Macs, and retries a failed capture once pushed.
+  senior: Works out the browsers busy at peak and sizes two pools. Finishes a run with a count changed
+    in the same transaction as the capture, retries through the queue's lease, and makes a second finish
+    change nothing. Ends a run that has a failed capture, with its reason.
+  staff: Bounds a capture's attempts against the time asked, with the page timeout and the delay inside
+    one lease. Covers lost webhook calls, rows without jobs, a sweeper, fair turns between teams, running
+    strangers' pages safely, and growing the Mac pool.
+rubric:
+- dimension: requirements
+  strong: Asks which devices, whole page or screen, how fast, how results come back and how long images
+    are kept. Separates the run, which must finish, from each capture, which may fail.
+  weak: Designs one capture, and never asks about time, devices or failures.
+  level:
+    mid: Asks about devices and speed once the opening is given.
+    senior: Asks how results come back, and what a failed capture should look like.
+    staff: Also asks about big customers and how long images are kept, before designing.
+- dimension: estimation
+  strong: 'Says the run''s size and the time asked, then does each sum where it decides something: the
+    run one after another, the browsers busy at peak, the pools, the attempts against the time asked.'
+  weak: Opens with long arithmetic that decides nothing, or never works out the browsers at peak.
+  level:
+    mid: Works out the run one after another against the time asked.
+    senior: Works out the browsers busy at peak and sizes both pools.
+    staff: Bounds a capture's attempts inside the time asked, and the big batch's wait.
+- dimension: architecture
+  strong: A server that answers with a run id, a database of runs and captures, a queue per pool, Linux
+    and Mac workers, object storage, and a reader for given-up jobs.
+  weak: One server that takes every picture in a loop, or images kept on workers' disks.
+  level:
+    mid: Reaches jobs on a queue, workers and object storage, with help on the pools.
+    senior: Splits the pools unprompted and ties each part to a need.
+    staff: Adds fair turns between teams and a sweeper, each tied to a failure it covers.
+- dimension: deepDive
+  strong: Shows how a run finishes exactly once, how a lost job comes back, and why a second finish changes
+    nothing.
+  weak: Says the queue retries, without saying when a job leaves it or what a second finish does.
+  level:
+    mid: Sees the race on the last two captures once shown it.
+    senior: Finds the race and the double finish alone, and fixes both in one transaction.
+    staff: Also covers the lost webhook call and rows whose jobs never reached the queue.
+- dimension: tradeoffs
+  strong: 'Says what each choice costs: Macs against Linux machines, a longer lease against a slower retry,
+    more Macs against fair turns.'
+  weak: Presents every choice as free.
+  level:
+    mid: Names the cost of Macs once asked.
+    senior: Weighs the lease's length against how fast a dead worker's job returns.
+    staff: Names a cost for every choice unasked, and says when they'd choose differently.
+- dimension: communication
+  strong: Starts simple, follows one run, and names what breaks before each change.
+  weak: Draws the final system first, and can't say why each part is there.
+  level:
+    mid: Explains each part when asked why it's there.
+    senior: Leads the design, naming what breaks before each change.
+    staff: Keeps time across phases, and steers toward failures before running out.
+notes: 'Never hand over a fix. When a candidate is stuck, ask a smaller question about Priya''s run, such
+  as what happens to the job if the Mac dies. Don''t describe a mechanism or give its sizes; the good
+  answers above are for judging, not for saying. Listen for the last two captures. Most candidates count
+  done rows, and miss that two transactions can each read one short; let their own walk-through show it.
+  A candidate who commits first and then counts in a separate read will get the total at least once, but
+  may get it twice, so ask who marks the run finished; that''s fine if marking it is conditional. A heartbeat watcher
+  and the queue''s lease both bring a dead worker''s job back; the lease needs no extra part, and either
+  is fine if the candidate says what it costs. Retrying inside the worker, and deleting a job when it''s
+  taken, both fail when the worker dies. Don''t name the queue''s features for them. Push on fairness
+  only once failures are covered. Judge by what the candidate reached alone: a step reached only after
+  a nudge counts a level lower. Keep to the phase minutes, and move on when a phase runs out, so every
+  phase gets asked.'
