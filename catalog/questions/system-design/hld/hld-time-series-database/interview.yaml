@@ -1,0 +1,254 @@
+# The interviewer's notes for Time-Series Database, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: Let's design the database behind a metrics dashboard. Take Larkspur, a company with a big fleet
+  of servers. An agent on each server sends a reading of each metric every few seconds. Noor, who's on
+  call, charts one server's CPU, Kestrel's, over the last hour, and the web servers' CPU over the last
+  year. How would you store and serve those readings?
+clarifications:
+- ask: How many servers, and how often do they report?
+  answer: About {{servers}}, each with {{series_per_server}}, one reading of each every {{interval_s}}.
+    Bursts reach {{burst_factor}} the average.
+  shows: question
+- ask: What do the dashboards ask for?
+  answer: Averages, and min, max, sum and count, over many metrics at once, from the last hour to the
+    last year. About {{query_qps}} at peak, {{long_share}} of them over a year.
+- ask: How many series does one year chart cover?
+  answer: Often {{series_per_query}}, such as the web servers' CPU.
+- ask: How long do we keep the data?
+  answer: 'Raw readings {{raw_life_days}}. Coarser data for months and years: you decide how coarse, and
+    how long.'
+- ask: How late can a reading be?
+  answer: Usually within an hour. A few are hours late, from a server that lost its network.
+- ask: Are readings ever changed?
+  answer: Almost never. The only change is a late reading being added.
+- ask: How fresh do charts need to be?
+  answer: A few seconds behind is fine.
+- ask: Can we ever lose a reading?
+  answer: Not once we've said yes to it.
+- ask: Do we need alerting, or a query language?
+  answer: Not now. Charts only.
+- ask: Do charts need percentiles?
+  answer: Averages, min, max, sum and count for now.
+path:
+- phase: Scope, and the readings a second
+  minutes: 5
+  steps: []
+- phase: 'A first design: one table'
+  minutes: 4
+  steps:
+  - one-table
+- phase: 'Writes at scale: batches, blocks, the log, copies'
+  minutes: 16
+  steps:
+  - batch-append
+  - blocks
+  - replay
+  - copies
+- phase: Long charts and old data
+  minutes: 10
+  steps:
+  - summaries
+  - tiers
+- phase: Late readings, then hours late
+  minutes: 10
+  steps:
+  - late-window
+  - very-late
+probes:
+- step: batch-append
+  first: Larkspur's fleet sends {{peak_points_s}} at a burst. What does one ordinary database do with
+    that?
+  push:
+  - Is it the bytes or the number of writes that runs out?
+  - Which node does Kestrel's CPU go to, and is it the same one every time?
+  - A database already groups its commits. Why isn't that enough?
+  good: Shows one database takes about {{db_inserts}}, far short. Sees the bytes are small, {{ingest_wire}}
+    a second, and the cost is per confirmed write. Knows group commit shares the disk write, but each row
+    still pays its own index update and bookkeeping. Joins many agents' readings into one append of up to
+    {{batch_points}}, closed after {{batch_wait_ms}}. Routes each series by a hash to a fixed shard, so
+    its readings meet on one node, and says yes only once the batch is on disk.
+- step: blocks
+  first: Noor charts Kestrel's CPU over the last hour. What does a node read to draw it?
+  push:
+  - Kestrel's readings are scattered among everything else. How do you make one series cheap to read?
+  - How big is one reading once stored?
+  good: Sees one node's hour holds {{log_hour_points}}, all mixed. Keeps the newest readings in memory
+    grouped by series, and writes each two-hour stretch out as one file, series by series, with an index.
+    Says the file is never edited, and that neighbours compress from {{raw_bytes_per_point}} to about
+    {{stored_bytes_per_point}} a reading.
+- step: replay
+  first: A node restarts. What happens to the readings it held in memory?
+  push:
+  - When can you delete what's on disk?
+  - What if it crashes again in the middle of recovering?
+  good: 'Writes every batch to a log on disk before memory, and replays it on restart. Deletes a log segment
+    only once all its readings are in block files. Makes replay safe to repeat: readings already in files
+    are skipped, and a reading with the same series and time replaces the old. Says a replay can take
+    up to {{replay_min}}.'
+- step: copies
+  first: A node's disk dies. What do you lose?
+  push:
+  - When do you tell the agent its readings are safe?
+  - Who takes over, and how do you know it has every reading?
+  - What if the old leader wasn't dead, only cut off?
+  good: Keeps each shard on {{replicas}} nodes in different racks. Says yes once the leader and one follower
+    have the batch logged. Numbers batches, taken only in order. On the leader's death, a coordinator
+    hears from both followers, waiting if one is silent, and picks the one with the latest batch. A higher
+    term per leader, refused when older, stops a cut-off leader. A new replica copies files and log from
+    the leader; a shard down to one replica refuses writes. Sizes {{ingest_nodes}}.
+- step: summaries
+  first: Noor opens a year chart of {{series_per_query}}. How much does it read?
+  push:
+  - What could you keep so it reads less?
+  - Two five-minute stretches hold different numbers of readings. Does your answer still give the right
+    average?
+  - The chart draws a point a day. Why not keep daily buckets?
+  good: Works out {{long_nodes_raw}} just to read raw. Keeps five-minute and hourly buckets of min, max,
+    sum and count, built from closed blocks. Divides summed sums by summed counts, never averages averages.
+    Picks the widest bucket inside the chart's step, or the finest still kept, and reads raw for the newest
+    stretch, down to {{long_nodes_rolled}}. Counts separate reads too, so hourly files cover a month,
+    {{month_file_reads}} a year chart. Skips a daily level, since hourly already fits any whole-hour step.
+- step: tiers
+  first: How long do you keep everything, and how much disk is that?
+  push:
+  - How does old data actually leave the disk?
+  good: 'Shows raw for two years is {{raw_two_years}}. Gives each level its own life: raw {{raw_life_days}},
+    five-minute buckets {{rollup5_days}}, hourly {{rollup1h_days}}, for {{tier_total}}. Deletes whole
+    block files once their last reading expires, and only after their summaries are built.'
+- step: late-window
+  first: Wren is another of Larkspur's web servers. A network blip holds up its reading from 9:59:50 until
+    10:59:40. Its two-hour stretch closed at 10:00. Where does it go?
+  push:
+  - When do you build the summaries for that stretch?
+  - What does that choice cost?
+  good: Keeps late readings in a side block for their closed stretch, logged like any reading. Builds
+    summaries only an hour after a block closes; each replica merges its side block into a new file first,
+    and the leader builds and sends the summaries. So a reading up to an hour late never touches a built
+    summary. Says summaries lag up to {{summary_lag_h}}, and
+    queries read raw meanwhile.
+- step: very-late
+  first: Kestrel was offline from 9:00 to 12:00, then sends everything at once. Its 9:00 summaries were
+    built at 11:00. What now?
+  push:
+  - What if Kestrel's agent sends the same batch twice?
+  - What does Noor's chart show before and after?
+  good: 'Takes the readings into a side file. Builds the touched five-minute buckets again from the block
+    and side files, the last write winning, and the hourly buckets from those. Never adds to an old sum,
+    so a resend counts once. Refuses readings older than raw''s life, and counts them. Sizes the work:
+    a five-minute and an hourly bucket for each of {{very_late_day}} at most, against {{buckets5_day}}
+    built each day.'
+- step: compression
+  first: How would you make one stored reading small?
+  good: Groups a block by series, stores each time as how its gap differs from the last gap, nearly always
+    zero, and each value as the bits that differ from the last one.
+- step: series-ids
+  first: An agent adds a request id as a label on every reading. What happens?
+  good: Sees every request makes a new series, so ids, index entries and memory grow without end. Gives
+    series short ids and an index from labels to ids, caps new series per agent, and counts what it refuses.
+- step: stall
+  first: A node's disk slows right down for twenty minutes. What happens?
+  good: Sees memory and the log grow because blocks can't be written out. Slows its yes so senders slow
+    too, has agents buffer with a fixed size and retry with random waits. At a memory cap the node refuses
+    writes and leadership moves to a healthy replica; blocks go out once the disk recovers. Counts any
+    drops.
+- step: adding-nodes
+  first: Traffic doubles. How do you add nodes without losing a write?
+  good: Keeps many more shards than nodes and moves whole shards. Adds the new node as an extra replica
+    that takes new batches while it copies the closed block and summary files and the log segments not
+    yet in files. It counts toward a yes only then, and an old one leaves, so the shard takes writes throughout.
+- step: compactor-behind
+  first: The background job that builds summaries falls behind. What breaks?
+  good: Summaries come late, so queries read raw for longer and run slower, and side files pile up. A
+    block is deleted only once its summaries are marked built, so nothing is lost. Watches the lag and
+    adds machines.
+wrong_roads:
+- says: Insert every reading into a database table
+  exposes: No database takes {{peak_points_s}} inserts. It's the count of writes, not the bytes.
+  shows: write-load@gap
+- says: Keep the average in each bucket
+  exposes: 'Buckets with different counts give a wrong average: 65% where the truth is 52.5%.'
+  shows: two-buckets@averages
+- says: Read raw readings for a year chart, and add query nodes
+  exposes: That's {{long_nodes_raw}} just to read.
+  shows: year-cost@raw
+- says: Delete expired readings one by one
+  exposes: A flood of small writes during bursts, and the space comes back only after a rewrite.
+- says: Build summaries the moment a stretch closes
+  exposes: A reading even seconds late misses its summary for good.
+- says: Add a very late reading to the old summary
+  exposes: A resent reading counts twice, and the summary drifts from the raw readings.
+- says: Say yes after one copy, and copy later
+  exposes: A crash in that gap loses readings already confirmed.
+  shows: three-copies@send
+- says: Keep readings only in memory, and write them out every few hours
+  exposes: A restart loses everything since the last write.
+levels:
+  mid: Batches readings into appends once they see one database can't take the writes, and groups readings
+    by series into blocks of time. Keeps summaries for long charts once pushed, and deletes old data by
+    whole files.
+  senior: Sizes the writes, a year chart's reads and two years of disk without being asked. Adds a log
+    on disk and replicas with a yes after two of three. Keeps sum and count, never the average, and says
+    why. Waits before building summaries, so late readings land first.
+  staff: 'Designs readings hours late end to end: side files, buckets rebuilt rather than patched, resends
+    counted once, and what the chart shows meanwhile. Covers log segments and safe replay, choosing a
+    new leader by the latest batch with a term that shuts out the old one, too many series, slowing senders down, moving shards, and a compactor
+    that falls behind.'
+rubric:
+- dimension: requirements
+  strong: Asks how many servers and how often, what charts ask, how long data is kept, how late readings
+    come, and whether a confirmed reading may be lost.
+  weak: Designs a store without asking about ranges, lateness or how long data is kept.
+  level:
+    mid: Asks about the write rate and the chart ranges.
+    senior: Asks how late readings come and how long each kind of data is kept.
+    staff: Also asks whether readings change, how fresh charts must be, and what a lost reading costs.
+- dimension: estimation
+  strong: 'Gives the readings a second up front, then does each sum where it decides something: writes
+    against one database, a year chart''s reads, two years of disk.'
+  weak: Opens with long arithmetic that decides nothing, or never sizes the disk.
+  level:
+    mid: Compares the readings a second with one database's inserts.
+    senior: Sizes a year chart's reads and two years of raw readings unasked.
+    staff: Sizes replay time, memory per node, and the rebuild work for very late readings.
+- dimension: architecture
+  strong: Routers, sharded ingest nodes with a log and open blocks, replicas with a leader, a compactor
+    writing summaries, a query service, and side blocks for late readings.
+  weak: One database written once per reading and scanned for every chart.
+  level:
+    mid: Reaches batches, blocks and summaries, with help on durability.
+    senior: Adds the log, replicas and a query service across shards unprompted.
+    staff: Adds side files and rebuilds, each tied to a need, and says where every piece of state lives.
+- dimension: deepDive
+  strong: Explains why a bucket keeps sum and count, why replay is safe to repeat, and why a reading up
+    to an hour late never touches a built summary.
+  weak: Names summaries without saying how they stay true when counts differ or readings come late.
+  level:
+    mid: Sees the average of averages is wrong once shown two buckets.
+    senior: Finds the average-of-averages case alone, and explains safe replay.
+    staff: Designs very late readings end to end, with resends counted once.
+- dimension: tradeoffs
+  strong: 'Says what each choice costs: a short wait for batching, memory for blocks, replay time, three
+    times the nodes, lost detail past raw''s life, lag before summaries.'
+  weak: Presents every choice as free.
+  level:
+    mid: Names the cost of batching once asked.
+    senior: Weighs waiting for one follower against all, and a longer open block against side blocks.
+    staff: Names a cost for every choice unasked, and says when they'd choose differently.
+- dimension: communication
+  strong: Starts simple, and names the number or example that breaks each step before fixing it.
+  weak: Draws the final system first, and can't say why each part is there.
+  level:
+    mid: Explains each part when asked why it's there.
+    senior: Leads the design, naming what breaks before each change.
+    staff: Keeps time across phases, and steers toward late readings once the core holds.
+notes: 'Never hand over a fix. When a candidate is stuck, ask a smaller question about the problem, such
+  as what a disk charges for, or what a ten-minute point says from two buckets. Don''t describe a mechanism
+  or give its sizes; the good answers above are for judging, not for saying. Listen for three things.
+  Most candidates write each reading on its own: let their own sum against one database show it. Many
+  keep an average per bucket: ask for the ten-minute point from two buckets of different counts, and let
+  them find the error. Most build summaries the moment data closes: ask where Wren''s 9:59:50 reading
+  goes when it arrives at 10:59:40. Wren is another web server; Kestrel is offline then. Kestrel''s three hours offline is the last push, once the core works.
+  Keeping a block open in memory an extra hour is not a wrong road: it works, at a memory cost; a side
+  block is the cheaper choice. A candidate who keeps raw readings longer and sizes the disk is fine; ask
+  what it costs. Judge by what the candidate reached alone: a step reached only after a nudge counts a
+  level lower. Keep to the phase minutes, and move on when a phase runs out, so every phase gets asked.'

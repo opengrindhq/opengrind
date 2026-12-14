@@ -1,0 +1,671 @@
+# Time-Series Database: the story's spine, written before any other file, from the
+# question alone. Every other file of the question names these step ids. A number is
+# an id in numbers.yaml; a picture is an id in figures.yaml (map:<step> is the growing
+# map's stage for that step; <figure>:<group> is a staged figure shown up to that group).
+outline: 1
+question: hld-time-series-database
+
+hard: >-
+  Three things pull against each other. Millions of tiny readings arrive every
+  second, so writing each one on its own falls over long before the bytes do. A
+  chart over a year can't read every reading, so we keep summaries, and they
+  must still give a true average. And a reading can turn up hours late, after
+  the summary that should hold it was already built.
+
+way_in:
+  main: grow-by-pressure
+  also: [grow-by-requirement, follow-one-thing]
+  why: >-
+    A time-series database looks like a table with a time column, and every part
+    of the real design is there because a number broke that table. So it starts
+    from the table and an AVG query, which a newcomer follows in the first
+    minute. Then the write rate breaks it (batches), a chart's read breaks the
+    batch file (blocks), a restart and a dead disk break memory and one copy
+    (the log, replicas), a year's chart breaks raw reads (rollups), and two
+    years of raw breaks the disks (retention). Each step fixes one thing. We
+    follow one server's CPU readings, Kestrel's, through all of it, so late
+    readings come last, on a design the reader already holds: the problem we
+    set at the start, Kestrel back after three hours offline, is paid off in
+    step 9.
+
+example:
+  story: >-
+    Larkspur runs a fleet of servers. Noor is on call there. Her dashboard
+    charts the CPU of one server, Kestrel, over the last hour, and the average
+    CPU of the web servers, Kestrel among them, over the last year. Kestrel's
+    agent, a small program on the server, sends a CPU reading every ten seconds.
+    We follow those readings from the agent to Noor's charts. Then, one Friday
+    at 9:00, Kestrel loses its network. Wren, another web server, stands in for
+    a reading an hour late that same morning. It keeps measuring, and at 12:00 it sends three
+    hours of readings at once.
+  small: >-
+    Two five-minute buckets of Kestrel's CPU. From 9:00 to 9:05 (9:05 out) the
+    agent sent all 30 readings, averaging 40%. From 9:05 to 9:10 it was
+    restarting and sent only 10, averaging 90%. The average of the two averages
+    is 65%. The true average of the 40 readings is (30 × 40 + 10 × 90) / 40 =
+    52.5%. A bucket that keeps a sum and a count gets 52.5%; one that keeps only
+    its average can't. Step 6 works this through.
+  values:
+    company: Larkspur
+    person: Noor
+    server: Kestrel
+    metric: CPU
+    offline: '9:00 to 12:00'
+    block: '8:00 to 10:00'
+
+scope:
+  asks:
+    - you: How many servers, and how often do they report?
+      them: About {{servers}}, each with {{series_per_server}}, one reading of each every {{interval_s}}. Bursts reach {{burst_factor}} the average.
+    - you: What do dashboards ask?
+      them: Averages, and min, max, sum and count, over many series at a time, for ranges from an hour to a year. About {{query_qps}} at peak, {{long_share}} of them over a year.
+    - you: How long do we keep the data?
+      them: Raw readings {{raw_life_days}}. Coarser summaries for months and years; you decide how coarse and how long.
+    - you: How late can a reading be?
+      them: Usually within an hour. A few are later, from a server that lost its network.
+    - you: Are readings ever changed?
+      them: Almost never. The only change is a late reading being added.
+    - you: How fresh, and how safe?
+      them: Dashboards may be a few seconds behind. A reading we've said yes to is never lost.
+  must:
+    - Take in readings from an agent on every server, each a metric, labels, a time and a value.
+    - Answer an average, min, max, sum or count over any range, for many series at once.
+    - Accept readings that arrive late, and count them where they belong.
+    - Shrink old data, and drop it when its life ends.
+  well:
+    - '{{peak_points_s}} at a burst, without falling behind.'
+    - A year's chart opens without a wait, like an hour's.
+    - True averages for every point a chart draws; old ranges start and end on bucket edges.
+    - Never lose a reading once we've said yes to it.
+  not_now:
+    - Alerting rules, and the grammar of a query language.
+    - Logs and traces.
+    - Percentiles over long ranges. They come back in Go deeper.
+
+steps:
+  - id: one-table
+    title: Store readings and average a range
+    reason:
+      kind: requirement
+      says: 'Noor''s chart shows the average CPU of Kestrel, minute by minute, over the last hour.'
+    idea: >-
+      A table in an ordinary database, one row per reading: the series it belongs
+      to, the time it was measured, and the value. A series is one metric of one
+      server, such as Kestrel's CPU. An index on series and time finds a range.
+      The chart is one query: the average of the values, grouped by minute,
+      where the series is Kestrel's CPU and the time is in the last hour.
+    moves: [simplest-design, real-sql]
+    cost: Every reading is its own insert, with its own index update.
+    leaves_open: Fine for a few hundred servers. Our fleet sends millions of readings a second.
+    numbers: []
+    term: time-series
+    pictures: [map:one-table, reading-table]
+    ask: What's the simplest store that can draw Noor's chart of Kestrel's CPU for the last hour?
+    wrong:
+      - says: 'Keep only the latest value of each metric'
+        breaks: 'a chart needs every reading in its range, not the last one'
+    exit: What is a series, and what does one row of the table hold?
+
+  - id: batch-append
+    title: Take in millions of readings a second
+    reason:
+      kind: number
+      n: peak_points_s
+      against: db_inserts
+      says: 'At a burst the fleet sends {{peak_points_s}}. One database takes about {{db_inserts}}.'
+    idea: >-
+      The bytes are small, {{ingest_wire}} a second; the count of writes is what
+      breaks. A disk pays a fixed cost for every write it confirms, however
+      small. So ingest nodes join the readings of many agents into one batch and
+      append the whole batch to the end of a file, in one disk write. A batch is
+      written when it holds {{batch_points}} or has waited {{batch_wait_ms}},
+      whichever comes first. Series hash into a fixed number of shards, and a
+      shard map says which node holds each. Agents send to routers, which look
+      up each series' shard and pass its readings to that node, so every
+      reading of Kestrel's CPU reaches the same node. The node says yes once
+      the batch is on disk, and the router passes the yes to the agent.
+    moves: [breaking-number, options-with-verdicts]
+    options:
+      - try: 'A bigger database'
+        verdict: breaks
+        why: 'none comes near {{peak_points_s}} inserts'
+      - try: 'Split the table over many databases'
+        verdict: 'works at a cost'
+        why: 'about {{db_split}} of them, each still paying an insert and an index update per reading'
+      - try: 'Append each reading to a file as it comes'
+        verdict: breaks
+        why: 'still one confirmed disk write per reading'
+      - try: 'Join readings into batches, one append per batch'
+        verdict: 'our pick'
+    cost: >-
+      A reading waits up to {{batch_wait_ms}} for its batch. The disks see
+      {{batches_s}} in all, on {{ingest_nodes_one}}.
+    leaves_open: >-
+      The file is in arrival order, every series mixed. To chart Kestrel's last
+      hour, a node reads every reading it took in that hour.
+    numbers: [peak_points_s, db_inserts, ingest_wire, db_split, batch_points, batch_wait_ms, batches_s, ingest_nodes_one]
+    term: batching
+    pictures: [map:batch-append, write-load, many-agents]
+    ask: One database takes about {{db_inserts}}. A burst brings {{peak_points_s}}. Is it the bytes or the writes that we run out of?
+    wrong:
+      - says: 'A bigger database'
+        breaks: 'none comes near {{peak_points_s}} inserts'
+      - says: 'Split the table over many databases'
+        works_at_a_cost: 'about {{db_split}} databases, each still paying an insert and an index update per reading'
+      - says: 'Keep the readings in memory and write them out later'
+        breaks: 'fast, but a restart loses readings we said yes to'
+    exit: Why does a batch of {{batch_points}} cost the disk about the same as one reading?
+
+  - id: blocks
+    title: Read one series without reading them all
+    reason:
+      kind: number
+      n: log_hour_points
+      says: 'Noor opens her hour chart. Kestrel''s readings are scattered through {{log_hour_points}} on its node, and every one must be read.'
+    idea: >-
+      Keep the newest readings in memory too, grouped by series and in time
+      order: the open block. It covers a fixed two hours, such as 8:00 to 10:00
+      (10:00 out). When the two hours end, the node writes the block out as one
+      file, series by series, with a small index of where each series starts. A
+      file is never edited once written; a later step may write a new one in
+      its place. A chart reads Kestrel's readings from the open block, or jumps
+      straight to them in a closed one. Neighbours in a series sit together, so
+      they compress: times step by ten seconds, and CPU changes little between
+      readings.
+    moves: [breaking-number, tiny-example]
+    worked: >-
+      Kestrel's CPU from 9:00:00: 41, 42, 42, 40. As sent, each reading is
+      {{raw_bytes_per_point}}. In the block, a time is stored as how its gap
+      differs from the gap before, which is nearly always zero, and a value as
+      how it differs from the last. A reading shrinks to about
+      {{stored_bytes_per_point}}.
+    cost: >-
+      Each node holds its open blocks in memory, {{head_per_node}}. And memory
+      is gone when a node restarts.
+    leaves_open: A node restarts an hour into its block. Its memory is empty. We said yes to those readings.
+    numbers: [log_hour_points, raw_bytes_per_point, stored_bytes_per_point, head_per_node]
+    term: block
+    pictures: [map:blocks, 'hour-on-disk:arrival', 'hour-on-disk:grouped', four-readings]
+    ask: Kestrel's readings are mixed in with millions of others in arrival order. How do we make an hour of one series cheap to read?
+    wrong:
+      - says: 'Add an index to the batch file'
+        works_at_a_cost: 'it finds Kestrel''s readings, but they sit one per batch, so each still costs its own read'
+      - says: 'Sort the file now and then'
+        works_at_a_cost: 'rewrites everything again and again, while writes keep coming'
+    exit: Why is a closed block never edited, and what does that buy us?
+
+  - id: replay
+    title: Survive a restart without losing a reading
+    reason:
+      kind: example
+      says: 'On an ordinary Tuesday at 9:00, Kestrel''s node restarts. The open block, 8:00 to 9:00 of readings, was only in memory.'
+    idea: >-
+      The batch file from step 2 already holds every reading we said yes to. It
+      becomes the write-ahead log: a batch is written there first, then added to
+      the open block. The log is cut into segments, a few minutes of arrivals
+      each. A segment is deleted only once every reading in it is in a file on
+      disk. A restarted node replays every segment that is left, and rebuilds its
+      open block. A replayed reading that a block file already holds is skipped,
+      and one with the same series and time as a reading held replaces it, so a
+      replay changes nothing twice.
+    moves: [wrong-answer-failing, tiny-example]
+    worked: >-
+      The node wrote the 6:00 to 8:00 block at 8:00, and deleted the segments
+      whose readings were all in it. It restarts at 9:00. It replays what is
+      left, an hour of segments, and the open block holds Kestrel's 8:00 to 9:00
+      again. Had it crashed after writing the block but before deleting, it
+      would replay readings the block holds, and skip them.
+    cost: >-
+      A restart replays up to a whole block of log, as long as {{replay_min}} at
+      the rate a node takes readings. Meanwhile the node takes no writes, and
+      agents hold their readings and send them again.
+    leaves_open: The log is on one disk. If that disk dies, the readings go with it.
+    numbers: [replay_min]
+    term: write-ahead-log
+    pictures: [map:replay, 'node-restart:crash', 'node-restart:replay']
+    ask: The node restarts at 9:00 with an empty memory. Where are the readings from 8:00 to 9:00?
+    wrong:
+      - says: 'Write each block out more often'
+        works_at_a_cost: 'small blocks compress worse and the gap is smaller, but a crash still loses the last stretch'
+      - says: 'Copy each reading to another machine'
+        works_at_a_cost: 'that''s the next step; on its own, a power cut to both still loses everything'
+    exit: Why is it safe to delete a log segment only once every reading in it is in a file?
+
+  - id: copies
+    title: Survive a lost machine
+    reason:
+      kind: example
+      says: 'Later that Tuesday, at 9:30, Kestrel''s node loses its disk. Its log and its closed blocks were on it.'
+    idea: >-
+      Each shard lives on {{replicas}} nodes, its replicas, in different racks. A
+      small coordinator names one of them the shard's leader. The leader writes
+      each batch to its log and sends it to the two followers. It says yes once
+      one follower has the batch in its log too: two of three. Each replica
+      builds its own open block from its own log, and writes its own block
+      files. Batches are numbered, and a follower takes them only in order. If
+      the leader dies, the coordinator hears from both followers, waiting if one
+      is silent, and makes the one with the latest batch the leader; it holds
+      every batch we said yes to. Each new leader gets a higher term, and
+      followers refuse older terms, so a leader that was only cut off can't get
+      a yes. A dead disk is replaced by a new replica that copies files and log
+      from the leader; a shard down to one replica refuses writes. A replica
+      that restarts replays while the others keep taking writes, then catches up
+      from the leader.
+    moves: [wrong-answer-failing, options-with-verdicts]
+    options:
+      - try: 'Say yes after one copy, copy to the others later'
+        verdict: breaks
+        why: 'if that node dies before it copies, the last batches are gone, though we said yes'
+      - try: 'Wait for all three copies'
+        verdict: 'works at a cost'
+        why: 'one slow disk slows every write of its shard'
+      - try: 'Wait for the leader and one follower'
+        verdict: 'our pick'
+    cost: >-
+      Every reading is taken in {{replicas}} times, so we need {{ingest_nodes}}.
+      Losing two replicas of one shard at once still loses the newest batches.
+    leaves_open: Writes are safe. Now Noor opens the year chart.
+    numbers: [replicas, ingest_nodes]
+    term: replica
+    pictures: [map:copies, three-copies]
+    ask: Kestrel's node and its disk are gone. What has to be true already for its readings to survive?
+    wrong:
+      - says: 'Copy to the other replicas after saying yes'
+        breaks: 'a crash in that gap loses batches we said yes to'
+      - says: 'Wait for every replica'
+        works_at_a_cost: 'one slow disk slows every write of its shard'
+    exit: Why say yes after two of three, and not one or three?
+
+  - id: summaries
+    title: Draw a year in a blink
+    reason:
+      kind: number
+      n: raw_long_points
+      against: scan_rate
+      says: 'Noor''s year chart averages the CPU of {{series_per_query}}, and reads {{raw_long_points}}. With {{long_qps}}, that is {{long_nodes_raw}} just to read.'
+    idea: >-
+      A chart of a year can draw only a few hundred points, so it never needs
+      every reading. A background job, the compactor, runs on every replica. On
+      the leader it reads each closed block and writes summaries: for each series
+      and each five minutes, and again for each hour, the min, the max, the sum
+      and the count. The leader sends the summary files to its followers. A
+      query service takes each chart's question. It picks the widest bucket that
+      fits inside the chart's step, or the finest level still kept, asks every
+      shard that holds one of the series for its sums and counts, adds them over
+      each step, and divides once. Five-minute buckets go in a file per day and
+      hourly ones in a file per month, so a year chart makes {{month_file_reads}},
+      not {{day_file_reads}}. A daily level would cut reads further at the cost of
+      more files; hourly already fits and serves any whole-hour step.
+    moves: [breaking-number, tiny-example]
+    worked: >-
+      From 9:00 to 9:05, all 30 of Kestrel's readings, averaging 40%. From 9:05
+      to 9:10 the agent was restarting: 10 readings, averaging 90%. The average
+      of the two averages says 65%. The sums are 1,200 and 900, the counts 30
+      and 10, so the truth is 2,100 / 40 = 52.5%. Keep the sum and the count,
+      never the average.
+    cost: >-
+      The summaries take space of their own, and the newest stretch has none
+      yet: a shard reads raw readings for it.
+    leaves_open: >-
+      Raw readings are still kept for ever. Two years of them on
+      {{replicas}} is {{raw_two_years}}.
+    numbers: [series_per_query, raw_long_points, long_nodes_raw, hour_long_points, long_nodes_rolled, day_file_reads, day_file_reads_s, month_file_reads]
+    term: rollup
+    pictures: [map:summaries, year-cost, 'two-buckets:averages', 'two-buckets:sums', chart-ranges]
+    ask: A year's chart draws a few hundred points. What could we keep so it doesn't read {{raw_long_points}}?
+    wrong:
+      - says: 'Keep the average of each five minutes'
+        breaks: 'two buckets of different counts give the wrong average: 65% where the truth is 52.5%'
+      - says: 'Cache each chart''s answer'
+        works_at_a_cost: 'helps the refresh, but the first load of every chart still reads a year'
+      - says: 'Add query nodes'
+        works_at_a_cost: '{{long_nodes_raw}} of them'
+    exit: Why does a bucket keep the sum and the count, and not the average?
+
+  - id: tiers
+    title: Keep two years without keeping everything
+    reason:
+      kind: number
+      n: raw_two_years
+      against: tier_total
+      says: 'Raw readings kept as long as the hourly summaries would take {{raw_two_years}}.'
+    idea: >-
+      Each level of detail gets its own life: raw readings for
+      {{raw_life_days}}, five-minute buckets for {{rollup5_days}}, hourly
+      buckets for {{rollup1h_days}}. A block covers a fixed two hours, so when
+      its last reading passes its tier's life, the whole file is deleted.
+      Summary files cover a fixed day or month, and go the same way. A block
+      goes only once its summaries are built. Five-minute buckets outweigh raw
+      readings: they live far longer, and a bucket holds four numbers.
+    moves: [breaking-number, options-with-verdicts]
+    options:
+      - try: 'Keep raw for ever'
+        verdict: breaks
+        why: '{{raw_two_years}} for two years, and growing'
+      - try: 'Delete expired readings one by one'
+        verdict: breaks
+        why: 'a flood of small writes during a burst, and the space comes back only after a rewrite'
+      - try: 'A life per tier, and delete whole files'
+        verdict: 'our pick'
+    cost: >-
+      {{tier_total}} in all. Past {{raw_life_days}}, the minute-by-minute
+      detail is gone, and a block may outlive its life by up to two hours.
+    leaves_open: Summaries are built from closed blocks. What about a reading that arrives after its block closed?
+    numbers: [raw_two_years, raw_life_days, rollup5_days, rollup1h_days, raw_store, store5, store1h, tier_total]
+    term: retention
+    pictures: [map:tiers, lives, storage, old-blocks]
+    ask: Two years of raw readings would take {{raw_two_years}}. What can we let go of, and how?
+    wrong:
+      - says: 'Delete readings one by one as they expire'
+        breaks: 'a flood of small writes that competes with a burst'
+      - says: 'Keep only summaries'
+        breaks: 'no detail when an incident needs the last hour, and nothing to rebuild a summary from'
+    exit: Why does deleting old data cost almost nothing here?
+
+  - id: late-window
+    title: Take a reading up to an hour late
+    reason:
+      kind: example
+      says: 'On the Friday Kestrel goes offline, Wren, another web server, has its reading from 9:59:50 held up by a network blip. It arrives at 10:59:40, nearly an hour late. The 8:00 to 10:00 block closed at 10:00.'
+    idea: >-
+      A reading carries the time it was measured. If its block is still open,
+      it sorts into place. If its block has closed, it goes to a small side
+      block for that same two hours, logged like any reading. The compactor
+      waits {{late_window_h}} after a block closes. Then each replica merges the
+      side block and the block into a new file and drops the old pair, and the
+      leader builds the summaries. A reading at most an hour late always arrives
+      before 11:00, so it is in place before any summary is built, and no
+      summary changes for a reading up to an hour late.
+    moves: [tiny-example, wrong-answer-failing]
+    cost: >-
+      The summaries for a stretch come up to {{summary_lag_h}} after it starts.
+      A query reads raw readings for that stretch, which is cheap.
+    leaves_open: Kestrel was offline from 9:00 to 12:00. Its 9:00 readings arrive at 12:00, after their summaries were built at 11:00.
+    numbers: [late_window_h, summary_lag_h]
+    term: out-of-order
+    pictures: [map:late-window, 'arrival-times:late-window']
+    ask: A reading belongs to a block that has already closed. Where does it go?
+    wrong:
+      - says: 'Build each summary the moment its block closes'
+        breaks: 'a reading that arrives forty seconds after the close is never in it'
+      - says: 'Put it in the open block'
+        breaks: 'the open block covers 10:00 to 12:00; a 9:59:50 reading in it is in the wrong file'
+      - says: 'Keep each block open in memory another hour'
+        works_at_a_cost: 'half as much memory again on every node, and a restart replays more'
+    exit: Why does a reading up to an hour late never touch a built summary?
+
+  - id: very-late
+    title: Take a reading hours late
+    reason:
+      kind: example
+      says: 'The problem we set at the start: at 12:00 Kestrel sends three hours of readings. The 9:00 to 10:00 ones belong to a block whose summaries were built at 11:00.'
+    idea: >-
+      Take it, into a side block like any late reading. The 10:00 to 12:00 ones
+      land in that block's side block, merged before its 13:00 build, so only
+      9:00 to 10:00 needs more. The compactor's next pass writes the side block
+      out as a small file beside its block, on each replica. The leader finds the
+      five-minute buckets its readings touch, and builds each again from the
+      block and its side files, the last write winning, then each hourly bucket
+      from its five-minute ones. Each rebuilt bucket overwrites the old one,
+      found by series and start, and goes to the followers. Queries read a block
+      and its side files the same way, so summaries agree with raw readings a
+      few minutes behind. It rebuilds; it
+      never adds the reading to the old sum, so a reading sent twice counts
+      once.
+    moves: [options-with-verdicts, numbered-flow]
+    options:
+      - try: 'Refuse it'
+        verdict: breaks
+        why: 'real readings lost, and Noor''s chart shows a hole that never happened'
+      - try: 'Rewrite the old block in place'
+        verdict: 'works at a cost'
+        why: 'a large compressed file rewritten on every replica for one reading'
+      - try: 'A side file, and rebuild the touched buckets'
+        verdict: 'our pick'
+    cost: >-
+      Noor's 9:00 average changes after the fact: before 12:00 it shows a gap,
+      after the rebuild the truth. A reading older than {{raw_life_days}}
+      has no raw block left to rebuild from, so it's refused and counted. At
+      {{very_late_day}}, each touching a five-minute and an hourly bucket,
+      rebuilds touch at most twice that many buckets, beside the
+      {{buckets5_day}} built each day.
+    leaves_open: Nothing. This is the final design.
+    numbers: [raw_life_days, very_late_day, buckets5_day]
+    term: backfill
+    pictures: ['kestrel-offline:very-late', late-hour, 'arrival-times:very-late', map:very-late]
+    ask: Kestrel's 9:00 reading arrives at 12:00, after the 9:00 summaries were built. What do we do with it?
+    wrong:
+      - says: 'Refuse it'
+        breaks: 'real readings lost, and a hole in the chart'
+      - says: 'Add it to the summary''s sum and count'
+        breaks: 'a reading sent twice is counted twice'
+      - says: 'Rewrite the 8:00 to 10:00 block'
+        works_at_a_cost: 'a large file on every replica for one reading'
+    exit: Why rebuild a bucket rather than add the late reading to it?
+
+final:
+  picture: map:final
+  flows:
+    - id: flow-write
+      title: One batch, end to end
+      lines:
+        - Kestrel's agent sends its newest readings, each with the time it was measured, to a router, which passes Kestrel's CPU to the leader of its shard.
+        - The leader joins them with other readings into a batch, writes it to its log, and sends it to its two followers.
+        - Once one follower has it in its log, the leader says yes, and the router tells the agent.
+        - Each replica adds the readings to its open block. Noor's hour chart can read them now.
+        - At 10:00 each replica writes the block out, and deletes the log segments now fully in files.
+        - At 11:00 each replica merges any side block in, and the leader builds the summaries and sends them on.
+    - id: flow-query
+      title: Noor's year chart
+      lines:
+        - Noor opens the year chart of {{series_per_query}}.
+        - The query service picks hourly buckets, the widest that fit inside the chart's step of a day.
+        - It asks every shard that holds one of the series for sums and counts, step by step.
+        - Each shard reads its hourly buckets, and raw readings for the newest stretch, which has no summary yet.
+        - The query service adds the sums and counts in each step, and divides once.
+  stored: stores
+
+recap:
+  picture: map:final
+  check_yourself: from-exits      # one question per step, from each step's exit
+
+go_deeper:
+  - id: compression
+    title: 'How a block gets so small'
+    covers: 'times as changes of changes, values as how their bits differ from the last, and why a block of one series packs so tightly'
+    pictures: [compress-bits]
+  - id: series-ids
+    title: 'Labels, series ids and too many series'
+    covers: 'giving each series a short id, finding series by label, and a label like a request id that makes a new series on every request'
+    pictures: [series-index]
+  - id: stall
+    title: 'When blocks can''t be written out'
+    covers: 'the log grows, the node slows its answers, agents keep a bounded buffer and retry with random waits, and at a memory cap the node refuses writes and leadership moves; blocks go out once the disk recovers'
+    pictures: [stall]
+  - id: adding-nodes
+    title: 'Adding nodes'
+    covers: 'many more shards than nodes, and moving a shard by adding a fourth replica that copies files and unfiled log segments and catches up before an old one leaves, so no write is lost; replacements and restarts join the same way'
+    pictures: [moving-shard]
+  - id: object-storage
+    title: 'Old blocks on object storage'
+    covers: 'cheaper storage for closed blocks, slower reads, and what stays on the nodes'
+  - id: compactor-behind
+    title: 'The compactor falls behind'
+    covers: 'stale summaries, queries reading raw, side files piling up, and why a block is deleted only once its summaries are marked built'
+  - id: percentiles
+    title: 'A percentile over a year'
+    covers: 'why min, max, sum and count can''t give one, and a small mergeable histogram per bucket that gives it roughly'
+  - id: other-asks
+    title: 'Other asks'
+    covers: 'restarting in seconds, deleting one series, a clock running ahead, a query touching too many series, and several regions'
+
+pictures:
+  - id: question
+    shows: 'The fleet''s agents send readings in; dashboards ask for averages'
+    kind: 'question picture'
+    look: sketch
+    where: question
+  - id: kestrel-offline
+    shows: 'Kestrel offline: when its readings were measured, when they arrive, and what was built in between'
+    kind: 'timeline with two clocks'
+    look: clean
+    where: [question, very-late]
+    stages: [question, very-late]
+  - id: map
+    shows: 'The system, a stage per step'
+    kind: 'growing system map'
+    look: sketch
+    where: 'every step'
+    stages: [one-table, batch-append, blocks, replay, copies, summaries, tiers, late-window, very-late]
+    note: 'the table leaves at batch-append; the batch file becomes the log at replay; followers and the coordinator come at copies; the compactor, summaries and the query service at summaries; side blocks at late-window'
+  - id: reading-table
+    shows: 'The readings table and the rows the hour chart averages'
+    kind: 'table and SQL'
+    look: clean
+    where: one-table
+  - id: write-load
+    shows: 'A burst''s readings a second against one database''s inserts and the batches, to scale'
+    kind: 'bar chart to scale'
+    look: clean
+    where: batch-append
+  - id: many-agents
+    shows: 'Many agents'' readings joined into one append'
+    kind: 'hand-made drawing, staged'
+    look: sketch
+    where: batch-append
+  - id: hour-on-disk
+    shows: 'The same hour in arrival order, then grouped by series in a block'
+    kind: 'two strips, two stages'
+    look: sketch
+    where: blocks
+    stages: [arrival, grouped]
+  - id: four-readings
+    shows: 'Kestrel''s readings as sent, and as stored'
+    kind: 'table, before and after'
+    look: clean
+    where: blocks
+  - id: node-restart
+    shows: 'A node restarting at 9:00: empty memory, then replaying what is left of the log'
+    kind: step-through
+    look: sketch
+    where: replay
+    stages: [crash, replay]
+  - id: three-copies
+    shows: 'A batch reaching three replicas, the yes after two'
+    kind: 'sequence, staged'
+    look: sketch
+    where: copies
+  - id: two-buckets
+    shows: 'Two of Kestrel''s buckets: the average of averages, then sum over count'
+    kind: 'two strips with numbers, two stages'
+    look: sketch
+    where: summaries
+    stages: [averages, sums]
+  - id: year-cost
+    shows: 'Nodes just to read year charts: raw readings against hourly buckets, to scale'
+    kind: 'bar chart to scale'
+    look: clean
+    where: summaries
+  - id: chart-ranges
+    shows: 'Which bucket size a chart reads, by its range'
+    kind: table
+    look: clean
+    where: summaries
+  - id: lives
+    shows: 'The life of each level of detail'
+    kind: 'bands on a day axis'
+    look: clean
+    where: tiers
+  - id: storage
+    shows: 'Storage of each tier against raw for two years, to scale'
+    kind: 'bar chart to scale'
+    look: clean
+    where: tiers
+  - id: old-blocks
+    shows: 'Blocks on a time line: the oldest file deleted whole'
+    kind: 'hand-made drawing, staged'
+    look: sketch
+    where: tiers
+  - id: arrival-times
+    shows: 'Where a reading of the 8:00 to 10:00 block goes, by when it arrives'
+    kind: 'bands on a time axis'
+    look: clean
+    where: [late-window, very-late]
+    stages: [late-window, very-late]
+  - id: late-hour
+    shows: 'A side file, the five-minute buckets it touches, and the hour above them'
+    kind: step-through
+    look: sketch
+    where: very-late
+  - id: flow-write
+    shows: 'One batch, end to end'
+    kind: 'numbered flow'
+    look: sketch
+    where: final
+  - id: flow-query
+    shows: 'Noor''s year chart'
+    kind: 'numbered flow'
+    look: sketch
+    where: final
+  - id: stores
+    shows: 'What''s stored where'
+    kind: tables
+    look: clean
+    where: final
+  - id: compress-bits
+    shows: 'A run of times and values shrinking to a few bits each'
+    kind: 'table, step-through'
+    look: clean
+    where: 'go deeper'
+  - id: series-index
+    shows: 'Labels to series ids, and the cap on new series'
+    kind: 'hand-made drawing'
+    look: sketch
+    where: 'go deeper'
+  - id: stall
+    shows: 'The log growing while blocks can''t be written out'
+    kind: 'bands on a time axis'
+    look: clean
+    where: 'go deeper'
+  - id: moving-shard
+    shows: 'A shard moving to a new node: a fourth replica catches up, then an old one leaves'
+    kind: sequence
+    look: sketch
+    where: 'go deeper'
+
+# numbers_draft: ids the story uses, with a formula sketch. Every value is computed in
+# numbers.yaml, never typed.
+#   givens: servers, series_per_server, interval_s, burst_factor, db_inserts,
+#     node_points_per_s, target_util, spare_nodes, raw_bytes_per_point,
+#     stored_bytes_per_point, batch_points, batch_wait_ms, block_h, replicas,
+#     query_qps, long_share, series_per_query, range_days_long, scan_rate,
+#     raw_life_days, rollup5_min, rollup5_days, rollup1h_days, bytes_per_bucket,
+#     month_days, late_window_h, late_share, very_late_share
+#   series            = servers * series_per_server
+#   avg_points_s      = series / interval_s
+#   peak_points_s     = avg_points_s * burst_factor
+#   ingest_wire       = peak_points_s * raw_bytes_per_point
+#   db_split          = ceil(peak_points_s / db_inserts)
+#   batches_s         = peak_points_s / batch_points
+#   ingest_nodes_one  = ceil(peak_points_s / (node_points_per_s * target_util/100)) + spare_nodes
+#   log_hour_points   = avg_points_s * HOUR / ingest_nodes_one
+#   head_per_node     = avg_points_s * block_h * HOUR * raw_bytes_per_point / ingest_nodes_one
+#   replay_min        = avg_points_s * block_h * HOUR / ingest_nodes_one / node_points_per_s / 60
+#   ingest_nodes      = ceil(peak_points_s * replicas / (node_points_per_s * target_util/100)) + spare_nodes
+#   raw_long_points   = range_days_long * DAY / interval_s * series_per_query
+#   hour_long_points  = range_days_long * 24 * series_per_query
+#   long_qps          = query_qps * long_share / 100
+#   long_nodes_raw    = ceil(long_qps * raw_long_points / (scan_rate * target_util/100))
+#   long_nodes_rolled = ceil(long_qps * hour_long_points / (scan_rate * target_util/100))
+#   day_file_reads    = series_per_query * range_days_long
+#   day_file_reads_s  = long_qps * day_file_reads
+#   month_file_reads  = series_per_query * ceil(range_days_long / month_days)
+#   raw_day_stored    = avg_points_s * DAY * stored_bytes_per_point             (aside)
+#   raw_store         = raw_day_stored * raw_life_days * replicas
+#   buckets5_day      = series * DAY / (rollup5_min * 60)
+#   store5            = buckets5_day * rollup5_days * bytes_per_bucket * replicas
+#   store1h           = series * 24 * rollup1h_days * bytes_per_bucket * replicas
+#   tier_total        = raw_store + store5 + store1h
+#   raw_two_years     = raw_day_stored * rollup1h_days * replicas
+#   summary_lag_h     = block_h + late_window_h
+#   very_late_day     = avg_points_s * late_share/100 * very_late_share/100 * DAY
