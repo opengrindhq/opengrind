@@ -1,0 +1,735 @@
+# Distributed Cache: the story's spine, written before any other file, from the question alone.
+# Every other file of the question names these step ids. A number is an id in
+# numbers.yaml; a picture is an id in figures.yaml (map:<step> is the growing map's
+# stage for that step; <figure>:<group> is a staged figure shown up to that group).
+outline: 1
+question: hld-distributed-cache
+
+hard: >-
+  A cache is a hash table in memory, and that part is easy. What's hard is
+  everything around it. Many machines must agree where each key lives, even as
+  machines come and go. A price must never come back stale once its change is
+  confirmed. And every miss lands on a database sized for very few, so a dead
+  machine, a nightly report or one popular key can flood it.
+
+way_in:
+  main: grow-by-pressure
+  also: [break-every-step]
+  why: >-
+    A cache is a promise to the database about how many reads it will see, so
+    every part of the design is there because something broke that promise. It
+    starts from one cache server beside the database, which a newcomer follows
+    in the first minute. Then each number or example breaks the last design:
+    the read rate needs many machines, a resize empties the cache, a dead node
+    floods the database, memory fills, a report pushes the working set out.
+    The problem in the question, Noor's price coming back stale, is paid off in
+    step 8, and its race in step 9. The last two steps meet the two kinds of
+    popular key, one that expires and one that outgrows a whole machine.
+
+example:
+  story: >-
+    Larkspur is an online shop. Its services read prices and product pages
+    from the cache. Noor sells the Otter lamp there, under the key
+    price:otter-lamp. Priya is a shopper looking at it. Later Noor lowers the
+    price, a machine dies at the evening peak, the nightly stock report runs,
+    and the Otter lamp's product page goes viral.
+  small: >-
+    The problem, set in the question: Noor lowers the Otter lamp from 40 to 35.
+    The page says saved. Noor reloads, and sees 40, for as long as the cached
+    value lives. Step 8 pays it off. A tiny ring for steps 3 and 4: positions 0
+    to 99, nodes A at 10, B at 45, C at 80, and eight keys at 5, 22, 38, 51,
+    57, 66, 74 and 93. Adding D at 60 moves only the keys at 51 and 57. With
+    remainders, 12 keys spread by their remainder after dividing by 3, then by
+    4, keep only 3 owners.
+  values:
+    shop: Larkspur
+    seller: Noor
+    shopper: Priya
+    product: Otter lamp
+    price_key: price:otter-lamp
+    page_key: page:otter-lamp
+    prices: [40, 35, 36]
+    versions: [7, 8]
+    report: the nightly stock report
+
+scope:
+  asks:
+    - you: How many reads, and how many should the cache answer?
+      them: '{{peak_reads}} at peak. The database is sized for a {{hit_rate}} hit rate, and no more misses than that.'
+    - you: How stale may a value be?
+      them: It depends on the data. A product page can be a few minutes old. A price, like an account balance, must never be shown stale once its change is confirmed to the person who made it.
+    - you: Is the cache ever the only copy of anything?
+      them: No. Every value can be rebuilt from the database. Losing cached values costs time, never data.
+    - you: How big is what people read?
+      them: '{{daily_keys}} are read in a day, and a tenth of them get nearly all the reads. An entry, one key with its value and bookkeeping, takes about {{entry_bytes}}, though values vary a lot in size.'
+    - you: How often does the data change?
+      them: '{{db_writes}} change a value someone may have cached.'
+    - you: Any unusual readers or keys?
+      them: A nightly report reads a great many keys once each. And when a product goes viral, its page alone can take {{viral_reads}}.
+    - you: How fast must a hit be?
+      them: A millisecond or two, and well under 5 milliseconds at the slowest.
+  must:
+    - Get, set and delete a value by key, with a time to live.
+    - Spread keys over many machines, and grow by adding machines.
+    - Keep each machine's memory bounded, and choose what to drop when it's full.
+    - Make a confirmed price change visible at once.
+  well:
+    - '{{peak_reads}} at peak, with the database seeing no more than its {{hit_rate}} hit rate allows.'
+    - A hit in a millisecond or two.
+    - A dead machine, a report or a popular key never floods the database.
+    - If the whole cache vanished, no data would be lost and nothing shown would be wrong. Callers cap their database reads and fail fast past the cap, so the database slows but stays up.
+  not_now:
+    - Queries over many keys, and transactions across keys.
+    - Keeping data durably. The database is the truth.
+    - Several regions. It comes back in Go deeper.
+
+numbers_that_matter:
+  - n: db_reads
+    decides: 'What the database is sized for: every later choice is judged by the misses it adds.'
+  - n: db_reads_low
+    decides: 'Five points of hit rate double the database''s load, so a small slip is an outage.'
+
+steps:
+  - id: one-cache
+    title: Answer most reads from memory
+    reason:
+      kind: requirement
+      says: 'Services must read popular items without asking the database each time.'
+    idea: >-
+      One cache server beside the database, holding values in memory by key.
+      Priya's page asks the cache for price:otter-lamp. A hit comes straight
+      back. On a miss, the service reads the database itself, hands the value
+      to the cache with a time to live, and answers Priya. The cache never
+      holds anything the database doesn't, so losing it costs speed, never data.
+    moves: [simplest-design, numbered-flow]
+    cost: Every miss is a database read. A value can be up to its time to live out of date.
+    leaves_open: One server answers about {{node_reads}}. We get {{peak_reads}}.
+    numbers: [node_reads, peak_reads]
+    term: cache-aside
+    pictures: [map:one-cache, hit-and-miss]
+    ask: What's the simplest way to stop Priya's page reading the database every time?
+    wrong:
+      - says: 'Let the cache read the database itself on a miss'
+        works_at_a_cost: 'the cache then needs every team''s database credentials and knows how each value is built; the calling service already knows both'
+    exit: What happens on a miss, and who reads the database?
+
+  - id: split-keys
+    title: Serve millions of reads a second
+    reason:
+      kind: number
+      n: nodes_for_reads
+      against: nodes_for_memory_one
+      says: 'Memory alone needs {{nodes_for_memory_one}}. Reads need {{nodes_for_reads}}. Reads decide.'
+    idea: >-
+      Split the keys over many nodes, each the only owner of its keys. A
+      library, code inside each calling service, picks the owner: it hashes
+      the key, divides by the number of nodes and keeps the remainder. A membership service
+      keeps the list of nodes, and every library holds a copy in memory, so
+      finding a node costs no network call. We add one spare node, so the peak
+      still fits with a node down: {{nodes_even}} in all.
+    moves: [breaking-number, options-with-verdicts]
+    options:
+      - try: 'A tier of proxies, servers in front that pass each read on'
+        verdict: 'works at a cost'
+        why: 'a second fleet sized for {{peak_reads}}, and an extra network trip on every read'
+      - try: 'Ask any node, which forwards to the owner'
+        verdict: 'works at a cost'
+        why: 'most reads take two trips'
+      - try: 'A library, code inside each caller, that picks the owner'
+        verdict: 'our pick'
+    cost: Every caller needs the library. Every library must agree on the number of nodes.
+    leaves_open: What happens to each key's owner when that number changes?
+    numbers: [hot_keys, entry_bytes, data_bytes, nodes_for_memory_one, nodes_for_reads, nodes_even]
+    term: sharding
+    pictures: [map:split-keys, fleet-size]
+    ask: One server answers {{node_reads}}, and we get {{peak_reads}}. How do many servers share the keys?
+    wrong:
+      - says: 'Copy every key to every node and read from any'
+        breaks: 'each node would need all the hot keys, {{data_bytes}}, more than its {{node_memory}}'
+      - says: 'Size the fleet by memory'
+        breaks: 'memory fits on {{nodes_for_memory_one}}, but they can''t serve the reads'
+    exit: Why do reads, not memory, decide how many nodes we run?
+
+  - id: ring
+    title: Add a machine without emptying the cache
+    reason:
+      kind: number
+      n: moved_mod
+      says: 'Add one node at the evening peak and {{moved_mod}} of keys get a new owner. Each is a miss, so the database load heads toward the whole {{peak_reads}}.'
+    idea: >-
+      Hash nodes and keys onto the same circle of numbers. A key belongs to the
+      first node clockwise from it. A new node takes only the keys just before
+      it, from one neighbour, and every other key stays put. On the tiny ring,
+      adding D at 60 moves the keys at 51 and 57, and no others. With
+      {{nodes_even}}, a new node takes about {{moved_ring}} of keys.
+    moves: [breaking-number, tiny-example]
+    worked: >-
+      Remainders first: 12 keys by their remainder after dividing by 3, then
+      by 4. Only 3 keep their owner. Then the ring: A at 10, B at 45, C at 80. Keys at 22 and 38 go to
+      B; 51, 57, 66 and 74 to C; 5 and 93 to A, since 93 wraps past 99. D joins
+      at 60. Keys at 51 and 57 now meet D first. The other six don't move.
+    cost: >-
+      A lookup is a search of a sorted list instead of one division, still
+      microseconds. A moved key still misses once on the new node, so for the
+      new node's first few minutes the library sends those misses to the key's
+      old owner before the database. Deletes go to both owners for that whole
+      window. When it closes, the old owner drops the keys it handed over.
+    leaves_open: With one place each, the arcs between nodes are uneven, so some nodes own far more keys.
+    numbers: [moved_mod, moved_ring]
+    term: consistent-hashing
+    pictures: [remainder-moves, 'circle-of-keys:new-node', map:ring]
+    ask: We add one node to {{nodes_even}} at the evening peak. Which keys should move?
+    wrong:
+      - says: 'Keep the remainder, but warm the new node first'
+        breaks: 'nearly every key moves, not just the new node''s, so every node would need warming'
+      - says: 'Never resize at peak'
+        breaks: 'a node dying is a resize too, and it doesn''t wait for a quiet hour'
+    exit: Why do most keys stay put when a node joins?
+
+  - id: many-places
+    title: Even out the load across machines
+    reason:
+      kind: number
+      n: one_place_max
+      against: node_reads
+      says: 'With one place each, the busiest of {{nodes_even}} owns about {{one_place_max}} its fair share of keys, so it gets {{busiest_reads}}, far past {{node_reads}}.'
+    idea: >-
+      Give each node many places on the circle, {{places}} each. Its keys are
+      then many small arcs instead of one big one, and the arcs average out:
+      the busiest node owns about {{many_place_max}} its share. We size the
+      fleet for that busiest node, still with a spare: {{nodes}}. A bigger
+      machine simply takes more places.
+    moves: [breaking-number, tiny-example]
+    worked: >-
+      An unlucky tiny ring: A at 10, B at 20, C at 80. C owns 60 of the 100
+      positions, B only 10. Give each three places, by hash: A at 10, 44 and
+      90; B at 20, 38 and 63; C at 29, 51 and 80. Now A owns 36, B 31 and C 33.
+    cost: Each library holds a sorted list of every node's places, a few hundred kilobytes at most.
+    leaves_open: Each key still has one owner. When that node dies, all its hits become misses at once.
+    numbers: [one_place_max, busiest_reads, places, many_place_max, nodes]
+    term: virtual-node
+    pictures: ['arc-shares:three-places', map:many-places]
+    ask: With one place per node, C owns six times B's share. What does the busiest node feel?
+    wrong:
+      - says: 'Place nodes evenly round the circle'
+        breaks: 'the next node to join has no even place, and splits only one arc'
+    exit: Why do many places per node even out the load?
+
+  - id: copy
+    title: Lose a machine without flooding the database
+    reason:
+      kind: number
+      n: db_reads_node_lost
+      against: db_reads
+      says: 'One node dies at peak. Its share of the hits become misses, and the database goes from {{db_reads}} to {{db_reads_node_lost}} until the keys refill.'
+    idea: >-
+      Keep a second copy of every key on the next place clockwise that belongs
+      to a different node. Reads go to the owner. If the owner doesn't answer
+      within {{owner_timeout_ms}}, the library asks the copy holder, inside the
+      5 millisecond budget. If the holder misses too, the service reads the
+      database under its cap, and the holder takes no fill until it becomes
+      the owner. Each node serves only under a lease from the membership
+      service, good for {{lease_s}} and renewed every second; a node that
+      can't renew stops serving, and only then is it marked dead. Each of its
+      arcs then passes to exactly the node holding its copies. With many
+      places, those are many different nodes, so no one node inherits it all.
+      On every list change, a node drops each key it no longer owns or
+      copies, so it never keeps a value that deletes stopped reaching. The
+      copy is filled without waiting, so a read is never slowed by it. Normal
+      reads never touch a copy, so the owner tells the holder in batches which
+      keys are still read, and the copy keeps its place in memory.
+    moves: [breaking-number, options-with-verdicts]
+    options:
+      - try: 'No copy, the database has everything'
+        verdict: breaks
+        why: 'the database load nearly doubles, to {{db_reads_node_lost}}'
+      - try: 'A copy on every node'
+        verdict: breaks
+        why: 'each node would need {{data_bytes}}, more than its {{node_memory}}'
+      - try: 'One copy on the next different node'
+        verdict: 'our pick'
+    cost: >-
+      Two copies of the hot keys take {{fleet_bytes}}. That still fits on
+      {{nodes_for_memory}}, so reads still decide the fleet. A fill copied
+      without waiting can be lost when the owner dies; that only costs a miss.
+    leaves_open: Two copies of the hot keys, and the tail that lifts the hit rate, have to share each node's memory.
+    numbers: [db_reads_node_lost, db_reads, owner_timeout_ms, lease_s, data_bytes, node_memory, fleet_bytes, nodes_for_memory]
+    term: replica
+    pictures: ['database-load:lost', owner-down, neighbours, map:copy]
+    ask: One node dies at peak. What does the database feel, and how do we keep it small?
+    wrong:
+      - says: 'Read from the copy all the time, to share the load'
+        works_at_a_cost: 'a copy filled without waiting misses more often than the owner, and it halves a hot key''s load at best; step 11 comes back to hot keys'
+      - says: 'Put each node''s copies on one partner node'
+        breaks: 'that partner inherits a whole node''s reads when its partner dies'
+    exit: Why does a dead node's load spread over many nodes, and why do they already hold its keys?
+
+  - id: full-memory
+    title: Decide what to drop when memory is full
+    reason:
+      kind: number
+      n: held_share
+      says: 'Values get a time to live of hours, since deletes keep them fresh. Two copies of every key read in a day take {{day_bytes}}. The fleet holds {{fleet_memory}}, only {{held_share}} of that, so every node is full all day.'
+    idea: >-
+      Count memory in bytes, not entries. Each node has a byte budget, and a
+      value that would pass it pushes out the least recently used values first.
+      The hot keys take only {{hot_per_node}} of a node; the rest holds as much
+      of the long tail as fits, and the tail is what lifts the hit rate to
+      {{hit_rate}}.
+    moves: [breaking-number, options-with-verdicts]
+    options:
+      - try: 'Cap each node at a number of entries'
+        verdict: breaks
+        why: 'values range from hundreds of bytes to many kilobytes, so a node can be told it has room while it runs out'
+      - try: 'Drop a value at random'
+        verdict: 'works at a cost'
+        why: 'a hot key is as likely to go as a cold one'
+      - try: 'Drop the least recently used, counting bytes'
+        verdict: 'our pick'
+    cost: Keeping exact recency order means touching a list on every read. Nodes approximate it by sampling a few keys and dropping the oldest.
+    leaves_open: A key read once looks just as fresh as one read every second.
+    numbers: [day_bytes, fleet_memory, held_share, hot_per_node, hit_rate]
+    term: lru
+    pictures: ['node-memory:full-memory', map:full-memory]
+    ask: Every node is full all day. When a new value arrives, what goes?
+    wrong:
+      - says: 'Just let values expire'
+        breaks: 'the node fills long before they do'
+      - says: 'Cap entries per node'
+        breaks: 'if the average value doubles in size, the same count needs twice the memory'
+    exit: Why must full be counted in bytes?
+
+  - id: scan
+    title: Keep the working set through the nightly report
+    reason:
+      kind: example
+      says: 'The nightly stock report reads {{scan_keys}} once each. Each becomes the most recent thing on its node, and together, two copies each, they push out up to {{scan_share}} of every node, the tail keys that would have been read again.'
+    idea: >-
+      A new key starts in a small trial area of the node. It moves to the main
+      area only when it is read a second time. The report's keys are read once,
+      so they pass through the trial area and leave. The main area, where the
+      keys that get read again live, never sees them.
+    moves: [tiny-example, options-with-verdicts]
+    options:
+      - try: 'Ask the report to skip the cache'
+        verdict: 'works at a cost'
+        why: 'it rests on every team remembering a flag; one forgotten report does the damage'
+      - try: 'Drop the least often used, counting reads per key'
+        verdict: 'works at a cost'
+        why: 'counts cost memory, and yesterday''s favourite lingers for days'
+      - try: 'A trial area that new keys leave only by a second read'
+        verdict: 'our pick'
+    worked: >-
+      A node holds eight slots, two of them the trial area. The report reads
+      keys R1 to R6 once each. With plain recency, R1 to R6 now fill six of the
+      eight slots. With the trial area, they churn through its two slots, and
+      the six main slots keep the Otter lamp and the other keys read every
+      minute.
+    cost: >-
+      A new key needs a second read to reach the main area. A tail key read again
+      only after it has left the trial area is lost, as before. The report's
+      own misses still reach the database, so it runs at a capped pace.
+    leaves_open: Memory is safe. But every value can still be stale until its time to live runs out, and Noor's price is.
+    numbers: [scan_keys, scan_share]
+    term: segmented-lru
+    pictures: ['report-scan:kept', 'node-memory:scan', map:scan]
+    ask: The nightly report reads {{scan_keys}} once each. What's left on each node the next morning?
+    wrong:
+      - says: 'Nothing goes wrong, the hot keys are read all the time'
+        breaks: 'the hot keys survive, but up to {{scan_share}} of each node is pushed out, tail keys that would be read again, and the hit rate dips until it refills'
+    exit: Why does a key read once never reach the main area?
+
+  - id: delete-on-write
+    title: Show a confirmed price change at once
+    reason:
+      kind: requirement
+      says: 'The problem: Noor lowers the Otter lamp to 35, is told it''s saved, reloads, and sees 40. A price must never be stale once its change is confirmed.'
+    idea: >-
+      The write reaches the cache itself. Noor's service writes the database
+      first, because it is the truth. Then it deletes price:otter-lamp on the
+      owner and on the copy holder, and waits for both before it tells Noor
+      it's saved. The next read misses and loads 35 from the database's main
+      server, never from a database copy that may lag behind.
+    moves: [wrong-answer-failing, options-with-verdicts]
+    options:
+      - try: 'A shorter time to live'
+        verdict: breaks
+        why: 'still stale for up to that time, and every shorter life costs misses'
+      - try: 'Write the new value into the cache'
+        verdict: breaks
+        why: 'two writes can commit in one order and reach the cache in the other'
+      - try: 'Delete the key on both copies, then confirm'
+        verdict: 'our pick'
+    worked: >-
+      Noor saves 35, then fixes it to 36 a moment later. Both commit, 35 then
+      36. With writing in, the cache gets 36 first and 35 last, so Noor sees 35
+      until the value expires. Two deletes can't land in a wrong order: either
+      way the key is gone.
+    cost: >-
+      One miss after each write, which the hit rate of {{hit_rate}} the
+      database is sized for already counts. If a node can't be reached, the
+      save keeps trying: within {{lease_s}} its lease runs out and its keys
+      pass to nodes the delete can reach. Past {{save_deadline}}, Noor sees
+      "not confirmed yet", never a false "saved". A service that crashes
+      between its commit and its delete leaves 40 in place until a second
+      delete from the database's log (Go deeper). Two libraries can briefly
+      hold different lists of nodes (Go deeper).
+    leaves_open: A reader that loaded 40 just before the delete can still put it back.
+    numbers: [hit_rate, lease_s, save_deadline]
+    term: cache-invalidation
+    pictures: ['noor-reload:fixed', two-writers, map:delete-on-write]
+    ask: Noor's change is committed. What must happen before Noor is told it's saved?
+    wrong:
+      - says: 'Delete only on the owner'
+        breaks: 'if the owner dies a moment later, the copy holder takes over with 40 still in it'
+      - says: 'Confirm first, delete after'
+        breaks: 'Noor can reload between the two and see 40'
+    exit: Why delete the key instead of writing the new price in?
+
+  - id: slow-reader
+    title: Stop a slow read putting the old price back
+    reason:
+      kind: example
+      says: 'Priya''s read misses and loads 40, then Priya''s service pauses. Noor''s change commits and deletes the key. Then Priya''s fill arrives and puts 40 back, until it expires.'
+    idea: >-
+      Every row carries a version that goes up on each change, and every
+      cached value carries the version it was read at. A delete leaves a small
+      marker of the version it deleted at, on both copies. A node refuses a set
+      whose version is below the marker or below the value it holds. Priya's
+      fill carries version 7; the marker says 8; it's refused. A marker can't
+      live for ever, so the node bounds fills too: a miss hands out a claim,
+      a ticket that lets that caller set the value, and a set must carry one
+      no older than {{read_bound}} on the node's own clock. A marker lives {{marker_s}}, twice that. The copy holder checks
+      the copies the owner forwards by the same rule, and the owner drops any
+      copy it hasn't sent within {{read_bound}}.
+    moves: [tiny-example, numbered-flow]
+    worked: >-
+      Priya misses and gets a claim, then reads 40 at version 7. Noor commits 35
+      at version 8 and deletes, leaving a marker at 8 on the owner and its
+      copy. Priya's set arrives with version 7, and is refused. Priya's page still
+      shows the 40 it read, but the cache doesn't keep it. The next read loads
+      35 at version 8.
+    cost: >-
+      Rows need a version. A fill slower than {{read_bound}} isn't cached. A
+      node that restarts has lost its markers, so it rejoins only after
+      {{marker_s}}; until then the nodes that took over its keys keep them.
+    leaves_open: Misses are safe now. But when a popular key expires, all its readers miss at the same moment.
+    numbers: [read_bound, marker_s]
+    term: tombstone
+    pictures: ['slow-read:outcome', map:slow-reader]
+    ask: Priya's read loaded 40, then paused. Meanwhile Noor's delete landed. What stops Priya's fill?
+    wrong:
+      - says: 'Delete the key twice, a moment apart'
+        works_at_a_cost: 'it narrows the race but never closes it: a pause longer than the gap still wins'
+      - says: 'Lock the key while a write is in progress'
+        breaks: 'Priya''s fill arrives after the lock is released, and lands'
+    exit: Why does a delete leave a marker, and why can the marker go after {{marker_s}}?
+
+  - id: one-loader
+    title: Reload a popular key once
+    reason:
+      kind: number
+      n: stampede
+      says: 'The price key is read {{key_reads}}. When it expires, or Noor''s change deletes it, a reload takes {{reload_ms}}, and {{stampede}} reads miss in that time, every one sent to the database for the same row.'
+    idea: >-
+      The node gives the first miss the claim, as in step 9, and tells the
+      others to wait for its answer, up to {{wait_ms}}. When the set arrives,
+      the waiters get the value. A waiter that hears nothing in that time
+      doesn't read the database: it takes the expired value if its kind
+      allows one, or a fast "try again". After {{wait_ms}} the next miss gets
+      a new claim, so a loader that dies holds the key up no longer. A delete
+      voids the claim and the expired value; its waiters get a fast "try
+      again". A claim lives only on the owner that issued it, so versions
+      still guard the copy holder and late copies.
+    moves: [breaking-number, options-with-verdicts]
+    options:
+      - try: 'Let every miss read the database'
+        verdict: breaks
+        why: 'the reload slows under its own misses, and they pile up'
+      - try: 'Never let popular keys expire'
+        verdict: 'works at a cost'
+        why: 'only deletes keep them fresh, so a lost delete leaves them stale for good'
+      - try: 'One loader per key, the rest wait'
+        verdict: 'our pick'
+    cost: Waiters wait one reload, tens of milliseconds. If the loader is slow, they see the expired value or a "try again", never a database flood.
+    leaves_open: The Otter lamp's page goes viral, and its owner can't serve it even when nothing expires.
+    numbers: [key_reads, reload_ms, stampede, wait_ms, db_reads]
+    term: cache-stampede
+    pictures: ['popular-expiry:outcome', map:one-loader]
+    ask: The price key, read {{key_reads}}, expires. What happens to the database in the next {{reload_ms}}?
+    wrong:
+      - says: 'It''s a hot key, add nodes'
+        breaks: 'at {{key_reads}} one node serves it fine; the trouble is the misses, not the reads'
+      - says: 'Let a waiter that times out read the database'
+        breaks: 'when the database is slow, every waiter times out together, and the flood comes back'
+    exit: Why don't waiters that give up read the database?
+
+  - id: viral-key
+    title: Survive a viral product page
+    reason:
+      kind: number
+      n: viral_over_node
+      against: node_reads
+      says: 'The Otter lamp''s page takes {{viral_reads}}, {{viral_over_node}} what one node serves, and every read goes to its owner.'
+    idea: >-
+      Each library keeps the hottest keys in its own service's memory for
+      {{near_s}}. The first read in that time goes to the owner; the rest are
+      answered in memory. With {{callers}} each asking once a second, the owner
+      sees about {{viral_after_near}} for that key, however viral it gets. The
+      owner counts reads per key and marks a key hot in its reply past
+      {{hot_mark}}, so the library knows what to keep. Each library's
+      once-a-second read reports how many reads it answered from memory, and
+      the owner counts those too, so a kept key stays hot. Only kinds whose
+      owning team allows a second of staleness, such as product pages, may be
+      kept this way. A price never is: the kept page leaves it out, and a hot
+      price is split into {{price_parts}} on different nodes, each taking
+      {{part_reads}}, all deleted before a change is confirmed.
+    moves: [breaking-number, options-with-verdicts]
+    options:
+      - try: 'Read from the owner and its copy'
+        verdict: breaks
+        why: 'still {{viral_over_two}} what a node serves'
+      - try: 'Add nodes'
+        verdict: breaks
+        why: 'the page still has one owner'
+      - try: 'Split the key into several keys on several nodes'
+        verdict: 'works at a cost'
+        why: 'every delete must reach every part, so we keep it for prices'
+      - try: 'Keep it in each caller for a second'
+        verdict: 'our pick'
+    cost: A product page can be up to {{near_s}} stale in a caller, and a viral price's save waits on every part.
+    leaves_open: Nothing. This is the final design.
+    numbers: [viral_reads, viral_over_node, viral_over_two, near_s, viral_after_near, hot_mark, price_parts, part_reads]
+    term: near-cache
+    pictures: [viral-load, one-caller, map:viral-key]
+    ask: The Otter lamp's page goes viral at {{viral_reads}}. Does the copy help?
+    wrong:
+      - says: 'Read from the copy as well'
+        breaks: 'two nodes still get {{viral_over_two}} what one serves'
+      - says: 'Keep prices in callers too'
+        breaks: 'a delete can''t reach {{callers}} memories, so Noor could see the old price for a second'
+    exit: Why does a copy protect against a dead node but not a viral key?
+
+final:
+  picture: map:final
+  flows:
+    - id: flow-read
+      title: Priya reads a price
+      lines:
+        - Priya's page asks the library for price:otter-lamp.
+        - The library finds the owner on its own copy of the circle, in memory.
+        - It asks the owner. A hit comes straight back, with its version.
+        - On a miss, the owner hands out a claim. The service reads the row and its version from the database.
+        - The service sets the value with its version and claim. The owner keeps it and copies it to the copy holder without waiting.
+    - id: flow-write
+      title: Noor changes a price
+      lines:
+        - Noor's service writes 35 to the database, at version 8.
+        - It deletes price:otter-lamp at version 8 on the owner and the copy holder.
+        - Each drops the value and keeps a marker at 8 for {{marker_s}}.
+        - Once both answer, the service tells Noor it's saved.
+        - The next read misses, loads 35 at version 8, and sets it.
+  stored: stores
+
+recap:
+  picture: map:final
+  check_yourself: from-exits      # one question per step, from each step's exit
+
+go_deeper:
+  - id: list-change
+    title: 'Clients with different lists of nodes'
+    covers: 'an epoch on the list, a new list that takes effect only once every node has acknowledged it or its lease has run out, deleting on old and new owners while keys move, a node dropping keys a change took from it, a membership service on five machines, and a node that is slow but not dead'
+    pictures: [list-change]
+  - id: change-log
+    title: 'A second delete from the database''s log'
+    covers: 'an invalidator that reads every committed change, a service that crashes between its commit and its delete, a late delete that keeps a value at its version or newer, a delete that can''t reach a node, and loose kinds that confirm at once'
+    pictures: [change-log]
+  - id: node-returns
+    title: 'When a node comes back'
+    covers: 'why a returning node empties itself first, two nodes dying together and the {{both_lost}} of keys that lose both copies, copies in another rack, and restarting one node at a time'
+    pictures: [two-down]
+  - id: misses-together
+    title: 'Misses that come together'
+    covers: 'spreading times to live so keys filled together don''t expire together, and capping each caller''s database reads at {{caller_cap}}, the database''s most shared over the callers, so even a vanished cache leaves the database up'
+  - id: memory-detail
+    title: 'Inside a full node'
+    covers: 'sampling instead of an exact recency list, a share of memory per kind of data, a size limit per value, expired values swept, and memory left in holes'
+  - id: other-ways
+    title: 'Other ways and what comes next'
+    covers: 'writing through the cache, adding nodes for a viral price''s parts, a page built from many rows, caching a short "not found", several regions each deleted by its own log reader, and quotas per team'
+
+pictures:
+  - id: question
+    shows: 'Many services read through a cache in front of one database'
+    kind: 'question picture'
+    look: sketch
+    where: question
+  - id: noor-reload
+    shows: 'Noor saves 35, reloads and sees 40; then the delete that fixes it'
+    kind: 'step-through, three stages'
+    look: sketch
+    where: [question, delete-on-write]
+    stages: [saved, reload, fixed]
+  - id: map
+    shows: 'The system, a stage per step'
+    kind: 'growing system map'
+    look: sketch
+    where: 'every step'
+    stages: [one-cache, split-keys, ring, many-places, copy, full-memory, scan, delete-on-write, slow-reader, one-loader, viral-key]
+    note: 'one-loader changes the node''s words to one loader per key; full-memory and scan change words inside a node; delete-on-write adds the write path; slow-reader adds markers; viral-key adds a small cache inside each caller'
+  - id: database-load
+    shows: 'Database reads at the normal hit rate, five points lower, and with a node lost, to scale'
+    kind: 'bar chart to scale'
+    look: clean
+    where: [numbers, copy]
+    stages: [rates, lost]
+  - id: hit-and-miss
+    shows: 'Priya''s read: a hit, then a miss that reads the database'
+    kind: 'numbered flow'
+    look: sketch
+    where: one-cache
+  - id: fleet-size
+    shows: 'Nodes needed for memory against nodes needed for reads'
+    kind: 'bar chart to scale'
+    look: clean
+    where: split-keys
+  - id: remainder-moves
+    shows: 'Twelve keys by remainder of three, then of four'
+    kind: 'grid of owners, two rows'
+    look: sketch
+    where: ring
+  - id: circle-of-keys
+    shows: 'Three nodes and eight keys on a circle; a fourth node joins'
+    kind: 'circle, step-through'
+    look: sketch
+    where: ring
+    stages: [keys, owners, new-node]
+  - id: arc-shares
+    shows: 'Each node''s share of keys, one place each against many'
+    kind: 'bar chart'
+    look: clean
+    where: many-places
+    stages: [one-place, three-places]
+  - id: owner-down
+    shows: 'A read when the owner stops answering'
+    kind: 'step-through'
+    look: sketch
+    where: copy
+  - id: neighbours
+    shows: 'A dead node''s arcs and the nodes that take each one'
+    kind: 'circle with highlighted arcs'
+    look: sketch
+    where: copy
+  - id: node-memory
+    shows: 'One node''s memory: hot keys, tail, and the report''s keys, to scale'
+    kind: 'stacked bar to scale'
+    look: clean
+    where: [full-memory, scan]
+    stages: [full-memory, scan]
+  - id: report-scan
+    shows: 'Eight slots as the report reads six keys, with and without a trial area'
+    kind: 'slots, step-through'
+    look: sketch
+    where: scan
+    stages: [before, next-morning, kept]
+  - id: two-writers
+    shows: 'Two price changes commit in one order and land in the other'
+    kind: 'timeline with two lanes'
+    look: clean
+    where: delete-on-write
+  - id: slow-read
+    shows: 'Priya''s slow fill against Noor''s delete'
+    kind: 'timeline with three lanes'
+    look: clean
+    where: slow-reader
+    stages: [race, outcome]
+  - id: popular-expiry
+    shows: 'A popular key expiring: every miss loads, then one loads'
+    kind: 'timeline'
+    look: clean
+    where: one-loader
+    stages: [every-miss, outcome]
+  - id: viral-load
+    shows: 'The viral page''s reads against one node, two nodes, and after a second in each caller'
+    kind: 'bar chart to scale'
+    look: clean
+    where: viral-key
+  - id: one-caller
+    shows: 'One caller''s reads of the page over a second'
+    kind: 'timeline, animated'
+    look: sketch
+    where: viral-key
+  - id: flow-read
+    shows: 'Priya reads a price'
+    kind: 'numbered flow, animated'
+    look: sketch
+    where: final
+  - id: flow-write
+    shows: 'Noor changes a price'
+    kind: 'numbered flow'
+    look: sketch
+    where: final
+  - id: stores
+    shows: 'What''s stored where'
+    kind: tables
+    look: clean
+    where: final
+  - id: list-change
+    shows: 'Two clients on different lists while a node joins'
+    kind: timeline
+    look: clean
+    where: 'go deeper'
+  - id: change-log
+    shows: 'A commit, a crash, and the log''s delete'
+    kind: 'numbered flow'
+    look: sketch
+    where: 'go deeper'
+  - id: two-down
+    shows: 'Two nodes die: the few keys whose two copies were on them'
+    kind: 'circle with highlighted arcs'
+    look: sketch
+    where: 'go deeper'
+
+# numbers_draft: ids and formula sketches for numbers.yaml (givens first).
+#   givens: peak_reads 5,000,000 reads a second; hit_rate 95 percent;
+#     db_writes 50,000 writes a second; daily_keys 1,000,000,000 keys;
+#     entry_bytes 1,500 bytes; node_memory 64 GB; node_reads 250,000 reads a
+#     second (with room to spare); places 200 places a node; owner_timeout_ms 2 ms;
+#     scan_keys 200,000,000 keys; key_reads 100,000 reads a second;
+#     reload_ms 50 ms; wait_ms 100 ms; marker_s 10 s; lease_s 3 s;
+#     db_max_reads 400,000 reads a second;
+#     viral_reads 2,000,000 reads a second; callers 20,000; near_s 1 s
+#   db_reads            = peak_reads * (1 - hit_rate/100)
+#   db_reads_low        = peak_reads * (1 - (hit_rate - 5)/100)
+#   hot_keys            = daily_keys / 10                          (aside)
+#   data_bytes          = hot_keys * entry_bytes                   (one copy)
+#   nodes_for_memory_one= ceil(data_bytes / node_memory)
+#   nodes_for_reads     = ceil(peak_reads / node_reads)
+#   nodes_even          = max(nodes_for_memory_one, nodes_for_reads) + 1
+#   moved_mod           = 100 * nodes_even / (nodes_even + 1)      percent
+#   moved_ring          = 100 / (nodes_even + 1)                   percent
+#   one_place_max       = log2(nodes_even) * 0.6931 + 0.5772       times (ln n + Euler's constant, the expected largest of n arcs; simulated 3.7)
+#   busiest_reads       = peak_reads / nodes_even * one_place_max
+#   many_place_max      = 1 + 2 / sqrt(places)                     times (simulated: 1.14 at 200 places, 21 to 24 nodes)
+#   nodes               = ceil(peak_reads * many_place_max / node_reads) + 1
+#   ring_points         = nodes * places
+#   db_reads_node_lost  = db_reads + peak_reads * hit_rate/100 / nodes
+#   fleet_bytes         = data_bytes * 2
+#   nodes_for_memory    = ceil(fleet_bytes / node_memory)
+#   hot_per_node        = fleet_bytes / nodes
+#   fleet_memory        = nodes * node_memory
+#   day_bytes           = daily_keys * entry_bytes * 2
+#   held_share          = 100 * fleet_memory / day_bytes           percent
+#   scan_share          = 100 * scan_keys * entry_bytes * 2 / nodes / node_memory   percent
+#   write_misses        = db_writes                                (at most one miss per write)
+#   save_deadline       = lease_s * 2
+#   caller_cap          = db_max_reads / callers
+#   price_parts         = ceil(viral_reads / (node_reads / 2))
+#   part_reads          = viral_reads / price_parts
+#   read_bound          = marker_s / 2
+#   stampede            = key_reads * reload_ms / 1000
+#   viral_over_node     = viral_reads / node_reads
+#   viral_over_two      = viral_reads / (2 * node_reads)
+#   viral_after_near    = callers / near_s
+#   hot_mark            = node_reads / 10
+#   both_lost           = 200 / (nodes * (nodes - 1))              percent (aside, go deeper)
