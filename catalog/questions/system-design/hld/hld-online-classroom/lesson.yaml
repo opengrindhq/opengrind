@@ -1,0 +1,483 @@
+# Sam's lesson: one entry per outline step, in its order, written ahead for speech for Online Classroom, written from plain data by rooms.py.
+# Numbers are {{id}} from numbers.yaml; a picture is a figure, figure@group, or map@step.
+steps:
+- step: class-page
+  frame: We're designing an online classroom. Mira teaches Year 10 Biology, and posts a lesson on cells
+    and an assignment called Label a cell. Theo, one of her students, opens the class page and should
+    see both. Let's start with the least that works.
+  ask: What's the least we need for Mira to post an assignment and Theo to see it?
+  answers:
+    right:
+    - One app server and one database, with tables for classes, members and posts. Posting writes a row,
+      and the class page reads this class's newest posts.
+    - A server in front of a relational database. A post is a row; the page is one query, newest first,
+      with an index on class and time.
+    wrong:
+    - says: Give each class its own server
+      breaks: A crashed server would take its classes with it. And Theo, in six classes, would need six
+        servers. One database holds every class easily.
+    - says: Read every post, and keep the ones for this class
+      breaks: It works on day one. But the table holds every class's posts and grows all year, so each
+        page load gets slower every week.
+      shows: class-tables@by-class
+    - says: Put a cache in front of the database
+      breaks: Not yet. One database answers a school's class pages easily. A cache comes later, for the
+        rush at nine.
+  hint: Think of it as a notice board. What does Mira write, where does it go, and what does Theo's page
+    read back?
+  beats:
+  - say: Start with one app server and one database. The app server is the program that takes requests
+      from the apps and answers them. For now there's just one.
+  - say: 'The database keeps tables of rows, and answers questions written in SQL, the language for asking
+      it. We need three tables: classes, members, and posts.'
+    board: class-tables@tables
+    note: classes, members, posts
+  - say: 'When Mira posts, the app server writes one row in posts. When Theo opens the class page, it
+      runs one query: the posts of this class, newest first, if he''s a member.'
+  - say: The posts table holds every class's posts, and it grows all year. Reading the whole table for
+      each page would get slower every week.
+  - say: 'So we add an index: a sorted copy of some columns, so a query finds its rows without reading
+      the whole table. This one is on class, then time posted.'
+    board: class-tables@by-class
+    note: 'index: class, then time'
+  - say: Now the query jumps straight to Biology's newest posts and reads twenty rows, whether the table
+      has a thousand posts or a million.
+  - say: The cost is small. A post is a few hundred bytes, and a school writes a few thousand a day. One
+      server and one database are each one machine to lose, and we'll deal with both.
+    board: map@class-page
+  term: index
+- step: files
+  frame: The lesson has slides and a video, and Theo's homework is a photo of his drawing, a few megabytes.
+    Every student hands in a few a week.
+  ask: Theo's photo is a few megabytes, and the year holds millions of them. Where does it live?
+  answers:
+    right:
+    - In object storage. The database keeps only the file's name and size, and the app uploads straight
+      to storage with a signed link.
+    - A file store such as S3, with a row pointing at each file. The app gets a short-lived link to upload,
+      so the server never carries the bytes.
+    wrong:
+    - says: In the database, as a column of bytes
+      breaks: It works, at a cost. The database grows by {{year_file_bytes}} a year, and every backup
+        copies all of it.
+      shows: year-of-files
+    - says: On the app server's disk
+      breaks: A second app server couldn't see the file, and a dead disk loses the year's homework.
+    - says: Give the app a link that can write the file's name for an hour
+      breaks: Theo could upload a new photo under the same name after the deadline. Each upload gets a
+        new name, and the link can only create it.
+  hint: The database is good at small rows. Is there a store that's good at big files, kept by name?
+  beats:
+  - say: Add it up. {{students}}, each handing in a few photos a week, all school year, comes to {{year_file_bytes}}.
+    board: year-of-files
+    note: a year of homework
+  - say: That's far more than one database holds comfortably. And every backup would copy it all.
+  - say: 'So files go in object storage: a store that keeps whole files by name, and copies each one across
+      several machines. The database keeps only each file''s name and size.'
+    board: map@files
+    note: 'object storage: files by name'
+  - say: Theo's photo never passes through the app server, which would otherwise carry every megabyte
+      twice, in and out.
+  - say: 'Three things happen in order. His app asks for an upload link. The app server picks a new name,
+      and signs a link that lets the app create that one file, for a few minutes. Then the photo goes straight
+      to storage.'
+    board: homework-photo
+  - say: Signed means it carries our server's signature, which storage checks. Storage must also refuse
+      a name that's taken, or the link could overwrite the file until it expires.
+  - say: Students read files the same way, with a signed link to read.
+  - say: 'The cost is two writes for one upload: the file and its row. If the row never gets written,
+      the file is an orphan, with no row pointing to it.'
+  - say: A nightly job, a program that runs once a night, sweeps orphans up. It skips files under a day
+      old, whose row may still be on its way.
+  term: object-storage
+- step: submit
+  frame: Theo presses Submit at 16:59:58, two seconds before the deadline. The request arrives at 16:59:59.
+    Then his signal drops and the reply is lost. His app can't tell whether it worked, so it tries again
+    at 17:00:03.
+  ask: Theo's app sends Submit again because the reply never came. How does the server tell a retry from
+    a new hand-in?
+  answers:
+    right:
+    - Each press of Submit carries an id the app makes for it, an idempotency key. A retry sends the same
+      key, so the server finds the first row and returns it.
+    - Make the request carry a unique id, keep it unique in the table, and return the existing row on
+      a repeat. The database's clock decides the time.
+    wrong:
+    - says: Let the app send the time Theo pressed Submit
+      breaks: A phone's clock can be wrong, or set back on purpose. Then the deadline means nothing. The
+        database's clock decides.
+    - says: Ignore a second submit from the same student
+      breaks: Then Theo can't hand in a better version before the deadline.
+    - says: Check the deadline first, and refuse anything after it
+      breaks: That refuses the retry at 17:00:03, though its first try arrived on time.
+      shows: submit-retry@no-key
+    - says: Make student and assignment unique together
+      breaks: That blocks a second, better version before the deadline.
+  hint: The retry and the first try are the same press of the button. What could they carry that says
+    so?
+  beats:
+  - say: Without help, the server writes a second submission at 17:00:03, marked late. Mira sees Theo's
+      work as late, though his first try was on time.
+    board: submit-retry@no-key
+  - say: 'So each press of Submit carries an idempotency key: an id the app makes for that one press,
+      and sends again with every retry of it.'
+    note: 'idempotency key: one per press'
+  - say: The key is unique in the submissions table. First, the app server checks the photo is in storage.
+      Then one statement inserts the submission.
+  - say: The database stamps it with its own clock, and marks it late if that's after the due time. If
+      the key is already there, the insert does nothing.
+  - say: 'Then the server reads the row by its key and returns it, whatever the time is now. So the retry
+      gets back the row from 16:59:59: on time.'
+    board: submit-retry@with-key
+  - say: The phone's clock never counts. Theo's phone could say 16:58, and the database's 16:59:59 still
+      decides.
+  - say: A new press, with a new key, is a new version, and Mira grades the latest one.
+  - say: One worst case. If the first request never arrived at all, the one at 17:00:03 is the first the
+      server sees, and it's late. Nothing on the server could know otherwise.
+  term: idempotency-key
+- step: grades
+  frame: Theo's work is written on one database machine. Mira grades it 17 out of 20 at 20:14, and sees
+    it saved. At 20:15 the machine fails.
+  ask: The database machine fails a minute after Mira saved a grade. What must be true for the grade to
+    survive?
+  answers:
+    right:
+    - A copy must be on another machine before Mira is told it's saved. Keep replicas, and wait for one
+      of them on every write.
+    - 'Synchronous replication: the main database tells Mira saved only once a replica in another data
+      centre has the write too.'
+    wrong:
+    - says: Back up the database every night
+      breaks: A failure at 20:15 loses every grade since last night.
+    - says: A replica copied in the background
+      breaks: It works, at a cost. When it takes over, it lacks the last seconds of writes, so Mira's grade can
+        vanish after she saw it saved.
+      shows: replica-behind@lost
+    - says: One replica, and wait for it on every write
+      breaks: It works, at a cost. While that one replica is down, every save stops. With two, we wait
+        for either.
+    - says: Run a consensus group of five databases
+      breaks: It works, but it's more than we need. Two replicas, waiting for either, already don't lose
+        a saved grade to one machine failing.
+  hint: When Mira sees saved, where is her grade? Is it on more than one machine yet?
+  beats:
+  - say: A replica is a second copy of the database, kept up to date from the main one. The question is
+      when the copy happens.
+  - say: Copied in the background, the main database says saved first, and sends the copy a moment later.
+      If it fails in between, the replica takes over without Mira's grade.
+    board: replica-behind@lost
+  - say: 'So keep two replicas, each in another data centre: another building, with its own power and
+      network.'
+  - say: The main database sends every write to both. It waits until either one has it, then tells Mira
+      it's saved. That's synchronous replication.
+    board: two-replicas@survives
+    note: 'synchronous: saved once a copy has it'
+  - say: When the main machine fails, a watcher, a small service of its own, hands the main role to a
+      replica. That handover is called failover.
+  - say: The watcher asks both replicas and picks the one with the latest write. It also cuts the old
+      main off, so it can't keep saving on its own.
+  - say: The new main has every grade we said yes to. With two replicas, one can be down for repairs.
+  - say: Files need the same care. Object storage keeps copies in more than one data centre, and keeps
+      old versions, so a deleted photo can come back.
+    board: map@grades
+  - say: The cost is a few milliseconds a write, and grades and hand-ins are tens of writes a second at
+      busy times. If neither replica answers, Mira's app says not saved
+      and tries again. Nothing shows as saved that isn't.
+  - say: A replica copies mistakes too, so nightly backups stay, for the day a teacher deletes a class
+      by accident.
+  term: synchronous-replication
+- step: live-video
+  frame: 'Everything so far waits for a request. A live class can''t. Start small: Mira teaches a class
+    of thirty from home, and her video must reach each of them within half a second.'
+  ask: Mira's video must reach thirty students within half a second. Where does it go after it leaves
+    her laptop?
+  answers:
+    right:
+    - To a media server, which forwards a copy to every student. Mira uploads one stream, whatever the
+      class size.
+    - 'An SFU: Mira sends one stream up, and the server forwards it to each student without decoding it,
+      over a protocol made for calls.'
+    wrong:
+    - says: Each student connects straight to Mira
+      breaks: Mira would upload a copy per student, {{p2p_upload}} for thirty. Her home connection uploads
+        {{home_upload}}.
+      shows: mira-upload@direct
+    - says: Stream it in short files from servers near each student
+      breaks: Each file must be finished before it's sent, so everyone sees Mira {{segment_lag}} late.
+        Too late for a question.
+      shows: lag-compare
+    - says: A server that decodes the video and mixes one picture
+      breaks: It works, at a cost. Decoding, turning the video back into pictures, takes far more processing
+        than forwarding it, and adds lag.
+    - says: Use a tree of servers for the big lecture
+      breaks: Yes, and that's the next step. For thirty students, one server is enough.
+  hint: Mira's home connection can carry one stream up. Who could make the copies for her?
+  beats:
+  - say: The simplest way is for each student to connect straight to Mira. One stream is {{video_rate}},
+      so thirty copies take {{p2p_upload}}. Her home connection uploads {{home_upload}}.
+    board: mira-upload@direct
+  - say: Short files from servers near each student reach anyone. But each file must be finished before
+      it's sent, so everyone sees Mira {{segment_lag}} late.
+  - say: 'So Mira''s app sends one copy of her video to a media server, an SFU: a server that forwards
+      each stream it gets to many people, without decoding it. Decoding means turning compressed video
+      back into pictures.'
+    board: mira-upload@server
+    note: 'SFU: forwards, never decodes'
+  - say: Mira's upload stays at one stream, whatever the class size.
+  - say: Video travels over a protocol made for calls, such as WebRTC. A protocol is the rules two machines
+      follow to talk.
+  - say: A packet is a small piece of the video. A lost one is sent again only if it can still arrive
+      in time. Otherwise it's skipped, so the picture never falls behind.
+  - say: Here are the three ways side by side. Only the media server is within half a second and light
+      on Mira's upload.
+    board: lag-compare
+  - say: When Mira lets Ana speak, Ana's audio goes up the same way, and the server forwards it.
+    board: map@live-video
+  - say: The cost moves to the server. It sends a full stream per student, {{video_rate}} each. Each copy
+      is encrypted, scrambled with that student's own key.
+  - say: The video stays compressed, but encrypting every copy keeps the processor busy. We'll say one
+      media server serves {{server_viewers}}.
+  term: sfu
+- step: media-tree
+  frame: The lecture on cells has {{big_class}}. One media server serves {{server_viewers}}.
+  ask: '{{big_class}} students, and one media server serves {{server_viewers}}. How does Mira reach them
+    all?'
+  answers:
+    right:
+    - Chain media servers into a tree. Mira sends one stream to a first server, which sends one copy to
+      each edge server, and each edge server serves its students.
+    - 'Cascade the media servers: a first server feeds several edge servers, each up to its limit, and
+      a shared store says which server has a free seat.'
+    wrong:
+    - says: Buy a bigger media server
+      breaks: It works, at a cost. A large network card carries {{lecture_out}}, but encrypting a stream
+        per student still caps one machine, and one crash ends the lecture.
+      shows: big-lecture@one
+    - says: Mira sends her video to each edge server herself
+      breaks: It works, at a cost. Her upload grows with every server the class needs.
+    - says: Read the seat counts, then pick a server with room
+      breaks: Under a join rush, two app servers read the same last seat, and both take it. The check
+        and the take must be one step.
+  hint: One server can't send to everyone. Could it send to a few servers that each send to some?
+  beats:
+  - say: One server takes {{server_viewers}}, and the rest have no room. A bigger server only moves the
+      limit, since encrypting a copy per student still caps one machine. And one crash would end the lecture.
+    board: big-lecture@one
+  - say: So chain media servers into a tree. Mira's video reaches a first server. It forwards one copy
+      to each of a few edge servers.
+    board: big-lecture@many
+  - say: Each edge server sends the video on to its own students, up to its limit. Sending one stream
+      out to many receivers like this is fan-out.
+    note: 'fan-out: one stream, many receivers'
+  - say: Count it. {{big_class}} at {{server_viewers}} a server, plus the first one and a spare edge server,
+      is {{class_servers}}. The spare takes students whose server fails.
+  - say: Mira still sends one stream. Every student is two hops from her, a hop being one leg from one
+      machine to the next. A class's servers sit in one data centre, so that adds milliseconds.
+  - say: When Ana speaks, her audio climbs the other way. Her edge server sends it up to the first server,
+      which sends it down to every other edge server.
+  - say: 'When Theo joins, something picks his edge server. Each class''s servers and their free seats
+      live in a shared store: an in-memory store every app server can reach, such as Redis.'
+    board: map@media-tree
+    note: 'shared store: seats'
+  - say: A seat is one student's place on an edge server. The app server runs one short script on the
+      store, a small program the store runs whole. It finds a free seat and takes it in one step, so two
+      joins can't take the same last seat.
+  - say: A seat is held under the student's id, and expires unless the edge server renews it. So a student
+      who leaves frees it, and one who rejoins gets it back.
+  - say: The cost is more servers and one more hop. If an edge server fails, its students' video freezes
+      for a few seconds while their apps move to another.
+  term: fan-out
+- step: class-events
+  frame: Video is half the class. Ana raises her hand, and Mira must see it. Mira draws on the whiteboard,
+    and all {{big_class}} must see the stroke. These are small messages, and the server must push them.
+  ask: Mira's stroke must reach {{big_class}} students on many gateways. How does each gateway learn about
+    it?
+  answers:
+    right:
+    - Each class has a pub/sub channel. Gateways with students in the class listen on it; Mira's gateway
+      publishes the stroke once, and each gateway pushes it to its students.
+    - Publish each event once on a per-class channel, and let every gateway that has students in the class
+      subscribe.
+    wrong:
+    - says: Each app asks the server every second
+      breaks: A stroke waits up to a second before anyone asks, twice the half second we have. And it's
+        {{big_class}} requests a second for one class.
+    - says: Put every student of a class on one gateway
+      breaks: It works, at a cost. Classes change every hour, so students keep moving between gateways,
+        and one crash ends the whole lecture.
+    - says: Send the stroke to every gateway
+      breaks: It works, at a cost. Most gateways have nobody in the lecture.
+    - says: Number each event, so a missed one shows
+      breaks: Good thinking, and that's the next step. For now, everyone is listening, so nothing is missed.
+  hint: Mira's gateway doesn't know which gateways have her students. What if those gateways said they
+    were interested?
+  beats:
+  - say: 'First, the server must be able to push. Each app keeps a WebSocket: a connection that stays
+      open, so the server can send whenever it likes.'
+  - say: It goes to a gateway, a server whose job is holding these connections. The app server picks one
+      when the student joins. One gateway holds many thousands, so the lecture is spread over many.
+  - say: Asking every second won't do. A stroke would wait up to a second, twice the half second we have.
+  - say: 'So each class gets a channel on the shared store, which also does pub/sub. A server publishes
+      a message on a channel, and the store passes it to every server listening there.'
+    board: map@class-events
+    note: 'pub/sub: a channel per class'
+  - say: Ana's hand goes on a second channel, the teachers'. Only Mira's gateway, and her helpers', listen
+      there. So Mira sees it, and other students don't.
+    board: raised-hand@publish
+  - say: Mira's stroke goes up to her gateway, which publishes it once. Each listening gateway gets it
+      once, and pushes it to its own students.
+    board: raised-hand@deliver
+  - say: Between servers, the stroke travels once per gateway, never once per student.
+  - say: Chat is the costly part. If everyone chats once a minute, each screen gets {{chat_screen}}, too
+      fast to read, and we push {{chat_out}} in all.
+  - say: So in a big lecture, each student's message goes on the teachers' channel, and a student may
+      send one every few seconds.
+  - say: Helpers read that stream and pass Mira the questions worth her time. The messages Mira or a helper
+      picks are published on the class channel, for everyone.
+  term: pub-sub
+- step: catch-up
+  frame: Pub/sub passes a message only to whoever is listening now. Theo's train enters a tunnel. For
+    twenty seconds, Mira draws five strokes. When his phone reconnects, his board is missing all five,
+    and nothing tells him.
+  ask: Theo comes back after twenty seconds. How does his app know what it missed, and where does it get
+    it?
+  answers:
+    right:
+    - Number every class event in order. Theo's app says the last number it has, and the gateway sends
+      what came after from a short log.
+    - Sequence numbers per class, a log of the last few minutes, and the board as it is now for anyone
+      gone longer than that.
+    wrong:
+    - says: Reload the whole board on every reconnect
+      breaks: It works, at a cost. {{big_class}} phones on bad signal would reload it many times a lesson.
+    - says: Each gateway counts its own events
+      breaks: Theo may reconnect to another gateway, whose numbers mean something else. The count belongs
+        to the class.
+    - says: Take a number first, then log and publish in a second step
+      breaks: Two gateways can publish 42 before 41, and every app thinks it missed 41. It must all be
+        one step.
+  hint: If every stroke had a number, what would Theo's app notice when it came back?
+  beats:
+  - say: 'Give each class event, such as a stroke or a picked chat message, a sequence number: the next
+      in that class''s count. Then a gap shows.'
+    note: 'sequence number: the class''s count'
+  - say: Say Theo has seen 40 when the tunnel starts. Mira draws 41 to 45 while he's away.
+    board: tunnel@gap
+  - say: 'To fill the gap, the class keeps a log: its last few minutes of events, in order. It also keeps
+      the board, the whiteboard''s drawing as it is now. Both live on the shared store.'
+  - say: The teachers' channel keeps its own count and log, so students never see gaps for hands they
+      weren't meant to see.
+  - say: The gateway that takes an event runs one script on the store. In one step it takes the next number,
+      adds the event to the log, updates the board, and publishes it. The store runs one script at a time,
+      so 42 can never go out before 41.
+    board: map@catch-up
+  - say: When Theo reconnects, his app says it has seen 40. The gateway listens on the channel first,
+      then sends 41 to 45 from the log, in order.
+    board: tunnel@replay
+  - say: Listening first matters. Say the gateway read the log first, and got 41 to 45. Then Mira draws
+      46, and it goes out. Then the gateway starts listening.
+  - say: Stroke 46 missed the read and went out before the listen, so Theo never gets it. Listening first
+      closes that gap, and his app drops any number it already has.
+  - say: If he's been gone longer than the log keeps, he gets the board, stamped with its last number,
+      then what comes after it.
+    board: tunnel@too-long
+  - say: 'A quiet channel sends its latest number every few seconds, so a lost last event is noticed too.
+      Video needs none of this: it starts again from the next frame.'
+  term: sequence-number
+- step: nine-oclock
+  frame: Now the problem from the start. At 9:00 on Monday, {{peak_live}} press Join in about two minutes.
+    That's {{join_rate}}. A new server takes {{boot_min}} to start.
+  ask: '{{peak_live}} students join in two minutes, and a server takes {{boot_min}} to start. When do
+    we start them?'
+  answers:
+    right:
+    - Before nine. The timetable says which classes start and how big they are, so a scheduler starts
+      the servers at 8:45.
+    - Scale on the timetable, ahead of the hour, and keep scaling on load only for surprises.
+    wrong:
+    - says: Add servers when they get busy
+      breaks: They're ready {{boot_min}} later, and the rush is over by then. The first students wait
+        or fail.
+      shows: nine-rush@on-load
+    - says: Run enough for nine o'clock all day
+      breaks: It works, at a cost. It pays for the peak all night and all weekend.
+    - says: Let every app retry straight away when a join fails
+      breaks: The retries arrive as a second rush. Each app waits a random moment first.
+  hint: Unlike most traffic, the school knows its rush in advance. Where is that written down?
+  beats:
+  - say: 'At nine we need {{media_servers_peak}}: everyone live, at {{server_viewers}} a server. Small
+      classes share a server, so the count follows students.'
+  - say: Adding servers as load grows, and removing them as it falls, is autoscaling. Done on load, it's
+      too late here. Servers are ready {{boot_min}} after they start.
+    board: nine-rush@on-load
+    note: 'autoscaling: on load is too late'
+  - say: But the timetable says which classes start at nine, and how big they are. So at 8:45 a scheduler,
+      a program that runs jobs at set times, starts the media servers, gateways and app servers they need, plus spares.
+    board: nine-rush@timetable
+  - say: 'With many app servers, each request goes through a load balancer: a machine that hands it to
+      one of several servers. App servers keep nothing between requests, so any can answer.'
+  - say: The shared store is split into parts called shards, each on its own machine. A class's id decides
+      its shard, and its count, log, board and channel stay together there.
+  - say: Joining checks that Theo is a member. One database could answer {{join_rate}}, but it also saves
+      grades and hand-ins, and we'd rather keep the rush off it.
+  - say: So the scheduler also fills a cache, a fast store that keeps answers ready, with the members of
+      every class that starts at nine. A miss reads the database.
+    board: map@nine-oclock
+  - say: An app whose join fails waits a random moment before trying again, so retries don't arrive as
+      a second rush.
+  - say: Scaling on load stays on for surprises. A class not on the timetable uses the spares. If none
+      are free, it waits {{boot_min}} or more. Spares cost money every hour they're up.
+  term: autoscaling
+- step: recordings
+  frame: Theo lost twenty seconds of Mira talking in the tunnel. The board caught up, but the video didn't.
+    That evening, he wants to watch the lesson again, board and all.
+  ask: Theo wants the lesson tonight, with the board, and a few seconds of delay is fine. Where should
+    it come from?
+  answers:
+    right:
+    - 'Record it: a recorder saves the video and every event to object storage, and Theo watches segments
+      through a CDN.'
+    - Keep a recording of video and board events in storage, cut into segments, and serve them from servers
+      near the viewer.
+    wrong:
+    - says: Replay it from the media servers
+      breaks: They forward live packets and keep nothing, so there's nothing to replay or skip through.
+    - says: Record only the video
+      breaks: The board and the chat Mira picked would be lost.
+    - says: Rebuild the board from the class log
+      breaks: The log keeps only the last few minutes, and it's dropped when the class ends.
+  hint: Tonight, a few seconds of delay don't matter. Which way of sending video did we turn down for
+    being seconds late?
+  beats:
+  - say: Not from the media servers. They forward live packets and keep nothing.
+  - say: So a recorder joins each class like a student. It takes Mira's video from an edge media server,
+      and writes it to object storage as it goes.
+  - say: It also listens on the class channel, and saves every event with its time and number. If a number
+      is missing, it fills the gap from the log. Every few minutes it saves a copy of the board.
+    board: evening-replay
+  - say: When the class ends, a job cuts the video into segments, short files a few seconds long, at a
+      few sizes for good and bad connections.
+  - say: A replay plays video and board together, by time. To skip ahead, the app loads the last board
+      copy before that point, and plays the events from there.
+  - say: 'Theo watches through a CDN: servers near the viewer that keep copies of popular files. His links
+      are signed, and only the class''s students get them.'
+    board: map@recordings
+    note: 'CDN: copies near the viewer'
+  - say: The short files that were too slow for the live class fit here. A few seconds don't matter for
+      a recording.
+  - say: The cost is storage. A school year of recordings is {{recording_year_bytes}} at full size, and
+      the smaller sizes add more. After the term they move to cheaper, slower storage.
+  term: cdn
+recap:
+- say: Here's the whole system. We started with one server and one database, and let each need break them.
+  board: map
+- say: Coursework got an index, object storage with create-only links, a key for each press of Submit,
+    and two replicas that every write waits for.
+  board: flow-submit
+- say: The live half got a media server, then a tree of them, with seats taken in one script.
+- say: Hands, chat and the board went through gateways and a channel per class. Numbers and a log caught
+    Theo up after the tunnel.
+  board: flow-join
+- say: Nine o'clock got servers started from the timetable. Replays got a recorder and a CDN.
+- say: 'If you remember one thing: coursework must never lose a thing, and the live half must never wait.
+    Each part serves one of the two.'

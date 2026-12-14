@@ -1,0 +1,710 @@
+# Online Classroom: the story's spine, written before any other file, from the question alone.
+# Every other file of the question names these step ids. A number is an id in
+# numbers.yaml; a picture is an id in figures.yaml (map:<step> is the growing map's
+# stage for that step; <figure>:<group> is a staged figure shown up to that group).
+# v1, 14 Dec 2026: first outline.
+# v2, 14 Dec 2026: the review's fixes: one atomic script per class event, listen before
+# the board, a recorder that keeps events, create-only upload names, retries found by key,
+# two replicas, seats taken atomically, the store split by class, one server at the start.
+outline: 1
+question: hld-online-classroom
+
+hard: >-
+  Two systems share one school. Coursework is slow and must never lose a thing:
+  a homework file or a grade has to last the whole year. A live class is the
+  opposite: one teacher's video, pen and voice must reach thousands of students
+  within half a second, and nobody minds a dropped frame. And it all starts at
+  once, because the timetable opens most classes at nine.
+
+way_in:
+  main: grow-by-requirement
+  also: [grow-by-pressure, follow-one-thing]
+  why: >-
+    A classroom is a list of things people do: post, submit, grade, teach live,
+    watch again. A newcomer can follow each one, so the story meets them one at a
+    time, starting from one server and one database. Coursework comes first,
+    because it is plain request and reply. Then the live class turns the
+    direction around: the server must push, and numbers take over. A teacher's
+    upload breaks sending to each student, a big lecture breaks one media
+    server, and the nine o'clock rush breaks scaling on demand. We follow Theo
+    through it all: his homework, his live class, his train going into a tunnel.
+    The rush at nine is set as a problem in the question and paid off in step 9.
+
+example:
+  story: >-
+    Mira teaches Year 10 Biology at a large online school. On Monday at 9:00 she
+    gives a live lesson on cells to the whole year, {{big_class}} students. Theo
+    is one of them, on his phone, on a train. During the lesson Ana raises her
+    hand, and Mira draws on the whiteboard. Mira posts an assignment, Label a
+    cell, due Friday at 17:00. Theo uploads a photo of his drawing and presses
+    Submit at 16:59:58, just as his signal drops. A problem to keep in mind:
+    at 9:00 on Monday, {{peak_live}} students press Join in the same two minutes.
+  small: >-
+    Mira's pen strokes on the whiteboard are events 41 to 45. Theo's phone has
+    seen event 40 when the train enters a tunnel. Twenty seconds later it
+    reconnects and asks for everything after 40. It gets 41 to 45, in order,
+    and his board matches everyone else's. Had he been gone longer than the
+    class log keeps, he would get the board as it is now, then the events after it.
+  values:
+    teacher: Mira
+    student: Theo
+    other_student: Ana
+    class: 'Year 10 Biology'
+    assignment: 'Label a cell'
+    due: 'Friday 17:00'
+    live: 'Monday 9:00'
+
+scope:
+  asks:
+    - you: How big is the school?
+      them: '{{students}} students. Most classes have about thirty. A lecture for a whole year can have {{big_class}}.'
+    - you: How much lag is fine in a live class?
+      them: Under half a second, so a student can ask a question and get an answer while it still matters.
+    - you: Do classes start at different times?
+      them: No. The timetable starts most of them on the hour, and nine is the busiest, with {{peak_live}} live.
+    - you: What must never be lost?
+      them: Submitted work and grades, all year and after it. A chat message missed for a few seconds should catch up, but it is not a loss.
+    - you: Do students turn their cameras on?
+      them: In a big lecture, only the teacher's video goes out. A student speaks when the teacher lets them.
+    - you: Can students watch a lesson again?
+      them: Yes. Every live lesson is recorded, to watch later.
+  must:
+    - Teachers post lessons and assignments to a class, and its students see them.
+    - Students submit work before a deadline, and see their grades.
+    - Teachers teach live, with video, a whiteboard, chat and raised hands.
+    - Students watch a live lesson again later.
+    - Keep work and grades safe for the whole school year.
+  well:
+    - '{{big_class}} students in one live class, each seeing the teacher within half a second.'
+    - '{{peak_live}} students live at 9:00, most of them joining in the same two minutes.'
+    - No submitted work or grade lost, even when a machine or a data centre fails.
+  not_now:
+    - Exams with checks against cheating.
+    - Every student's camera on in a class of thousands. Small group calls come back as a variant for practice.
+    - Parents' accounts, building the timetable, and payments.
+
+numbers_that_matter:
+  - n: year_file_bytes
+    decides: Files live outside the database, which keeps only where each one is.
+  - n: big_class
+    decides: One big lecture needs more than one media server, so a class spans several.
+  - n: media_servers_peak
+    decides: How many media servers run at nine.
+  - n: join_rate
+    decides: Servers must be running before nine, not started when the rush arrives.
+  - n: recording_year_bytes
+    decides: Recordings are the biggest thing we keep, so old ones move to cheaper storage.
+
+steps:
+  - id: class-page
+    title: Post lessons and assignments to a class
+    reason:
+      kind: requirement
+      says: 'Mira posts the lesson on cells and the assignment Label a cell. Theo opens the class page and sees both.'
+    idea: >-
+      One app server and one relational database. Tables for classes, members
+      and posts. Posting writes a row. The class page is one query: the class's
+      posts, newest first, for a student who is a member. An index on the posts
+      table, by class and time, lets that query read only this class's newest
+      rows, however big the table grows.
+    moves: [simplest-design, real-sql]
+    cost: >-
+      Nothing much at this size. A post is a few hundred bytes, and a school
+      writes a few thousand a day. The index is one more thing each new post
+      writes. One server and one database are each one machine to lose; later
+      steps deal with both.
+    leaves_open: The lesson has slides and a video. Theo's homework is a photo. Where do the files go?
+    numbers: []
+    term: index
+    pictures: [map:class-page, class-tables]
+    ask: What's the least we need for Mira to post an assignment and Theo to see it?
+    wrong:
+      - says: 'Read every post, and keep the ones for this class'
+        works_at_a_cost: 'it works on day one, but each page load reads every class''s posts, and the table grows all year'
+      - says: 'Each class gets its own server'
+        breaks: 'a crashed server takes its classes with it, and a student in six classes needs six servers'
+    exit: Why does the class page stay fast as the posts table grows all year?
+
+  - id: files
+    title: Keep lesson files and homework
+    reason:
+      kind: number
+      n: year_file_bytes
+      says: 'A school year of homework, at a few photos a week from every student, is {{year_file_bytes}}.'
+    idea: >-
+      Put files in object storage, a store that keeps whole files by name and
+      copies each one across several machines. The database keeps only the
+      file's name and size in a row. Theo's app asks the app server for an upload
+      link. The app server picks a new name, and signs a link that lets the app
+      create that one file, for a few minutes. Storage refuses a name that is
+      already taken, so the link can't overwrite anything. The photo then goes
+      straight to storage, and the app server never carries the bytes twice.
+      Students read files the same way, with a signed link to read.
+    moves: [breaking-number, options-with-verdicts]
+    options:
+      - try: 'Store the files in the database'
+        verdict: 'works at a cost'
+        why: 'the database grows by {{year_file_bytes}} a year, and every backup copies all of it'
+      - try: 'Save them on the app server''s disk'
+        verdict: breaks
+        why: 'a second app server can''t see them, and a dead disk loses the year'
+      - try: 'Object storage, with a row that points to the file'
+        verdict: 'our pick'
+    cost: >-
+      Two writes for one upload, the file and its row. If the upload finishes
+      and the row is never written, the file is an orphan that a nightly job
+      sweeps up, skipping files under a day old.
+    leaves_open: Theo's file is stored. But is his homework handed in, and was it on time?
+    numbers: [year_file_bytes]
+    term: object-storage
+    pictures: [map:files, year-of-files, homework-photo]
+    ask: Theo's photo is a few megabytes, and the year holds millions of them. Where does it live?
+    wrong:
+      - says: 'In the database, as a column of bytes'
+        works_at_a_cost: 'it works, but the database grows by {{year_file_bytes}} a year and every backup copies it'
+      - says: 'Give the app a link that can write the file''s name for an hour'
+        breaks: 'Theo could swap the photo after the deadline, under the same name'
+    exit: Why does Theo's photo never pass through the app server?
+
+  - id: submit
+    title: Hand in homework once, on time
+    reason:
+      kind: example
+      says: >-
+        Theo presses Submit at 16:59:58. The request arrives at 16:59:59, and
+        the reply is lost when his signal drops. His app tries again at 17:00:03.
+        Is that a second hand-in, and is it late?
+    idea: >-
+      Each press of Submit carries an id the app makes for it, an idempotency
+      key, and the key is unique in the submissions table. The app server first
+      checks the photo is in storage. Then one statement inserts the
+      submission, stamped by the database's own clock and marked late if that is
+      after the due time. If the key is already there, the insert does nothing.
+      The server then reads the row by its key and returns it, whatever the time
+      is now. A new press, with a new key, is a new version, and Mira grades the
+      latest one.
+    moves: [wrong-answer-failing, real-sql]
+    worked: >-
+      Without the key, the retry at 17:00:03 writes a second, late submission,
+      and Mira sees Theo's work marked late. With the key, the retry finds the
+      row written at 16:59:59 and returns it: on time. The phone's clock never
+      counts: Theo's phone could say 16:58, and the database's 16:59:59 still
+      decides. The worst case: if the first request never arrived at all, the
+      one at 17:00:03 is the first the server sees, and it is late.
+    cost: >-
+      A key is kept with its row, a few bytes. At a Friday deadline, about
+      {{deadline_rate}} on average, well within one database.
+    leaves_open: The submission is written on one database machine. If its disk dies tonight, Theo's work and Mira's grades go with it.
+    numbers: [deadline_rate]
+    term: idempotency-key
+    pictures: ['submit-retry:pressed', 'submit-retry:no-key', 'submit-retry:with-key']
+    ask: Theo's app sends Submit again because the reply never came. How does the server tell a retry from a new hand-in?
+    wrong:
+      - says: 'Let the app send the time Theo pressed Submit'
+        breaks: 'a phone''s clock can be wrong, or set back on purpose, so the deadline means nothing'
+      - says: 'Ignore a second submit from the same student'
+        breaks: 'Theo can''t hand in a better version before the deadline'
+      - says: 'Check the deadline first, and refuse anything after it'
+        breaks: 'the retry at 17:00:03 is refused, though its first try was on time'
+    exit: Why does Theo's retry at 17:00:03 still count as on time?
+
+  - id: grades
+    title: Never lose a grade
+    reason:
+      kind: requirement
+      says: >-
+        Work and grades must last the school year. Mira grades Theo's work 17
+        out of 20 at 20:14. At 20:15 the database machine fails.
+    idea: >-
+      Keep two more copies of the database, replicas, each in another data
+      centre. The main database sends every write to both, and waits until
+      either one has it before telling Mira it is saved. That is synchronous
+      replication. When the main machine fails, a watcher service runs the
+      failover: it picks the replica with the latest write, and cuts the old
+      main off so it can't keep saving. The new main has every grade we said
+      yes to. Object storage keeps its
+      copies in more than one data centre too, and keeps old versions of a file,
+      so a deleted photo can come back.
+    moves: [options-with-verdicts, wrong-answer-failing]
+    options:
+      - try: 'A backup every night'
+        verdict: breaks
+        why: 'a failure at 20:15 loses every grade since last night'
+      - try: 'A replica that is copied in the background'
+        verdict: 'works at a cost'
+        why: 'on failover it loses the last seconds of writes; Mira''s 17 out of 20 can vanish after she saw it saved'
+      - try: 'One replica that must have each write before we say saved'
+        verdict: 'works at a cost'
+        why: 'when that one replica is down, every save stops'
+      - try: 'Two replicas, and wait for either'
+        verdict: 'our pick'
+    cost: >-
+      Each write waits for another data centre, a few milliseconds more. Grades
+      and submissions are tens of writes a second at busy times, so nobody notices. If neither
+      replica answers, Mira's save waits, then her app says it is not saved and
+      tries again; her grade stays on her screen, and nothing shows as saved that
+      isn't. A replica copies mistakes too, so nightly backups stay, for the day a
+      teacher deletes a class by accident.
+    leaves_open: Everything so far waits for a request. A live class can't. Mira speaks, and every student must hear her within half a second.
+    numbers: []
+    term: synchronous-replication
+    pictures: ['replica-behind:lost', 'two-replicas:survives', map:grades]
+    ask: The database machine fails a minute after Mira saved a grade. What must be true for the grade to survive?
+    wrong:
+      - says: 'Back up the database every night'
+        breaks: 'everything since last night is lost'
+      - says: 'A replica copied in the background'
+        works_at_a_cost: 'it loses the last seconds of writes when it takes over'
+    exit: Why does Mira's grade survive the failure, and what does that cost each write?
+
+  - id: live-video
+    title: Teach one class live
+    reason:
+      kind: number
+      n: p2p_upload
+      against: home_upload
+      says: >-
+        Mira teaches thirty students from home. Sending her video to each of
+        them takes {{p2p_upload}}, and her home connection uploads
+        {{home_upload}}.
+    idea: >-
+      Mira's app sends one copy of her video to a media server, an SFU. It
+      forwards copies to every student without decoding the video. Video
+      travels over a protocol made for calls: a lost packet is sent again only
+      if it can still arrive in time, otherwise it is skipped. Mira's upload stays at one
+      stream, whatever the class size. When Mira lets Ana speak, Ana's audio
+      goes up the same way.
+    moves: [breaking-number, options-with-verdicts]
+    options:
+      - try: 'Each student''s app connects straight to Mira''s'
+        verdict: breaks
+        why: 'Mira uploads a copy per student, {{p2p_upload}} for thirty'
+      - try: 'Cut the video into short files and serve them from servers near each student'
+        verdict: breaks
+        why: 'it reaches anyone, but each student sees Mira {{segment_lag}} late, far past half a second'
+      - try: 'A media server that forwards Mira''s one stream'
+        verdict: 'our pick'
+    cost: >-
+      The media server sends a full stream per student, {{video_rate}} each, and
+      encrypts every copy with that student's key. Its network card and
+      processor cap how many students it can serve.
+    leaves_open: The lecture on cells has {{big_class}} students. One media server serves {{server_viewers}}.
+    numbers: [p2p_upload, home_upload, video_rate, segment_lag]
+    term: sfu
+    pictures: [map:live-video, 'mira-upload:direct', 'mira-upload:server', lag-compare]
+    ask: Mira's video must reach thirty students within half a second. Where does it go after it leaves her laptop?
+    wrong:
+      - says: 'Each student connects straight to Mira'
+        breaks: 'Mira uploads one copy per student, more than her home connection carries'
+      - says: 'Stream it in short files from servers near each student'
+        breaks: 'every student is seconds behind, too late for a question'
+    exit: Why does Mira's upload stay the same however many students join?
+
+  - id: media-tree
+    title: Reach a few thousand students at once
+    reason:
+      kind: number
+      n: big_class
+      against: server_viewers
+      says: 'The lecture on cells has {{big_class}} students. One media server serves {{server_viewers}}.'
+    idea: >-
+      Chain media servers into a tree. Mira's video reaches one server, which
+      forwards one copy to each of a few edge servers. Each edge server sends it
+      to its own students, up to its limit. With the first server and a spare
+      edge server, the lecture needs {{class_servers}}. Ana's audio goes up to
+      the first server and down to every other edge server. Each class's servers and their free seats live in a shared store, an
+      in-memory store every app server can reach, such as Redis. When Theo
+      joins, the app server runs one short script on the store that finds an
+      edge server with a free seat and takes it, in one step. A seat is held
+      under the student's id and expires unless the edge server renews it, so
+      a rejoining student gets it back. Servers for one class sit in one data
+      centre, so the extra hop adds milliseconds, not seconds.
+    moves: [breaking-number, tiny-example]
+    worked: >-
+      Mira sends one stream to the first server. It sends one copy to each edge
+      server. Each edge server sends {{server_viewers}} copies. Mira's upload is
+      still one stream, and every student is two hops from her. Two students
+      joining at once can't both take an edge server's last seat, because the
+      store runs one script at a time.
+    cost: >-
+      More servers per class, and one more hop of lag. If an edge server fails,
+      its students' video freezes for a few seconds while their apps move to
+      another.
+    leaves_open: Video is half the class. Ana's raised hand, the chat and Mira's whiteboard must reach every student too.
+    numbers: [big_class, server_viewers, class_servers, lecture_out]
+    term: fan-out
+    pictures: [map:media-tree, 'big-lecture:one', 'big-lecture:many']
+    ask: '{{big_class}} students, and one media server serves {{server_viewers}}. How does Mira reach them all?'
+    wrong:
+      - says: 'Buy a bigger media server'
+        works_at_a_cost: 'a large network card carries {{lecture_out}}, but encrypting a stream per student still caps one machine, and one crash ends the whole lecture'
+      - says: 'Mira sends her video to each edge server herself'
+        works_at_a_cost: 'her upload grows with every server the class needs'
+      - says: 'Read the seat counts, then pick a server with room'
+        breaks: 'two joins read the same last seat, and both take it'
+    exit: How many media servers does the lecture need, and how many streams does Mira send?
+
+  - id: class-events
+    title: Send hands, chat and the whiteboard to everyone
+    reason:
+      kind: requirement
+      says: >-
+        Ana raises her hand, and Mira must see it. Mira draws, and all
+        {{big_class}} students must see the stroke. These are small messages,
+        and the students sit on many servers.
+    idea: >-
+      Each student's app keeps a WebSocket, a connection that stays open so the
+      server can push, to a gateway server the app server gives it. A gateway
+      holds many thousands of them. Each class has a channel on the shared
+      store, which also does pub/sub: it passes each message to every server
+      listening on that channel. A gateway with students in the lecture listens
+      on its channel. Mira's stroke goes up her own WebSocket, her gateway
+      publishes it once, it reaches each listening gateway once, and each gateway
+      pushes it to its own students. Ana's hand goes on a second channel, the
+      teachers', so only Mira and her helpers see it.
+    moves: [options-with-verdicts, numbered-flow]
+    options:
+      - try: 'Each app asks the server every second'
+        verdict: breaks
+        why: 'a stroke waits up to a second before anyone asks, twice the half second we have; and {{big_class}} requests a second for one class'
+      - try: 'Put every student of a class on one gateway'
+        verdict: 'works at a cost'
+        why: 'classes change every hour, so students keep moving, and one crash ends the whole lecture'
+      - try: 'A pub/sub channel per class, any student on any gateway'
+        verdict: 'our pick'
+    cost: >-
+      If every student chats once a minute, each message goes to everyone:
+      {{chat_screen}} on each screen, {{chat_out}} in all. So in a big lecture,
+      students' messages go on the teachers' channel, one every few seconds at
+      most from each. Helpers filter them, and the ones Mira or a helper picks
+      are published on the class channel.
+    leaves_open: Pub/sub passes a message to whoever is listening now. Theo's train goes into a tunnel, and he is not listening.
+    numbers: [chat_out, chat_screen]
+    term: pub-sub
+    pictures: [map:class-events, 'raised-hand:publish', 'raised-hand:deliver']
+    ask: Mira's stroke must reach {{big_class}} students on many gateways. How does each gateway learn about it?
+    wrong:
+      - says: 'Each app asks every second'
+        breaks: 'a stroke waits up to a second, twice the lag we have, and every student sends a request a second'
+      - says: 'Send the stroke to every gateway'
+        works_at_a_cost: 'most gateways have nobody in the lecture'
+    exit: How many times is Mira's stroke sent between servers, and why not once per student?
+
+  - id: catch-up
+    title: Catch up a student who drops out
+    reason:
+      kind: example
+      says: >-
+        Theo's phone has seen event 40 when the train enters a tunnel. For
+        twenty seconds Mira draws strokes 41 to 45. When he reconnects, his
+        board is missing five strokes and nothing tells him.
+    idea: >-
+      Give each class event a sequence number, the next in that class's count.
+      The teachers' channel keeps its own count and log.
+      The gateway that takes the event runs one script on the class's part of
+      the shared store. In one step, the script takes the next number, adds the
+      event to the class's log, which keeps the last few minutes, updates the
+      board as it is now, and publishes the event with its number. So event 42
+      can never go out before 41. On reconnect, Theo's app says it has seen 40.
+      The gateway listens on the channel first, then sends 41 to 45 from the log,
+      and the app drops any number it already has. If he has missed more than the
+      log keeps, he gets the board, stamped with its last number, then the
+      events after it. A quiet channel sends its latest number every few
+      seconds, so a lost last event is noticed too. Video needs none of this: it
+      starts again from the next frame.
+    moves: [tiny-example, wrong-answer-failing]
+    worked: >-
+      The tunnel: Theo has 40. Strokes 41 to 45 go into the log and out on the
+      channel, which has nobody for Theo. He reconnects. His gateway listens
+      first, then reads the log after 40, and sends 41, 42, 43, 44 and 45 in
+      order. Stroke 46 arrives live while it does, and waits in the app until
+      45 is in. A gap in the numbers is how an app knows it missed something,
+      even without a tunnel.
+    cost: >-
+      Every event is one more step on the store before it goes out. The log is
+      capped at a few minutes per class. When the class ends, its log and board
+      are dropped.
+    leaves_open: One class works. At 9:00 on Monday, every class starts at once.
+    numbers: []
+    term: sequence-number
+    pictures: [map:catch-up, 'tunnel:gap', 'tunnel:replay', 'tunnel:too-long']
+    ask: Theo comes back after twenty seconds. How does his app know what it missed, and where does it get it?
+    wrong:
+      - says: 'Reload the whole board on every reconnect'
+        works_at_a_cost: 'it works, but {{big_class}} phones on bad signal reload it many times a lesson'
+      - says: 'Each gateway counts its own events'
+        breaks: 'Theo may reconnect to another gateway, whose numbers mean something else'
+      - says: 'Take a number first, then log and publish in a second step'
+        breaks: 'two gateways can publish 42 before 41, and every app thinks it missed 41'
+    exit: How does Theo's app know it missed strokes, and what does it get if it was gone too long?
+
+  - id: nine-oclock
+    title: Start every class at nine
+    reason:
+      kind: number
+      n: join_rate
+      against: boot_min
+      says: >-
+        The problem from the start. At 9:00, {{peak_live}} students press Join
+        in about two minutes, {{join_rate}}. A new server takes {{boot_min}} to
+        start, longer than the rush.
+    idea: >-
+      Scale on the timetable. The school knows which classes start at nine and
+      how big they are. At 8:45 a scheduler starts enough media servers,
+      gateways and app servers for them, {{media_servers_peak}} media servers in
+      all, plus spares. The shared store is split into shards by class id, sized
+      for the busiest hour, so no one machine carries every class. The scheduler
+      also fills a cache with each nine o'clock class's members, keeping the rush
+      off the database that saves grades; a miss reads the database. Scaling on load stays on for surprises. After
+      a class ends, its servers take no new students and stop once they are
+      empty. An app whose join fails waits a random moment before trying again.
+    moves: [breaking-number, options-with-verdicts]
+    options:
+      - try: 'Add servers when they get busy'
+        verdict: breaks
+        why: 'new servers are ready after {{boot_min}}, and the rush is over by then'
+      - try: 'Keep the nine o''clock servers running all day'
+        verdict: 'works at a cost'
+        why: 'it pays for the peak all night and all weekend'
+      - try: 'Start servers from the timetable before each hour'
+        verdict: 'our pick'
+    cost: >-
+      A class that starts without being on the timetable uses the spares; if
+      none are free, its students wait {{boot_min}} or more. Spares cost money every
+      hour they are up.
+    leaves_open: Theo lost twenty seconds of Mira talking in the tunnel. The board caught up, the video didn't. He wants to watch the lesson again tonight.
+    numbers: [peak_live, join_rate, boot_min, media_servers_peak]
+    term: autoscaling
+    pictures: [map:nine-oclock, 'nine-rush:on-load', 'nine-rush:timetable']
+    ask: '{{peak_live}} students join in two minutes, and a server takes {{boot_min}} to start. When do we start them?'
+    wrong:
+      - says: 'Add servers when they get busy'
+        breaks: 'they are ready after the rush, so the first students wait or fail'
+      - says: 'Run enough for nine o''clock all day'
+        works_at_a_cost: 'paying for the peak around the clock'
+    exit: Why does scaling on load fail at nine, and what does the timetable give us?
+
+  - id: recordings
+    title: Watch a live lesson later
+    reason:
+      kind: requirement
+      says: 'Theo lost twenty seconds of Mira talking in the tunnel. The board caught up, the video didn''t. That evening he wants to watch the lesson again.'
+    idea: >-
+      A recorder joins the class like a student. It takes Mira's video from an
+      edge media server, and listens on the class channel, saving every event
+      with its time and number; a gap is filled from the log. It writes both to
+      object storage as it goes, with a copy of the board every few minutes so a
+      replay can skip ahead. When the class ends, a job cuts the video into short
+      segments at a few sizes, for good and bad connections. A replay plays the
+      video and the board's events together, by time. Students watch through a
+      CDN, servers near the viewer that keep copies of popular files, with signed
+      links only the class's students get. Seconds of delay don't matter for a
+      recording, so the servers near each student, too slow for the live class,
+      fit here.
+    moves: [options-with-verdicts]
+    options:
+      - try: 'Students watch the recording from the media servers'
+        verdict: breaks
+        why: 'media servers forward live packets and keep nothing, so there is nothing to replay or skip through'
+      - try: 'Segments in object storage, through a CDN'
+        verdict: 'our pick'
+    cost: >-
+      Recordings are the biggest thing we keep, {{recording_year_bytes}} a
+      year at full size, more with the smaller sizes. After the term they move to cheaper, slower storage, and take a few
+      seconds longer to start.
+    leaves_open: Nothing. This is the final design.
+    numbers: [recording_year_bytes]
+    term: cdn
+    pictures: [map:recordings, evening-replay]
+    ask: Theo wants the lesson tonight, with the board, and a few seconds of delay is fine. Where should it come from?
+    wrong:
+      - says: 'Replay it from the media servers'
+        breaks: 'they forward live packets and keep nothing, so there is nothing to replay'
+      - says: 'Record only the video'
+        breaks: 'the board and the chat Mira picked are lost'
+    exit: Why does a CDN suit the recording but not the live class?
+
+final:
+  picture: map:final
+  flows:
+    - id: flow-join
+      title: Theo joins the nine o'clock class
+      lines:
+        - At 8:45 the scheduler starts the servers, and fills the cache with each class's members.
+        - Theo asks an app server to join. It checks the cache, and takes him a seat on an edge server with one script.
+        - It gives him that server, a gateway, and a signed token naming him, his role and the class.
+        - The gateway listens on the class channel, then sends Theo the board with its last number.
+        - Mira draws. Her gateway's script numbers the stroke, logs it, updates the board and publishes it.
+        - Every listening gateway pushes the stroke to its students, Theo among them.
+    - id: flow-submit
+      title: Theo's homework, from photo to grade
+      lines:
+        - Theo's app gets an upload link to a new name, and sends the photo straight to storage.
+        - He presses Submit, with the file's name and a new idempotency key.
+        - The database stamps the time by its own clock and writes the row, or finds the one with that key.
+        - A replica in another data centre has the write before Theo sees "Handed in".
+        - Mira grades it, saved the same way, and Theo sees his grade on the class page.
+  stored: stores
+
+recap:
+  picture: map:final
+  check_yourself: from-exits      # one question per step, from each step's exit
+
+go_deeper:
+  - id: weak-signal
+    title: 'Theo on a weak signal'
+    covers: 'sending a few sizes of Mira''s video so each student gets one that fits, and keeping audio when video can''t'
+    pictures: [video-sizes]
+  - id: media-fails
+    title: 'A server fails mid-lesson'
+    covers: 'an edge media server fails and its students move; the first server fails; a gateway dies and thousands reconnect at random moments; a part of the shared store fails and its classes'' events freeze; Mira''s own connection drops; the recorder fails'
+    pictures: [server-fails]
+  - id: quiz
+    title: 'A quiz for the whole lecture'
+    covers: 'answers are writes that must not be lost, so they go to the database, not the channel, one per question and student; counting them while the lecture watches'
+  - id: deadline-rush
+    title: 'Everyone hands in at five on Friday'
+    covers: 'the numbers of the deadline rush, why uploads straight to storage keep it small, and a teacher''s grace period'
+  - id: who-sees-what
+    title: 'Who may see what'
+    covers: 'teachers, students and helpers; a student sees only their own grades; tokens that name a role; links that expire; keeping children''s data private'
+  - id: many-schools
+    title: 'Many schools, many countries'
+    covers: 'a school''s data kept in its own region, and classes in time zones that start at different hours'
+
+pictures:
+  - id: question
+    shows: 'One teacher, thousands of students: a live class and a class page'
+    kind: 'question picture'
+    look: sketch
+    where: question
+  - id: map
+    shows: 'The system, a stage per step'
+    kind: 'growing system map'
+    look: sketch
+    where: 'every step'
+    stages: [class-page, files, grades, live-video, media-tree, class-events, catch-up, nine-oclock, recordings]
+    note: 'submit shows the stage before; the replicas come at grades; the live half starts at live-video beside the coursework half'
+  - id: class-tables
+    shows: 'The class, member and post tables, and the index the class page reads'
+    kind: 'tables'
+    look: clean
+    where: class-page
+  - id: year-of-files
+    shows: 'A year of files against a comfortable database, to scale'
+    kind: 'bar chart to scale'
+    look: clean
+    where: files
+  - id: homework-photo
+    shows: 'Theo''s photo: the upload link, the upload, the row'
+    kind: 'numbered flow, animated'
+    look: sketch
+    where: files
+  - id: submit-retry
+    shows: 'Theo presses Submit, the reply is lost, the app tries again'
+    kind: 'timeline with two tries'
+    look: clean
+    where: submit
+    stages: [pressed, no-key, with-key]
+  - id: replica-behind
+    shows: 'Mira''s grade with a replica copied in the background, then a failure'
+    kind: 'sequence'
+    look: sketch
+    where: grades
+    stages: [saved, lost]
+  - id: two-replicas
+    shows: 'Mira''s grade with two replicas, then a failure'
+    kind: 'sequence'
+    look: sketch
+    where: grades
+    stages: [waits, survives]
+  - id: mira-upload
+    shows: 'Mira''s upload: a copy per student, or one copy to a server'
+    kind: 'hand-made drawing, two stages'
+    look: sketch
+    where: live-video
+    stages: [direct, server]
+  - id: lag-compare
+    shows: 'How late each student sees Mira, three ways'
+    kind: 'bar chart'
+    look: clean
+    where: live-video
+  - id: big-lecture
+    shows: 'The lecture on cells across media servers'
+    kind: 'tree, staged'
+    look: sketch
+    where: media-tree
+    stages: [one, many]
+  - id: raised-hand
+    shows: 'Ana''s raised hand reaching Mira, and Mira''s stroke reaching every gateway'
+    kind: 'flow, animated'
+    look: sketch
+    where: class-events
+    stages: [publish, deliver]
+  - id: tunnel
+    shows: 'Theo''s events before, during and after the tunnel'
+    kind: 'numbered event strip, step-through'
+    look: sketch
+    where: catch-up
+    stages: [gap, replay, too-long]
+  - id: nine-rush
+    shows: 'The rush around nine, against when servers are ready'
+    kind: 'chart over time'
+    look: clean
+    where: nine-oclock
+    stages: [on-load, timetable]
+  - id: evening-replay
+    shows: 'From the live class to Theo''s replay that evening'
+    kind: 'numbered flow'
+    look: sketch
+    where: recordings
+  - id: flow-join
+    shows: 'Theo joins the nine o''clock class'
+    kind: 'numbered flow, animated'
+    look: sketch
+    where: final
+  - id: flow-submit
+    shows: 'Theo''s homework, from photo to grade'
+    kind: 'numbered flow'
+    look: sketch
+    where: final
+  - id: stores
+    shows: 'What''s stored where, and for how long'
+    kind: tables
+    look: clean
+    where: final
+  - id: video-sizes
+    shows: 'Mira sends three sizes; each student gets the one that fits'
+    kind: 'hand-made drawing'
+    look: sketch
+    where: 'go deeper'
+  - id: server-fails
+    shows: 'An edge server failing mid-lesson'
+    kind: step-through
+    look: sketch
+    where: 'go deeper'
+
+# numbers_draft: givens, then formulas. Words for units. No computed result typed here.
+#   students            given: students in the school
+#   class_size          given: students in a usual class
+#   big_class           given: students in the biggest lecture
+#   peak_live           given: students in live classes at nine
+#   video_rate          given: one video stream, megabits a second
+#   home_upload         given: a teacher's home upload, megabits a second
+#   server_viewers      given: students one media server serves
+#   direct_lag, live_lag, segment_lag, lag_target   givens, seconds (lag-compare)
+#   boot_min            given: minutes for a new server to start
+#   join_window_s       given: the nine o'clock rush, seconds
+#   photos_week, photo_bytes, school_weeks, db_bytes   givens
+#   lesson_hours_day    given: hours of live lessons recorded on a school day
+#   deadline_hand_ins, deadline_window_s   givens (deadline rush)
+#   year_file_bytes     = students * photos_week * school_weeks * photo_bytes
+#   p2p_upload          = video_rate * class_size
+#   lecture_out         = video_rate * big_class
+#   class_servers       = ceil(big_class / server_viewers) + the first server + a spare
+#   media_servers_peak  = ceil(peak_live / server_viewers)
+#   join_rate           = peak_live / join_window_s
+#   chat_screen         = big_class / sixty seconds
+#   chat_out            = big_class * chat_screen
+#   recording_year_bytes = lesson_hours_day * school days * hour * video_rate in bytes
+#   deadline_rate       = deadline_hand_ins / deadline_window_s

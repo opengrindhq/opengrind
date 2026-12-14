@@ -1,0 +1,252 @@
+# The interviewer's notes, in a real interview's order. Held-back terms stay out of what Sam says for Online Classroom, written from plain data by rooms.py.
+# Numbers are {{id}} from numbers.yaml; a picture is a figure, figure@group, or map@step.
+opening: Let's design an online classroom for a large online school. Teachers post lessons and assignments,
+  students hand in work and see grades, and teachers also teach live. Take Mira, who teaches Year 10 Biology,
+  sometimes to the whole year at once. How would you build it?
+clarifications:
+- ask: How big is the school?
+  answer: About {{students}}. Most classes have about thirty. A lecture for a whole year can have {{big_class}}.
+  shows: question
+- ask: How much lag is fine in a live class?
+  answer: Under half a second, so a student can ask a question and get an answer while it still matters.
+- ask: Do classes start at different times?
+  answer: No. Most start on the hour, and nine is the busiest, with {{peak_live}} live.
+- ask: What must never be lost?
+  answer: Submitted work and grades, all year and after it. A chat message missed for a few seconds should
+    catch up, but it isn't a loss.
+- ask: Do students turn their cameras on?
+  answer: Not in a big lecture. Only the teacher's video goes out, and a student speaks when the teacher
+    lets them.
+- ask: Can students watch a lesson again?
+  answer: Yes. Every live lesson is recorded.
+- ask: What do students hand in?
+  answer: Mostly photos and documents, a few megabytes each, a few a week.
+- ask: Is there a deadline, and who decides if work is late?
+  answer: Each assignment has a due time. Work after it is accepted, but marked late.
+- ask: How long does a new server take to start?
+  answer: About {{boot_min}}.
+- ask: Do we need exams, parents' accounts or payments?
+  answer: Not now.
+path:
+- phase: Scope, and the sizes
+  minutes: 5
+  steps: []
+- phase: 'Coursework: posts, files, hand-ins and grades'
+  minutes: 12
+  steps:
+  - class-page
+  - files
+  - submit
+  - grades
+- phase: 'The live lesson: video, a big lecture, hands and the board'
+  minutes: 15
+  steps:
+  - live-video
+  - media-tree
+  - class-events
+- phase: Dropped students and the nine o'clock rush
+  minutes: 10
+  steps:
+  - catch-up
+  - nine-oclock
+- phase: Recordings, and a push
+  minutes: 5
+  steps:
+  - recordings
+probes:
+- step: class-page
+  first: Mira posts an assignment. What does Theo's class page read, and how does it stay fast all year?
+  push:
+  - What tables do you need?
+  - The posts table grows all year. What does the query read?
+  good: One app server and one relational database, with classes, members and posts. The page is one query,
+    this class's newest posts for a member, with an index on class and time so it reads only those rows.
+- step: files
+  first: Theo hands in a photo of a few megabytes, and so does everyone else, every week. Where do the
+    files go?
+  push:
+  - How does the photo get there?
+  - Could Theo change his photo after the deadline?
+  good: Works out a year of files, {{year_file_bytes}}, and puts them in object storage with a row pointing
+    at each. The app uploads with a short-lived signed link to a new name that can only create, so the
+    server never carries the bytes and nothing is overwritten.
+- step: submit
+  first: Theo presses Submit at 16:59:58, the deadline is 17:00, and the reply is lost. His app tries
+    again at 17:00:03. What happens?
+  push:
+  - Is that one hand-in or two?
+  - Whose clock decides if it's late?
+  - What if his first request never arrived at all?
+  good: Has the app send an id made once per press, unique in the table, so a retry finds the first row
+    and returns it, on time. The database's clock stamps the time, never the phone's. A new press is a
+    new version. Says that if the first request never arrived, the retry is late.
+- step: grades
+  first: Mira saves a grade, and a minute later the database machine dies. Is the grade safe?
+  push:
+  - When exactly do you tell Mira it's saved?
+  - What if the copy you wait for is down?
+  good: Waits for a copy in another data centre before saying saved. Keeps two replicas and waits for
+    either, so one can be down. Says a background copy loses the last writes on failover, and keeps nightly
+    backups for mistakes. On failover, a watcher picks the replica with the latest write and cuts the old
+    main off. Keeps old versions of files.
+- step: live-video
+  first: Mira teaches thirty students from home. How does her video reach them within half a second?
+  push:
+  - What does Mira's home connection have to upload?
+  - Could you stream it the way video sites do?
+  good: Works out a copy per student, {{p2p_upload}}, against a home upload of {{home_upload}}. Sends
+    one stream to a media server that forwards it without decoding, over a protocol where a lost packet
+    is sent again only if it can still arrive in time. Rejects short files from nearby servers as seconds late, {{segment_lag}}.
+- step: media-tree
+  first: The lecture has {{big_class}}, and one media server serves {{server_viewers}}. What now?
+  push:
+  - Why not one very big server?
+  - Two students join at the same moment, and one seat is left on a server. What happens?
+  good: 'Builds a tree: a first server feeds edge servers, each up to its limit, {{class_servers}} for
+    the lecture with a spare, and Mira still sends one stream. Ana''s audio goes up to the first server
+    and down to the other edge servers. Sees a big server only moves the cap and is one crash
+    from ending the lecture. Takes a seat with one atomic step on a shared store, held under the student''s id and expiring
+    unless renewed.'
+- step: class-events
+  first: Ana raises her hand and Mira draws. How do those reach the right people, when the students are
+    spread over many servers?
+  push:
+  - How does the server push to an app at all?
+  - How does a server with Theo on it hear about Mira's stroke?
+  - What happens to chat in a class of {{big_class}}?
+  good: Keeps a WebSocket from each app to a gateway. Gives each class a channel that gateways with its
+    students listen on, so a stroke is published once and sent once per gateway. Sends hands to a teachers'
+    channel. Sees open chat is {{chat_screen}} on each screen, so students' messages go to the teachers' channel
+    with a limit per student, helpers filter them, and picks go out on the class channel.
+- step: catch-up
+  first: Theo's train goes into a tunnel for twenty seconds while Mira draws. When he comes back, what
+    does his board show?
+  push:
+  - How does his app know it missed something?
+  - Who decides the order of events from different gateways?
+  - What if he was gone ten minutes?
+  good: Numbers each class event in one atomic step on the store that also logs it, updates the board
+    and publishes it, so order holds. On reconnect the gateway listens first, then sends what came after
+    Theo's last number from a short log; after a long gap, the board stamped with its number. A quiet
+    channel sends its latest number.
+- step: nine-oclock
+  first: At 9:00, {{peak_live}} join in about two minutes. A new server takes {{boot_min}} to start. What
+    do you do?
+  push:
+  - Would adding servers when they get busy work?
+  - What else is hit by the rush, besides media servers?
+  good: Starts servers from the timetable before the hour, {{media_servers_peak}} plus spares, with scaling
+    on load only for surprises. Splits the shared store by class, fills a cache with class members to
+    keep the rush off the database that saves grades, and has apps wait a random moment before retrying a failed join.
+- step: recordings
+  first: Theo wants to watch the lesson again tonight, board and all. Where does it come from?
+  push:
+  - Can the media servers play it back?
+  - How does the board get into the recording?
+  good: A recorder joins like a student, saves the video and every numbered event to object storage, and
+    fills gaps from the log, with a copy of the board every few minutes for skipping. A job cuts segments at a few sizes, and students watch through a CDN with
+    signed links for the class. Moves old recordings, {{recording_year_bytes}} a year, to cheaper storage.
+- step: weak-signal
+  first: Theo is on a train with a weak signal. What does he get?
+  good: Mira uploads a few sizes at once, and the edge server sends each student the size their connection
+    carries, switching as it changes. When none fits, audio and the board carry on.
+- step: media-fails
+  first: A gateway dies in the middle of the lecture. What happens?
+  push:
+  - What if it's an edge media server, or part of the shared store?
+  good: Thousands of apps reconnect after a random wait, then catch up by number from the log. An edge
+    failure freezes its students' video a few seconds while they take seats elsewhere. A store part failing
+    freezes events for its classes but not video, and its background replica may lose the last few events, so it starts a new run of numbers and apps
+    reload the board.
+wrong_roads:
+- says: Store homework files in the database
+  exposes: The database grows by {{year_file_bytes}} a year, and every backup copies it all.
+  shows: year-of-files
+- says: Use the phone's time to decide whether work is late
+  exposes: A phone's clock can be wrong or set back. The database's clock must decide.
+- says: Copy grades to a replica in the background
+  exposes: On failover the last writes are lost, after Mira saw saved.
+  shows: replica-behind@lost
+- says: Send the live class as short files through servers near each student
+  exposes: Everyone sees the teacher seconds late, too late for a question.
+  shows: lag-compare
+- says: Have every student connect straight to the teacher
+  exposes: The teacher uploads a copy per student, far more than a home connection carries.
+  shows: mira-upload@direct
+- says: Poll the server every second for new strokes
+  exposes: Up to a second of lag, twice what we have, and a request a second per student.
+- says: Number events on each gateway, or number then publish in two steps
+  exposes: Numbers differ between gateways, and events can go out out of order.
+- says: Scale on load for the nine o'clock rush
+  exposes: New servers are ready after the rush is over.
+  shows: nine-rush@on-load
+levels:
+  mid: Builds coursework on a database with object storage for files, and a media server for live video.
+    Reaches gateways and a channel per class with help, and replicas for grades once asked when saved
+    is said.
+  senior: Handles the Submit retry with a per-press id and the database's clock, waits for a replica before
+    saying saved, and works out why one media server can't take the lecture. Builds the tree, a channel
+    per class, and numbered events with a log for catch-up.
+  staff: Makes numbering, logging and publishing one atomic step, listens before replaying, and takes
+    seats atomically. Starts servers from the timetable and sees the rush also hits the store, the database
+    and retries. Covers recordings with the board, weak signals and each kind of server failing, with
+    what students see.
+rubric:
+- dimension: requirements
+  strong: Asks class sizes, lag, what must never be lost, whether classes start together, and about recordings.
+    Separates the coursework half from the live half.
+  weak: Designs a video call, and never asks about coursework, deadlines or when classes start.
+  level:
+    mid: Asks about class sizes and lag once the opening is given.
+    senior: Asks what must not be lost, and whether classes start at the same time.
+    staff: Also asks who decides lateness and how long a server takes to start, before designing.
+- dimension: estimation
+  strong: 'Gives the sizes up front, then does each sum where it decides: a year of files, a teacher''s
+    upload, the lecture against one media server, the rush against start time.'
+  weak: Opens with long arithmetic that decides nothing, or never compares the lecture with one server.
+  level:
+    mid: Works out the teacher's upload for a class.
+    senior: Works out servers for the lecture and for nine o'clock.
+    staff: Ties the join rush to server start time, and sizes recordings.
+- dimension: architecture
+  strong: A database with an index, object storage, replicas, a tree of media servers, gateways with a
+    channel per class on a shared store, a scheduler, a recorder and a CDN.
+  weak: One server that does everything, or a video stream from servers near each student.
+  level:
+    mid: Reaches a database, object storage, a media server and gateways, with help on the channel.
+    senior: Adds the media server tree, the channel per class, and the log for catch-up unprompted.
+    staff: Adds the timetable scheduler, the store split by class, and the recorder, each tied to a need.
+- dimension: deepDive
+  strong: Gets the hand-in exactly once and on time by the database's clock. Keeps events in order with
+    one atomic step, and catches up by number without a gap.
+  weak: Names a message bus without saying how a dropped student catches up.
+  level:
+    mid: Sees the retry problem once shown the lost reply.
+    senior: Designs the per-press id and the numbered log alone.
+    staff: Finds the race between numbering and publishing, and listens before replaying.
+- dimension: tradeoffs
+  strong: 'Names each cost: a few milliseconds a write for replicas, a hop for the tree, a step on the
+    store per event, spares paid for every hour.'
+  weak: Presents every choice as free.
+  level:
+    mid: Names the cost of replicas once asked.
+    senior: Weighs one big media server against a tree, with numbers.
+    staff: Names a cost for every choice unasked, and says what a student sees when each part fails.
+- dimension: communication
+  strong: Starts simple, follows one student through, and names what breaks before each change.
+  weak: Draws the final system first, and can't say why each part is there.
+  level:
+    mid: Explains each part when asked why it's there.
+    senior: Leads the design, naming what breaks before each change.
+    staff: Keeps time across both halves, and steers to the live half and the rush.
+notes: 'Never hand over a fix. When a candidate is stuck, ask a smaller question about the case, such
+  as what Theo''s app knows after the tunnel. Don''t describe a mechanism or give its sizes; the good
+  answers above are for judging, not for saying. Let the candidate''s own run show each flaw: the lost
+  reply at 16:59:59, the teacher''s upload for thirty, two gateways publishing at once. Keep coursework
+  brisk, but make sure the retry and the replicas come up. A candidate who uses one big media server and
+  sizes it is fine at first; ask what one crash does to the lecture. Counting locally on each gateway
+  is a wrong road for numbering; a gateway buffering a live event while it replays the log is part of
+  the right answer. Short files from servers near each student are right for recordings and wrong for
+  the live lesson; don''t let ''either could work'' stand. Judge by what the candidate reached alone:
+  a step reached only after a nudge counts a level lower. Keep to the phase minutes, and move on when
+  a phase runs out.'
