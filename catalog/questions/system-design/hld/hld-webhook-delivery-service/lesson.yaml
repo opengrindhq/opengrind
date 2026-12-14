@@ -1,0 +1,487 @@
+# Sam's lesson for Webhook Delivery Service: one entry per outline step, in its order, written ahead for speech.
+# Numbers are {{id}} from numbers.yaml; a board is a figure, figure@group, or map@step.
+steps:
+- step: send-now
+  frame: We're building a service that delivers events. An event is a short message that says something
+    happened. Fernpay, a payment company, posts one when Ada pays Bramble, a small bookshop, for a book.
+    Let's start with the simplest thing that works.
+  ask: Fernpay posts one event, and Bramble wants it. What's the simplest thing that gets it there?
+  answers:
+    right:
+    - Keep a table of which address wants which event type. When Fernpay posts, look up Bramble's address
+      and post the event to it.
+    - Store who registered for each event type, and forward each event to every address that wants it.
+    wrong:
+    - says: Let Fernpay call Bramble itself
+      breaks: Then every sender needs retries, secrets and its own list of addresses. That's the service
+        we're here to build.
+    - says: Put it on a queue and answer Fernpay at once
+      breaks: That's close to where we're going, and the next step asks exactly when it's safe to answer.
+        First, let's see why waiting hurts.
+  hint: Who wants this event? Where would you keep that, and what would our server do with it when Fernpay
+    posts?
+  beats:
+  - say: There are two calls. Bramble registers an address and the event types it wants. Fernpay posts
+      an event with its type and body.
+    note: register, then post
+  - say: 'We keep each registration as a row in a table. That row is a subscription: an address registered
+      for one or more event types.'
+    board: map@send-now
+    note: 'subscription: an address and its event types'
+  - say: When Fernpay posts, our server looks up every subscription for payment.succeeded. It posts the
+      event to each address, waits for every answer, then answers Fernpay.
+  - say: Here's the catch. Fernpay waits as long as the slowest address. If Bramble's address hangs, we
+      give up after {{timeout_s}}, and Fernpay waits all that time.
+    board: inline-wait
+    note: Fernpay waits for the slowest
+  - say: Two more things break. If Bramble is down, Fernpay's post fails, though we did get the event.
+      And if our server dies halfway, some addresses got it and some never will.
+  term: subscription
+- step: accept
+  frame: Fernpay shouldn't wait for Bramble. So we answer Fernpay first, and send later. The question
+    is when we're allowed to answer.
+  ask: When can we tell Fernpay its event is safe?
+  answers:
+    right:
+    - Only once the event is written down, on more than one machine. Then answer, and send later.
+    - Store the body, add its id to a copied log, and only then say accepted.
+    wrong:
+    - says: As soon as the request arrives
+      breaks: A crash right after the answer loses an event Fernpay thinks is safe. Fernpay will never
+        send it again.
+      shows: answer-order@first
+    - says: Once every address has it
+      breaks: Then Fernpay waits on the slowest address again, up to {{timeout_s}}.
+    - says: Once it's written to one database
+      breaks: Close. But if that one machine's disk dies, the event is gone. The write should count only
+        once a second machine holds a copy.
+  hint: Picture our server crashing at each moment. After which moment is Ada's payment still safe?
+  beats:
+  - say: Look at the order. If we answer first and crash before the write, Fernpay thinks Ada's payment
+      is safe. It never sends it again.
+    board: answer-order@first
+    note: 'answer first: an event lost'
+  - say: 'So store first, answer after, send later. Fernpay sends each event with a key: a value it picks
+      for that event, and sends again if it retries.'
+  - say: Our ingest server, the server that takes events in, makes the event id from Fernpay's sender
+      id and that key. It writes the body to a body store under that id.
+  - say: 'Then it adds the id to a log: a list that only grows at the end, kept on disk and read in order,
+      such as Kafka. A write counts only once a second machine holds a copy, in the log and in every store
+      we add.'
+    board: map@accept
+    note: 'log: append-only, copied, read in order'
+  - say: Only then does Fernpay hear accepted. A crash before the answer is now harmless. Fernpay posts
+      again with the same key, which makes the same event id, so the event exists once.
+    board: answer-order@after
+  - say: Sending happens later, from the log. But if both of Fernpay's posts reached the log, its id is
+      in there twice. The next step has to make that harmless.
+  term: log
+- step: match
+  frame: 'Ada''s event id is in the log. Three addresses want it: Bramble''s shop, Bramble''s accounts
+    tool, and Larkpost, a shipping partner.'
+  ask: Ada's event is in the log, and three addresses want it. How does it become three sends?
+  answers:
+    right:
+    - Something reads the log, finds the three subscriptions, and makes one job per address, with an id
+      made from the event and the address.
+    - One delivery per address, each with a fixed id from the event id and the address id, put on a queue
+      of jobs.
+    wrong:
+    - says: Look up the subscriptions in the database for every event
+      breaks: 'It works, at a cost: a read per event at the busiest hour, for a table small enough to
+        keep in memory.'
+    - says: Give each job a fresh random id
+      breaks: If the reader crashes and reads Ada's event again, it makes a second delivery, with its
+        own record and its own tries.
+      shows: one-to-many@again
+  hint: What happens if whatever reads the log crashes just after making the jobs, and reads Ada's event
+    again?
+  beats:
+  - say: A matcher, a program that turns events into deliveries, reads the log in order. For each event,
+      it finds the subscriptions for its type.
+  - say: Each subscription takes about {{sub_row_bytes}}, and there are {{endpoints}}. That's {{sub_bytes}}
+      in all, so the matcher keeps them in memory and reloads them when they change.
+  - say: One event turned into a delivery for each address that wants it is fan-out.
+    note: 'fan-out: a delivery per address'
+  - say: For each address, the matcher makes a delivery id from the event id and the address's id. It
+      writes a delivery record under that id, only if none exists yet.
+    board: one-to-many@jobs
+    note: 'delivery id: event id and address id'
+  - say: The record holds the event id, the address id, when it was made, its status and its tries. It's
+      listed by address and time, so Bramble can find its deliveries later.
+  - say: 'Then the matcher puts a job on a job queue: a list of work that workers take from, oldest first.
+      The job holds just the delivery id.'
+    board: map@match
+  - say: Now say the matcher dies before saving how far it has read in the log. It reads Ada's event again, finds
+      the three records there, and queues the jobs again with the same ids.
+    board: one-to-many@again
+  - say: It queues them anyway, since it may have died before queueing. So a job can still be sent twice.
+      Step 8 deals with that.
+  term: fan-out
+- step: workers
+  frame: Now count the work. {{events_per_day}} at {{subs_per_event}} each make {{deliveries_day}}. {{fail_pct}}
+    of first tries fail, and those take {{retries_per_failed}} more each. At the busiest hour, {{peak_factor}}
+    the average, workers make {{peak_attempt_qps}}.
+  ask: Workers post jobs at {{peak_attempt_qps}}. What should we count to know how many workers we need?
+  answers:
+    right:
+    - 'Connections held open at once: the rate times how long each request waits for its answer.'
+    - Open requests, which is requests a second times the time each one takes.
+    wrong:
+    - says: Requests a second, divided by what one worker sends a second
+      breaks: A worker isn't busy sending. It's busy waiting, with a connection open. So what runs out
+        is connections, and that depends on how long the other end takes.
+    - says: One worker can hold thousands of idle connections
+      breaks: It could, but each one holds memory and an encrypted session, and a worker that dies drops
+        them all. So we keep workers modest and add more. A hang would cross any line anyway.
+    - says: Scale on how busy the processors are
+      breaks: A waiting worker hardly uses its processor. It runs out of connections long before that,
+        so the scaling never starts.
+  hint: While a worker waits for Bramble to answer, what is it holding?
+  beats:
+  - say: First, one job. The queue lends it to a worker. The worker checks the delivery record, reads
+      the body, posts, and marks the record done.
+    board: one-try
+    note: check, read, post, mark done
+  - say: The job leaves the queue only when the worker reports it finished. If the worker goes quiet for
+      a set time, the queue gives the job to another worker.
+  - say: Now, what does a worker run out of? It sends a request over a connection, an open line to the
+      address, and holds it until the answer comes. So it runs out of open connections.
+  - say: Take a busy address that gets ten requests a second, and answers each in {{avg_latency_s}}. About
+      four are open at once.
+    board: open-requests@quick
+  - say: If it hangs instead, each stays open for {{timeout_s}}. Then a hundred are open at once, for
+      the same ten a second.
+    board: open-requests@hang
+  - say: 'That''s Little''s law: things in progress at once equal their rate times how long each takes.'
+    note: 'Little''s law: open = rate × time'
+  - say: Across the fleet, all our workers together, {{peak_attempt_qps}} at {{avg_latency_s}} each means
+      {{slots_needed}} open at once. That average already counts slow answers and timeouts.
+  - say: One worker holds {{slots_per_worker}}. We use {{target_util}} of them, to leave room for short spikes,
+      and add one spare. That's {{workers}}, holding {{fleet_slots}}.
+    board: map@workers
+  - say: Keep the cost in mind. The fleet is sized for quick answers. A request that hangs holds its connection
+      for {{timeout_s}}, so hangs eat the spare room fast.
+  term: littles-law
+- step: failures
+  frame: Bramble's address goes down, and its tries fail. {{fail_pct}} of {{deliveries_day}} is {{failing_day}}.
+    Most get through in minutes, but a few wait out the whole window. So we size high on purpose, as if
+    each spent {{avg_pending_days}} waiting in all, so {{pending_retries}} wait at any moment.
+  ask: Bramble's address fails. Ada's delivery must be tried again later, maybe hours later. Where does
+    it wait?
+  answers:
+    right:
+    - In a store, as a row with a due time. Something reads the due rows and puts the jobs back on the
+      queue.
+    - Write the failure down with its next try time, and let a separate job pick it up when it's due.
+    wrong:
+    - says: The worker sleeps, then retries
+      breaks: Sleeping holds no connection, so the count isn't the trouble. The waits live in the worker's
+        memory. A restart, and every deploy is one, loses all {{pending_retries}}.
+    - says: Retry at once, in a loop
+      breaks: A down address is hit as fast as we can send, and the worker does nothing else.
+    - says: Put the job back on the queue with a delay
+      breaks: It works, at a cost. A job due in hours sits among jobs due now, so the queue blocks behind
+        it, or hands it round again and again.
+  hint: Where could a delivery wait for hours, costing nothing while it waits, and still be there after
+    a restart?
+  beats:
+  - say: 'A failed delivery becomes a row in a retry store: a database table of waiting deliveries. It
+      holds the delivery id, the address id and a due time. Two indexes, sorted lookups, find rows by due
+      time, and by address and due time.'
+    board: delivery-states@life
+    note: a wait costs a row, not a worker
+  - say: Order matters. The worker adds one to the record's tries, writes the row, and only then reports
+      the job finished. A crash in between leaves the job on the queue.
+  - say: A scheduler, a program that puts due jobs back, reads the rows that are due. Due means by the
+      store's clock, so every scheduler agrees on the time.
+  - say: At the busiest hour about {{peak_retry_qps}} come due, too many for one machine. So the retry
+      store is split into parts by address id, and several schedulers share them.
+    board: map@failures
+  - say: 'Two schedulers mustn''t take the same row. So a scheduler claims it with a lease: a claim that
+      runs out by itself unless it''s renewed.'
+    board: due-rows@claim
+    note: 'lease: a claim that runs out'
+  - say: 'The claim is one conditional write, a write the store makes only if a check passes: take this
+      row if nobody holds it, or the last lease ran out. So a second scheduler skips it.'
+    board: due-rows@skip
+  - say: Then the scheduler puts the job back on the queue, and deletes the row. If it dies in between,
+      the lease runs out and another queues it again. Same delivery, same id.
+  - say: The queue's loan of a job, from the last step, is a lease too. And once {{retry_window_h}}
+      have passed since the delivery was made, the record is marked failed.
+  - say: Each waiting row takes about {{pending_row_bytes}}, so {{pending_retries}} take {{pending_bytes}}.
+      That's small for one store.
+  term: lease
+- step: down-hour
+  frame: Bramble's address is down from 10:00 to 11:00, during a sale. Its deliveries pile up as rows.
+    Now we decide how long each one waits.
+  ask: Bramble is down for an hour. How often should we try each of its deliveries?
+  answers:
+    right:
+    - Wait longer each time, say doubling, up to a cap, and add some randomness so the retries don't all
+      come back together.
+    - Exponential backoff with jitter.
+    wrong:
+    - says: Every {{first_wait_s}}, until it works
+      breaks: An hour holds {{fixed_tries_hour}} waits that long, so each delivery tries that many times.
+        And at 11:00 the whole pile reaches Bramble within one wait.
+      shows: wait-times@fixed
+    - says: Double the wait, the same for everyone
+      breaks: Better. But deliveries that failed in the same second double from the same start, so they
+        still land together.
+      shows: wait-times@growing
+  hint: Should a long outage get as many tries as a short blip? And what if many deliveries failed in
+    the same second?
+  beats:
+  - say: Say every wait is {{first_wait_s}}. An hour holds {{fixed_tries_hour}} of those, so each waiting
+      delivery hits Bramble that many times.
+    board: wait-times@fixed
+  - say: Worse, each delivery keeps its own beat. The ones that failed in the same second come back in
+      the same second. At 11:00, everything waiting arrives within one wait.
+  - say: 'So make each wait twice the last: {{first_wait_s}}, then double, up to {{wait_cap_h}}. A short
+      blip costs a short delay, and Bramble''s hour gets only about {{growing_tries_hour}} tries.'
+    board: wait-times@growing
+  - say: But Ada's and Theo's deliveries failed in the same second. Both double from the same start, so
+      they still land together.
+  - say: So cut each wait at random, to between half and all of itself. Now their tries drift apart, by
+      seconds at first, then by minutes.
+    board: wait-times@spread
+  - say: Each wait twice the last, up to a cap, cut at random, is exponential backoff. The random cut
+      is often called jitter.
+    note: exponential backoff, with jitter
+  - say: Doubling from {{first_wait_s}} reaches the cap after {{cap_steps}}, and then each wait is the
+      cap. So at least {{max_retries}} fit in {{retry_window_h}}, more when the cuts run deep.
+  - say: 'Ada''s first try after 11:00 goes out at 11:48 and succeeds. That''s the cost: once waits are
+      long, a delivery can sit a while after its address is back.'
+  term: exponential-backoff
+- step: oxbow
+  frame: Bramble failed fast. Oxbow is different. It's a big marketplace on our service, with {{hog_share_pct}}
+    of all deliveries over {{hog_endpoints}}. At the busiest hour, every Oxbow address stops answering.
+  ask: Every Oxbow address hangs, at the busiest hour. What happens to Ada's delivery to Bramble, and
+    how do we stop it?
+  answers:
+    right:
+    - A small limit on open requests for each address, counted in one place, so Oxbow can only hold a
+      few connections per address.
+    - Cap the requests in flight for each address, and send each address's jobs through one worker that
+      counts them.
+    wrong:
+    - says: Add workers, or scale up when it happens
+      breaks: It works, at a cost. Holding Oxbow's {{hog_slots}} at our planned use takes {{extra_workers}}
+        more, idle on every normal day. And a second hanging customer breaks it.
+    - says: A separate pool for each customer, or one for slow addresses
+      breaks: 'It works, at a cost: idle pools everywhere. And inside any shared pool, one hung address
+        still starves the rest. An address also shows it''s slow only after hanging a while.'
+    - says: Stop sending to an address that keeps failing
+      breaks: A good addition, and Go deeper adds it. But it trips only after a run of failures, each
+        holding a connection for {{timeout_s}}. It doesn't cap how many are open first.
+    - says: Cut the time limit to a second
+      breaks: Customers were promised {{timeout_s}} to answer. An honest slow address would fail every
+        try.
+  hint: Count the connections Oxbow's hangs want. Then ask how many any one address should be allowed
+    to hold.
+  beats:
+  - say: Count the connections. Oxbow gets {{hog_share_pct}} of {{peak_first_qps}} first tries, and each
+      hangs {{timeout_s}}. That's {{hog_slots}} open.
+    board: oxbow-bars@shared
+  - say: Everyone but Oxbow still wants {{others_slots}}. Together that's {{shared_over}} what the fleet
+      holds.
+  - say: So each second, more work arrives than the fleet can start, and the extra piles up. Ten minutes
+      in, the pile holds that extra share of ten minutes' work. Ada's job waits behind it, {{shared_wait_s}}.
+      Bramble asked for seconds.
+    board: oxbow-case@shared
+    note: 'one pool: everyone waits'
+  - say: 'So give each address, not each customer, a small limit: at most {{endpoint_cap}} open at once.
+      A hung address holds a handful, not dozens, and
+      Oxbow''s {{hog_endpoints}} hold at most {{capped_slots}}. A limit per customer would let one
+      hung address fill it.'
+  - say: The limit holds only if one place counts each address's open requests. So we split the job queue
+      into parts by address id, many more parts than workers. All of one address's jobs land in the same
+      part.
+  - say: 'One worker owns each part, under a lease that now covers the whole part. A small store just
+      for leases grants them. The owner keeps a lane for each address: a short list of its jobs, in its memory.'
+    board: lane-check
+  - say: 'It starts a job only while the address is under its limit. When a lane is full, it parks the
+      job: a due row a little later. A park isn''t a try: the record counts parks apart from tries.'
+    note: 'full lane: park it'
+  - say: Now Oxbow holds {{capped_slots}} at most, and the fleet runs at {{isolated_util}}. Ada's delivery
+      goes out at once.
+    board: oxbow-bars@capped
+  - say: 'A limit like this is a bulkhead: a wall that keeps one part''s trouble from taking every shared
+      resource, like the walls inside a ship''s hull.'
+    board: map@oxbow
+    note: 'bulkhead: a limit for each address'
+  - say: Oxbow pays for this. Its jobs arrive at {{hog_arrival}} and its limits let out {{hog_drain}}, so
+      about {{hog_backlog_hour}} are parked in an hour. Each time a job is parked again, its wait doubles,
+      up to {{park_cap_min}}. The retry window still runs from when the delivery was made, so a job fails
+      only if the hang outlasts it.
+  term: bulkhead
+- step: crash-after-yes
+  frame: When a worker dies, its part's lease runs out, and the next owner reads on from the saved place.
+    Usually that's harmless.
+  ask: The worker dies right after Bramble said yes. What happens next, and how does Bramble avoid shipping
+    twice?
+  answers:
+    right:
+    - The job is sent again, so Bramble gets a repeat. Every request carries the event id, and Bramble
+      drops ids it has seen.
+    - We can only promise at least once, and the receiver drops repeats by the event id.
+    wrong:
+    - says: Mark the delivery done before sending
+      breaks: Then a crash after the mark and before the send loses Ada's event for good.
+    - says: Promise exactly once
+      breaks: From our side, a crash after a yes looks exactly like a lost reply. Either we send again,
+        or we risk losing the event.
+    - says: Write the record and post in one transaction
+      breaks: Bramble's address isn't in our database. No transaction can cover a post to a server we
+        don't own.
+  hint: From our side, what's the difference between a crash after Bramble's yes, and a reply that got
+    lost?
+  beats:
+  - say: A worker posts Ada's event. Bramble answers with success, and ships the book. Then the worker
+      dies, before marking the record done.
+    board: lost-record@crash
+  - say: Its part's lease runs out. The next owner finds the record not done, and sends the job again.
+      Bramble ships a second book.
+    board: lost-record@again
+  - say: From our side, a crash after a yes looks exactly like a lost reply. Either we send again, or
+      we risk losing the event.
+  - say: 'So we promise at least once: we keep trying each delivery until it succeeds or its window ends,
+      and some may arrive twice. Then we make a repeat easy to spot.'
+    note: at least once, plus ids to spot repeats
+  - say: Every request carries the event id and the delivery id, and neither changes across tries. Bramble
+      keeps the event ids each address has handled, and drops one it's seen.
+    board: lost-record@dropped
+  - say: The check and the shipping are one step on Bramble's side. It saves the event id under a unique
+      key, in the same transaction that books the shipment. So two copies arriving together can't both
+      pass.
+  - say: 'It keeps them at least {{payload_retention_days}}, since a resend can come that late. The delivery
+      id is for support: it names the record in our history.'
+  - say: 'The cost: the receiver has to check. One that doesn''t acts twice, and we can''t make it check.'
+  term: at-least-once
+- step: stranger
+  frame: Anyone can post to Bramble's address. A stranger posts a payment.succeeded for an order nobody
+    paid for. It looks just like ours.
+  ask: Anyone can post to Bramble's address. How can Bramble tell our requests from a stranger's?
+  answers:
+    right:
+    - Sign each request over its ids and body with a secret only we and Bramble know. Bramble works out the same
+      signature and compares.
+    - An HMAC of the body with a secret for each address, sent in a header.
+    wrong:
+    - says: Send a fixed token Bramble can check
+      breaks: One copied request gives the token away, and with it any body the copier likes.
+    - says: Only send from our own network addresses
+      breaks: 'It helps, at a cost: it proves nothing about the body, and our addresses change.'
+    - says: Use an encrypted connection
+      breaks: That hides the request on the way. But anyone can open their own encrypted connection to
+        Bramble, so it proves nothing about who sent it.
+  hint: What could we add that only someone holding Bramble's secret could make, and that changes if the
+    body changes?
+  beats:
+  - say: Each address gets its own secret when it's registered. Only we and the customer know it, and
+      we keep the secrets in a store of their own.
+    board: map@stranger
+  - say: We post only to https addresses, so each request is hidden on the way. But anyone can open
+      an https connection to Bramble, so that proves nothing about who sent it.
+  - say: 'We sign each request with an HMAC: a short code worked out from the secret, the request''s ids
+      and its body. It travels in a header, a labelled line sent before the body.'
+    note: 'HMAC: a code from body and secret'
+  - say: Bramble works out the same code from what it got, and compares. A plain compare stops at the
+      first wrong character, so a stranger could time it and guess one character at a time. So Bramble
+      compares in constant time, as long for any wrong code.
+  - say: A stranger without the secret can't make a code that matches. A changed body or id fails too. And the
+      secret itself is never sent.
+    board: signed-request@forged
+  - say: But a real request can leak, from a log or a proxy, a server that passes requests on. A copy
+      still carries a good signature.
+  term: hmac
+- step: old-capture
+  frame: Someone copied our request for Ada's payment last month, and sends it to Bramble today. The signature
+    is good.
+  ask: A copied request is sent again a month later. Its signature is good. What stops it?
+  answers:
+    right:
+    - Sign a timestamp along with the body, and have Bramble refuse anything older than a few minutes.
+    - Put the time inside the signature and reject old requests. A quick repeat is caught by the event
+      id.
+    wrong:
+    - says: Bramble keeps every event id for ever
+      breaks: 'It works, at a cost: a list that grows for ever on every customer''s side.'
+    - says: Put a timestamp in a header, outside the signature
+      breaks: The copier changes the timestamp, and the signature still passes.
+  hint: What differs between last month's request and a fresh one, that the copier can't change without
+    breaking the signature?
+  beats:
+  - say: Bramble keeps event ids for {{payload_retention_days}}, so last month's id looks new. The signature
+      is good. So Bramble ships again.
+  - say: So sign the time too. Each request carries a timestamp, and the signature covers the event id,
+      the delivery id, the timestamp and the body.
+    note: sign the ids, the timestamp and the body
+  - say: Bramble checks the signature, then refuses anything older than {{sign_tolerance_min}}. Changing
+      the timestamp breaks the signature, so an old copy can't be made young. A changed event id breaks
+      it too, so a copy can't dodge Bramble's id check.
+    board: signed-request@stale
+  - say: Every try gets a fresh timestamp and signature, so a retry hours later isn't refused for its
+      age.
+  - say: A copy sent again within {{sign_tolerance_min}} passes the age check. But the event id catches
+      it, since Bramble keeps ids far longer.
+    board: capture-age
+  - say: Sending a real request again, copied on the way, is a replay attack. The timestamp makes a
+      copy go stale.
+    note: 'replay attack: a copy sent again'
+  - say: 'The cost: clocks must roughly agree. A receiver whose clock is far off refuses everything, and
+      we record each refusal as a failed try.'
+  term: replay-attack
+- step: history
+  frame: Bramble asks what happened to Ada's payment. It wants every try, and a way to resend one that
+    failed.
+  ask: Bramble wants to know what happened to Ada's payment, and to resend it. What do we keep, and where?
+  answers:
+    right:
+    - A log of every attempt, keyed by delivery id, read through a portal. A resend puts a new job through
+      the same limit.
+    - Store every try, list deliveries by address, and resend by queueing again with the same event id.
+    wrong:
+    - says: Keep attempts in the worker's memory, or in its own files
+      breaks: A restart wipes them, and Bramble can't read them.
+    - says: A resend posts straight to Bramble
+      breaks: It skips the limit. A customer resending thousands would flood its own address.
+  hint: Each try already happens in a worker. Where should it be written so Bramble can read it next week?
+  beats:
+  - say: 'Every try becomes a row in an attempt log: the answer, the time taken, and when. Rows are stored
+      by delivery id, so the tries of one delivery sit together.'
+  - say: A worker that dies mid-try writes no row, so that try never shows. The next one does.
+    board: attempt-list
+  - say: A portal, a web page with calls behind it for programs, lists Bramble's delivery records by address
+      and time, and shows each one's tries.
+    board: map@history
+  - say: A delivery whose window ran out is marked failed. That failed record, kept aside to be seen
+      and resent, is a dead letter.
+    board: delivery-states@resend
+    note: 'dead letter: out of tries, kept'
+  - say: A resend first sets the record back to waiting, with a fresh window. Then it puts a new job in
+      the part for that address, with the same event id, so it goes through the same limit.
+  - say: Bramble drops a resend of an event it already handled, by its event id. So resends are for deliveries
+      that failed.
+  - say: How big is it? Each try is a row of {{attempt_log_bytes}}, and there are {{attempts_day}}. Kept
+      {{attempt_keep_days}}, that's {{log_store}}, our biggest store.
+    board: store-sizes
+  - say: Bodies are kept only {{payload_retention_days}}, in {{payload_store}}. A resend needs the body,
+      so it reaches back {{payload_retention_days}}, not {{attempt_keep_days}}.
+  term: dead-letter
+recap:
+- say: Here's the whole system. We started with one server that posted and waited, and broke it one way
+    at a time.
+  board: map
+- say: A sender that mustn't wait gave us a body store and a copied log. Several addresses gave us a matcher,
+    with records and jobs whose ids repeat safely.
+  board: flow-event
+- say: Slow answers gave us workers sized by connections. Failures gave us a retry store, a scheduler
+    with leases, and waits that double, cut at random.
+- say: Oxbow's hang gave us parts by address, one owner each, and a small limit for each address.
+  board: flow-retry
+- say: A crash after a yes gave us at least once, with event ids. Strangers and copies gave us a signature
+    over the ids, a timestamp and the body. And customers get a portal.
+- say: If you remember one thing, make it this. Count what's held open, not what's sent. A hang costs
+    far more than a failure.
