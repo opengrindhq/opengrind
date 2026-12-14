@@ -1,0 +1,198 @@
+# Practice on your own: the plan, and the checkpoints a design must pass, three hints each.
+brief: Design a live streaming service. A creator streams from a home line, and anyone from a handful
+  to {{big_viewers}} people watches on any screen, a few seconds behind, and chats in one order. At peak,
+  {{live_channels}} are live and {{peak_viewers}} watch. A short drop at the creator's end must not end
+  the broadcast.
+plan:
+- part: 'Scope: how big, how far behind, what chat must do'
+  minutes: 5
+- part: One broadcast to one viewer, and the delay
+  minutes: 10
+- part: Every screen, and what encoding costs
+  minutes: 7
+- part: Millions of viewers and the newest part
+  minutes: 10
+- part: A slow line and a dropped one
+  minutes: 6
+- part: Chat in one order for a room of millions
+  minutes: 7
+checkpoints:
+- id: join-late
+  case: Leo opens Nadia's channel halfway through her broadcast. Where does his player start, and what
+    does it fetch?
+  passes: At a fresh picture, the start of a recent segment, from plain files a web server hands out and
+    a playlist lists.
+  steps:
+  - one-viewer
+  hints:
+  - Can a player start on any picture?
+  - Most pictures are only changes to the one before.
+  - Cut the stream at fresh pictures into short files, and list the newest in a playlist.
+- id: how-far-behind
+  case: Leo types a question, and Nadia answers at once. In your design, how long until he hears her?
+  passes: 'A few seconds: {{delay_parts}} with parts of {{part_s}} and a player holding {{held}}. Whole
+    segments of {{seg_long_s}} would give {{delay_long}}.'
+  steps:
+  - short-parts
+  hints:
+  - Add up the time from camera to screen.
+  - One piece being finished, and the pieces the player holds.
+  - Cut segments into small parts sent as soon as they're made.
+- id: no-polling-gap
+  case: Leo's player wants the next part. How long does it wait between the part being written and asking
+    for it?
+  passes: 'No time: it asks before the part exists, and the server answers the moment it''s written.'
+  steps:
+  - short-parts
+  hints:
+  - Polling every so often adds up to a poll's gap.
+  - What if the request came before the part?
+  - Hold the request at the server until the part is written.
+- id: train
+  case: Leo's train signal drops below Nadia's bitrate. What does his player do?
+  passes: It steps down a rung. It drops the part it's fetching, and fetches the lower rung's copy of
+    this segment from its first part. Every rung has fresh pictures at the same instants, so the copies
+    line up.
+  steps:
+  - ladder
+  hints:
+  - What would Leo need besides Nadia's own stream?
+  - Where can a player switch from one quality to another?
+  - Encode several bitrates on our side, with fresh pictures lined up.
+- id: who-gets-rungs
+  case: '{{live_channels}} are live. Which of them does your design encode into several qualities?'
+  passes: Only channels past a viewer count. The rest pass through, cut at their own fresh pictures.
+  steps:
+  - ladders-by-audience
+  hints:
+  - What does encoding every channel cost?
+  - Most channels have a handful of viewers.
+  - Encode only channels with an audience, and pass the rest through.
+- id: new-rungs
+  case: Nadia's audience passes the line while Leo is watching. How does his player learn of the new qualities?
+  passes: The playlist of her stream carries a mark of our own that tells our player to read the main
+    playlist again. Other players get the new rungs when they next join.
+  steps:
+  - ladders-by-audience
+  hints:
+  - When does a player read the main playlist?
+  - Usually only once, when it starts.
+  - Tell players, in the playlist they already read, to read the main one again.
+- id: bytes-out
+  case: '{{peak_viewers}} watch at about {{watched_mbit}} each. Where do the bytes come from?'
+  passes: Edge sites near viewers, about {{edge_servers}}, with the origin keeping only the last {{origin_keep_s}}
+    in memory.
+  steps:
+  - edge-sites
+  hints:
+  - How much does one server send?
+  - Every viewer of a channel gets the same bytes.
+  - Serve copies from many servers near viewers, and keep the origin small.
+- id: cold-part
+  case: '{{big_viewers}} ask for a part no edge has yet. How many requests reach the origin?'
+  passes: 'A few hundred a second for the broadcast, {{origin_reqs}}, whatever the crowd: one request
+    goes up each tier, and the rest wait.'
+  steps:
+  - one-request-up
+  hints:
+  - Does the cache ever warm up for a new part?
+  - Many viewers on one server want the same missing part.
+  - Let one request go up each tier, and hold the rest until it's answered.
+- id: slow-origin
+  case: The origin is slow with one part. Who notices, and when?
+  passes: A whole site's viewers wait together, and stall together once their {{buffer_s}} runs out. A
+    second copy of every part lets shields switch.
+  steps:
+  - one-request-up
+  - transcoder-dies
+  hints:
+  - Who is waiting on that one request?
+  - How long can a player play without a new part?
+  - Keep two copies of every part, and let shields switch.
+- id: line-halves
+  case: Nadia's line halves for {{dip_s}}. Afterwards, how far behind are viewers?
+  passes: No further than before. Her app lowers its bitrate when its send queue grows, so viewers see
+    a softer picture instead.
+  steps:
+  - weak-uplink
+  hints:
+  - Where do the bytes her line can't carry wait?
+  - That backlog adds to everyone's delay.
+  - Turn the encoder down from the send queue, and back up when it empties.
+- id: router-restart
+  case: Nadia's router restarts for twenty seconds. What do Leo and Ines see?
+  passes: A still picture saying she's reconnecting, then Nadia again in the same broadcast.
+  steps:
+  - hold-on-drop
+  hints:
+  - Players hold only {{buffer_s}}.
+  - Something must keep writing parts on time.
+  - Write still parts, hold the broadcast open, and keep its id when she returns.
+- id: old-connection
+  case: Nadia's old connection wakes after she has reconnected. Whose frames do viewers see?
+  passes: Only the new connection's. Frames carry a connection number raised in one conditional write,
+    and frames under it are dropped.
+  steps:
+  - hold-on-drop
+  hints:
+  - Two connections send for one broadcast.
+  - Something must say which one is newest.
+  - Number each connection in one conditional write, and drop frames under the highest.
+- id: same-order
+  case: Leo and Ines send at the same instant to two chat servers. Do their screens agree on the order?
+  passes: Yes. The room's owner numbers both, and every screen sorts by number.
+  steps:
+  - chat-order
+  hints:
+  - Each server heard a different message first.
+  - Would timestamps ever settle it?
+  - Let one owner per room number every message.
+- id: own-message
+  case: Leo sends a message in a room of millions. When does he see it, and does the cap ever hide it?
+  passes: At once, since his app shows it. His chat server sends its number in a small reply, so the capped
+    batch never has to carry it.
+  steps:
+  - chat-cap
+  hints:
+  - Every viewer gets the same capped batch.
+  - Leo's app already has his message.
+  - Show it at once, and send its number back on its own.
+- id: ban
+  case: A moderator bans a spammer in Nadia's room. Does every viewer see the spam go?
+  passes: Yes. The ban is a numbered message that every server puts in every batch, never sampled away,
+    and the owner refuses the spammer's later messages.
+  steps:
+  - chat-abuse
+  hints:
+  - Batches are sampled.
+  - Some messages must never be dropped.
+  - Number the ban like a message, and put it in every batch.
+self_check:
+  mid:
+  - I asked how far behind viewers may be, and how big one broadcast gets.
+  - I turned the stream into short files and a playlist.
+  - I served video from edge sites near viewers.
+  - I encoded several qualities on our side.
+  senior:
+  - I added up the delay, and cut segments into parts.
+  - I gave ladders only to channels with an audience, with fresh pictures lined up.
+  - I let one request for a new part go up each tier, with viewers kept spread.
+  - I numbered chat in one place per room, and capped each viewer's share.
+  staff:
+  - I lowered the creator's bitrate from the send queue in a dip.
+  - I held a dropped broadcast with a still picture and a connection number.
+  - I said why timestamps never settle chat order.
+  - I covered a dead transcoder or owner, a full edge site, and bans.
+variants:
+- id: watch-party
+  title: A watch party in step
+  change: Friends watch one broadcast together and want to see each moment at the same time. What changes
+    in how far behind each player sits?
+- id: rewind-live
+  title: Rewind a live broadcast
+  change: Viewers can go back up to an hour in a broadcast that is still live. What must the origin and
+    the edge sites keep?
+- id: live-auction
+  title: A live auction
+  change: Bids must reach the seller under a second after viewers see the item. What would you trade to
+    get there?
