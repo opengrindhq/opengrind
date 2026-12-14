@@ -1,0 +1,479 @@
+# Sam's lesson for Likes and View Counter: one entry per outline step, in its order, written ahead for speech.
+# Numbers are {{id}} from numbers.yaml; a board is a figure, figure@group, or map@step.
+steps:
+- step: one-row
+  frame: We're building the counter behind likes and views. Every item's page shows its two totals. Let's
+    start with the simplest thing that works.
+  ask: What's the least we can build that shows a like count and a view count on every page?
+  answers:
+    right:
+    - A table with one row per item, holding its like count and its view count. A like adds one to likes;
+      a view adds one to views.
+    - One row per item, updated inside the database with likes plus one, and the page reads the row.
+    wrong:
+    - says: Read the count into the server, add one, and write it back
+      breaks: Two likes at the same moment both read 41 and both write 42, so one is lost. Let the database
+        do the add, as one step.
+      shows: item-row@add
+    - says: Keep a table of likes and count it on every page load
+      breaks: It works for a small app, at a cost. A viral item's page would count a million rows on every
+        load.
+    - says: Keep the counts in a fast in-memory store from the start
+      breaks: Speed isn't the problem yet; we'll get to that later. And adding one per request there counts
+        requests, not likes, just like the row.
+    - says: Put every like on a queue and count later
+      breaks: We'll get there, once one row can't keep up. Right now nothing is too busy, so it's a part
+        with nothing to fix yet.
+  hint: Where does the number on the page live, and what changes it when Noor taps the heart?
+  beats:
+  - say: Keep a table in a database, with one row per item. The row holds the item's like count and its
+      view count.
+    board: item-row@rows
+    note: 'a row per item: likes, views'
+  - say: 'Apps send each like and view to our API servers, the servers that take requests from apps. Say
+      Noor likes Ines''s video, Paper Boats. An API server runs one update: add one to that row''s likes.'
+    board: item-row@add
+  - say: The database does the add as one step. It locks the row, so no other write can touch it, adds
+      one, and lets go. So two likes at the same moment both count.
+    note: add inside the database
+  - say: The page just reads the row. One small row per item, one write per action, one read per page.
+    board: map@one-row
+  - say: But the row counts requests, not likes. Noor's phone sends a like, loses the reply, and sends
+      it again. The count goes up twice.
+- step: like-state
+  frame: The row counts requests. At 10:00 Noor's phone sends a like and loses the reply, so it sends
+    it again. At 10:01 she unlikes on her laptop. At 10:02 one more retry from the phone arrives.
+  ask: Noor's phone resends a like whose reply it lost, and she unlikes on her laptop. How do we count
+    her once?
+  answers:
+    right:
+    - Keep a row per person and item, on or off, with a revision. A request says the state it wants and
+      the revision it saw, and an old revision is refused.
+    - Treat a like as a state, not a plus one, with a version check so a late retry can't undo the unlike.
+    wrong:
+    - says: Add one per like and take one per unlike
+      breaks: That counts 2. The resend adds again, and so does the late retry. She has no like at all.
+      shows: like-requests@plus-one
+    - says: Ignore a second like from the same person
+      breaks: After an unlike she may like again, and that one must count.
+    - says: Keep a row per person and item, set to the state the request asks for
+      breaks: The resend is caught. But the late retry turns her like back on after her unlike, so it
+        counts 1, and she unliked last.
+      shows: like-requests@second-count
+    - says: Give each request an id and drop repeats
+      breaks: It works, at a cost. A retry reuses its id, so it's caught. But a different tap from her
+        phone, made before her unlike and delivered after it, has its own id and turns the like back on.
+        And every id must be kept as long as a retry can come.
+  hint: Is a like something to add up, or a state Noor is in? And how would the row know the late retry
+    is older than her unlike?
+  beats:
+  - say: Adding one per like and taking one per unlike counts 2 here. She has no like at all.
+    board: like-requests@plus-one
+  - say: 'A like isn''t something to add up. It''s a state: Noor either likes Paper Boats or she doesn''t.
+      So keep a row per person and item, on or off.'
+  - say: The item's count moves only when that row flips, in the same transaction. A transaction is a
+      group of writes the database saves all together, or not at all.
+    note: count moves only on a flip
+  - say: That catches the resend, since the row is already on. But the late retry turns the row back on
+      after her unlike. Still wrong.
+    board: like-requests@second-count
+  - say: So the row also keeps a revision, a number that goes up on every change. A request says the state
+      it wants, and the revision it saw.
+    note: 'request: state wanted, revision seen'
+  - say: If the row is already in that state, nothing changes, and the answer is done. If the request
+      saw the latest revision, the row flips. If it saw an older one and wants a different state, it's
+      refused, and the app shows her the current state.
+  - say: Walk it. The first like turns the row on at revision one, and the resend is done. The unlike
+      moves it to revision two. The late retry saw revision zero, so it's refused, and she has no like.
+    board: like-requests@third-count
+  - say: 'A request that can arrive twice and still leave things as if it came once is idempotent: safe
+      to repeat.'
+    note: 'idempotent: safe to repeat'
+  - say: Her own heart reads her row, so she sees her like at once. But views don't fit this. A view has
+      no state to set, and she may watch twice.
+    board: map@like-state
+  term: idempotent
+- step: view-ticket
+  frame: Now views. Noor watches Paper Boats at 9:00, and her phone's report times out, so it goes again.
+    At 20:00 she watches it again. That's two views.
+  ask: Noor's phone sends one view report twice, then she watches again. Which reports count?
+  answers:
+    right:
+    - Two. The player service gives each playback a signed ticket. We keep a receipt per ticket id, and
+      a second report of the same ticket adds nothing.
+    - Give each playback an id the app can't make up, and count each id once.
+    wrong:
+    - says: One view per person and item, as for likes
+      breaks: That says one. Her second playback is lost. That counts viewers, not views.
+      shows: playbacks@per-person
+    - says: Let the app make up a random id per playback
+      breaks: Anyone can send as many made-up ids as they like, and each would count.
+    - says: Keep every ticket id forever
+      breaks: 'It works, at a cost: storage that grows without end, for tickets that expire in {{ticket_days}}.'
+  hint: Who already knows that a playback happened and qualifies? Could they hand the phone something
+    we can check?
+  beats:
+  - say: Adding one per report says three. A row per person and item says one. Neither is two.
+    board: playbacks@per-person
+  - say: We need something that names one playback. The app can't make it up, since anyone could send
+      as many ids as they like.
+  - say: 'So the player service, which plays the video and decides a playback qualifies, gives each playback
+      a ticket: an id, the item and an expiry.'
+  - say: It's signed, stamped with a code made from a secret key, a value only the player service and our
+      servers hold. Change the ticket and the code no longer fits, so no one can forge one.
+    note: 'ticket: id, item, expiry, signed'
+  - say: We keep a receipt per ticket, in a table where a ticket id can appear only once. The first report
+      writes the receipt and adds one, in one transaction. A second report finds the receipt, and adds
+      nothing.
+    board: playbacks@signed-reports
+  - say: 'The ticket id is an idempotency key: an id a request carries, so a repeat of it can be spotted
+      and ignored.'
+    note: idempotency key
+  - say: A ticket lives {{ticket_days}}, so receipts are kept {{receipt_days}}, a day longer, then dropped.
+      A report on an expired ticket is refused, judged by our clock, not the phone's.
+    board: map@view-ticket
+  - say: How big is that? {{views_day}}, kept {{receipt_days}}, at {{id_bytes}} each, with three copies,
+      is {{receipt_storage}}.
+  - say: Each view still adds one to its item's row, in the same transaction as its receipt. Fine for
+      most items. Not for one everyone watches at once.
+  term: idempotency-key
+- step: count-later
+  frame: Paper Boats goes viral. Before we blame anything, let's do the division.
+  ask: One row takes about {{row_rate}}, and Paper Boats gets {{stress_views}}. What changes?
+  answers:
+    right:
+    - Take the total out of the request. Save the like row or the receipt, put an event on a log, and
+      answer. Workers add up a second of events per item and write each total once a second.
+    - Count later, in batches, from a log, so the user never waits on the item's row.
+    wrong:
+    - says: A million likes an hour already breaks one row
+      breaks: 'Divide it: that''s {{viral_like_rate}}, under a third of what a row takes. The likes
+        fit. It''s the view burst that breaks it.'
+      shows: row-load@likes
+    - says: A bigger database
+      breaks: The limit is one row's lock, not the machine.
+    - says: Add up views in the API server's memory and answer at once
+      breaks: A server that restarts loses views we told Noor were saved.
+    - says: Split each item's total into many counter rows
+      breaks: That works. A few counter rows on every shard, added to in the receipt's transaction, count
+        each view once. But every view still waits on a lock, every page adds the rows up, and a wrong
+        total can't be rebuilt. Counting later from a log buys more, and costs the next two steps.
+  hint: Does Noor need the item's total to change before she gets her answer?
+  beats:
+  - say: First the likes. {{viral_likes_hour}}, over the seconds in an hour, is {{viral_like_rate}}. One
+      row takes about {{row_rate}}, since each add holds its lock about a millisecond. The likes fit.
+    board: row-load@likes
+    note: viral likes fit one row
+  - say: 'Now the burst: {{stress_views}} on Paper Boats. Every view waits in line for the same row''s
+      lock. The line grows by tens of thousands a second, far past our {{write_deadline_ms}}.'
+    board: row-load@burst
+  - say: So take the total out of the request. The request saves only the like row or the receipt, and
+      answers. The total is counted a few seconds later.
+    note: save, answer, count later
+  - say: 'Each saved action becomes an event, a short message saying what happened. The API server puts
+      it on a log, such as Kafka, a widely used one: a list of messages that only grows.
+      Each reader works through it at its own pace, and can read it again.'
+    board: map@count-later
+    note: 'log: a list that only grows'
+  - say: The log is cut into partitions, slices that one machine reads in order; for now, an event goes
+      to its item's partition. Counting workers read them, add up a second of events per item in memory,
+      and write each total once a second to a counting store. So Paper Boats's total takes one write a second.
+    board: one-second
+  - say: That beats splitting the total over counter rows. No busy row is locked, the events can be read
+      again to fix a wrong total, and counting grows and fails apart from the requests.
+  - say: The like rows and receipts still take writes. A day brings {{views_day}} and {{likes_day}}, and
+      the busiest second is five times the average, so at peak that's {{peak_events}}.
+  - say: Add a burst on one item and it's {{burst_events}}. One database takes about {{db_writes}}, so
+      we split the rows over shards, separate databases each holding a share.
+  - say: 'A like row goes to the shard its person picks, so Noor''s likes sit together. A receipt goes
+      to the one its ticket id picks. Picking is a hash: a function that turns an id into a number naming
+      a shard.'
+    note: 'like rows by person, receipts by ticket'
+  - say: 'A write counts as saved once a second machine has a copy, in the database, the log and the
+      counting store alike. The cost of all this: the public total trails by a few seconds, though her
+      heart doesn''t. And every Paper Boats event now reaches one worker. We''ll come back to that.'
+  term: log
+- step: outbox
+  frame: An action is now two writes, to two systems. Noor's like row is saved. Then the API server dies,
+    before it puts the event on the log.
+  ask: The server saves Noor's like, then dies before logging the event. What makes sure it's counted?
+  answers:
+    right:
+    - Write the event into an outbox table in the same transaction as the like row. A relay sends unsent
+      outbox rows to the log, then marks them sent.
+    - Save the event with the like, in one database transaction, and send it on from there.
+    wrong:
+    - says: Log the event first, then save the like
+      breaks: The save can fail after the event is out, so a like that was refused gets counted.
+    - says: Retry the log write until it works
+      breaks: A server that has died retries nothing.
+      shows: lost-like@crash
+    - says: One transaction across the database and the log
+      breaks: Most logs and databases can't share a transaction, and making them would slow every like.
+        One database transaction is enough, if the event lives in the database too.
+  hint: What's the one place both the like and its event could be saved in the same transaction?
+  beats:
+  - say: Here's the gap. The like row is saved, the server dies, and the log never hears of it.
+    board: lost-like@crash
+  - say: So save the event in the database too, in the same transaction as the like row. It goes into
+      an outbox table, on the same shard. Both are saved, or neither is.
+    note: event saved with the like
+  - say: A relay, a small worker beside each shard, reads the outbox rows not yet sent. It sends each
+      one to the log, then marks it sent.
+    board: lost-like@second-run
+  - say: 'That''s a transactional outbox: a table the event is written to in the same transaction as the
+      change, and sent on from there.'
+    board: map@outbox
+    note: transactional outbox
+  - say: If the relay dies between the send and the mark, it sends the row again on restart. So an event
+      may reach the log twice, but never zero times. Sent rows are cleared after a day.
+  - say: 'That costs writes. Each action now takes {{writes_per_action}}: its own row, the outbox row,
+      marking it sent, and clearing it. At {{burst_events}}, run at half load, that''s {{db_shards}}.'
+    note: 'writes per action, and shards'
+  - say: If the log is down, the outbox grows. Likes are still saved and answered, and public totals stand
+      still until it's back.
+  - say: That leaves repeats. The relay can send twice. And a counting worker can add a batch, then die
+      before it notes how far it read.
+  term: transactional-outbox
+- step: apply-once
+  frame: A counting worker adds a batch to the totals, then dies before it saves its position, how far
+    it has read. And further along the log, the relay resent Noor's view event.
+  ask: A worker adds a batch, then dies before saving its place. What does its replacement do?
+  answers:
+    right:
+    - In one transaction, add the batch to the totals, record what was applied, and save the position.
+      Views are recorded by ticket id; likes by the latest revision per person and item.
+    - Save totals, applied ids and the log position together, and skip any event already applied.
+    wrong:
+    - says: The log delivers each event once
+      breaks: It can't promise that. The relay resends, and a replacement worker rereads.
+    - says: Save the totals and the position in one transaction
+      breaks: That fixes the reread. But a position only says how far the worker got. The resent event
+        lands later, past it, so it looks new.
+      shows: reread@twice
+    - says: Drop repeats only at the API
+      breaks: Repeats made after the API, by the relay and the workers, get through.
+  hint: A position tells you where you got to. What would tell you that you've already counted this particular
+    event?
+  beats:
+  - say: Here's the crash. The replacement starts from the old position, reads the batch again, and adds
+      it twice.
+    board: reread@twice
+  - say: Saving the totals and the position together fixes that. But the relay's resend lands later in
+      the log, past the saved position, so to the worker it looks new.
+  - say: So in one transaction on the counting store, the worker adds its batch, records what it applied,
+      meaning the events it has already added, and saves its position.
+    board: reread@third-run
+    note: 'totals, applied, position: one save'
+  - say: A view is recorded by its ticket id. If the id is there already, the view adds nothing.
+  - say: A like is recorded as the latest revision for its person and item, and whether it's counted.
+      An event no newer adds nothing; a newer one adds the difference. So a late, older event never undoes
+      a newer one.
+  - say: The save works only if the position is still the one the worker started from. A stalled worker
+      that wakes up after its replacement finds it moved, and its save fails.
+  - say: Each event may arrive more than once, yet changes the count exactly once.
+    board: map@apply-once
+    note: exactly once
+  - say: 'The cost: view ids are kept twice the log''s {{log_days}}, so {{id_days}}, since a copy sent
+      late lives a full log life after that.'
+  - say: '{{views_day}}, kept {{id_days}}, at {{id_bytes}} each, with three copies, is {{applied_storage}}.'
+  - say: 'Every view id is still written once, and one counting-store shard takes about {{store_rows}} in
+      batches. At {{burst_events}}, run at half, that''s {{counting_shards}}. One problem is left: every
+      event of Paper Boats still goes to one worker.'
+  term: exactly-once
+- step: lanes
+  frame: The log is split by item. So all of Paper Boats's {{stress_views}} go to one partition and one
+    worker. One worker takes about {{worker_rate}}.
+  ask: Every event of Paper Boats goes to one worker, {{hot_worker_ratio}} what it takes. How do we spread
+    it without losing the check for repeats?
+  answers:
+    right:
+    - 'Split the log by the event''s own id: the ticket id for a view, the person and item for a like.
+      Each partition keeps a lane per item, and the total is the sum of lanes.'
+    - Partition by event id so repeats still meet, and keep a subtotal per partition that adds up.
+    wrong:
+    - says: Add more workers
+      breaks: Paper Boats's events still go to one.
+      shows: one-worker@one
+    - says: Sum views at the API servers before the log
+      breaks: A sum carries no ticket ids, so a resent report would count again.
+    - says: Spread Paper Boats's events at random
+      breaks: Then two copies of one event can land on two workers, and neither sees the other. The check
+        for repeats breaks.
+  hint: 'What does the check for repeats really need: all of an item''s events together, or all copies
+    of one event together?'
+  beats:
+  - say: Here's the burst against one worker.
+    board: one-worker@one
+  - say: 'The repeat check needs one thing: every copy of an event meets the same worker. It doesn''t
+      need an item''s events together.'
+  - say: 'So split by the event''s own id: the ticket id for a view, the person and item for a like. That''s
+      the partition key: the field that picks an event''s partition.'
+    board: split-events@split
+    note: 'partition key: the event''s id'
+  - say: A resend has the same key, so it lands where its first copy did, and the check catches it. But
+      Paper Boats now spreads over every partition.
+  - say: Each partition keeps its own subtotal per item, called a lane, written once a second. Paper Boats's
+      total is the sum of its lanes.
+    board: split-events@total
+    note: 'lane: one partition''s subtotal'
+  - say: A partition's lanes, ids and position sit on one shard of the counting store, so the save stays
+      one transaction.
+  - say: Size it. At peak with a burst, that's {{burst_events}}. Each worker takes {{worker_rate}}, and
+      we run at half, so that's {{partitions}}. Each carries about {{partition_load}}.
+    board: one-worker@spread
+  - say: 'The cost: a busy item''s total is a sum of up to {{partitions}} lanes. No page should do that
+      sum.'
+    board: map@lanes
+  term: partition-key
+- step: publish
+  frame: Pages look up totals, and each total is now a sum of lanes. Let's size the reads first.
+  ask: '{{peak_reads}} lookups, and each total is a sum of lanes. What does a page read?'
+  answers:
+    right:
+    - One record per item. A publisher sums the lanes at most once a second and saves the record with
+      a version. Pages read it through a cache that keeps only a newer version.
+    - Work the total out once and serve it ready from a cache, never summing on a page load.
+    wrong:
+    - says: Read the lanes and add them on every load
+      breaks: That's up to {{partitions}} reads for one number, {{peak_reads}}.
+    - says: A cache that keeps whatever was written last
+      breaks: A slow, older write lands last, and the count goes backwards.
+      shows: records@late-write
+    - says: Copies of the counting store for reads
+      breaks: Each copy still sums lanes on every load. The work per lookup is the problem, not where
+        it runs.
+  hint: How often does a total actually change? And who should do the adding?
+  beats:
+  - say: A day brings {{reads_day}}, and the busiest second is five times the average. So at peak, pages
+      look up {{peak_reads}}, each inside {{read_deadline_ms}}.
+  - say: Add the lanes once, not once per page. A publisher is a worker that adds up lanes, and one owns
+      each item, picked by its id.
+  - say: A counting worker's save puts each item it changed on a changed list. Once a second, the publisher
+      reads the list for its items.
+    board: records@sum
+    note: one publisher per item
+  - say: 'It sums the item''s lanes and saves one record: the totals and a version, a number that goes
+      up each time. Then it copies the record to a cache.'
+  - say: Each list entry has a change number that every save bumps. The publisher removes an entry only
+      if the number hasn't moved, so a save that lands mid-publish waits for the next round. The list is
+      saved rows, so it survives a restart.
+  - say: A cache is a fast in-memory store that keeps ready answers, so they aren't worked out again.
+      Read servers sit in front and keep each record for a second. A miss, a record they don't hold, goes
+      to the cache. If the cache is lost, misses go to the saved records, one fill per item.
+    board: map@publish
+    note: 'cache: ready answers in memory'
+  - say: Order matters. An older record can arrive late. So the saved record and the cache each take a
+      record only if its version is newer, checked and written in one step.
+    board: records@late-write
+  - say: Read servers can still differ by a second. So the app keeps the highest version it's seen per
+      item, and a refresh never drops. A new device may see a copy a second older.
+  - say: 'One read server takes about {{read_node_qps}}. At half load, {{read_servers}} cover the peak.
+      A total trails its action by up to {{fresh_s}}: a second in the worker, a second in the publisher,
+      a second in a read server.'
+  - say: Now the problem from the start. Moderation marks a bot farm's likes on Paper Boats. Taking them
+      out makes the total fall.
+  term: cache
+- step: never-backwards
+  frame: Paper Boats shows 12,400 likes, and new likes have slowed to a trickle. Moderation finds that
+    2,000 came from a bot farm. The public number must never fall.
+  ask: Paper Boats shows 12,400, and 2,000 likes are fake. The public number may never fall. What does
+    it show?
+  answers:
+    right:
+    - Keep two totals. The valid one drops to 10,400. The shown one is the larger of the last shown and
+      the valid, so the page stays at 12,400, and Ines's dashboard shows 10,400.
+    - Never lower the public number. Hold it at its highest while the valid count catches up, and show
+      the truth on the creator's dashboard.
+    wrong:
+    - says: Show 10,400
+      breaks: The public number falls, which the product forbids.
+      shows: bot-likes@removed
+    - says: Never take the fake likes out
+      breaks: Ines's count stays wrong for good.
+    - says: Show the valid total plus every like ever removed
+      breaks: It keeps moving, but it stays too high forever.
+    - says: Keep the shown total and call it correct
+      breaks: It stays above the truth until new likes catch up, maybe never. Say which number is which.
+  hint: Could there be two numbers here, one that's true and one that's shown?
+  beats:
+  - say: Here's Paper Boats before anything comes out.
+    board: bot-likes@shown
+  - say: First, how a fake like comes out. A like row keeps the person's on or off apart from moderation's
+      mark. It counts only when it's on and unmarked.
+    note: counts when on and unmarked
+  - say: Moderation first lists the bot accounts, so their new likes are written already marked. Then
+      it sweeps their old rows, on their person's shard. The other order would miss a like made mid-sweep.
+  - say: Marking a row is a change like any other. The revision goes up, an event goes through the outbox,
+      and counting takes one off. If moderation got one wrong, unmarking is another row change.
+  - say: So the count with fake likes out, the valid total, falls to 10,400. Showing that breaks the rule.
+    board: bot-likes@removed
+  - say: Keep two numbers, each with one name. The valid total is what counting says, and Ines's dashboard
+      shows it. The shown total is the larger of the last one shown and the valid one, and the page shows
+      it. The publisher saves both.
+    board: bot-likes@both
+  - say: 'The shown total is a high-water mark: the highest value shown so far, which it never drops below.
+      The page shows 12,400. Ines''s dashboard shows 10,400, and the gap.'
+    board: map@never-backwards
+    note: high-water mark
+  - say: The cost is real. Until the valid total passes 12,400, the public number stands still. Even a
+      busy item waits for 2,000 new likes, and Noor's like doesn't move it.
+  - say: An ordinary unlike is held the same way. The page stays, and the dashboard drops by one.
+  - say: That fixes the likes moderation names. A bug in counting itself is another matter.
+  term: high-water-mark
+- step: rebuild
+  frame: A counting release has a bug. From 9:10 it adds each view of Paper Boats twice. We ship a fix
+    at 10:00, but the total is still too high, and views keep coming.
+  ask: A bug counted an hour of views twice, and views keep coming. How do we get the right total?
+  answers:
+    right:
+    - Rebuild counting's state as it was before the bug into a shadow, run the fixed code over the log,
+      compare at the same log position, then hand over one partition at a time.
+    - Rebuild from the log beside the live counters, check the difference, and switch over.
+    wrong:
+    - says: Scan the receipts and like rows, and overwrite the total
+      breaks: Totals change while the scan runs, so some actions get counted twice or lost at the switch.
+        And receipts only go back {{receipt_days}}.
+    - says: Subtract an estimate of the extra views
+      breaks: It's a guess, with nothing to check it against.
+    - says: Stop counting, fix the totals, and start again
+      breaks: Totals would freeze for as long as the fix takes, and you'd still need a way to work out
+        the right numbers.
+  hint: What still holds every event of that hour? And what would you need to start counting again from
+    just before the bug?
+  beats:
+  - say: The log still holds every event, for {{log_days}}. So count them again.
+    board: bug-hour@bug
+  - say: The counting store keeps a full copy taken each day, and a history of every change since. From
+      those it can rebuild its state as it was at any moment, positions included.
+    note: 'a daily copy, every change'
+  - say: 'Rebuild the state as it was at 9:00 into a shadow copy: a second set of workers and lanes that
+      no page reads. Run the fixed code over every partition from there. It reads fast, since it''s only
+      catching up.'
+    board: bug-hour@shadow
+  - say: Running saved events through the counting code again, from a known start, is a replay.
+    note: replay
+  - say: When it catches up, compare the two at the same log position. Unaffected items match. Paper Boats
+      is lower, by the views the bug doubled.
+  - say: Then hand over one partition at a time. Stop the live worker at a position, let the shadow reach
+      it, and make the shadow's state live. When the old worker tries to save, it fails.
+    board: bug-hour@switch
+  - say: The next record takes the next version, so caches accept it. The never-backwards rule now holds for
+      views, so the shown view total holds its high, and real views have to catch up with it.
+    board: map@rebuild
+  - say: The cost is the store's history and the log, both kept {{log_days}}. A bug found later than that
+      gets a correction entered by hand, with its reason.
+  term: replay
+recap:
+- say: Here's the whole system. We started with one row, and let each retry, crash and number break it.
+  board: map
+- say: A like became a state with a revision, and a view a signed ticket with a receipt.
+  board: flow-like
+- say: A burst on one row gave us a log and counting later. A crash gave us an outbox. Repeats gave us
+    totals saved with what was applied.
+- say: One viral item gave us lanes, split by event id. Many reads gave us one versioned record per item,
+    cached.
+  board: flow-view
+- say: Fake likes gave us two totals, valid and shown. A counting bug gave us a replay into a shadow.
+- say: 'If you remember one thing, make it this: every step is safe to repeat, and every repeat is caught
+    where it can happen.'

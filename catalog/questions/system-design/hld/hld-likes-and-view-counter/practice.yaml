@@ -1,0 +1,196 @@
+# Practice on your own: the plan, and the checkpoints a design must pass, three hints each.
+brief: Design the counter behind likes and views on an app's videos, posts and articles. Each item's page
+  shows its two totals, which never go backwards. Fake likes, marked by moderation, come out of the count.
+  Expect {{views_day}}, {{likes_day}} and {{reads_day}}, and a burst of {{stress_views}} on one viral
+  item.
+plan:
+- part: 'Scope: what a like and a view are, fake likes, how fresh'
+  minutes: 5
+- part: A first design, then likes and views counted once
+  minutes: 8
+- part: Counting later, without losing or doubling
+  minutes: 15
+- part: The viral item and the reads
+  minutes: 10
+- part: Fake likes and a wrong total
+  minutes: 7
+checkpoints:
+- id: same-moment
+  case: Two likes on Paper Boats arrive at the same moment. Does your count go up by two?
+  passes: Yes. The database adds one as a single locked step, so neither like is lost.
+  steps:
+  - one-row
+  hints:
+  - What happens if two servers each read the count, then write it back?
+  - Let the place that holds the count do the add.
+  - Run one update that adds one inside the database.
+- id: late-retry
+  case: Noor likes on her phone and the reply is lost, so it resends. She unlikes on her laptop. Then
+    one more retry from the phone arrives. How many likes does she have?
+  passes: None. Each request carries the revision it saw; the resend is done, and the late retry saw an
+    old revision, so it's refused.
+  steps:
+  - like-state
+  hints:
+  - Is a like an amount or a state?
+  - How could the row tell that the retry is older than the unlike?
+  - Keep a revision on the row, and refuse a request that saw an old one and wants a different state.
+- id: like-again
+  case: Noor unlikes Paper Boats, then likes it again the next day. Does the new like count?
+  passes: Yes. It saw the latest revision, so the row flips back on and the count moves.
+  steps:
+  - like-state
+  hints:
+  - What would 'ignore a second like' do here?
+  - A new tap sees the row as it is now.
+  - Count flips of the row, not requests.
+- id: two-playbacks
+  case: Noor's phone sends one view report twice, then she watches again at night. How many views?
+  passes: Two. Each playback has a signed ticket, and a second report of the same ticket finds its receipt.
+  steps:
+  - view-ticket
+  hints:
+  - What names one playback?
+  - Who knows a playback happened and qualifies?
+  - Count each signed ticket once, with a receipt per ticket id.
+- id: made-up-ids
+  case: A script sends view reports with ids it makes up. Do they count?
+  passes: No. Only a ticket signed by the player service counts, and an expired one is refused.
+  steps:
+  - view-ticket
+  hints:
+  - Who chooses the id?
+  - The app can make up as many ids as it likes.
+  - Accept only tickets signed by the player service.
+- id: viral-hour
+  case: One item gets {{viral_likes_hour}}. On its own, is that a reason to change the design?
+  passes: No. That's {{viral_like_rate}}, well under what one row takes. The view burst is what breaks
+    the row.
+  steps:
+  - count-later
+  hints:
+  - Turn the hour into a rate a second.
+  - Compare it with what one row takes, about {{row_rate}}.
+  - 'Divide before you blame: the likes fit, the burst of views doesn''t.'
+- id: burst
+  case: Paper Boats gets {{stress_views}}. Does each view wait for Paper Boats's total to change?
+  passes: No. The request saves the action and its event, and answers. Workers write each total once a
+    second.
+  steps:
+  - count-later
+  hints:
+  - What does one row take?
+  - Does Noor need the total to move before she gets her answer?
+  - Save the action, log an event, and count later in batches.
+- id: crash-after-save
+  case: The server saves Noor's like, then dies before its event leaves. Is her like counted?
+  passes: Yes. The event was saved in the same transaction, and a relay sends it on.
+  steps:
+  - outbox
+  hints:
+  - Where could the event be saved so it can't be lost apart from the like?
+  - One transaction covers one database.
+  - Write the event to a table beside the like, in the same transaction, and have a relay send it.
+- id: reread
+  case: A worker adds a batch to the totals and dies before saving its place. Does its replacement count
+    the batch twice?
+  passes: No. Totals, what was applied and the position are saved in one transaction, so the batch was
+    either fully saved or not at all.
+  steps:
+  - apply-once
+  hints:
+  - What's saved, and what isn't, when it dies?
+  - Two saves can be split by a crash.
+  - Save the totals and the position in one transaction.
+- id: relay-resend
+  case: The relay sends Noor's view event twice, far apart in the log. Is it counted twice?
+  passes: No. The second copy lands on the same partition, and its ticket id is already recorded.
+  steps:
+  - apply-once
+  - lanes
+  hints:
+  - A position can't spot this one. What can?
+  - Record what was applied.
+  - Record each view's ticket id with the totals, and split the log so copies meet.
+- id: one-worker
+  case: Every event of Paper Boats lands on one worker that takes {{worker_rate}}. What now?
+  passes: The log is split by each event's own id, so the item spreads, copies still meet, and its total
+    is a sum of lanes.
+  steps:
+  - lanes
+  hints:
+  - Does adding workers help?
+  - The repeat check needs copies of one event together, not an item's events.
+  - Split by event id, and keep a subtotal per partition.
+- id: refresh
+  case: Noor refreshes Paper Boats's page twice. Can the second number be lower than the first?
+  passes: No. Records carry versions, the store and the cache keep only newer ones, and the app keeps
+    the highest version it saw.
+  steps:
+  - publish
+  hints:
+  - Can an older record arrive after a newer one?
+  - What would let a cache tell them apart?
+  - Give each record a version, and keep only newer ones, everywhere.
+- id: bots
+  case: Paper Boats shows 12,400 likes, and 2,000 came from bots. What do the page and Ines's dashboard
+    show?
+  passes: The page stays at 12,400, the larger of the last shown and the valid total. The dashboard shows
+    10,400.
+  steps:
+  - never-backwards
+  hints:
+  - Can one number be both true and never lower?
+  - Keep the true count apart from what's shown.
+  - Show the larger of the last shown and the valid total; give the dashboard the valid one.
+- id: bug-hour
+  case: A release doubled an hour of Paper Boats's views. Views keep coming. How do you get the right
+    total?
+  passes: Rebuild counting's state as it was before the bug into a shadow, run the fixed code over the
+    log, compare at the same position, then hand over one partition at a time.
+  steps:
+  - rebuild
+  hints:
+  - What still holds every event of that hour?
+  - You need a known starting point before the bug.
+  - Keep the store's daily copy and change history, and replay the log into a shadow.
+- id: machine-dies
+  case: A database machine dies right after answering Noor. Is her like lost?
+  passes: No. A write waits until a second machine holds a copy before we answer.
+  steps:
+  - machine-dies
+  - count-later
+  hints:
+  - When does 'saved' become true?
+  - A copy made after the answer can be too late.
+  - Answer only once a second machine has the write.
+self_check:
+  mid:
+  - I asked what a like and a view are, and whether a like can be taken back.
+  - I kept a like as a row per person and item.
+  - I moved counting off the request, behind a log.
+  - I served totals from a cache.
+  senior:
+  - I used a revision so a late retry can't undo an unlike.
+  - I counted views once per signed ticket.
+  - I divided the viral hour against one row before blaming it.
+  - I saved each event with its action, in one transaction.
+  - I counted each event once after a crash, and split a busy item by event id.
+  staff:
+  - I versioned records so no path shows a lower number.
+  - I kept a valid and a shown total, and said what holding it costs.
+  - I fenced a stale worker.
+  - I rebuilt a wrong total from the log, beside the live counters.
+variants:
+- id: reactions
+  title: Reactions, not just likes
+  change: People can react with one of six emoji instead of a like, and change it. What changes in the
+    row, the events and the totals?
+- id: unique-viewers
+  title: Unique viewers
+  change: Show how many different people watched each item, as well as views. What do you count, and how
+    exact must it be?
+- id: comment-counts
+  title: Comment counts
+  change: Count comments on each item. A comment can be deleted or hidden by moderation. What carries
+    over from likes?

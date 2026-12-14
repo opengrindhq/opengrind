@@ -1,0 +1,262 @@
+# The interviewer's notes for Likes and View Counter, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: Let's design the counter behind likes and views. Take Paper Boats, a video by a creator called
+  Ines. Its page shows how many likes and views it has, for everyone who opens it. How would you count
+  them?
+clarifications:
+- ask: What is a like? Can it be taken back?
+  answer: One per signed-in person per item. They can unlike, and like again.
+- ask: What is a view?
+  answer: A playback that the player service says qualifies. Watching again counts again. A report sent
+    twice for one playback counts once.
+- ask: What about fake likes?
+  answer: A moderation service marks bot accounts. Spotting them isn't ours, but we take their likes out
+    of the count.
+- ask: If fake likes come out, may the public number drop?
+  answer: No. The public number never goes backwards. The creator's dashboard shows the valid count,
+    with fake likes out.
+- ask: How fresh must the numbers be?
+  answer: People see their own like at once. The public total may trail by a few seconds, {{fresh_s}}
+    at most.
+- ask: Once we've said a like is saved, may we lose it?
+  answer: Never.
+- ask: How much traffic is there?
+  answer: About {{views_day}}, {{likes_day}} and {{reads_day}}.
+  shows: question
+- ask: What does a viral item look like?
+  answer: One item can get {{viral_likes_hour}}, and a burst of {{stress_views}}.
+- ask: How fast must we answer?
+  answer: A like or a view within {{write_deadline_ms}}. A page's lookup within {{read_deadline_ms}}.
+- ask: Several regions?
+  answer: One region takes the writes. Others can read copies.
+- ask: Do we need unique viewers or rankings?
+  answer: Not now.
+path:
+- phase: Scope, and the sizes
+  minutes: 5
+  steps: []
+- phase: What a like and a view are
+  minutes: 8
+  steps:
+  - one-row
+  - like-state
+  - view-ticket
+- phase: Counting later, without losing or doubling
+  minutes: 15
+  steps:
+  - count-later
+  - outbox
+  - apply-once
+- phase: The viral item and the reads
+  minutes: 10
+  steps:
+  - lanes
+  - publish
+- phase: Fake likes and a wrong total
+  minutes: 7
+  steps:
+  - never-backwards
+  - rebuild
+probes:
+- step: one-row
+  first: Two likes on Paper Boats arrive at the same moment. Does your design count both?
+  push:
+  - What if the server reads the count, adds one and writes it back?
+  good: Lets the database add one as a single locked step, so likes at the same moment both count. Knows
+    that a read, then a write, from the server loses one.
+- step: like-state
+  first: Noor, a viewer, likes Paper Boats on her phone. The reply is lost, so the phone sends it again.
+    She unlikes on her laptop, then one more retry from the phone arrives. What's the count?
+  push:
+  - Does an id per request fix it?
+  - How does the server know the retry is older than the unlike?
+  good: Treats a like as a state per person and item, not a plus one. Keeps a revision on the row; each
+    request carries the revision it saw. A repeat in the same state is done, and an older one with a different
+    state is refused. The count moves only on a flip, in the same transaction. Noor ends with no like.
+- step: view-ticket
+  first: Noor's phone sends one view report twice, and she watches again later. How many views, and how
+    do you tell?
+  push:
+  - Could the app make up an id per playback?
+  - How long do you keep what you need to spot a repeat?
+  good: Two views. The player service signs a ticket per playback; a receipt per ticket id, unique, in
+    the same transaction as the count. Receipts kept a day past the ticket's {{ticket_days}} life, and
+    expired tickets refused by the server's clock.
+- step: count-later
+  first: 'Paper Boats goes viral: {{viral_likes_hour}}, and a burst of {{stress_views}}. What breaks first?'
+  push:
+  - Do the viral hour's likes alone break one row?
+  - Where does a view wait now?
+  good: 'Divides first: {{viral_like_rate}} fits a row of about {{row_rate}}, and the view burst doesn''t.
+    Takes the total out of the request: saves the action, puts an event on a log, answers, and lets workers
+    write each total once a second. Splits like rows over shards by person and receipts by ticket id, for
+    {{burst_events}} at peak with a burst. Waits for a second copy before answering, in the database, the
+    log and the counting store. Knows counter rows split per shard also work, and says what the log buys:
+    batched totals, no busy row, events to read again.'
+- step: outbox
+  first: The server saves Noor's like, then crashes before the event reaches your log. What happens?
+  push:
+  - What if you write the event first?
+  good: Writes the event into a table in the same transaction as the like row; a relay sends unsent rows
+    and marks them sent. Says an event may be sent twice but never lost, and that a log outage only delays
+    totals. Counts {{writes_per_action}} per action (the row, the outbox row, marking it, clearing it), so
+    about {{db_shards}} at half load.
+- step: apply-once
+  first: A counting worker adds a batch, then dies before it saves how far it read. What does its replacement
+    do?
+  push:
+  - What about an event resent further along?
+  - What if the old worker wakes up?
+  good: Saves totals, what was applied and the log position in one transaction. Views by ticket id, kept
+    {{id_days}}, twice the log's life; likes by the latest revision per person and item. The save checks
+    the position is unchanged, so a stale worker fails. Sizes the counting store for one id per view, about
+    {{counting_shards}} shards.
+- step: lanes
+  first: All of Paper Boats's {{stress_views}} land on one worker that takes about {{worker_rate}}. What
+    now?
+  push:
+  - Does adding workers help?
+  - If you split one item's events, how do you still catch repeats?
+  good: Splits the log by the event's own id, so copies of one event meet on one worker while the item
+    spreads. Keeps a subtotal per item per partition, and sums them. Sizes about {{partitions}} at half
+    load.
+- step: publish
+  first: Pages look up totals {{peak_reads}} at peak. What does one lookup read?
+  push:
+  - Can the number a viewer sees ever go down on refresh?
+  good: One record per item, summed by one owner at most once a second, saved with a version and cached.
+    The owner finds changed items on a saved list, and clears an entry only if its change number hasn't
+    moved. The saved record and the cache keep only a newer version, and the app keeps the highest version
+    it saw. About {{read_servers}} read servers.
+- step: never-backwards
+  first: Paper Boats shows 12,400 likes. Moderation finds 2,000 came from bots. The public number may
+    never fall. What does the page show?
+  push:
+  - How do the fake likes come out of the count?
+  - What does that cost a busy item?
+  good: 'Keeps a valid total and a shown total, the larger of the last shown and the valid: the page shows
+    12,400 and the dashboard 10,400. A mark is a row change through the same path, and a like counts only
+    when on and unmarked. Lists bot accounts before sweeping their rows. Says the public number stands
+    still until the valid total passes it, and an ordinary unlike is held the same way.'
+- step: rebuild
+  first: A release counted an hour of Paper Boats's views twice. Views keep coming. How do you fix the
+    total?
+  push:
+  - How do you know the fix is right before you switch?
+  good: Rebuilds counting's state as it was before the bug, from a daily copy and the store's change history,
+    into a shadow. Runs the fixed code over every partition, compares at the same log position, then hands
+    over one partition at a time, shutting out the live worker. Keeps the log {{log_days}}. The shown view
+    total holds until real views catch up.
+- step: hot-cold
+  first: Most items get a few views a day. Do they need a subtotal on every partition?
+  good: Splits a quiet item's views by item id and a busy one's by ticket id from a set moment, decided
+    by when each event was made, so a resend still meets its first copy. Keeps likes split by person and
+    item, since their state lives on the partition. A relay with a stale busy list stops sending.
+- step: own-heart
+  first: A feed shows twenty items. How does Noor see her own hearts, and her like in the number?
+  good: Like rows split by person, so one query on a copy of her shard reads all twenty. The app adds
+    one to the number when she likes, never subtracts, and shows the larger of its number and the record's.
+- step: machine-dies
+  first: A database machine dies just after answering Noor. Is her like lost?
+  good: 'No: a write waits for a second machine''s copy before the answer. Three copies, so one can be
+    down. The relay marks a row sent only once two copies of the log hold the event, and the counting
+    store waits too, or a failover would show lower totals.'
+- step: stall
+  first: Counting stops for an hour. What do people see?
+  good: Likes and views are still saved and answered. Events wait in the log for up to {{log_days}}. Pages
+    show the last totals with their age. Workers catch up at their full rate, and totals never go back.
+- step: forget
+  first: When can counting forget a view's ticket id?
+  good: 'Only once no path can bring the event back. Relays refuse rows older than the log''s life, so
+    a late copy lives one more log life; ids are kept twice the log''s life, {{id_days}}.'
+wrong_roads:
+- says: Add one per like request and take one per unlike
+  exposes: A resent like counts twice, and a late retry undoes an unlike.
+  shows: like-requests@requests
+- says: One view per person and item
+  exposes: 'It counts viewers, not views: a second playback is lost.'
+  shows: playbacks@reports
+- says: Add one to the item's row inside every request
+  exposes: A burst of {{stress_views}} waits on one row's lock, which takes about {{row_rate}}.
+- says: Save the like, then send its event to the log
+  exposes: A crash between the two loses the event, and a saved like is never counted.
+- says: Trust the log to deliver each event once
+  exposes: The relay resends, and a replacement worker rereads after a crash.
+- says: Spread one item's events at random
+  exposes: Copies of one event land on different workers, so repeats get through.
+- says: Show the valid total after fake likes come out
+  exposes: The public number falls, which the product forbids.
+  shows: bot-likes@shown
+- says: Recount from the source tables to fix a bug
+  exposes: Actions land mid-scan, and receipts only go back {{receipt_days}}.
+levels:
+  mid: Treats a like as a row per person and item, and a view as one per playback. Moves counting off
+    the request, behind a log, with batched writes. Reaches saving the event with the like, and a cached
+    total, with help.
+  senior: Adds revisions so a late retry can't undo an unlike, and signed tickets with receipts. Divides
+    the viral hour against one row before blaming it. Saves events with the like, counts each event once
+    with ids and the position saved together, and splits a busy item by event id.
+  staff: Versions every record so no path shows a lower number, keeps a valid and a shown total, and says
+    what holding the shown one costs. Fences a stale worker, and rebuilds a wrong total from the log in
+    a shadow. Covers a machine failing, counting stalling, and quiet items.
+rubric:
+- dimension: requirements
+  strong: Asks what a like and a view are, whether likes can be taken back, who marks fake likes, whether
+    the number may fall, and how fresh it must be.
+  weak: Counts every click as plus one, and never asks what a like or a view is.
+  level:
+    mid: Asks whether a like can be taken back once the opening is given.
+    senior: Separates a like, a state, from a view, a playback, before designing.
+    staff: Asks about fake likes and never going backwards up front, and sees they clash.
+- dimension: estimation
+  strong: 'Divides where it decides something: the viral hour against one row, the burst against one row
+    and one worker, the reads at peak.'
+  weak: Assumes a million likes an hour must break one row, or does arithmetic that decides nothing.
+  level:
+    mid: Compares the burst with what one row takes.
+    senior: Shows the viral hour's likes fit one row, and the view burst doesn't.
+    staff: Sizes partitions and read servers at half load, and the ids kept for repeats.
+- dimension: architecture
+  strong: Like rows with revisions and view receipts on shards, an outbox and relay, a log split by event
+    id, workers writing lanes, publishers, a cache and read servers.
+  weak: One counter per item, written on every request and read on every page.
+  level:
+    mid: Reaches a log, counting workers and a cached total.
+    senior: Adds the outbox, and splits by event id with lanes.
+    staff: Adds versioned records, the store's history and a shadow for rebuilds, each tied to a need.
+- dimension: deepDive
+  strong: Walks a late retry, a relay resend and a worker crash, and shows each counts once. Explains
+    why splitting by event id keeps the repeat check.
+  weak: Says the log delivers once, or drops repeats only at the API.
+  level:
+    mid: Finds the late-retry case once shown the four requests.
+    senior: Designs counting each event once across a crash, without help.
+    staff: Fences a stale worker, and orders a moderation mark against an unlike.
+- dimension: tradeoffs
+  strong: 'Says what each choice costs: freshness for counting later, storage for ids, lanes for a busy
+    item, a public number that stands still after removal.'
+  weak: Presents every choice as free, or claims the shown number is exact.
+  level:
+    mid: Names the delay of counting later once asked.
+    senior: Weighs request ids against revisions, and sizes the ids kept.
+    staff: Says plainly that never backwards and exact can't both hold, and which number is which.
+- dimension: communication
+  strong: Starts simple, and names the retry, crash or number that breaks each step before fixing it.
+  weak: Draws the final system first, and can't say why each part is there.
+  level:
+    mid: Explains each part when asked why it's there.
+    senior: Leads the design, naming what breaks before each change.
+    staff: Keeps time across phases, and steers to the hardest open problem.
+notes: 'Never hand over a fix. When a candidate is stuck, ask a smaller question about the case, such
+  as what the server knows about the late retry. Don''t describe a mechanism or give its sizes; the good
+  answers are for judging, not for saying. Listen first for what a like and a view are: most candidates
+  count both as plus one. Let the candidate''s own walk through Noor''s four requests show the late retry;
+  don''t point at it. On the viral hour, a strong candidate divides before blaming the row; the view burst
+  is what breaks it. Don''t name the outbox, the highest-shown number or counting once for them. A candidate
+  who uses request ids for likes, and keeps them, is fine at mid; ask about a tap made before an unlike
+  and delivered after it. Adding up views in the API server''s memory and answering at once is a wrong
+  road, since a restart loses views already confirmed. A counting worker summing a second in memory is
+  fine, since the log still holds every event. Showing the valid total and never removing fake likes both
+  fail the scope; only a held shown total beside a separate valid one meets it. Judge by what the candidate
+  reached alone: a step reached only after a nudge counts a level lower. Keep to the phase minutes, and
+  move on when a phase runs out, so every phase gets asked.'
