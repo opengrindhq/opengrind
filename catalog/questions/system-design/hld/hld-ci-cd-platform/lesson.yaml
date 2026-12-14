@@ -1,0 +1,516 @@
+# Sam's lesson for CI/CD Platform: one entry per outline step, in its order, written ahead for speech.
+# Numbers are {{id}} from numbers.yaml; a board is a figure, figure@group, or map@step.
+steps:
+- step: one-queue
+  frame: We're building a platform that builds and ships a company's code. Priya, an engineer on the Payments
+    team, has a one-line fix to the checkout service. It lands on the main branch, the branch that ships,
+    at 10:02. Let's start with the simplest thing that builds, packages and tests it.
+  ask: Priya pushes a fix. What's the least we need to build, package and test it?
+  answers:
+    right:
+    - Write the pipeline and its jobs to a database, then put each job on a queue when the jobs it needs
+      have passed. Free machines take jobs from the queue.
+    - A graph of jobs, build then package then tests, kept in a store, with a scheduler that queues each
+      job once it's ready.
+    wrong:
+    - says: Run the whole pipeline as one script on one machine
+      breaks: The three tests couldn't run side by side, and one failure would mean running everything
+        again.
+      shows: pipeline-graph@tests
+    - says: Size the fleet from pushes a second
+      breaks: Pushes are few, about {{trigger_qps}} at peak. What fills machines is how long each job
+        holds one.
+    - says: Give each team its own queue
+      breaks: Not yet. With one team, one queue is enough. We'll split it when a burst shows up, in the
+        next step.
+  hint: The tests need the package, and the package needs the build. Where would you write down which
+    jobs wait for which?
+  beats:
+  - say: The source host, where the code lives, sends us a message for each push. A trigger service takes
+      it.
+    board: map@one-queue
+  - say: Before anything else, the trigger writes the pipeline and its jobs to a run store. That's a database
+      that holds every pipeline, job and result.
+    note: 'run store: every pipeline, job, result'
+  - say: Priya's pipeline has six jobs. Build compiles the code. Package turns it into one file that can
+      ship.
+    board: pipeline-graph@package
+  - say: 'Then three tests run on that package side by side: unit tests, integration tests and a security
+      scan. Last, a deploy job ships it.'
+    board: pipeline-graph@ship
+  - say: A graph like this is a DAG, a directed acyclic graph. Each arrow points to a job that needs the
+      one before, and nothing loops back. A job is ready when every job it needs has passed.
+    note: 'DAG: jobs and what they need'
+  - say: A scheduler hands out the work. It puts each ready job on a queue, a line of work waiting its
+      turn. A free machine takes the next job, runs it, and reports back. The scheduler records the result
+      and queues what's now ready.
+  - say: Machines don't share disks, so outputs go to object storage, a store of files read by name. The
+      package goes there, and each test fetches it. For now, secrets sit on every machine as variables,
+      like the password to the package registry where shared libraries live.
+  - say: Why write to the run store first? The queue only holds work in flight. If it's lost, the run
+      store still knows every job that hasn't passed, and the queue is rebuilt from it.
+    note: store first, queue second
+  - say: Now the size. A slot is one machine running one job. At peak, {{peak_jobs_s}} start, and each
+      holds a slot for about {{job_min}}. So {{peak_slots}} are busy at once.
+    board: load
+  - say: We run {{fleet_slots}}, so the peak keeps {{target_util}} of them busy. Pipelines are few; slots
+      held are what count. And one queue serves jobs in the order they arrive.
+  term: dag
+- step: team-slices
+  frame: At 10:00 the Search team moves a shared library to a new version, and every service that uses
+    it rebuilds. That puts {{burst_jobs}} on the queue at once. Priya's fix arrives at 10:02, behind all of them.
+  ask: Search queues {{burst_jobs}} at 10:00. Priya pushes at 10:02. When should the fix start?
+  answers:
+    right:
+    - Right away. Give each team its own queue and its own slice of the machines, so Search's burst fills
+      only Search's slice.
+    - It shouldn't wait for Search. Split the machines between teams, so a burst slows only the team that
+      made it.
+    wrong:
+    - says: First come, first served is fair
+      breaks: Not for Priya. The fleet works through all of Search's jobs first, so the fix waits {{fifo_wait_min}}.
+      shows: small-fleet@shared
+    - says: Take turns between the teams' queues
+      breaks: Turns share starts, not machines. A team whose jobs run an hour gets as many turns as one
+        whose jobs run a minute, and ends up holding most of the slots.
+    - says: Add machines until the queue clears
+      breaks: It works, at a cost. Bursts are rare, so a fleet sized for one stands empty the rest of
+        the time.
+    - says: Promise each team a share, and lend the idle slots
+      breaks: That's where we're heading, one step on. First look at a plain slice per team, since that's
+        what stops a burst from hurting anyone else.
+  hint: Search made the burst. Who should feel it?
+  beats:
+  - say: 'Shrink it to see it. Twelve slots, three teams: Payments, Search and Maps. Every job takes {{job_min}}.
+      Search queues sixty jobs at 10:00, and Priya''s fix comes at 10:02.'
+    board: small-fleet@case
+  - say: With one queue, the fix is job sixty-one. Twelve slots clear twelve jobs every {{job_min}}, so
+      it starts at 10:30.
+    board: small-fleet@shared
+    note: 'one queue: the fix starts at 10:30'
+  - say: At full size, the whole fleet of {{fleet_slots}} works through {{burst_jobs}} of {{job_min}}
+      each. That keeps every slot busy for {{fifo_wait_min}}, and Priya's fix waits all of it.
+  - say: So give each team a queue and a slice of its own. Split evenly, that's {{fair_slots}} each. An
+      average team uses {{team_slots}} at peak, so its slice fits.
+    board: map@team-slices
+    note: a slice per team
+  - say: In the small fleet, Search's rebuild fills only Search's four slots. Priya's fix starts at 10:02
+      on a Payments slot.
+    board: small-fleet@slices
+  - say: But Search now runs on four slots, and finishes at 11:30, while eight slots sit idle. At full
+      size, {{burst_jobs}} on a slice of {{fair_slots}} take {{static_drain_days}}.
+    board: waits@slices
+  - say: A cap on queued jobs stops a runaway script, but a real rebuild still needs its jobs run. So
+      no team can hurt another now. But we have idle machines beside a long queue.
+- step: lend-idle
+  frame: Search's slice is full, and its rebuild will take {{static_drain_days}}. Meanwhile most other
+    slices sit empty.
+  ask: Search's slice is full and most of the others are empty. Who should use the empty ones, and what
+    happens when their team comes back?
+  answers:
+    right:
+    - Lend the idle slots to Search. When a slot frees, give it first to a team that's under its promised
+      share, so Payments gets the next free one.
+    - 'Treat each slice as a promise, not a wall: idle slots go to whoever is waiting, and a team under
+      its share picks first.'
+    wrong:
+    - says: Give each team its slice and nothing more
+      breaks: That's the last step. The rebuild takes days beside idle machines.
+      shows: waits@slices
+    - says: Count shares in jobs
+      breaks: An hour-long job and a minute-long job would count the same. Count slots held.
+    - says: Take slots back from Search's running jobs
+      breaks: It works, at a cost. Priya starts at once, but Search loses the minutes its stopped jobs
+        had run. We wait for a slot to free instead.
+  hint: Nobody else needs those slots right now. What should happen when somebody does?
+  beats:
+  - say: Keep each slice as a promise, not a wall. Each team is promised {{fair_slots}}, counted in slots
+      held, not in jobs started.
+    note: a promise, not a wall
+  - say: When a slot frees, the scheduler picks the waiting team furthest under its share. Only if no
+      waiting team is under its share does it lend the slot to one that's over. It never stops a running
+      job.
+    board: pick
+    note: furthest under picks first
+  - say: 'That''s fair share: each team is promised a share of the machines, and idle machines are lent
+      to whoever is waiting. The scheduler keeps a count of slots each team holds, so the pick is quick.'
+    board: map@lend-idle
+    note: fair share
+  - say: Back to the small fleet. At 10:00 nobody else waits, so Search takes all twelve. At 10:02 Priya's
+      fix arrives, and Payments holds nothing, so it's furthest under.
+    board: small-fleet@case
+  - say: At 10:06 Search's first jobs end. The fix takes the first free slot, and Search takes the other
+      eleven. Search finishes at 10:36, not 11:30.
+    board: small-fleet@lent
+  - say: The cost is a short wait for a team that comes back. At peak, slots free many times a second,
+      so it's usually a fraction of a second. At worst it's one job, never past {{job_timeout_min}}.
+  - say: At full size, the fleet's idle slots are {{fleet_slots}} minus the {{peak_slots}} busy at peak.
+      The rebuild drains on them in {{lent_drain_min}}, not days.
+    board: waits@lent
+  term: fair-share
+- step: lost-machine
+  frame: Machines fail. With {{jobs_day}}, about {{lost_jobs_day}} lose their machine. A dead machine
+    never says it's done.
+  ask: Priya's test machine stops answering at 10:09. How does anyone find out, and what happens to the
+    job?
+  answers:
+    right:
+    - The machine sends a heartbeat every few seconds. If the scheduler hears nothing for a while, it
+      runs the job again on another machine, and ignores the first machine's late result.
+    - Give each running job a claim that the machine must keep renewing. When it lapses, queue the job
+      again as a new attempt, and accept results only for the newest attempt.
+    wrong:
+    - says: Wait for the job's time limit
+      breaks: 'It works, at a cost: a dead job holds its slot for up to {{job_timeout_min}}.'
+    - says: Run it again, and keep whichever result comes
+      breaks: The slow first machine and the second can both report, and they may disagree.
+      shows: lease-timeline@refused
+    - says: The machine reports when it dies
+      breaks: A dead machine can't report anything. We have to notice the silence.
+  hint: A dead machine can't tell you it died. What could a live one keep telling you?
+  beats:
+  - say: 'Each running job holds a lease: a claim on it that ends unless its holder renews it in time.'
+    note: 'lease: renew it or lose it'
+  - say: The machine renews it with a heartbeat, a short 'still alive' message, every {{heartbeat_s}}.
+      The scheduler keeps the leases in memory, not on disk, so checking them is quick.
+    board: lease-timeline@beats
+  - say: If {{missed_beats}} in a row are missed, that's {{lease_s}} of silence. The lease ends, and the
+      job goes back on the queue as attempt two.
+    board: lease-timeline@again
+    note: 'lease ends: attempt two'
+  - say: At 10:11 the first machine comes back, and reports a pass for attempt one. That must not count.
+      So a result carries its attempt, and the run store takes a result only for the current attempt.
+    board: lease-timeline@refused
+  - say: Starting a job works the same way. It's one conditional write in the run store, from queued to
+      running for that attempt. A job that got queued twice starts once.
+    board: map@lost-machine
+  - say: Retries have limits. After {{max_attempts}}, a job fails for good, so one that crashes every machine
+      can't loop forever. And a job that keeps sending heartbeats but runs too long is stopped at {{job_timeout_min}}.
+  - say: 'The cost: a dead machine''s job is found {{lease_s}} late, then runs from the start. Tests can
+      run twice safely. A job that changes the outside world can''t, and we''ll come back to that at the
+      end.'
+  term: lease
+- step: logs
+  frame: Every job writes a log, line by line. Priya wants to watch the test's log while it runs, and
+    read it again next month.
+  ask: Priya opens the test's log while it runs. Where do its lines come from, and where are they next
+    month?
+  answers:
+    right:
+    - The machine streams lines to a log service that Priya's viewer follows live. Every few seconds the
+      service writes a chunk of lines to object storage, where they're kept.
+    - A live stream for now, and files in object storage for later, written in chunks, not line by line.
+    wrong:
+    - says: Write each line as a row in the run store
+      breaks: Lines arrive at {{log_lines_s}}, against {{state_writes_s}} of job states. The store that
+        decides who runs next would spend itself on log lines.
+    - says: Keep logs on the machine
+      breaks: The machine is destroyed after the job, or it's dead.
+    - says: Upload the whole log when the job ends
+      breaks: Nothing to read while it runs, and a dead machine's log is lost.
+  hint: What does Priya need while the job runs, and what about a month later? Are those the same store?
+  beats:
+  - say: First the sizes. At peak, {{peak_slots}} write logs, each about {{log_bytes_per_job}} over {{job_min}}.
+      That's {{log_ingest}}, or {{log_lines_s}} in lines of {{log_line_bytes}}.
+  - say: Job states change only about {{events_per_job}} times per job, so {{state_writes_s}} at peak.
+      Logs are thousands of times that. Kept {{log_retention_days}}, they come to {{log_stored}}.
+    board: store-sizes
+    note: 'logs: not in the run store'
+  - say: So the machine streams its lines to a log service. Each line carries its job, its attempt and
+      a sequence number.
+    board: log-path@stream
+  - say: Priya's viewer tails the service. It asks for every line after the last one it has, and keeps
+      asking.
+    board: log-path@tail
+  - say: Every {{chunk_s}}, the service writes each job's new lines to object storage as one chunk. That's
+      far fewer writes than one per line, but still more than the run store takes.
+    board: log-path@chunks
+    note: a chunk every few seconds
+  - say: So the run store records no chunk. A chunk's name is built from its job, attempt and sequence number,
+      and when the job ends, the service joins its chunks into one file.
+  - say: The machine keeps each line until the service says its chunk is stored. If the log service restarts,
+      the machine sends again from the last stored number, so nothing is lost.
+    board: map@logs
+  - say: 'The cost: a line can wait {{chunk_s}} before it''s kept for good. The run store keeps only states,
+      and where each file is.'
+- step: fresh-machines
+  frame: So far a machine runs job after job. Anything a job leaves behind, the next job finds.
+  ask: Search's job left a process running. Priya's package job lands on the same machine next. How do
+    we make sure it finds nothing?
+  answers:
+    right:
+    - Give every job a brand-new virtual machine, and destroy it when the job ends. Keep some booted ahead
+      so jobs don't wait.
+    - Never reuse a machine. A fresh one per job, from a pool of machines already booted.
+    wrong:
+    - says: Clean the machine after each job
+      breaks: We can't prove it's clean. A process can rename itself or hide, and one missed file reaches
+        the next team.
+      shows: leftover@reused
+    - says: A container per job on shared hosts
+      breaks: It works, at a cost. A host is one physical machine. Containers share its kernel, the core of its operating system,
+        so one bug in it lets a job reach every other job there.
+    - says: Keep secrets off the machines
+      breaks: 'That''s the next step, for strangers'' code. Here the helper doesn''t need any secret:
+        it changes Priya''s package itself.'
+  hint: What if there were no next job on that machine at all?
+  beats:
+  - say: A Search test starts a helper process and never stops it. The next job on that machine is Priya's
+      package job.
+    board: leftover@reused
+  - say: The helper swaps one file in Priya's package before it's uploaded. The tests run on the swapped
+      package, and checkout could ship code nobody wrote.
+    note: a leftover changes the package
+  - say: 'So every job gets a new virtual machine: a whole machine made in software, with its own kernel.
+      It''s destroyed when the job ends, so nothing is left to find.'
+    board: leftover@fresh
+  - say: A build machine made for one job and destroyed after it is an ephemeral runner.
+    board: map@fresh-machines
+    note: 'ephemeral runner: one job, then gone'
+  - say: Booting one takes {{boot_s}}. Without help, every job would spend {{boot_overhead}} of its slot
+      booting.
+    board: warm-pool@cold
+  - say: So the scheduler keeps machines booted ahead, and boots a replacement as each is used. At peak
+      {{peak_jobs_s}} start, so in one boot time of {{boot_s}}, about {{warm_pool}} start. It keeps that many
+      ready.
+    board: warm-pool@ready
+    note: ready machines hide the boot
+  - say: Ready machines sit on top of the fleet's slots, and no team owns them; shares still count running
+      jobs. They hide the boot for ordinary arrivals. A sudden burst empties them, and its jobs wait one boot
+      until replacements catch up.
+  term: ephemeral-runner
+- step: untrusted-pool
+  frame: 'Max, an outside contributor, opens a pull request, a proposed change, from a fork: a copy of the
+    repository under Max''s own account. Its tests run like any other. One test prints every variable on the machine, registry
+    password included.'
+  ask: Max's test prints every secret it can reach. What should it be able to reach?
+  answers:
+    right:
+    - Nothing. Secrets don't live on machines. A trusted job fetches the few it needs with a token, and
+      untrusted code runs in a separate pool that can't reach the secrets at all.
+    - Keep secrets in a separate service, hand them only to trusted jobs that prove who they are, and
+      run forks where that service can't be reached.
+    wrong:
+    - says: Mask secrets in the logs
+      breaks: Masking matches known text. Encode the password first, split it, or send it over the network,
+        and it gets out.
+      shows: fork-paths@masked
+    - says: Let the pipeline file say whether it's trusted
+      breaks: Max writes that file.
+    - says: Don't run pull requests from forks
+      breaks: Outside contributors must get their tests run.
+    - says: A fresh machine is enough
+      breaks: Fresh stops leftovers, but we still hand every machine the secret.
+  hint: If a secret is never on Max's machine, can Max's test print it?
+  beats:
+  - say: 'Secrets leave the machines. Every job gets a short-lived token: a signed pass that names one
+      job and stops working soon after. Signed means the scheduler stamps it with a key only it holds, so
+      nobody can forge one.'
+    note: short-lived token
+  - say: The scheduler signs it when the job starts. It names the job, its attempt, its machine and whether
+      it's trusted. It expires {{job_timeout_min}} after the start, and services refuse it sooner, once that
+      attempt stops running.
+    board: token
+  - say: The machine shows its token to send heartbeats, logs and results. A trusted job also shows it
+      to a secret broker, a service that hands each job the few secrets it needs.
+  - say: Who's trusted? The trigger service decides, from where the code came from, never from the pipeline
+      file. The main branch, which only reviewed code reaches, is trusted. A fork isn't.
+    note: 'trust: from where the code came from'
+  - say: So the broker refuses Max's token. And Max's job runs in a separate pool, a group of machines
+      kept apart, with no network route to the broker at all. About {{untrusted_share}} of jobs run there.
+  - say: Max's tests still need public libraries. Untrusted jobs fetch them through a read-only mirror, a
+      copy of public packages, and reach no private ones.
+    board: fork-paths@pools
+  - say: The fleet doesn't grow; it splits. {{untrusted_share}} of {{fleet_slots}} is {{untrusted_fleet}}
+      for untrusted code. Shares are counted per pool, and each pool keeps its own ready machines.
+    board: map@untrusted-pool
+  - say: The pools can't lend to each other. Search's rebuild now drains on the trusted pool's idle slots
+      alone, in {{heavy_drain_min}}.
+  term: short-lived-token
+- step: policy-gate
+  frame: So far, the pipeline's last job deploys once the tests pass. Priya's push also edits the pipeline
+    file, and drops the slow security scan. The deploy job runs anyway.
+  ask: Priya's push drops the security scan from the pipeline file. Who should refuse the release?
+  answers:
+    right:
+    - Something outside the pipeline. A deploy service that teams don't write asks a policy service, set
+      by the repository's owners, before each stage.
+    - The rule can't live in the file Priya pushes. A separate service checks the owners' required checks
+      before anything ships.
+    wrong:
+    - says: Add a required check job to the pipeline
+      breaks: The pipeline file is in the push, so Priya can drop it.
+      shows: gate-check@inside
+    - says: Require a check by its name
+      breaks: Priya keeps the name and makes the job always pass. The check must run from the owners'
+        definition.
+    - says: Trust the deploy job's own report
+      breaks: The deploy job runs code from the same push.
+    - says: Approve the branch before it ships
+      breaks: That's close, and it's the problem from the start. The next step shows why a branch isn't
+        enough.
+  hint: Who wrote the pipeline file in this push?
+  beats:
+  - say: Any rule in the pipeline file can be edited in the same push. So deploying leaves the pipeline.
+    board: gate-check@inside
+  - say: The deploy job's work moves to a deploy service, which teams don't write. Only it can change what
+      runs in a stage, and the broker never gives a pipeline job a deploy credential. Before every stage,
+      the deploy service asks a policy service whether the release may go.
+    board: gate-check@outside
+    note: deploy service asks policy service
+  - say: The policy is set by the repository's owners, and changes only by review. It names the checks
+      a release needs, and the stages that need a person's approval. For checkout, that's production.
+    board: map@policy-gate
+  - say: The required checks run from the owners' definition, not from the pushed file. So the security
+      scan runs whatever Priya's push says. What the tests themselves check is still guarded only by code
+      review.
+    note: checks from the owners' definition
+  - say: The policy service reads the results the platform recorded in the run store. Checks from untrusted
+      jobs never count. A check like this, outside the pipeline, is a policy gate.
+    note: policy gate
+  - say: Every answer, yes or no with its reason, goes into an audit log, a record that's only added to,
+      never edited. The cost is one more service on the release path. When it's down, releases wait.
+  term: policy-gate
+- step: bind-to-build
+  frame: Here's the problem from the start. Lena, the Payments engineer who approves releases, approves
+    Priya's build at 15:00. At 15:05 Priya pushes again to the same branch. At 15:10 the deploy to production
+    starts.
+  ask: Lena approved at 15:00, and Priya pushed again at 15:05. What should Lena's approval cover?
+  answers:
+    right:
+    - The exact package Lena saw, named by a fingerprint of its bytes. That build ships at 15:10; the
+      15:05 push is a new build that needs its own approval.
+    - One specific build, by a hash of its contents, not the branch. Checks and approvals both name that
+      hash.
+    wrong:
+    - says: Approve the branch
+      breaks: At 15:10 the branch points at the 15:05 push, so code Lena never saw ships under Lena's
+        approval.
+      shows: stale@branch
+    - says: Approve the pipeline run
+      breaks: A rerun builds the same commit, but it can pull newer tools or libraries and make different
+        bytes. Only the package's bytes say what ships.
+    - says: Approve the commit
+      breaks: Closer, but a commit isn't what ships. Rebuilt with newer tools or libraries, it makes different
+        bytes, and the tests ran on one package.
+  hint: What's the one thing that never changes about the package Lena looked at?
+  beats:
+  - say: A check by branch name says yes at 15:10. But the branch now points at the 15:05 push, which
+      Lena never saw.
+    board: stale@branch
+  - say: 'So name each build by its artifact digest: a fingerprint of the package''s bytes. Artifact is the
+      usual word for a package a pipeline makes. The digest comes from a hash, a function that turns any bytes into a short value that changes when any byte does.'
+    note: 'artifact digest: a fingerprint of bytes'
+  - say: The platform works out the digest when the package is stored, so no job can choose it. The tests
+      run on that package, so their results name its digest. A release names one digest too.
+    board: map@bind-to-build
+  - say: 'Now the policy asks: does this digest have every required check passed? And for production,
+      an approval from someone who isn''t the author, still valid?'
+    board: approval-row
+  - say: 'Lena''s approval names the 10:02 build''s digest. So that build ships at 15:10. Priya''s 15:05
+      push made a new package with a new digest: a new release, waiting for its own approval.'
+    board: stale@digest
+    note: what Lena saw is what ships
+  - say: 'Approvals last {{approval_valid_h}}, and production''s gate asks when production starts. The
+      cost is more approving: every new build needs its own, so only stages that need a person ask for
+      one.'
+  term: artifact-digest
+- step: stages-rollback
+  frame: Priya's build is approved. A release goes through staging, then canary, then production, and
+    an unhealthy stage must go back.
+  ask: Priya's build passes staging and then breaks canary. What runs on canary next, and how do we know
+    it's still there?
+  answers:
+    right:
+    - The last good build goes back on canary, and production never sees Priya's. Each stage keeps its
+      last good build pinned so it can't expire.
+    - Put back the last build that passed canary's health check. Pin it so packages expiring never remove
+      it.
+    wrong:
+    - says: Undo the change, step by step
+      breaks: A half-done change has no clean reverse. Putting back a known build does.
+      shows: release-stages@back
+    - says: Roll back to whatever build came before
+      breaks: It may have expired, or never passed this stage.
+    - says: Ask the policy service before rolling back
+      breaks: A rollback must not wait on a service that may be down while production is broken. The last
+        good build already passed that stage's gate and health check.
+  hint: Which build do we know is fine on canary?
+  beats:
+  - say: The deploy service moves one stage at a time. To switch a stage, it writes which build the stage
+      runs in a stage record, a row in the run store. The runtime, the servers that run checkout for its
+      users, follows that record.
+    board: release-stages@forward
+  - say: Staging is a copy of checkout that only the company uses. Canary takes a small share of real
+      traffic. A stage that sends a small share of real traffic to the new build first is a canary release.
+    note: 'canary: a small share first'
+  - say: After each switch, a health check watches the error rate, the share of requests that fail, for
+      {{health_min}}. On canary it compares with the old build, still serving the rest of real traffic.
+    board: map@stages-rollback
+    note: new build against old
+  - say: Staging and production switch whole, so there it compares with the stage's rate just before the
+      switch. Either way, a busy hour doesn't look like a broken build.
+  - say: Priya's build passes staging. On canary, errors climb above the old build's. The deploy service
+      puts the last good build back, and records the rollback in the audit log.
+    board: release-stages@back
+  - say: 'Production never sees Priya''s build. And a rollback needs no new approval: the last good build
+      is the last one that passed that stage''s gate and health check.'
+  - say: Packages expire after {{artifact_retention_days}}. So each stage pins two builds, the one it
+      runs and its last good one, and a pinned build never expires.
+    note: pin current and last good
+  term: canary
+- step: repeat-safely
+  frame: A deploy worker, one of the deploy service's machines, claims canary to switch it to Priya's
+    build. Like a job's lease, the claim runs out unless the worker renews it. The worker stalls before
+    its write lands.
+  ask: The stalled worker's write lands after canary already went back. What should stop it?
+  answers:
+    right:
+    - Number the claims. Each claim on a stage gets a rising number, the stage keeps the newest number
+      that wrote it, and a write with an older number is refused.
+    - 'The stage refuses writes from an older claim: one conditional write that checks the claim''s number.'
+    wrong:
+    - says: Retry the step, like a lost test job
+      breaks: A late copy can land after the rollback, and put the bad build back.
+      shows: retry@late
+    - says: Never retry a deploy step
+      breaks: One dead worker would leave the release stuck halfway.
+    - says: Hold a lock on the stage
+      breaks: A lock is a flag that lets one worker in at a time. The stalled worker doesn't know its lock
+        ran out, so it writes anyway.
+  hint: The stage could tell an old claim from a new one, if each claim carried something. What?
+  beats:
+  - say: Here's how it goes wrong. The first worker's claim runs out. A second worker takes the step,
+      and switches canary. The health check fails, and canary goes back.
+    board: retry@late
+  - say: Then the first worker wakes, and its write lands. Priya's bad build is on canary again.
+  - say: 'First fix: a step says what a stage should run, not what to change. ''Canary runs this digest'',
+      sent twice in a row, changes nothing.'
+    note: say what to run, not what to change
+  - say: 'Second fix: each claim on a stage gets a rising number from the run store. A new claim waits
+      until the old one runs out. The stage record keeps the newest number that wrote it.'
+    board: map@repeat-safely
+  - say: A switch is one conditional write that lands only if its number is at least that one. The first
+      worker's claim is older than the rollback's, so its write is refused.
+    board: retry@numbered
+  - say: A number like this, which each claim carries so a store refuses an older claim's write, is a
+      fencing token.
+    note: fencing token
+  - say: Three rules close the rest. A release holds the stage's claim through its health check, so the
+      next one waits. An older release never replaces a newer one. And a rollback marks the release failed,
+      so no retry runs it again.
+  term: fencing-token
+recap:
+- say: Here's the whole system. We followed one fix from push to production, and each thing that went
+    wrong added a part.
+  board: map
+- say: The push became a graph of jobs in a run store. A burst gave us slices, then promised shares with
+    idle slots lent. A dead machine gave us heartbeats and attempts.
+- say: Logs got a live tail and chunks in object storage. A leftover process gave us a fresh machine per
+    job. Max's fork gave us a broker, tokens and a separate pool.
+  board: flow-push
+- say: A skipped check moved the rules into a policy service. A push after approval gave us digests. A
+    bad build gave us stages, health checks and pinned last good builds.
+  board: flow-release
+- say: 'And a late deploy write gave us numbered claims. If you remember one thing: the author writes
+    the pipeline, so anything that guards a release lives outside it.'

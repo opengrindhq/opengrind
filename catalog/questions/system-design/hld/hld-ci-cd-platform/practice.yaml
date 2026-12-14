@@ -1,0 +1,190 @@
+# Practice on your own: the plan, and the checkpoints a design must pass, three hints each.
+brief: Design a CI/CD platform for {{teams}} sharing one fleet of build machines. Every push builds, packages
+  and tests the code, then ships it through staging, canary and production. Jobs average {{job_min}},
+  one team can queue {{burst_jobs}} at once, and code from forks must never see a secret.
+plan:
+- part: 'Scope: teams, job length, bursts, trust, approvals'
+  minutes: 5
+- part: A pipeline as a graph of jobs, and the fleet's size
+  minutes: 5
+- part: Sharing machines, and machines that die
+  minutes: 12
+- part: Logs, fresh machines and secrets
+  minutes: 10
+- part: Release gates, exact builds and rollbacks
+  minutes: 13
+checkpoints:
+- id: lost-queue
+  case: The queue loses everything it holds. Which jobs still run?
+  passes: All of them. The pipeline and its jobs were written to the run store first, and the queue is
+    rebuilt from it.
+  steps:
+  - one-queue
+  hints:
+  - What holds the truth about every job?
+  - The queue only holds work in flight.
+  - Write pipelines and jobs to a database first, and rebuild the queue from it.
+- id: fleet-size
+  case: How many machines are busy at peak? Do pushes a second tell you?
+  passes: 'No. Jobs a second times job length: about {{peak_slots}} busy, so you run {{fleet_slots}}.'
+  steps:
+  - one-queue
+  hints:
+  - 'What fills a machine: a push, or a job?'
+  - A job holds its machine for its whole length.
+  - Multiply jobs a second at peak by how long each runs.
+- id: burst
+  case: Search queues {{burst_jobs}} at 10:00. Priya pushes at 10:02. When does the fix start in your
+    design?
+  passes: At once, or within a slot's freeing. A burst fills only its own team's share, not everyone's
+    queue.
+  steps:
+  - team-slices
+  - lend-idle
+  hints:
+  - With one queue, what's ahead of Priya?
+  - Who made the burst, and who should feel it?
+  - A queue per team, and a share of the machines for each.
+- id: idle-slices
+  case: Search's slice is full, and most slices sit idle. How long does the rebuild take?
+  passes: About {{lent_drain_min}}, not days. Idle slots are lent, and a team under its share picks first
+    when a slot frees.
+  steps:
+  - lend-idle
+  hints:
+  - Does anyone need those idle slots right now?
+  - A share can be a promise, not a wall.
+  - Lend idle slots; when one frees, give it to the team furthest under its share.
+- id: long-jobs
+  case: Maps runs hour-long jobs and Payments runs minute-long ones. Who ends up holding the fleet?
+  passes: Neither. Shares count slots held, not jobs started, so long jobs don't take more than their
+    share while others wait.
+  steps:
+  - lend-idle
+  - team-slices
+  hints:
+  - What does taking turns count?
+  - A job that runs an hour holds its slot all hour.
+  - Count each team's use in slots held.
+- id: dead-machine
+  case: Priya's test machine goes silent at 10:09 and comes back at 10:11 with a pass. What happens?
+  passes: The job was queued again as attempt two once heartbeats stopped. The late pass is for attempt
+    one, so it's refused.
+  steps:
+  - lost-machine
+  hints:
+  - How would you know a machine is dead?
+  - Two machines may both report.
+  - Heartbeats, a claim that runs out, and results only for the current attempt.
+- id: live-log
+  case: Priya opens a running test's log, and again next month. Where does each read come from?
+  passes: Live from a log service fed by the machine, later from chunks in object storage. The job database
+    holds only states.
+  steps:
+  - logs
+  hints:
+  - How many lines a second arrive at peak?
+  - Reading now and reading later can use different stores.
+  - Stream numbered lines to a log service, and store chunks every few seconds.
+- id: leftover
+  case: A Search test leaves a process running. Priya's package job runs next on that machine. What can
+    it touch?
+  passes: Nothing. Every job gets a new virtual machine, destroyed when the job ends.
+  steps:
+  - fresh-machines
+  hints:
+  - Can you prove a machine is clean?
+  - What if there were no next job on that machine?
+  - A fresh virtual machine per job, with some booted ahead.
+- id: fork-secret
+  case: Max's fork prints every variable on its machine. What does it print?
+  passes: No secret. Secrets live in a broker that only trusted jobs can use, and fork jobs run in a pool
+    with no route to it.
+  steps:
+  - untrusted-pool
+  hints:
+  - Does masking stop an encoded password?
+  - Who decides trust, and from what?
+  - Keep secrets in a broker, hand them out by a per-job pass, and run forks where the broker can't be
+    reached.
+- id: dropped-scan
+  case: Priya's push drops the security scan from the pipeline file. Does the release go out?
+  passes: No. The policy service, set by the owners, requires the scan, runs it from the owners' definition,
+    and is asked before every stage.
+  steps:
+  - policy-gate
+  hints:
+  - Who wrote the pipeline file in this push?
+  - The rule can't live where the author can edit it.
+  - A deploy service outside the pipeline asks a policy service before each stage.
+- id: push-after-approval
+  case: Lena approves at 15:00, Priya pushes again at 15:05, and the deploy starts at 15:10. What ships?
+  passes: The build Lena approved. Approvals and checks name a digest of the package's bytes, and the
+    15:05 push is a new release that needs its own approval.
+  steps:
+  - bind-to-build
+  hints:
+  - What does a branch name point at by 15:10?
+  - What never changes about the package Lena saw?
+  - Name each build by a hash of its bytes, and approve that.
+- id: canary-fails
+  case: Priya's build breaks canary. What runs there next, and is it still around a month later?
+  passes: The stage's last good build, put back without asking the approval service. Each stage pins its
+    current and last good build, so neither expires.
+  steps:
+  - stages-rollback
+  hints:
+  - Which build do you know is fine on canary?
+  - Packages expire after {{artifact_retention_days}}.
+  - Roll back to the last good build, and pin it.
+- id: late-write
+  case: A deploy worker's switch of canary lands after canary was rolled back. What stops it?
+  passes: Each claim carries a rising number, and the stage refuses a write from a claim older than its
+    newest.
+  steps:
+  - repeat-safely
+  hints:
+  - Does the stalled worker know its claim ran out?
+  - The stage could tell old claims from new ones.
+  - Number the claims, and make the switch one conditional write on the number.
+- id: scheduler-dies
+  case: The scheduler dies halfway through Search's rebuild. What does the standby know?
+  passes: It rebuilds slots held per team and every running job's claim from the run store before it hands
+    out a slot.
+  steps:
+  - failover
+  hints:
+  - What did the scheduler keep only in memory?
+  - What would it do if it thought Search held nothing?
+  - Rebuild counts and claims from the database, then pick.
+self_check:
+  mid:
+  - I asked about teams, job length, bursts and trust.
+  - I wrote pipelines and jobs to a database before queueing them.
+  - I kept logs out of the job database.
+  - I kept secrets away from forks.
+  senior:
+  - I sized the fleet from job length, not pushes.
+  - I showed one queue failing under a burst, with numbers.
+  - I lent idle slots and picked the team furthest under its share.
+  - I handled dead machines with heartbeats and attempts.
+  - I gave every job a fresh machine, booted ahead.
+  staff:
+  - I moved release rules out of the pipeline.
+  - I bound checks and approvals to a hash of the exact build.
+  - I pinned last good builds and rolled back without the approval service.
+  - I refused late deploy writes with numbered claims.
+  - I covered scheduler failover and teams gaming their shares.
+variants:
+- id: monorepo
+  title: One huge repository
+  change: Every team works in one repository, and most pushes touch a few folders. How do you decide which
+    jobs a push needs, and what changes in sharing?
+- id: mobile-builds
+  title: Builds that need special machines
+  change: Some jobs need machines of one rare kind, and there are only a few. How do shares and ready
+    machines change?
+- id: self-hosted
+  title: Teams bring their own machines
+  change: Some teams run jobs on machines they own. What can those machines be trusted with, and what
+    does the scheduler still do?
