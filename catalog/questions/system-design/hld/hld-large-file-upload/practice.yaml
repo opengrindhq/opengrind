@@ -1,0 +1,200 @@
+# Practice on your own: the plan, and the checkpoints a design must pass, three hints each.
+brief: Design an upload service for very large files. People send files up to {{max_file}} from laptops
+  and phones on links that drop. An upload must resume after a drop, a closed app or a restart on our
+  side. A file counts only when it is complete and unchanged, and abandoned uploads must not fill storage.
+  We get {{uploads_per_day}}, {{avg_file}} on average.
+plan:
+- part: 'Scope: sizes, the network, what must survive'
+  minutes: 5
+- part: A first design, then parts and their size
+  minutes: 8
+- part: Resuming, and who carries the bytes
+  minutes: 12
+- part: Proving the file and finishing once
+  minutes: 12
+- part: Abandoned uploads
+  minutes: 8
+checkpoints:
+- id: drop-midway
+  case: Harbour is {{max_file}} and the link drops about every {{drop_every_min}}. What does one drop
+    cost in your design?
+  passes: One part, a few seconds of sending. The file goes up in numbered parts, each kept once it lands.
+  steps:
+  - one-request
+  - parts
+  hints:
+  - How long does Harbour take to send, and how many drops come along?
+  - If a drop could only cost a piece, the rest would be kept.
+  - Cut the file into numbered parts, send each as its own request, and join them at the end.
+- id: too-many-parts
+  case: Your parts are {{small_part}} each. Can storage join Harbour?
+  passes: 'No: that''s {{parts_small}}, past the limit of {{max_parts}}. Parts must be at least {{part_floor}};
+    a size such as {{part_size}} leaves room.'
+  steps:
+  - part-size
+  hints:
+  - Storage joins only so many parts into one file.
+  - Divide the largest file by that limit.
+  - Pick a size above that floor, with room, and fix it for the whole upload.
+- id: server-restart
+  case: The server handling Harbour restarts halfway. Where does the laptop resume from?
+  passes: From the parts already held. Progress lives in a database, so any server can answer a status
+    call.
+  steps:
+  - record
+  hints:
+  - Where was the list of arrived parts kept?
+  - Any server might get the next request.
+  - Keep a row per upload and per part in a database; servers keep nothing.
+- id: app-closed
+  case: Noor closes the app and opens it tomorrow. How does the laptop find Harbour's upload, and what
+    if she edited the file meanwhile?
+  passes: The laptop saved the upload id with the file's path, size and last-changed time. If the file
+    changed, it starts a new upload.
+  steps:
+  - record
+  hints:
+  - The laptop needs to know which upload this file belongs to.
+  - It also needs to know the file is the same file.
+  - Save the upload id beside the path, size and last-changed time; a change means start over.
+- id: bytes-at-peak
+  case: At peak, {{peak_ingest}} arrive. How many of your servers touch those bytes?
+  passes: None. The laptop sends bytes straight to storage with presigned URLs; our servers only answer
+    calls.
+  steps:
+  - direct
+  hints:
+  - How many servers would it take to carry that much?
+  - Our servers need to know about a part, not to hold it.
+  - Hand out short-lived signed URLs, one per part, and let the laptop write to storage directly.
+- id: lost-report
+  case: Part 3 lands, and the app closes before the laptop reports it. What does the next status call
+    say?
+  passes: Part 3 is held. The status call asks storage which parts it has and fills in the session.
+  steps:
+  - crash-gap
+  hints:
+  - Two places know about part 3. Which one holds it?
+  - Resending it would be harmless, but wasteful.
+  - List storage's parts on a status call, and add any row the session lacks.
+- id: flipped-byte
+  case: One byte of part 7 flips on the way. When is it caught, and what is sent again?
+  passes: 'As storage writes it: the checksums differ, so storage refuses it, and only part 7 is sent
+    again.'
+  steps:
+  - part-checks
+  hints:
+  - What could travel with the part to show it's unchanged?
+  - Storage can work out the same code as it writes.
+  - Send a checksum with each part; storage refuses a mismatch.
+- id: stale-part
+  case: Storage's part 3 came from Noor's older copy on her desktop, and passed its own check. Does your
+    design announce a wrong file?
+  passes: No. Finish compares the laptop's part checksums with storage's, part by part; part 3 differs
+    and is sent again.
+  steps:
+  - whole-check
+  hints:
+  - Each part passed its own check. What else could you compare?
+  - Both sides hold a list of part checksums.
+  - Compare the lists at finish, name the part that differs, and join with exactly those checksums.
+- id: no-read-back
+  case: Reading Harbour back takes {{verify_s_max}}. Does your finish call read it?
+  passes: No. It compares checksum lists, and the file's checksum is made from the part checksums.
+  steps:
+  - whole-check
+  hints:
+  - How long may a request wait?
+  - The part checksums already exist on both sides.
+  - Build the whole file's checksum from the part checksums, in order.
+- id: edited-midway
+  case: Noor edits Harbour on her laptop while it is still going up. Every part matched its own checksum
+    when it was sent. Does your design announce a mix of two versions?
+  passes: No. Before finish, the laptop checks the file's size and last-changed time again and works out
+    each part's checksum afresh. Any change starts a new upload.
+  steps:
+  - whole-check
+  hints:
+  - Each part's checksum was made when that part was sent.
+  - The file can change between the first part and the last.
+  - Recheck the file and work out the part checksums afresh before finish; start over if anything changed.
+- id: finish-twice
+  case: The reply to finish is lost, and the laptop sends finish again. How many files does Noor get?
+  passes: One. A conditional write moves uploading to finishing once; the second call finds finishing.
+  steps:
+  - finish-once
+  hints:
+  - What if both calls read the state before either writes?
+  - The database can refuse a change unless the state is still what you expect.
+  - Change uploading to finishing in one conditional write, and queue the join.
+- id: crash-mid-finish
+  case: The server sets finishing and dies before queueing the join. Is Harbour stuck?
+  passes: No. A retried finish or the sweeper queues the job again; the finalizer finds a join already
+    made by the upload's id.
+  steps:
+  - finish-once
+  - finish-crash
+  hints:
+  - Who notices an upload sitting in finishing?
+  - The laptop got no reply.
+  - A repeat finish, or the sweeper, re-queues it; the finalizer looks for a join already made before
+    joining.
+- id: ravi
+  case: Ravi starts an upload, closes the app and never returns. When are his parts freed?
+  passes: Once his upload's time limit passes with no new part; the sweeper marks it gone, then frees
+    the parts.
+  steps:
+  - lease
+  hints:
+  - Ravi will never call again.
+  - What does a live upload keep doing that a dead one doesn't?
+  - Give each upload a time limit each part pushes forward, and sweep the ones past it.
+- id: finish-meets-sweep
+  case: Noor's finish arrives at the moment the sweeper reaches her upload. What happens?
+  passes: Finish needs the lease still running, the sweep needs it past, and both need uploading, so exactly
+    one wins. Parts are freed only after gone has won.
+  steps:
+  - lease
+  hints:
+  - Both want to change the same row.
+  - The same tool that made finish happen once works here.
+  - Each is a conditional write from uploading; free parts only after gone wins.
+- id: sweeper-down
+  case: The sweeper has been down for three days. What frees abandoned parts, and can that ever free a
+    live upload?
+  passes: Storage's own rule frees unfinished uploads {{rule_days}} after their start, longer than any
+    upload may live, so never a live one.
+  steps:
+  - backstop
+  hints:
+  - Our code stopped. What runs without it?
+  - Storage can expire unfinished uploads itself.
+  - Set the rule longer than an upload's maximum life, and alarm on the sweeper.
+self_check:
+  mid:
+  - I asked about file sizes, the network and what must survive.
+  - I cut the file into numbered parts.
+  - I kept upload progress in a database, not in a server.
+  - I sent a checksum with each part.
+  senior:
+  - I sized parts against storage's part limit, fixed per upload.
+  - I sent bytes straight to storage with short-lived URLs.
+  - I made storage the truth on resume.
+  - I proved the whole file by comparing part checksums.
+  - I made finish happen once with a conditional write and a queued join.
+  staff:
+  - I freed abandoned uploads with a renewable time limit and a sweeper.
+  - I settled finish against the sweep with one conditional write.
+  - I added storage's own cleanup rule and an alarm, and showed it can't free a live upload.
+  - I covered a crash mid-finish and a second device's stale part.
+variants:
+- id: phone-background
+  title: Uploads from a phone in the background
+  change: The phone app may be paused by the system at any moment and resumed hours later. What changes?
+- id: many-small
+  title: Thousands of small files
+  change: A user uploads a folder of thousands of small photos instead of one big video. What changes,
+    and what stays?
+- id: dedupe
+  title: The same file sent twice
+  change: Skip the upload when we already hold an identical file. How would you know, and when?

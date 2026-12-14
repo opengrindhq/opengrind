@@ -1,0 +1,730 @@
+# Large File Upload: the story's spine, written before any other file, from the question alone.
+# Every other file of the question names these step ids. A number is an id in
+# numbers.yaml; a picture is an id in figures.yaml (map:<step> is the growing map's
+# stage for that step; <figure>:<group> is a staged figure shown up to that group).
+# v1, 14 Dec 2026: first outline, from the question, the scale and the old chapter's facts.
+# v2, 14 Dec 2026: the outline review folded in (a real break for tiny parts, finish
+# through a queued job, the sweep's condition, the race moved to lease, a lifetime cap,
+# start, part and finish taught at parts, app restarts, part checksums compared by name).
+# v3, 14 Dec 2026: the facts and first-reader reviews folded in (a whole list checked at finish,
+# the laptop rechecks its file, freed_at, the lease checked by every write, the checked list saved
+# with finishing, checksums signed into URLs, the upload row waits for the replica).
+outline: 1
+question: hld-large-file-upload
+
+hard: >-
+  The load is bytes, not requests, and the link drops many times while the
+  largest file is sent. So progress has to outlive a drop, an app restart and a
+  server restart, and the finished file has to be proved whole without reading
+  it all again. Then someone must free what people start and never finish.
+
+way_in:
+  main: follow-one-thing
+  also: [grow-by-pressure, break-every-step]
+  why: >-
+    An upload is one thing with a clear life: it starts, its parts go up, it
+    stops, it resumes, it finishes or it is left behind. Following Noor's one
+    file through that life meets every part of the design in the order a
+    newcomer would ask about it. It starts from one request that sends the whole
+    file, which anyone can follow, and each step is what goes wrong next for
+    Noor: a drop, a server restart, a lost report, a flipped byte, a stale part,
+    a lost reply, a laptop that never comes back. Two numbers push the way
+    (the drops on the largest file, and the bytes a second our servers would
+    carry), and one problem set in the question (how do we know the file is
+    whole without reading it again) is paid off in step 8.
+
+example:
+  story: >-
+    Noor, a film editor, uploads Harbour, a video of {{max_file}}, from a
+    laptop on a train. The link drops about every {{drop_every_min}}. Midway,
+    one of our servers restarts, and later the app is closed just after part 3
+    lands. A byte of part 7 flips on the way. Her desktop, with an older copy of Harbour, sends part 3 again: Noor chose continue there from her open uploads. At the end, the reply to her finish is lost, so
+    the laptop asks again. A second user, Ravi, starts an upload from a phone,
+    closes the app and never comes back.
+  small: >-
+    A file of four parts, for the whole-file checksum in step 8. The laptop keeps
+    each part's checksum: a1, b2, c3, d4. Storage holds parts 1, 2 and 4 with the
+    same checksums, but its part 3 came from Noor's desktop, whose copy still has
+    the old title card, so its checksum is x9. Each part passed its own checksum.
+    Compared part by part, the two lists differ at part 3 only, so part 3 is
+    sent again before anything is joined.
+  values:
+    user: Noor
+    file: Harbour
+    device: laptop
+    lost_report_part: 'part 3'
+    flipped_part: 'part 7'
+    second_device: desktop
+    second_user: Ravi
+
+scope:
+  asks:
+    - you: How many uploads a day, and how big is a file?
+      them: 'About {{uploads_per_day}}, with {{avg_file}} on average and up to {{max_file}} for the largest.'
+    - you: Who uploads, and over what kind of network?
+      them: 'Laptops and phones on slow links, about {{client_mb_s}}. A poor link drops about every {{drop_every_min}}.'
+    - you: Must an upload survive an app restart, or a server restart on our side?
+      them: Both.
+    - you: How long may a paused upload wait?
+      them: '{{ttl_days}} after its last part, and no upload lives past {{max_life_days}}. Then it is cleaned up.'
+    - you: What does unchanged mean?
+      them: Any flipped or missing byte is caught before the file is announced as finished.
+    - you: How fast must finishing be, once the last part is sent?
+      them: Quick. It never waits on reading the file.
+    - you: Do we scan files, share them, or spot the same file sent twice?
+      them: No. Leave those out, and quotas too. People already sign in, so each upload has an owner.
+  must:
+    - Take files up to {{max_file}} from laptops and phones.
+    - Resume an interrupted upload where it stopped, after a drop, an app restart or a server restart.
+    - Announce a file only when it is complete and unchanged.
+    - Free what abandoned uploads leave in storage.
+  well:
+    - '{{uploads_per_day}}, {{avg_file}} on average.'
+    - A drop costs at most one part of resending.
+    - The finish call answers quickly, whatever the file's size.
+    - An abandoned upload's bytes are freed within minutes of its time running out, and within {{rule_days}} of its start even if our cleanup stops.
+  not_now:
+    - Scanning, transcoding and sharing. They come back as readers of finished files.
+    - Quotas and downloads. Sign-in already exists.
+    - Deduplicating the same file sent by two people.
+
+numbers_that_matter:
+  - n: drops_max
+    decides: The largest file can't be sent in one go, so it is cut into parts.
+  - n: peak_ingest
+    decides: The load is bytes. Our own servers shouldn't carry them.
+  - n: orphan_bytes_year
+    decides: Abandoned uploads need a way out that doesn't depend on the client.
+
+steps:
+  - id: one-request
+    title: Send the whole file in one request
+    reason:
+      kind: requirement
+      says: 'Noor picks Harbour on a laptop, and the file has to end up in our storage.'
+    idea: >-
+      The laptop sends the whole file in one request, through a load balancer,
+      to an upload server. The server writes the bytes to an object store, a
+      store of files by name, such as S3, and saves a row for the file in a
+      database. An average file takes {{avg_upload_s}} on a typical link, well
+      inside the {{drop_every_min}} between drops.
+    moves: [simplest-design]
+    cost: A drop anywhere in the request throws away everything sent so far.
+    leaves_open: Fine for an average file on a good link. Harbour is far bigger, on a link that drops.
+    numbers: [avg_file, avg_upload_s, drop_every_min]
+    term: object-storage
+    pictures: [map:one-request, 'drop-loss:one-stream']
+    ask: What's the simplest way to get Noor's file into storage?
+    wrong:
+      - says: 'Store the file in the database'
+        breaks: 'a database row is the wrong place for gigabytes; it holds the file''s name and size, the object store holds its bytes'
+    exit: What does a drop cost when the file goes up in one request?
+
+  - id: parts
+    title: Cut the file into parts
+    reason:
+      kind: number
+      n: max_upload_h
+      against: drop_every_min
+      says: >-
+        Harbour takes {{max_upload_h}} to send, and the link drops about every
+        {{drop_every_min}}: about {{drops_max}} on the way. Each try starts from
+        zero, so in one request it almost never finishes.
+    idea: >-
+      Cut the file into numbered parts of a fixed size, and send each part as
+      its own request. Three calls: start opens an upload, and the server opens
+      one in the object store; each part goes to the server, which writes it to
+      storage as that numbered part; finish asks storage to join the parts in
+      order into one file. A part that arrives is kept. A drop costs only the
+      part on the way. For now the server keeps the list of arrived parts in
+      memory.
+    moves: [breaking-number, options-with-verdicts]
+    options:
+      - try: 'Retry the whole file after a drop'
+        verdict: breaks
+        why: 'with a drop about every {{drop_every_min}}, the largest file almost never gets through in one go'
+      - try: 'Send the file in numbered parts, joined at the end'
+        verdict: 'our pick'
+    cost: Something has to know which parts have arrived, and how big a part is.
+    leaves_open: How big should a part be?
+    numbers: [max_file, max_upload_h, drops_max]
+    term: multipart-upload
+    pictures: [map:parts, 'drop-loss:parts', part-cut]
+    ask: Harbour takes {{max_upload_h}} to send and the link drops about every {{drop_every_min}}. How does it ever finish?
+    wrong:
+      - says: 'Retry until it gets through'
+        breaks: 'each try starts from zero and meets a drop long before the end'
+      - says: 'Keep the connection alive with a faster link'
+        breaks: 'we don''t choose Noor''s train'
+    exit: What does a drop cost once the file goes up in parts, and what do start, part and finish each do?
+
+  - id: part-size
+    title: Pick the size of a part
+    reason:
+      kind: number
+      n: parts_small
+      against: max_parts
+      says: >-
+        Small parts lose little to a drop. But the object store joins at most
+        {{max_parts}} into one file, and with {{small_part}} parts Harbour
+        needs {{parts_small}}.
+    idea: >-
+      The limit sets a floor: the largest file over the most parts is
+      {{part_floor}}. Pick a size above it, with room. With {{part_size}} parts,
+      Harbour has {{parts_max}} and an average file has {{parts_avg}}. A drop
+      costs at most one part, {{part_send_s}} of sending. The size is fixed when
+      the upload starts and saved with it, so part 5 always covers the same bytes.
+    moves: [deciding-number, options-with-verdicts]
+    options:
+      - try: 'Tiny parts, so a drop costs almost nothing'
+        verdict: breaks
+        why: 'the largest file passes the part limit, and every part is a request'
+      - try: 'Huge parts, so the count stays small'
+        verdict: 'works at a cost'
+        why: 'a drop throws away a big part, and a part may never finish on a bad link'
+      - try: 'Parts sized against the limit, fixed per upload'
+        verdict: 'our pick'
+    why_enough: >-
+      {{parts_max}} parts for the largest file leaves room under {{max_parts}}.
+      A part takes {{part_send_s}} to send, so a drop wastes seconds, not hours.
+    cost: A tiny file is one short part, and pays three calls where one request would do. A far larger file would need bigger parts.
+    leaves_open: Who remembers which of Harbour's parts have arrived?
+    numbers: [max_parts, small_part, parts_small, part_floor, part_size, parts_max, parts_avg, part_send_s]
+    term: null
+    pictures: [parts-limit]
+    ask: Smaller parts lose less to a drop. Why not make them as small as we can?
+    wrong:
+      - says: 'Let the client pick any size per part'
+        breaks: 'part 5 must cover the same bytes after a resume, or the file is joined wrong'
+    exit: What sets the smallest size a part can have, and why is it fixed per upload?
+
+  - id: record
+    title: Remember the parts through a restart
+    reason:
+      kind: example
+      says: >-
+        The upload server holding Noor's upload restarts. It kept the list of
+        arrived parts in memory, so the list is gone. And the laptop's next
+        request reaches another server that never heard of Harbour.
+    idea: >-
+      Keep what we know about each upload in the database, not in a server: an
+      upload session. One row for the upload: its size, its part size, its
+      state. One row for each part that arrived: its number and its size. Any
+      upload server can now answer for any upload. A status call tells the
+      laptop which parts are held, and it sends the rest. The laptop saves the
+      upload's id with the file's path, size and last-changed time, so it
+      resumes after an app restart too; if the file changed, it starts over.
+    moves: [wrong-answer-failing]
+    cost: >-
+      A database write per part. It stays small: every open upload's rows
+      together come to {{session_store_bytes}}.
+    leaves_open: Every byte still passes through our upload servers.
+    numbers: [session_store_bytes]
+    term: upload-session
+    pictures: [map:record, 'restart:memory', tables]
+    ask: The server holding Noor's upload restarts. What does the laptop find when it asks where it was?
+    wrong:
+      - says: 'Keep progress in the server, and send each upload back to the same server'
+        breaks: 'a restart still forgets every upload that server held'
+      - says: 'Let the laptop remember which parts it sent'
+        breaks: 'a part it sent may never have arrived, and a new laptop or a reinstalled app knows nothing'
+    exit: Why can any upload server answer a status call now, and what does the laptop keep to resume after an app restart?
+
+  - id: direct
+    title: Send the bytes straight to storage
+    reason:
+      kind: number
+      n: proxy_servers
+      against: api_servers
+      says: >-
+        At peak, {{peak_ingest}} arrive. Carried through our own servers, that
+        takes {{proxy_servers}} just to move bytes. The calls about parts,
+        {{peak_part_rps}}, need only {{api_servers}}.
+    idea: >-
+      The upload server hands the laptop presigned URLs: each a web address for one
+      part of one upload in the object store, good for {{url_ttl_min}}, that only
+      our server could have signed. They come {{url_batch}} at a time, which takes
+      about {{batch_send_min}} to send, so on a typical link they outlast it and a slower
+      link asks again. Each URL names one part number and that part's length, and we
+      sign only the part numbers the file needs. The laptop sends each part's bytes
+      straight to storage, then reports the part to our server, which adds its
+      row. Our servers keep the session and never touch a byte.
+    moves: [breaking-number, options-with-verdicts]
+    options:
+      - try: 'Carry the bytes through our upload servers'
+        verdict: 'works at a cost'
+        why: 'a fleet of {{proxy_servers}} that only moves bytes, every byte crossing our network twice'
+      - try: 'Presigned URLs, bytes straight to storage'
+        verdict: 'our pick'
+    cost: >-
+      URLs expire, so a laptop back after a long pause asks for new ones.
+      And we learn about a part only when the laptop reports it.
+    leaves_open: Storage can hold a part that our session never heard about.
+    numbers: [peak_ingest, proxy_servers, peak_part_rps, api_servers, url_ttl_min, url_batch, batch_send_min]
+    term: presigned-url
+    pictures: [map:direct, servers, 'direct-send']
+    ask: At peak, {{peak_ingest}} arrive. Should those bytes pass through our servers?
+    wrong:
+      - says: 'Add more upload servers'
+        works_at_a_cost: 'it works, but {{proxy_servers}} machines only copy bytes to storage'
+      - says: 'Give the laptop our storage key'
+        breaks: 'any user could then read, write or delete anyone''s files'
+    exit: What does a presigned URL let the laptop do, and what can't it do?
+
+  - id: crash-gap
+    title: Trust what storage holds
+    reason:
+      kind: example
+      says: >-
+        Part 3 lands in storage, and Noor closes the app before the laptop
+        reports it. Our session lists parts 1 and 2 only. A database failover,
+        which loses the last rows written, leaves the same gap for many uploads
+        at once.
+    idea: >-
+      Storage knows what it holds. A status call lists the parts storage has for
+      this upload, adds any the session lacks, and only then answers. Trusting
+      the session alone would also work, at a cost: the laptop resends a part
+      that already landed. That is harmless, because sending part 3 again
+      replaces it with the same bytes. Storage settles any disagreement about
+      parts; the session is a fast index. The upload's own row can't be rebuilt
+      from storage, so a write to it waits until the replica has it; only part
+      rows may lag.
+    moves: [tiny-example, options-with-verdicts]
+    options:
+      - try: 'Trust the session, and let the laptop resend what it lacks'
+        verdict: 'works at a cost'
+        why: 'one wasted part per lost report, and many after a failover'
+      - try: 'Ask storage, and fill the session from it'
+        verdict: 'our pick'
+    cost: Each status call also makes a few list calls to storage, which lists parts a page at a time.
+    leaves_open: Storage holds the parts. Are they the bytes Noor's laptop sent?
+    numbers: []
+    term: idempotent
+    pictures: ['restart:gap', resume, map:crash-gap]
+    ask: Part 3 is in storage but not in our session. What does the laptop get when it asks?
+    wrong:
+      - says: 'Write the part''s row before the part goes to storage'
+        breaks: 'then the session can list a part storage never got, and the file is joined with a hole'
+    exit: When the session and storage disagree, which wins, and why is a resent part harmless?
+
+  - id: part-checks
+    title: Catch a part damaged on the way
+    reason:
+      kind: example
+      says: >-
+        A byte of Noor's part 7 flips on the way, in bad memory on the laptop or
+        in a storage machine. Storage takes the part. The last part arrives fine,
+        and nothing would notice the damage.
+    idea: >-
+      The laptop works out a checksum of each part, a short code computed from every
+      byte, which almost surely changes if any byte does. When it asks for a batch
+      of URLs it sends those parts' checksums, and each is signed into its part's
+      URL. Storage works out its own as it writes, and refuses the part if the two
+      differ. Only part 7 is sent again. Storage keeps each part's checksum, and the
+      laptop saves its own list of them.
+    moves: [wrong-answer-failing]
+    cost: The laptop reads each part twice, once to check it and once to send it.
+    leaves_open: Each part is right. Is the whole file right, every part there and in order, without reading it all again?
+    numbers: []
+    term: checksum
+    pictures: [flip, map:part-checks]
+    ask: One byte of part 7 flips on the way. How do we find out before Harbour is announced?
+    wrong:
+      - says: 'Call the file done when the last part arrives'
+        breaks: 'part 7 is wrong and nothing looks at it'
+      - says: 'Trust the network, it has its own checks'
+        breaks: 'HTTPS guards the wire, not a bad read or bad memory before encryption or after decryption; only a checksum made at the source and checked at the write covers the whole path'
+    exit: Who works out a part's checksum, who compares it, and what is sent again when they differ?
+
+  - id: whole-check
+    title: Prove the whole file without reading it
+    reason:
+      kind: number
+      n: verify_s_max
+      against: request_timeout_s
+      says: >-
+        To check the whole file, the finish call could read Harbour back. That
+        takes {{verify_s_max}}, longer than the {{request_timeout_s}} a request
+        may wait, and the finish call must never wait on reading the file. The
+        problem from the start.
+    idea: >-
+      At finish, the laptop sends its list of part checksums. Our server lists the
+      part checksums storage holds for this upload, and compares the two, part by
+      part. Every part up to the last must be there, sizes adding up to the file's
+      size saved at start. A part that differs or is missing is named, and sent
+      again while the upload is still open. Before finish the laptop rechecks the
+      file's size and last-changed time and works out every part's checksum afresh;
+      if the file changed, it starts over. When the lists match, the server asks
+      storage to join exactly those parts with those checksums; storage refuses if a
+      part changed since. Storage makes the joined file's checksum from the part
+      checksums, in order, and the laptop compares it with its own. No byte is read
+      again.
+    worked: >-
+      Shrink Harbour to four parts. The laptop's part checksums are a1, b2, c3, d4.
+      Storage lists a1, b2, x9, d4: its part 3 came from Noor's desktop, where
+      she chose continue from her open uploads. That copy of Harbour still has
+      the old title card, and its part passed its own checksum.
+      The lists differ at part 3, so the laptop sends part 3 again, and the
+      second comparison matches.
+    moves: [tiny-example, options-with-verdicts]
+    options:
+      - try: 'Read the whole file back in the finish call'
+        verdict: breaks
+        why: 'the call takes {{verify_s_max}} for the largest file, longer than {{request_timeout_s}}, and it waits on reading the file'
+      - try: 'Compare the part checksums, and join with them'
+        verdict: 'our pick'
+    cost: >-
+      It proves the parts match what the laptop read, no more. A byte that rots
+      on disk later isn't caught here. The laptop reads the file once more
+      before finish.
+    leaves_open: The finish call can still be cut short, and sent again.
+    numbers: [verify_s_max, request_timeout_s]
+    term: composite-checksum
+    pictures: [whole-check, map:whole-check]
+    ask: How do we know Harbour is whole, every part there and in order, without reading it again?
+    wrong:
+      - says: 'Read it back in the background, then announce it'
+        works_at_a_cost: 'it reads every byte of every file a second time, as much work as the upload itself'
+      - says: 'Send one checksum of the whole file'
+        breaks: 'storage would have to read the whole file to make its side, and one checksum can''t say which part is wrong'
+    exit: What does the finish call compare, how does it name a bad part, and what does it never read?
+
+  - id: finish-once
+    title: Finish once, however often it's asked
+    reason:
+      kind: example
+      says: >-
+        Noor's laptop sends finish. The reply is lost in a tunnel, so the laptop
+        sends finish again. Two finish calls could each join the parts and write
+        a file row, so Harbour would appear twice.
+    idea: >-
+      Give each upload a state: uploading, finishing, done. The finish call changes
+      uploading to finishing in one conditional write, a database update that
+      succeeds only if the state is still uploading, and the same write saves the
+      checked list. Only the first call wins. It puts a job on a queue, a list of
+      work that waits to be read, and answers finishing at once. A finalizer takes
+      the job, asks storage to join the parts in the saved list, writes the file's
+      row, one per upload, and sets the state to done; if storage refuses the join,
+      the upload goes back to uploading. A second finish finds finishing or done and
+      answers with that; if it finds finishing, it queues the job again, and the
+      finalizer, naming the joined file by the upload's id, finds a join already
+      made. Start has its own guard: the laptop sends a random key it made up, and
+      the uploads table allows one row per owner and key.
+    moves: [wrong-answer-failing, numbered-flow]
+    cost: >-
+      Finishing is two moments: the call returns at once, and the file's id
+      comes a little later, through a status call.
+    leaves_open: Ravi's upload never reaches finish at all.
+    numbers: []
+    term: conditional-write
+    pictures: ['states:finish', retry-finish, map:finish-once]
+    ask: The reply to Noor's finish is lost, and the laptop sends finish again. What stops a second file?
+    wrong:
+      - says: 'Check the state, then change it'
+        breaks: 'two finish calls both read uploading before either writes, and both go on'
+      - says: 'Join the parts inside the finish call and wait'
+        works_at_a_cost: 'joining thousands of parts can take a while, and if the server dies mid-join nobody picks it up'
+    exit: What makes a second finish call harmless, and who does the join?
+
+  - id: lease
+    title: Free what nobody finishes
+    reason:
+      kind: number
+      n: orphan_bytes_year
+      says: >-
+        About {{abandoned_per_day}} uploads like Ravi's are never finished. Their
+        parts stay in storage, {{orphan_bytes_day}}, and {{orphan_bytes_year}}
+        after a year, paid for and seen by nobody.
+    idea: >-
+      Give each upload a lease, a time after which it counts as dead. Each part
+      report pushes the lease to {{ttl_days}} after it, but never past
+      {{max_life_days}} after the start; a refused join sets a fresh one. A sweeper,
+      a job that runs every few minutes, changes uploading to gone in one
+      conditional write, only where the lease has passed by the database's clock.
+      Then it asks storage to free the parts of every gone upload whose freed_at is
+      empty, and fills it in once storage confirms, so a run that dies midway is
+      finished by the next. A cancel uses the same write. Part reports and finish
+      also require the lease still running, so nothing writes past it. When Noor's
+      finish meets the sweep, the database lets exactly one write win, and parts are
+      freed only after gone has won.
+    moves: [breaking-number, options-with-verdicts]
+    options:
+      - try: 'Ask the client to cancel when it gives up'
+        verdict: breaks
+        why: 'Ravi closed the app; a client that vanishes never calls'
+      - try: 'A lease that each part extends, and a sweeper'
+        verdict: 'our pick'
+    why_enough: >-
+      A live upload reports a part every {{part_send_s}} or so. Only a silence
+      of {{ttl_days}} frees it, so a slow upload is never freed while it moves.
+    cost: >-
+      A user back after the lease finds the upload gone and starts over; we tell
+      them the lease when the upload starts. Abandoned bytes wait out their
+      lease, about {{orphan_held}} at any time.
+    leaves_open: The sweeper can stop, and nobody may notice.
+    numbers: [abandoned_per_day, orphan_bytes_day, orphan_bytes_year, ttl_days, max_life_days, part_send_s, orphan_held]
+    term: lease
+    pictures: [orphans, lease-line, 'states:leaving', late-finish, map:lease]
+    ask: Ravi never comes back. What frees the parts he left?
+    wrong:
+      - says: 'Free uploads a fixed time after they start'
+        breaks: 'a slow, live upload of the largest file would be freed under it'
+      - says: 'Free the parts first, then mark the upload gone'
+        breaks: 'a finish arriving in between joins a file with parts missing'
+    exit: What pushes a lease forward, and what decides between a finish and a sweep that arrive together?
+
+  - id: backstop
+    title: Free them even when the sweeper stops
+    reason:
+      kind: example
+      says: >-
+        A bad release stops the sweeper, and nothing fails loudly. Every day it
+        is down, another {{orphan_bytes_day}} of dead parts stays in storage.
+    idea: >-
+      Storage gets a cleanup rule of its own: it frees any unfinished upload
+      {{rule_days}} after it started, whatever our session says. It can't free a
+      live upload: part reports and finish are refused past the lease, so no upload
+      takes a write after {{max_life_days}}. The sweeper also gets an alarm: the
+      oldest lease past due. When the sweeper comes back, an upload storage already
+      freed counts as freed, and its row becomes gone.
+    moves: [wrong-answer-failing]
+    cost: >-
+      With the sweeper down for good, abandoned bytes wait {{rule_days}} instead
+      of their lease: about {{orphan_held_rule}}, since storage runs its rules a little late.
+    leaves_open: Nothing. This is the final design.
+    numbers: [orphan_bytes_day, rule_days, max_life_days, orphan_held_rule]
+    term: lifecycle-rule
+    pictures: [pile-up, map:backstop]
+    ask: The sweeper stopped three days ago, and nobody noticed. What frees Ravi's parts?
+    wrong:
+      - says: 'Run two sweepers'
+        works_at_a_cost: 'they share our database and our code; one bug stops both'
+      - says: 'Let storage free uploads {{ttl_days}} after they start'
+        breaks: 'storage counts from the start, not the last part, so a long pause in a live upload would be freed under it'
+    exit: What frees parts when our sweeper is down, and why can that rule never free a live upload?
+
+final:
+  picture: map:final
+  flows:
+    - id: flow-upload
+      title: Harbour goes up, part by part
+      lines:
+        - The laptop asks an upload server to start Harbour, with its size, its first batch of part checksums, and a key it made up, so a retried start opens no second upload.
+        - The server writes the upload's row, opens the upload in storage, and returns presigned URLs for the first batch, each signed with its part's number, length and the checksum the laptop sent.
+        - The laptop sends each part, with its checksum, straight to storage. Storage compares the checksum as it writes.
+        - The laptop reports the part. The server adds its row and pushes the lease forward.
+    - id: flow-resume
+      title: Picking Harbour up after a drop
+      lines:
+        - The laptop asks for the upload's status. Any upload server can answer.
+        - The server reads the session and asks storage which parts it holds, adding any the session lacks.
+        - It returns the parts held and fresh presigned URLs for the rest.
+        - The laptop sends only the missing parts.
+    - id: flow-finish
+      title: Finishing Harbour
+      lines:
+        - The laptop sends finish, with its list of part checksums.
+        - The server checks that every part up to the last is there, and compares them with the checksums storage holds, part by part.
+        - It changes uploading to finishing in one conditional write that saves the checked list, puts a job on the queue, and answers finishing.
+        - The finalizer reads the saved list and asks storage to join exactly those parts with those checksums.
+        - It writes the file's row, sets the upload to done, and drops the part rows.
+        - The laptop's next status call gets the file's id and the joined file's checksum.
+  stored: stores
+
+recap:
+  picture: map:final
+  check_yourself: from-exits      # one question per step, from each step's exit
+
+go_deeper:
+  - id: whole-hash
+    title: 'One checksum of the whole file, and bytes that rot'
+    covers: 'why one checksum over the whole file needs a full read on our side, what the part checksums do not prove, the store''s own copies, and a background re-read of a small share of each day''s files'
+    pictures: [scrub]
+  - id: finish-crash
+    title: 'A crash in the middle of finishing'
+    covers: 'the server dies after setting finishing and before queueing the job; the finalizer dies mid-join and a second join hears no such upload, so it looks for the joined file or marks the upload failed; a queue that delivers a job twice; a file row unique by upload; the sweeper re-queueing old finishing rows'
+    pictures: [finish-crash]
+  - id: side-by-side
+    title: 'Sending parts side by side'
+    covers: 'a few parts at once, since one connection often cannot fill a lossy link, how many, and why the order they land in does not matter'
+  - id: two-devices
+    title: 'Two devices, and who may ask'
+    covers: 'a desktop and a laptop resuming Harbour together, the join refusing a part that changed and the upload going back to uploading with a fresh lease, and who may call status or get presigned URLs'
+  - id: sweeper-backlog
+    title: 'The sweeper comes back'
+    covers: 'freeing a backlog of a week''s abandoned uploads oldest first, a few hundred a second inside storage''s request limits, and a user who returns mid-sweep, refused because every write checks the lease'
+  - id: bigger-files
+    title: 'Files far larger than ours'
+    covers: 'why the part size has to grow with the file, and the part limit against the drop cost'
+  - id: breaks-first
+    title: 'What breaks first'
+    covers: 'nothing is near a limit at this load; at many times it, storage''s request limits, the database as paused uploads pile up, the finalizer behind a burst of finishes, and what to watch for each'
+    pictures: [breaks]
+  - id: other-ways
+    title: 'Other ways and next steps'
+    covers: 'scanning and transcoding as readers of finished files, several regions, quotas, and deduplicating by the joined file''s checksum'
+
+pictures:
+  - id: question
+    shows: 'Noor''s laptop on a train, Harbour, and a link that drops'
+    kind: 'question picture'
+    look: sketch
+    where: question
+  - id: map
+    shows: 'The system, a stage per step'
+    kind: 'growing system map'
+    look: sketch
+    where: 'every step'
+    stages: [one-request, parts, record, direct, crash-gap, part-checks, whole-check, finish-once, lease, backstop]
+    note: >-
+      part-size shows the parts stage; the bytes leave the upload servers at
+      direct; crash-gap, part-checks and whole-check change labels only; the
+      queue and the finalizer come at finish-once, the sweeper at lease,
+      storage's cleanup rule at backstop
+  - id: drop-loss
+    shows: 'What a drop costs: one request against parts'
+    kind: 'strips of cells, two stages'
+    look: clean
+    where: [one-request, parts]
+    stages: [one-stream, parts]
+  - id: part-cut
+    shows: 'Harbour cut into numbered parts, and the three calls'
+    kind: 'hand-made drawing'
+    look: sketch
+    where: parts
+  - id: parts-limit
+    shows: 'The number of parts for two sizes, against the store''s limit'
+    kind: 'bar chart to scale'
+    look: clean
+    where: part-size
+  - id: restart
+    shows: 'What the session and storage each hold, after a restart and after a lost report'
+    kind: 'strips of cells, two stages'
+    look: sketch
+    where: [record, crash-gap]
+    stages: [memory, gap]
+  - id: tables
+    shows: 'The upload''s row and its part rows'
+    kind: 'tables with example rows'
+    look: clean
+    where: record
+  - id: servers
+    shows: 'Servers to carry the bytes against servers for the calls'
+    kind: 'bar chart to scale'
+    look: clean
+    where: direct
+  - id: direct-send
+    shows: 'One part: a URL from our server, bytes to storage, a report back'
+    kind: 'numbered flow'
+    look: sketch
+    where: direct
+  - id: resume
+    shows: 'A status call asking the session and storage'
+    kind: 'numbered flow'
+    look: sketch
+    where: crash-gap
+  - id: flip
+    shows: 'Part seven with one byte changed, refused and sent again'
+    kind: 'flow, step-through'
+    look: sketch
+    where: part-checks
+  - id: whole-check
+    shows: 'The laptop''s part checksums against storage''s, then joined'
+    kind: 'hand-made drawing, step-through'
+    look: sketch
+    where: [question, whole-check]
+  - id: states
+    shows: 'The life of one upload, with a refused join and a failed one'
+    kind: 'state diagram, two stages'
+    look: clean
+    where: [finish-once, lease]
+    stages: [finish, leaving]
+  - id: retry-finish
+    shows: 'Two finish calls and one conditional write'
+    kind: 'two-lane flow'
+    look: clean
+    where: finish-once
+  - id: orphans
+    shows: 'Bytes left by abandoned uploads, a day against a year'
+    kind: 'bar chart to scale'
+    look: clean
+    where: lease
+  - id: lease-line
+    shows: 'Each part pushing the lease forward, then silence'
+    kind: 'hand-made timeline'
+    look: sketch
+    where: lease
+  - id: late-finish
+    shows: 'A finish and a sweep reaching one upload together'
+    kind: 'two-lane flow'
+    look: clean
+    where: lease
+  - id: pile-up
+    shows: 'Dead bytes held with the sweeper, with only storage''s rule, and with neither'
+    kind: 'bar chart to scale'
+    look: clean
+    where: backstop
+  - id: flow-upload
+    shows: 'Harbour goes up, part by part'
+    kind: 'numbered flow'
+    look: sketch
+    where: final
+  - id: flow-resume
+    shows: 'Picking Harbour up after a drop'
+    kind: 'numbered flow'
+    look: sketch
+    where: final
+  - id: flow-finish
+    shows: 'Finishing Harbour'
+    kind: 'numbered flow'
+    look: sketch
+    where: final
+  - id: stores
+    shows: 'What''s stored where'
+    kind: tables
+    look: clean
+    where: final
+  - id: scrub
+    shows: 'Bytes re-read a second by the background check, against what arrives'
+    kind: 'bar chart to scale'
+    look: clean
+    where: 'go deeper'
+  - id: finish-crash
+    shows: 'A server stopping between finishing and the queued job'
+    kind: step-through
+    look: sketch
+    where: 'go deeper'
+  - id: breaks
+    shows: 'What to watch at many times this load, how you''d see it, what you''d do'
+    kind: table
+    look: clean
+    where: 'go deeper'
+
+# numbers_draft (formulas run in numbers.yaml; sizes in bytes, MB and GB decimal)
+#   given:  uploads_per_day 1,000,000; avg_file 500 MB; max_file 50 GB; part_size 16 MB;
+#           small_part 1 MB; max_parts 10,000; peak_factor 3; client_mb_s 2.5 megabytes a second;
+#           drop_every_min 20 minutes; calls_per_part 1.1; abandon_pct 5; sent_pct 40;
+#           ttl_days 7; max_life_days 30; rule_days 31; api_server_rps 2,000; target_util 50;
+#           spare_servers 1; nic_gb_s 1.25 gigabytes a second; entry_bytes 64; verify_mb_s 500;
+#           request_timeout_s 30; url_ttl_min 60; url_batch 64; scrub_pct 2 (go deeper)
+#   avg_upload_s      = avg_file / (client_mb_s * MB)
+#   max_upload_h      = max_file / (client_mb_s * MB) / HOUR
+#   drops_max         = max_upload_h * 60 / drop_every_min
+#   parts_small       = max_file / small_part
+#   part_floor        = max_file / max_parts
+#   parts_max         = ceil(max_file / part_size)
+#   parts_avg         = ceil(avg_file / part_size)
+#   part_send_s       = part_size / (client_mb_s * MB)
+#   peak_ingest       = uploads_per_day * avg_file / DAY * peak_factor / GB
+#   proxy_servers     = ceil(peak_ingest / (nic_gb_s * target_util / 100)) + spare_servers
+#   peak_part_rps     = uploads_per_day / DAY * parts_avg * calls_per_part * peak_factor
+#   api_servers       = ceil(peak_part_rps / (api_server_rps * target_util / 100)) + spare_servers
+#   batch_send_min    = url_batch * part_send_s / 60
+#   session_store_bytes = (abandoned_per_day * ttl_days + uploads_per_day / DAY * avg_upload_s) * parts_avg * entry_bytes
+#   verify_s_max      = max_file / (verify_mb_s * MB)
+#   abandoned_per_day = uploads_per_day * abandon_pct / 100
+#   orphan_bytes_day  = abandoned_per_day * avg_file * sent_pct / 100
+#   orphan_bytes_year = orphan_bytes_day * 365
+#   orphan_held       = orphan_bytes_day * ttl_days
+#   orphan_held_rule  = orphan_bytes_day * rule_days
+#   scrub_rate        = uploads_per_day * avg_file / DAY * scrub_pct / 100   (go deeper)
