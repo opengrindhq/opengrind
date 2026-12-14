@@ -1,0 +1,276 @@
+# The interviewer's notes for the Configuration Service, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: 'Let''s design a configuration service: engineers keep settings such as timeouts there, and running
+  services pick up changes without a redeploy. Take checkout, an online shop''s payment service on {{service_instances}}.
+  Priya, an engineer on its team, needs to raise two timeouts today, while it runs. How would you build
+  it?'
+clarifications:
+- ask: How many services and instances?
+  answer: About {{services}}, running as about {{instances}} in all. Checkout has {{service_instances}}.
+  shows: question
+- ask: How often are settings read, and changed?
+  answer: The fleet serves {{peak_requests}} at peak, and each request reads about five settings. Engineers
+    make about {{changes_per_day}}.
+- ask: What kinds of settings?
+  answer: Timeouts, retry counts, pool sizes, limits, addresses of other systems, and simple on and off
+    switches. Passwords and keys live in a separate secrets store.
+- ask: How fast must a change arrive?
+  answer: A normal change can take a while if that makes it safe. Undoing a bad change must take seconds.
+- ask: What if this system is down?
+  answer: Services keep running on the settings they had. Nobody may be paged for it. Changes can wait.
+- ask: Who makes changes, and who checks them?
+  answer: Engineers on the owning team, from a console or a script. Production changes need a second person
+    to approve. Auditors want who changed what, and when.
+- ask: One region or several?
+  answer: One for now. Staging and production are kept apart.
+- ask: How much traffic does checkout get?
+  answer: About {{service_requests}}.
+- ask: Do you want experiments, with users in groups?
+  answer: Not now. A simple on and off switch for everyone is enough.
+path:
+- phase: 'Scope: reads, changes, and what happens when it''s down'
+  minutes: 5
+  steps: []
+- phase: 'A first design: a store, reads from memory, getting a change out'
+  minutes: 10
+  steps:
+  - no-redeploy
+  - every-request
+  - reach-running
+- phase: 'One change done right: whole, versioned, checked'
+  minutes: 10
+  steps:
+  - two-timeouts
+  - old-values
+  - bad-value
+- phase: Surviving the store being down
+  minutes: 5
+  steps:
+  - store-down
+- phase: Releasing safely, and undoing
+  minutes: 15
+  steps:
+  - slow-provider
+  - slow-day
+  - undo-now
+  - evening-peak
+probes:
+- step: no-redeploy
+  first: Priya needs a longer timeout in ten minutes, and a deploy takes longer. Where does the timeout
+    live?
+  push:
+  - What does an undo cost in your design?
+  good: Moves settings out of the package into a store, grouped per service, that engineers edit while
+    services run. Knows an environment variable is read only at start.
+- step: every-request
+  first: How often is a setting read, against how often it changes?
+  push:
+  - Where does each read go?
+  - What happens to checkout if your store is down for a minute?
+  good: Works out about {{read_ratio}} at peak for each change, from {{setting_reads}} against {{changes_per_day}}.
+    Keeps the settings in each process's memory, loaded at start, so a read never makes a network call
+    and survives a store outage. One instance's copy is {{instance_bytes}}.
+- step: reach-running
+  first: Priya saves. How does a checkout process that's already running find out?
+  push:
+  - An undo must reach every instance in seconds. Does that hold?
+  - How many connections is that, and who holds them?
+  good: Has agents keep one long-lived stream to a distribution service that sends each change in about
+    a second. Weighs asking every {{poll_s}} (an undo takes that long) and asking every second ({{fast_poll_rate}}).
+    Long polling is an acceptable answer too. Sizes {{dist_nodes}} nodes with a spare, at {{streams_per_node}}
+    a node. The nodes learn of each save through a watch on the store, and re-read everything after a gap.
+- step: two-timeouts
+  first: Priya's change raises connect to 1,500 ms and request to 2,000 ms. A request reads both while
+    the agent applies them. What can it see?
+  push:
+  - How do you make sure it can't?
+  - Does a request still see a mix if it looks up the current settings on every read?
+  good: Sees that key-by-key writes expose connect 1,500 with request 1,000. Builds a whole new set aside,
+    swaps one pointer, and has each request take the current set of every namespace it reads once, and
+    read everything from those. Keeps settings that change together in one namespace. A lock works only
+    if held for the whole request, and then one slow request holds up the change.
+- step: old-values
+  first: Checkout's errors climb an hour after a change. Omar, Priya's teammate, asks what the connect
+    timeout was before. What can your store tell him?
+  push:
+  - How does an agent say which settings it holds?
+  good: 'Never overwrites: each save makes a new numbered version of the whole namespace, with its base,
+    author, time and a hash. The current version is a pointer. Sizes the history at about {{history_year}}
+    a year.'
+- step: bad-value
+  first: Omar raises the connect timeout to 3,000 ms while the request timeout is 2,000 ms. What stops
+    it?
+  push:
+  - Each setting is in its own range. Is that enough?
+  - Two engineers save from the same version a second apart. What happens?
+  good: Builds the whole new version from its base and checks types, ranges and declared rules between
+    settings before saving. Saves only if the base is still current, in one conditional write. Requires
+    a second engineer's approval before release, and keeps the current version, which changes build on,
+    apart from the released one, which agents get.
+- step: store-down
+  first: The store is down for twenty minutes, and a checkout instance restarts. Where does it get its
+    settings?
+  push:
+  - Why not defaults in the code?
+  - Why not read the local copy first?
+  good: Keeps each applied set on local disk with its version and hash, and marks it proven after a few
+    minutes of serving. A starting agent asks the distribution service with a short timeout ({{ask_timeout_s}}),
+    then loads its last proven set from disk, then a packaged copy under an age limit, and refuses to start
+    rather than guess. Pauses deploys while the store is down, and keeps the disk copy on the host so a
+    fresh container finds it.
+- step: slow-provider
+  first: Omar sets connect back to 500 ms. Every rule passes, but the provider is slow today and payment
+    calls fail. How much damage does that do?
+  push:
+  - How would you limit it?
+  - How does each instance know which settings to run during that?
+  good: 'Works out {{failed_all}} at worst, if every call fails for the {{detect_s}} it takes alarms to
+    get a person acting. Separates saving from releasing, and releases in waves, starting with {{wave1_instances}}
+    from every zone, which fails about {{failed_wave}} at worst. Keeps the plan in one row: stable, new,
+    and the share that runs the new, picked by a hash of the instance id, so a new instance follows the
+    same rule. Agents only ever get the stable or the new version. One rollout per namespace at a time.
+    The last wave starts after {{last_wave_min}}, and the rollout ends after {{rollout_min}}.'
+- step: slow-day
+  first: That afternoon the provider slows for everyone while Omar's change is in its first wave. Errors
+    rise everywhere. Should the rollout halt?
+  push:
+  - Who decides each wave is fine?
+  - What would you compare the wave's errors with?
+  good: 'Compares the wave with the instances on the stable version at the same moment, using metrics
+    tagged by version: errors, latency, crashes, refusals. Halts as soon as the wave is clearly worse,
+    without a person. Rejects fixed limits, timers and before-and-after. Holds a few instances back from
+    the last wave to compare with. For a shared namespace, compares each service with its own stable instances.'
+- step: undo-now
+  first: The first wave runs Omar's bad timeout and is failing payment calls. How do those instances go
+    back, and how fast?
+  push:
+  - Does going back go through the waves?
+  good: Halts and points the wave back at the stable version, v74, in the same write to the rollout's
+    row, with no person. Agents accept the lower version because they're told which to run. Skips the waves, since the rest of checkout already
+    runs v74, and moves the current version back so the next change builds on it.
+- step: evening-peak
+  first: Omar's next change cut retries from three to one and passed every wave. Priya changed the item
+    limit after it. At the evening peak, checkout fails. What now?
+  push:
+  - Why not go back to the version before Omar's?
+  - How fast does your fix land?
+  good: Makes a new version from the newest one with only Omar's settings set back, refuses it if those
+    settings changed again since, and checks it like any change. In an incident it skips the waves with
+    a second approver, halting any other running rollout first; otherwise the last wave waits {{revert_wait_min}}.
+- step: crash-loop
+  first: A new version crashes the process within a minute. What happens when it restarts?
+  good: Marks a set proven only after it has served a few minutes. A restarting agent that finds an unproven
+    set on disk knows it may have crashed on it, and after a second crash marks that version bad. It names
+    the bad version when it asks, gets the stable one, and refuses the bad one from any source. It reports
+    the crash, which halts the wave.
+- step: live-or-restart
+  first: Which settings can't take effect the moment they change?
+  good: Timeouts swap at once; an address needs new connections opened before the old close; a pool size
+    read at start needs a restart in waves. Each rule says which, and the agent reports a change applied
+    only when it is.
+- step: node-dies
+  first: A distribution node dies, and every stream on it drops. What do its agents do?
+  good: They keep serving from memory, wait a random few seconds, reconnect to another node, name the
+    version they hold, and get only what changed. Sends changes, not whole namespaces, and uses a heartbeat
+    to catch a quiet stream.
+- step: code-and-settings
+  first: A setting reaches processes before the code that reads it. Or the code is rolled back. What breaks?
+  good: Code never assumes a setting exists; the rule declares a default. Removes a setting only after
+    the code stops reading it and that deploy settles. Marks one-way switches for extra approval.
+wrong_roads:
+- says: Read the store on every request, with a cache in front
+  exposes: Every read still makes a network call, and the store's or the cache's outage takes every service
+    down.
+  shows: reads-changes
+- says: Have every agent ask for changes every few seconds
+  exposes: Slow polling makes an undo slow; fast polling costs {{fast_poll_rate}}, nearly all for nothing.
+  shows: undo-arrival
+- says: Apply each changed setting as it arrives
+  exposes: A request between two writes sees a pair nobody saved.
+  shows: two-writes@mixed
+- says: Overwrite settings in place
+  exposes: Nothing to go back to, and no record of who changed what.
+- says: Start on defaults in the code when the store is down
+  exposes: Defaults drift from production, so a process can look healthy and serve wrong answers.
+- says: Send every change to every instance at once
+  exposes: A valid but wrong value fails {{failed_all}} before anyone acts.
+  shows: failed-requests
+- says: Halt a rollout on a fixed error level, or move on after a timer
+  exposes: A slow day halts good changes, and a bad change on a quiet day passes.
+  shows: slow-afternoon
+- says: Undo a later fault by going back to an old version
+  exposes: It quietly undoes every change made since.
+  shows: change-history@revert
+levels:
+  mid: Keeps settings in a store per service, reads them from each process's memory, and pushes changes
+    to running processes. Versions every change and checks values before saving. Reaches waves and a fast
+    undo once pushed.
+  senior: Works out reads against changes and moves every read into the process unprompted. Swaps a whole
+    new set so a request never sees half a change, keeps every version whole, checks the whole version
+    against declared rules, and starts from a local copy when the store is down. Releases in waves and
+    undoes a wave by pointing it back at the stable version.
+  staff: Compares the wave with the rest at the same moment, so a slow afternoon doesn't halt good changes.
+    Separates an undo during a rollout from a revert of one version after later ones, with a fast path
+    in an incident. Covers a version that crashes the process, settings that need new connections or a
+    restart, distribution nodes dying, and code and settings out of step.
+rubric:
+- dimension: requirements
+  strong: Asks how often settings are read and changed, what happens when this system is down, how fast
+    an undo must be, and who approves. Keeps secrets and experiments out.
+  weak: Designs storage only, and never asks about failure, undo or approval.
+  level:
+    mid: Asks about reads, changes and failure once the opening is given.
+    senior: Asks how fast an undo must be, and who approves, before designing.
+    staff: Also asks which settings can change live, and what a service does when this system is down.
+- dimension: estimation
+  strong: Gives reads against changes and lets that move every read into memory. Sizes the streams per
+    node and what a bad change fails at once against one wave.
+  weak: Opens with arithmetic that decides nothing, or never compares reads with changes.
+  level:
+    mid: Compares reads with changes when asked.
+    senior: Works out reads per change and the streams per node unprompted.
+    staff: Also works out the failed requests of a bad change, at once against one wave.
+- dimension: architecture
+  strong: A store of versions behind a change API, a distribution service with a stream to every agent,
+    an agent with the settings in memory and on disk, a rollout controller and metrics tagged by version.
+  weak: Services that read a database on every request.
+  level:
+    mid: Reaches a store, an agent with memory, and pushed changes.
+    senior: Adds versions, a change API, a local copy on disk and waves.
+    staff: Adds the controller's row, comparison with the rest, and the paths for undo and revert, each
+      tied to a need.
+- dimension: deepDive
+  strong: Shows why key-by-key writes expose a pair nobody saved, and why each request must hold one set.
+    Explains the start order and why refusing beats guessing.
+  weak: Says changes apply instantly, without saying what a request in between sees.
+  level:
+    mid: Sees the half-applied change once shown the two writes.
+    senior: Finds the half-applied change alone, and swaps a whole set.
+    staff: Has each request hold one set, and handles a version that crashes the process.
+- dimension: tradeoffs
+  strong: 'Says what each choice costs: memory in every process, open streams, history storage, approval,
+    the time waves take, and the fast path''s missing safety net.'
+  weak: Presents every choice as free.
+  level:
+    mid: Names the cost of waves once asked.
+    senior: Weighs polling against streams, and waves against speed.
+    staff: Names a cost for every choice unasked, and says when an undo may skip the waves.
+- dimension: communication
+  strong: Follows one change, Priya's, through the design, and names the problem before each fix.
+  weak: Draws the final system first, and can't say why each part is there.
+  level:
+    mid: Explains each part when asked why it's there.
+    senior: Leads the design, naming what breaks before each change.
+    staff: Keeps time across phases, and steers toward the release and undo paths.
+notes: 'Never hand over a fix. When a candidate is stuck, ask a smaller question about the example, such
+  as what one request reads between two writes. Don''t describe a mechanism or give its sizes; the good
+  answers above are for judging, not for saying. Let the candidate''s own design show each flaw: ask what
+  a request sees, what a restart loads, what an undo waits for. Listen for reads per change; most candidates
+  put a cache in front of the store, which still makes a network call per read and is not the answer.
+  Asking every second and long polling both work; a stream is the pick because nothing is asked twice,
+  but long polling is fine if they say its cost. Fixed error limits and timers both fail on a slow afternoon;
+  only comparing with the rest at the same moment passes. An undo during a rollout skips the waves because
+  the rest already runs the stable version; a revert of a later fault skips them only on the incident
+  fast path. A candidate who keeps the defaults in code as the start fallback has a wrong road, not a
+  fallback. Judge by what the candidate reached alone: a step reached only after a nudge counts a level
+  lower. Keep to the phase minutes, and move on when a phase runs out.'
