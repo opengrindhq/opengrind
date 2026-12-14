@@ -1,0 +1,517 @@
+# Sam's lesson for Food Delivery: one entry per outline step, in its order, written ahead for speech.
+# Numbers are {{id}} from numbers.yaml; a board is a figure, figure@group, or map@step.
+steps:
+- step: take-order
+  frame: We're building a food delivery app for one big city. Nora orders a noodle bowl from Saffron House
+    at 19:40. We'll follow her order from the tap to the door, and then to the money. Start with the order
+    itself.
+  ask: The signal drops just after Nora taps Place, and the app sends the order again. How many orders
+    does Saffron House get?
+  answers:
+    right:
+    - One, if the phone makes a key for the order and sends the same key every time. The store refuses
+      a second order with that key and returns the first.
+    - Give each order a key made on the phone, unique in the store, so a resend finds the order it already
+      made.
+    wrong:
+    - says: Refuse a second order from Nora to Saffron House within a minute
+      breaks: Nora may really want two bowls. And two copies arriving at the same moment both look first,
+        so both get in.
+    - says: Let the server make the order's id
+      breaks: The server makes a new id for each copy it receives, so the resend becomes a second order.
+      shows: retried-tap@first
+  hint: When the app sends the order again, what could it send that's the same both times?
+  beats:
+  - say: Nora's app sends the order to an order service, the program that takes orders in. It keeps nothing
+      itself, so many copies run behind a load balancer, a box that spreads requests across them.
+    board: map@take-order
+  - say: 'The order service writes one row to the order store, the database that holds every order. In
+      the same transaction, it writes an event: what happened, and when.'
+    board: order-row@order
+    note: order + event, one transaction
+  - say: A transaction is a group of writes that land together or not at all. So the order and its history
+      never disagree.
+    board: order-row@events
+  - say: Now the signal drops. The reply is lost, and the app sends the order again. Without care, Saffron
+      House cooks two bowls.
+    board: retried-tap@first
+  - say: So the phone makes a key for the order before sending, and sends the same key every time. The
+      store's key column is unique, so the resend finds the first order.
+    board: retried-tap@again
+    note: a key made on the phone
+  - say: A key that makes a repeated request count once is an idempotency key.
+  - say: Saffron House's tablet keeps a connection open to the order service, so a new order arrives at
+      once. If the connection drops, the tablet asks again for every open order it hasn't confirmed.
+  - say: The kitchen accepts, and says how long the food takes. One store takes {{burst_rps}} easily,
+      and copies each write to a second machine before it answers.
+  - say: The order is kept and the kitchen is cooking. But nobody carries the food yet.
+  term: idempotency-key
+- step: courier-index
+  frame: Saffron House's order needs a courier. Couriers move all the time, and each courier's app sends
+    where it is every {{ping_s}}.
+  ask: Couriers move all the time. Where do we keep where they are, and how do we find the ones near Saffron
+    House?
+  answers:
+    right:
+    - 'In memory, in an index by place: the city cut into small cells, each listing its couriers. Look
+      in the kitchen''s cell and the ones around it.'
+    - Keep each courier's newest place in memory, bucketed by grid cell, and search the cells around the
+      restaurant.
+    wrong:
+    - says: Ask every courier's phone where it is
+      breaks: That's a call to every courier online, for every order.
+    - says: Store places in the order store, and search by distance
+      breaks: 'It works, at a cost: a disk write for every update, for a place that''s stale in seconds.'
+  hint: A courier's place is useful for a few seconds. Does it need to be on disk at all?
+  beats:
+  - say: 'Across the city, updates come in at {{ping_rate}}: {{couriers_online}} couriers, each sending
+      every {{ping_s}}.'
+    board: map@courier-index
+  - say: We keep each courier's newest place in memory, with whether they're free. The city is cut into
+      small square cells, and each cell lists the couriers in it.
+    board: nearby-couriers@city
+  - say: An index that finds things by where they are is a geospatial index.
+    note: 'geospatial index: find by place'
+  - say: To find couriers near Saffron House, look in its cell and the ring of eight around it.
+    board: nearby-couriers@searched
+  - say: If too few of those are free, widen to the next ring.
+    board: nearby-couriers@wider
+  - say: A courier whose updates stop drops out after a few missed ones. So all {{couriers_online}} take
+      {{index_bytes}}, and one machine holds the city, with a spare fed the same updates.
+  - say: 'The cost: memory is lost on a restart. A restarted index fills again within {{ping_s}}, and
+      reads who is free from the store, which keeps a row for each courier.'
+  - say: Now the timing. If we send a courier the moment Nora orders, what happens?
+  term: geospatial-index
+- step: send-late
+  frame: Saffron House accepts at 19:41, and the bowl takes {{prep_min}}. Theo, a courier, is {{pickup_travel_min}}
+    away.
+  ask: Saffron House needs {{prep_min}} and Theo needs {{pickup_travel_min}} to get there. When should
+    Theo set off?
+  answers:
+    right:
+    - 'So he arrives as the food is ready: about {{dispatch_delay_min}} after the kitchen accepts, leaving
+      time for him to answer.'
+    - Late. Start matching at the prep time, less his trip, less the time to answer an offer.
+    wrong:
+    - says: At once, so the courier is there early
+      breaks: Theo waits at the door for ten minutes. Across the city, that keeps {{busy_early}} couriers
+        busy, nearly all of the {{couriers_online}} online.
+      shows: busy-couriers@early
+    - says: When the food is ready
+      breaks: It works, at a cost. The bowl sits for the whole trip and arrives cold.
+  hint: Where is Theo during the ten minutes between arriving and the food being ready?
+  beats:
+  - say: Sent at once, Theo arrives at 19:46 and waits at the door until 19:56.
+    board: kitchen-wait@early
+  - say: 'Across the city that adds up. A courier sent at once is busy from the kitchen''s accept to the
+      door: the prep, the handover of the bag, and the trip to Nora.'
+  - say: At the dinner average, {{rate_avg}} arrive. Busy that long, they keep {{busy_early}} busy, nearly
+      all of the {{couriers_online}} online.
+    board: busy-couriers@early
+  - say: 'So wait. The order''s state, the stage it''s at, becomes waiting, and it gets a start time: the
+      prep time, less a typical trip to the kitchen, {{pickup_travel_min}}.'
+    board: kitchen-wait@late
+  - say: We also take off the {{offer_timeout_s}} a courier has to answer, so even a slow yes arrives in
+      time. That's {{dispatch_delay_min}} after the kitchen accepts.
+    note: start time = prep - trip - answer
+  - say: Once its start time passes, an order is due. We add a matcher, the part that gives orders couriers,
+      and it takes only due orders.
+    board: map@send-late
+  - say: Sending a courier to reach the kitchen as the food is ready is just-in-time dispatch.
+    note: just-in-time dispatch
+  - say: Now each courier is busy only for the trip there, the handover and the trip to the door. That's
+      {{busy_jit}} at the dinner average, so the city has room.
+    board: busy-couriers@late
+  - say: 'The cost: we trust the kitchen''s prep time. And the busiest minutes must stay short. If they
+      lasted a whole trip, {{busy_burst}} would be busy, more than are online.'
+  term: just-in-time-dispatch
+- step: decide-together
+  frame: In the rush, Omar orders from Bento Bar. His order and Nora's become due in the same second.
+    Theo and another courier, Ivy, are free. This is the problem from the start.
+  ask: Nora's and Omar's orders are due in the same second, and Theo and Ivy are free. Should each order
+    get its nearest courier?
+  answers:
+    right:
+    - No. Decide them together. Theo to Saffron House and Ivy to Bento Bar is 8 minutes, against 13 for
+      nearest first.
+    - Gather the due orders for a few seconds and solve one assignment for the least total travel.
+    wrong:
+    - says: Yes, nearest first is fair and fast
+      breaks: It works, at a cost. Nora's order is handled first and takes Ivy for 2 minutes. Omar's
+        gets Theo for 11. That's 13 against 8.
+      shows: two-orders@one-at-a-time
+    - says: Time every courier in the city for every order
+      breaks: 'It works, at a cost: far more routes than routing gives, nearly all for couriers too far
+        to win.'
+    - says: Lock the courier while you decide
+      breaks: There's only one matcher so far, so nobody races it. What it needs is a better choice, not
+        a lock.
+  hint: Add up both trips for each way of pairing them.
+  beats:
+  - say: Here are the trips. Theo is 5 minutes from Saffron House and 11 from Bento Bar. Ivy is 2 and 3.
+    board: two-orders@case
+  - say: 'Nearest first: Nora''s order is handled first and takes Ivy, 2 minutes. Omar''s gets Theo, 11.
+      That''s 13 in all.'
+    board: two-orders@one-at-a-time
+  - say: 'Together: Theo to Saffron House, 5, and Ivy to Bento Bar, 3. That''s 8 in all. The first order
+      no longer wins by being first.'
+    board: two-orders@together
+    note: 13 one at a time, 8 together
+  - say: So the matcher works in rounds. Every {{match_window_s}}, it takes the due orders, asks the index
+      for couriers near each kitchen. The store keeps a row for each courier, saying free, offered or taken,
+      and the matcher reads those to keep the free ones.
+    board: rush-round
+  - say: The routing service times the nearest {{route_candidates}} for each order. A busy round holds
+      {{batch_orders}}, so that's {{match_routes}}, well inside the {{routing_usable}} we plan to use.
+  - say: 'Then one assignment for the round: the pairing with the least travel in total. That''s batched
+      matching.'
+    note: 'batched matching: least total travel'
+  - say: 'The matcher writes each offer: Theo''s row says offered, and Nora''s order says offered, in
+      one transaction. It hands the offer to the index, which pushes it to Theo''s app. Theo accepts, and
+      both say taken. The index hears of it, so the next round skips Theo.'
+    board: map@decide-together
+  - say: 'The cost: an order waits half a round on average, hidden in the kitchen''s time. And a far-off
+      order could lose every round, so each round counts its trips as shorter by how long it has waited.'
+  - say: One matcher now decides the whole city's dinner. What if it stops?
+  term: batched-matching
+- step: spare-matcher
+  frame: At 19:50 the matcher's machine stops. At 19:50:45 Nora's order comes due, and nobody offers
+    it a courier. Nor anyone else's.
+  ask: The matcher stops in the middle of dinner. How does matching go on, and what does the new matcher
+    need to know?
+  answers:
+    right:
+    - A spare watches it and takes over. It reads the due orders and open offers from the store, since
+      the matcher keeps nothing else.
+    - Run a standby that takes over on a missed heartbeat, and keep all matching state in the store.
+    wrong:
+    - says: Restart the matcher when it stops
+      breaks: It works, at a cost. The whole city waits for a machine to come back, in the middle of dinner.
+    - says: Keep the due orders in the matcher's memory
+      breaks: They go with the machine, and the spare starts with nothing.
+  hint: What does the matcher know that the store doesn't?
+  beats:
+  - say: Look at what the matcher holds. Due orders are rows in the store, and so are offers. It keeps
+      nothing the store doesn't have.
+  - say: So a spare matcher runs beside it. The matcher sends a heartbeat every second, a short still-here
+      message.
+    board: takeover@stops
+  - say: After {{takeover_s}} with no heartbeat, the spare takes over. It reads the due orders and open
+      offers, and runs the next round.
+    board: takeover@takes
+    note: spare takes over from the store
+  - say: A spare taking over when the machine it watches stops is failover.
+    board: map@spare-matcher
+    note: failover
+  - say: 'The cost: orders due right then wait about {{takeover_s}} more. A round decided but not yet
+      written is decided again, which is harmless.'
+  - say: But a missing heartbeat doesn't prove the matcher is gone. A matcher that only froze can wake
+      up and write the offers it had decided.
+  term: failover
+- step: one-offer
+  frame: The old matcher wakes and offers Theo to Omar's order. In the same second, the spare offers Theo
+    to Nora's.
+  ask: Two matchers pick Theo in the same second. What decides which one wins?
+  answers:
+    right:
+    - 'The store. The offer is one conditional update: set Theo offered only if he''s still free. One
+      matcher changes the row, the other changes nothing.'
+    - Make the check and the change one atomic step in the store, so only one offer can land.
+    wrong:
+    - says: Check Theo is free, then mark Theo offered
+      breaks: Both matchers check before either marks. Both see free, and Theo gets two offers.
+      shows: two-matchers@race
+    - says: Lock Theo in the matcher's memory
+      breaks: A lock is a mark that keeps others out. The other matcher has its own memory, and never sees
+        this one.
+    - says: A separate lock service
+      breaks: 'It works, at a cost: one more system to run and fail. The store both matchers already share
+        can decide.'
+  hint: Both matchers read Theo as free before either wrote. Where could the read and the write be one
+    thing?
+  beats:
+  - say: 'Each matcher did what a round does: read Theo''s row, saw free, wrote offered. Both reads came
+      before either write.'
+    board: two-matchers@race
+  - say: 'This is a race: two writers, and the outcome hangs on their timing. Theo now holds two offers.'
+  - say: 'So the check and the change must be one step, in the one place both matchers share: the store.'
+    board: two-matchers@one-step
+  - say: The offer becomes one conditional update. Change Theo's row from free to offered, only if it
+      still says free. The same transaction marks the order offered, only if it's still waiting.
+    board: couriers-table@one-offer
+    note: offered only if free
+  - say: One step that changes a value only if it still holds what you expect is a compare-and-set.
+    note: compare-and-set
+  - say: The spare's update changes the row. The old matcher's changes nothing, and its transaction rolls
+      back, so it moves to its next best courier.
+    board: map@one-offer
+  - say: The index's free is only a hint, a copy a moment behind the store. The store decides.
+  - say: Now Theo's phone is in a pocket. The offer sits unanswered, and Theo stays offered for good.
+  term: compare-and-set
+- step: offer-ends
+  frame: Theo never sees the offer. Nora's order waits on it, and Theo can't be offered anything else.
+  ask: An offer to Theo gets no answer. How does Theo become free again, and who decides when?
+  answers:
+    right:
+    - Each offer has an end, {{offer_timeout_s}} after it's made, by the store's clock. Past it, the offer
+      counts as gone, and Theo and the order are free again.
+    - Give the offer an expiry stamped by the store, and let the offer update treat an expired offer as
+      free.
+    wrong:
+    - says: The matcher frees Theo after a while
+      breaks: A matcher that stopped never does. And two matchers' clocks disagree.
+    - says: Wait for Theo to answer
+      breaks: A phone in a pocket never answers, and Nora's order waits for good.
+    - says: Let Theo's phone time the offer
+      breaks: Phone clocks disagree with the store's, and a phone that's off can't end anything.
+  hint: Who is always there to look at the offer, whatever happens to matchers and phones?
+  beats:
+  - say: Each offer gets an id and an end, {{offer_timeout_s}} after it's made. The store stamps the end
+      with its own clock, never a matcher's.
+    board: couriers-table@offer-ends
+  - say: A hold that ends by itself unless it's used is a lease. Each offer is a lease on Theo.
+    board: map@offer-ends
+    note: 'lease: ends by itself'
+  - say: Accept, decline, picked up and delivered all name the offer's id. Each changes rows only while
+      that offer is still the order's. If the push gets lost, the reply to Theo's next location update
+      carries the offer.
+  - say: An accept counts only before the end, by the store's clock. A decline frees Theo at once, and
+      the order notes him so it never offers him again.
+    board: offer-clock@live
+  - say: An ignored offer is the hard one. No answer comes, so nothing happens by itself. So an order is
+      due when it's waiting past its start time, or offered past its end.
+  - say: The order row keeps the offer's id and end too, and the offer update treats a lapsed offer as
+      free on both rows. The round that finds a lapsed offer notes Theo, as a decline does. After a few
+      in a row, he gets no work until he answers.
+  - say: Theo accepts at 19:51:01, one second late. His accept names a lapsed offer, so it changes nothing.
+      The round at 19:51:05 offers Nora's order to Ivy.
+    board: offer-clock@lapsed
+    note: the store's clock decides
+  - say: Delivery frees Theo in the same transaction that marks the order delivered.
+  - say: 'The cost: {{accept_pct}} of offers are accepted, so an order takes {{offers_per_order}} on average.
+      Open offers hold at most {{offers_locked}} couriers, a small share of {{couriers_online}}.'
+  term: lease
+- step: eta
+  frame: Back to a normal evening. Theo accepts in time and sets off. Nora watches the map, and her app
+    checks the arrival time every {{track_poll_s}}.
+  ask: Nora watches the arrival time. When should it be worked out again?
+  answers:
+    right:
+    - Route each leg once and move Theo along it by progress. Route again on a refresh, when he leaves
+      the route, and a late kitchen just moves the ready time.
+    - Recompute from the route between calls, and call routing only on a timer or a trigger.
+    wrong:
+    - says: On every location update
+      breaks: At the dinner average that asks for {{ping_routes}}, and routing takes {{routing_qps}} at
+        most.
+      shows: routing-load@each-update
+    - says: Every refresh, and nothing else
+      breaks: It works, at a cost. The time freezes between refreshes, and a late kitchen waits for the
+        next one.
+    - says: Keep the arrival time in a shared cache
+      breaks: Each order has one watcher, so a shared copy is rarely read twice. The ETA service's own
+        memory answers every check.
+  hint: Between two location updates, how much does Theo's route really change?
+  beats:
+  - say: First, what is the time? The later of two moments, the food ready and Theo at the kitchen, plus
+      the handover and his trip to Nora. For Nora, that's 20:09.
+    note: later of ready and courier, plus the rest
+  - say: That's the order's ETA, its estimated time of arrival. Before a courier is chosen, typical trips
+      stand in.
+    note: ETA
+  - say: The trips come from routing. A trip has two legs, Theo to the kitchen and the kitchen to Nora,
+      and a route is the road for one leg.
+  - say: Routing again on every update asks {{ping_routes}} at the dinner average, one for each courier
+      on the move every few seconds. Routing takes {{routing_qps}}.
+    board: routing-load@each-update
+  - say: So an ETA service holds each order's time in memory. The index passes it the updates of couriers
+      carrying an order. It routes each leg once.
+    board: map@eta
+  - say: Between routes, it moves Theo along the route, with no call. It routes again on a refresh, every
+      {{eta_refresh_s}}, or on a trigger, at once if he leaves the route.
+    board: each-update
+  - say: A late kitchen needs no route. Saffron House says five minutes late, the ready time moves to
+      20:01, and Nora's time moves to 20:14 at once.
+    board: late-kitchen
+  - say: At the dinner average, refreshes ask {{eta_routes}}. At worst, every courier is moving, and with
+      matching that's {{routing_load_busy}}, past the {{routing_usable}} we plan. Then the refresh stretches
+      to {{stretched_refresh_s}}. New legs and off-route calls come out of the unused half.
+    board: routing-load@refresh
+  - say: Nora's checks, {{track_reads}} across the city, are answered from memory. None reaches routing.
+      Each answer also carries Theo's newest place, the dot on her map.
+  - say: 'The cost: between routes the time is a guess along the road. If routing stops, it falls back
+      to a straight line, marked rough. Theo hands Nora the bowl. Now the money.'
+  term: eta
+- step: hold-then-capture
+  frame: So far nothing takes Nora's money. The simplest way is to charge her card when she places the
+    order.
+  ask: When should Nora's card be charged, and what happens if the bowl never arrives?
+  answers:
+    right:
+    - Hold the money at placing and capture it after delivery. If the order fails, release the hold, and
+      no money ever moved.
+    - Authorize at placing, capture on delivery, release on failure.
+    wrong:
+    - says: Charge at placing, refund if it fails
+      breaks: That's {{undelivered_day}} refunds, each after a charge for food that never came.
+    - says: Charge on delivery, nothing held
+      breaks: A card can be declined after the food is eaten.
+  hint: Can a card provider promise the money now, without taking it yet?
+  beats:
+  - say: 'Charged at placing, every order that never arrives needs a refund: {{undelivered_day}}. Each
+      saw a charge for food that never came.'
+  - say: 'So at placing, the card provider sets Nora''s money aside. That''s an authorization: a hold
+      on the card that takes nothing. Later, a capture takes it, or a release ends the hold.'
+    board: money-life@paid
+    note: 'authorization: hold now, capture later'
+  - say: A payment service makes these calls, keyed by the order. Until the hold is approved, the order
+      waits, and Saffron House doesn't see it. A declined card tells Nora, and nothing is cooked.
+    board: map@hold-then-capture
+  - say: After delivered, the payment service captures. If the order fails, the hold is released, and
+      no money ever moved.
+    board: money-life@other
+  - say: 'Who says an order failed? The order service. Every few seconds it sweeps for orders past a limit:
+      no accept in five minutes, or no courier fifteen minutes after it came due. A courier can also report
+      the food lost.'
+  - say: It marks the order failed with a conditional update, so a late delivered can't undo it. From then
+      on, the hold must be released.
+  - say: A hold lasts {{auth_days}}, {{auth_cover}} an order's whole life, so it never runs out first.
+  - say: 'The cost: two calls to the provider for each order, not one, and Nora waits a moment for the
+      hold.'
+  term: authorization
+- step: money-record
+  frame: Nora's bowl arrives cold, and Saffron House gives half back.
+  ask: Saffron House gives Nora half back. What do we write, and what stops a repeated request from refunding
+    twice?
+  answers:
+    right:
+    - 'New rows in a record that''s only added to: Nora plus 12, Saffron House minus 10, us minus 2. The
+      refund''s key, made by the requester, is unique, so a repeat writes nothing.'
+    - An append-only double-entry ledger with a unique key on order, movement and account, and a key from
+      the support tool.
+    wrong:
+    - says: Change the payment row to the new amount
+      breaks: What was taken is gone, and a repeat changes it again.
+    - says: Make a refund id when the request arrives
+      breaks: A request sent twice arrives twice, gets two ids, and refunds twice.
+  hint: If you could only ever add rows, never change one, how would you write half back?
+  beats:
+  - say: Changing the payment row from full to half hides what was taken. And a repeat changes it again.
+  - say: 'So money goes in a ledger: a record where rows are only added, never changed.'
+    board: map@money-record
+    note: 'ledger: rows only added'
+  - say: 'Each movement is double entry: rows that add up to zero. Nora''s bowl cost 24. The capture:
+      Nora minus 24, Saffron House plus 20, and plus 4 for us, the app''s own account.'
+    board: entries@capture
+  - say: 'The half refund adds new rows: Nora plus 12, Saffron House minus 10, us minus 2. Each movement
+      adds to zero, and Nora has paid 12.'
+    board: entries@refund
+    note: a refund is new rows
+  - say: Now the repeat. The support tool makes the refund's key when an agent presses Refund, and sends
+      it with every try.
+  - say: The ledger is unique on order, movement and account, and the refund's movement is named by its
+      key. So a repeat writes nothing.
+  - say: One conditional update on the order's money row refuses refunds that would add up to more than
+      was taken. It goes in the same transaction, with one more row, a note that the refund is still to
+      be sent.
+  - say: A refund's rows record what we owe Nora, once it's agreed. A capture's rows say the money was already
+      taken, so the payment service writes them only once the provider says it moved.
+  - say: 'The cost: {{ledger_year_bytes}} of rows a year, never deleted. Written once and read by order,
+      so one store holds them easily.'
+  term: ledger
+- step: owed-step
+  frame: Theo marks the bowl delivered. The order service writes the delivered event, and its machine
+    stops before it calls the payment service.
+  ask: The order service writes delivered, then its machine stops before calling the payment service.
+    How does the capture still happen?
+  answers:
+    right:
+    - Write a capture-owed row in the same transaction as the delivered event. A relay sends owed rows
+      to the payment service, with a key, until they're done.
+    - 'Use a transactional outbox: the event and the owed step commit together, and a separate process
+      delivers it.'
+    wrong:
+    - says: Call the payment service straight from the delivered call
+      breaks: A crash between the delivered event and the call loses the capture for good.
+      shows: after-delivery@crash
+    - says: Call the payment service first, then write delivered
+      breaks: A crash between the two takes money for an order still marked on its way.
+    - says: Put a message on a queue after writing delivered
+      breaks: 'The same gap: a crash after the write and before the message loses the capture.'
+  hint: What could the order service write, in the same transaction as delivered, that says money is still
+    owed?
+  beats:
+  - say: Nothing else knows a capture is owed. Nora's money stays held until the hold runs out, and is
+      never taken.
+    board: after-delivery@crash
+  - say: So a step that's owed becomes a row. The order service writes delivered and a capture-owed row
+      in one transaction. Both land, or neither does.
+    board: after-delivery@owed
+    note: owed step = a row
+  - say: A row like that, written with the change that owes it, is an outbox.
+    note: outbox
+  - say: A relay, a small job beside the order service, reads owed rows and asks the payment service to
+      capture, keyed by the order and the movement.
+    board: map@owed-step
+  - say: Once the capture's rows are in the ledger, the relay marks the owed row done. A crash anywhere
+      leaves the row, and the relay sends it again with the same key.
+  - say: Every money call works this way. The refund already wrote its owed row, a failed order writes
+      release owed, and the order itself is written with hold owed, so a crash at placing can't strand
+      it.
+  - say: 'The cost: the capture comes a moment after delivery, and every call the relay makes must carry
+      a key.'
+  term: outbox
+- step: no-answer
+  frame: The relay's capture call goes out, and gets no reply. That happens to {{unknown_day}}.
+  ask: The capture for Nora's bowl times out with no reply. What do you know about the money, and what
+    happens next?
+  answers:
+    right:
+    - Nothing yet. Send it again with the same key, so the provider answers with the first result. After
+      a long silence, ask what happened to the hold, by its id.
+    - Retry with the same key and growing waits, and look the hold up by its id once the key may have
+      expired.
+    wrong:
+    - says: Send the capture again with a new key
+      breaks: If the first one worked, Nora pays twice.
+      shows: no-reply@new-key
+    - says: Mark the capture failed
+      breaks: If it worked, the ledger says Nora paid nothing, and the books are wrong.
+    - says: Always ask the provider before every retry
+      breaks: 'It works, at a cost: one more call each time. And a first call still running may show nothing
+        yet.'
+  hint: The capture carries a key. What does the provider do with a call whose key it has seen?
+  beats:
+  - say: A silent call tells us nothing. The provider may have taken the money and lost the reply, or
+      never got the call.
+    board: no-reply@silent
+  - say: Sending again with a new key is the trap. If the first worked, Nora pays twice.
+    board: no-reply@new-key
+  - say: So after {{capture_timeout_s}} with no reply, the payment service sends it again with the same
+      key. The provider answers with the first call's result, so the money moves once.
+    board: no-reply@same-key
+    note: same key, same result
+  - say: 'Between tries the waits double: a second, two, four. That''s exponential backoff, and it keeps
+      a struggling provider from drowning in repeats.'
+    note: exponential backoff
+  - say: A provider keeps a key only for a while. So after a long silence, the payment service asks what
+      happened to the hold, by the hold's id, which doesn't expire. A hold can be captured once.
+    board: map@no-answer
+  - say: A hold with no reply at placing goes the same way, while Nora's app says it's checking her card.
+      And a provider still silent after an hour of tries sends the order to a person. Nobody pays twice.
+  term: exponential-backoff
+recap:
+- say: Here's the whole system. We followed Nora's order from the tap to the money, and added a part wherever
+    it got stuck.
+  board: map
+- say: The order got a key from the phone. Couriers live in memory by grid cell, and each is sent to arrive
+    as the food is ready.
+  board: flow-order
+- say: Rounds decide the rush together. A spare reads the store, one conditional update offers each courier,
+    and every offer ends by the store's clock.
+- say: The arrival time moves along the route, and calls routing only on a refresh or a trigger.
+- say: Money is held at placing and taken after delivery. Every movement is new rows, owed calls survive
+    a crash, and a silent call is sent again with its key.
+  board: flow-money
+- say: 'If you remember one thing: wherever two things could both happen, one place decides, by one clock
+    and one key.'
