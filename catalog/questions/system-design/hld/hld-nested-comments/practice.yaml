@@ -1,0 +1,188 @@
+# Practice on your own: the plan, and the checkpoints a design must pass, three hints each.
+brief: Design the comment section of a photo-sharing app. People reply to comments and to replies, many
+  levels deep, and readers see replies folded under what they answer. Load long threads in parts, keep
+  each comment's reply count right, and keep replies when a comment is deleted. The app gets {{comments_per_day}};
+  a viral photo gets {{viral_comments}} and {{hot_opens}}.
+plan:
+- part: 'Scope: depth, order, counts, deletes, size'
+  minutes: 5
+- part: Storing the tree, and loading it in parts
+  minutes: 10
+- part: Folding, counts and deletes
+  minutes: 10
+- part: Years of data, and the viral photo
+  minutes: 15
+checkpoints:
+- id: under-parent
+  case: Priya replies to Rosa's answer. What row does your design write, and how does the page find it
+    under Rosa's?
+  passes: One row with Rosa's answer as its parent; the page groups the photo's rows by parent.
+  steps:
+  - one-table
+  hints:
+  - What does every reply answer?
+  - One id on the row is enough to place it.
+  - Keep a parent column, and group the rows by it when you show the photo.
+- id: page-skip
+  case: Theo reads page one of the viral photo, and a comment on it is deleted. Does page two skip anything?
+  passes: No. Page two asks for the comments after the last id shown, not for a page number.
+  steps:
+  - long-thread
+  hints:
+  - What does page two start from in your design?
+  - Skipping a count of rows shifts when a row goes.
+  - Send the last id shown, and ask for the ids after it.
+- id: deep-chain
+  case: Theo's chain is three levels deep. How many reads does it take to show, in reading order?
+  passes: 'One: a range of an index on photo and path, already in reading order.'
+  steps:
+  - deep-chain
+  hints:
+  - With only a parent column, how many queries does each level take?
+  - What if each row carried the ids above it?
+  - Store a path per row; everything under Theo is one range, sorted.
+- id: ten-before-nine
+  case: Two sibling replies have ids 9 and 10. Does your sort put 9 first?
+  passes: 'Yes: ids in a path are padded to a fixed width, and the column compares bytes.'
+  steps:
+  - deep-chain
+  hints:
+  - Sort the text 9 and 10. Which comes first?
+  - Padding makes every id the same width.
+  - Pad each id, and compare bytes, not words.
+- id: big-tree
+  case: One comment has {{theo_replies}} under it. How much of that does page one send?
+  passes: Its first {{preview_replies}} in reading order and a View N more line; a tap reads the next
+    {{page_size}} after the last path shown.
+  steps:
+  - big-reply-tree
+  hints:
+  - Does a reader need all of them at once?
+  - Show a few, and fold the rest.
+  - Show the first replies by path, and read the next ones after the last path on a tap.
+- id: late-reply
+  case: A new reply lands under Rosa's answer after Theo scrolled past 01.04. When does he see it?
+  passes: Not from View more, since its path sorts behind the last path shown. He sees it the next time
+    he unfolds that thread from the top.
+  steps:
+  - big-reply-tree
+  hints:
+  - Where does the new reply's path sort?
+  - The next tap asks only for paths after the last one shown.
+  - It sorts behind the marker, so it shows when the thread is unfolded again from the top.
+- id: race
+  case: Ines and Kofi reply to Theo at 9:14:07, when his count is 4. What does it show after?
+  passes: 6. Each reply adds one in the database under the row's lock, in its own transaction.
+  steps:
+  - reply-count
+  hints:
+  - 'Play both replies: what does each server read?'
+  - Reading and writing in the server loses one.
+  - Let the database add one, count plus one, in the insert's transaction.
+- id: whole-path
+  case: Priya replies to Rosa's answer. Which counts change?
+  passes: 'Theo''s, Rosa''s and the photo''s: every comment on her path, plus the photo.'
+  steps:
+  - reply-count
+  hints:
+  - What does a comment's count count?
+  - Every comment above her reply gains one.
+  - Add one to each comment on the path, and to the photo, in one transaction.
+- id: deleted-parent
+  case: Rosa deletes her answer. What do readers see, and what happens to Theo's count?
+  passes: Comment deleted, with Priya's reply and Theo's question still under it; Theo's count drops by
+    one.
+  steps:
+  - removed-reply
+  hints:
+  - What happens to replies whose parent row is gone?
+  - Keep the row, without its words.
+  - Mark it deleted, wipe it, and take one off every count above it.
+- id: delete-twice
+  case: Rosa's delete request arrives twice. How many does Theo's count lose?
+  passes: One. The transaction locks Theo's row first, sets the mark only where it isn't set yet, and
+    rolls back if that changed no row.
+  steps:
+  - removed-reply
+  hints:
+  - What does the second request find?
+  - Make the subtraction depend on the mark changing.
+  - Set deleted only where it isn't yet, and roll back if that changed no row.
+- id: storage
+  case: The app gets {{comments_per_day}}, kept for {{keep_years}}. Where do they live, and how many databases
+    does a page read?
+  passes: Split over many databases by photo; a page reads one.
+  steps:
+  - many-years
+  hints:
+  - How much is that, against one database?
+  - Every read asks for one photo.
+  - Hash the photo's id into a bucket, and keep a small table of which database holds each bucket.
+- id: ids-across
+  case: Two databases each make a new comment at the same moment. Can they get the same id?
+  passes: No. Ids are the time, the machine's number and a counter, so they differ, and still sort by
+    time.
+  steps:
+  - many-years
+  hints:
+  - Where did ids come from before?
+  - Each database's counter starts from its own count.
+  - Build ids from the time, the machine and a counter.
+- id: hot-count
+  case: The viral photo gets {{hot_replies}}. How many updates a second hit the photo's row?
+  passes: About one, from the counter worker adding up a second of outbox rows.
+  steps:
+  - viral-replies
+  hints:
+  - How many updates a second can one row take?
+  - The row only needs the total for each second.
+  - Write an outbox row per reply, and let a worker apply one update per row each second.
+- id: worker-crash
+  case: The counter worker crashes after updating half the rows. What's lost or added twice?
+  passes: Nothing. Its updates and its deletes of outbox rows are one transaction, so it rolls back, and
+    the rows wait for the next run.
+  steps:
+  - viral-replies
+  hints:
+  - Where are the changes kept until they're applied?
+  - What happens to a transaction that doesn't finish?
+  - Apply and delete the outbox rows in one transaction.
+- id: hot-page
+  case: '{{hot_opens}} open the viral photo. How many reads a second reach its database?'
+  passes: 'About {{rebuild_reads}}: one rebuild of page one per server every {{cache_ttl}}.'
+  steps:
+  - viral-page
+  hints:
+  - Does everyone see the same page one?
+  - Build it once and keep it for a moment.
+  - Keep page one in each server's memory for a couple of seconds.
+self_check:
+  mid:
+  - I asked how deep, in what order, and what a count counts.
+  - I stored one row per comment with its parent.
+  - I paged by the last id shown, not by page number.
+  - I let the database add to a count, not the server.
+  senior:
+  - I stored a path so a reply tree is one range in reading order.
+  - I folded long trees and paged inside them by path.
+  - I added counts up the whole path, in the insert's transaction.
+  - I kept a deleted comment's row, emptied, so its replies stay.
+  - I split by photo, with ids that stay unique and sort by time.
+  staff:
+  - I compared the viral photo's replies with one row, and batched them through an outbox.
+  - I showed why the counter worker's crash loses nothing and adds nothing twice.
+  - I kept page one in memory for a moment, and said what a shared key would carry.
+  - I covered lock order, a repeated delete and a reply sent twice.
+variants:
+- id: most-liked
+  title: Most liked first
+  change: Top comments sort by likes, most first, and likes change all the time. What changes in your
+    pages and your index?
+- id: live-replies
+  title: New replies appear live
+  change: Readers should see new replies on a busy thread within a few seconds, without reloading. What
+    do you add?
+- id: edits
+  title: Edits with history
+  change: People can edit a comment, and readers can see earlier versions. What changes in your rows and
+    your counts?

@@ -1,0 +1,253 @@
+# The interviewer's notes for Nested Comments, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: Let's design the comment section of a photo-sharing app. Take Rosa, who posts a photo of a lighthouse.
+  People comment, reply to comments, and reply to replies, sometimes many levels deep. Readers see replies
+  folded under what they answer. How would you store and load the comments, and keep each comment's reply
+  count right?
+clarifications:
+- ask: How deep can replies go?
+  answer: As deep as people like. The screen indents a few levels; deeper replies open on a screen of
+    their own.
+- ask: In what order?
+  answer: Comments on the photo oldest first, for now. Replies under their parent, oldest first.
+- ask: What does a reply count count?
+  answer: Every reply under the comment, at any depth. That's what View 12 more replies hides. The photo
+    shows its total too.
+- ask: How exact, and how fresh?
+  answer: A count never loses a reply. A few seconds late is fine, but your own reply shows at once.
+- ask: Can comments be deleted?
+  answer: Yes, and the replies under a deleted comment stay.
+- ask: How many comments?
+  answer: '{{comments_per_day}}, kept for {{keep_years}}.'
+  shows: question
+- ask: How big does one photo get?
+  answer: Most get a few comments. A viral one gets {{viral_comments}}, up to {{hot_replies}} in its first
+    minutes, and {{hot_opens}}.
+- ask: How fast must a page open?
+  answer: In a few hundred milliseconds.
+- ask: Do new replies need to appear while someone reads?
+  answer: Not now. Likes, spam and notifications are out too.
+path:
+- phase: Scope, and the sizes
+  minutes: 5
+  steps: []
+- phase: The tree in one table, pages, and reading a whole reply tree
+  minutes: 10
+  steps:
+  - one-table
+  - long-thread
+  - deep-chain
+- phase: Folding, counts under a race, and deletes
+  minutes: 10
+  steps:
+  - big-reply-tree
+  - reply-count
+  - removed-reply
+- phase: Years of comments, and the viral photo
+  minutes: 15
+  steps:
+  - many-years
+  - viral-replies
+  - viral-page
+- phase: Deeper pushes
+  minutes: 5
+  steps: []
+probes:
+- step: one-table
+  first: Priya, another reader, replies to Rosa's answer. What do you store?
+  push:
+  - How do you show the whole thread from that?
+  - Why not keep each comment's replies inside it, as one document?
+  good: One row per comment with a parent id; reads the photo's rows and builds the tree in memory. Sees
+    that a nested document makes every reply rewrite its top comment's document, and that two replies at
+    once overwrite each other if the server reads it and writes it back whole.
+- step: long-thread
+  first: The photo goes viral, with {{viral_comments}}. Theo, a reader, opens it. What does his phone
+    get?
+  push:
+  - How does the next page know where to start?
+  - A comment on page one is deleted while he reads. What happens to page two?
+  good: Pages of {{page_size}} top comments from an index on photo, parent and id, asking for ids after
+    the last one shown. Says page numbers with OFFSET skip a comment after a deletion, and late pages
+    walk every earlier row.
+- step: deep-chain
+  first: Theo's comment has a reply, which has a reply, which has a reply. How many queries to show that
+    chain?
+  push:
+  - Can you fetch the whole chain in one read, in reading order?
+  - How do replies to different comments stay in the right order?
+  good: Sees a query per level with a parent column. Stores the chain of ids on each row, padded to a
+    fixed width and compared byte by byte, so everything under a comment is one range of an index on photo
+    and path, already in reading order. Weighs recursive queries, closure tables and nested sets.
+- step: big-reply-tree
+  first: One comment on the viral photo has {{theo_replies}} under it. What does page one show under it?
+  push:
+  - How does View more replies load the next part?
+  - A new reply lands in a branch the reader already passed. Do they see it?
+  good: Shows the first {{preview_replies}} in reading order, then a fold; a tap reads the next {{page_size}}
+    by path after the last one shown. Page one is {{reads_per_open}}, run side by side. Knows a reply
+    that sorts behind the last path shown appears the next time the reader unfolds that thread from the
+    top, and that the phone drops the fold line once a tap returns less than a full page.
+- step: reply-count
+  first: Ines and Kofi, two readers, reply to Theo's comment at the same instant. Its count showed 4.
+    What does it show after?
+  push:
+  - Where does the adding happen?
+  - A reply changes several counts. Can two of these transactions wait on each other forever?
+  good: Sees that reading, adding and writing in the server loses one. Adds in the database, count plus
+    one, in the insert's transaction, to every comment on the path and the photo. Takes row locks in path
+    order, top first and the photo last, so two can't deadlock.
+- step: removed-reply
+  first: Rosa deletes her answer, which has two replies under it. What happens to them?
+  push:
+  - What do the counts above it do?
+  - The delete request arrives twice. What changes?
+  good: Keeps the row, wipes its text and author, and shows Comment deleted; the replies keep their parent
+    and path. Takes one off every count above it in the same transaction, only if this update set the
+    mark, after locking the top comment's row first to keep path order. The insert refuses a parent it
+    sees is deleted; a reply already in flight may land under it, which does no harm. Removes empty deleted
+    rows later.
+- step: many-years
+  first: The app gets {{comments_per_day}}, kept for {{keep_years}}. Does one database hold that?
+  push:
+  - How do you split the comments?
+  - Where do ids come from once there are many databases?
+  good: Works out {{stored_bytes}} against about {{db_bytes}} for one database. Splits by photo, so a
+    thread is one range on one machine and a reply stays one transaction. A hash puts each photo in one
+    of many fixed buckets, and a small table maps buckets to shards, so a new shard takes some buckets.
+    Checks reads too, where {{opens_per_day}} come to about {{shard_open_reads}} per shard in the busiest hour.
+    Moves to ids made of the time, the machine and a counter, unique across databases and the same width.
+- step: viral-replies
+  first: The viral photo gets {{hot_replies}}, and each adds one to the photo's total. What happens to
+    that row?
+  push:
+  - Do more databases help?
+  - If you add the counts up in batches, what happens when the batching process crashes?
+  good: Compares {{hot_replies}} with about {{row_updates}} for one row. Writes an outbox row with each
+    reply in the same transaction; a worker beside each shard sums a second of them, applies one update
+    per row and deletes the rows it used, in one transaction, so a crash loses nothing and adds nothing
+    twice. Says counts trail by a second or two.
+- step: viral-page
+  first: '{{hot_opens}} open the viral photo''s comments. What does that do to its database?'
+  push:
+  - Where would you keep the page, and for how long?
+  - What does a reader see in that time?
+  good: Works out {{hot_reads}} against about {{shard_reads}}. Keeps page one for {{cache_ttl}}, in each
+    server's memory or a cache, and says one shared key would carry {{hot_page_rate}}, nearly all of a
+    usual network card's {{nic_rate}}. One rebuild per server keeps the database near {{rebuild_reads}}.
+    Says page one may be a couple of seconds old, while the phone keeps the replies it sent and merges them
+    by id into any page it gets, so your own reply shows at once.
+- step: most-liked
+  first: They want top comments sorted by most liked. What changes?
+  good: A second index on photo, parent, likes and id, so replies stay out of it, and a next-page marker
+    of likes and id. Likes on a viral comment go through the outbox too. Accepts that a
+    comment moving while someone scrolls can be missed or shown twice, with the phone skipping repeats.
+    Keeps replies in reading order.
+- step: sent-twice
+  first: A phone sends the same reply twice after a timeout. What happens?
+  good: A request id made when the person taps Send, unique per author, so the second insert is refused
+    and the server returns the first row.
+- step: count-check
+  first: How would you know the counts are still right a year from now?
+  good: 'A nightly job samples comments. In one transaction that sees one moment, it reads the stored
+    count, counts live replies by path range, and sums pending outbox changes under that path. Drift is
+    live, less stored, less pending; it repairs drift through the same outbox.'
+- step: shard-fails
+  first: The machine holding one shard dies. What does a reader or a replier see?
+  good: Each shard has a standby that every commit waits for, so failover loses no saved reply, at the
+    cost of slower writes. During the switch new replies fail, and the phone retries with the same request
+    id. Servers keep showing their copy of page one.
+wrong_roads:
+- says: Keep each top comment's whole reply tree as one nested document
+  exposes: Every reply rewrites the whole document, and two replies at once overwrite each other.
+- says: Page with page numbers and OFFSET
+  exposes: A deletion on page one makes page two skip a comment, and late pages read every row before
+    them.
+  shows: page-two@by-number
+- says: Load replies one level per query
+  exposes: A chain twenty deep takes twenty queries, each waiting for the last.
+  shows: chain-reads@level-by-level
+- says: Read the count, add one in the server, write it back
+  exposes: Two replies at once both write the same number, so one is lost.
+  shows: two-replies@both-five
+- says: Remove the row of a deleted comment
+  exposes: Its replies lose their parent, and float or vanish.
+  shows: gap-in-thread@row-gone
+- says: Split the comments by comment id
+  exposes: A page reads every database, and a reply's count changes leave its transaction.
+  shows: two-splits@by-comment
+- says: Add up counts in each server's memory
+  exposes: A crash loses the additions it held, and a count must never lose a reply.
+- says: Put page one in one shared cache key
+  exposes: Fine for most photos, but every open of the viral photo reads one key on one machine, {{hot_page_rate}}.
+    Copies in each server's memory fix it.
+levels:
+  mid: Stores one row per comment with a parent id, pages top comments by the last id shown, and keeps
+    a reply count that the database adds to, not the server. Splits by photo once pushed on size.
+  senior: Stores a path on each comment so a reply tree is one range in reading order, and folds long
+    trees with a path as the next-page marker. Adds counts up the whole path in the insert's transaction,
+    keeps deleted rows emptied, and splits by photo with time-first ids, saying why.
+  staff: 'Sizes the viral photo against one row and one database, and fixes each: an outbox summed once
+    a second by a worker in one transaction, and page one kept a moment in each server''s memory. Covers
+    lock order, a repeated delete, a reply sent twice, a late reply behind the marker, and checking the
+    counts.'
+rubric:
+- dimension: requirements
+  strong: Asks how deep, in what order, what a count counts, how fresh, and what a delete keeps. Separates
+    the normal photo from the viral one.
+  weak: Designs storage before asking what a count counts or what a delete does to replies.
+  level:
+    mid: Asks about depth and order once the opening is given.
+    senior: Asks what a count counts and what happens to replies on delete.
+    staff: Also asks how fresh counts must be, and how big one photo gets, before designing.
+- dimension: estimation
+  strong: 'Does each sum where it decides something: the viral thread against a phone, years of storage
+    against one database, the viral photo''s replies against one row and its opens against one database.'
+  weak: Opens with long arithmetic that decides nothing, or never compares the viral photo with one row
+    or one machine.
+  level:
+    mid: Sizes the viral thread against one page.
+    senior: Sizes storage over the years against one database.
+    staff: Compares the viral photo's replies with one row, and its opens with one database, unasked.
+- dimension: architecture
+  strong: One comments table with parent and path, pages by the last item shown, counts on rows, emptied
+    deleted rows, shards by photo, an outbox with a counter worker, and page one kept in memory.
+  weak: Comments as one nested document per post, or a query per level for every open.
+  level:
+    mid: Reaches the parent column, pages and a count column, with help on the path.
+    senior: Adds the path and shards by photo without a push.
+    staff: Adds the outbox worker and page one in memory, each tied to a number.
+- dimension: deepDive
+  strong: Shows why sorting by path gives reading order, why a race loses a count, and why the outbox
+    worker loses nothing and adds nothing twice.
+  weak: Names a tree technique without saying how it reads a whole reply tree or keeps order.
+  level:
+    mid: Sees the lost count once shown two replies at once.
+    senior: Explains the path's range, padding and byte order.
+    staff: Argues the outbox worker's crash safety and the lock order.
+- dimension: tradeoffs
+  strong: 'Says what each choice costs: no page jumps for the cursor, space for paths, locks for counts,
+    rows kept for deletes, a second of lag for batched counts, a couple of seconds for page one.'
+  weak: Presents every choice as free.
+  level:
+    mid: Names the cost of the cursor once asked.
+    senior: Weighs paths against a recursive query and a closure table.
+    staff: Names a cost for every choice unasked, and says when they'd choose differently.
+- dimension: communication
+  strong: Starts with one table, and names the case or number that breaks each step before fixing it.
+  weak: Draws the final system first, and can't say why each part is there.
+  level:
+    mid: Explains each part when asked why it's there.
+    senior: Leads the design, naming what breaks before each change.
+    staff: Keeps time across phases, and steers toward the viral photo.
+notes: 'Never hand over a fix. When a candidate is stuck, ask a smaller question about the case, such
+  as how many queries Theo''s three-level chain takes. Don''t describe a mechanism or give its sizes;
+  the good answers above are for judging, not for saying. Most candidates store a parent id, then load
+  a thread level by level: let their own walk of the chain show the query per level, and don''t name paths
+  for them. A recursive query, a closure table or nested sets is fine if they say what each costs. For
+  counts, ask them to play the two replies at the same instant, and let the lost one show. Batching in
+  a server''s memory and the outbox worker are different: the outbox keeps every change in the database
+  until one transaction applies and deletes it, so a crash loses nothing; memory loses what it held. A
+  shared cache is fine for most photos; for the viral one, ask what one key carries. Judge by what the
+  candidate reached alone: a step reached only after a nudge counts a level lower. Keep to the phase minutes,
+  and move on when a phase runs out.'
