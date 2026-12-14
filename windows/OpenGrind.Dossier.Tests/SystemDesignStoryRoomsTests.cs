@@ -23,6 +23,7 @@ public class SystemDesignStoryRoomsTests
    "levels": {"mid": "Counts.", "senior": "Batches.", "staff": "Restarts."},
    "checkYourself": [],
    "numbers": [{"id": "peak", "label": "Views at peak", "kind": "assumption", "value": 200000, "text": "200K views/s", "said": "200 thousand views a second", "unit": "views/s"},
+               {"id": "writes", "label": "Writes a second", "kind": "formula", "value": 200, "text": "200 writes/s", "unit": "writes/s", "worked": "200K / 1,000"},
                {"id": "extra", "label": "An aside", "kind": "formula", "value": 1, "text": "1", "unit": "", "aside": true}],
    "terms": [{"id": "counter-row", "name": "counter row", "plain": "a row that holds one running count", "step": "one-table"},
              {"id": "batching", "name": "batching", "plain": "adding up before one write", "step": "batch", "also": ["batched writes"], "held_back": true, "say_instead": "writing less often"}],
@@ -97,7 +98,7 @@ public class SystemDesignStoryRoomsTests
         Assert.Equivalent(new List<FollowUp> { new("What happens at peak?", "Adds up in memory.", push: "And a crash? Then: And a restart?") }, d.Design.DeepDives, strict: true);
         Assert.Equal("High-level design", d.Design.Track);
         var notes = d.InterviewerNotes;
-        Assert.StartsWith("Let them size it.\n\nOpen with: Design a view counter.", notes, StringComparison.Ordinal);
+        Assert.StartsWith("Let them size it.\n\nOpen with: Design a view counter.\n\nGive no answer of theirs away", notes, StringComparison.Ordinal);
         Assert.Contains("- Scope, about 5 min\n- The design, about 20 min: Count every view; Add up views in memory", notes, StringComparison.Ordinal);
         Assert.Contains("What each level reaches:\n- Mid: Counts.\n- Senior: Batches.\n- Staff: Restarts.", notes, StringComparison.Ordinal);
         var reference = d.Design.ReferenceDesign;

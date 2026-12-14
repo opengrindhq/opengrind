@@ -407,6 +407,9 @@ public actor InterviewEngine {
             settings.directQuestions.thinkingAloudPhases = [.coding]
             settings.lines.codingNudge = "Talk me through what you're drawing."
             settings.lines.testingNudge = "What are you weighing up?"
+            // An interview's reply ends on its question: cut at the cap, a design interview on the voice's model lost the question
+            // in 20 of 53 replies and the candidate had nothing to answer (13 Dec).
+            if config.purpose == .interview { settings.outputFilter.keepsClosingQuestion = true }
         }
         if config.dossier.format == .story {
             // They write their story in its fields while help is on: a quiet stretch there is writing, not being stuck.

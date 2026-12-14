@@ -658,7 +658,9 @@ extension Fixtures {
 
     @Test func aLearnersGoodbyeEndsTheLessonButNotAnInterview() {
         let guards = PhaseGuards(settings: PhaseGuardSettings())
-        for said in ["Thanks, Sam. Bye for now.", "I think I need to stop here.", "Okay, see you next time!", "Goodbye."] {
+        for said in ["Thanks, Sam. Bye for now.", "I think I need to stop here.", "Okay, see you next time!", "Goodbye.",
+                      "We ran out of time, so thanks.", "Let's leave the viral video as the one to pick up next time.",
+                      "We're almost out of time, so I'll stop there.", "Is there anything I should write down before we finish?", "Thanks, I'm fine to wrap up now, I'm running low on time."] {
             #expect(guards.saysGoodbye(said), "\(said)")
         }
         for said in ["I need to stop and think about the copies.", "What does bye mean in the protocol?", "Where should the loop stop here?"] {
@@ -775,7 +777,7 @@ extension Fixtures {
         h.talker.enqueue("Yes. The cache answers it first. Then the store. And the store is slow.")
         await h.engine.candidateTyped("So a read hits the cache, right?")
         try await h.advance(by: 1)
-        #expect(try await h.spokenLine(3) == "Yes. The cache answers it first.", "two sentences to a short turn")
+        #expect(try await h.spokenLine(3) == "Yes. The cache answers it first. Then the store.", "three sentences to a short turn")
         try await eventually("the next stretch asked") { h.talker.requestCount == 5 }
         h.talker.enqueue("Not quite. The cache answers it first. Then the store. And the store is slow.")
         await h.engine.candidateTyped("I thought every single read went straight to the store and never anywhere else first?")
@@ -817,6 +819,24 @@ extension Fixtures {
         #expect(stateText(h.talkerRequests[3]).contains("they said nothing. Close now"))
         try await h.spokenLine(4)
         try await eventually("ended") { await h.engine.ended }
+    }
+
+    @Test func aMapRecapIsHeardOnlyOnceItsStretchesAre() async throws {
+        var d = Fixtures.walkDossier
+        d.teaching?.lesson[0].figures = ["diagram:start"]
+        let h = try harness(dossier: d)
+        try await begin(h, "[STEP 6] We started with one table, and each number broke it.", "Reads went to the cache first.",
+                        "The hot key broke next, so it got copies.", "Anything you'd like to go over again?")
+        try await h.advance(by: 3.25)
+        try await h.spokenLine(2)
+        #expect(try #require(await h.engine.lessonLine()).contains("The whole map is on the board. Walk it once"),
+                "one stretch is only the start of the walk")
+        try await h.advance(by: 3.25)
+        try await h.spokenLine(3)
+        #expect(try #require(await h.engine.lessonLine()).contains("The whole map is on the board. Walk it once"))
+        try await h.advance(by: 3.25)
+        try await h.spokenLine(4)
+        #expect(try #require(await h.engine.lessonLine()).contains("They have heard the recap: don't say it again."))
     }
 
     @Test func theRecapRunsLongSoItsQuestionIsNotCut() async throws {

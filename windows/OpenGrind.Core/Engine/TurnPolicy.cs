@@ -93,6 +93,9 @@ public sealed record TurnPolicy
     [
         "let me think", "let me see", "you know", "kind of", "sort of", "i guess", "i mean", "and then", "so then",
     ];
+    /// The last words of a turn an ask for time to think must fall in.
+    internal const int ThinkingAskTailWords = 12;
+
     public static readonly List<string> DefaultThinkingTimePhrases =
     [
         "let me think", "give me a minute", "give me a second", "give me a moment", "give me a sec",
@@ -171,10 +174,11 @@ public sealed record TurnPolicy
         return !t.EndsWith("...", StringComparison.Ordinal);
     }
 
-    /// True if the candidate asked for time to think ("let me think", "give me a minute").
+    /// True if the candidate asked for time to think ("let me think", "give me a minute") at the end of their turn. A "let me
+    /// think" followed by a whole answer asked for nothing, and "Sure, take your time." answered it (13 Dec).
     public bool AsksForThinkingTime(string text)
     {
-        var key = string.Join(" ", text.ToLowerInvariant().SpokenWords);
+        var key = string.Join(" ", text.ToLowerInvariant().SpokenWords.TakeLast(ThinkingAskTailWords));
         return ThinkingTimePhrases.Any(p => OutputFilter.ContainsPhrase(key, p));
     }
 

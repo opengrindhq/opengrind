@@ -153,6 +153,15 @@ public class EngineDirectQuestionTests
     }
 
     [Fact]
+    public async Task ADesignQuestionWaitedTwiceGetsTheStockAnswer()
+    {
+        var h = new Harness(mode: IOMode.Text, settings: QuietSettings(), dossier: Fixtures.DesignDossier);
+        await h.StartThroughIntro();
+        await h.Typed("Do you want me to size the budget, or go through how the list is built?", "[WAIT]", "[WAIT]");
+        Assert.Equal(InterviewEngine.DirectQuestionFallback, (await InterviewerLines(h)).LastOrDefault()); // not left in silence
+    }
+
+    [Fact]
     public async Task ATypedQuestionGetsItsAnswer()
     {
         var h = new Harness(mode: IOMode.Text, settings: QuietSettings());

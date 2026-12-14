@@ -330,7 +330,7 @@ extension SystemDesignStory {
         out.safeWords = held.compactMap { t in t.sayInstead.map { SafeWord(phrase: t.name, say: $0) } }
         out.design = DesignNotes(
             level: question.difficulty.rawValue, track: trackName ?? question.track, referenceDesign: referenceText(),
-            scale: (numbers ?? []).filter { $0.aside != true }.map { n in "\(n.label): \(n.said ?? n.text)" + (n.worked.map { " (\($0))" } ?? "") },
+            scale: (numbers ?? []).filter { $0.kind == "assumption" && $0.aside != true }.map { n in "\(n.label): \(n.said ?? n.text)" + (n.worked.map { " (\($0))" } ?? "") },
             deepDives: interview.probes.map { p in
                 FollowUp(question: p.first, goodAnswer: p.good, push: (p.push ?? []).isEmpty ? nil : (p.push ?? []).joined(separator: " Then: "))
             },
@@ -339,10 +339,14 @@ extension SystemDesignStory {
     }
 
     /// The interviewer's notes: the writer's notes, the opening line, the path with its minutes, and what each level reaches.
+    /// Judged interviews handed over the fixes and the sizes the candidate should have worked out.
+    static let noAnswersGiven = "Give no answer of theirs away: a good answer, a fix, a size or a sum below is for judging and pushing, never to say. When they are stuck, ask a smaller question; never name the mechanism or its numbers. Quote back only what they said: a number from these notes is yours, never \"you had\"."
+
     func interviewerNotes(_ interview: Interview, titles: [String: String]) -> String {
         var out: [String] = []
         if let notes = interview.notes, !notes.isEmpty { out.append(notes) }
         out.append("Open with: \(interview.opening)")
+        out.append(Self.noAnswersGiven)
         if !interview.path.isEmpty {
             out.append("The path, in order:\n" + interview.path.map { p in
                 let steps = p.steps.compactMap { titles[$0] }

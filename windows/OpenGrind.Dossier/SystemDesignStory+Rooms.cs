@@ -381,7 +381,7 @@ public sealed partial record SystemDesignStory
         output.SafeWords = held.Where(t => t.SayInstead is not null).Select(t => new SafeWord(t.Name, t.SayInstead!)).ToList();
         output.Design = new DesignNotes(
             RawEnum.Of(question.Difficulty), trackName ?? question.Track, ReferenceText(),
-            (Numbers ?? []).Where(n => n.Aside != true).Select(n => $"{n.Label}: {n.Said ?? n.Text}" + (n.Worked is { } worked ? $" ({worked})" : "")).ToList(),
+            (Numbers ?? []).Where(n => n.Kind == "assumption" && n.Aside != true).Select(n => $"{n.Label}: {n.Said ?? n.Text}" + (n.Worked is { } worked ? $" ({worked})" : "")).ToList(),
             interview.Probes.Select(p => new FollowUp(p.First, p.Good,
                 push: (p.Push ?? []).Count == 0 ? null : string.Join(" Then: ", p.Push ?? []))).ToList(),
             question.Track);
@@ -389,11 +389,15 @@ public sealed partial record SystemDesignStory
     }
 
     /// The interviewer's notes: the writer's notes, the opening line, the path with its minutes, and what each level reaches.
+    /// Judged interviews handed over the fixes and the sizes the candidate should have worked out.
+    internal const string NoAnswersGiven = "Give no answer of theirs away: a good answer, a fix, a size or a sum below is for judging and pushing, never to say. When they are stuck, ask a smaller question; never name the mechanism or its numbers. Quote back only what they said: a number from these notes is yours, never \"you had\".";
+
     internal string InterviewerNotes(InterviewType interview, Dictionary<string, string> titles)
     {
         var output = new List<string>();
         if (interview.Notes is { Length: > 0 } notes) output.Add(notes);
         output.Add($"Open with: {interview.Opening}");
+        output.Add(NoAnswersGiven);
         if (interview.Path.Count > 0)
         {
             output.Add("The path, in order:\n" + string.Join("\n", interview.Path.Select(p =>

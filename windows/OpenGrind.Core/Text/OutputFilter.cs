@@ -23,6 +23,10 @@ public sealed record OutputFilter
         /// Caps for intro (presenting the problem) and wrap-up (closing), which run longer.
         public int LongFormMaxSentences { get; set; }
         public int LongFormMaxWords { get; set; }
+        /// The opening's own caps, when it carries more than the long form allows: a stepped lesson's states the whole
+        /// question (13 Dec: cut at five sentences, its numbers were never said and their notes never went up). Null: the long form.
+        public int? OpeningMaxSentences { get; set; }
+        public int? OpeningMaxWords { get; set; }
         /// A walkthrough's answer to a short turn of theirs (at most `ShortTurnWords` words: "So it's the cache, right?"), which
         /// otherwise ran to a full stretch of sixty to seventy-five words. A carry-on keeps the stretch's caps.
         public int ShortTurnWords { get; set; } = 10;
@@ -157,6 +161,7 @@ public sealed record OutputFilter
         if (!FilterSettings.HonestAboutAI && Rx.Matches(AiIdentity, s)) return new Verdict.Drop(DropReason.AiIdentity);
         if (Rx.Matches(InternalTerms, s)) return new Verdict.Drop(DropReason.InternalTerm);
         if (Narrates(s)) return new Verdict.Drop(DropReason.Narration);
+        if (context.LastCandidateTurn.Length > 0 && ReportsTheirTurn.IsMatch(s) && !SecondPerson.IsMatch(s)) return new Verdict.Drop(DropReason.Narration);
         if ((FilterSettings.HoldsHands || FilterSettings.DropsEchoes) && context.Phase != Phase.Intro && context.Phase != Phase.WrapUp
             && context.Phase != Phase.Ended)
         {
@@ -206,10 +211,15 @@ public sealed record OutputFilter
         private bool capped = false;
         /// A question was said past the cap (`Settings.KeepsClosingQuestion`): nothing more is.
         private bool askedPastCap = false;
+        /// The sentence just cut by the cap, said after all if the closing question comes next: cut alone, "Now say there's
+        /// only one copy, and a cache node dies." left "What happens next?" asking about nothing (13 Dec).
+        private string? heldSetup;
         /// The reply answers a short turn of theirs: the short answer's caps (`Settings.ShortAnswerMaxWords`).
         public bool ShortAnswer { get; set; } = false;
         /// The reply runs long whatever the phase: a walkthrough's recap, written while the stage is still the lesson's.
         public bool LongForm { get; set; } = false;
+        /// Sentences kept before the stretch the caps now count (`StartStretch`).
+        private int stretchStart = 0;
 
         internal Session(OutputFilter filter, Context context)
         {
@@ -223,9 +233,25 @@ public sealed record OutputFilter
             {
                 var s = Filter.FilterSettings;
                 if (ShortAnswer) return (s.ShortAnswerMaxSentences, s.ShortAnswerMaxWords);
+                if (Context.Phase == Phase.Intro && s.OpeningMaxSentences is { } sentences && s.OpeningMaxWords is { } words) return (sentences, words);
                 return LongForm || Context.Phase == Phase.Intro || Context.Phase == Phase.WrapUp
                     ? (s.LongFormMaxSentences, s.LongFormMaxWords) : (s.MaxSentences, s.MaxWords);
             }
+        }
+
+        /// A lesson step opens here, at the reply's start or after a sentence or two that closed the step before: what follows
+        /// is a stretch of its own, under the long caps when `longCaps` (a stepped lesson's frame, board and question, or the
+        /// recap). Counted with what came before, the new step lost its frame, board and numbers to the cap and its bare
+        /// question was asked (13 Dec).
+        public void StartStretch(bool longCaps)
+        {
+            stretchStart = Kept.Count;
+            words = 0;
+            capped = false;
+            askedPastCap = false;
+            heldSetup = null;
+            ShortAnswer = false;
+            if (longCaps) LongForm = true;
         }
 
         /// Returns the sentence to speak, or null if it was dropped.
@@ -252,35 +278,48 @@ public sealed record OutputFilter
                     var count = text.SpokenWords.Count;
                     if (capped)
                     {
-                        if (!Asks(text) || count > Filter.FilterSettings.ClosingQuestionMostWords) { Dropped.Add(DropReason.LengthCap); return null; }
-                        askedPastCap = true;
-                        Kept.Add(text);
-                        words += count;
-                        return text;
+                        if (!Asks(text) || count > Filter.FilterSettings.ClosingQuestionMostWords) return HoldOrDrop(text, count);
+                        return KeepClosingQuestion(text, count);
                     }
                     // The first sentence always survives the word cap: an over-long sentence is
                     // better than silence, and the prompt keeps first sentences short anyway.
-                    if (Kept.Count > 0 && words + count > Limits.Words)
+                    if (Kept.Count > stretchStart && words + count > Limits.Words)
                     {
                         capped = true;
                         if (Filter.FilterSettings.KeepsClosingQuestion && Asks(text) && count <= Filter.FilterSettings.ClosingQuestionMostWords)
-                        {
-                            askedPastCap = true;
-                            Kept.Add(text);
-                            words += count;
-                            return text;
-                        }
-                        Dropped.Add(DropReason.LengthCap);
-                        return null;
+                            return KeepClosingQuestion(text, count);
+                        return HoldOrDrop(text, count);
                     }
                     Kept.Add(text);
                     words += count;
-                    if (Kept.Count >= Limits.Sentences) capped = true;
+                    if (Kept.Count - stretchStart >= Limits.Sentences) capped = true;
                     return text;
                 default:
                     return null;
             }
         }
+
+        /// The closing question said past the cap, with the sentence held just before it.
+        private string KeepClosingQuestion(string question, int count)
+        {
+            askedPastCap = true;
+            var text = heldSetup is { } setup ? setup + " " + question : question;
+            heldSetup = null;
+            Kept.Add(text);
+            words += text.SpokenWords.Count;
+            return text;
+        }
+
+        /// A sentence past the cap is dropped; with a closing question still to come, it is held in case that question is next.
+        private string? HoldOrDrop(string text, int count)
+        {
+            Dropped.Add(DropReason.LengthCap);
+            heldSetup = Filter.FilterSettings.KeepsClosingQuestion && !Asks(text) && count <= SetupMostWords ? text : null;
+            return null;
+        }
+
+        /// The longest sentence held to set up a closing question.
+        internal const int SetupMostWords = 20;
 
         /// Call at the end of the turn. If every sentence was removed for its content, returns
         /// a neutral line to say instead (and counts it as kept).
@@ -347,7 +386,9 @@ public sealed record OutputFilter
 
     /// "Ask: What total do you get?": a label the model put before the line it meant to say,
     /// after a paragraph of planning. The label goes and the line stays.
-    internal static readonly Regex SpeechLabel = I(@"^(?:ask|say|reply|response|answer|interviewer|you say)\s*:\s*");
+    /// A story lesson's own note labels count too: "Beat to say: the live day slides, ..." was said aloud (13 Dec).
+    internal static readonly Regex SpeechLabel = I(
+        @"^(?:ask|say|reply|response|answer|interviewer|you say|(?:the )?beat(?: to say)?|frame|exit check|line to say)\s*:\s*");
 
     internal static bool HasSpeechLabel(string sentence) => Rx.Matches(SpeechLabel, sentence);
 
@@ -375,8 +416,17 @@ public sealed record OutputFilter
     internal static readonly Regex ThirdPerson = I(@"\b(?:they|them|their|theirs|themselves)\b");
     /// "They asked how free_spots should count, so that's theirs to define." The candidate reported in the third person,
     /// which an interviewer never does to their face.
+    /// "They misread one thing: watching twice counts as two views." (13 Dec): a cue's situation label said before its line.
+    /// Not "want": a lesson tells what a story's people want ("They want yesterday's top 100, midnight to midnight."), and a
+    /// step's frame was lost to it (13 Dec).
     internal static readonly Regex ReportsTheCandidate = I(
-        @"^(?:they|they'?ve|they have)\s+(?:just\s+)?(?:asked|said|wanted|want|meant|seem|seemed|are asking|'re asking|already)\b");
+        @"^(?:they|they'?ve|they have)\s+(?:just\s+)?(?:asked|said|meant|seem|seemed|are asking|'re asking|already|misread|missed|mixed up|confused|forgot|skipped|guessed)\b");
+
+    /// In a reply to their own turn, "they" opening a sentence is them: "They're stopping, and they want the viral part to write
+    /// down." was said to a learner who had just said they'd stop (13 Dec). A story's people ("They want yesterday's top 100")
+    /// are told in the lesson's own stretches, which answer no turn.
+    internal static readonly Regex ReportsTheirTurn = I(
+        @"^(?:they|they['’]?re|they are|they['’]?ve|they have)\s+(?:just\s+)?(?:want|wanted|stopping|done|finishing|wrapping|leaving|asking|ready|stuck|lost|trying)\b");
 
     internal static readonly Regex SecondPerson = I(@"\b(?:you|your|yours|yourself)\b");
 
@@ -436,7 +486,7 @@ public sealed record OutputFilter
         + @"|\bthinking about it the right way\b");
 
     internal static readonly Regex InternalTerms = I(
-        @"\b(notebooks?|dossiers?|playbooks?|hint ladder|rubric|system prompt|my instructions|control tags?|interviewer_state|live state)\b");
+        @"\b(notebooks?|dossiers?|playbooks?|hint ladder|rubric|system prompt|my instructions|control tags?|interviewer_state|live state|my notes|background notes|the notes (?:don't|do not|say|says|leave|give|list|set|mention))\b");
 
     private const string PraiseNouns = "question|point|idea|observation|catch|thinking|job|work|start|answer|insight|approach";
 
@@ -479,8 +529,12 @@ public sealed record OutputFilter
     private static readonly Regex Bold = Rx.Make(@"(\*\*|__)(?=\S)(.+?)(?<=\S)\1");
     private static readonly Regex ItalicStar = Rx.Make(@"(?<![\w*])\*(?=\S)([^*\n]+?)(?<=\S)\*(?![\w*])");
     private static readonly Regex ItalicUnderscore = Rx.Make(@"(?<![\w_])_(?=\S)([^_\n]+?)(?<=\S)_(?![\w_])");
-    /// "[laughs]" but not "nums[left]": a stage direction never follows a word character.
-    private static readonly Regex StageDirection = Rx.Make(@"(?<![\w\]])\[[A-Za-z _-]{3,24}\]");
+    /// "[laughs]" but not "nums[left]": a stage direction never follows a word character. "[Sam, still on the interview]" was
+    /// said aloud (13 Dec).
+    private static readonly Regex StageDirection = Rx.Make(@"(?<![\w\]])\[(?=[^\]]*[A-Za-z]{3})[A-Za-z ,'’_-]{3,48}\]");
+    /// A whole sentence in brackets, from a capital to its stop: a note or the model's own aside, never speech. "[Here, the
+    /// read-only checks on the questions are done for now; no further tool work.]" and a bracketed note were said (13 Dec).
+    private static readonly Regex BracketedSentence = Rx.Make(@"(?<![\w\]])\[[A-Z][^\[\]\n]{10,300}[.?!]\]");
     /// "</br>", "<br>", "<b>": markup a model slips into speech (round one of the walkthrough simulations), never "a < b".
     private static readonly Regex Markup = I(@"</?(?:br|p|b|i|u|em|strong|span|div|li|ul|ol|sub|sup|hr|small|code)\s*/?>");
     private static readonly Regex Spaces = Rx.Make(@"\s+");
@@ -497,6 +551,7 @@ public sealed record OutputFilter
         s = Rx.Replace(ItalicUnderscore, s, "$1");
         s = s.Replace("`", "");
         s = Rx.Replace(StageDirection, s, "");
+        s = Rx.Replace(BracketedSentence, s, "");
         var kept = new StringBuilder(s.Length);
         foreach (var rune in s.EnumerateRunes())
         {

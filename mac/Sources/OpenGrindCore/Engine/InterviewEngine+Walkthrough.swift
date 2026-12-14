@@ -623,12 +623,12 @@ extension InterviewEngine {
     // MARK: - Carrying on
 
     /// What a carry-on asks for: the next stretch, a note left by an empty reply, and a drawing when the last stretches
-    /// drew nothing. Once the recap was heard, only its question whether to go over anything; after that question met
-    /// silence, the goodbye.
+    /// drew nothing; while a step's exit check is still to ask, the stretch ends on it once the step is done. Once the recap
+    /// was heard, only its question whether to go over anything; after that question met silence, the goodbye.
     var carryOnDirectives: [Directive] {
         if let w = walk, w.atRecap, w.recapAsked { return [.closeLesson] }
         if let w = walk, w.atRecap, w.recapHeard { return [.askGoOver] }
-        return [.continueLesson] + (walk?.note.map { [$0] } ?? []) + drawDirective(forTurn: "")
+        return [overrunExitDue ? .continueLessonToExit : .continueLesson] + (walk?.note.map { [$0] } ?? []) + drawDirective(forTurn: "")
     }
 
     /// The next stretch, once a heard line is followed by the beat. It is asked at the line's end and held until the beat
@@ -776,15 +776,32 @@ extension InterviewEngine {
             logGuard("ignored \(LessonOutline.tag(number)): the lesson has \(w.outline.steps.count) steps")
             return
         }
+        // A written lesson goes step by step: a tag that skips ahead or goes back, unless the learner picked that step, is
+        // ignored. Taken, a learner's "can we go to page loads next?" opened steps 1 2 3 5 6 4 5 7, one step's answer given
+        // away with its question never asked (13 Dec).
+        if w.asks, w.outline.steps.contains(where: { $0.story != nil }), run?.trigger != .pickedStep, let current = w.current,
+           number - 1 != current, number - 1 != current + 1 {
+            w.outOfOrder = number
+            walk = w
+            logGuard("ignored \(LessonOutline.tag(number)): out of order on step \(current + 1)")
+            return
+        }
+        // The next step, with words said and this step's exit check still to ask: the reply ends before it, and the carry-on
+        // asks the exit check (`continueLessonToExit`). Taken, a judged lesson skipped the exit check in 5 of 11 steps (13 Dec).
+        if w.asks, w.outline.steps.contains(where: { $0.story != nil }), run?.trigger != .pickedStep, let current = w.current,
+           number - 1 == current + 1, overrunExitDue, (run?.delivered ?? 0) > 0 {
+            logGuard("held \(LessonOutline.tag(number)): step \(current + 1)'s exit check is still to ask, so the reply ends here")
+            run?.closedEarly = true
+            finishRun()
+            return
+        }
         run?.step = number - 1
         if w.current != number - 1 { lightMapPart(step: number - 1) }
-        // A reply that opens a step is the lesson, not a short answer. The recap says the lesson again on purpose: no
-        // repetition check, and the long caps, so its closing question isn't cut and asked for again.
-        run?.filter.shortAnswer = false
-        if w.outline.steps[number - 1].isRecap {
-            run?.repetition = nil
-            run?.filter.longForm = true
-        }
+        // A reply that opens a step is the lesson, not a short answer: from the tag on it is a stretch of its own under the
+        // long caps in a stepped lesson and at the recap, whatever came before it (`startStretch`). A walkthrough's stretch keeps
+        // its short caps. The recap says the lesson again on purpose: no repetition check.
+        run?.filter.startStretch(longCaps: w.asks || w.outline.steps[number - 1].isRecap)
+        if w.outline.steps[number - 1].isRecap { run?.repetition = nil }
         if let id = run?.utteranceID, utterance?.id == id { utterance?.step = number - 1 }
     }
 
@@ -795,15 +812,21 @@ extension InterviewEngine {
         guard var w = walk, !w.yourTurn else { return }
         w.emptyCarryOns = 0
         w.lastLineShowedFigure = u.putFigure
-        // The recap heard to its end is not said again; one cut off is.
-        if let step = u.step ?? w.current, w.outline.steps[step].isRecap, u.feedDone, heard == u.displayText { w.recapHeard = true }
+        // The recap heard to its end is not said again; one cut off is. A map recap is heard once its stretches are.
+        if let step = u.step ?? w.current, w.outline.steps[step].isRecap, u.feedDone, heard == u.displayText {
+            w.recapLines += 1
+            let walksTheMap = w.outline.steps[step].figures.contains("\(DossierRenderer.mapFigure):all")
+            if !walksTheMap || w.recapLines >= Self.recapStretches(w.outline) { w.recapHeard = true }
+        }
         // A stepped lesson's line that opens another step starts that step's question afresh, a step gone back to included,
         // and so does the current step picked again in the list.
         let reopened = w.asks && u.trigger == .pickedStep && u.step != nil && u.step == w.current
         if w.asks, let opened = u.step, opened != w.current || reopened {
             w.askedIn = nil; w.answeredIn = nil; w.followUpWaits = false; w.answerReplyDue = false
-            w.exitAskedIn = nil; w.exitAnsweredIn = nil
+            w.exitAskedIn = nil; w.exitAnsweredIn = nil; w.questionWaitsIn = nil
+            w.outOfOrder = nil
         }
+        let replyToAnswer = w.asks && w.answerReplyDue
         if let step = u.step ?? w.current, Self.endsOnAQuestion(heard) {
             if w.outline.steps[step].isRecap {
                 w.recapAsked = true
@@ -813,8 +836,9 @@ extension InterviewEngine {
                 if w.askedIn == step, w.answeredIn == step {
                     if w.answerReplyDue, !w.followUpWaits {
                         w.answeredIn = nil; w.followUpWaits = true
-                    } else if !w.answerReplyDue, w.outline.steps[step].story?.exit != nil, w.exitAskedIn != step {
-                        // A written step's line that ends on a question once its own is answered and replied to: its exit check.
+                    } else if !w.answerReplyDue || w.followUpWaits, w.outline.steps[step].story?.exit != nil, w.exitAskedIn != step {
+                        // A written step's line that ends on a question once its own is answered and replied to: its exit check;
+                        // so is a question in the reply to the follow-up's answer, as the follow-up is used.
                         w.exitAskedIn = step
                     }
                 } else {
@@ -823,6 +847,13 @@ extension InterviewEngine {
             } else {
                 w.checkedInAt = step
             }
+        }
+        // A question in the reply to an answer, the exit check's included, waits for their words (a question earlier in the
+        // explanation doesn't); a nudge, or a line ending on no question, ends the wait. Not waited for, a carry-on 15 s later
+        // answered the reply's own question ("The ones left are the capitals.", 13 Dec).
+        if w.asks, let step = u.step ?? w.current, !w.outline.steps[step].isRecap {
+            w.questionWaitsIn = Self.endsOnAQuestion(heard) && (w.exitAnsweredIn == step || replyToAnswer) && u.trigger != .nudge
+                ? step : nil
         }
         // A silence nudge told the deciding question's answer: the step counts as told, and its explanation carries on.
         if w.asks, u.directives.contains(.answerYourQuestion), let i = w.current, w.askedIn == i, w.answeredIn != i, !w.followUpWaits {
@@ -1060,13 +1091,24 @@ extension InterviewEngine {
     }
 
     /// Each step's share of the lesson's time: `walkStepTarget`, the opening on the whole `walkOpeningShare` times it and the
-    /// question `walkQuestionShare` times it.
+    /// question `walkQuestionShare` times it. A written step gets `walkStoryStretch` for each of its stretches (frame and question,
+    /// the answer, each beat, the exit check) when that is more: judged story steps of six beats were pushed shut at twice
+    /// the plain share, their exit checks and a promised idea left out.
+    ///
+    /// The written steps together take at most `walkStoryLesson`: past it, each one's share is scaled down to fit.
     func stepShares(_ outline: LessonOutline) -> [TimeInterval] {
         let s = settings.silence
-        return outline.steps.indices.map { i in
-            i == outline.openingStep ? s.walkStepTarget * s.walkOpeningShare
+        let shares = outline.steps.indices.map { i in
+            if let story = outline.steps[i].story {
+                return max(s.walkStepTarget, s.walkStoryStretch * Double(story.beats.count + 3))
+            }
+            return i == outline.openingStep ? s.walkStepTarget * s.walkOpeningShare
                 : i == outline.questionStep ? s.walkStepTarget * s.walkQuestionShare : s.walkStepTarget
         }
+        let written = outline.steps.indices.filter { outline.steps[$0].story != nil }.map { shares[$0] }.reduce(0, +)
+        guard written > s.walkStoryLesson else { return shares }
+        let scale = s.walkStoryLesson / written
+        return outline.steps.indices.map { outline.steps[$0].story != nil ? shares[$0] * scale : shares[$0] }
     }
 
     // MARK: - The map
@@ -1148,5 +1190,14 @@ extension InterviewEngine {
     static let recapHeardLine = "They have heard the recap: don't say it again. Ask once whether there's anything they'd like "
         + "to go over again, and stop there."
     static let recapAskedLine = "You have asked whether there's anything to go over again. If they said no, or nothing, close now "
-        + "with [END] and a short goodbye. If they named something, go over it briefly, then close the same way."
+        + "with [END] and a short goodbye. If they named something, go over it in a short stretch or two, with no [END], and "
+        + "ask whether that settles it; close only once they have nothing more."
+    /// The map recap's stretches heard before it counts as heard (`WalkState.recapLines`).
+    static let mapRecapStretches = 3
+
+    /// A written lesson's recap walks its steps about two a stretch: an eleven-step one counted as heard after three said
+    /// only page loads and the flood of views (13 Dec).
+    static func recapStretches(_ outline: LessonOutline) -> Int {
+        max(mapRecapStretches, (outline.steps.filter { $0.story != nil }.count + 1) / 2)
+    }
 }

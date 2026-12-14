@@ -435,10 +435,43 @@ public struct BoardSight: Sendable {
     /// The event for the board as `report` gives it, or nil when it is what was last told (or still empty).
     public mutating func event(for report: BoardReport?) -> String? {
         guard let report else { return nil }
-        let seen = ([report.text] + (report.run.map { [$0.text] } ?? [])).joined(separator: "\n")
+        let seen = ([Self.visible(report.text)] + (report.run.map { [$0.text] } ?? [])).joined(separator: "\n")
         guard seen != told else { return nil }
         if told == nil, report.figures.isEmpty, report.run == nil { return nil }
         told = seen
         return "The shared whiteboard changed. It now shows, as the board describes it:\n" + seen
+    }
+
+    /// The report less its hidden marks (`formats/sheet.json` report.hidden): the teacher's own, never on the learner's
+    /// screen. Told them, a simulated learner answered about a mark nobody could see (13 Dec). Less a figure's next group
+    /// too (report.next), which isn't drawn yet: a learner read "Next: token-bucket" aloud before that step (13 Dec). And
+    /// less the figure and group ids (report.focus, figure, shown, all, gone), which the page never draws as words: a learner
+    /// read the group id "stub" as a word and took it for an empty list (13 Dec).
+    static func visible(_ text: String) -> String {
+        text.split(separator: "\n", omittingEmptySubsequences: false).compactMap { whole -> String? in
+            if whole.hasPrefix("In focus: ") { return nil }
+            var line = whole.replacingOccurrences(of: #" Next: [^.]*\.(?= Values: | Marks: |$)"#, with: "", options: .regularExpression)
+            line = line.replacingOccurrences(of: #" All shown\.(?= Values: | Marks: |$)"#, with: "", options: .regularExpression)
+            line = line.replacingOccurrences(of: #" Shown: [^.]*\.(?= Values: | Marks: |$)"#, with: "", options: .regularExpression)
+            line = line.replacingOccurrences(of: #"^[^ :()]+ \(([^)]*)\): "#, with: "A figure ($1): ", options: .regularExpression)
+            line = line.replacingOccurrences(of: #"^[^ :()]+: erased\.$"#, with: "A figure: erased.", options: .regularExpression)
+            guard line.hasSuffix("."), let r = line.range(of: " Marks: ", options: .backwards) else { return String(line) }
+            let body = line[r.upperBound..<line.index(before: line.endIndex)]
+            var items: [String] = [], item = "", quoted = false
+            var i = body.startIndex
+            while i < body.endIndex {
+                let c = body[i]
+                if c == "\"" { quoted.toggle() }
+                let next = body.index(after: i)
+                if !quoted, c == ",", next < body.endIndex, body[next] == " " {
+                    items.append(item); item = ""; i = body.index(after: next); continue
+                }
+                item.append(c); i = next
+            }
+            items.append(item)
+            let kept = items.filter { !$0.hasSuffix(" (hidden)") }
+            guard kept.count < items.count else { return String(line) }
+            return String(line[..<r.lowerBound]) + (kept.isEmpty ? "" : " Marks: " + kept.joined(separator: ", ") + ".")
+        }.joined(separator: "\n")
     }
 }

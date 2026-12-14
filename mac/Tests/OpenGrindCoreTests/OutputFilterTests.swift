@@ -35,6 +35,9 @@ import Testing
 
     @Test func dropsStageDirectionsAndEmoji() {
         #expect(clean("[laughs] Fair enough.") == "Fair enough.")
+        #expect(clean("[Sam, still on the interview] Thanks.") == "Thanks.")
+        #expect(clean("[Here, the read-only checks are done for now; no further tool work.] Okay.") == "Okay.", "a bracketed aside")
+        #expect(clean("[Hysteresis fits, but where does it leave the posts?] Say it goes big.") == "Say it goes big.")
         #expect(clean("Nice try 😀") == "Nice try")
     }
 
@@ -103,12 +106,14 @@ import Testing
     @Test func onlyTheTextAfterTheLastLabelIsSaid() {
         #expect(clean("Interviewer: What's the time complexity?") == "What's the time complexity?")
         #expect(clean("Answer: yes, it can be negative.") == "Yes, it can be negative.")
+        #expect(clean("Beat to say: the live day slides.") == "The live day slides.", "a story lesson's own note label")
         #expect(filter.filter("Say: Take your time.\nAsk: What would you check first?", context: approach) == "What would you check first?")
     }
 
     @Test(arguments: ["The candidate seems stuck on the trace.", "Let the candidate's loop finish.", "Help them finish the sum.",
                       "Ask them to trace the second example.", "Ask what total they get from those two trades.",
-                      "So the next thing to do is a hint about the order.", "Remind her that the list can be empty."])
+                      "So the next thing to do is a hint about the order.", "Remind her that the list can be empty.",
+                      "They misread one thing: watching twice counts as two views."])
     func dropsNarrationAndInstructions(line: String) {
         #expect(filter.clean(line, context: approach) == .drop(.narration))
     }
@@ -118,9 +123,23 @@ import Testing
     @Test func linesToTheCandidateStay() {
         for line in ["Ask yourself what happens when the array is empty.", "Tell me what they add up to.",
                      "Many candidates forget the empty case.", "Push them onto the heap first.", "Let's see what they sum to.",
-                     "What's the next thing you'd do?", "Help me understand why that works.", "Can you ask what they mean by k?"] {
+                     "What's the next thing you'd do?", "Help me understand why that works.", "Can you ask what they mean by k?",
+                     "They want yesterday's top 100, midnight to midnight."] {
             #expect(clean(line) == line, "\(line)")
         }
+    }
+
+    @Test func aSentenceAboutTheHiddenNotesIsDropped() {
+        #expect(filter.clean("The notes don't set a minimum watch time.", context: approach) == .drop(.internalTerm))
+        #expect(clean("I'll put that in the notes column.") != nil)
+    }
+
+    @Test func aReplyToTheirTurnDropsTheyOpeningAboutThem() {
+        var replying = approach
+        replying.lastCandidateTurn = "We're almost out of time, so I'll stop there."
+        #expect(filter.clean("They're stopping, and they want the viral part to write down.", context: replying) == .drop(.narration))
+        #expect(clean("They want yesterday's top 100, midnight to midnight.") != nil, "a lesson's own stretch tells a story's people")
+        #expect(clean("They want you to keep a running count.", replying) != nil, "said to them")
     }
 
     @Test func narrationAloneFallsBack() {
@@ -257,6 +276,15 @@ import Testing
         #expect(s.dropped == [.lengthCap])
     }
 
+    @Test func aStepOpeningIsAStretchOfItsOwnUnderTheLongCaps() {
+        var s = filter.session(context: approach)
+        for line in ["One.", "Two.", "Three."] { #expect(s.process(line) == line) }
+        #expect(s.process("Four.") == nil)
+        s.startStretch(longCaps: true)
+        for line in ["Five.", "Six.", "Seven.", "Eight."] { #expect(s.process(line) == line, "the new step's frame and board") }
+        #expect(s.dropped == [.lengthCap])
+    }
+
     @Test func wordCapDropsTheSentenceThatWouldExceedIt() {
         var s = filter.session(context: approach)
         let forty = Array(repeating: "word", count: 40).joined(separator: " ") + "."
@@ -271,7 +299,9 @@ import Testing
         var s = OutputFilter(dossier: Fixtures.dossier, settings: settings).session(context: approach)
         for sentence in ["One.", "Two.", "Three.", "Four."] { #expect(s.process(sentence) == sentence) }
         #expect(s.process("Five.") == nil, "an explanation past the cut")
-        #expect(s.process("So which one fits here?") == "So which one fits here?", "its question is still asked")
+        #expect(s.process("Say a node dies.") == nil, "held for the question")
+        #expect(s.process("So which one fits here?") == "Say a node dies. So which one fits here?",
+                "its question is still asked, with the sentence just before it that sets it up")
         #expect(s.process("Six?") == nil, "and nothing after it")
         var words = OutputFilter(dossier: Fixtures.dossier, settings: settings).session(context: approach)
         let forty = Array(repeating: "word", count: 40).joined(separator: " ") + "."
@@ -294,6 +324,20 @@ import Testing
     @Test func introAllowsALongerTurn() {
         var s = filter.session(context: OutputFilter.Context(phase: .intro))
         for i in 1...6 { #expect(s.process("Sentence \(i).") != nil) }
+    }
+
+    @Test func anOpeningWithCapsOfItsOwnKeepsThem() {
+        var settings = EngineSettings()
+        settings.adaptForLearning()
+        settings.adaptForSteps()
+        var s = OutputFilter(dossier: Fixtures.dossier, settings: settings.outputFilter).session(context: OutputFilter.Context(phase: .intro))
+        s.startStretch(longCaps: true)
+        for i in 1...10 { #expect(s.process("Sentence \(i).") != nil, "the whole question, past the long form's five") }
+        #expect(s.process("Eleven.") == nil)
+        var later = OutputFilter(dossier: Fixtures.dossier, settings: settings.outputFilter).session(context: approach)
+        later.startStretch(longCaps: true)
+        for i in 1...5 { _ = later.process("Sentence \(i).") }
+        #expect(later.process("Six.") == nil, "a step's opening keeps the long form")
     }
 
     @Test func fallbackWhenEverythingWasFilteredOut() {

@@ -43,6 +43,9 @@ public sealed record PhaseGuardSettings
         "i will stop here", "i'll stop there",
         "i think i need to stop here", "i think i'll stop here", "that's enough for today", "that's enough for now",
         "that's all for now", "let's pick this up next time", "let's pick it up next time",
+        "we ran out of time", "ran out of time", "pick up next time", "pick it up next time", "pick that up next time",
+        "to pick up next time", "leave the rest for next time", "let's wrap up", "let's wrap up here", "i'd like to wrap up",
+        "i'm fine to wrap up", "i'm happy to wrap up", "i'm ready to wrap up", "i'm good to wrap up", "i'm okay to wrap up",
     ];
 
     /// About their code, not an answer to the interviewer: "That works." and "That should work."
@@ -358,11 +361,14 @@ internal sealed record PhaseGuards
     /// How many turns of theirs count as a real go at the deep dive.
     internal const int DeepDiveTurns = 4;
 
+    /// A real go at the deep dive is its turns and, timed, half its time: a strong candidate's four quick turns took an interview
+    /// to trade-offs with twenty minutes left, and they ran out of things to ask (13 Dec).
     public bool TradeoffsAllowed(PhaseFacts f)
     {
-        var earned = f.TestingTurns >= DeepDiveTurns || f.AskedToStop;
-        if (f.Untimed) return earned;
-        return earned || f.TimeUp || f.Elapsed >= FollowUpsOpenAt(f);
+        var turns = f.TestingTurns >= DeepDiveTurns;
+        if (f.Untimed) return turns || f.AskedToStop;
+        var deepDiveHad = f.Phase != Phase.Testing || f.PhaseElapsed >= f.Budget(Phase.Testing) / 2;
+        return (turns && deepDiveHad) || f.AskedToStop || f.TimeUp || f.Elapsed >= FollowUpsOpenAt(f);
     }
 
     /// Why Learn refuses an early close.
@@ -422,19 +428,32 @@ internal sealed record PhaseGuards
         f.Total - f.ClosingWindow - Settings.FollowUpsAfterShare * (f.Budget(Phase.Coding) + f.Budget(Phase.Testing));
 
     /// Wrap-up may come when only the follow-up and wrap-up budgets are left, when the candidate
-    /// asked to stop, or once follow-ups have had their time.
+    /// asked to stop, or once follow-ups have had their time. A design interview's trade-offs are part of the design, not a
+    /// coda: there wrap-up comes only with its own budget left (`CloseOpensAt`).
     public bool ClosingAllowed(PhaseFacts f)
     {
         if (f.Untimed) return f.AskedToStop || f.Phase >= Phase.FollowUps || f.LastRun?.PassedEveryTest == true;
-        if (f.TimeUp || f.AskedToStop || f.Left <= f.ClosingWindow) return true;
+        if (f.TimeUp || f.AskedToStop || f.Left <= (f.Designing ? DesignCloseWindow(f) : f.ClosingWindow)) return true;
         return f.Phase >= Phase.FollowUps && f.Elapsed >= CloseOpensAt(f);
     }
+
+    /// A design interview may close in its last five minutes, or its wrap-up's budget when that is more. At wrap-up's budget
+    /// alone, interviewers closing with two to six minutes left were refused up to eight times and said a stock line instead of
+    /// their goodbye (13 Dec).
+    public const double DesignClosesWithin = 300;
+
+    public double DesignCloseWindow(PhaseFacts f) => Math.Max(f.Budget(Phase.WrapUp), DesignClosesWithin);
 
     /// In follow-ups: the time from which closing is allowed. Follow-ups get at least their
     /// budget, and an early finisher keeps getting them until `earliestCloseShare` of the
     /// interview has passed (never later than the planned follow-up window).
+    ///
+    /// A design interview keeps its trade-offs until its close window (`designCloseWindow`): a candidate who reached them early was
+    /// told "we're about out of time" with 11 minutes left, and another's interview ended at 31 of 45 (13 Dec). The interview's
+    /// probes and wrong roads fill the time.
     public double CloseOpensAt(PhaseFacts f)
     {
+        if (f.Designing) return f.Total - DesignCloseWindow(f);
         var start = f.Phase == Phase.FollowUps ? f.PhaseStartedAt : f.Elapsed;
         return Math.Min(f.Total - f.ClosingWindow, Math.Max(start + f.Budget(Phase.FollowUps), Settings.EarliestCloseShare * f.Total));
     }
@@ -563,7 +582,18 @@ internal sealed record PhaseGuards
     public bool AsksToStop(string text) => stop.IsSaid(text);
 
     /// A lesson's learner says goodbye or that they're stopping (`GoodbyePhrases`).
-    public bool SaysGoodbye(string text) => goodbye.IsSaid(text);
+    public bool SaysGoodbye(string text) =>
+        goodbye.IsSaid(text) || Sentences(text).Any(sentence => sentence.Clauses.Any(clause =>
+        {
+            var core = Core(clause);
+            return GoodbyeEndings.Any(end => core.Count >= end.Length && core.Skip(core.Count - end.Length).SequenceEqual(end));
+        }));
+
+    /// A goodbye that ends a longer clause: "Let's leave the viral video as the one to pick up next time." (13 Dec, a learner's
+    /// last words, refused as no goodbye). Only endings that close a session; "for next time" alone also defers one topic.
+    internal static readonly string[][] GoodbyeEndings = new[] { "pick up next time", "pick it up next time", "pick that up next time", "out of time",
+        "i'll stop there", "i'll stop here", "let's stop there", "let's stop here", "we can stop there", "we can stop here", "before we finish" }
+        .Select(p => p.Split(' ')).ToArray();
 
     /// Words of the candidate's own account of how they'd solve it. Counted: statements, the
     /// statement in a tag question ("That's linear, right?"), and a proposal asked as a question

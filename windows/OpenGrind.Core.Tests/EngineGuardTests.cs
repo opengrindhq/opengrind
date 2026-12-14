@@ -93,6 +93,19 @@ public class EnginePhaseGuardTests
     }
 
     [Fact]
+    public async Task ADesignWrapUpRefusedTwiceKeepsTheRetrysWords()
+    {
+        var h = new Harness(mode: IOMode.Text, dossier: Fixtures.DesignDossier);
+        await h.StartThroughIntro();
+        await h.Typed("Should it count by user?", "[TO_WRAPUP] Yes. We're nearly done.",
+                      "[TO_WRAPUP] Yes, by user. Say a node dies: what happens to its counts?");
+        Assert.Equal(Phase.Clarify, await h.Phase()); // still refused: no move
+        // the question stands, not the neutral line
+        Assert.Equal("Yes, by user. Say a node dies: what happens to its counts?", (await InterviewerLines(h)).Last());
+        Assert.Equal(3, h.Talker.RequestCount); // asked again once, not twice
+    }
+
+    [Fact]
     public async Task CodingFollowsACandidateWhoIsAlreadyWriting()
     {
         var h = new Harness(mode: IOMode.Text);

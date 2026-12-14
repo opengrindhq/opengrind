@@ -240,6 +240,8 @@ struct TalkerRun {
     /// Drawings that stood between the last sentence heard and the first one the length cap cut: they follow the reply's last
     /// sentence, as tags after it do (round four).
     var beforeCut: [PlacedDrawing] = []
+    /// The reply's last sentence so far was cut for length: in a lesson, a tag after it goes with it (`trailingDrawings`).
+    var lastCut = false
     var drawingCount = 0
     /// The step's part of the map this reply lights, waiting for the reply's first tag or sentence (`releaseMapLight`).
     var mapLight: String?
@@ -298,6 +300,8 @@ struct WalkState {
     var note: Directive?
     /// A step tag that named no step, until a request has told the teacher and its reply was heard.
     var outOfRange: Int?
+    /// A written lesson's step tag that skipped ahead or went back, until a step opens in order.
+    var outOfOrder: Int?
     /// The step they picked (from 1), until a reply to the pick, or one that opens that step, is heard. A sound that cancels
     /// the pick's request before it is heard doesn't lose it (`reissuePickedStep`); words of theirs replace it.
     var pickedPending: Int?
@@ -321,6 +325,10 @@ struct WalkState {
     /// At the recap: a line of it was heard. From then on a carry-on only asks whether to go over anything (`askGoOver`): a
     /// recap whose closing question was cut had been said a second time.
     var recapHeard = false
+    /// Recap lines heard whole. A map recap walks the map in three or four stretches, so it is heard only after
+    /// `InterviewEngine.mapRecapStretches` of them, or once one asks: a walk cut to its first sentence was taken for the whole
+    /// recap, and the lesson went straight to asking what to go over (13 Dec).
+    var recapLines = 0
     /// The goodbye asked for after that question was heard: the lesson carries on no further by itself.
     var closed = false
     /// A stepped Socratic lesson: the teacher asks one deciding question a step and waits for the learner, carries on through
@@ -341,6 +349,9 @@ struct WalkState {
     /// nudge told. While it waits, the step doesn't carry on by itself.
     var exitAskedIn: Int?
     var exitAnsweredIn: Int?
+    /// A written step (from 0) whose exit check was answered and whose next line was heard ending on a question: the step doesn't carry on by itself until they say something or a silence
+    /// nudge is heard. Carried on 16 s after such a question, a judged lesson left it unanswered (13 Dec).
+    var questionWaitsIn: Int?
 
     init(outline: LessonOutline, asks: Bool = false) { self.outline = outline; self.asks = asks }
 
@@ -378,13 +389,14 @@ struct CandidateProgress {
     var testingTurns = 0
     /// Their latest turn asks to end the interview ("can we end the interview?").
     var askedToStop = false
-    /// Their latest turn says goodbye or that they're stopping (a lesson's `[END]` goes through).
+    /// They have said goodbye or that they're stopping (a lesson's `[END]` goes through). It stays said: a learner who said
+    /// "so I'll stop there" and then "Thanks, that helped a lot" had four goodbyes refused (13 Dec).
     var saidGoodbye = false
 
     /// Takes in one candidate turn, said in `phase` with `code` in the editor.
     mutating func note(_ text: String, phase: Phase, problemRevealed: Bool, code: String, guards: PhaseGuards) {
         askedToStop = guards.asksToStop(text)
-        saidGoodbye = guards.saysGoodbye(text)
+        saidGoodbye = saidGoodbye || guards.saysGoodbye(text)
         if problemRevealed && phase < .coding { approachWords += guards.statementWords(text) }
         if phase == .testing { testingTurns += 1 }
         if phase >= .coding && guards.saysDone(text) { doneWithCode = code }

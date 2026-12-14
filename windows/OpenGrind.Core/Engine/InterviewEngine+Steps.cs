@@ -16,6 +16,7 @@ public sealed partial class InterviewEngine
     /// waits (the deciding question or its follow-up), it waits for them.
     internal bool StepCarriesOn =>
         Walk is { Asks: true, YourTurn: false, Current: { } i } w && !(w.ExitAskedIn == i && w.ExitAnsweredIn != i)
+        && w.QuestionWaitsIn != i
         && (w.AskedIn != i || w.AnsweredIn == i);
 
     /// A stepped lesson's step (not the recap, not Your turn) has run past twice its share of the time (`StepShares`), so
@@ -60,15 +61,22 @@ public sealed partial class InterviewEngine
         Lost.ExemptQuestions = QuestionsExemptAStep;
     }
 
+    /// Words of their own account that make a turn ending on a question an answer.
+    internal const int AnswerWords = 3;
+
     /// Their words after the step's deciding question was heard: the question is answered, whatever they said, unless the
-    /// words are a question to the teacher, a request for time to think, or a listening "okay". The teacher judges the answer;
-    /// the lesson line now says to handle it and explain the rest.
+    /// words are only a question to the teacher, a request for time to think, or a listening "okay". The teacher judges the
+    /// answer; the lesson line now says to handle it and explain the rest. An answer that ends on a check ("…, is that right?")
+    /// is an answer: read by its last sentence, 64 of 67 such turns in a judged lesson held every answer back, and no exit
+    /// check was ever asked for (13 Dec).
     internal void StepAnswerHeard(string text)
     {
         if (Walk is not { Asks: true, YourTurn: false, Current: { } i } w) return;
+        w.QuestionWaitsIn = null;
         var exitWaits = w.ExitAskedIn == i && w.ExitAnsweredIn != i;
         if (!exitWaits && (w.AskedIn != i || w.AnsweredIn == i)) return;
-        if (Settings.DirectQuestions.AsksTheInterviewer(text, Phase) || Settings.TurnPolicy.AsksForThinkingTime(text)
+        var onlyAsks = Settings.DirectQuestions.AsksTheInterviewer(text, Phase) && PhaseGuards.StatementWords(text) < AnswerWords;
+        if (onlyAsks || Settings.TurnPolicy.AsksForThinkingTime(text)
             || Settings.BargeIn.IsBackchannel(text))
         {
             return;
@@ -165,9 +173,22 @@ public sealed partial class InterviewEngine
             line += $" Next: step {next + 1}, {what}, opened with {LessonOutline.Tag(next + 1)}"
                 + (w.Current is null ? " at the start of this reply, the opening." : " once this step's goal is met.");
         }
+        // A written lesson names the steps after that, so a lesson that ends early says what is left, not what was taught
+        // (13 Dec: "the heap and the sketch sizing are still open", both taught, with two steps never opened).
+        if (w.Current is { } at && steps[at].Story is not null)
+        {
+            var later = Enumerable.Range(0, steps.Count).Where(k => k > at + 1 && !steps[k].IsRecap)
+                .Select(k => steps[k].Story?.Title).OfType<string>().Select(t => $"\"{t}\"").ToList();
+            if (later.Count > 0) line += " After that: " + string.Join(", ", later) + ".";
+        }
         if (w.OutOfRange is { } bad)
         {
             line += $" Your tag {LessonOutline.Tag(bad)} named no step of this lesson, so it was ignored.";
+        }
+        if (w.OutOfOrder is { } skipped)
+        {
+            line += $" Your tag {LessonOutline.Tag(skipped)} was out of order, so it was ignored: steps open one after another. "
+                + "When they ask for a later part, say in a sentence that it comes later, and go on with this step.";
         }
         return line;
     }

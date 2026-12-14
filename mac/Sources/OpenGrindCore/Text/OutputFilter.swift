@@ -17,6 +17,10 @@ public struct OutputFilter: Sendable {
         /// Caps for intro (presenting the problem) and wrap-up (closing), which run longer.
         public var longFormMaxSentences: Int
         public var longFormMaxWords: Int
+        /// The opening's own caps, when it carries more than the long form allows: a stepped lesson's states the whole
+        /// question (13 Dec: cut at five sentences, its numbers were never said and their notes never went up). Nil: the long form.
+        public var openingMaxSentences: Int? = nil
+        public var openingMaxWords: Int? = nil
         /// A walkthrough's answer to a short turn of theirs (at most `shortTurnWords` words: "So it's the cache, right?"), which
         /// otherwise ran to a full stretch of sixty to seventy-five words. A carry-on keeps the stretch's caps.
         public var shortTurnWords = 10
@@ -131,6 +135,9 @@ public struct OutputFilter: Sendable {
         if !settings.honestAboutAI, Rx.matches(Self.aiIdentity, s) { return .drop(.aiIdentity) }
         if Rx.matches(Self.internalTerms, s) { return .drop(.internalTerm) }
         if Self.narrates(s) { return .drop(.narration) }
+        if !context.lastCandidateTurn.isEmpty, Rx.matches(Self.reportsTheirTurn, s), !Rx.matches(Self.secondPerson, s) {
+            return .drop(.narration)
+        }
         if settings.holdsHands || settings.dropsEchoes, context.phase != .intro, context.phase != .wrapUp, context.phase != .ended {
             if settings.holdsHands, Rx.matches(Self.directs, s) || Rx.matches(Self.announces, s) { return .drop(.directing) }
             if Self.echoes(s, of: context.lastCandidateTurn) { return .drop(.directing) }
@@ -181,10 +188,15 @@ public struct OutputFilter: Sendable {
         private var capped = false
         /// A question was said past the cap (`Settings.keepsClosingQuestion`): nothing more is.
         private var askedPastCap = false
+        /// The sentence just cut by the cap, said after all if the closing question comes next: cut alone, "Now say there's
+        /// only one copy, and a cache node dies." left "What happens next?" asking about nothing (13 Dec).
+        private var heldSetup: String?
         /// The reply answers a short turn of theirs: the short answer's caps (`Settings.shortAnswerMaxWords`).
         public var shortAnswer = false
         /// The reply runs long whatever the phase: a walkthrough's recap, written while the stage is still the lesson's.
         public var longForm = false
+        /// Sentences kept before the stretch the caps now count (`startStretch`).
+        private var stretchStart = 0
 
         init(filter: OutputFilter, context: Context) {
             self.filter = filter
@@ -194,8 +206,23 @@ public struct OutputFilter: Sendable {
         private var limits: (sentences: Int, words: Int) {
             let s = filter.settings
             if shortAnswer { return (s.shortAnswerMaxSentences, s.shortAnswerMaxWords) }
+            if context.phase == .intro, let sentences = s.openingMaxSentences, let words = s.openingMaxWords { return (sentences, words) }
             return longForm || context.phase == .intro || context.phase == .wrapUp
                 ? (s.longFormMaxSentences, s.longFormMaxWords) : (s.maxSentences, s.maxWords)
+        }
+
+        /// A lesson step opens here, at the reply's start or after a sentence or two that closed the step before: what follows
+        /// is a stretch of its own, under the long caps when `longCaps` (a stepped lesson's frame, board and question, or the
+        /// recap). Counted with what came before, the new step lost its frame, board and numbers to the cap and its bare
+        /// question was asked (13 Dec).
+        public mutating func startStretch(longCaps: Bool) {
+            stretchStart = kept.count
+            words = 0
+            capped = false
+            askedPastCap = false
+            heldSetup = nil
+            shortAnswer = false
+            if longCaps { longForm = true }
         }
 
         /// A sentence that asks: it ends on a question mark, closing quotes and brackets aside.
@@ -215,31 +242,44 @@ public struct OutputFilter: Sendable {
                 if kept.isEmpty { text = Openers.vary(text, recentLines: context.recentLines) }
                 let count = text.spokenWords.count
                 if capped {
-                    guard Self.asks(text), count <= filter.settings.closingQuestionMostWords else { dropped.append(.lengthCap); return nil }
-                    askedPastCap = true
-                    kept.append(text)
-                    words += count
-                    return text
+                    guard Self.asks(text), count <= filter.settings.closingQuestionMostWords else { return holdOrDrop(text, count) }
+                    return keepClosingQuestion(text, count)
                 }
                 // The first sentence always survives the word cap: an over-long sentence is
                 // better than silence, and the prompt keeps first sentences short anyway.
-                if !kept.isEmpty && words + count > limits.words {
+                if kept.count > stretchStart && words + count > limits.words {
                     capped = true
                     if filter.settings.keepsClosingQuestion, Self.asks(text), count <= filter.settings.closingQuestionMostWords {
-                        askedPastCap = true
-                        kept.append(text)
-                        words += count
-                        return text
+                        return keepClosingQuestion(text, count)
                     }
-                    dropped.append(.lengthCap)
-                    return nil
+                    return holdOrDrop(text, count)
                 }
                 kept.append(text)
                 words += count
-                if kept.count >= limits.sentences { capped = true }
+                if kept.count - stretchStart >= limits.sentences { capped = true }
                 return text
             }
         }
+
+        /// The closing question said past the cap, with the sentence held just before it.
+        private mutating func keepClosingQuestion(_ question: String, _ count: Int) -> String {
+            askedPastCap = true
+            let text = heldSetup.map { $0 + " " + question } ?? question
+            heldSetup = nil
+            kept.append(text)
+            words += text.spokenWords.count
+            return text
+        }
+
+        /// A sentence past the cap is dropped; with a closing question still to come, it is held in case that question is next.
+        private mutating func holdOrDrop(_ text: String, _ count: Int) -> String? {
+            dropped.append(.lengthCap)
+            heldSetup = filter.settings.keepsClosingQuestion && !Self.asks(text) && count <= Self.setupMostWords ? text : nil
+            return nil
+        }
+
+        /// The longest sentence held to set up a closing question.
+        static let setupMostWords = 20
 
         /// Call at the end of the turn. If every sentence was removed for its content, returns
         /// a neutral line to say instead (and counts it as kept).
@@ -309,7 +349,9 @@ public struct OutputFilter: Sendable {
 
     /// "Ask: What total do you get?": a label the model put before the line it meant to say,
     /// after a paragraph of planning. The label goes and the line stays.
-    static let speechLabel = Rx.make(#"^(?:ask|say|reply|response|answer|interviewer|you say)\s*:\s*"#, .caseInsensitive)
+    /// A story lesson's own note labels count too: "Beat to say: the live day slides, ..." was said aloud (13 Dec).
+    static let speechLabel = Rx.make(
+        #"^(?:ask|say|reply|response|answer|interviewer|you say|(?:the )?beat(?: to say)?|frame|exit check|line to say)\s*:\s*"#, .caseInsensitive)
 
     static func hasSpeechLabel(_ sentence: String) -> Bool { Rx.matches(speechLabel, sentence) }
 
@@ -337,8 +379,18 @@ public struct OutputFilter: Sendable {
     static let thirdPerson = Rx.make(#"\b(?:they|them|their|theirs|themselves)\b"#, .caseInsensitive)
     /// "They asked how free_spots should count, so that's theirs to define." A Build mock's interviewer said this aloud: the
     /// candidate reported in the third person, which an interviewer never does to their face.
+    /// "They misread one thing: watching twice counts as two views." (13 Dec): a cue's situation label said before its line.
+    /// Not "want": a lesson tells what a story's people want ("They want yesterday's top 100, midnight to midnight."), and a
+    /// step's frame was lost to it (13 Dec).
     static let reportsTheCandidate = Rx.make(
-        #"^(?:they|they'?ve|they have)\s+(?:just\s+)?(?:asked|said|wanted|want|meant|seem|seemed|are asking|'re asking|already)\b"#, .caseInsensitive)
+        #"^(?:they|they'?ve|they have)\s+(?:just\s+)?(?:asked|said|meant|seem|seemed|are asking|'re asking|already|misread|missed|mixed up|confused|forgot|skipped|guessed)\b"#, .caseInsensitive)
+
+    /// In a reply to their own turn, "they" opening a sentence is them: "They're stopping, and they want the viral part to write
+    /// down." was said to a learner who had just said they'd stop (13 Dec). A story's people ("They want yesterday's top 100")
+    /// are told in the lesson's own stretches, which answer no turn.
+    static let reportsTheirTurn = Rx.make(
+        #"^(?:they|they['’]?re|they are|they['’]?ve|they have)\s+(?:just\s+)?(?:want|wanted|stopping|done|finishing|wrapping|leaving|asking|ready|stuck|lost|trying)\b"#,
+        .caseInsensitive)
 
     static let secondPerson = Rx.make(#"\b(?:you|your|yours|yourself)\b"#, .caseInsensitive)
 
@@ -404,7 +456,7 @@ public struct OutputFilter: Sendable {
         .caseInsensitive)
 
     static let internalTerms = Rx.make(
-        #"\b(notebooks?|dossiers?|playbooks?|hint ladder|rubric|system prompt|my instructions|control tags?|interviewer_state|live state)\b"#,
+        #"\b(notebooks?|dossiers?|playbooks?|hint ladder|rubric|system prompt|my instructions|control tags?|interviewer_state|live state|my notes|background notes|the notes (?:don't|do not|say|says|leave|give|list|set|mention))\b"#,
         .caseInsensitive)
 
     private static let praiseNouns = "question|point|idea|observation|catch|thinking|job|work|start|answer|insight|approach"
@@ -447,8 +499,12 @@ public struct OutputFilter: Sendable {
     private static let bold = Rx.make(#"(\*\*|__)(?=\S)(.+?)(?<=\S)\1"#)
     private static let italicStar = Rx.make(#"(?<![\w*])\*(?=\S)([^*\n]+?)(?<=\S)\*(?![\w*])"#)
     private static let italicUnderscore = Rx.make(#"(?<![\w_])_(?=\S)([^_\n]+?)(?<=\S)_(?![\w_])"#)
-    /// "[laughs]" but not "nums[left]": a stage direction never follows a word character.
-    private static let stageDirection = Rx.make(#"(?<![\w\]])\[[A-Za-z _-]{3,24}\]"#)
+    /// "[laughs]" but not "nums[left]": a stage direction never follows a word character. "[Sam, still on the interview]" was
+    /// said aloud (13 Dec).
+    private static let stageDirection = Rx.make(#"(?<![\w\]])\[(?=[^\]]*[A-Za-z]{3})[A-Za-z ,'’_-]{3,48}\]"#)
+    /// A whole sentence in brackets, from a capital to its stop: a note or the model's own aside, never speech. "[Here, the
+    /// read-only checks on the questions are done for now; no further tool work.]" and a bracketed note were said (13 Dec).
+    private static let bracketedSentence = Rx.make(#"(?<![\w\]])\[[A-Z][^\[\]\n]{10,300}[.?!]\]"#)
     /// "</br>", "<br>", "<b>": markup a model slips into speech (round one of the walkthrough simulations), never "a < b".
     private static let markup = Rx.make(#"</?(?:br|p|b|i|u|em|strong|span|div|li|ul|ol|sub|sup|hr|small|code)\s*/?>"#,
                                         .caseInsensitive)
@@ -465,6 +521,7 @@ public struct OutputFilter: Sendable {
         s = Rx.replace(italicUnderscore, in: s, with: "$1")
         s = s.replacingOccurrences(of: "`", with: "")
         s = Rx.replace(stageDirection, in: s, with: "")
+        s = Rx.replace(bracketedSentence, in: s, with: "")
         s = String(String.UnicodeScalarView(s.unicodeScalars.filter { scalar in
             !(scalar.properties.isEmojiPresentation || scalar.value == 0xFE0F || scalar.value == 0x200D
                 || (scalar.properties.isEmoji && scalar.value >= 0x2600))

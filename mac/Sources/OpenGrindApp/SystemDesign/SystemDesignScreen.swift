@@ -190,6 +190,7 @@ struct SystemDesignScreen: View {
             // Words only: a double-click on it goes to the title bar behind.
             .allowsHitTesting(false)
         } trailing: {
+            ThemeSwitchButton(app: app)
             QuestionFlagButton(app: app, subject: QuestionFlagSubject(listing: model.listing))
             if model.listing.hasRooms {
                 // The board is this screen's work, so neither way out of it is the filled button.

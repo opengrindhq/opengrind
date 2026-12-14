@@ -81,6 +81,9 @@ public struct PhaseGuardSettings: Sendable, Hashable {
         "i will stop here", "i'll stop there",
         "i think i need to stop here", "i think i'll stop here", "that's enough for today", "that's enough for now",
         "that's all for now", "let's pick this up next time", "let's pick it up next time",
+        "we ran out of time", "ran out of time", "pick up next time", "pick it up next time", "pick that up next time",
+        "to pick up next time", "leave the rest for next time", "let's wrap up", "let's wrap up here", "i'd like to wrap up",
+        "i'm fine to wrap up", "i'm happy to wrap up", "i'm ready to wrap up", "i'm good to wrap up", "i'm okay to wrap up",
     ]
 
     public init() {}
@@ -302,10 +305,13 @@ struct PhaseGuards {
     /// How many turns of theirs count as a real go at the deep dive.
     static let deepDiveTurns = 4
 
+    /// A real go at the deep dive is its turns and, timed, half its time: a strong candidate's four quick turns took an interview
+    /// to trade-offs with twenty minutes left, and they ran out of things to ask (13 Dec).
     func tradeoffsAllowed(_ f: PhaseFacts) -> Bool {
-        let earned = f.testingTurns >= Self.deepDiveTurns || f.askedToStop
-        if f.untimed { return earned }
-        return earned || f.timeUp || f.elapsed >= followUpsOpenAt(f)
+        let turns = f.testingTurns >= Self.deepDiveTurns
+        if f.untimed { return turns || f.askedToStop }
+        let deepDiveHad = f.phase != .testing || f.phaseElapsed >= f.budget(.testing) / 2
+        return (turns && deepDiveHad) || f.askedToStop || f.timeUp || f.elapsed >= followUpsOpenAt(f)
     }
 
     /// Why Learn refuses an early close.
@@ -362,17 +368,30 @@ struct PhaseGuards {
     }
 
     /// Wrap-up may come when only the follow-up and wrap-up budgets are left, when the candidate
-    /// asked to stop, or once follow-ups have had their time.
+    /// asked to stop, or once follow-ups have had their time. A design interview's trade-offs are part of the design, not a
+    /// coda: there wrap-up comes only with its own budget left (`closeOpensAt`).
     func closingAllowed(_ f: PhaseFacts) -> Bool {
         if f.untimed { return f.askedToStop || f.phase >= .followUps || f.lastRun?.passedEveryTest == true }
-        if f.timeUp || f.askedToStop || f.left <= f.closingWindow { return true }
+        if f.timeUp || f.askedToStop || f.left <= (f.designing ? designCloseWindow(f) : f.closingWindow) { return true }
         return f.phase >= .followUps && f.elapsed >= closeOpensAt(f)
     }
+
+    /// A design interview may close in its last five minutes, or its wrap-up's budget when that is more. At wrap-up's budget
+    /// alone, interviewers closing with two to six minutes left were refused up to eight times and said a stock line instead of
+    /// their goodbye (13 Dec).
+    static let designClosesWithin: TimeInterval = 300
+
+    func designCloseWindow(_ f: PhaseFacts) -> TimeInterval { max(f.budget(.wrapUp), Self.designClosesWithin) }
 
     /// In follow-ups: the time from which closing is allowed. Follow-ups get at least their
     /// budget, and an early finisher keeps getting them until `earliestCloseShare` of the
     /// interview has passed (never later than the planned follow-up window).
+    ///
+    /// A design interview keeps its trade-offs until its close window (`designCloseWindow`): a candidate who reached them early was
+    /// told "we're about out of time" with 11 minutes left, and another's interview ended at 31 of 45 (13 Dec). The interview's
+    /// probes and wrong roads fill the time.
     func closeOpensAt(_ f: PhaseFacts) -> TimeInterval {
+        if f.designing { return f.total - designCloseWindow(f) }
         let start = f.phase == .followUps ? f.phaseStartedAt : f.elapsed
         return min(f.total - f.closingWindow, max(start + f.budget(.followUps), settings.earliestCloseShare * f.total))
     }
@@ -491,7 +510,20 @@ struct PhaseGuards {
     func asksToStop(_ text: String) -> Bool { stop.isSaid(in: text) }
 
     /// A lesson's learner says goodbye or that they're stopping (`goodbyePhrases`).
-    func saysGoodbye(_ text: String) -> Bool { goodbye.isSaid(in: text) }
+    func saysGoodbye(_ text: String) -> Bool {
+        goodbye.isSaid(in: text) || Self.sentences(text).contains { sentence in
+            sentence.clauses.contains { clause in
+                let core = Self.core(clause)
+                return Self.goodbyeEndings.contains { core.count >= $0.count && Array(core.suffix($0.count)) == $0 }
+            }
+        }
+    }
+
+    /// A goodbye that ends a longer clause: "Let's leave the viral video as the one to pick up next time." (13 Dec, a learner's
+    /// last words, refused as no goodbye). Only endings that close a session; "for next time" alone also defers one topic.
+    static let goodbyeEndings: [[String]] = ["pick up next time", "pick it up next time", "pick that up next time", "out of time",
+        "i'll stop there", "i'll stop here", "let's stop there", "let's stop here", "we can stop there", "we can stop here", "before we finish"]
+        .map { $0.split(separator: " ").map(String.init) }
 
     /// Words of the candidate's own account of how they'd solve it. Counted: statements, the
     /// statement in a tag question ("That's linear, right?"), and a proposal asked as a question

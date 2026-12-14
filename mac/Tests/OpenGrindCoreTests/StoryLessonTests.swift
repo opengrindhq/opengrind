@@ -97,6 +97,9 @@ extension Fixtures {
         #expect(stateText(h.talkerRequests[2]).contains("end one stretch on its exit check, \"Why does one row per page work"))
         try await h.advance(by: 20)
         try await h.spokenLine(4)
+        #expect(stateText(h.talkerRequests[3]).contains("end this stretch on its exit check"),
+                "the carry-on while the exit check is due ends on it, not on the next step")
+        #expect(!stateText(h.talkerRequests[3]).contains("open the next one with its step tag"))
         try await eventually("the exit check heard") { await h.engine.walk?.exitAskedIn == 1 }
         #expect(await !h.engine.stepCarriesOn, "the exit check waits for their answer")
         #expect(await !h.engine.overrunExitDue, "asked: an overrun opens the next step")
@@ -114,11 +117,137 @@ extension Fixtures {
         #expect(w?.exitAskedIn == nil && w?.exitAnsweredIn == nil, "a new step starts afresh")
     }
 
+    @Test func theNextStepWaitsWhileTheExitCheckIsStillToAsk() async throws {
+        let h = try harness()
+        h.talker.enqueue(Self.intro)
+        for reply in ["[STEP 2] Views come in fast. What's the simplest way to count them?",
+                      "Yes. One row per page. [STEP 3] At peak there are too many writes. How do we write less often?",
+                      "Each view adds one. Why does one row per page work for a small site?"] {
+            h.talker.enqueue(reply)
+        }
+        await h.engine.start()
+        try await eventually("opening heard") { await h.engine.phase == .clarify }
+        try await answer(h, "Ready.", line: 2)
+        try await answer(h, "One row per page.", line: 3)
+        #expect(h.output!.lines[2].text == "Yes. One row per page.", "the reply ends before the next step")
+        #expect(await h.snapshot().lesson?.current == 1, "the step stays open")
+        #expect(guardNotes(h).contains { $0.contains("held [STEP 3]") })
+        try await h.advance(by: 20)
+        try await h.spokenLine(4)
+        #expect(stateText(h.talkerRequests[3]).contains("end this stretch on its exit check"), "the carry-on asks it")
+    }
+
+    @Test func aQuestionInTheReplyToTheFollowUpsAnswerIsTheExitCheckAndWaits() async throws {
+        let h = try harness()
+        h.talker.enqueue(Self.intro)
+        for reply in ["[STEP 2] Views come in fast. What's the simplest way to count them?", "Close. What would each page need?",
+                      "Yes, a row each. So why does that work for a small site?", "Right, it stays small. On we go."] {
+            h.talker.enqueue(reply)
+        }
+        await h.engine.start()
+        try await eventually("opening heard") { await h.engine.phase == .clarify }
+        try await answer(h, "Ready.", line: 2)
+        try await answer(h, "Count them all.", line: 3)
+        #expect(await h.engine.walk?.followUpWaits == true, "the reply's question is the one follow-up")
+        try await answer(h, "A row.", line: 4)
+        let w = await h.engine.walk
+        #expect(w?.exitAskedIn == 1, "the follow-up used, the next question in a reply to an answer is the exit check")
+        #expect(w?.questionWaitsIn == 1)
+        #expect(await !h.engine.stepCarriesOn, "it waits for their words")
+        let asked = h.talker.requestCount
+        try await h.advance(by: 20)
+        #expect(h.talker.requestCount == asked, "no carry-on answers it for them")
+    }
+
+    @Test func aQuestionAfterTheExitCheckWaitsForTheirWords() async throws {
+        let h = try harness()
+        h.talker.enqueue(Self.intro)
+        for reply in ["[STEP 2] Views come in fast. What's the simplest way to count them?", "Yes. One row per page.",
+                      "Each view adds one. Why does one row per page work for a small site?",
+                      "Right. And what happens to that row at peak?", "Yes, it gets hot. On we go."] {
+            h.talker.enqueue(reply)
+        }
+        await h.engine.start()
+        try await eventually("opening heard") { await h.engine.phase == .clarify }
+        try await answer(h, "Ready.", line: 2)
+        try await answer(h, "One row per page.", line: 3)
+        try await h.advance(by: 20)
+        try await h.spokenLine(4)
+        try await eventually("the exit check heard") { await h.engine.walk?.exitAskedIn == 1 }
+        try await answer(h, "Because a small site has few views.", line: 5)
+        #expect(await h.engine.walk?.questionWaitsIn == 1)
+        #expect(await !h.engine.stepCarriesOn, "the question in the reply waits for their words")
+        let asked = h.talker.requestCount
+        try await h.advance(by: 20)
+        #expect(h.talker.requestCount == asked, "nothing carries on over it")
+        try await answer(h, "It gets written too often.", line: 6)
+        #expect(await h.engine.walk?.questionWaitsIn == nil)
+        #expect(await h.engine.stepCarriesOn, "answered: the step carries on")
+    }
+
+    @Test func anAnswerEndingOnACheckIsAnAnswerAndAQuestionAloneIsNot() async throws {
+        let h = try harness()
+        h.talker.enqueue(Self.intro)
+        h.talker.enqueue("[STEP 2] Views come in fast. What's the simplest way to count them?")
+        h.talker.enqueue("A row is a line in a table.")
+        h.talker.enqueue("Yes, one row per page.")
+        await h.engine.start()
+        try await eventually("opening heard") { await h.engine.phase == .clarify }
+        try await answer(h, "Ready.", line: 2)
+        try await eventually("on the first written step") { await h.snapshot().lesson?.current == 1 }
+        try await answer(h, "What do you mean by a row?", line: 3)
+        #expect(await h.engine.walk?.answeredIn == nil, "only a question to the teacher")
+        try await answer(h, "We keep one row per page and add one each view, is that right?", line: 4)
+        #expect(await h.engine.walk?.answeredIn == 1, "an answer that ends on a check")
+    }
+
+    @Test func aTagThatSkipsAheadIsIgnoredAndTheTeacherIsTold() async throws {
+        let h = try harness()
+        h.talker.enqueue(Self.intro)
+        h.talker.enqueue("[STEP 2] Views come in fast. What's the simplest way to count them?")
+        h.talker.enqueue("[STEP 4] Views are added up, then written once a second.")
+        await h.engine.start()
+        try await eventually("opening heard") { await h.engine.phase == .clarify }
+        try await answer(h, "Ready.", line: 2)
+        try await eventually("on the first written step") { await h.snapshot().lesson?.current == 1 }
+        try await answer(h, "Can we skip to the end?", line: 3)
+        #expect(await h.snapshot().lesson?.current == 1, "the recap's tag skipped a step, so it stays shut")
+        #expect(await h.engine.walk?.outOfOrder == 4)
+        #expect(try #require(await h.engine.lessonLine()).contains("Your tag [STEP 4] was out of order, so it was ignored"))
+    }
+
+    @Test func aWrittenStepsTimeGrowsWithItsBeats() async throws {
+        let h = try harness()
+        var outline = try #require(LessonOutline(dossier: Fixtures.storyDossier))
+        #expect(await h.engine.stepShares(outline) == [90, 180, 180, 180], "a one-beat step keeps the plain share")
+        outline.steps[1].story?.beats = Array(repeating: StoryBeat(say: "One more beat."), count: 6)
+        #expect(await h.engine.stepShares(outline)[1] == 45 * 9, "six beats, the frame, the answer and the exit: a stretch each")
+        // Written steps too long for a lesson are scaled down together to fit it.
+        let written = outline.steps.indices.filter { outline.steps[$0].story != nil }
+        for i in written { outline.steps[i].story?.beats = Array(repeating: StoryBeat(say: "One more beat."), count: 40) }
+        let shares = await h.engine.stepShares(outline)
+        #expect(abs(written.map { shares[$0] }.reduce(0, +) - 2400) < 1e-6, "they fill the written lesson's time and no more")
+        #expect(shares[0] == 90, "the question step keeps its share")
+    }
+
+    @Test func aLongWrittenLessonsRecapTakesMoreStretches() throws {
+        var outline = try #require(LessonOutline(dossier: Fixtures.storyDossier))
+        #expect(InterviewEngine.recapStretches(outline) == 3, "two written steps: the map recap's three")
+        outline.steps.insert(contentsOf: Array(repeating: outline.steps[1], count: 9), at: 2)
+        #expect(InterviewEngine.recapStretches(outline) == 6, "eleven: about two a stretch")
+    }
+
     @Test func anOverrunTagStaysWithinTheFirstSentenceAndAWrittenStepAsksItsExitFirst() {
         let close = Directive.stepOverrun.text(for: .systemDesign)
-        #expect(close.contains("one sentence at most") && close.contains("A tag after a second sentence is not read."))
+        #expect(close.contains("one sentence at most") && close.contains("Then the tag, at the start of a sentence"))
         let exit = Directive.stepOverrunExit.text(for: .systemDesign)
         #expect(exit.contains("end the reply on the step's exit check") && !exit.contains("tag"))
+    }
+
+    @Test func aSteppedOpeningAsksForItsStepTagAndNoOther() {
+        let opening = Directive.stepsIntro(teacherName: "Sam").text(for: .systemDesign)
+        #expect(opening.contains("start it with [STEP 1]") && opening.contains("[STEP 1] is the only tag before the greeting"))
+        #expect(!opening.contains("No tag on this turn"))
     }
 
     @Test func theStepLineBeforeItsQuestionGivesTheFrame() {

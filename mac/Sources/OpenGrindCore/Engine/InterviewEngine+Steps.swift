@@ -16,6 +16,7 @@ extension InterviewEngine {
     var stepCarriesOn: Bool {
         guard let w = walk, w.asks, !w.yourTurn, let i = w.current else { return false }
         if w.exitAskedIn == i, w.exitAnsweredIn != i { return false }
+        if w.questionWaitsIn == i { return false }
         return w.askedIn != i || w.answeredIn == i
     }
 
@@ -62,13 +63,21 @@ extension InterviewEngine {
     }
 
     /// Their words after the step's deciding question was heard: the question is answered, whatever they said, unless the
-    /// words are a question to the teacher, a request for time to think, or a listening "okay". The teacher judges the answer;
-    /// the lesson line now says to handle it and explain the rest.
+    /// words are only a question to the teacher, a request for time to think, or a listening "okay". The teacher judges the
+    /// answer; the lesson line now says to handle it and explain the rest. An answer that ends on a check ("…, is that right?")
+    /// is an answer: read by its last sentence, 64 of 67 such turns in a judged lesson held every answer back, and no exit
+    /// check was ever asked for (13 Dec).
+    /// Words of their own account that make a turn ending on a question an answer.
+    static let answerWords = 3
+
     func stepAnswerHeard(_ text: String) {
         guard var w = walk, w.asks, !w.yourTurn, let i = w.current else { return }
+        if w.questionWaitsIn != nil { w.questionWaitsIn = nil; walk = w }
         let exitWaits = w.exitAskedIn == i && w.exitAnsweredIn != i
         guard exitWaits || (w.askedIn == i && w.answeredIn != i) else { return }
-        if settings.directQuestions.asksTheInterviewer(text, phase: phase) || settings.turnPolicy.asksForThinkingTime(text)
+        let onlyAsks = settings.directQuestions.asksTheInterviewer(text, phase: phase)
+            && PhaseGuards.statementWords(text) < Self.answerWords
+        if onlyAsks || settings.turnPolicy.asksForThinkingTime(text)
             || settings.bargeIn.isBackchannel(text) {
             return
         }
@@ -150,8 +159,18 @@ extension InterviewEngine {
             line += " Next: step \(next + 1), \(what), opened with \(LessonOutline.tag(next + 1))"
                 + (w.current == nil ? " at the start of this reply, the opening." : " once this step's goal is met.")
         }
+        // A written lesson names the steps after that, so a lesson that ends early says what is left, not what was taught
+        // (13 Dec: "the heap and the sketch sizing are still open", both taught, with two steps never opened).
+        if let i = w.current, steps[i].story != nil {
+            let later = steps.indices.filter { $0 > i + 1 && !steps[$0].isRecap }.compactMap { steps[$0].story?.title }
+            if !later.isEmpty { line += " After that: " + later.map { "\"\($0)\"" }.joined(separator: ", ") + "." }
+        }
         if let bad = w.outOfRange {
             line += " Your tag \(LessonOutline.tag(bad)) named no step of this lesson, so it was ignored."
+        }
+        if let skipped = w.outOfOrder {
+            line += " Your tag \(LessonOutline.tag(skipped)) was out of order, so it was ignored: steps open one after another. "
+                + "When they ask for a later part, say in a sentence that it comes later, and go on with this step."
         }
         return line
     }

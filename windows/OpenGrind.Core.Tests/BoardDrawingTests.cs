@@ -24,7 +24,7 @@ public class BoardDrawingPolicyTests
         foreach (var text in new[] { "Could you draw it?", "Can you sketch the tree", "put it on the whiteboard please",
                                      "show me on the board", "Can you write it down?", "a diagram would help" })
             Assert.True(BoardDrawingPolicy.AsksForADrawing(text), text);
-        foreach (var text in new[] { "I'd keep a dashboard of counts", "Let me think about it", "The keyboard is fine", "What's the onboarding" })
+        foreach (var text in new[] { "I'd keep a dashboard of counts", "Let me think about it", "The keyboard is fine", "What's the onboarding", "so the sketch is a tiny summary per minute", "But the board says one sketch each, and I don't know what a sketch is", "I'll put that on the board under reports" })
             Assert.False(BoardDrawingPolicy.AsksForADrawing(text), text);
     }
 }

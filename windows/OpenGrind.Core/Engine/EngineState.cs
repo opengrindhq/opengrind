@@ -295,6 +295,8 @@ internal sealed record TalkerRun
     /// Drawings that stood between the last sentence heard and the first one the length cap cut: they follow the reply's last
     /// sentence, as tags after it do (round four).
     public List<PlacedDrawing> BeforeCut { get; set; } = [];
+    /// The reply's last sentence so far was cut for length: in a lesson, a tag after it goes with it (`TrailingDrawings`).
+    public bool LastCut { get; set; }
     public int DrawingCount { get; set; } = 0;
     /// The step's part of the map this reply lights, waiting for the reply's first tag or sentence (`ReleaseMapLight`).
     public string? MapLight { get; set; }
@@ -362,6 +364,8 @@ internal sealed record WalkState
     public Directive? Note { get; set; }
     /// A step tag that named no step, until a request has told the teacher and its reply was heard.
     public int? OutOfRange { get; set; }
+    /// A written lesson's step tag that skipped ahead or went back, until a step opens in order.
+    public int? OutOfOrder { get; set; }
     /// The step they picked (from 1), until a reply to the pick, or one that opens that step, is heard. A sound that cancels
     /// the pick's request before it is heard doesn't lose it (`ReissuePickedStep`); words of theirs replace it.
     public int? PickedPending { get; set; }
@@ -385,6 +389,10 @@ internal sealed record WalkState
     /// At the recap: a line of it was heard. From then on a carry-on only asks whether to go over anything (`AskGoOver`): a
     /// recap whose closing question was cut had been said a second time.
     public bool RecapHeard { get; set; } = false;
+    /// Recap lines heard whole. A map recap walks the map in three or four stretches, so it is heard only after
+    /// `InterviewEngine.MapRecapStretches` of them, or once one asks: a walk cut to its first sentence was taken for the whole
+    /// recap, and the lesson went straight to asking what to go over (13 Dec).
+    public int RecapLines { get; set; } = 0;
     /// The goodbye asked for after that question was heard: the lesson carries on no further by itself.
     public bool Closed { get; set; } = false;
     /// A stepped Socratic lesson: the teacher asks one deciding question a step and waits for the learner, carries on through
@@ -405,6 +413,9 @@ internal sealed record WalkState
     /// nudge told. While it waits, the step doesn't carry on by itself.
     public int? ExitAskedIn { get; set; }
     public int? ExitAnsweredIn { get; set; }
+    /// A written step (from 0) whose exit check was answered and whose next line was heard ending on a question: the step doesn't carry on by itself until they say something or a silence
+    /// nudge is heard. Carried on 16 s after such a question, a judged lesson left it unanswered (13 Dec).
+    public int? QuestionWaitsIn { get; set; }
 
     public WalkState(LessonOutline outline, bool asks = false) { Outline = outline; Asks = asks; }
 
@@ -464,7 +475,7 @@ internal sealed record CandidateProgress
     public void Note(string text, Phase phase, bool problemRevealed, string code, PhaseGuards guards)
     {
         AskedToStop = guards.AsksToStop(text);
-        SaidGoodbye = guards.SaysGoodbye(text);
+        SaidGoodbye = SaidGoodbye || guards.SaysGoodbye(text);
         if (problemRevealed && phase < Phase.Coding) ApproachWords += guards.StatementWordsWithNames(text);
         if (phase == Phase.Testing) TestingTurns += 1;
         if (phase >= Phase.Coding && guards.SaysDone(text)) DoneWithCode = code;

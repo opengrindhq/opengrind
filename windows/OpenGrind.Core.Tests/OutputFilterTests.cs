@@ -48,6 +48,9 @@ public class OutputFilterTests
     public void DropsStageDirectionsAndEmoji()
     {
         Assert.Equal("Fair enough.", Clean("[laughs] Fair enough."));
+        Assert.Equal("Thanks.", Clean("[Sam, still on the interview] Thanks."));
+        Assert.Equal("Okay.", Clean("[Here, the read-only checks are done for now; no further tool work.] Okay."));   // a bracketed aside
+        Assert.Equal("Say it goes big.", Clean("[Hysteresis fits, but where does it leave the posts?] Say it goes big."));
         Assert.Equal("Nice try", Clean("Nice try 😀"));
     }
 
@@ -146,6 +149,7 @@ public class OutputFilterTests
     {
         Assert.Equal("What's the time complexity?", Clean("Interviewer: What's the time complexity?"));
         Assert.Equal("Yes, it can be negative.", Clean("Answer: yes, it can be negative."));
+        Assert.Equal("The live day slides.", Clean("Beat to say: the live day slides."));
         Assert.Equal("What would you check first?", filter.Filter("Say: Take your time.\nAsk: What would you check first?", approach));
     }
 
@@ -157,6 +161,7 @@ public class OutputFilterTests
     [InlineData("Ask what total they get from those two trades.")]
     [InlineData("So the next thing to do is a hint about the order.")]
     [InlineData("Remind her that the list can be empty.")]
+    [InlineData("They misread one thing: watching twice counts as two views.")]
     public void DropsNarrationAndInstructions(string line)
     {
         Assert.Equal(Drop(DropReason.Narration), filter.Clean(line, approach));
@@ -169,10 +174,27 @@ public class OutputFilterTests
     {
         foreach (var line in new[] { "Ask yourself what happens when the array is empty.", "Tell me what they add up to.",
                      "Many candidates forget the empty case.", "Push them onto the heap first.", "Let's see what they sum to.",
-                     "What's the next thing you'd do?", "Help me understand why that works.", "Can you ask what they mean by k?" })
+                     "What's the next thing you'd do?", "Help me understand why that works.", "Can you ask what they mean by k?",
+                     "They want yesterday's top 100, midnight to midnight." })
         {
             Assert.Equal(line, Clean(line));
         }
+    }
+
+    [Fact]
+    public void ASentenceAboutTheHiddenNotesIsDropped()
+    {
+        Assert.Equal(Drop(DropReason.InternalTerm), filter.Clean("The notes don't set a minimum watch time.", approach));
+        Assert.NotNull(Clean("I'll put that in the notes column."));
+    }
+
+    [Fact]
+    public void AReplyToTheirTurnDropsTheyOpeningAboutThem()
+    {
+        var replying = new Context(Phase.Approach) { LastCandidateTurn = "We're almost out of time, so I'll stop there." };
+        Assert.Equal(Drop(DropReason.Narration), filter.Clean("They're stopping, and they want the viral part to write down.", replying));
+        Assert.NotNull(Clean("They want yesterday's top 100, midnight to midnight."));   // a lesson's own stretch tells a story's people
+        Assert.NotNull(Clean("They want you to keep a running count.", replying));   // said to them
     }
 
     [Fact]
@@ -327,6 +349,17 @@ public class OutputFilterTests
     // MARK: Session: caps and fallback
 
     [Fact]
+    public void AStepOpeningIsAStretchOfItsOwnUnderTheLongCaps()
+    {
+        var s = filter.NewSession(approach);
+        foreach (var line in new[] { "One.", "Two.", "Three." }) Assert.Equal(line, s.Process(line));
+        Assert.Null(s.Process("Four."));
+        s.StartStretch(true);
+        foreach (var line in new[] { "Five.", "Six.", "Seven.", "Eight." }) Assert.Equal(line, s.Process(line));
+        Assert.Equal([DropReason.LengthCap], s.Dropped);
+    }
+
+    [Fact]
     public void CapsSentencesAndWords()
     {
         var s = filter.NewSession(approach);
@@ -354,7 +387,9 @@ public class OutputFilterTests
         var s = new OutputFilter(Fixtures.Dossier, settings).NewSession(approach);
         foreach (var sentence in new[] { "One.", "Two.", "Three.", "Four." }) Assert.Equal(sentence, s.Process(sentence));
         Assert.Null(s.Process("Five."));   // an explanation past the cut
-        Assert.Equal("So which one fits here?", s.Process("So which one fits here?"));   // its question is still asked
+        Assert.Null(s.Process("Say a node dies."));   // held for the question
+        // its question is still asked, with the sentence just before it that sets it up
+        Assert.Equal("Say a node dies. So which one fits here?", s.Process("So which one fits here?"));
         Assert.Null(s.Process("Six?"));   // and nothing after it
         var words = new OutputFilter(Fixtures.Dossier, settings).NewSession(approach);
         var forty = string.Join(" ", Enumerable.Repeat("word", 40)) + ".";
@@ -381,6 +416,22 @@ public class OutputFilterTests
     {
         var s = filter.NewSession(new Context(Phase.Intro));
         for (var i = 1; i <= 6; i++) Assert.NotNull(s.Process($"Sentence {i}."));
+    }
+
+    [Fact]
+    public void AnOpeningWithCapsOfItsOwnKeepsThem()
+    {
+        var settings = new EngineSettings();
+        settings.AdaptForLearning();
+        settings.AdaptForSteps();
+        var s = new OutputFilter(Fixtures.Dossier, settings.OutputFilter).NewSession(new Context(Phase.Intro));
+        s.StartStretch(true);
+        for (var i = 1; i <= 10; i++) Assert.NotNull(s.Process($"Sentence {i}."));   // the whole question
+        Assert.Null(s.Process("Eleven."));
+        var later = new OutputFilter(Fixtures.Dossier, settings.OutputFilter).NewSession(approach);
+        later.StartStretch(true);
+        for (var i = 1; i <= 5; i++) later.Process($"Sentence {i}.");
+        Assert.Null(later.Process("Six."));   // a step's opening keeps the long form
     }
 
     [Fact]

@@ -482,6 +482,10 @@ public sealed partial class AppModel : Observable
         }
     }
 
+    /// Light to dark, or dark to light, from what is on screen (the system's look under Match the system): a room's theme switch and Ctrl+Alt+L.
+    /// Match the system stays in Settings.
+    public void SwitchTheme() => Appearance = Palette.IsDark ? AppAppearance.Light : AppAppearance.Dark;
+
     private ColorTheme colorTheme;
     /// The colour under the appearance. A switch recolours everything on screen, with nothing reset.
     public ColorTheme ColorTheme

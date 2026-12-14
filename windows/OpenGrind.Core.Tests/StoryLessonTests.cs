@@ -1,3 +1,4 @@
+using static OpenGrind.Core.Tests.EngineGuardTests;
 using static OpenGrind.Core.Tests.EngineTestHelpers;
 
 namespace OpenGrind.Core.Tests;
@@ -119,6 +120,9 @@ public class StoryLessonTests
         Assert.Contains("end one stretch on its exit check, \"Why does one row per page work", StateText(h.TalkerRequests[2]), StringComparison.Ordinal);
         await h.Advance(20);
         await h.SpokenLine(4);
+        // the carry-on while the exit check is due ends on it, not on the next step
+        Assert.Contains("end this stretch on its exit check", StateText(h.TalkerRequests[3]), StringComparison.Ordinal);
+        Assert.DoesNotContain("open the next one with its step tag", StateText(h.TalkerRequests[3]), StringComparison.Ordinal);
         await Fakes.Eventually("the exit check heard", async () => (await h.Read(e => e.Walk))?.ExitAskedIn == 1);
         Assert.False(await h.Read(e => e.StepCarriesOn));   // the exit check waits for their answer
         Assert.False(await h.Read(e => e.OverrunExitDue));   // asked: an overrun opens the next step
@@ -137,11 +141,167 @@ public class StoryLessonTests
     }
 
     [Fact]
+    public async Task TheNextStepWaitsWhileTheExitCheckIsStillToAsk()
+    {
+        var h = MakeHarness();
+        h.Talker.Enqueue(Intro);
+        foreach (var reply in new[]
+                 {
+                     "[STEP 2] Views come in fast. What's the simplest way to count them?",
+                     "Yes. One row per page. [STEP 3] At peak there are too many writes. How do we write less often?",
+                     "Each view adds one. Why does one row per page work for a small site?",
+                 })
+        {
+            h.Talker.Enqueue(reply);
+        }
+        await h.Engine.Start();
+        await Fakes.Eventually("opening heard", async () => await h.Phase() == Phase.Clarify);
+        await Answer(h, "Ready.", line: 2);
+        await Answer(h, "One row per page.", line: 3);
+        Assert.Equal("Yes. One row per page.", h.Output!.Lines[2].Text);   // the reply ends before the next step
+        Assert.Equal(1, (await h.Snapshot()).Lesson?.Current);   // the step stays open
+        Assert.Contains(GuardNotes(h), n => n.Contains("held [STEP 3]", StringComparison.Ordinal));
+        await h.Advance(20);
+        await h.SpokenLine(4);
+        Assert.Contains("end this stretch on its exit check", StateText(h.TalkerRequests[3]), StringComparison.Ordinal);   // the carry-on asks it
+    }
+
+    [Fact]
+    public async Task AQuestionInTheReplyToTheFollowUpsAnswerIsTheExitCheckAndWaits()
+    {
+        var h = MakeHarness();
+        h.Talker.Enqueue(Intro);
+        foreach (var reply in new[]
+                 {
+                     "[STEP 2] Views come in fast. What's the simplest way to count them?", "Close. What would each page need?",
+                     "Yes, a row each. So why does that work for a small site?", "Right, it stays small. On we go.",
+                 })
+        {
+            h.Talker.Enqueue(reply);
+        }
+        await h.Engine.Start();
+        await Fakes.Eventually("opening heard", async () => await h.Phase() == Phase.Clarify);
+        await Answer(h, "Ready.", line: 2);
+        await Answer(h, "Count them all.", line: 3);
+        Assert.True((await h.Read(e => e.Walk))?.FollowUpWaits);   // the reply's question is the one follow-up
+        await Answer(h, "A row.", line: 4);
+        var w = await h.Read(e => e.Walk);
+        Assert.Equal(1, w?.ExitAskedIn);   // the follow-up used, the next question in a reply to an answer is the exit check
+        Assert.Equal(1, w?.QuestionWaitsIn);
+        Assert.False(await h.Read(e => e.StepCarriesOn));   // it waits for their words
+        var asked = h.Talker.RequestCount;
+        await h.Advance(20);
+        Assert.Equal(asked, h.Talker.RequestCount);   // no carry-on answers it for them
+    }
+
+    [Fact]
+    public async Task AQuestionAfterTheExitCheckWaitsForTheirWords()
+    {
+        var h = MakeHarness();
+        h.Talker.Enqueue(Intro);
+        foreach (var reply in new[]
+                 {
+                     "[STEP 2] Views come in fast. What's the simplest way to count them?", "Yes. One row per page.",
+                     "Each view adds one. Why does one row per page work for a small site?",
+                     "Right. And what happens to that row at peak?", "Yes, it gets hot. On we go.",
+                 })
+        {
+            h.Talker.Enqueue(reply);
+        }
+        await h.Engine.Start();
+        await Fakes.Eventually("opening heard", async () => await h.Phase() == Phase.Clarify);
+        await Answer(h, "Ready.", line: 2);
+        await Answer(h, "One row per page.", line: 3);
+        await h.Advance(20);
+        await h.SpokenLine(4);
+        await Fakes.Eventually("the exit check heard", async () => (await h.Read(e => e.Walk))?.ExitAskedIn == 1);
+        await Answer(h, "Because a small site has few views.", line: 5);
+        Assert.Equal(1, (await h.Read(e => e.Walk))?.QuestionWaitsIn);
+        Assert.False(await h.Read(e => e.StepCarriesOn));   // the question in the reply waits for their words
+        var asked = h.Talker.RequestCount;
+        await h.Advance(20);
+        Assert.Equal(asked, h.Talker.RequestCount);   // nothing carries on over it
+        await Answer(h, "It gets written too often.", line: 6);
+        Assert.Null((await h.Read(e => e.Walk))?.QuestionWaitsIn);
+        Assert.True(await h.Read(e => e.StepCarriesOn));   // answered: the step carries on
+    }
+
+    [Fact]
+    public async Task AnAnswerEndingOnACheckIsAnAnswerAndAQuestionAloneIsNot()
+    {
+        var h = MakeHarness();
+        h.Talker.Enqueue(Intro);
+        h.Talker.Enqueue("[STEP 2] Views come in fast. What's the simplest way to count them?");
+        h.Talker.Enqueue("A row is a line in a table.");
+        h.Talker.Enqueue("Yes, one row per page.");
+        await h.Engine.Start();
+        await Fakes.Eventually("opening heard", async () => await h.Phase() == Phase.Clarify);
+        await Answer(h, "Ready.", line: 2);
+        await Fakes.Eventually("on the first written step", async () => (await h.Snapshot()).Lesson?.Current == 1);
+        await Answer(h, "What do you mean by a row?", line: 3);
+        Assert.Null((await h.Read(e => e.Walk))?.AnsweredIn);   // only a question to the teacher
+        await Answer(h, "We keep one row per page and add one each view, is that right?", line: 4);
+        Assert.Equal(1, (await h.Read(e => e.Walk))?.AnsweredIn);   // an answer that ends on a check
+    }
+
+    [Fact]
+    public async Task ATagThatSkipsAheadIsIgnoredAndTheTeacherIsTold()
+    {
+        var h = MakeHarness();
+        h.Talker.Enqueue(Intro);
+        h.Talker.Enqueue("[STEP 2] Views come in fast. What's the simplest way to count them?");
+        h.Talker.Enqueue("[STEP 4] Views are added up, then written once a second.");
+        await h.Engine.Start();
+        await Fakes.Eventually("opening heard", async () => await h.Phase() == Phase.Clarify);
+        await Answer(h, "Ready.", line: 2);
+        await Fakes.Eventually("on the first written step", async () => (await h.Snapshot()).Lesson?.Current == 1);
+        await Answer(h, "Can we skip to the end?", line: 3);
+        Assert.Equal(1, (await h.Snapshot()).Lesson?.Current);   // the recap's tag skipped a step, so it stays shut
+        Assert.Equal(4, (await h.Read(e => e.Walk))?.OutOfOrder);
+        Assert.Contains("Your tag [STEP 4] was out of order, so it was ignored", await h.Read(e => e.LessonLine()), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task AWrittenStepsTimeGrowsWithItsBeats()
+    {
+        var h = MakeHarness();
+        var outline = LessonOutline.Of(Fixtures.StoryDossier)!;
+        Assert.Equal([90.0, 180, 180, 180], await h.Read(e => e.StepShares(outline)));   // a one-beat step keeps the plain share
+        outline.Steps[1].Story = outline.Steps[1].Story! with { Beats = Enumerable.Repeat(new StoryBeat("One more beat."), 6).ToList() };
+        Assert.Equal(45.0 * 9, (await h.Read(e => e.StepShares(outline)))[1]);   // six beats, the frame, the answer and the exit
+        // Written steps too long for a lesson are scaled down together to fit it.
+        var written = Enumerable.Range(0, outline.Steps.Count).Where(i => outline.Steps[i].Story is not null).ToList();
+        foreach (var i in written)
+            outline.Steps[i].Story = outline.Steps[i].Story! with { Beats = Enumerable.Repeat(new StoryBeat("One more beat."), 40).ToList() };
+        var shares = await h.Read(e => e.StepShares(outline));
+        Assert.True(Math.Abs(written.Sum(i => shares[i]) - 2400) < 1e-6);   // they fill the written lesson's time and no more
+        Assert.Equal(90.0, shares[0]);   // the question step keeps its share
+    }
+
+    [Fact]
+    public void ASteppedOpeningAsksForItsStepTagAndNoOther()
+    {
+        var opening = new Directive.StepsIntro("Sam").TextFor(SessionFormat.SystemDesign);
+        Assert.True(opening.Contains("start it with [STEP 1]", StringComparison.Ordinal)
+                    && opening.Contains("[STEP 1] is the only tag before the greeting", StringComparison.Ordinal));
+        Assert.DoesNotContain("No tag on this turn", opening, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ALongWrittenLessonsRecapTakesMoreStretches()
+    {
+        var outline = LessonOutline.Of(Fixtures.StoryDossier)!;
+        Assert.Equal(3, InterviewEngine.RecapStretches(outline));   // two written steps: the map recap's three
+        outline.Steps.InsertRange(2, Enumerable.Repeat(outline.Steps[1], 9));
+        Assert.Equal(6, InterviewEngine.RecapStretches(outline));   // eleven: about two a stretch
+    }
+
+    [Fact]
     public void AnOverrunTagStaysWithinTheFirstSentenceAndAWrittenStepAsksItsExitFirst()
     {
         var close = new Directive.StepOverrun().TextFor(SessionFormat.SystemDesign);
         Assert.True(close.Contains("one sentence at most", StringComparison.Ordinal)
-                    && close.Contains("A tag after a second sentence is not read.", StringComparison.Ordinal));
+                    && close.Contains("Then the tag, at the start of a sentence", StringComparison.Ordinal));
         var exit = new Directive.StepOverrunExit().TextFor(SessionFormat.SystemDesign);
         Assert.True(exit.Contains("end the reply on the step's exit check", StringComparison.Ordinal)
                     && !exit.Contains("tag", StringComparison.Ordinal));

@@ -770,7 +770,9 @@ public class WalkthroughTests
     public void ALearnersGoodbyeEndsTheLessonButNotAnInterview()
     {
         var guards = new PhaseGuards(new PhaseGuardSettings());
-        foreach (var said in new[] { "Thanks, Sam. Bye for now.", "I think I need to stop here.", "Okay, see you next time!", "Goodbye." })
+        foreach (var said in new[] { "Thanks, Sam. Bye for now.", "I think I need to stop here.", "Okay, see you next time!", "Goodbye.",
+                      "We ran out of time, so thanks.", "Let's leave the viral video as the one to pick up next time.",
+                      "We're almost out of time, so I'll stop there.", "Is there anything I should write down before we finish?", "Thanks, I'm fine to wrap up now, I'm running low on time." })
         {
             Assert.True(guards.SaysGoodbye(said), said);
         }
@@ -1202,7 +1204,7 @@ public class WalkthroughTests
         h.Talker.Enqueue("Yes. The cache answers it first. Then the store. And the store is slow.");
         await h.Engine.CandidateTyped("So a read hits the cache, right?");
         await h.Advance(1);
-        Assert.Equal("Yes. The cache answers it first.", await h.SpokenLine(3)); // two sentences to a short turn
+        Assert.Equal("Yes. The cache answers it first. Then the store.", await h.SpokenLine(3)); // three sentences to a short turn
         await Fakes.Eventually("the next stretch asked", () => h.Talker.RequestCount == 5);
         h.Talker.Enqueue("Not quite. The cache answers it first. Then the store. And the store is slow.");
         await h.Engine.CandidateTyped("I thought every single read went straight to the store and never anywhere else first?");
@@ -1248,6 +1250,25 @@ public class WalkthroughTests
         Assert.Contains("they said nothing. Close now", StateText(h.TalkerRequests[3]), StringComparison.Ordinal);
         await h.SpokenLine(4);
         await Fakes.Eventually("ended", async () => await h.Read(e => e.Ended));
+    }
+
+    [Fact]
+    public async Task AMapRecapIsHeardOnlyOnceItsStretchesAre()
+    {
+        var d = Fixtures.WalkDossier;
+        d.Teaching!.Lesson[0].Figures = ["diagram:start"];
+        var h = MakeHarness(dossier: d);
+        await Begin(h, "[STEP 6] We started with one table, and each number broke it.", "Reads went to the cache first.",
+            "The hot key broke next, so it got copies.", "Anything you'd like to go over again?");
+        await h.Advance(3.25);
+        await h.SpokenLine(2);
+        Assert.Contains("The whole map is on the board. Walk it once", await h.Read(e => e.LessonLine()), StringComparison.Ordinal);
+        await h.Advance(3.25);
+        await h.SpokenLine(3);
+        Assert.Contains("The whole map is on the board. Walk it once", await h.Read(e => e.LessonLine()), StringComparison.Ordinal);
+        await h.Advance(3.25);
+        await h.SpokenLine(4);
+        Assert.Contains("They have heard the recap: don't say it again.", await h.Read(e => e.LessonLine()), StringComparison.Ordinal);
     }
 
     [Fact]

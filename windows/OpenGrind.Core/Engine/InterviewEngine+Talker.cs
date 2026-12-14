@@ -227,6 +227,9 @@ public sealed partial class InterviewEngine
         return context;
     }
 
+    /// Said when the talker answers a question put to it with [WAIT] twice.
+    internal const string DirectQuestionFallback = "Your call. Go with the one you think matters most, and tell me why.";
+
     /// The phase's neutral line, one not said in the last few lines.
     internal string FallbackLine() =>
         OpenGrind.Core.OutputFilter.FallbackLine(Phase, RecentLines(), Teaching, Walking);
@@ -499,6 +502,16 @@ public sealed partial class InterviewEngine
                             LogGuard($"[WAIT] to a question for the interviewer (\"{r.TurnText ?? ""}\"): asked again for an answer");
                             AskAgain(r, new Directive.AnswerDirectQuestion(), retryOf: ControlTag.Wait);
                         }
+                        else if (r.RetryOf == ControlTag.Wait && r.Directives.Any(d => d is Directive.AnswerDirectQuestion) && Config.Dossier.IsDesign)
+                        {
+                            // A design interview asked again for an answer and still [WAIT]: the candidate isn't left in silence. Three "do you want X or
+                            // Y?" questions in one interview went unanswered until they asked again (13 Dec).
+                            LogGuard("[WAIT] again to their question: said the stock answer");
+                            Run?.ClosedEarly = true;
+                            AppendChunk(DirectQuestionFallback);
+                            Run?.Delivered += 1;
+                            FinishRun();
+                        }
                         else
                         {
                             FinishWaited();
@@ -574,12 +587,19 @@ public sealed partial class InterviewEngine
                     // A cut-in's opener is already playing: let its question through, without the move.
                     return;
                 }
+                if (r.RetryOf is not null && Config.Dossier.IsDesign && !Stepping && tag == ControlTag.ToWrapUp)
+                {
+                    // A design interview's wrap-up refused twice, near its close: the retry's words stand, without the move. Said
+                    // as "What do you think?", the retry lost its closing question with five minutes left (13 Dec).
+                    return;
+                }
                 if (r.RetryOf is not null)
                 {
                     // Refused twice in a row: say the phase's neutral line rather than the reply,
-                    // which would announce the move.
+                    // which would announce the move. A stepped lesson's carries on: its refusal says not to ask
+                    // where to go next, and "Where would you like to go from here?" was said after it (13 Dec).
                     Run?.ClosedEarly = true;
-                    AppendChunk(FallbackLine());
+                    AppendChunk(Stepping ? OutputFilter.FallbackLine(Phase, RecentLines(), walking: true) : FallbackLine());
                     Run?.Delivered += 1;
                     FinishRun();
                     return;
@@ -704,6 +724,21 @@ public sealed partial class InterviewEngine
         }
     }
 
+    /// Tags after the reply's last sentence. In a lesson, when that sentence was cut for length, they go with it: a cut opening's
+    /// last note ("20K page loads a second") went up alone while its number and the three before it were never said (13 Dec).
+    /// An interview's follow the last sentence heard, as a tag before the cut does (round four).
+    internal List<PlacedDrawing> TrailingDrawings(TalkerRun finished)
+    {
+        if (!finished.LastCut || finished.Drawings.Count == 0 || (Config.UsesCues && BoardRoom == BoardRoom.Interview)) return finished.Drawings;
+        foreach (var drawing in finished.Drawings.Select(p => p.Drawing))
+        {
+            LogGuard($"dropped a board tag (its sentence was cut for length): {drawing.Tag}");
+            NoteDrawingProblem(drawing.Tag, "not drawn: your reply ran long and the sentence it went with was cut; draw it when you say it, in a shorter reply",
+                               thinker: "not drawn: the voice's reply ran long and the sentence it went with was cut; a line that carries a tag is short");
+        }
+        return [];
+    }
+
     /// `[NEED_THINKER]`: say the stock holding line, force a thinker run, ask again later.
     internal void BeginStall()
     {
@@ -723,6 +758,7 @@ public sealed partial class InterviewEngine
         var droppedBefore = r.Filter.Dropped.Count;
         if (r.Filter.Process(sentence) is not { } text)
         {
+            if (r.Filter.Dropped.Count > droppedBefore && r.Filter.Dropped[^1] == OutputFilter.DropReason.LengthCap) r.LastCut = true;
             // The filter session records why the sentence was dropped. Cut for length, it takes
             // the drawings tagged for it along: a picture whose words nobody hears is unexplained.
             // On 12 Nov a first reply lost eight sentences to the cap, and its diagram of
@@ -749,6 +785,7 @@ public sealed partial class InterviewEngine
             return;
         }
         r.Delivered += 1;
+        r.LastCut = false;
         if (r.Latency.FirstSentenceAt is null) r.Latency.FirstSentenceAt = Now;
         List<string> release = [text];
         List<List<PlacedDrawing>>? releaseTags = null;
@@ -975,7 +1012,7 @@ public sealed partial class InterviewEngine
         if (finished.Directives.Any(d => d is Directive.TimeUp)) actions.Add(new FinishAction.EndInterview(EndReason.TimeUp));
         if (finished.EndRequested) actions.Add(new FinishAction.EndInterview(EndReason.Completed));
         if (finished.Stalled) actions.Add(new FinishAction.StallFollowUp());
-        List<PlacedDrawing> trailing = [.. finished.BeforeCut, .. finished.Drawings];
+        List<PlacedDrawing> trailing = [.. finished.BeforeCut, .. TrailingDrawings(finished)];
         if (trailing.Count > 0) AttachTrailingDrawings(trailing);
         LogReply(finished, spoken: Utterance?.DisplayText);
         AskLessonNote(finished);

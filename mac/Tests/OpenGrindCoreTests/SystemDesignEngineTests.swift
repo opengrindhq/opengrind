@@ -84,8 +84,28 @@ struct SystemDesignPhaseTests {
     @Test("Trade-offs open after a real go at the deep dive, or by the clock")
     func tradeoffs() {
         #expect(refused(guards.verdict(for: .toFollowUps, facts(.testing, at: 16, phaseStartedAt: 15, drawn: true, turns: 1))))
-        #expect(guards.verdict(for: .toFollowUps, facts(.testing, at: 16, phaseStartedAt: 15, drawn: true, turns: PhaseGuards.deepDiveTurns)) == .accept)
+        #expect(refused(guards.verdict(for: .toFollowUps, facts(.testing, at: 16, phaseStartedAt: 15, drawn: true, turns: PhaseGuards.deepDiveTurns))),
+                "four quick turns are not yet a real go")
+        let half = 15 + Fixtures.designDossier.timePlan.minutes(for: .testing) / 2
+        #expect(guards.verdict(for: .toFollowUps, facts(.testing, at: half, phaseStartedAt: 15, drawn: true, turns: PhaseGuards.deepDiveTurns)) == .accept)
         #expect(guards.verdict(for: .toFollowUps, facts(.testing, at: 30, phaseStartedAt: 15, drawn: true, turns: 1)) == .accept)
+    }
+
+    @Test("A design interview's reply keeps its closing question past the cap")
+    func aDesignInterviewKeepsItsClosingQuestion() async throws {
+        #expect(await (try Harness(dossier: Fixtures.designDossier)).engine.settings.outputFilter.keepsClosingQuestion)
+        #expect(await !(try Harness()).engine.settings.outputFilter.keepsClosingQuestion, "a coding interview's cap stays as it was")
+    }
+
+    @Test("Trade-offs keep the time until the last five minutes")
+    func tradeoffsKeepTheTime() {
+        let opens = 45 * 60 - max(Fixtures.designDossier.timePlan.minutes(for: .wrapUp) * 60, PhaseGuards.designClosesWithin)
+        #expect(guards.closeOpensAt(facts(.followUps, at: 26, phaseStartedAt: 25, drawn: true)) == opens)
+        #expect(refused(guards.verdict(for: .toWrapUp, facts(.followUps, at: 34, phaseStartedAt: 25, drawn: true))),
+                "11 minutes left is no time to close")
+        #expect(guards.verdict(for: .toWrapUp, facts(.followUps, at: opens / 60, phaseStartedAt: 25, drawn: true)) == .accept)
+        #expect(guards.verdict(for: .toWrapUp, facts(.followUps, at: 34, phaseStartedAt: 25, drawn: true, stop: true)) == .accept)
+        #expect(guards.verdict(for: .end, facts(.followUps, at: 41, phaseStartedAt: 25, drawn: true)) == .accept, "a goodbye with four minutes left")
     }
 
     @Test("Learn has no clock: the same moves, on the work alone")

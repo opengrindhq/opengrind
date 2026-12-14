@@ -100,8 +100,31 @@ public class SystemDesignPhaseTests
     public void Tradeoffs()
     {
         Assert.True(Refused(guards.Verdict(ControlTag.ToFollowUps, Facts(Phase.Testing, at: 16, phaseStartedAt: 15, drawn: true, turns: 1))));
-        Assert.Equal(Accept, guards.Verdict(ControlTag.ToFollowUps, Facts(Phase.Testing, at: 16, phaseStartedAt: 15, drawn: true, turns: PhaseGuards.DeepDiveTurns)));
+        Assert.True(Refused(guards.Verdict(ControlTag.ToFollowUps, Facts(Phase.Testing, at: 16, phaseStartedAt: 15, drawn: true, turns: PhaseGuards.DeepDiveTurns))));   // four quick turns are not yet a real go
+        var half = 15 + Fixtures.DesignDossier.TimePlan.Minutes(Phase.Testing) / 2;
+        Assert.Equal(Accept, guards.Verdict(ControlTag.ToFollowUps, Facts(Phase.Testing, at: half, phaseStartedAt: 15, drawn: true, turns: PhaseGuards.DeepDiveTurns)));
         Assert.Equal(Accept, guards.Verdict(ControlTag.ToFollowUps, Facts(Phase.Testing, at: 30, phaseStartedAt: 15, drawn: true, turns: 1)));
+    }
+
+    // A design interview's reply keeps its closing question past the cap
+    [Fact]
+    public async Task ADesignInterviewKeepsItsClosingQuestion()
+    {
+        Assert.True(await new Harness(dossier: Fixtures.DesignDossier).Read(e => e.Settings.OutputFilter.KeepsClosingQuestion));
+        Assert.False(await new Harness().Read(e => e.Settings.OutputFilter.KeepsClosingQuestion));   // a coding interview's cap stays as it was
+    }
+
+    // Trade-offs keep the time until the last five minutes
+    [Fact]
+    public void TradeoffsKeepTheTime()
+    {
+        var opens = 45 * 60 - Math.Max(Fixtures.DesignDossier.TimePlan.Minutes(Phase.WrapUp) * 60, PhaseGuards.DesignClosesWithin);
+        Assert.Equal(opens, guards.CloseOpensAt(Facts(Phase.FollowUps, at: 26, phaseStartedAt: 25, drawn: true)));
+        Assert.True(Refused(guards.Verdict(ControlTag.ToWrapUp, Facts(Phase.FollowUps, at: 34, phaseStartedAt: 25, drawn: true))),
+            "11 minutes left is no time to close");
+        Assert.Equal(Accept, guards.Verdict(ControlTag.ToWrapUp, Facts(Phase.FollowUps, at: opens / 60, phaseStartedAt: 25, drawn: true)));
+        Assert.Equal(Accept, guards.Verdict(ControlTag.ToWrapUp, Facts(Phase.FollowUps, at: 34, phaseStartedAt: 25, drawn: true, stop: true)));
+        Assert.Equal(Accept, guards.Verdict(ControlTag.End, Facts(Phase.FollowUps, at: 41, phaseStartedAt: 25, drawn: true)));   // a goodbye with four minutes left
     }
 
     // Learn has no clock: the same moves, on the work alone

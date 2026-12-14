@@ -59,6 +59,9 @@ enum Directive: Hashable, Sendable {
     case stepsIntro(teacherName: String)
     /// A walkthrough: the next stretch of the lesson, from where it stopped (`InterviewEngine.checkCarryOn`).
     case continueLesson
+    /// `continueLesson` while the step's question is answered and its exit check is still to ask (`overrunExitDue`): told
+    /// to open the next step once the step was done, judged lessons skipped the exit check in most steps (13 Dec).
+    case continueLessonToExit
     /// A walkthrough: the learner picked this step (from 1) in the lesson's list.
     case pickedStep(number: Int)
     /// A walkthrough: the last reply was only a step tag.
@@ -114,12 +117,16 @@ enum Directive: Hashable, Sendable {
     /// corrects itself in words, and the correction would be spoken.
     func text(for format: SessionFormat, round: DesignRound = .hld) -> String {
         switch self {
-        case .intro, .learnIntro, .walkIntro, .stepsIntro: return formatText(for: format, round: round) + " " + Self.noTagOnOpening
+        case .intro, .learnIntro, .walkIntro: return formatText(for: format, round: round) + " " + Self.noTagOnOpening
+        // A stepped lesson's opening is step 1's too: told both "start with [STEP 1]" and "no tag", two teachers of 13 Dec took
+        // the second and opened with no step and no question.
+        case .stepsIntro: return formatText(for: format, round: round) + " " + Self.onlyTheStepTagOnOpening
         default: return formatText(for: format, round: round)
         }
     }
 
     static let noTagOnOpening = "No tag on this turn: start with the greeting itself."
+    static let onlyTheStepTagOnOpening = "[STEP 1] is the only tag before the greeting, then board tags as usual: no other tag on this turn."
 
     private func formatText(for format: SessionFormat, round: DesignRound) -> String {
         if case .lessonMoveRefused(let tag, let reason) = self { return Self.lessonMoveRefused(tag, reason: reason, format: format) }
@@ -455,11 +462,14 @@ enum Directive: Hashable, Sendable {
                 + "a question. Then present it: it's on their screen now; give the gist in a sentence or two. Don't read it out. This "
                 + "reply opens step 1 too, so start it with [STEP 1], and after the gist frame step 1 and end on its deciding question. "
                 + "Don't ask whether they're ready."
-        case .continueLesson:
+        case .continueLesson, .continueLessonToExit:
             return "Carry on the lesson from where it stopped, in one small stretch: one idea in two or three short sentences, about "
                 + "forty words, with its point written as a note. If the step "
-                + "you're on is done, open the next one with its step tag, as the lesson line says. If your last turn answered "
-                + "their question, start with a few words naming where the lesson was (\"Back to the write path.\"), then finish "
+                + (self == .continueLessonToExit
+                    ? "you're on is done, end this stretch on its exit check, in your own words, and wait: the next step opens after "
+                        + "their answer. If your last turn answered "
+                    : "you're on is done, open the next one with its step tag, as the lesson line says. If your last turn answered ")
+                + "their question, start with a few words naming where the lesson was, worded afresh each time, then finish "
                 + "the thought that was cut. Don't repeat what they heard, and don't end on a question you mean to answer yourself."
         case .pickedStep(let number):
             return "They picked step \(number) in the lesson's list. Go there now: open your reply with \(LessonOutline.tag(number)), "
@@ -496,8 +506,8 @@ enum Directive: Hashable, Sendable {
         case .stepOverrun:
             return "This step has run past twice its time (the lesson line's pace). Close it in this reply. Before the next step's "
                 + "tag say one sentence at most: an answer to what they just asked, if anything, with the step's point, and that "
-                + "you can come back to it at the end. Then the tag, and open that step, framed and ending on its question. A tag "
-                + "after a second sentence is not read."
+                + "you can come back to it at the end. Then the tag, at the start of a sentence, and open that step, framed and ending on its "
+                + "question."
         case .stepOverrunExit:
             return "This step has run past twice its time (the lesson line's pace). In this reply, answer what they just asked, "
                 + "if anything, in a sentence; don't follow a side question further, and say you can come back to it at the end. "

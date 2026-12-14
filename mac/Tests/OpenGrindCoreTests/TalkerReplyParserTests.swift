@@ -178,9 +178,17 @@ import Testing
         #expect(parse("Now the cache [STEP 3] in front.") == [.sentence("Now the cache"), .step(3), .sentence("in front.")])
     }
 
-    @Test func aStepTagFurtherOnIsAStrayAndNeverSpoken() {
+    @Test func aStepTagAfterAFinishedSentenceFurtherOnOpensItsStep() {
         #expect(parse("Okay. Right. [STEP 2] Next part.")
-                == [.sentence("Okay."), .sentence("Right."), .strayTag("[STEP 2]"), .sentence("Next part.")])
+                == [.sentence("Okay."), .sentence("Right."), .step(2), .sentence("Next part.")])
+        #expect(parse("Yes. It stays exact. Come back later. [STEP 6] [BOARD show merge] Two lists here.", pieceSize: 1)
+                .filter { if case .board = $0 { false } else { true } }
+                == [.sentence("Yes."), .sentence("It stays exact."), .sentence("Come back later."), .step(6), .sentence("Two lists here.")])
+    }
+
+    @Test func aStepTagInsideALaterSentenceOrASecondOneIsAStrayAndNeverSpoken() {
+        let inside = parse("Okay. Right. Now [STEP 2] the next part.")
+        #expect(inside.contains(.strayTag("[STEP 2]")) && !inside.contains(.step(2)))
         #expect(parse("[STEP 1] [STEP 2] Go.") == [.step(1), .strayTag("[STEP 2]"), .sentence("Go.")])
         #expect(parse("[STEP 1] Go. [STEP 2] On.") == [.step(1), .sentence("Go."), .strayTag("[STEP 2]"), .sentence("On.")])
     }

@@ -241,9 +241,19 @@ public class TalkerReplyParserTests
     }
 
     [Fact]
-    public void AStepTagFurtherOnIsAStrayAndNeverSpoken()
+    public void AStepTagAfterAFinishedSentenceFurtherOnOpensItsStep()
     {
-        Assert.Equal([Sentence("Okay."), Sentence("Right."), Stray("[STEP 2]"), Sentence("Next part.")], Parse("Okay. Right. [STEP 2] Next part."));
+        Assert.Equal([Sentence("Okay."), Sentence("Right."), Step(2), Sentence("Next part.")], Parse("Okay. Right. [STEP 2] Next part."));
+        Assert.Equal([Sentence("Yes."), Sentence("It stays exact."), Sentence("Come back later."), Step(6), Sentence("Two lists here.")],
+            Parse("Yes. It stays exact. Come back later. [STEP 6] [BOARD show merge] Two lists here.", pieceSize: 1).Where(o => o is not TalkerReplyParser.Output.Board).ToList());
+    }
+
+    [Fact]
+    public void AStepTagInsideALaterSentenceOrASecondOneIsAStrayAndNeverSpoken()
+    {
+        var inside = Parse("Okay. Right. Now [STEP 2] the next part.");
+        Assert.Contains(Stray("[STEP 2]"), inside);
+        Assert.DoesNotContain(Step(2), inside);
         Assert.Equal([Step(1), Stray("[STEP 2]"), Sentence("Go.")], Parse("[STEP 1] [STEP 2] Go."));
         Assert.Equal([Step(1), Sentence("Go."), Stray("[STEP 2]"), Sentence("On.")], Parse("[STEP 1] Go. [STEP 2] On."));
     }
