@@ -1,0 +1,184 @@
+# Practice on your own: the plan, and the checkpoints a design must pass, three hints each.
+brief: Design shift swaps for a restaurant chain. Staff post shifts they can't work, colleagues offer
+  to take them or to swap, and a manager approves each change. A shift is never double-booked, and no
+  one passes their weekly hour limit. The chain has {{restaurants}}, about {{staff_per_restaurant}} staff
+  each.
+plan:
+- part: 'Scope: who may take, who approves, the hour limit'
+  minutes: 5
+- part: Post, offer and approve, and who hears
+  minutes: 10
+- part: Two approvals at once, and one cook's week
+  minutes: 15
+- part: Pushes and the managers' history
+  minutes: 8
+- part: Posts nobody approves, and a dead server
+  minutes: 7
+checkpoints:
+- id: half-written
+  case: The server crashes after Friday close becomes Leo's, before the post is marked filled. What does
+    the database hold?
+  passes: Nothing changed. The shift, the post and the offers are written in one transaction.
+  steps:
+  - post-and-take
+  - approval
+  hints:
+  - Which rows does one approval change?
+  - A crash can land between any two writes.
+  - Write them all in one transaction.
+- id: before-yes
+  case: Leo offers on Monday. Who works Friday close on Tuesday?
+  passes: Maya. The offer waits as a row; only a manager's approval changes the schedule.
+  steps:
+  - approval
+  hints:
+  - When should the schedule change?
+  - Taking becomes offering.
+  - Store the offer, and move the shift only when a manager approves.
+- id: declined-offer
+  case: Omar taps approve on Priya's offer, which was declined an hour ago. What happens?
+  passes: Refused. Offers and posts have states, and approving a declined offer isn't an allowed move.
+  steps:
+  - approval
+  hints:
+  - What states can an offer be in?
+  - Only some moves between states make sense.
+  - Refuse any move the post's or offer's state doesn't allow.
+- id: swap-only
+  case: Priya has 38 of her 40 hours. Friday close is 6, and her Sunday brunch is 5. Does she see Maya's
+    post?
+  passes: Yes. Swapping her Sunday brunch leaves her at 39, so she fits by a swap.
+  steps:
+  - eligible
+  hints:
+  - Taking it gives 44.
+  - There's another way to fit.
+  - 'Count a swap too: hours minus her shift, plus Maya''s.'
+- id: waiters
+  case: Tess is a waiter at Elm Street. Does her phone buzz when Maya posts?
+  passes: No. Only cooks free during the shift who fit their limit hear about it.
+  steps:
+  - eligible
+  hints:
+  - Who could work a cook's shift?
+  - Role, free time and hours.
+  - Filter by all three when the post is made.
+- id: same-instant
+  case: Dana approves Leo's offer and Omar approves Priya's swap for Friday close, at the same instant.
+    Who works it?
+  passes: One of them. The post is filled only where it's still open; the second update changes no row
+    and rolls back.
+  steps:
+  - two-approvals
+  hints:
+  - What does each approval read before it writes?
+  - Both read the post as open.
+  - 'Put the check in the write: fill it only where still open, and roll back on zero rows.'
+- id: two-posts
+  case: Priya offered her Sunday brunch on Maya's post and on Ravi's. Both swaps are approved at once.
+    Who gets Sunday brunch?
+  passes: Only the first. Each offer saved Sunday brunch's version, and the second approval finds it moved.
+  steps:
+  - two-approvals
+  hints:
+  - The two approvals share no post and no offer.
+  - What do they both change?
+  - Give each shift a version, save it with the offer, and check it in the write.
+- id: forty-five
+  case: Leo is at 34 of 40. A 6-hour and a 5-hour shift of his are approved in the same instant. Where
+    does he end?
+  passes: At 40. Both approvals update his week row by version; the second finds it moved, reads 40, and
+    refuses.
+  steps:
+  - hour-limit
+  hints:
+  - The two approvals touch different shift rows.
+  - His hours are spread over many rows.
+  - Give each person a week row with a version, and update it in every approval.
+- id: overlap
+  case: Ravi is at 20 hours. Two Friday shifts that overlap from 7pm are approved for him at once. Is
+    he booked twice?
+  passes: No. Both update his week row; the second rereads his shifts, finds the overlap, and refuses.
+  steps:
+  - hour-limit
+  hints:
+  - He stays under his limit, so an hours check won't catch it.
+  - Both approvals still change his week.
+  - Guard the whole week with one row and a version, and check overlaps on reread.
+- id: lost-push
+  case: The approval commits, and the server restarts before sending pushes. Does Leo hear?
+  passes: Yes. The messages were saved as rows in the same transaction, and a relay sends them.
+  steps:
+  - tell-everyone
+  hints:
+  - What survives the restart?
+  - The database row does.
+  - Write the messages into an outbox with the change, and let a relay send them.
+- id: history
+  case: Dana asks who had Friday close before Leo, and who approved the change. Where's the answer?
+  passes: In the history table, written in the same transaction as the approval.
+  steps:
+  - manager-view
+  hints:
+  - The shift row only knows the present.
+  - The past must be written when it happens.
+  - Keep a table that only gains rows, written with each approval.
+- id: nobody-approves
+  case: Nobody approves Leo's offer, and Friday close starts at 5pm. At 4:59, Omar taps approve. What
+    happens?
+  passes: Refused. The post closed at its cutoff, and an approval only succeeds while the post is open
+    and before the cutoff.
+  steps:
+  - cutoff
+  hints:
+  - Someone must work the shift for sure.
+  - Settle it some time before it starts.
+  - A cutoff, a job that closes posts past it, and the same guard on approval.
+- id: server-dies
+  case: The database dies a moment after Dana's approval, and Leo has his push. Is the approval still
+    there after failover?
+  passes: Yes. A standby had the change before the commit returned, and failover promotes the standby
+    that is further ahead.
+  steps:
+  - failover
+  hints:
+  - Leo heard only after the commit.
+  - What must the copy have by then?
+  - Copy to a standby before the commit returns, with two standbys so one failure doesn't stop writes.
+- id: sent-twice
+  case: Leo's phone sends the same offer twice on a weak signal. How many offers does Dana see?
+  passes: One. The phone's request id is saved with the offer, and the repeat gets the first answer.
+  steps:
+  - double-tap
+  hints:
+  - The first one was saved.
+  - The server needs to know it's the same request.
+  - A request id from the phone, saved with the change.
+self_check:
+  mid:
+  - I asked who may take, who approves and what the limit is.
+  - I wrote each approval as one transaction.
+  - I showed the post only to cooks who could work it.
+  senior:
+  - I counted swaps when deciding who sees a post.
+  - I showed two approvals reading before either writes, and put the check in the write.
+  - I added a version on each shift, saved with the offer.
+  - I guarded each person's week with its own row.
+  - I saved pushes in an outbox with the change.
+  staff:
+  - I named write skew, and caught overlaps as well as hours.
+  - I used the database's clock for the cutoff.
+  - I copied to standbys before the commit, and said what users see when writes stop.
+  - I covered retries, deadlock order and repeated taps.
+variants:
+- id: between-restaurants
+  title: Swaps between restaurants
+  change: Let staff take shifts at nearby restaurants of the chain. What happens to the week row, and
+    to the one transaction?
+- id: auto-approve
+  title: Approval by rule
+  change: Managers set rules that approve some swaps on their own. What stays the same, and what does
+    the history record?
+- id: open-shifts
+  title: Open shifts from managers
+  change: Managers post unfilled shifts for anyone to claim. How do you stop two cooks claiming one?

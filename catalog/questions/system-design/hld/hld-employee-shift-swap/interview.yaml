@@ -1,0 +1,246 @@
+# The interviewer's notes for Employee Shift Swap, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: Let's design shift swaps for Saltbush, a large restaurant chain. Say Maya, a cook at its Elm
+  Street restaurant, can't work her Friday close. She posts it, and colleagues offer to take it or to
+  swap one of their own shifts. A manager approves each change. A shift must never be double-booked, and
+  no one may pass the legal hour limit. How would you build it?
+clarifications:
+- ask: Who may take a posted shift?
+  answer: Staff of the same restaurant who are trained for that role. A cook's shift goes to cooks.
+  shows: question
+- ask: Who approves, and is one approval enough?
+  answer: The manager or the assistant manager. At Elm Street that's Dana and Omar. Either one's yes is
+    enough.
+- ask: What's the hour limit?
+  answer: A weekly cap per person, Monday to Sunday in the restaurant's own time. Leo, one of the cooks,
+    has 40, and exactly 40 is allowed.
+- ask: Until a manager approves, who works the shift?
+  answer: The person who posted it. A post that isn't approved in time just closes.
+- ask: How big is the chain?
+  answer: '{{restaurants}}, about {{staff_per_restaurant}} staff each, so {{staff}}. Most posts come the
+    evening a new week''s schedule goes out.'
+- ask: Can someone take a shift at another restaurant?
+  answer: Not now. Swaps stay inside one restaurant.
+- ask: How fast must people hear about a change?
+  answer: Within seconds.
+- ask: Do we build the schedule itself?
+  answer: No. Managers already do that. Pay and the time clock are out too.
+path:
+- phase: Scope, and the one sum
+  minutes: 5
+  steps: []
+- phase: 'A first design: post, offer, approve, and who hears'
+  minutes: 10
+  steps:
+  - post-and-take
+  - approval
+  - eligible
+- phase: Two approvals at once, and one cook's week
+  minutes: 15
+  steps:
+  - two-approvals
+  - hour-limit
+- phase: Telling people, and the managers' history
+  minutes: 8
+  steps:
+  - tell-everyone
+  - manager-view
+- phase: Posts nobody approves, and a dead server
+  minutes: 7
+  steps:
+  - cutoff
+  - failover
+probes:
+- step: post-and-take
+  first: Leo takes Maya's Friday close. What's stored, and which rows change?
+  push:
+  - What if the server crashes between those writes?
+  good: A table of shifts with who works each, and a table of posts. Taking it changes the shift's person
+    and marks the post filled, in one transaction.
+- step: approval
+  first: Now Dana, the manager, must approve. What does her tap write?
+  push:
+  - Priya, another cook, offered a swap instead. What changes if Dana picks hers?
+  - Which moves of a post make no sense?
+  good: Offers wait in their own table. One transaction moves the shift, fills the post, approves the
+    chosen offer and declines the rest; a swap also moves the offerer's shift. Posts and offers have states,
+    and the server refuses moves they don't allow.
+- step: eligible
+  first: Who should hear about Maya's post?
+  push:
+  - Priya has 38 of her 40 hours, and Friday close is 6. Does she see it?
+  - When is the rule checked, and which check decides?
+  good: Cooks free during the shift who fit their limit by taking it or by a swap, checked for both people.
+    Priya sees it, since swapping her 5-hour Sunday brunch leaves her at 39. The rules run at post, offer
+    and approval; the approval decides.
+- step: two-approvals
+  first: Dana approves Leo's offer and Omar, her assistant, approves Priya's swap, in the same instant.
+    What happens?
+  push:
+  - You said a transaction. What does each one read before writing?
+  - Priya offered the same Sunday brunch on a post by Ravi, another cook. What if two approvals on two
+    posts move it at once?
+  - Why not lock the shift while a manager reads?
+  good: Sees that both read the post as open, so both commit. Writes the post only where still open, and
+    treats zero rows changed as a loss that rolls back. Adds a version on each shift, saved with the offer
+    and checked in the write, so a shift moved by another post fails the second approval.
+- step: hour-limit
+  first: Leo is at 34 of 40. He offers on a 6-hour and a 5-hour shift, and both are approved in the same
+    instant. Where does he end up?
+  push:
+  - Every shift check passed. What wasn't guarded?
+  - Ravi, a cook at 20 hours, gets two overlapping Friday shifts approved at once. Does your fix catch
+    it?
+  good: Leo ends at 45, since the two approvals touch different rows. Puts each person's week in one row
+    with hours and a version, updated in every change that touches them, so the two clash and the second
+    rereads and refuses. Reads the week row before the shifts, so no approval commits unseen between the
+    two reads. The row also catches overlaps; a plain guarded hours update wouldn't, and a database rule
+    against overlaps would catch Ravi but not Leo's 45.
+- step: tell-everyone
+  first: The approval commits, then the server restarts before sending the pushes. What now?
+  push:
+  - What if you send before the commit?
+  - Could a message go out twice?
+  good: Saves the messages as rows in the same transaction as the change, and a relay reads unsent rows,
+    sends and marks them, so a restarted relay picks up where it left off. Each push carries the message's
+    id, so a resend replaces the first on the phone. The app loads the schedule on opening in case a push
+    never arrives.
+- step: manager-view
+  first: Dana wants to see what waits for her and every change made. Where does each come from?
+  good: The waiting list is a query over open posts and offers. The history is its own table, only appended
+    to, written in each approval's transaction.
+- step: cutoff
+  first: Nobody approves Leo's offer, and Friday close starts at 5pm. What happens?
+  push:
+  - Could a late approval and the closing both succeed?
+  good: A cutoff a little before the shift, by the database's clock. A job closes open posts past it,
+    guarded on the post still being open, and an approval's own guard includes the cutoff, so only one
+    wins. Maya hears she still works it.
+- step: failover
+  first: The database dies a moment after Dana's approval, and Leo already has his push. What's lost?
+  push:
+  - What if the standby itself dies?
+  - With two standbys, which one takes over?
+  good: With a copy made after the commit, the approval can be lost after Leo heard. Copies to a standby
+    before the commit returns, keeps two, and returns once either has it. At failover, cuts off the old
+    primary, reaches both standbys and promotes the one further ahead, waiting if only one answers. Writes
+    stop if both standbys are down, or the primary is down and none has taken over. Each commit costs a
+    round trip of a few milliseconds.
+- step: one-database
+  first: The chain grows ten times. What changes?
+  good: 'At ten times, the busiest hour, push message rows included, comes close to what one database writes,
+    so that''s when to plan a split. Split by region, since a swap stays in one restaurant, and keep restaurants
+    that share staff together.'
+- step: labour-rules
+  first: The law also wants rest between a close and the next open. Where does that fit?
+  good: Every rule over a person's shifts is checked under the same week row guard. A rest rule near a
+    week's edge touches both weeks' rows.
+- step: locks
+  first: Why not take row locks at the tap, or use the strictest isolation level?
+  good: Both work. A lock at the tap must be taken by every path; serializable must be used and retried
+    by every writer. Versions put the check in the write and prove the shift is what the offer saw. Updates
+    go in one order to avoid deadlocks.
+- step: double-tap
+  first: Leo's phone sends his offer twice on a weak signal. What happens?
+  good: A request id from the phone, saved with the change, so the repeat gets the first answer. One waiting
+    offer per cook, post and offered shift as a backstop.
+- step: schedule-edits
+  first: Dana edits Friday close's hours while offers wait on it. What happens to them?
+  good: The edit runs the same hour and overlap checks, and in one transaction bumps the shift's version
+    and the week rows, and writes history and outbox rows. Offers that saved the old version are out of
+    date, so they close and the offerers hear.
+wrong_roads:
+- says: A transaction around the read and the write is enough
+  exposes: At the usual isolation level both approvals read the post as open, and both commit.
+  shows: two-taps@both-yes
+- says: Lock the shift while the manager has the offer open
+  exposes: A manager may read for minutes while everyone else waits, and the lock needs a timeout.
+  shows: lock-while-reading
+- says: A version on each shift is enough for the hour limit
+  exposes: Two approvals of two different shifts each pass their own version check, and Leo ends at 45.
+  shows: leo-week@both
+- says: Show the post only to cooks whose hours plus the shift fit
+  exposes: It hides cooks who could fit by a swap, such as Priya at 38.
+  shows: cook-filter@fit
+- says: Send the pushes right after the commit
+  exposes: A restart between the commit and the send loses them, and nobody hears.
+  shows: push-timing@after
+- says: Read the history from the shifts table
+  exposes: A shift row holds only who works it now.
+- says: A standby copied after the commit
+  exposes: It can take over a few seconds behind, losing an approval whose push already went out.
+  shows: server-dies@later
+- says: Split the data across many databases from the start
+  exposes: The busiest hour is far under what one database takes, and splitting loses the one transaction
+    every rule needs.
+  shows: write-load
+levels:
+  mid: Stores shifts, posts and offers, approves in one transaction, and filters who hears by role and
+    free time. Finds the two-approvals clash once shown, and guards the post in the write.
+  senior: Counts swaps in who may see a post. Finds the two-approvals clash alone, guards the write, and
+    adds a shift version for swaps on other posts. Sees that a person's hours need their own guarded row,
+    and sends pushes through an outbox.
+  staff: Names write skew on the week and guards overlaps as well as hours with one row. Settles who supplies
+    the time for the cutoff, keeps the history in the same transaction, and copies to standbys before
+    the commit, with two so one failure doesn't stop writes. Covers retries, deadlock order and repeated
+    taps.
+rubric:
+- dimension: requirements
+  strong: Asks who may take, who approves, the hour limit and who works an unapproved shift. Hears that
+    double-booking and the limit are the hard rules.
+  weak: Designs a message board for shifts, and never asks about approval or limits.
+  level:
+    mid: Asks who approves and what the limit is.
+    senior: Also asks who works a shift until it's approved, and what happens if nobody approves.
+    staff: Asks whose week and whose clock, and how swaps between restaurants might come later.
+- dimension: estimation
+  strong: 'Does the one sum that decides the shape: the busiest hour against one database. Then spends
+    the time on correctness.'
+  weak: Sizes storage and bandwidth at length, or shards without checking the load.
+  level:
+    mid: Estimates the write rate once asked.
+    senior: Shows unasked that one database fits, and that a post reaches a few dozen phones.
+    staff: Says when one database stops fitting, and how to split without losing the one transaction.
+- dimension: architecture
+  strong: App servers over one database of shifts, posts, offers and week rows; an outbox and relay for
+    pushes; a history table; a cutoff job; synchronous standbys.
+  weak: Many services and a message bus, with no one place where the rules are checked.
+  level:
+    mid: Reaches one database and transactions for approvals.
+    senior: Adds the outbox and the history, each written in the same transaction.
+    staff: Adds the cutoff job, two synchronous standbys, and says what users see when writes stop.
+- dimension: deepDive
+  strong: Shows two approvals reading before either writes, guards the writes, and finds that the week
+    needs its own guarded row for hours and overlaps.
+  weak: Says a transaction makes it safe, and stops.
+  level:
+    mid: Guards the post in the write once shown the clash.
+    senior: Adds shift versions saved with the offer, and a week row.
+    staff: Explains write skew, isolation levels, retries and deadlock order.
+- dimension: tradeoffs
+  strong: Weighs locks, serializable and versions with what each costs. Names the cost of the cutoff,
+    the outbox's delay and the standby's wait.
+  weak: Picks one guard with no alternative, or treats every choice as free.
+  level:
+    mid: Names a cost of the chosen guard when asked.
+    senior: Compares at least two guards, and says why one.
+    staff: Names a cost for every choice unasked, and when they'd pick differently.
+- dimension: communication
+  strong: Starts with the plain flow, and walks a concrete case, such as two taps at 9:00, before each
+    fix.
+  weak: Opens with the final diagram, and can't show the case each part handles.
+  level:
+    mid: Explains each part when asked why.
+    senior: Leads with a case that breaks before each change.
+    staff: Keeps time across phases, and steers to the week row and failover.
+notes: 'Never hand over a fix. When a candidate is stuck, ask what each approval reads, then what it writes.
+  Don''t name the guard for them, and don''t say that a transaction isn''t enough: let their own run of
+  the two taps at 9:00 show both commits. Listen for the week. Most candidates guard the shift and stop;
+  give them Leo at 34 with two shifts approved at once, and let them find 45. A plain guarded update of
+  the hours is a fair first answer; then give them Ravi''s overlap, which it misses. Row locks at the
+  tap and serializable both work; accept either if the candidate names its cost. A database rule against
+  overlapping shifts is a fair partial answer: it catches Ravi, not Leo''s 45. A lock held while a manager
+  reads is the wrong one. Sending pushes after the commit is a wrong road; the outbox is the fix. One
+  database is right at this size; push back on early sharding by asking for the write rate. Judge by what
+  the candidate reached alone: a step reached only after a nudge counts a level lower. Keep to the phase
+  minutes, and move on when a phase runs out, so every phase gets asked.'

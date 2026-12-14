@@ -1,0 +1,663 @@
+# Employee Shift Swap: the story's spine, written before any other file, from the question alone.
+# Every other file of the question names these step ids. A number is an id in
+# numbers.yaml; a picture is an id in figures.yaml (map:<step> is the growing map's
+# stage for that step; <figure>:<group> is a staged figure shown up to that group).
+outline: 1
+question: hld-employee-shift-swap
+
+hard: >-
+  Two things. A shift is one row, but a person's week is spread over many rows,
+  so guarding each shift isn't enough: two approvals of two different shifts can
+  each pass their check and together put one cook over the limit, or in two
+  places at once. And the people deciding are managers on phones, so whatever
+  they read can change between the moment they read it and the moment they tap
+  approve.
+
+way_in:
+  main: two-people-one-thing
+  also: [grow-by-requirement, break-every-step]
+  why: >-
+    The hard part is two people acting on one thing at once: two managers
+    approving two offers for one shift, and two approvals adding to one cook's
+    week. But a newcomer first needs the plain flow, so the first three steps
+    grow by requirement (post and take, a manager's approval, who sees the post)
+    on one database, which the question's numbers show is plenty. Then the
+    problem planted in the question, two approvals in the same instant, is paid
+    off in step four, and step five finds the shared thing nobody guarded: the
+    cook's week. The last steps break the happy path one place at a time (the
+    message after the save, a post nobody approves, the database failing), so
+    each new part has a failure you can see.
+
+example:
+  story: >-
+    Saltbush is a restaurant chain. At its Elm Street restaurant, Maya, a cook,
+    has a class on Friday evening, so she can't work her Friday close, 5pm to
+    11pm. She posts it on Monday. Leo, a cook with 34 hours this week, offers to
+    take it. Priya, a cook with 38 hours, offers a swap: her Sunday brunch for
+    Maya's Friday close. Ravi, another cook, has posted his Thursday lunch, and
+    Priya offers him the same Sunday brunch. Dana, the manager, and Omar, her assistant, can
+    each approve. We follow Maya's Friday close from her post to everyone's
+    phones.
+  small: >-
+    The problem to keep in mind, set in the question: on Wednesday at 9:00, Dana
+    approves Leo's offer and Omar approves Priya's swap, in the same instant.
+    Each server reads the post as open and Friday close as Maya's, then writes.
+    Who works Friday close? Step four pays it off: Leo, and Omar's approval is
+    refused. Its second case: Priya's Sunday brunch sits in swaps on Maya's post
+    and on Ravi's, so two approvals on two posts can both move it. Step five's
+    week: Leo, at 34 of 40 hours, offers on Friday close (6 hours) and Saturday
+    lunch (5). Alone, each fits; approved at once, he's at 45. Ravi, at 20,
+    offers on Friday close and Jon's Friday late, 7pm to 11pm: 30 hours, and
+    booked twice.
+  values:
+    chain: Saltbush
+    restaurant: Elm Street
+    poster: Maya
+    taker: Leo
+    swapper: Priya
+    other_poster: Ravi
+    manager: Dana
+    assistant: Omar
+    shift: 'Friday close, 5pm to 11pm'
+    swap_shift: 'Sunday brunch, 10am to 3pm'
+    ravi_shift: 'Thursday lunch, 11am to 4pm'
+    other_shift: 'Saturday lunch, 11am to 4pm'
+    late_shift: 'Friday late, 7pm to 11pm'
+    leo_hours: 34
+    priya_hours: 38
+    week_limit: 40
+    approved_at: 'Wednesday 9:00'
+
+scope:
+  asks:
+    - you: Who may take a posted shift?
+      them: Staff of the same restaurant who are trained for that role. A cook's shift goes to cooks. Swaps between restaurants can come later.
+    - you: Who approves, and is one approval enough?
+      them: The restaurant's manager or assistant manager. Either one's approval is enough.
+    - you: What's the hour limit?
+      them: It depends on the place and the person's age. Each person has a weekly cap, Monday to Sunday in the restaurant's own time. Leo's is 40 hours, and exactly 40 is allowed.
+    - you: Until a manager approves, who works the shift?
+      them: The person who posted it. A post that isn't approved in time just closes, and they still work it.
+    - you: How big is the chain?
+      them: '{{restaurants}}, about {{staff_per_restaurant}} each. Most posts come the evening a new week''s schedule goes out.'
+  must:
+    - Staff post a shift they can't work. Colleagues offer to take it, or to swap one of their own shifts for it.
+    - Only staff who could work the shift see the post.
+    - A manager approves each change. The schedule changes only then.
+    - A shift never has two people on it, no one holds two shifts that overlap, and no one is scheduled past their weekly limit.
+    - Managers see what waits for them, and every change made.
+  well:
+    - '{{staff}}, busiest the evening a schedule goes out.'
+    - Everyone involved hears about a change within seconds.
+    - An approved change is never lost, even when a database server fails.
+  not_now:
+    - Swaps between restaurants.
+    - Building the schedule itself. Managers already do that.
+    - Pay and the time clock.
+
+numbers_that_matter:
+  - n: peak_rows
+    decides: 'One database writes {{db_writes}}, {{headroom}} this with every push message counted, so it holds the whole chain and every rule is checked in one place.'
+  - n: push_max
+    decides: 'A post reaches a few dozen phones at most, so the server sends each push itself; no fan-out system is needed.'
+
+steps:
+  - id: post-and-take
+    title: Post a shift and let a colleague take it
+    reason:
+      kind: requirement
+      says: 'Maya can''t work Friday close, and Leo will. The app has to record that and change the schedule.'
+    idea: >-
+      One database with two tables. The schedule is a table of shifts, one row
+      per shift: restaurant, role, start, end and who works it. Maya's post is a
+      row in a posts table, open. When Leo takes it, one transaction changes the
+      shift row's person to Leo and marks the post filled, so a crash between
+      the two writes can't leave the post open on a shift that's already Leo's.
+    moves: [simplest-design, real-sql]
+    cost: Nothing checks who takes it, and no manager sees it before it happens.
+    leaves_open: The chain wants a manager to approve every change before it reaches the schedule.
+    numbers: []
+    term: transaction
+    pictures: [map:post-and-take, shift-table]
+    ask: Maya can't work Friday close and Leo will. What's the least the app has to store and change?
+    wrong:
+      - says: 'Maya messages the manager, who edits the schedule by hand'
+        works_at_a_cost: 'every swap waits on one person''s phone, and there''s no list of who offered'
+    exit: What does the database hold for Maya's post, and which rows change when Leo takes it?
+
+  - id: approval
+    title: Let a manager approve each change
+    reason:
+      kind: requirement
+      says: 'Every change needs a manager''s yes. Until then, Maya still works Friday close.'
+    idea: >-
+      Taking becomes offering. An offer is a row in an offers table, waiting; a
+      swap offer also names one of the offerer's own shifts, as Priya's names her
+      Sunday brunch. When Dana taps approve on Leo's offer, one transaction
+      changes Friday close to Leo, marks the post filled, marks Leo's offer
+      approved and declines Priya's. Approving Priya's swap instead would also
+      move her Sunday brunch to Maya. Before writing, the server reads the post
+      and the offer, and refuses a move their states don't allow, such as
+      approving a declined offer or a cancelled post.
+    moves: [simplest-design]
+    cost: A post can sit for days. Maya stays on the schedule the whole time, which is what the chain wants.
+    leaves_open: Every cook at Elm Street sees Maya's post, and so do servers who can't cook and cooks already at their limit.
+    numbers: []
+    term: state-machine
+    pictures: [map:approval, 'post-states:approval', approval-rows]
+    ask: Dana must say yes before anything changes. What does the database write when she taps approve?
+    wrong:
+      - says: 'Change the shift when Leo offers, and let Dana undo it'
+        breaks: 'the schedule shows Leo before anyone said yes, and Maya may stop planning to come in'
+      - says: 'Write the shift, then the post, then the offers, one at a time'
+        breaks: 'a crash in between leaves Friday close Leo''s while the post still looks open, so Omar can approve Priya next'
+    exit: Which rows does one approval change, and why all in one transaction?
+
+  - id: eligible
+    title: Show the post only to staff who may take it
+    reason:
+      kind: requirement
+      says: 'Only staff who could work Friday close should see it: cooks, free from 5pm to 11pm, who fit under their weekly limit by taking it or by a swap.'
+    idea: >-
+      When Maya posts, the server finds who could take it with one query over
+      Elm Street's staff and their shifts that week. It keeps cooks, drops anyone
+      working between 5pm and 11pm Friday, and keeps those who fit by taking it or
+      by swapping one of their own shifts. Leo, at 34, takes it and makes 40.
+      Priya, at 38, would make 44 by taking it, but 39 by giving up her Sunday
+      brunch, so she sees it too. Each one left gets a push notification on their
+      phone. A swap is checked for both people: Priya's hours, and that Maya is
+      free on Sunday morning and within her own limit. The same checks run again
+      when someone offers, and again when a manager approves, because the week
+      changes between Monday and Wednesday. Hours only net out inside one week,
+      so a swap across two weeks is checked in each week on its own.
+    moves: [real-sql, deciding-number]
+    cost: The list is a snapshot of Monday. A cook told on Monday may no longer fit by Wednesday, so only the check at approval counts.
+    leaves_open: >-
+      The check at approval is a read, then a write. Two managers approving at
+      the same instant both read before either writes. Remember the problem from
+      the start.
+    numbers: [push_max]
+    term: push-notification
+    pictures: [map:eligible, cook-filter, check-points]
+    ask: Elm Street has cooks, servers, and people already near their limit. Who should hear about Maya's post?
+    wrong:
+      - says: 'Show every post to everyone, and let the manager refuse'
+        works_at_a_cost: 'staff wade through posts they can''t take, and Dana refuses offers the app could have stopped'
+      - says: 'Show it only to cooks whose hours plus six fit'
+        breaks: 'Priya, at 38, is hidden, though her swap would leave her at 39'
+      - says: 'Check only when the post is made'
+        breaks: 'Leo can pick up more hours on Tuesday, and Monday''s yes no longer holds'
+    exit: Why is the same rule checked when posting, when offering and when approving, and which check decides?
+
+  - id: two-approvals
+    title: Stop two approvals filling one shift
+    reason:
+      kind: example
+      says: >-
+        The problem: at Wednesday 9:00, Dana approves Leo and Omar approves
+        Priya's swap, in the same instant. Both servers read Friday close as
+        Maya's and the post as open. Both write. Leo and Priya are both told yes.
+    idea: >-
+      Write each row the approval depends on only where it's still what was
+      read, in the write itself. The approval marks the post filled only where
+      it's still open, and Leo's offer approved only where it's still waiting.
+      The database locks the row for the update, so Omar's update waits for
+      Dana's to commit, finds the post filled and changes no row; zero rows rolls
+      his whole transaction back, Sunday brunch included. But a shift can move
+      by another post: Priya offered her Sunday brunch on Maya's post and on
+      Ravi's. Approvals of those two swaps share no post and no offer. So each
+      shift row gets a version number that goes up by one on every change, and
+      an offer saves the version of every shift it would move: both of Priya's
+      save Sunday brunch at 3. The first approval writes Sunday brunch only
+      where its version is still 3, and sets it to 4. The second finds 4,
+      changes no row, and rolls back. An offer whose saved version no longer
+      matches is out of date, and the app shows it as no longer possible.
+    moves: [tiny-example, options-with-verdicts, wrong-answer-failing, real-sql]
+    options:
+      - try: 'Read and write inside one transaction'
+        verdict: breaks
+        why: 'at the usual isolation level, both transactions read the post as open before either writes'
+      - try: 'Lock Friday close while a manager has the offer open'
+        verdict: 'works at a cost'
+        why: 'Dana may read for ten minutes, and everyone else waits; the lock needs a timeout'
+      - try: 'Lock the rows briefly at the tap, then read them again'
+        verdict: 'works at a cost'
+        why: 'it works, but every path must remember to lock first, and it must recheck every field the offer relied on'
+      - try: 'Approve only where the post is still open'
+        verdict: 'works at a cost'
+        why: 'needed, but not enough: Sunday brunch can move by two posts at once, through Priya''s two swaps'
+      - try: 'Also a version on each shift, saved with the offer, checked in the write'
+        verdict: 'our pick'
+    cost: >-
+      The loser's tap fails and must look again. Approvals of one shift are a
+      few a week, so that's rare. Every path that changes a shift must bump its
+      version.
+    leaves_open: Every check now guards a shift or a post. Nothing guards a person's week, which is spread over many shifts.
+    numbers: []
+    term: optimistic-locking
+    pictures: ['two-taps:both-yes', 'two-taps:guarded', lock-while-reading, two-posts, map:two-approvals]
+    ask: Dana and Omar tap approve on two offers for Friday close in the same instant. How do we make sure only one wins?
+    wrong:
+      - says: 'It''s inside a transaction, so it''s safe'
+        breaks: 'both transactions read the post as open before either writes, so both pass the check'
+      - says: 'Lock the shift while a manager looks at it'
+        works_at_a_cost: 'a lock held for minutes of reading blocks everyone else, and needs a timeout'
+      - says: 'Check the post is still open in the update'
+        works_at_a_cost: 'it settles this case, but not Priya''s Sunday brunch moving by two swaps on two posts'
+    exit: What does Omar's approval find, what happens to it, and what does he see?
+
+  - id: hour-limit
+    title: Keep each person under the hour limit
+    reason:
+      kind: example
+      says: >-
+        The next week Leo starts at 34 of his 40 hours. He offers on Maya's
+        Friday close, 6 hours, and Priya's Saturday lunch, 5. Dana approves one
+        and Omar the other in the same instant. Each reads 34 and sees room: 40
+        and 39. Both commit, on two different shift rows and two different posts,
+        so every guard passes. Leo is at 45.
+    idea: >-
+      The hours belong to Leo's week, so his week gets a row: person, week,
+      hours so far, and a version. The rows are made when the schedule goes out,
+      one for every staff member, at zero hours if they have no shifts; a new
+      hire gets theirs when added. Every write that changes who works when updates
+      the week row of each person it touches, in the same transaction, only
+      where its version is what was read; equal-hour swaps too. The approval
+      reads the week row first, then the shifts, so another approval can't
+      commit between the two reads unseen. Hours and overlaps are checked
+      against that read. Dana's approval moves Leo's week
+      from 34 to 40. Omar's finds the version moved, reads again, sees 40 plus
+      5, and refuses. The same guard catches Ravi booked twice: his second
+      approval reads again and finds Friday close already his.
+    moves: [tiny-example, options-with-verdicts]
+    options:
+      - try: 'One update that adds the hours only where the total stays within the limit'
+        verdict: 'works at a cost'
+        why: 'it stops 45, but not Ravi''s overlap, which stays under his limit'
+      - try: 'A no-overlap rule on each person''s shifts, where the database has one'
+        verdict: 'works at a cost'
+        why: 'it stops Ravi''s overlap, but not Leo''s 45'
+      - try: 'The database''s strictest isolation level, serializable'
+        verdict: 'works at a cost'
+        why: 'it spots the clash and aborts one, but every writer must use it and retry'
+      - try: 'Lock Leo''s staff row inside the approval'
+        verdict: 'works at a cost'
+        why: 'it works: lock, then read; but hours aren''t stored, so each approval adds them up, and one lock covers all of Leo''s weeks'
+      - try: 'A week row per person, with hours and a version'
+        verdict: 'our pick'
+    cost: >-
+      A swap now writes two shifts and two week rows, all guarded, or four week
+      rows if its shifts fall in different weeks. Two approvals for one busy
+      cook retry, which is rare. A manager's own schedule edits must run the
+      same checks and update the week rows too.
+    leaves_open: The schedule is now right in the database. But Leo, Maya and Priya hear about it by a push sent after the save.
+    numbers: []
+    term: write-skew
+    pictures: ['leo-week:both', ravi-friday, 'week-table:second', map:hour-limit]
+    ask: Two approvals for Leo on two different shifts both pass every guard. What did nobody guard?
+    wrong:
+      - says: 'The version check on each shift already covers it'
+        breaks: 'the two approvals change two different shift rows, so neither version check sees the other'
+      - says: 'Check Leo''s hours again just before commit'
+        breaks: 'that''s still a read; the other transaction hasn''t committed yet, so it still reads 34'
+    exit: Why do two correct version checks still put Leo at 45, and which row stops it?
+
+  - id: tell-everyone
+    title: Tell everyone once the change is saved
+    reason:
+      kind: example
+      says: >-
+        Dana's approval commits at 9:00. The server restarts before it sends the
+        pushes. Leo never hears he works Friday close, and Maya never hears she's
+        free. Sending first is no better: if the commit then fails, Leo was told
+        yes for nothing.
+    idea: >-
+      Write the messages into an outbox table, in the same transaction as the
+      change: one row each for Leo, Maya and Priya. A small relay reads unsent
+      outbox rows every second, sends each push, and marks it sent; if it dies,
+      it restarts and picks up where the rows say. So a message
+      exists exactly when its change does. The pushes to eligible staff when a
+      post opens, and to Dana and Omar when an offer comes in, go the same way.
+    moves: [wrong-answer-failing, options-with-verdicts]
+    options:
+      - try: 'Send the pushes inside the transaction'
+        verdict: breaks
+        why: 'a push can''t be taken back if the commit then fails'
+      - try: 'Send them after the commit'
+        verdict: breaks
+        why: 'a crash between the two loses them'
+      - try: 'An outbox table, written with the change, sent by a relay'
+        verdict: 'our pick'
+    cost: >-
+      A message comes up to a second late. A relay that crashes after sending
+      but before marking sends it again, so each message has an id, and the
+      push carries it, so a repeat replaces the first on the phone. A push may still never reach a phone, so the app
+      shows the current schedule whenever it opens.
+    leaves_open: Staff hear. Managers still need one place to see what changed, and who did it.
+    numbers: []
+    term: transactional-outbox
+    pictures: ['push-timing:after', change-and-messages, map:tell-everyone]
+    ask: The change is saved, and three people need to hear about it. How do we make sure they do, and only if it was saved?
+    wrong:
+      - says: 'Retry the push until it works'
+        breaks: 'a server that restarted has forgotten the push it meant to send'
+      - says: 'Put the pushes on a queue after the commit'
+        breaks: 'the crash can still come between the commit and the queue'
+    exit: Why does the outbox row go in the same transaction as the change?
+
+  - id: manager-view
+    title: Show managers what waits and what changed
+    reason:
+      kind: requirement
+      says: 'Dana needs one screen: offers waiting for her, soonest shift first, and every change made at Elm Street.'
+    idea: >-
+      The waiting list is one query over open posts and their offers. The
+      history is the new part: an audit log, a table that only ever gains rows.
+      Every approval writes one row per shift it moved, in the same transaction,
+      and so does a manager's own edit, saying who had it, who has it now, who approved and when. Nothing ever
+      updates or deletes a row of it.
+    moves: [real-sql]
+    cost: The history keeps every change for as long as labour law asks. It's small, a few rows per approval.
+    leaves_open: A post that nobody approves before the shift starts.
+    numbers: []
+    term: audit-log
+    pictures: [manager-screen, history-rows, map:manager-view]
+    ask: Dana opens the app Wednesday morning. What does she need to see, and where does each part come from?
+    wrong:
+      - says: 'Read the history from the shift table'
+        breaks: 'a shift row holds only who works it now; who had it before is gone'
+      - says: 'Build the history from the push messages'
+        breaks: 'outbox rows are cleared after a while; the history must outlive them'
+    exit: Why is the history written in the same transaction as the change?
+
+  - id: cutoff
+    title: Close posts nobody approved in time
+    reason:
+      kind: example
+      says: 'Suppose Dana is off on Thursday and Friday, and Omar never opens the app. Leo''s offer waits. At 5pm Friday, the shift starts, and the post is still open.'
+    idea: >-
+      Each post has a cutoff, {{cutoff_hours}} before the shift by default, set
+      per restaurant. Managers get a reminder before it. An approval must land
+      before the cutoff, by the database's clock: its update of the post holds
+      "still open, and before the cutoff". A job runs every minute and closes
+      open posts past their cutoff, with the same guard: only where the post is
+      still open. So an approval and the job at the same second can't both win.
+      Maya hears she still works Friday close, and Leo that his offer has closed.
+    moves: [numbered-flow]
+    cost: A late yes is refused. Maya must come in, or call Dana, who can still change the schedule herself.
+    leaves_open: Every guard lives in one database. What if that machine fails?
+    numbers: [cutoff_hours]
+    term: null
+    pictures: [post-timeline, 'post-states:cutoff', map:cutoff]
+    ask: Leo's offer has waited since Tuesday, and Friday close starts at 5pm. What should happen, and when?
+    wrong:
+      - says: 'Approve the first offer automatically'
+        breaks: 'it skips the manager the chain requires'
+      - says: 'Let posts stay open until the shift ends'
+        breaks: 'Leo might be approved at 6pm for a shift Maya is already working'
+    exit: Who works Friday close if no one approves, and why can't the job and a late approval both win?
+
+  - id: failover
+    title: Never lose an approved change
+    reason:
+      kind: example
+      says: >-
+        Dana's screen says Approved, and the relay has sent Leo's push. A moment
+        later the database server dies. Its standby copy, a few seconds behind
+        just then, takes over without the approval. Leo was told yes, the
+        schedule says Maya, and Priya's swap can be approved again.
+    idea: >-
+      Copy every change to a standby in another building before the commit
+      returns: synchronous replication. Keep two standbys, and let the commit
+      return once either has it, so one dead standby doesn't stop writes. A
+      change the relay can see is on at least one standby, maybe only one. So
+      failover first cuts off the old primary, then reaches both standbys and
+      promotes the one further ahead; if only one answers, it waits. While that
+      happens, writes fail, and the app says it isn't sure the change saved and
+      tapping again is safe; schedules still load from the copies, a moment
+      behind.
+    moves: [breaking-number, options-with-verdicts]
+    options:
+      - try: 'A nightly backup'
+        verdict: breaks
+        why: 'a failure loses the day''s approvals'
+      - try: 'A standby copied asynchronously'
+        verdict: breaks
+        why: 'it loses the last changes before the failure, and their pushes are already sent'
+      - try: 'One standby copied synchronously'
+        verdict: 'works at a cost'
+        why: 'if that standby dies, every commit waits for it, and writes stop'
+      - try: 'Two standbys, and each commit waits for one of them'
+        verdict: 'our pick'
+    cost: >-
+      Each commit waits {{commit_wait_ms}} longer for a standby. At
+      {{peak_actions}} that's nothing. If both standbys are down, or the
+      primary is down and none has taken over, writes stop, and the app says so.
+    leaves_open: Nothing. This is the final design.
+    numbers: [commit_wait_ms, peak_actions]
+    term: synchronous-replication
+    pictures: ['server-dies:copy-first', map:failover]
+    ask: The database server dies a moment after Dana's approval commits. What must already be true so it isn't lost?
+    wrong:
+      - says: 'A replica copied a little later is enough'
+        breaks: 'the last approvals before the failure are gone, while their pushes are already on phones'
+      - says: 'Keep the schedule in two databases and write both from the app'
+        breaks: 'a crash between the two writes leaves them disagreeing, and there''s no one transaction'
+    exit: Why must a standby have a change before the commit returns, and what does that cost us?
+
+final:
+  picture: map:final
+  flows:
+    - id: flow-post
+      title: Maya posts, Leo offers
+      lines:
+        - Maya posts Friday close. One transaction saves the post, open, and an outbox row for each cook who fits.
+        - The relay sends each of them a push.
+        - Leo offers to take it. The server checks his role, his other shifts and his hours, and saves the offer with Friday close's version, and outbox rows for Dana and Omar.
+        - The relay pushes to both managers, and Dana's list shows the offer, with Leo at 40 hours after it.
+    - id: flow-approve
+      title: Dana approves Leo
+      lines:
+        - Dana taps approve, before the cutoff.
+        - In one transaction, the post is filled where it's still open and before its cutoff, and Leo's offer approved where it's still waiting.
+        - Friday close moves to Leo where its version is still the one Leo's offer saved.
+        - Leo's and Maya's week rows change where their versions match, and Leo stays within 40.
+        - Priya's offer is declined, and a history row and outbox rows for Leo, Maya and Priya are written.
+        - The commit returns once a standby has it.
+        - The relay sends the pushes.
+  stored: stores
+
+recap:
+  picture: map:final
+  check_yourself: from-exits      # one question per step, from each step's exit
+
+go_deeper:
+  - id: one-database
+    title: When one database isn't enough
+    covers: 'ten times the restaurants still fits one database; past that, split by region, since a swap stays inside one restaurant; and staff who work at two restaurants, whose week row must live in one place'
+    pictures: [regions]
+  - id: labour-rules
+    title: More labour rules
+    covers: 'daily caps, rest between a close and the next open, minors'' hours, breaks, a shift that crosses midnight into Monday, weeks in the restaurant''s own time zone, and keeping the rules in a table per place'
+    pictures: [rest-gap]
+  - id: locks
+    title: Locks, isolation and retries
+    covers: 'a row lock inside the approval against a version, what each isolation level catches, offers and cancels guarded on the post being open, two swaps touching the same rows in opposite order, and how many times to retry'
+  - id: double-tap
+    title: A tap sent twice
+    covers: 'a request id on every offer and approval, so a phone that retries on a weak signal changes things once; one waiting offer per cook, post and offered shift'
+    pictures: [retry-tap]
+  - id: choosing
+    title: Choosing between offers
+    covers: 'the manager''s pick against first come first served, fairness and seniority, and rules a manager sets to approve some swaps on their own'
+  - id: schedule-edits
+    title: When the manager changes the schedule
+    covers: 'a new week''s schedule going out while posts are open, edits that run the same checks, bump versions and week rows and write history and outbox rows, which posts and offers close, and who is told'
+
+pictures:
+  - id: question
+    shows: 'Maya''s post of Friday close, Leo''s and Priya''s offers, and Dana''s approve button'
+    kind: 'mock screen'
+    look: sketch
+    where: question
+  - id: map
+    shows: 'The system, a stage per step'
+    kind: 'growing system map'
+    look: sketch
+    where: 'every step'
+    stages: [post-and-take, approval, eligible, two-approvals, hour-limit, tell-everyone, manager-view, cutoff, failover]
+    note: 'staff phones, app servers and one database (shifts, posts) at post-and-take; managers'' phones and offers at approval; the push service at eligible; versions at two-approvals; week rows at hour-limit; the outbox and relay at tell-everyone; the history at manager-view; the cutoff job at cutoff; the standbys at failover'
+  - id: write-load
+    shows: 'Actions a second at the busiest hour against what one database writes, to scale'
+    kind: 'bar chart to scale'
+    look: clean
+    where: numbers
+  - id: two-taps
+    shows: 'Dana''s and Omar''s approvals of Friday close, read and write, in the same instant'
+    kind: 'sequence with two managers'
+    look: clean
+    where: [question, two-approvals]
+    stages: [taps, both-yes, guarded]
+  - id: shift-table
+    shows: 'The shifts and posts tables, and the writes when Leo takes Friday close'
+    kind: 'tables'
+    look: clean
+    where: post-and-take
+    stages: [rows, take]
+  - id: post-states
+    shows: 'The states of a post, and the moves between them'
+    kind: 'state diagram, growing'
+    look: sketch
+    where: [approval, cutoff]
+    stages: [approval, cutoff]
+  - id: approval-rows
+    shows: 'The rows of one approval, and what a crash between separate writes leaves'
+    kind: table
+    look: clean
+    where: approval
+  - id: cook-filter
+    shows: 'Elm Street''s staff, filtered by role, by Friday evening, and by fitting with a take or a swap'
+    kind: 'list narrowing, step-through'
+    look: sketch
+    where: eligible
+  - id: check-points
+    shows: 'Which rules are checked when posting, offering and approving'
+    kind: table
+    look: clean
+    where: eligible
+  - id: lock-while-reading
+    shows: 'A lock held while Dana reads, against a check at her tap'
+    kind: 'timeline'
+    look: clean
+    where: two-approvals
+  - id: two-posts
+    shows: 'Sunday brunch named in Priya''s swaps on Maya''s post and on Ravi''s, with the versions each saved'
+    kind: 'rows, staged'
+    look: sketch
+    where: two-approvals
+  - id: leo-week
+    shows: 'Leo''s week: 34 hours, two approvals each read, the total against his limit'
+    kind: 'bars, staged'
+    look: clean
+    where: hour-limit
+    stages: [reads, both, guarded]
+  - id: ravi-friday
+    shows: 'Ravi''s Friday: two shifts that overlap from 7pm'
+    kind: timeline
+    look: clean
+    where: hour-limit
+  - id: week-table
+    shows: 'Leo''s week row before and after the two approvals'
+    kind: 'table, staged'
+    look: clean
+    where: hour-limit
+  - id: push-timing
+    shows: 'A push sent before the commit, and one lost after it'
+    kind: sequence
+    look: clean
+    where: tell-everyone
+    stages: [before, after]
+  - id: change-and-messages
+    shows: 'One transaction writes the change and three outbox rows; the relay sends and marks them'
+    kind: 'sequence, animated'
+    look: sketch
+    where: tell-everyone
+  - id: manager-screen
+    shows: 'Dana''s screen: offers waiting, and the history'
+    kind: 'mock screen'
+    look: sketch
+    where: manager-view
+  - id: history-rows
+    shows: 'Elm Street''s rows in the history'
+    kind: table
+    look: clean
+    where: manager-view
+  - id: post-timeline
+    shows: 'Maya''s post from Monday to Friday 5pm: offer, reminder, cutoff'
+    kind: timeline
+    look: sketch
+    where: cutoff
+  - id: server-dies
+    shows: 'Dana''s approval, the relay''s push and a failed server, copied after and copied first'
+    kind: 'sequence, staged'
+    look: sketch
+    where: failover
+    stages: [later, copy-first]
+  - id: flow-post
+    shows: 'Maya posts, Leo offers'
+    kind: 'numbered flow'
+    look: sketch
+    where: final
+  - id: flow-approve
+    shows: 'Dana approves Leo'
+    kind: 'numbered flow, animated'
+    look: sketch
+    where: final
+  - id: stores
+    shows: 'What''s stored where'
+    kind: tables
+    look: clean
+    where: final
+  - id: regions
+    shows: 'Restaurants split by region, and a cook who works in two'
+    kind: 'system map'
+    look: sketch
+    where: 'go deeper'
+  - id: rest-gap
+    shows: 'A close on Friday and an open on Saturday, and the rest between'
+    kind: timeline
+    look: clean
+    where: 'go deeper'
+  - id: retry-tap
+    shows: 'Leo''s offer sent twice on a weak signal'
+    kind: sequence
+    look: sketch
+    where: 'go deeper'
+
+# numbers_draft: every number the story shows, with a formula sketch. Givens first.
+# Few numbers: this is a correctness question, and the numbers only show there is no
+# scale pressure (one database, transactions everywhere) and that pushes need no
+# fan-out system. Example values (34, 38, 40, 6, 5, 4, 45, versions 7, 3 and 4) are
+# figure givens, not numbers.yaml; every sum of them is checked by script.
+# Shown in the text:
+#   restaurants          given, 2,000 restaurants (scope)
+#   staff_per_restaurant given, 50 staff (scope)
+#   staff                = restaurants * staff_per_restaurant           (100,000 staff; scope)
+#   posts_per_week       = staff * shifts_per_person * posted_share     (50,000)
+#   peak_posts           = posts_per_week * peak_hour_share             (10,000 in the busiest hour)
+#   peak_actions         = peak_posts * actions_per_post / 3600         (~14 changes a second)
+#   push_max             = staff_per_restaurant - 1                     (49 pushes at most per post)
+#   peak_messages        = peak_posts * push_max / 3600                 (~136 message rows a second)
+#   peak_rows            = peak_actions * rows_per_action + peak_messages (~192 rows a second)
+#   db_writes            given, 2,000 rows a second for one modest database
+#   headroom             = db_writes / peak_rows                        (~10 times)
+#   cutoff_hours         given, 2 hours before the shift (restaurant's default)
+#   commit_wait_ms       given, 2 milliseconds, one round trip to a standby nearby
+#   grown_rows           = peak_rows * growth                           (go deeper, ~1,920)
+# Feeding the above:
+#   shifts_per_person    given, 5 shifts a week
+#   posted_share         given, 10% of shifts posted
+#   actions_per_post     given, 5 (the post, three offers, one approval)
+#   rows_per_action      given, 4 rows one change writes, push messages aside
+#   peak_hour_share      given, 20% of a week's posts in the hour after a schedule goes out
+#   growth               given, 10 times the restaurants
