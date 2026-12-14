@@ -1,0 +1,206 @@
+# Practice on your own: the plan, and the checkpoints a design must pass, three hints each.
+brief: Design a pastebin. Nadia pastes a script, gets a link anyone can open, and can make it end after
+  a day, a week or never. About {{pastes_per_day}} arrive, each opened about {{opens_per_paste}}; one
+  paste may get {{viral_opens}}. Reads work {{availability}} of the time, and an accepted paste survives
+  a lost region.
+plan:
+- part: 'Scope: size, who reads, the ends, how fast, how safe'
+  minutes: 5
+- part: 'A first design: a table, links, the text apart'
+  minutes: 8
+- part: The order of the two writes
+  minutes: 7
+- part: Fast reads from anywhere, and a crowd
+  minutes: 15
+- part: A lost region, the end, the cleanup
+  minutes: 10
+checkpoints:
+- id: check-the-end
+  case: Nadia's paste ended an hour ago, and nothing has removed it yet. Owen opens the link. What does
+    he get?
+  passes: Gone. The read returns the text only if there's no end time or the end is ahead, by the database's
+    clock.
+  steps:
+  - first-paste
+  - cleanup
+  hints:
+  - What does the read check before it shows the text?
+  - Removal can be late. The read can't be.
+  - Read the row only if it has no end time or its end is still ahead, and let the database's clock decide.
+- id: next-link
+  case: Owen changes the last character of Nadia's link. Can he read someone else's paste?
+  passes: No. Links are {{link_bits}} from a secure random source, so a neighbour of one link means nothing.
+  steps:
+  - random-link
+  hints:
+  - What does one link tell you about another?
+  - A counter, a time and a hash of the text all give something away.
+  - Draw each link from a secure random source, long enough that guessing finds nothing.
+- id: same-link
+  case: Two servers draw the same link at the same moment. Do two pastes end up sharing it?
+  passes: No. The insert happens only if the link is free, in one step on the database; the loser draws
+    again.
+  steps:
+  - random-link
+  hints:
+  - Rare is not never.
+  - A read and then a write leaves a gap between them.
+  - Make the link the table's key and insert only if it's free; on a refusal, draw again.
+- id: never-ends
+  case: Most pastes never end. After five years, where is all the text, and does any machine hold it all?
+  passes: The text is in object storage under private names, growing {{yearly_growth}} a year as a bill;
+    only small records sit in the database.
+  steps:
+  - split-store
+  hints:
+  - Work out a year of text against a year of records.
+  - The part checked on every open is tiny; the text is big and never changes.
+  - Keep a small record in a database and the text in object storage, and check the record first.
+- id: half-saved
+  case: A server stops halfway through saving Nadia's paste. Can Owen ever open an empty paste?
+  passes: No. The text is written first, then the record, and Nadia gets the link only after both, so
+    a stop leaves only text nobody can reach.
+  steps:
+  - create-order
+  hints:
+  - Whatever is written last makes the paste reachable.
+  - What if the link went out before the text was saved?
+  - Write the text, then the record, then answer; a stop leaves text no record names.
+- id: left-over
+  case: A server stopped after writing some text and before its record. A week later, is that text still
+    stored?
+  passes: No. A sweep lists text by the hour in its name, {{orphan_grace}} after that hour, and removes
+    text no record names.
+  steps:
+  - create-order
+  hints:
+  - Nobody can reach that text. Who finds it?
+  - Listing all of object storage is too slow. How could names help?
+  - Put the hour and the link in each text's name, and sweep one hour at a time against the records.
+- id: far-reader
+  case: Owen is an ocean away. How long does his first open take, and his second?
+  passes: The first misses and crosses the ocean once, {{first_open}}; the second is served from a copy
+    in his city, about {{near_open}}.
+  steps:
+  - edge-cache
+  hints:
+  - Count the round trips a new connection needs.
+  - Where could a copy be, so the ocean is crossed less?
+  - Serve from a server in his city; a miss adds one trip over a connection kept open.
+- id: peak-misses
+  case: Most pastes are opened a few times, in different cities. At peak, what reaches your database,
+    and can one machine take it?
+  passes: 'Count on every peak open missing: {{peak_reads}} against {{node_reads}} for one machine, so
+    {{record_machines}} read copies each at half.'
+  steps:
+  - edge-cache
+  hints:
+  - How often does an ordinary paste find a warm copy?
+  - 'Size for the worst: every open missing.'
+  - Read copies of the records, sized for every peak open, with a fallback to the main one for brand-new
+    pastes.
+- id: cold-crowd
+  case: Nadia's paste gets {{viral_opens}}, and every city's copy is cold. How many fetches reach your
+    servers in the first tenth of a second?
+  passes: 'A handful: one per shield, since each city lets one miss per paste fetch and the shields do
+    the same. The others wait as long as that fetch takes.'
+  steps:
+  - viral-paste
+  hints:
+  - How many opens pile up in one city while one fetch is out?
+  - Do the waiting opens each need their own fetch?
+  - Let the first miss fetch and the others wait, in each city and again at regional shields.
+- id: lost-region
+  case: Nadia got her link a second before your main region was lost. Is her paste still there?
+  passes: Yes. She got the link only after a second region had both the text and the record.
+  steps:
+  - region-loss
+  hints:
+  - When does Nadia get her link?
+  - Copying in the background loses the last seconds.
+  - Write the text to two regions yourself and have the database wait for one other region before answering.
+- id: region-reads
+  case: Your main region is down for five minutes. What do Owen and the crowd see? What does a new paste
+    see?
+  passes: Opens carry on from other regions and copies near readers; new pastes get try again until failover
+    finishes.
+  steps:
+  - region-loss
+  hints:
+  - Does a record ever change after it's made?
+  - Reads and creates need different things from the main region.
+  - Read from another region at once; creates wait for the region with every confirmed record to take
+    over.
+- id: owen-1801
+  case: Owen opened Nadia's paste at 17:55. It ends at 18:00. At 18:01 he opens it again. What does he
+    see?
+  passes: Gone. The copy in his city was told to end at 18:00, the paste's end, so his open misses and
+    the check refuses it.
+  steps:
+  - deadline
+  hints:
+  - How long would his city keep the copy?
+  - What did our server already know when it made the copy?
+  - Send each copy an end as a clock time, the sooner of its longest life and the paste's end.
+- id: passed-on
+  case: A shield made its copy at 17:50 and passes it to Owen's city at 17:58. Until when may the city
+    keep it?
+  passes: 'Until the same clock time the shield had, never longer: the end travels with the copy.'
+  steps:
+  - deadline
+  hints:
+  - Would a length of time start again at a layer that forgets the copy's age?
+  - What can't grow on the way?
+  - Make the copy's end a clock time that every layer keeps.
+- id: job-stops
+  case: The cleanup job is down for a day. What does a reader of an ended paste see, and what grows?
+  passes: Gone, as always; only storage grows. When the job is back, it takes the ended records oldest
+    first and skips nothing.
+  steps:
+  - cleanup
+  - first-paste
+  hints:
+  - Which part decides that a paste has ended?
+  - How does the job find what ended?
+  - Index records by end time and take them oldest first in batches; the read's check does the ending.
+- id: lost-answer
+  case: Nadia's create succeeds, but the answer is lost and her browser sends it again. How many pastes
+    does she have?
+  passes: One. A request key from the browser marks the retry as the same create. The server claims the
+    key in one step, and the first link comes back.
+  steps:
+  - create-twice
+  hints:
+  - What would make the server recognise the retry?
+  - The browser can make something up before the first try.
+  - Send a random request key with each create, keep it with the record, and return the first link for
+    a repeat.
+self_check:
+  mid:
+  - I asked about size, who reads, the ends, and how fast and safe.
+  - My read checks the end time, by the database's clock.
+  - My links are random and inserted only if free.
+  - I kept the text apart from a small record.
+  senior:
+  - I wrote the text, then the record, then answered, and swept leftovers.
+  - I served opens from copies near readers, and sized read copies for every peak open.
+  - I let one miss per paste fetch, in each city and at shields.
+  - I answered only once a second region had both halves.
+  staff:
+  - Every copy's end is a clock time no later than the paste's end, kept by every layer.
+  - I explained three regions, a majority, and reads that carry on during failover.
+  - I handled a resent create, early deletion, and safe display of strangers' text.
+  - I said what to watch, and what breaks first.
+variants:
+- id: private
+  title: Private pastes
+  change: A paste can be shared with named people only. What changes for the copies near readers, and
+    for the read?
+- id: attachments
+  title: Files as well as text
+  change: A paste may carry a file up to a hundred times bigger. What changes in the write and in the
+    cleanup?
+- id: edits
+  title: Pastes you can edit
+  change: Nadia can fix her script after sharing it. What happens to the copies near readers, and to read
+    copies?
