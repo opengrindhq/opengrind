@@ -1,0 +1,192 @@
+# Practice on your own: the plan, and the checkpoints a design must pass, three hints each.
+brief: Design a reminder service. People set a reminder for a time and get an alert by phone push or email
+  at that moment. About {{active_reminders}} wait at any time, and up to {{peak_minute_due}} fall due
+  in one minute. A push may be {{push_window_s}} late, an email {{email_target_s}}, and the email provider
+  takes at most {{provider_email_rate}}. No alert may go twice or be lost; users can move or cancel until
+  it's on its way; alerts due during an outage still go.
+plan:
+- part: 'Scope: volume, the busiest minute, how late, duplicates, moves'
+  minutes: 5
+- part: A first design that saves and sends
+  minutes: 5
+- part: The busiest minute and the email limit
+  minutes: 12
+- part: 'Never twice, never lost: claims, crashes and retries'
+  minutes: 15
+- part: Moves at the due second, and an outage
+  minutes: 8
+checkpoints:
+- id: find-due
+  case: It's 9:00. How does your design find the reminders due now among {{active_reminders}}?
+  passes: Through an index or due list on the due time. It never reads every reminder.
+  steps:
+  - one-table
+  hints:
+  - How many rows would a full read touch each minute?
+  - A sorted list on the due time finds them directly.
+  - Keep an index on state and due time, and ask only for waiting rows whose time has come.
+- id: restart-timer
+  case: The machine that knows about Noor's reminder restarts at 8:59. Does the 9:00 alert still go?
+  passes: Yes. The reminder lives in the store on disk, not in a timer in memory.
+  steps:
+  - one-table
+  hints:
+  - Where does the reminder live between save and send?
+  - Memory is lost on a restart.
+  - Keep reminders as rows in the store, and find them by due time.
+- id: busy-minute
+  case: '{{peak_minute_due}} fall due at 9:00, and one machine sends {{worker_rate}}. Do they all go out
+    on time?'
+  passes: 'Yes. A poller puts a job for each on a queue, and enough senders take them: about {{workers}}
+    in two pools, a spare in each.'
+  steps:
+  - queue-senders
+  - email-pace
+  hints:
+  - How long would one machine take?
+  - Finding is quick; sending waits on the network.
+  - 'Split finding from sending: a poller, a queue, and many senders.'
+- id: email-cap
+  case: '{{email_due}} emails fall due at 9:00, and the provider takes {{provider_email_rate}}. What happens
+    to the pushes?'
+  passes: 'Nothing: email has its own queue and paced senders, so pushes go at full speed. Emails drain
+    in {{email_drain_s}}.'
+  steps:
+  - email-pace
+  hints:
+  - What does the provider do with emails over its limit?
+  - Refused emails shouldn't block the pushes behind them.
+  - A queue per channel, and email senders paced under the limit.
+- id: hot-node
+  case: Every 9:00 reminder is listed next to the others in one sorted order. Where do the 9:00 writes
+    land?
+  passes: Not on one node. Each minute is split into parts by a hash of the reminder id, with the part
+    first in the order, so the parts land on many nodes.
+  steps:
+  - split-minute
+  hints:
+  - A sorted list is stored in ranges, one per node.
+  - All 9:00 entries are neighbours in that order.
+  - Put a part, from a hash of the id, ahead of the minute in the order.
+- id: two-pollers
+  case: Poller A pauses mid-batch, and Poller B takes its part. Both read Noor's row as waiting. How many
+    alerts does Noor get?
+  passes: One. Each claim is one statement that sets claimed only where still waiting; the second changes
+    no row and is dropped.
+  steps:
+  - claim-row
+  hints:
+  - What happens between a read and a write?
+  - The store runs two statements on one row one at a time.
+  - Claim with one conditional update, and queue only the rows it changed.
+- id: dead-sender
+  case: The sender holding Noor's claim dies before sending. Does the alert still go?
+  passes: Yes. The claim runs out after {{lease_s}}, by the store's clock, and a poller claims the row
+    again from the oldest minute it still has to finish.
+  steps:
+  - claim-expires
+  hints:
+  - Who would ever touch a claimed row again?
+  - A claim could end on its own.
+  - Give each claim an end from the store's clock, and let pollers reclaim rows past it.
+- id: long-queue
+  case: At 9:00, the email queue holds a minute and a half of work. Does any email claim run out while
+    its job waits?
+  passes: No. Pollers claim for a channel only while its queue holds under {{queue_cap_s}} of sending,
+    so a claim of {{lease_s}} covers the wait and the send. Pushes carry on, since the channel is in the
+    due list's key.
+  steps:
+  - claim-expires
+  hints:
+  - How long can a job sit in the email queue at 9:00?
+  - A claim must outlast the wait plus the send.
+  - 'Keep the queue short: claim only while it holds a few seconds of work.'
+- id: mid-send
+  case: The gateway took Noor's alert, and the sender died before marking it. The row is claimed again.
+    Does Noor's phone buzz twice?
+  passes: No. Every try carries the reminder's id as its key, and the gateway drops a key it has seen.
+  steps:
+  - send-key
+  hints:
+  - Try marking first, then sending first.
+  - Only the gateway knows it took the alert.
+  - Send every try with the same key, from the reminder's id.
+- id: twice-queued
+  case: The queue hands Noor's job to two senders at once. How many alerts go?
+  passes: One. Each sender first renews the claim where it still has the end the job names; the second
+    renewal changes nothing, and that sender drops the job. The key covers the rest.
+  steps:
+  - send-key
+  hints:
+  - What does each sender do before it sends?
+  - Renewing a claim changes its end.
+  - Renew with a conditional update on the claim the job names, and drop the job if no row changes.
+- id: move-at-nine
+  case: At 9:00:00 Noor moves the reminder to 9:30, as a poller reads it as due. When does the alert fire?
+  passes: At 9:30 if the move runs first, since the claim then finds a new version. At 9:00 if the claim
+    runs first, and Noor's phone says it's already on its way.
+  steps:
+  - move-race
+  hints:
+  - Both the move and the claim write the same row.
+  - Something on the row should change with every edit.
+  - Give the row a version, and make the move and the claim each check state and version in one statement.
+- id: move-after-lapse
+  case: Noor's claim ran out after its sender died, and Noor now tries to move the reminder. What happens?
+  passes: The move is refused. A row once claimed never moves, since the first try may already be at the
+    gateway.
+  steps:
+  - move-race
+  hints:
+  - Did the dead sender send or not?
+  - Nobody knows, so a new time could mean a second alert.
+  - Allow moves only while the row is waiting, never after a claim.
+- id: outage
+  case: The pollers were down from 8:45 to 9:15. Where does each start, and does Noor's 9:00 alert go?
+  passes: Each part's checkpoints in the store, one per channel, name the oldest minute with entries left.
+    Pollers walk from there, oldest first, and Noor's alert goes soon after 9:15.
+  steps:
+  - catch-up
+  hints:
+  - What did each poller know before it stopped?
+  - That place must live somewhere a restart can read.
+  - Keep a checkpoint per part in the store, moved only past ended, empty minutes.
+- id: too-late
+  case: After the outage, how late is the latest alert, and does any go out as a missed note?
+  passes: At most {{worst_late_min}} late, under the {{stale_min}} cut-off, so every alert goes as itself.
+  steps:
+  - catch-up
+  - long-outage
+  hints:
+  - How big is the backlog?
+  - Pushes and emails drain at their own rates.
+  - 'The backlog is {{backlog}}: pushes take {{push_catchup_s}}, emails {{email_catchup_s}}.'
+self_check:
+  mid:
+  - I asked about the busiest minute, how late is too late, and duplicates.
+  - I found due reminders through an index on due time, not a full read.
+  - I split finding from sending with a queue and many senders.
+  - I gave email its own paced queue.
+  senior:
+  - I split each minute into parts by a hash of the id.
+  - I claimed rows with one conditional statement.
+  - I made claims run out by the store's clock, and sized them against a short queue.
+  - I sent every try with the same key, and said why mark-first and send-first fail.
+  staff:
+  - I settled a move at the due second with a version, and refused moves after a claim.
+  - I kept a checkpoint per part, moved only past ended, empty minutes.
+  - I worked the catch-up against the cut-off.
+  - I covered paused pollers, stalled senders and keyless providers.
+variants:
+- id: repeating
+  title: Repeating reminders
+  change: Noor's medicine is every day at 9:00. How do you make the next one, and what if the user edits
+    the series?
+- id: exact-second
+  title: Alerts exact to the second
+  change: Alerts must go within a second of their time, not a minute. What changes in how you find due
+    reminders?
+- id: per-user-limit
+  title: A limit per user
+  change: One account sets a million reminders for 9:00. How do you keep it from crowding out everyone
+    else?
