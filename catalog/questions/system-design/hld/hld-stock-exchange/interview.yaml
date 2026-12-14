@@ -1,0 +1,274 @@
+# The interviewer's notes for the stock exchange, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: Let's design a stock exchange. Brokers send buy and sell orders for listed stocks, and the exchange
+  matches them by price, then by arrival. Take Maya, a trader at Wren Capital, buying 300 shares of Alder,
+  the busiest stock. How would you build what happens to her order?
+clarifications:
+- ask: What load should we plan for?
+  answer: About {{messages_per_day}} a day, orders, cancels and replaces together, over {{trading_seconds}}
+    of trading. Peaks are {{peak_factor}} the average, at the open and the close.
+  shows: question
+- ask: How many stocks, and how uneven are they?
+  answer: '{{symbols}}. The busiest, Alder, takes about {{hot_share}} of all traffic.'
+- ask: Speed or correctness?
+  answer: Correctness first. Speed means small, steady delays, judged by the slowest orders, not the average.
+- ask: Which order types?
+  answer: Limit and market orders, for the day or immediate-or-cancel, plus cancel and replace. No stops,
+    icebergs or auctions.
+- ask: What does fair mean here?
+  answer: Orders are handled strictly in the order the exchange received them. And every subscriber gets
+    the same market data at the same moment.
+- ask: Can a broker resend an order?
+  answer: Yes, after its connection drops, with the same client order id. A resend must never enter the
+    book twice.
+- ask: Who else needs the trades?
+  answer: Clearing, run by another team, gets every trade and must never miss one. A regulator may ask
+    us to replay any day exactly, years later.
+- ask: How many firms read market data?
+  answer: About {{subscribers}}.
+- ask: One site or two?
+  answer: A primary site and a recovery site.
+- ask: Do we check a firm's limits?
+  answer: Yes. An order over its firm's limit, or priced far from the market, is refused before it can
+    trade.
+path:
+- phase: 'Scope: order types, fair, resends, clearing, replays'
+  minutes: 5
+  steps: []
+- phase: The book, and the load that decides
+  minutes: 7
+  steps:
+  - the-book
+  - book-in-memory
+- phase: One order for every message, and one thread
+  minutes: 10
+  steps:
+  - one-sequence
+  - one-thread
+- phase: Surviving a restart, a dead engine, a dead disk, a paused leader
+  minutes: 15
+  steps:
+  - journal
+  - standby
+  - majority
+  - fencing
+- phase: Limits, market data and gaps
+  minutes: 8
+  steps:
+  - risk
+  - market-data
+  - gaps
+probes:
+- step: the-book
+  first: Maya buys 300 Alder at up to 101.00. The sells are 100 at 100.50, then 200 from Kestrel and 200
+    from Osprey at 101.00, Kestrel first, then 700 at 101.50. What does she get?
+  push:
+  - Where would you keep the waiting orders?
+  good: Takes 100 at 100.50, then all 200 of Kestrel's, who came first at 101.00; Osprey's waits. Keeps
+    a book per stock, best price first, then earliest. A first design with a table and locked rows is
+    fine here.
+- step: book-in-memory
+  first: How many orders a second does your book need to handle?
+  push:
+  - Does one book see the whole market's load?
+  - What happens to the locked rows at that rate?
+  good: 'Sees that books share nothing, so Alder''s {{hot_symbol_qps}} decides, against about {{db_row_rate}}
+    on one locked row. Holds each book in memory: sorted price levels, a queue at each, and a map from
+    order id for cancels. A replace that raises size or moves price loses its place.'
+- step: one-sequence
+  first: Kestrel and Osprey each sell 200 Alder at 101.00, a microsecond apart, through two gateways whose
+    clocks disagree. Who was first?
+  push:
+  - What if the clocks were perfect?
+  - Where does 'received' happen in your design?
+  good: 'Refuses clocks: even perfect stamps can''t tell the engine that no earlier order is still coming.
+    Puts one process in front that numbers every message, and the number is the order. Knows it numbers
+    {{sequencer_capacity}}, {{sequencer_headroom}} the peak.'
+- step: one-thread
+  first: A regulator replays last Tuesday from its input. Does your engine give the same trades?
+  push:
+  - How many threads match one book?
+  - Is that fast enough for Alder?
+  good: One thread per group of stocks, reading in number order, with no locks, no clock reads and no
+    disk or network calls while matching. Trade ids come from the message number. One thread does {{engine_capacity}},
+    {{hot_headroom}} Alder's need; {{engine_threads}} at {{target_util}} busy carry the peak.
+- step: journal
+  first: The engine restarts at 11:00. How do you get every book back?
+  push:
+  - How long does that take late in the day?
+  - Who saves the snapshots, and does matching pause for them?
+  good: Keeps every numbered message in a journal written before the engine reads it, and rebuilds by
+    replaying. A second process replays the same journal and saves snapshots every {{snapshot_s}}, so
+    a restart replays only what came after. New messages keep arriving meanwhile, so it catches up in at
+    most about {{replay_s}}.
+- step: standby
+  first: The engine tells Maya her buy filled, then its machine dies before clearing hears. What now?
+  push:
+  - What ids do the new engine's trades get?
+  - How does clearing avoid getting a trade twice?
+  good: A second engine replays the same journal and holds the same books. Once a monitor declares the
+    engine dead after {{engine_silence_ms}} of silence, through a numbered message, it makes the same trades
+    with the same ids. It keeps the day's outputs, and resends from the last id each receiver holds from
+    this group, since clearing also hears from other groups. Receivers drop repeats by id. A new second
+    engine then starts from the last snapshot and takes over as standby and snapshot maker.
+- step: majority
+  first: When is it safe to tell Maya her buy filled?
+  push:
+  - What if the journal's machine dies right after?
+  - Do you wait for every copy?
+  good: Only once a majority of journal copies on separate machines hold the message, each on a disk that
+    survives a power cut, so any later majority still has it. Doesn't wait for every copy, since one slow machine would stall the market. Batches
+    to pay for the round trip.
+- step: fencing
+  first: Your sequencer's machine freezes for five seconds, then wakes up still thinking it leads. What
+    happens?
+  push:
+  - How do the copies choose a new one?
+  - Does the new one have every confirmed message?
+  good: A term that only grows. A new sequencer wins a majority vote with the next term. Each replica
+    votes once per term, and only for a journal whose last message has a newer term, or the same term
+    and is at least as long. Length alone is wrong, since a longer stale journal could beat confirmed
+    messages. Replicas refuse appends with a lower term. A
+    side with fewer copies confirms nothing. Engines need no term, since their outputs match id for id.
+- step: risk
+  first: Wren has 900,000 at stake against a 1,000,000 limit, and sends an order for 150,000. Where is
+    it stopped?
+  push:
+  - Does the engine ever wait for that check?
+  - What if Wren's orders come through two gateways?
+  good: Checks before the sequencer, in memory, in one process per firm, so its counters have one writer.
+    Reserves at the worst price an order could fill at and stamps that price on it, so the engine never
+    fills past it; a sell, or a market buy, reserves at the top of the price band. A replace reserves its
+    new value before giving back the old. Settles from the engine's outputs, so it only errs toward refusing.
+    A refused order gets no number, and goes in risk's own log. Stops resends by client order id.
+- step: market-data
+  first: '{{subscribers}} want every trade the moment it happens. How do they get it, fairly?'
+  push:
+  - What does a copy for each firm cost?
+  - Who hears first?
+  good: Sends each message once and lets the network copy it, on two feeds, numbered per engine group,
+    over cables of equal length. Knows a copy each would be {{unicast_qps}}, and would favour whoever
+    is first in the loop.
+- step: gaps
+  first: A firm gets messages 101, 102, then 104. What does it do?
+  push:
+  - Does the feed wait for it?
+  - What if it missed thousands?
+  good: Spots the gap by number, and asks a separate service that keeps the day's messages, built from
+    the engine's outputs over a connection that resends what's lost; two of them run. A quiet channel
+    sends its last number every second, so a lost last message shows. After a long gap, loads a numbered
+    snapshot and rejoins. The feed never waits.
+- step: split
+  first: The network cuts the sequencer off from the other two copies. What happens to orders on each
+    side?
+  good: The cut-off side can't reach a majority, so it confirms nothing and its gateways report the market
+    unavailable. The bigger side elects a new sequencer and trades on. When the cut heals, the old one
+    sees the higher term and steps down.
+- step: cancel-race
+  first: Kestrel cancels its sell just as Maya's buy arrives. Who wins?
+  good: Whichever the sequencer numbered first. Both sides, and every replay, see the same answer.
+- step: resend
+  first: Wren's connection drops after it sends Maya's buy, so it sends it again. What stops a double?
+  good: The same client order id. The risk process keeps the highest id per session, so a resend gets
+    the first order's status and reserves nothing. If the first copy passed risk but never reached a
+    majority, it could still come back with a new sequencer. Once that sequencer's first message of its
+    own term is confirmed and risk has read up to it, an order not in the journal is lost for good, and
+    the resend passes; one that is there gets its status.
+- step: replay-years
+  first: Years from now, a regulator replays today. What must you have kept?
+  good: The day's journal and the engine version that ran it. Every rule change, halt and auction went
+    in as a numbered message, so the replay agrees.
+wrong_roads:
+- says: Keep the book in a database and lock the best rows
+  exposes: 'Every Alder order waits on the same rows: about {{db_row_rate}} against {{hot_symbol_qps}}.'
+  shows: load@stock
+- says: Order the messages by the gateways' timestamps
+  exposes: Clocks disagree by more than the gap between orders, and even perfect stamps can't say that
+    no earlier order is still coming.
+  shows: two-gateways@clocks
+- says: Many threads, with a lock per price level
+  exposes: Thread timing decides who trades, so a replay differs.
+  shows: two-runs@locks
+- says: Copy the engine's state to a backup as it changes
+  exposes: It's slow if the thread waits for each copy, and loses the last changes if it doesn't.
+- says: Tell the trader filled as soon as the engine matches
+  exposes: If the journal's machine dies, the trader holds a fill nobody else has.
+  shows: three-copies@lost
+- says: Promote a backup when the leader goes quiet, and nothing more
+  exposes: A paused leader wakes and writes too, and two messages share a number.
+  shows: paused-sequencer@refused
+- says: Check risk inside the matching thread, against a store
+  exposes: One slow answer freezes every stock on that thread.
+- says: A connection per subscriber, sent in a loop
+  exposes: That's {{unicast_qps}}, and the first in the loop always hears first.
+  shows: fanout@copies
+levels:
+  mid: Builds a book per stock with price-then-time matching, and holds it in memory once shown the hot-row
+    number. Puts one process in front to number orders. Adds a journal and a backup engine when pushed.
+  senior: Sees unprompted that one stock's rate decides, and that no clock can order the messages. Uses
+    one thread per group, so a replay agrees, keeps the input as the truth, and confirms only once a majority
+    holds a message. Places risk before the sequencer.
+  staff: 'Builds the whole failure story: a standby that replays the journal, ids that let receivers drop
+    repeats, a majority before anyone is told, and a term that refuses a paused sequencer, with what a
+    split costs. Sends market data once to all, numbered, with gap repair. Covers resends, replays years
+    later and losing a site.'
+rubric:
+- dimension: requirements
+  strong: Asks what fair means, which order types, whether brokers resend, who else needs the trades,
+    and whether days are replayed. Separates matching from clearing.
+  weak: Designs order entry and matching, and never asks about fairness, resends or replays.
+  level:
+    mid: Asks about order types and the load once the opening is given.
+    senior: Asks what fair means and whether brokers resend.
+    staff: Also asks about replays years later, clearing and a second site, before designing.
+- dimension: estimation
+  strong: 'Gives the market''s peak, then does each sum where it decides: Alder against a locked row,
+    one thread against Alder, a copy each against one send.'
+  weak: Sizes the whole market and spreads it over machines, without asking what one book sees.
+  level:
+    mid: Works out the market's peak from the day.
+    senior: Sees that the busiest stock's rate is the number that decides.
+    staff: Sizes the thread count, the restart time and the cost of a copy per firm unasked.
+- dimension: architecture
+  strong: Gateways, a risk process per firm, one sequencer with a journal on a majority of copies, an
+    engine thread per group with a standby, a publisher on two feeds, and a retransmission service.
+  weak: A database of orders with locks, many threads, and market data sent to each firm in a loop.
+  level:
+    mid: Reaches books in memory and one numbering process, with help on durability.
+    senior: Adds the journal, a standby and a majority of copies unprompted.
+    staff: Ties every part to a failure or a number, including risk placement and gap repair.
+- dimension: deepDive
+  strong: Explains why one thread with numbered input gives the same trades, why the standby's ids match,
+    why a majority can't lose a confirmed message, and how a term refuses a paused sequencer.
+  weak: Names replication and leader election without saying what each guards against.
+  level:
+    mid: Explains why clocks can't order messages once shown two gateways.
+    senior: Explains why replay gives the same trades and why a majority is enough.
+    staff: Walks the paused sequencer and the split, and says why engines need no term.
+- dimension: tradeoffs
+  strong: 'Says what each choice costs: one core per stock, a round trip per message, a market paused
+    during takeover, a minority side that can''t trade, a recovery site that may miss the last moments.'
+  weak: Presents every choice as free.
+  level:
+    mid: Names the cost of the single sequencer once asked.
+    senior: Weighs waiting for every copy against a majority.
+    staff: Names a cost for every choice unasked, including losing the whole site.
+- dimension: communication
+  strong: Starts with the book by hand, then lets a number or a failure break each design before changing
+    it.
+  weak: Draws the final system first, and can't say why each part is there.
+  level:
+    mid: Explains each part when asked why it's there.
+    senior: Leads the design, naming what breaks before each change.
+    staff: Keeps time across phases, and steers toward the failure cases.
+notes: 'Never hand over a fix. When a candidate is stuck, ask a smaller question, such as what happens
+  if the same morning runs twice. Don''t describe a mechanism or give its sizes; the good answers above
+  are for judging, not for saying. Let the candidate''s own run show each flaw: two gateways with disagreeing
+  clocks, two runs with locks, Maya told filled before the disk is copied. A first design in a database
+  is fine; ask how many orders Alder gets. Checking risk inside the engine and keeping a counter on each
+  gateway both fail; neither is a fair trade-off. Copying state to a backup is slow if it waits, and loses
+  changes if it doesn''t; a standby replaying the journal is the answer. A lease or heartbeat on its own is not enough, since
+  a paused leader can outlive it; the term on every append is what refuses it. Engines needing no term
+  is right, not a gap. A cut-off sequencer refusing orders is the design working, not a wrong road. Judge
+  by what the candidate reached alone: a step reached only after a nudge counts a level lower. Keep to
+  the phase minutes, and move on when a phase runs out.'

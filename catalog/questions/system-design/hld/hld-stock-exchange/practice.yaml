@@ -1,0 +1,194 @@
+# Practice on your own: the plan, and the checkpoints a design must pass, three hints each.
+brief: Design a stock exchange. Brokers send buy and sell orders, matched by best price, then earliest
+  arrival. Every message needs one strict order, no confirmed trade may be lost or repeated when a machine
+  fails, and market data must reach {{subscribers}} fairly. At peak, the market sends {{peak_qps}}.
+plan:
+- part: 'Scope: order types, fair, resends, clearing, replays'
+  minutes: 5
+- part: The book, and the load one book sees
+  minutes: 7
+- part: One order for every message, and one thread
+  minutes: 10
+- part: Restarts, dead machines and a paused leader
+  minutes: 15
+- part: Limits, market data and gaps
+  minutes: 8
+checkpoints:
+- id: maya-fill
+  case: Maya buys 300 Alder at up to 101.00. The sells are 100 at 100.50, Kestrel's 200 then Osprey's
+    200 at 101.00, and 700 at 101.50. What does she get?
+  passes: The 100 at 100.50, then all of Kestrel's 200. Osprey's 200 and the 101.50 wait.
+  steps:
+  - the-book
+  hints:
+  - Sort the sells by price first.
+  - At one price, the earliest order fills first and whole.
+  - Take 100.50, then Kestrel's 200 at 101.00, and stop at her limit.
+- id: hot-book
+  case: Alder gets {{hot_symbol_qps}} at peak. Where does your book live, and does it keep up?
+  passes: In memory, in an engine. A locked database row takes about {{db_row_rate}}, far short.
+  steps:
+  - book-in-memory
+  hints:
+  - Does one book see the whole market's load?
+  - Every Alder order touches the same few best prices.
+  - Hold each book in memory, not as locked rows.
+- id: find-cancel
+  case: Kestrel cancels its sell. How does your design find it, and where does a bigger replace go?
+  passes: A map from order id to order finds it at once. A replace that raises the size or moves the price
+    goes to the back of its queue.
+  steps:
+  - book-in-memory
+  hints:
+  - A cancel names an order id.
+  - Walking every queue is slow.
+  - Keep a map from id to order, and send a bigger replace to the back.
+- id: two-clocks
+  case: Kestrel's sell reaches its gateway first, but the other gateway's clock makes Osprey's look earlier.
+    Who is first in your design?
+  passes: Kestrel. One process numbers every message as it reaches it, and the number is the order.
+  steps:
+  - one-sequence
+  hints:
+  - Can any clock settle it?
+  - Even a perfect stamp can't say nothing earlier is still coming.
+  - Pass every message through one process that numbers it.
+- id: replay-same
+  case: A regulator replays this morning. Does your design give the same trades, with the same ids?
+  passes: Yes. One thread per group reads in number order with no locks, and trade ids come from the message
+    number.
+  steps:
+  - one-thread
+  hints:
+  - With many threads, who gets the lock first?
+  - Remove everything that can differ between runs.
+  - One thread a group, no locks or clock, ids from the message number.
+- id: restart
+  case: The engine restarts at 11:00. How does every book come back, and how long does it take?
+  passes: It loads the last snapshot and replays the journal after it. New messages keep arriving meanwhile,
+    so it catches up in at most about {{replay_s}} at peak.
+  steps:
+  - journal
+  hints:
+  - Keep the books, or keep the input?
+  - The engine gives the same result for the same input.
+  - Journal every numbered message, and snapshot the books beside it.
+- id: engine-dies
+  case: The engine tells Maya filled, and its machine dies before clearing hears. Does clearing get trade
+    812-1, once?
+  passes: Yes. A standby replays the same journal, makes 812-1 with the same id, and resends from the
+    last id clearing holds from this group.
+  steps:
+  - standby
+  hints:
+  - Who else holds the same books?
+  - The same input gives the same trade ids.
+  - Take over with a standby, and let receivers drop repeats by id.
+- id: disk-dies
+  case: Message 812 is on one disk when Maya is told filled, and that machine dies. Is her trade still
+    there?
+  passes: Yes, because nobody is told until a majority of copies, on separate machines, hold 812.
+  steps:
+  - majority
+  hints:
+  - When was she told?
+  - One disk can die with its machine.
+  - Confirm only once a majority of copies hold the message.
+- id: slow-copy
+  case: One journal copy is slow. Does the whole market wait for it?
+  passes: No. A majority confirms, so the slowest copy is never waited on.
+  steps:
+  - majority
+  hints:
+  - How many copies must hold a message?
+  - Any two majorities share a copy.
+  - Wait for a majority, not for every copy.
+- id: paused-leader
+  case: The old sequencer wakes after five seconds and writes message 900. What happens to it?
+  passes: 'It''s refused: its term is lower than the new sequencer''s, and replicas refuse a lower term.'
+  steps:
+  - fencing
+  hints:
+  - What does the old one not know?
+  - Give every leader a number that only grows.
+  - Every append carries its term, and replicas refuse a lower one.
+- id: over-limit
+  case: Wren has 900,000 at stake against a 1,000,000 limit and sends an order for 150,000. Where is it
+    stopped, and does the engine wait?
+  passes: In Wren's risk process, before the sequencer, in memory. It gets no number, and the engine never
+    sees it.
+  steps:
+  - risk
+  hints:
+  - The engine must never wait.
+  - One writer per firm can't race itself.
+  - Check in one in-memory process per firm, before the sequencer.
+- id: resent-order
+  case: Wren resends Maya's buy with the same client order id. Does it reserve or trade twice?
+  passes: No. Ids only grow per session, and risk keeps the highest, so the resend gets the first order's
+    status.
+  steps:
+  - risk
+  - resend
+  hints:
+  - What does a resend keep?
+  - Ids that only grow need one number per session.
+  - Keep the highest client order id per session, and answer repeats.
+- id: fair-feed
+  case: '{{subscribers}} want each trade. Who hears first in your design, and what does it cost to send?'
+  passes: Nobody. Each message is sent once and copied by the network, over cables of equal length, not
+    {{unicast_qps}}.
+  steps:
+  - market-data
+  hints:
+  - What does a loop over every firm cost?
+  - Who is first in the loop?
+  - Send once, let the network copy it, on two feeds.
+- id: missed-one
+  case: A firm gets 101, 102, then 104. How does it get 103, and does the feed wait?
+  passes: It asks a separate service that keeps the day's numbered messages. The feed never waits.
+  steps:
+  - gaps
+  hints:
+  - How does it know something is missing?
+  - The publisher can't stop for one firm.
+  - Ask a retransmission service, or load a snapshot after a long gap.
+- id: cut-off
+  case: A network cut leaves the sequencer with only its own copy. Can it still take orders?
+  passes: No. It can't reach a majority, so it confirms nothing. The other side elects a new sequencer
+    and trades on.
+  steps:
+  - fencing
+  - split
+  hints:
+  - How many copies can it reach?
+  - Nothing counts until a majority holds it.
+  - The smaller side stops, and the bigger side votes in a new leader.
+self_check:
+  mid:
+  - I asked about order types, fairness and resends.
+  - I matched by best price, then earliest, per stock.
+  - I held each book in memory once one stock's rate was clear.
+  - I put one process in front to number every message.
+  senior:
+  - I used one thread per group, so a replay gives the same trades.
+  - I kept every numbered message in a journal, and rebuilt from it.
+  - I took over with a standby that replays the same journal.
+  - I confirmed only once a majority of copies held a message.
+  - I checked limits before the sequencer, in one process per firm.
+  staff:
+  - I refused a paused sequencer with a term, and said what a split costs.
+  - I sent market data once, numbered, on two feeds, with gap repair.
+  - I handled resends by client order id.
+  - I covered replays years later and losing the whole site.
+variants:
+- id: round-the-clock
+  title: Trading round the clock
+  change: The market never closes. What changes about snapshots, journals kept per day, and upgrades?
+- id: opening-auction
+  title: An opening auction
+  change: Orders gather before the open, and one price is set for all of them at once. Where does that
+    live, and how does a replay agree?
+- id: many-markets
+  title: Many sites, one stock
+  change: The same stock trades at two sites far apart. What does fair mean now, and what can't you promise?
