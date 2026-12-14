@@ -1,0 +1,270 @@
+# The interviewer's notes for Social Graph Service, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: Let's design the service that stores who follows whom in a large social product. Take Priya,
+  an ordinary account, who follows Nova, a singer with the most followers in the product. Other features
+  ask the service questions all day, and people follow and unfollow. How would you build it?
+clarifications:
+- ask: Which questions must it answer?
+  answer: Does A follow B, whom A follows, who follows B, both counts, and who A's friends are. Lists
+    come a page at a time.
+  shows: question
+- ask: How many accounts, and how many does each follow?
+  answer: About {{users}}, each following about {{avg_follows}} on average.
+- ask: How often is the graph read and changed?
+  answer: About {{dau}} are active a day, each causing about {{reads_per_user}}. About {{follow_changes_day}}.
+- ask: How big does one account get?
+  answer: The biggest has {{top_followers}}. In a viral moment one account gains {{hot_follow_peak}}.
+- ask: How stale may an answer be?
+  answer: A count or a follower list may be several seconds behind. A person sees their own follow at
+    once. A follow must never silently disappear.
+- ask: Is a friend different from a follow?
+  answer: No. Two people are friends when each follows the other.
+- ask: Can a change arrive late, or twice?
+  answer: Yes. Parts of the system retry, and a later change can overtake an earlier one.
+- ask: How deep do people page?
+  answer: Some scroll very far into a famous account's followers, so a page can start millions in.
+- ask: Do we need blocking or privacy rules?
+  answer: Not now. Assume every follow is public.
+- ask: Is there one region or several?
+  answer: One region for now.
+path:
+- phase: Scope, and the sizes
+  minutes: 5
+  steps: []
+- phase: 'A first design: one table, shards, copies'
+  minutes: 10
+  steps:
+  - one-table
+  - many-machines
+  - machine-dies
+- phase: Both sides of a follow, kept right
+  minutes: 15
+  steps:
+  - who-follows-nova
+  - half-follow
+  - swapped-changes
+- phase: Reads and the famous account
+  minutes: 12
+  steps:
+  - busy-reads
+  - nova-count
+  - viral-follows
+  - crowd-reads
+- phase: Deep pages, and what breaks first
+  minutes: 5
+  steps:
+  - deep-page
+probes:
+- step: one-table
+  first: 'Before any scale: what''s the simplest store that answers all five questions?'
+  push:
+  - How does 'who follows Nova' avoid reading the whole table?
+  good: One table of pairs keyed by follower and followee, and an index sorted by followee. A check is
+    one lookup, each list a short read of sorted keys, friends a join, counts a count over rows.
+- step: many-machines
+  first: The edges take {{total_bytes}}. How do you spread them?
+  push:
+  - How does a request find Priya's rows?
+  - You need one more machine next year. What moves?
+  good: Splits by follower, so one account's rows sit together. Hashes each account into many fixed pieces,
+    here {{logical_shards}}, with a small map from piece to shard, so adding a shard moves whole pieces.
+    Fills each to about half, giving {{primaries}}.
+- step: machine-dies
+  first: A shard's machine dies at the evening peak. What happens to a follow Priya was just told is done?
+  push:
+  - When exactly do you answer her?
+  - The old leader comes back. What stops it taking writes?
+  good: Keeps {{replicas}} of each shard. Answers once the leader and one other copy have it, so a majority
+    does. Copies vote a new leader after a few seconds of silence, here {{leader_timeout_s}}, and vote
+    only for one as up to date as themselves; any two of three copies overlap, so the winner holds every
+    answered follow. A term number, counting elections, fences the old leader. For a few seconds after
+    Priya changes something, her app sends her reads to the leader.
+- step: who-follows-nova
+  first: A fan opens Nova's followers. Which shards does that read?
+  push:
+  - Can you make it one read?
+  - Which shard answers each of the five questions now?
+  good: 'Sees her followers sit on every shard. Keeps each edge twice: under the follower on their shard
+    and under the followee on theirs, each sorted by the other id. Notes storage doesn''t grow, since
+    the index was already a copy, but a follow now writes two shards.'
+- step: half-follow
+  first: Priya's side of the follow is written, and the server dies before Nova's. What now?
+  push:
+  - What remembers that Nova's side is owed?
+  - Why not write the follow to a log first, and apply both sides from it?
+  - The worker that writes Nova's side is down for half an hour. What do people see?
+  good: 'Writes the out-edge and a change row in one transaction on Priya''s shard. A relay sends change
+    rows to a log, deleting each once the log confirms; an applier writes the in-edge and moves its place
+    once that commits, or once a change for a down shard is safely on a retry log. Writing to the log
+    first would work at a cost: Priya can''t see her follow until it''s applied, and a log outage stops
+    every follow. Works the backlog: {{backlog_events}}, drained in about {{drain_s}}, with follows still
+    working and in-lists, friend lists and follower counts lagging.'
+- step: swapped-changes
+  first: Nova's side hears follow, unfollow, then the follow again. What does it end with?
+  push:
+  - Why not compare times?
+  - What does an unfollow leave behind, and for how long?
+  good: A number per change from Priya's piece's sequence; Nova's side applies only a newer number, compare
+    and write in one transaction. An unfollow leaves a row marked gone with its number, on both sides.
+    Tombstones are cleared after a week, and the cleanup holds off while any older change still waits
+    in a change row or a retry log. The follow is 41 and the unfollow 42, so the resent 41 is ignored.
+    A request id, checked and stored in the out-edge's transaction, covers the app's own retries.
+- step: busy-reads
+  first: Reads are {{read_write_ratio}} as many as changes. Can the shards take the peak?
+  push:
+  - Why not add more copies?
+  - Priya follows Nova, and a miss reads a copy just behind. What could a reader see?
+  - A graph server dies after the commit, before writing the cache. What does a check show?
+  good: 'Peak {{peak_read_qps}} against {{node_cap_total}} at half load. Adds a cache, assuming it answers
+    all but {{cache_miss}}, so the shards drop to {{store_util}}; they''d survive misses up to {{miss_limit}}.
+    Sizes it by reads: {{cache_servers}}, far fewer than {{extra_nodes}} more copies. A change writes
+    its answer with its number, the applier writes it too, and every cache write lands only if newer,
+    so an old ''no'' can''t return. Only reads just after a person''s own change go to the leader. A dead
+    cache sheds lists and counts before checks.'
+- step: nova-count
+  first: How do you show Nova's follower count?
+  push:
+  - What if the same follow reaches her shard twice?
+  good: Counting {{top_followers}} takes {{count_scan_s}}, so stores counts as rows, changed in the same
+    transaction as the edge, and only when the edge really changes state.
+- step: viral-follows
+  first: 'Nova goes viral: {{hot_follow_peak}}. What breaks?'
+  push:
+  - Would a bigger machine help?
+  - How many parts, and who adds more?
+  - Why not sum a second of her follows in the applier?
+  good: 'One row takes {{row_update_cap}} because its lock is held until a copy confirms. Splits the count
+    into parts, {{stripes}} at half load, each follow adding to a random part in the in-edge''s transaction,
+    reads summing all parts. The applier adds parts as the rate climbs. Summing in each applier also works,
+    at a cost: her row still takes one write per applier each second.'
+- step: crowd-reads
+  first: '{{count_read_rate}} read Nova''s count. Where do those reads land?'
+  push:
+  - What happens each time the cached count expires?
+  - Why not copy the count onto several cache servers?
+  good: 'All on one cache server, {{hot_over_cache}} its planned load, and a burst of misses onto her
+    shard at each expiry. Keeps busy counts in each graph server''s memory for {{count_ttl_s}}, so the
+    cache sees {{hot_refill}}, and lets one refill through at a time. Copies on several cache servers
+    work at a cost: every refill writes them all. Accepts counts up to {{count_stale_s}} old, plus the
+    appliers'' lag.'
+- step: deep-page
+  first: A fan asks for followers after {{deep_offset}}. How does that page get read?
+  push:
+  - What does each deeper page cost?
+  good: Skipping that many rows takes {{deep_page_s}} and grows with depth. Pages after the last id seen
+    instead, since the in-list is sorted by follower id, so each page is one short read. Gives up jumping
+    to a page number.
+- step: two-sides-disagree
+  first: A bug leaves some in-edges missing. How would you notice and fix it?
+  good: 'A repair job compares a piece''s out-edges with the matching in-edges, writes what''s missing
+    with the same newer-only rule, and recounts. It walks in-lists too: a live in-edge with no live out-edge
+    is removed by a normal unfollow with a new number. Out-lists are the truth, so in-lists can be rebuilt
+    from them. A restored shard moves its sequences past the numbers already on the in-lists.'
+- step: adding-a-shard
+  first: You add a shard while follows keep arriving. Walk me through one piece moving.
+  good: Copies the piece, catches up, pauses its writes briefly, bumps the map's version. The old shard
+    refuses reads and writes, from graph servers and appliers, that carry an old map version. Change rows
+    and the sequence move with the piece.
+- step: common-follows
+  first: Priya opens Nova's profile and sees which people she follows also follow Nova. How?
+  good: Takes Priya's out-list, a few hundred ids, and looks each up in Nova's in-list. The short list
+    leads, and the huge one is only probed.
+wrong_roads:
+- says: Keep follows only under the follower, and ask every shard for a follower list
+  exposes: Every page of a famous account's followers reads all {{primaries}}, and one slow shard slows
+    the whole page.
+  shows: lookup@every-shard
+- says: Write the two sides in two calls
+  exposes: A crash between them leaves a follow on one side only, with nothing to finish it.
+  shows: half-write@crash
+- says: Copy to the other copies in the background, and answer at once
+  exposes: A leader that dies takes the newest answered follows with it.
+- says: Apply changes in the order they arrive, or by server time
+  exposes: A resent follow after an unfollow writes Priya back in. Server clocks disagree.
+  shows: priya-changes@arrivals
+- says: Delete the row on unfollow
+  exposes: A late follow finds nothing to be older than, and comes back.
+  shows: nova-row@deleted
+- says: Count followers on demand
+  exposes: Nova's count takes {{count_scan_s}} on every miss.
+  shows: count-cost@scan
+- says: One count row per account, however busy
+  exposes: A viral account's {{hot_follow_peak}} wait on one lock that takes {{row_update_cap}}.
+  shows: follow-rate@rates
+- says: Page by offset
+  exposes: A page after {{deep_offset}} takes {{deep_page_s}}, and every deeper page costs more.
+  shows: paging@skip
+levels:
+  mid: Stores follows in one table with an index, then shards by follower and keeps copies. Keeps each
+    edge under both accounts once pushed on who follows Nova. Adds a cache and stored counts.
+  senior: Shards through fixed pieces and a map, and answers a follow once a majority of copies has it.
+    Keeps both sides without a push, and makes the second side certain with a change row in the same commit,
+    a log and an applier. Orders changes with numbers and keeps tombstones. Sizes the reads, and splits
+    a viral count.
+  staff: 'Works the failure cases end to end: fencing an old leader, the applier''s backlog and what people
+    see, app retries with request ids, a cache fill racing a follow, and when tombstones can go. Handles
+    the crowd on one count with copies on the graph servers, pages after the last id, and covers repair,
+    moving a piece and splitting a huge list.'
+rubric:
+- dimension: requirements
+  strong: Asks which questions, how stale each may be, how big the biggest account gets, and whether changes
+    can come late or twice. Separates a person's own view from everyone else's.
+  weak: Designs storage without asking what's read, how fresh, or how big one account gets.
+  level:
+    mid: Asks about the questions and the sizes once the opening is given.
+    senior: Asks how stale counts and lists may be, and that a person sees their own follow at once.
+    staff: Also asks about retries and out-of-order changes before designing.
+- dimension: estimation
+  strong: 'Gives the sizes up front, then does each sum where it decides something: storage against one
+    machine, reads against the copies, Nova''s follows against one row.'
+  weak: Opens with long arithmetic that decides nothing, or never sizes storage or reads.
+  level:
+    mid: Sizes storage and the number of machines.
+    senior: Compares peak reads with what the copies take, and the viral rate with one row.
+    staff: Works the applier's backlog and drain time, and the crowd on one count.
+- dimension: architecture
+  strong: Graph servers, shards through fixed pieces with copies, out-lists and in-lists, change rows
+    with a relay, a log and appliers, a cache, stored and split counts, and copies of busy counts on the
+    graph servers.
+  weak: One database queried for every count and list, or two writes with nothing to finish a half-done
+    follow.
+  level:
+    mid: Reaches shards, copies, a cache and stored counts, with help on both sides.
+    senior: Keeps both sides unprompted, with a change row and a log.
+    staff: Ties every part to a need, and places each fallback.
+- dimension: deepDive
+  strong: Shows why the second side is certain, why numbers and tombstones end with Priya out, and why
+    a cache fill can't bring back an old answer.
+  weak: Names a queue or a log without saying how a crash or a resend is handled.
+  level:
+    mid: Sees a half-written follow once shown a crash.
+    senior: Walks the follow, unfollow and resent follow to the right end.
+    staff: Covers fencing, request ids, fill races and tombstone lifetime.
+- dimension: tradeoffs
+  strong: 'Says what each choice costs: lag on Nova''s side, a cache sized by its reads, counts some seconds
+    old, no jumping to a page.'
+  weak: Presents every choice as free.
+  level:
+    mid: Names the cost of the cache once asked.
+    senior: Weighs a cross-shard transaction against a change row and a log.
+    staff: Names a cost for every choice unasked, and says when they'd choose differently.
+- dimension: communication
+  strong: Starts simple, follows one follow through, and names what breaks before each change.
+  weak: Draws the final system first, and can't say why each part is there.
+  level:
+    mid: Explains each part when asked why it's there.
+    senior: Leads the design, naming what breaks before each change.
+    staff: Keeps time across phases, and steers toward the hardest open problem.
+notes: 'Never hand over a fix. When a candidate is stuck, ask a smaller question about the case, such
+  as what is saved when Priya is told done. Don''t describe a mechanism or give its sizes; the good answers
+  are for judging, not for saying. Listen for the two sides of a follow. Most candidates write both sides
+  in two calls; let their own crash walk-through show the gap rather than naming it. Two wrong roads look
+  alike and both fail: a transaction over both shards works but blocks follows when one shard is down,
+  and a queue written after the commit loses the follow if the server dies in between. Don''t call either
+  fine. The change row in the same commit is what survives. Push on the resent follow only once both sides
+  exist, and let the candidate run follow, unfollow, follow themselves. Keeping a copy of Nova''s count
+  on each graph server is the right answer for the crowd on Nova''s count, and isn''t the same as counting
+  follows locally, which is a wrong road. A candidate who keeps exact counts by scanning and caches them
+  is fine at mid level; ask what a cold cache costs. Judge by what the candidate reached alone: a step
+  reached only after a nudge counts a level lower. Keep to the phase minutes, and move on when a phase
+  runs out, so every phase gets asked.'

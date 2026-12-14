@@ -1,0 +1,744 @@
+# Social Graph Service: the story's spine, written before any other file, from the
+# question alone. Every other file of the question names these step ids. A number is
+# an id in numbers.yaml; a picture is an id in figures.yaml (map:<step> is the growing
+# map's stage for that step; <figure>:<group> is a staged figure shown up to that group).
+# Step ids name the trouble each step meets, never its answer, because the map's
+# groups carry them.
+outline: 1
+question: hld-social-graph-service
+
+hard: >-
+  One follow lives in two places: under Priya, who follows, and under Nova, who
+  is followed. The two sit on different machines, and both must end up right
+  after crashes, retries and changes that arrive out of order. And a few
+  accounts are followed by a large share of everyone, so one count or one list
+  gets more traffic than a machine takes.
+
+way_in:
+  main: grow-by-requirement
+  also: [grow-by-pressure, follow-one-thing]
+  why: >-
+    The service is defined by a short list of questions other features ask it.
+    One table of pairs answers them all on one machine, which a newcomer follows
+    in the first minute. Then the requirements arrive one at a time: the edges
+    outgrow a machine, a machine dies, "who follows Nova" scatters, a follow is
+    half written, changes come twice and out of order. Each one breaks the last
+    design, and one thing is fixed. Once writes are safe, the numbers take over:
+    the read rate, then Nova's count, her viral moment, her crowd of readers and
+    a fan paging deep into her list. One follow, Priya's of Nova, is followed
+    through every step, so the reader always sees where its two halves sit. The
+    problem set in the question (a follow, an unfollow and the follow again,
+    reaching Nova's side in that order) is paid off in step 6.
+
+example:
+  story: >-
+    Priya, an ordinary account, follows Nova, a singer with the most followers
+    in the product. We follow that one follow from Priya's tap to both of their
+    lists. A second later Priya changes her mind and unfollows. Later, Nova
+    releases a song and goes viral: thousands follow her each second, a huge
+    crowd reads her count, and one fan scrolls millions deep into her followers.
+    Omar is Priya's friend; they follow each other.
+  small: >-
+    The problem to keep in mind. Priya follows Nova, and a second later
+    unfollows. Parts of the system retry, so Nova's side hears three changes, in
+    this order: follow, unfollow, and the follow again, a resend. Is Priya in
+    Nova's followers?
+  values:
+    follower: Priya
+    star: Nova
+    friend: Omar
+    follow_number: 41
+    unfollow_number: 42
+
+scope:
+  asks:
+    - you: How many accounts, and how many does each follow?
+      them: 'About {{users}}, and each follows about {{avg_follows}} on average.'
+    - you: How often do connections change, and how often is the graph read?
+      them: 'About {{follow_changes_day}}. About {{dau}} are active a day, and each causes about {{reads_per_user}}.'
+    - you: Which questions must it answer?
+      them: Does A follow B, who does A follow, who follows B, both counts, and who are A's friends, the people A and B both follow back. Lists are paged.
+    - you: How big does one account get?
+      them: 'The biggest has {{top_followers}}. In a viral moment one account can gain {{hot_follow_peak}}.'
+    - you: How stale may an answer be?
+      them: A count or a follower list may be several seconds behind. A person must see their own follow at once. A follow must never silently disappear.
+    - you: Is a friend link different from a follow?
+      them: No. A follow points one way. A friend link is two follows that match.
+    - you: Can a change reach the service late, or twice?
+      them: Yes. Parts of the system retry, and a later change can overtake an earlier one.
+    - you: How far down a list do people read?
+      them: Some scroll very far into a famous account's followers, so a page can start millions in.
+  must:
+    - Record a follow and an unfollow. Once the person is told it's done, it is never lost.
+    - Say whether one account follows another, and whether two follow each other.
+    - List who an account follows, who follows it, and its friends, a page at a time.
+    - Give both counts for any account.
+  well:
+    - '{{peak_read_qps}} at peak, about {{read_write_ratio}} as many as the changes.'
+    - A check is one lookup, and a page one short read, however deep.
+    - Counts and follower lists may be several seconds behind. A person's own follow shows at once.
+    - A dead machine hurts only the accounts on it, and only for seconds.
+    - One famous account slows nobody else.
+  not_now:
+    - Recommendations, feeds, search, spam detection and profile data.
+    - Blocking and privacy rules. They come back in Go deeper.
+    - Follows that need approval, and newest-first lists. Both come back as variants for practice.
+
+numbers_that_matter:
+  - n: total_bytes
+    decides: The edges are far bigger than one machine, so they are spread over many, and storage sets how many.
+  - n: read_write_ratio
+    decides: Reads outnumber changes by far, so reads get a fast path of their own and writes can afford a careful one.
+  - n: peak_write_qps
+    decides: Changes are few, so a backlog after an outage drains in minutes.
+  - n: top_followers
+    decides: Counting one account's followers on demand is far too slow, so counts are stored.
+  - n: hot_follow_peak
+    decides: One stored count can't take a viral account's follows, so its count is split.
+
+steps:
+  - id: one-table
+    title: Answer every question with one table
+    reason:
+      kind: requirement
+      says: 'Other features ask five questions: does A follow B, who A follows, who follows B, the two counts, and who A''s friends are.'
+    idea: >-
+      A graph server takes every question and runs it on one database. The
+      database keeps one table of pairs, follower and followee, keyed by the
+      pair; each row is an edge, one follow. "Does Priya follow Nova" is one
+      lookup by key. "Who does Priya follow" is a short read of the rows that
+      start with Priya. An index on followee, a second copy of the keys sorted
+      the other way, makes "who follows Nova" a short read too. Friends are the
+      people in both of Priya's reads. A count is a COUNT over those rows.
+    moves: [simplest-design, real-sql]
+    cost: The index is a second copy of every edge. A count reads every row it counts; for Nova that is a lot of rows, and we come back to it.
+    leaves_open: At our size the table is far bigger than one machine.
+    numbers: []
+    term: index
+    pictures: [map:one-table, pairs-table]
+    ask: What's the simplest store that answers all five questions?
+    wrong:
+      - says: 'A graph database'
+        works_at_a_cost: 'every question is one hop, which a table answers; it still has to be spread over machines, the same work as here'
+      - says: 'Keep a list of followees inside each account''s profile'
+        breaks: '"who follows Nova" then reads every profile'
+    exit: Which question needs the index, and why?
+
+  - id: many-machines
+    title: Spread the edges over many machines
+    reason:
+      kind: number
+      n: total_bytes
+      against: shard_bytes
+      says: '{{edges}}, each kept twice by the table and its index, take {{total_bytes}}. One machine holds {{shard_bytes}}.'
+    idea: >-
+      Split the table into shards, each a database on its own machine, filled
+      to {{shard_fill}}: {{primaries}}. A row goes to the shard of its
+      follower, so all of Priya's rows sit together, with that shard's own
+      index on followee. To find a shard, hash the account's id into one of
+      {{logical_shards}} fixed pieces, and keep a small map from piece to
+      shard. A router, a lookup every graph server does, reads the map. Adding
+      a shard later moves whole pieces, not every account.
+    moves: [breaking-number, options-with-verdicts]
+    options:
+      - try: 'Split by ranges of account ids'
+        verdict: 'works at a cost'
+        why: 'new accounts all land in the newest range, so its shard takes more than its share of signups and their first follows'
+      - try: 'Hash each account straight onto a shard'
+        verdict: 'works at a cost'
+        why: 'adding a shard changes where most accounts live'
+      - try: 'Hash into fixed pieces, and map pieces to shards'
+        verdict: 'our pick'
+    cost: A map to keep right on every graph server. And "who follows Nova" now asks every shard, because her followers live wherever they hash.
+    leaves_open: Each shard is one machine. When it dies, its accounts can't follow anyone or be read.
+    numbers: [edges, total_bytes, shard_bytes, shard_fill, primaries, logical_shards]
+    term: shard
+    pictures: [map:many-machines, size, pieces, 'lookup:every-shard']
+    ask: The edges take {{total_bytes}}, and one machine holds {{shard_bytes}}. How do we split them, and how does a request find Priya's rows?
+    wrong:
+      - says: 'Split by ranges of account ids'
+        works_at_a_cost: 'every new account, and its first follows, lands on the newest shard'
+      - says: 'Hash the id, modulo the number of shards'
+        works_at_a_cost: 'adding one shard moves most accounts'
+    exit: Why hash into fixed pieces instead of straight onto shards?
+
+  - id: machine-dies
+    title: Keep working when a machine dies
+    reason:
+      kind: requirement
+      says: 'A shard''s machine dies at the evening peak. Its accounts must keep working, and a follow already answered "done" must not be lost.'
+    idea: >-
+      Each shard sits on {{replicas}}, copies of the same data: {{nodes}} in
+      all. One, the leader, takes every write. A follow is answered once the
+      leader and one other copy have it. If the leader is silent for
+      {{leader_timeout_s}}, the copies vote a new one, and only a copy holding
+      every answered write can win. Each leader has a term number, and copies
+      refuse writes from an older term, so a leader that was only slow can't
+      keep taking follows. Reads may go to any copy. For a few seconds after
+      Priya changes something, her app sends her reads to the leader, so she
+      sees her follow at once.
+    moves: [options-with-verdicts]
+    options:
+      - try: 'Copy to the others after answering'
+        verdict: breaks
+        why: 'the leader dies with the last follows on it, and the person was told they were done'
+      - try: 'Wait for every copy before answering'
+        verdict: 'works at a cost'
+        why: 'one slow copy stalls every follow on the shard'
+      - try: 'Wait for the leader and one copy'
+        verdict: 'our pick'
+    cost: >-
+      For a few seconds after a leader dies, follows on its accounts fail and the
+      app retries them. A retry is safe: the pair is the key, so a repeat changes
+      nothing. A copy may be a moment behind, which only others' reads see.
+    leaves_open: '"Who follows Nova" still asks every shard.'
+    numbers: [replicas, nodes, leader_timeout_s]
+    term: replica
+    pictures: [map:machine-dies, failover]
+    ask: A shard's machine dies mid-evening. What keeps its accounts working, and what keeps a follow already answered?
+    wrong:
+      - says: 'Copy to the others in the background'
+        breaks: 'the newest follows die with the leader, after the person was told they were done'
+      - says: 'Read everything from the leader'
+        works_at_a_cost: 'the copies sit idle, and only a person''s reads just after their own change need the leader'
+    exit: Why does a follow wait for one copy before it's answered?
+
+  - id: who-follows-nova
+    title: Find who follows Nova with one read
+    reason:
+      kind: example
+      says: 'A fan opens Nova''s followers. Her followers'' rows sit on whichever shard each follower hashes to, so one page asks every shard.'
+    idea: >-
+      Move the followee-sorted copy to the followee's shard. The out-list, on
+      Priya's shard, says whom Priya follows. The in-list, on Nova's shard, says
+      who follows Nova. Each is sorted by the other account's id. Now every
+      list reads one shard. A check reads the follower's out-list. A friend
+      check reads two out-lists: Priya's for Omar, and Omar's for Priya.
+      Priya's friends come from walking her out-list and in-list together, both
+      sorted and on her shard.
+    moves: [tiny-example, options-with-verdicts]
+    options:
+      - try: 'Ask every shard and merge'
+        verdict: breaks
+        why: 'every page of Nova''s followers becomes a read on every shard'
+      - try: 'Keep the followee-sorted copy on the followee''s shard'
+        verdict: 'our pick'
+    cost: 'Storage stays {{total_bytes}}, since the index already was a second copy. But a follow now writes two shards.'
+    leaves_open: Two writes on two machines. What if one is written and the other never is?
+    numbers: [total_bytes]
+    term: adjacency-list
+    pictures: [map:who-follows-nova, 'lookup:two-lists', both-sides]
+    ask: Nova's followers are spread over every shard. How do we make "who follows Nova" one read?
+    wrong:
+      - says: 'Ask every shard in parallel'
+        breaks: 'each follower page reads every shard, and one slow shard slows it'
+    exit: Which shard answers each of the five questions now?
+
+  - id: half-follow
+    title: Never lose the second half of a follow
+    reason:
+      kind: example
+      says: 'Priya taps follow. Her side is written, then the graph server dies before writing Nova''s. Priya sees she follows Nova. Nova''s list never shows Priya, and nothing remembers it was owed.'
+    idea: >-
+      One transaction on Priya's shard writes the out-edge and a change row: a
+      note that Nova's side is still owed. Priya is answered once it commits. A
+      relay on each shard sends committed change rows to a log, such as Kafka,
+      split by Priya's piece so one piece's changes keep their order. The
+      change row is deleted only once the log confirms it, and the log keeps it
+      for {{retention_h}}. An applier reads the log and writes the in-edge on
+      Nova's shard, and moves its place in the log once that write commits. If
+      Nova's shard is down, it puts the change on a retry log and moves on once
+      that confirms, so one dead shard doesn't stall changes for healthy ones.
+      So whatever stops, the change is held somewhere.
+    moves: [wrong-answer-failing, options-with-verdicts, numbered-flow]
+    options:
+      - try: 'One transaction over both shards'
+        verdict: 'works at a cost'
+        why: 'every follow waits on two shards, and a dead shard blocks every follow into its accounts'
+      - try: 'Write one side, then the other, in two calls'
+        verdict: breaks
+        why: 'a lost second call is never noticed'
+      - try: 'Write the follow to a lasting log first, and apply both sides from it'
+        verdict: 'works at a cost'
+        why: 'Priya can''t see her follow until it''s applied, and a log outage stops every follow'
+      - try: 'One side and a change row, then a log and an applier'
+        verdict: 'our pick'
+    cost: >-
+      Nova's list is a few seconds behind. If the applier stops for {{outage_min}}
+      at peak, about {{backlog_events}} wait on the log, and it clears them in
+      about {{drain_s}}. Meanwhile follows still work, and in-lists, friend
+      lists and follower counts lag.
+    leaves_open: A relay or applier that retries sends a change again, so Nova's side can get a change twice, or after a newer one.
+    numbers: [retention_h, outage_min, backlog_events, drain_s]
+    term: outbox
+    pictures: [map:half-follow, half-write, follow-path, applier-down]
+    ask: Priya's side is written and the server dies before Nova's. What could remember that Nova's side is owed?
+    wrong:
+      - says: 'Write both sides in two calls, and retry on failure'
+        breaks: 'if the server dies between them, nobody is left to retry'
+      - says: 'One transaction over both shards'
+        works_at_a_cost: 'every follow waits on two shards, and a dead shard blocks follows into it'
+      - says: 'Put the follow on a queue and answer at once'
+        breaks: 'a queue that drops on an outage loses a follow already answered'
+    exit: What is saved in the same commit as Priya's out-edge, and why does that make Nova's side certain?
+
+  - id: swapped-changes
+    title: Apply changes that come late or twice
+    reason:
+      kind: example
+      says: 'The problem: Priya follows Nova, then unfollows. The relay sends the follow, and the log''s confirm is lost. It sends the unfollow, then tries the follow again. Nova''s side hears follow, unfollow, follow.'
+    idea: >-
+      Each change carries a number from Priya's piece's own sequence, so one
+      place orders every change to that edge. The applier compares the change's
+      number with the one stored on Nova's side, and writes only if it is newer,
+      in one transaction on Nova's shard. An unfollow doesn't delete the row: it
+      leaves a tombstone, a row marked gone with its number, so a late follow
+      has something to be older than. Priya's out-row is marked gone too, in
+      the same transaction. Checks, pages and counts skip tombstones. A
+      tombstone is cleared after a week, far past the log's {{retention_h}}, and
+      the cleanup holds off while any older change still waits in a change row
+      or a retry log.
+    worked: >-
+      The follow is 41 and the unfollow 42. Nova's side stores 41, live, then
+      42, gone. The resent follow is 41, not newer than 42, so it is ignored.
+      Priya stays out of Nova's followers. Had the unfollow deleted the row, the
+      resent follow would find nothing and write Priya back in.
+    moves: [tiny-example, wrong-answer-failing]
+    cost: >-
+      Tombstones take space until they are cleared, and the sequence moves with
+      its piece. A follow request the app retries late gets a new number, so
+      the app sends a request id, which Priya's shard checks and stores in the
+      out-edge's transaction and remembers for a day.
+    leaves_open: Writes are safe now. But reads are {{read_write_ratio}} as many as the changes.
+    numbers: [retention_h, read_write_ratio]
+    term: tombstone
+    pictures: ['priya-changes:outcome', nova-row]
+    ask: Nova's side hears follow, unfollow, then the follow again. How does it end with Priya out?
+    wrong:
+      - says: 'Apply each change as it arrives'
+        breaks: 'Priya ends in Nova''s followers after she unfollowed'
+      - says: 'Compare timestamps from the servers'
+        breaks: 'two servers'' clocks disagree, so a later change can carry an earlier time'
+      - says: 'Delete the row on unfollow'
+        breaks: 'the resent follow finds no row, and writes Priya back in'
+    exit: Why must an unfollow leave a row behind, and for how long?
+
+  - id: busy-reads
+    title: Take the repeated reads off the shards
+    reason:
+      kind: number
+      n: peak_read_qps
+      against: node_cap_total
+      says: 'At peak {{peak_read_qps}} arrive. Every copy of every shard together takes {{node_cap_total}} at the load we plan, so reads alone are {{no_cache_over}} that. It is under what the copies take flat out, {{node_cap_raw}}, which leaves nothing for a burst or a dead machine.'
+    idea: >-
+      Most reads repeat: the same check, the same count, many times a minute. A
+      cache, a fast store in memory, keeps recent answers, such as Redis. We
+      assume it answers all but {{cache_miss}}, so the shards run at
+      {{store_util}} of the plan; they'd take misses up to {{miss_limit}}. A
+      follow or unfollow writes its new answer into the cache, with the edge's
+      number from step 6, and the applier writes it too, so a graph server that
+      dies before its cache write leaves nothing wrong. Every cache write lands
+      only if its number is newer, in one step on the cache, so a fill from a
+      copy that is behind can't bring an old "no" back. A "no" from a missing
+      row has number zero. A check also expires after an hour; counts and first
+      pages have no number and expire after {{count_ttl_s}}. Only reads in the
+      few seconds after a person's own change go to the leader. If one cache
+      server dies, its slice misses; if all do, graph servers shed lists and
+      counts before checks.
+    moves: [breaking-number, options-with-verdicts]
+    options:
+      - try: 'Add more copies of each shard'
+        verdict: 'works at a cost'
+        why: '{{copies_needed}} of each shard, {{extra_nodes}} more machines, each holding a whole shard on disk, with nothing to spare'
+      - try: 'A cache, with the follow writing its new answer'
+        verdict: 'our pick'
+    cost: 'Reads set its size: {{cache_servers}}, far fewer than {{extra_nodes}} more copies; memory alone needs {{cache_mem_servers}}. Others may see an answer a few seconds old.'
+    leaves_open: A count is still a COUNT over rows when the cache misses. For Nova that's every one of her followers.
+    numbers: [peak_read_qps, node_cap_total, no_cache_over, cache_miss, store_util, miss_limit, cache_servers, count_ttl_s]
+    term: cache
+    pictures: [map:busy-reads, 'read-load:after', stale-fill]
+    ask: Reads at peak are {{no_cache_over}} what all our copies take at the planned load. Most of them repeat. What do we add?
+    wrong:
+      - says: 'Delete the cached answer when Priya follows'
+        breaks: 'a miss that reads a copy just behind fills the old "no" back a moment later'
+      - says: 'More copies of every shard'
+        works_at_a_cost: '{{extra_nodes}} more machines, each with a whole shard on disk, against {{cache_servers}} for a cache'
+    exit: Why does a follow write its answer into the cache with a number, instead of deleting it?
+
+  - id: nova-count
+    title: Show Nova's follower count without counting
+    reason:
+      kind: number
+      n: count_scan_s
+      says: 'Nova has {{top_followers}}. Counting them on a miss takes {{count_scan_s}}.'
+    idea: >-
+      Store each account's two counts as rows. Priya's following count moves in
+      the same transaction as her out-edge. Nova's follower count moves in the
+      applier's transaction on her shard, and only when the edge really
+      changes. So the resent follow from step 6, which changes nothing, adds
+      nothing.
+    moves: [breaking-number]
+    cost: Every follow of Nova updates one row.
+    leaves_open: What happens to that row when Nova goes viral?
+    numbers: [top_followers, count_scan_s]
+    term: denormalized-count
+    pictures: [map:nova-count, count-cost]
+    ask: Counting Nova's followers takes {{count_scan_s}}. What do we keep instead?
+    wrong:
+      - says: 'Count by scanning, and cache the answer'
+        works_at_a_cost: 'every miss still takes {{count_scan_s}}, and a cold cache after a restart takes it for every star'
+      - says: 'Add one to the count whenever a change arrives'
+        breaks: 'the resent follow counts twice'
+    exit: Why does the follower count move only when the edge really changes?
+
+  - id: viral-follows
+    title: Take thousands of follows a second on one count
+    reason:
+      kind: number
+      n: hot_follow_peak
+      against: row_update_cap
+      says: 'Nova goes viral: {{hot_follow_peak}}, all on one count row. Each update holds the row''s lock until a copy confirms it, so the row takes {{row_update_cap}}. That is {{single_row_over}} too many.'
+    idea: >-
+      Split Nova's follower count into {{stripes}} parts. The applier adds each
+      follow to one part, picked at random, in the same transaction as the
+      in-edge. A read adds the parts. Ordinary accounts keep one part. When an
+      account's follow rate climbs past what its parts take, the applier adds
+      rows for more parts, and reads sum whatever parts exist. The in-edges
+      themselves are new rows, which don't wait on each other, so Nova's leader
+      takes them.
+    moves: [breaking-number, options-with-verdicts]
+    options:
+      - try: 'A bigger machine for Nova''s shard'
+        verdict: breaks
+        why: 'the limit is one row''s lock, not the machine'
+      - try: 'Sum a second of Nova''s follows in the applier, and write once'
+        verdict: 'works at a cost'
+        why: 'Nova''s follows reach every applier, so her row still takes one write per applier each second, and that grows as appliers are added'
+      - try: 'Split the count into parts'
+        verdict: 'our pick'
+    cost: A read of the count is now several rows.
+    leaves_open: A huge crowd reads Nova's count at once.
+    numbers: [hot_follow_peak, row_update_cap, single_row_over, stripes]
+    term: striped-counter
+    pictures: [map:viral-follows, 'follow-rate:parts', count-parts]
+    ask: Nova's count row takes {{row_update_cap}}, and {{hot_follow_peak}} arrive. What do we change?
+    wrong:
+      - says: 'A bigger machine'
+        breaks: 'every follow still waits on one row''s lock'
+      - says: 'Update the count outside the in-edge''s transaction'
+        breaks: 'a crash between them leaves the count wrong until a recount finds it'
+    exit: How many parts does Nova's count need, and why not one per follower?
+
+  - id: crowd-reads
+    title: Serve one count to a huge crowd
+    reason:
+      kind: number
+      n: count_read_rate
+      against: cache_read_cap
+      says: 'Nova''s count is read {{count_read_rate}}. It is one entry, so one cache server, which takes {{cache_read_cap}}, gets every read: {{hot_over_cache}} what we plan for it. And each time the entry expires, every read before the refill misses together onto her shard.'
+    idea: >-
+      Each graph server keeps the counts it reads most in its own memory for
+      {{count_ttl_s}}. Then each of the {{app_servers}} asks the cache once in
+      that time, so Nova's cache server sees about {{hot_refill}}, however big
+      the crowd gets. The cache lets one refill through at a time, so her shard
+      sees one read each time the entry expires.
+    moves: [breaking-number, options-with-verdicts]
+    options:
+      - try: 'Cache it longer in the shared cache'
+        verdict: breaks
+        why: 'the misses come less often, but one cache server still takes every read'
+      - try: 'Let one refill through at a time'
+        verdict: 'works at a cost'
+        why: 'stops the burst on the shard, and one cache server still takes every read'
+      - try: 'Copy the count onto several cache servers'
+        verdict: 'works at a cost'
+        why: 'reads spread out, but every refill must write all the copies'
+      - try: 'A copy in each graph server''s memory'
+        verdict: 'our pick'
+    cost: 'A count can be up to {{count_stale_s}} old, plus the appliers'' lag, and two servers may show slightly different counts.'
+    leaves_open: A fan scrolls far into Nova's followers.
+    numbers: [count_read_rate, cache_read_cap, hot_over_cache, app_servers, count_ttl_s, hot_refill, count_stale_s]
+    term: hot-key
+    pictures: [map:crowd-reads, 'count-reads:local', local-copy]
+    ask: Nova's count is read {{count_read_rate}}. Where do all those reads land, and how do we spread them?
+    wrong:
+      - says: 'Cache it longer in the shared cache'
+        breaks: 'one cache server still takes every read of it, and the misses still come, only less often'
+      - says: 'More copies of Nova''s shard'
+        breaks: 'the reads stop at the cache server first; the shard is not where they pile up'
+    exit: Why does Nova's cache server see the same reads however big the crowd gets?
+
+  - id: deep-page
+    title: Page deep into Nova's followers
+    reason:
+      kind: example
+      says: 'A fan asks for the next page of Nova''s followers after {{deep_offset}}. Skipping that many rows takes {{deep_page_s}}, and every page deeper costs more.'
+    idea: >-
+      Start each page after the last id the fan saw. Nova's in-list is sorted
+      by follower id, so a page is one short read after that id, and costs the
+      same at any depth. It skips tombstones as it reads. A new follow doesn't
+      shift the pages already read. Her whole list is {{top_in_bytes}}, which
+      one shard holds easily.
+    moves: [wrong-answer-failing, options-with-verdicts]
+    options:
+      - try: 'Skip a number of rows, then read a page'
+        verdict: breaks
+        why: 'a deep page passes over every row before it'
+      - try: 'Start after the last id seen'
+        verdict: 'our pick'
+    cost: Nobody can jump to page nine thousand. Pages come in id order, not newest first.
+    leaves_open: Nothing. This is the final design.
+    numbers: [deep_offset, deep_page_s, top_in_bytes]
+    term: cursor-paging
+    pictures: ['paging:skip', 'paging:after']
+    ask: A fan wants followers after {{deep_offset}}. How does the shard find them without passing over the rest?
+    wrong:
+      - says: 'Skip that many rows and read a page'
+        breaks: 'the shard passes over every row before it, each page more than the last'
+    exit: Why does every page cost the same now, and what did we give up?
+
+final:
+  picture: map:crowd-reads
+  flows:
+    - id: flow-follow
+      title: Priya follows Nova, end to end
+      lines:
+        - Priya's app asks a graph server to record that Priya follows Nova, with a request id.
+        - The router finds Priya's piece, and its shard's leader.
+        - One transaction checks and stores the request id, and writes the out-edge, a change row with the next number, and one more on Priya's following count.
+        - Once one other copy has it too, the graph server writes "yes" with its number into the cache, and answers Priya.
+        - The relay sends the change row to the log, and deletes it once the log confirms.
+        - The applier finds Nova's shard, and writes the in-edge and adds to one part of her count, in one transaction, because the number is newer. Then it writes the answer into the cache, newer-only.
+    - id: flow-check
+      title: Does Omar follow Priya?
+      lines:
+        - A feature asks whether Omar follows Priya.
+        - The graph server reads the cache, and on a hit answers.
+        - On a miss, the router finds Omar's shard, and a copy reads one row of his out-list.
+        - The answer and its number go into the cache, and back to the feature.
+    - id: flow-page
+      title: A fan opens Nova's followers
+      lines:
+        - The graph server has Nova's count in its own memory, and answers it.
+        - For the page, the router finds Nova's shard.
+        - A copy reads the next page after the last id the fan saw, skipping tombstones, and returns it with its last id.
+  stored: stores
+
+recap:
+  picture: map:crowd-reads
+  check_yourself: from-exits      # one question per step, from each step's exit
+
+go_deeper:
+  - id: two-sides-disagree
+    title: 'When the two sides disagree'
+    covers: 'the repair job that compares out-lists with in-lists both ways and recounts, a recount while follows keep landing, rebuilding in-lists from out-lists if the log lost data, and moving a restored shard''s sequences past numbers already used'
+    pictures: [repair]
+  - id: adding-a-shard
+    title: 'Adding a shard while follows arrive'
+    covers: 'copying a piece while writes continue, the short pause, the map''s version, the old shard refusing old-version reads and writes from graph servers and appliers, and the change rows and sequence moving with the piece'
+    pictures: [piece-move]
+  - id: huge-list
+    title: 'Splitting a huge follower list'
+    covers: 'when one list is too hot for its shard: pieces by a hash of the follower, each holding its own count parts, and a page merged from every piece'
+  - id: delete-account
+    title: 'Deleting an account with a huge following'
+    covers: 'an account with millions of followers deleted: its edges removed in batches by a background job, each batch an ordinary set of unfollows through the same log, and graph servers filtering a set of deleted ids at once'
+  - id: common-follows
+    title: 'Which people I follow also follow Nova'
+    covers: 'intersecting Priya''s out-list with Nova''s in-list, both sorted by id, by walking them together, and why a big in-list is probed rather than walked'
+  - id: blocking
+    title: 'Blocking and privacy rules'
+    covers: 'a separate store checked while reading, so a rule change rewrites no edges, and pages filtered after they are read'
+  - id: regions
+    title: 'Several regions'
+    covers: 'a home region for each account''s writes, copies elsewhere for reads, and the log carrying changes across'
+  - id: breaks-first
+    title: 'What breaks first, and what we watch'
+    covers: 'applier lag, one famous account, a cold cache after a restart, a leader, and the two sides drifting: a signal and an action for each'
+
+pictures:
+  - id: question
+    shows: 'Other features asking the service its five questions'
+    kind: 'question picture'
+    look: sketch
+    where: question
+  - id: map
+    shows: 'The system, a stage per step'
+    kind: 'growing system map'
+    look: sketch
+    where: 'every step'
+    stages: [one-table, many-machines, machine-dies, who-follows-nova, half-follow, busy-reads, nova-count, viral-follows, crowd-reads]
+    note: 'one database becomes shards with a shard map at many-machines; copies at machine-dies; out- and in-lists at who-follows-nova; relay, log and applier at half-follow; cache at busy-reads; count rows at nova-count; count parts at viral-follows; counts kept in each graph server at crowd-reads; swapped-changes and deep-page show the stage before'
+  - id: priya-changes
+    shows: 'Follow, unfollow, follow again reaching Nova''s side, then with their numbers'
+    kind: 'arrivals in a row, two stages'
+    look: sketch
+    where: [question, swapped-changes]
+    stages: [arrivals, outcome]
+  - id: pairs-table
+    shows: 'The table of pairs and its index, with example rows'
+    kind: tables
+    look: clean
+    where: one-table
+  - id: size
+    shows: 'All rows with their index against one machine, to scale'
+    kind: 'bar chart to scale'
+    look: clean
+    where: many-machines
+  - id: pieces
+    shows: 'Accounts hashed into fixed pieces, and a map from pieces to shards'
+    kind: 'hand-made drawing'
+    look: sketch
+    where: many-machines
+  - id: lookup
+    shows: '"Who follows Nova": every shard asked, then one in-list read'
+    kind: 'side-by-side shards, two stages'
+    look: sketch
+    where: [many-machines, who-follows-nova]
+    stages: [every-shard, two-lists]
+  - id: failover
+    shows: 'A leader dies: a follow fails, a copy is voted in, the retry lands, the old leader is refused'
+    kind: timeline
+    look: clean
+    where: machine-dies
+  - id: both-sides
+    shows: 'Out-lists and in-lists on three shards, with Priya, Omar and Nova'
+    kind: 'tables on three shards'
+    look: clean
+    where: who-follows-nova
+  - id: half-write
+    shows: 'Two calls: Priya''s side written, the server dies, Nova''s side never'
+    kind: 'step-through'
+    look: sketch
+    where: half-follow
+  - id: follow-path
+    shows: 'One transaction, the relay, the log and the applier'
+    kind: 'sequence, a message at a time'
+    look: sketch
+    where: half-follow
+  - id: applier-down
+    shows: 'Half an hour without the applier: follows go on, changes wait, the backlog drains'
+    kind: timeline
+    look: clean
+    where: half-follow
+  - id: nova-row
+    shows: 'Nova''s row for Priya as each of the three changes lands, kept or deleted'
+    kind: 'table, step-through'
+    look: clean
+    where: swapped-changes
+  - id: read-load
+    shows: 'Peak reads against what all copies take, and what reaches them after, to scale'
+    kind: 'bar chart to scale'
+    look: clean
+    where: busy-reads
+    stages: [peak, after]
+  - id: stale-fill
+    shows: 'A follow writes "yes"; a fill from a copy behind brings "no" and is refused'
+    kind: 'sequence'
+    look: sketch
+    where: busy-reads
+  - id: count-cost
+    shows: 'Nova''s count read two ways: counted on a miss, or stored'
+    kind: 'cells in strips'
+    look: sketch
+    where: nova-count
+  - id: follow-rate
+    shows: 'Nova''s follows a second against one count row, and against each part'
+    kind: 'bar chart to scale'
+    look: clean
+    where: viral-follows
+    stages: [rates, parts]
+  - id: count-parts
+    shows: 'Follows landing on parts of Nova''s count, and a read adding them'
+    kind: 'hand-made drawing'
+    look: sketch
+    where: viral-follows
+  - id: count-reads
+    shows: 'Reads of Nova''s count against one cache server, and what reaches it after'
+    kind: 'bar chart to scale'
+    look: clean
+    where: crowd-reads
+    stages: [rates, local]
+  - id: local-copy
+    shows: 'Graph servers each holding Nova''s count; a trickle reaches the cache'
+    kind: 'hand-made drawing'
+    look: sketch
+    where: crowd-reads
+  - id: paging
+    shows: 'A deep page: skipping rows against starting after the last id'
+    kind: 'hand-made drawing, two stages'
+    look: sketch
+    where: deep-page
+    stages: [skip, after]
+  - id: flow-follow
+    shows: 'Priya follows Nova, end to end'
+    kind: 'numbered flow'
+    look: sketch
+    where: final
+  - id: flow-check
+    shows: 'Does Omar follow Priya?'
+    kind: 'numbered flow'
+    look: sketch
+    where: final
+  - id: flow-page
+    shows: 'A fan opens Nova''s followers'
+    kind: 'numbered flow'
+    look: sketch
+    where: final
+  - id: stores
+    shows: 'What''s stored where'
+    kind: tables
+    look: clean
+    where: final
+  - id: repair
+    shows: 'The repair job comparing both sides and recounting'
+    kind: 'sequence'
+    look: sketch
+    where: 'go deeper'
+  - id: piece-move
+    shows: 'Moving one piece to a new shard while follows arrive'
+    kind: 'sequence'
+    look: sketch
+    where: 'go deeper'
+
+# numbers_draft: ids for numbers.yaml, with formula sketches. Givens first.
+#   givens: users, avg_follows, entry_bytes, shard_bytes, shard_fill, replicas,
+#     leader_timeout_s, logical_shards, dau, reads_per_user, peak_factor,
+#     cache_miss, cached_per_user, answer_bytes, cache_node_bytes,
+#     node_read_cap, node_util, follow_changes_day, top_followers, scan_rows_s,
+#     hot_follow_peak, row_update_cap, count_read_rate, cache_read_cap,
+#     app_servers, count_ttl_s, outage_min, applier_rate, retention_h,
+#     deep_offset, end_min (the applier figure's axis end)
+#   edges            = users * avg_follows
+#   entries          = edges * 2                                (aside: table and index)
+#   total_bytes      = entries * entry_bytes
+#   primaries        = ceil(total_bytes / (shard_bytes * shard_fill / 100))
+#   nodes            = primaries * replicas
+#   shards_per_node  = logical_shards / primaries               (aside)
+#   read_qps         = dau * reads_per_user / DAY               (aside)
+#   peak_read_qps    = read_qps * peak_factor
+#   node_cap_total   = nodes * node_read_cap * node_util / 100
+#   node_cap_raw     = nodes * node_read_cap
+#   no_cache_over    = peak_read_qps / node_cap_total
+#   copies_needed    = ceil(peak_read_qps / (primaries * node_read_cap * node_util / 100))
+#   extra_nodes      = (copies_needed - replicas) * primaries
+#   store_read_qps   = peak_read_qps * cache_miss / 100         (aside)
+#   store_util       = 100 * store_read_qps / node_cap_total
+#   miss_limit       = 100 * node_cap_total / peak_read_qps
+#   cache_bytes      = dau * cached_per_user * answer_bytes     (aside)
+#   cache_mem_servers = ceil(cache_bytes / (cache_node_bytes * node_util / 100))
+#   cache_servers    = ceil(peak_read_qps / (cache_read_cap * node_util / 100))
+#   count_stale_s    = 2 * count_ttl_s
+#   write_qps        = follow_changes_day / DAY                 (aside)
+#   peak_write_qps   = write_qps * peak_factor
+#   read_write_ratio = read_qps / write_qps
+#   backlog_events   = peak_write_qps * outage_min * 60
+#   drain_s          = backlog_events / (applier_rate - peak_write_qps)
+#   count_scan_s     = top_followers / scan_rows_s
+#   single_row_over  = hot_follow_peak / row_update_cap
+#   stripes          = ceil(hot_follow_peak / (row_update_cap * node_util / 100))
+#   stripe_load      = hot_follow_peak / stripes                (aside)
+#   hot_over_cache   = count_read_rate / (cache_read_cap * node_util / 100)
+#   hot_refill       = app_servers / count_ttl_s
+#   top_in_bytes     = top_followers * entry_bytes
+#   deep_page_s      = deep_offset / scan_rows_s
