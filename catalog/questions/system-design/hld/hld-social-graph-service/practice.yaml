@@ -1,0 +1,202 @@
+# Practice on your own: the plan, and the checkpoints a design must pass, three hints each.
+brief: Design the service that stores who follows whom in a large social product. It answers whether one
+  account follows another, who follows whom, both counts and a person's friends, a page at a time. A follow
+  must never be lost. At peak it gets {{peak_read_qps}}, and the biggest account has {{top_followers}}.
+plan:
+- part: 'Scope: the questions, how stale, how big'
+  minutes: 5
+- part: A first design, then spread it over machines
+  minutes: 10
+- part: Both sides of a follow, kept right
+  minutes: 15
+- part: Reads, counts and the famous account
+  minutes: 10
+- part: Deep pages and what breaks first
+  minutes: 5
+checkpoints:
+- id: five-questions
+  case: Walk through each of the five questions on your design. Which one reads the most?
+  passes: A check is one lookup and a list one short read of sorted keys. Only a count reads many rows,
+    until counts are stored.
+  steps:
+  - one-table
+  - nova-count
+  hints:
+  - Each follow is a pair. Which column does each question look up by?
+  - '''Who follows Nova'' needs her followers'' rows together.'
+  - A table keyed by the pair, plus an index sorted by followee.
+- id: find-priya
+  case: A request about Priya arrives. How does a graph server find the machine with her rows?
+  passes: It hashes her id into a fixed piece, and a small map names the shard that holds that piece.
+  steps:
+  - many-machines
+  hints:
+  - Her rows should all sit on one machine.
+  - Hash her id, but not straight onto a machine.
+  - Hash into many fixed pieces, and keep a map from piece to shard.
+- id: add-shard
+  case: Next year you add a shard. How many accounts change machine?
+  passes: Only those in the pieces that move. Whole pieces move; no account changes piece.
+  steps:
+  - many-machines
+  - adding-a-shard
+  hints:
+  - What would 'hash modulo the number of shards' do?
+  - Keep the hash's target fixed.
+  - Hash into fixed pieces, and move pieces between shards.
+- id: leader-dies
+  case: Priya is told her follow is done, and the shard's leader dies a moment later. Is her follow still
+    there?
+  passes: Yes. It was answered only once a second copy had it, and only a copy that has it can win the
+    vote.
+  steps:
+  - machine-dies
+  hints:
+  - Where was the follow when she was told 'done'?
+  - Copying in the background loses the newest writes.
+  - Answer once the leader and one copy have it, and vote only for an up-to-date copy.
+- id: old-leader
+  case: The old leader was only slow. It comes back and takes a follow. What happens?
+  passes: 'The copies refuse it: its term number is older than the new leader''s.'
+  steps:
+  - machine-dies
+  hints:
+  - Two machines both think they lead.
+  - Each leader could carry a number.
+  - A term number, and copies refuse writes from an older term.
+- id: one-read
+  case: A fan opens a page of Nova's followers. How many shards does it read?
+  passes: 'One: Nova''s, where her in-list is kept sorted by follower id.'
+  steps:
+  - who-follows-nova
+  hints:
+  - Where do her followers' rows sit if they're kept by follower?
+  - Each edge could be kept twice.
+  - Keep an in-list on the followee's shard, beside the out-list on the follower's.
+- id: server-dies
+  case: Priya's side is written, and the graph server dies before Nova's. Does Nova's list ever show Priya?
+  passes: Yes. A change row was committed with the out-edge; a relay sends it to the log and an applier
+    writes Nova's side.
+  steps:
+  - half-follow
+  hints:
+  - What was written in the one transaction you can count on?
+  - A note of what's still owed could go in it.
+  - Write a change row with the out-edge, then a relay, a log and an applier finish Nova's side.
+- id: applier-stops
+  case: The appliers stop for {{outage_min}} at the peak. What do people see, and how long until it's
+    right?
+  passes: Follows still work and Priya sees hers. Nova's list and count lag; {{backlog_events}} wait and
+    clear in about {{drain_s}}.
+  steps:
+  - half-follow
+  hints:
+  - Which writes need the applier, and which don't?
+  - Count the changes that pile up.
+  - Changes at peak times the outage, drained at the applier's spare rate.
+- id: one-shard-down
+  case: Nova's shard is down for a minute while people follow her. Do follows of accounts on healthy shards
+    wait too?
+  passes: No. The applier puts each change for Nova's shard on a retry log and moves on. A retry worker
+    applies them when her shard is back, and their numbers make the late arrival safe.
+  steps:
+  - half-follow
+  - swapped-changes
+  hints:
+  - One split of the log holds changes for many shards.
+  - The applier shouldn't wait on one stuck change.
+  - Park changes for a down shard on a retry log, and apply them when it's back.
+- id: resent-follow
+  case: Nova's side hears follow, unfollow, then the follow again. Is Priya in her followers?
+  passes: No. The follow is 41 and the unfollow 42; the resent 41 isn't newer than the tombstone's 42,
+    so it's ignored.
+  steps:
+  - swapped-changes
+  hints:
+  - Apply as they arrive, and what's the last word?
+  - Changes need an order that doesn't depend on arrival.
+  - A number per change from Priya's piece, applied only if newer, and an unfollow that leaves a row marked
+    gone.
+- id: app-retry
+  case: Priya's follow request times out, and her app sends it again after she has unfollowed. Does she
+    follow Nova?
+  passes: No. The request carries an id; Priya's shard remembers it and answers the repeat with the first
+    answer.
+  steps:
+  - swapped-changes
+  hints:
+  - The server would give the retry a fresh number.
+  - The app knows it's the same request.
+  - Send a request id, and remember ids on Priya's shard for a day.
+- id: stale-no
+  case: Priya follows Nova. A moment earlier, a miss read a copy that hadn't got it yet. Can someone see
+    'no' afterwards?
+  passes: No. The cache holds 'yes, 41', and the fill's 'no' has an older number, so it's refused.
+  steps:
+  - busy-reads
+  hints:
+  - What if the follow deletes the cached answer?
+  - The fill could land after the follow.
+  - Write the answer with its number, and let a fill land only if it's newer.
+- id: viral-count
+  case: Nova gains {{hot_follow_peak}}. Does her follower count keep up?
+  passes: Yes. Her count is split into {{stripes}}; each follow adds to one at random, and a read adds
+    them up.
+  steps:
+  - nova-count
+  - viral-follows
+  hints:
+  - How many updates a second does one row take?
+  - The limit is one row's lock.
+  - Split the count into parts that take follows side by side.
+- id: count-crowd
+  case: '{{count_read_rate}} read Nova''s count. Which machine takes them?'
+  passes: Mostly the graph servers, each keeping it in memory for {{count_ttl_s}}. The cache sees about
+    {{hot_refill}}.
+  steps:
+  - crowd-reads
+  hints:
+  - In a shared cache, one entry lives on one server.
+  - There are many graph servers.
+  - Keep busy counts in each graph server's memory for a few seconds.
+- id: deep-page
+  case: A fan asks for followers after {{deep_offset}}. How long does that page take?
+  passes: 'One short read: it starts after the last id the fan saw, since the in-list is sorted by follower
+    id.'
+  steps:
+  - deep-page
+  hints:
+  - What does skipping a number of rows cost?
+  - The fan already knows the last id they saw.
+  - Start the page after that id, not after a count of rows.
+self_check:
+  mid:
+  - I asked which questions, how stale and how big the biggest account is.
+  - I sharded by follower and kept copies of each shard.
+  - I added a cache for repeated reads.
+  - I stored counts instead of counting.
+  senior:
+  - I kept each follow under both accounts.
+  - I made Nova's side certain with a change row in the same commit, a log and an applier.
+  - I ordered changes with numbers and kept tombstones.
+  - I answered a follow once a majority of copies had it.
+  - I split a viral account's count.
+  staff:
+  - I fenced an old leader with a term number.
+  - I worked the applier's backlog and what people see meanwhile.
+  - I covered app retries, cache fills racing a follow, and when tombstones go.
+  - I kept busy counts on the graph servers, and paged after the last id.
+  - I covered repair, moving a piece, and splitting a huge list.
+variants:
+- id: approval
+  title: Follows that need approval
+  change: Private accounts must approve each follow. Where does a pending request live, and what changes
+    when it's approved?
+- id: newest-first
+  title: Newest followers first
+  change: Nova's followers list must show the newest first. What goes into the in-list's key, and how
+    do pages and tombstones keep their order?
+- id: suggestions
+  title: People you may know
+  change: Suggest accounts followed by the people Priya follows. Which lists do you read, and how do you
+    keep it cheap for someone who follows thousands?

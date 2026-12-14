@@ -1,0 +1,484 @@
+# Sam's lesson for Social Graph Service: one entry per outline step, in its order, written ahead for speech.
+# Numbers are {{id}} from numbers.yaml; a board is a figure, figure@group, or map@step.
+steps:
+- step: one-table
+  frame: We're building the service that stores who follows whom. Other features ask it five questions
+    all day. Let's start with the simplest thing that answers them.
+  ask: What's the simplest store that answers all five questions?
+  answers:
+    right:
+    - One table of pairs, follower and followee, keyed by the pair, with an index on followee.
+    - A table of follows in one database. Look up by follower, and add a second sorted copy by followee.
+    wrong:
+    - says: A graph database
+      breaks: It would work, at a cost. Every question here is one hop, which a table answers well. And
+        a graph database still has to be spread over machines, which is the same work we'll do anyway.
+    - says: Keep a list of followees inside each account's profile
+      breaks: Then 'who follows Nova' has to read every profile in the product.
+    - says: Keep a count column on each account
+      breaks: Good instinct, and we'll get there in step 8. For now, a count over the rows works on one
+        machine, so keep it simple.
+  hint: Each follow is a pair of accounts. Which column would you look up by, for each question?
+  beats:
+  - say: Meet the cast. Priya is an ordinary account. Nova is a singer, the most followed account in the
+      product. Omar is Priya's friend, and they follow each other.
+    board: question
+  - say: A graph server is a server that takes every question from apps and other features. For now, it
+      runs each one on one database.
+    board: map@one-table
+    note: 'graph server: takes every question'
+  - say: 'The database keeps one table of pairs: follower and followee. Each row is an edge, one follow
+      from one account to another.'
+    board: pairs-table@table
+    note: 'edge: one follow'
+  - say: The table is sorted by its key, follower first. So 'does Priya follow Nova' is one lookup, and
+      'whom does Priya follow' reads her rows, which sit together.
+  - say: '''Who follows Nova'' is harder, since her followers'' rows are spread through the table. So
+      add an index: a second copy of the keys, sorted by followee.'
+    board: pairs-table@index
+    note: 'index: the keys sorted another way'
+  - say: Priya's friends are people she follows who follow her back. One query joins her two lists. And
+      a count is a count over those rows.
+  - say: 'The cost: the index is a second copy of every edge. And a count reads every row it counts, which
+      for Nova is a lot. We''ll come back to that.'
+  term: index
+- step: many-machines
+  frame: 'Now the size. There are {{edges}}: {{users}} following {{avg_follows}} each.'
+  ask: The edges take {{total_bytes}}, and one machine holds {{shard_bytes}}. How do we split them, and
+    how does a request find Priya's rows?
+  answers:
+    right:
+    - Split into shards by follower. Hash each account into one of many fixed pieces, and keep a small
+      map from piece to shard.
+    - Hash the follower's id to pick where its rows live, through fixed pieces so adding a machine moves
+      whole pieces.
+    wrong:
+    - says: Split by ranges of account ids
+      breaks: It works at a cost. New accounts all land in the newest range, so that shard takes more
+        than its share of signups and their first follows.
+    - says: Hash the id, modulo the number of shards
+      breaks: It works at a cost. Adding one shard changes the answer for most accounts, so most rows
+        move.
+    - says: Put a cache in front
+      breaks: A cache keeps answers to reads. It doesn't hold the {{total_bytes}} of edges, which is the
+        problem here. We'll add one in step 7, for the reads.
+  hint: Which account's rows should sit together, so 'whom does Priya follow' stays one read?
+  beats:
+  - say: Each edge sits twice, in the table and in its index, at a few dozen bytes a row. {{edges}} kept
+      twice take {{total_bytes}}.
+    board: size
+    note: '{{total_bytes}} against {{shard_bytes}}'
+  - say: 'One machine holds {{shard_bytes}}. So split the table into shards: slices of it, each a database
+      on its own machine.'
+    note: 'shard: a slice on its own machine'
+  - say: We fill each one to {{shard_fill}}, so it has room to grow. {{total_bytes}} over half of {{shard_bytes}}
+      each is {{primaries}}.
+    board: map@many-machines
+  - say: A row goes to its follower's shard. So all of Priya's rows sit together, and her shard keeps
+      its own index on followee.
+  - say: To pick Priya's shard, hash her id. A hash turns an id into a number that looks random, the same
+      number every time.
+    board: pieces@accounts
+  - say: We hash each account into one of {{logical_shards}} fixed pieces, numbered buckets that never
+      change. A small map says which shard holds each piece.
+    board: pieces@mapped
+    note: fixed pieces, and a map to shards
+  - say: The router is the lookup a graph server does before each query. It reads the map to find Priya's
+      shard. Adding a shard later moves whole pieces.
+    board: pieces@grown
+  - say: 'The cost: ''who follows Nova'' now asks every shard, since her followers live wherever they
+      hash. Each shard''s index answers for its own rows.'
+    board: lookup@every-shard
+  term: shard
+- step: machine-dies
+  frame: Each shard is one machine. A shard's machine dies at the evening peak, the busiest hour of the
+    day.
+  ask: What keeps its accounts working, and what keeps a follow already answered?
+  answers:
+    right:
+    - Copies of each shard on other machines. A leader takes writes, a follow is answered once one other
+      copy has it, and the copies vote a new leader.
+    - Keep each shard on three machines, and answer a follow once a majority has it.
+    wrong:
+    - says: Copy to the others in the background, after answering
+      breaks: The leader can die with the newest follows on it, after people were told they were done.
+        Those follows are gone.
+    - says: Wait for every copy before answering
+      breaks: It works at a cost. One slow copy then stalls every follow on the shard.
+    - says: Read everything from the leader
+      breaks: It works at a cost. The copies sit idle. Only a person's reads just after their own change
+        need the leader.
+  hint: When Priya is told 'done', where must her follow already be, besides the machine that might die?
+  beats:
+  - say: 'Keep each shard on {{replicas}}: the same data on different machines. Each copy is a replica.'
+    note: 'replica: a copy on another machine'
+  - say: '{{primaries}} shards with {{replicas}} each is {{nodes}} in all.'
+    board: map@machine-dies
+  - say: One copy, the leader, takes every write. The others copy it in order. A follow is answered once
+      the leader and one other copy have it.
+  - say: If the leader is silent for {{leader_timeout_s}}, the others hold a vote, and a copy backed by
+      two of the three becomes leader. A copy votes only for one at least as up to date as itself.
+    board: failover@dies
+  - say: Any two copies out of three share at least one. So among the two that elect a leader, one holds
+      every answered follow, and it won't vote for a copy that lacks one.
+    board: failover@vote
+    note: answered = on two of three
+  - say: The old leader may only have been slow. So each leader has a term number, a count of elections
+      that goes up by one each time. Copies refuse writes from an older term.
+  - say: Reads may go to any copy, though a copy may be a moment behind. For a few seconds after Priya
+      changes something, her app marks her reads, and those go to the leader. So she sees her own follow
+      at once.
+  - say: 'For a few seconds, follows on that shard fail and the app retries. That''s safe: the pair is
+      the key, so writing it twice changes nothing.'
+  term: replica
+- step: who-follows-nova
+  frame: The shards survive a dead machine. But a fan opens Nova's followers, and her followers' rows
+    sit on whichever shard each follower hashes to.
+  ask: Nova's followers are spread over every shard. How do we make 'who follows Nova' one read?
+  answers:
+    right:
+    - 'Keep each follow twice: under the follower on their shard, and under the followee on theirs.'
+    - Move the index sorted by followee onto the followee's shard, so Nova's followers sit together on
+      hers.
+    wrong:
+    - says: Ask every shard in parallel, and merge
+      breaks: Every page of a famous account's followers reads all {{primaries}}, and one slow shard slows
+        the whole page.
+      shows: lookup@every-shard
+    - says: Keep a cache of Nova's followers
+      breaks: A cache of a list of {{top_followers}} has to be filled from somewhere, and that fill still
+        asks every shard. Store the list where it can be read in one go.
+  hint: Each shard already keeps a copy of its edges sorted by followee. What if that copy lived somewhere
+    else?
+  beats:
+  - say: Asking every shard means each page of Nova's followers reads all {{primaries}}. And one slow
+      shard slows every page.
+    board: lookup@every-shard
+  - say: The fix is to move the index. Put the copy sorted by followee on the followee's shard.
+    board: lookup@two-lists
+  - say: 'Now Priya has an out-list on her shard: whom she follows. Nova has an in-list on hers: who follows
+      her. Each is sorted by the other account''s id.'
+    board: both-sides@two-sides
+    note: out-list and in-list
+  - say: Two sorted lists for each account, one each way, are called an adjacency list.
+    note: adjacency list
+  - say: Every question now reads one shard. A check reads the follower's out-list. A friend check reads
+      Priya's out-list for Omar, and Omar's for Priya.
+    board: both-sides@friends
+  - say: Priya's friends come from her out-list and in-list, both sorted and on her shard. Walk them side
+      by side, and keep each id in both.
+  - say: 'Storage stays {{total_bytes}}, since the index already was a second copy. What changes is the
+      write: a follow now writes two shards.'
+    board: map@who-follows-nova
+  term: adjacency-list
+- step: half-follow
+  frame: A follow now writes two shards. Priya taps follow. The graph server writes her side, then dies
+    before writing Nova's.
+  ask: Priya's side is written and the server dies before Nova's. What could remember that Nova's side
+    is owed?
+  answers:
+    right:
+    - Write a change row in the same transaction as Priya's out-edge. A relay sends it to a log, and an
+      applier writes Nova's side from the log.
+    - Save a note of what's owed with Priya's side, in one commit, and have a separate worker finish Nova's
+      side from it.
+    wrong:
+    - says: Write both sides in two calls, and retry on failure
+      breaks: If the server dies between them, nobody is left to retry, and nothing remembers.
+      shows: half-write@crash
+    - says: One transaction over both shards
+      breaks: It works at a cost. Every follow waits on two shards, and a dead shard blocks every follow
+        into its accounts.
+    - says: Put the follow on a queue and answer at once
+      breaks: A queue that drops messages in an outage loses a follow already answered. And if it's only
+        sent after the commit, a crash in between loses it too.
+    - says: Write the follow to a log first, and apply both sides from it
+      breaks: It works at a cost. Priya can't see her follow until it's applied, and a log outage stops
+        every follow. With the change row, follows keep working.
+  hint: The one write we can count on is the transaction on Priya's shard. What else could go into it?
+  beats:
+  - say: Two calls leave a gap. If the server dies between them, Priya follows Nova, Nova's list never
+      shows it, and nothing remembers.
+    board: half-write@crash
+  - say: 'So one transaction on Priya''s shard writes two rows: her out-edge, and a change row. A transaction
+      is a set of writes that land together or not at all. It commits once they''ve all landed.'
+    note: 'change row: Nova''s side is owed'
+  - say: A table of changes still owed, written with the data, is called an outbox. Priya is answered
+      once that transaction commits.
+    board: follow-path@hops
+    note: outbox
+  - say: A relay, a small process on each shard, sends committed change rows to a log, such as Kafka.
+      A log is a list of messages that only grows, and each reader works through it at its own pace.
+    board: map@half-follow
+  - say: The log is split by Priya's piece, so one piece's changes stay in order. The relay deletes a
+      change row only once the log confirms it, and the log keeps it for {{retention_h}}.
+  - say: An applier is a worker that reads the log and writes the in-edge on Nova's shard. It moves its
+      place in the log once that write commits.
+  - say: Each split of the log carries changes for many shards. If Nova's shard is down, the applier puts
+      her change on a retry log and moves on. A retry worker applies it when her shard is back.
+  - say: 'So the change is always held somewhere: in the change row, the log or the retry log. And this
+      is why a check reads the follower''s out-list. It''s written in the request, so it''s never behind.'
+  - say: '{{follow_changes_day}} come to {{peak_write_qps}} at peak. If the appliers stop for {{outage_min}}
+      then, about {{backlog_events}} wait. At {{applier_rate}}, they clear it in about {{drain_s}}.'
+    board: applier-down
+    note: follows go on; Nova's list lags
+  - say: 'Meanwhile follows still work, and Priya sees hers. Only answers read from in-lists lag: Nova''s
+      followers, friend lists and follower counts. Even a viral {{hot_follow_peak}} on top still drains.'
+  term: outbox
+- step: swapped-changes
+  frame: Here's the problem from the start. The relay sends Priya's follow, and the log's confirm is lost.
+    It sends her unfollow, then tries the follow again. Nova's side hears follow, unfollow, follow.
+  ask: Nova's side hears follow, unfollow, then the follow again. How does it end with Priya out?
+  answers:
+    right:
+    - Give each change a number from Priya's side. Nova's side keeps the last number and applies only
+      newer ones. An unfollow leaves a row marked gone, with its number.
+    - Version each edge. Apply a change only if its version is newer, and keep a deleted marker so an
+      old follow can't come back.
+    wrong:
+    - says: Apply each change as it arrives
+      breaks: The last one wins, so Priya ends up in Nova's followers after she unfollowed.
+      shows: priya-changes@arrivals
+    - says: Compare timestamps from the servers
+      breaks: Two servers' clocks disagree, so a later change can carry an earlier time.
+    - says: Delete the row on unfollow, and apply only newer numbers
+      breaks: The resent follow finds no row, so there's nothing to be older than. It writes Priya back
+        in.
+      shows: nova-row@deleted
+  hint: Every change to Priya's follow of Nova starts in one place. What could that place hand out, so
+    later changes can be told apart?
+  beats:
+  - say: Each piece keeps a sequence, a counter on its shard. Every change from the piece takes the next
+      number, in the same transaction.
+    board: priya-changes@outcome
+    note: a number per change
+  - say: Every change to this edge starts on Priya's piece, so one counter orders them all. The follow
+      is 41, and the unfollow is 42.
+  - say: Nova's side keeps the number of the last change on each row. The applier writes only if the new
+      number is bigger, and the compare and the write are one transaction.
+  - say: An unfollow doesn't delete the row. It marks it gone, with its number. A row like that is a tombstone.
+      Priya's out-row is marked gone too, in the same transaction.
+    board: nova-row@kept
+    note: 'tombstone: a gone row, kept'
+  - say: So Nova's side stores 41, live, then 42, gone. The resent follow is 41, not newer than 42, so
+      it's ignored. Priya stays out.
+  - say: Had the unfollow deleted the row, the resent follow would find nothing, and write Priya back
+      in.
+    board: nova-row@deleted
+  - say: Checks, pages and counts skip tombstones. A cleanup job clears them after a week, well past the
+      log's {{retention_h}}. It holds off while any older change still waits in a change row or a retry
+      log.
+  - say: One more retry comes from Priya's app. So each request carries a request id. Priya's shard checks
+      and stores it in the out-edge's transaction, keeps it a day, and answers a repeat the same way.
+  term: tombstone
+- step: busy-reads
+  frame: Writes are safe now. Reads are next. {{dau}} are active a day, and each causes {{reads_per_user}}.
+    That's {{read_qps}} on average, and at two and a half times that at peak, {{peak_read_qps}}.
+  ask: Reads at peak are {{no_cache_over}} what all our copies take at the planned load. Most of them
+    repeat. What do we add?
+  answers:
+    right:
+    - A cache in front of the shards. A follow writes its new answer, with the edge's number, into it.
+    - Keep recent answers in memory, such as Redis, so repeated checks and counts never reach a shard.
+    wrong:
+    - says: More copies of every shard
+      breaks: 'It works at a cost: {{copies_needed}} of each, so {{extra_nodes}} more, each holding a
+        whole shard on disk. A cache takes far fewer machines.'
+    - says: Delete the cached answer when Priya follows
+      breaks: A miss that read a copy just behind can fill the old 'no' back a moment later.
+      shows: stale-fill@race
+    - says: Skip the cache for all of Priya's own reads
+      breaks: It works at a cost. 'Do I follow this' is asked all the time, so her leader would take a
+        huge load. Only her reads in the few seconds after her own change need the leader.
+  hint: The same check and the same count are asked many times a minute. What if the answer were kept
+    ready?
+  beats:
+  - say: Each machine answers {{node_read_cap}} at most, and we plan for half. {{nodes}} at that load
+      take {{node_cap_total}}, so the peak is {{no_cache_over}} that.
+    board: read-load@peak
+  - say: Flat out the copies take {{node_cap_raw}}. That's above the peak, but it leaves nothing for a
+      burst or a dead machine.
+  - say: 'Most reads repeat. So add a cache: a fast store in memory that keeps answers ready, such as
+      Redis. A miss is an answer it doesn''t hold.'
+    board: map@busy-reads
+    note: 'cache: answers kept in memory'
+  - say: How many reads repeat is a guess. We plan on the cache answering all but {{cache_miss}}, so the
+      shards run at {{store_util}} of the planned load. They'd take misses up to {{miss_limit}}.
+    board: read-load@after
+  - say: One cache server answers {{cache_read_cap}}, and we plan for half. So the peak needs {{cache_servers}},
+      against {{extra_nodes}} more copies. The answers alone would fit in {{cache_mem_servers}}.
+  - say: A cached check keeps its edge's number. When Priya follows, the graph server writes 'yes, 41'
+      into the cache. An unfollow writes 'no, 42'.
+    board: stale-fill@race
+  - say: A fill is the answer a miss writes back. It lands only if its number is newer, in one step on
+      the cache. A 'no' from a missing row has number zero.
+    board: stale-fill@refused
+    note: fill lands only if newer
+  - say: A graph server can die after the commit, before its cache write. So the applier also writes each
+      change's answer and number into the cache, newer-only. A check also expires after an hour.
+  - say: Counts and first pages just expire after {{count_ttl_s}}. For a few seconds after Priya changes
+      something, her reads go to her leader. Otherwise they use the cache.
+  - say: If one cache server dies, only its slice misses. If the whole cache dies, the graph servers stop
+      serving list pages and counts first, and keep answering checks.
+  term: cache
+- step: nova-count
+  frame: When a count misses the cache, it's still a count over rows. Nova has {{top_followers}}.
+  ask: Counting Nova's followers takes {{count_scan_s}}. What do we keep instead?
+  answers:
+    right:
+    - Store each account's counts as rows, and change them in the same transactions that change the edges.
+    - Keep a follower count per account, updated by the applier when an in-edge really changes.
+    wrong:
+    - says: Count by scanning, and cache the answer
+      breaks: It works at a cost. Every miss still takes {{count_scan_s}}, and a cold cache after a restart
+        takes it for every famous account at once.
+      shows: count-cost@scan
+    - says: Add one to the count whenever a change arrives
+      breaks: The resent follow from step 6 would count twice.
+    - says: Keep the count only in the cache
+      breaks: The cache can lose it on a restart, and it can't change in the same transaction as the edge.
+  hint: The applier already writes a transaction on Nova's shard for every follow. What else could ride
+    along?
+  beats:
+  - say: A machine reads past {{scan_rows_s}}. Nova's {{top_followers}} take {{count_scan_s}} to count,
+      on every miss.
+    board: count-cost@scan
+  - say: 'So keep each count as a row, and change it as the edges change. That''s a denormalized count:
+      stored, not counted when asked.'
+    board: count-cost@stored
+    note: denormalized count
+  - say: Priya's following count moves in the same transaction as her out-edge. Nova's follower count
+      moves in the applier's transaction, with the in-edge.
+    board: map@nova-count
+  - say: It moves only when the edge really changes. Missing or gone to live adds one. Live to gone takes
+      one away. So the resent follow adds nothing.
+  - say: 'The cost is small: every follow of Nova updates one row. That''s fine, until Nova goes viral.'
+  term: denormalized-count
+- step: viral-follows
+  frame: 'Nova releases a song and goes viral: {{hot_follow_peak}}, all on one count row.'
+  ask: Nova's count row takes {{row_update_cap}}, and {{hot_follow_peak}} arrive. What do we change?
+  answers:
+    right:
+    - Split her count into parts. Each follow adds to one part at random, and a read adds them up.
+    - Use several count rows for Nova, so follows spread over them, and sum them when reading.
+    wrong:
+    - says: A bigger machine for Nova's shard
+      breaks: The limit is one row's lock, not the machine.
+      shows: follow-rate@rates
+    - says: Update the count outside the in-edge's transaction
+      breaks: A crash between them leaves the count wrong until a recount finds it.
+    - says: Sum a second of Nova's follows in the applier, and write once
+      breaks: It works at a cost. Nova's follows reach every applier, so her row still takes one write
+        per applier each second, and that grows as appliers are added.
+  hint: The trouble is one row's lock. What if there were more rows?
+  beats:
+  - say: Each update locks the row until a copy confirms it, a couple of milliseconds. A lock means the
+      next update waits. So one row takes {{row_update_cap}}.
+    board: follow-rate@rates
+  - say: '{{hot_follow_peak}} against {{row_update_cap}} is {{single_row_over}} too many.'
+    board: count-parts@one-row
+  - say: So split Nova's count into parts. At half of {{row_update_cap}} each, {{hot_follow_peak}} need
+      {{stripes}}.
+    board: count-parts@parts
+    note: a count in parts
+  - say: A count split into parts that take writes side by side, and are added when read, is a sharded
+      counter.
+    note: sharded counter
+  - say: The applier adds each follow to one part, picked at random, in the same transaction as the in-edge.
+      A read adds up the parts.
+    board: count-parts@read
+  - say: Ordinary accounts keep one part. When an account's follows climb past what its parts take, the
+      applier adds rows, and reads pick them up.
+    board: follow-rate@parts
+  - say: 'The in-edges are new rows, one per follow, and new rows don''t wait on each other. So Nova''s
+      leader takes them. The cost: a count read is now several rows.'
+    board: map@viral-follows
+  term: striped-counter
+- step: crowd-reads
+  frame: Now everyone wants to see Nova's count. It's read {{count_read_rate}}.
+  ask: Nova's count is read {{count_read_rate}}. Where do all those reads land, and how do we spread them?
+  answers:
+    right:
+    - On one cache server, since it's one entry. Keep a copy of busy counts in each graph server's memory
+      for a few seconds.
+    - Each graph server caches the hottest counts locally for a short time, so the cache sees one read
+      per server per few seconds.
+    wrong:
+    - says: Keep it longer in the cache
+      breaks: The misses come less often, but one cache server still takes every read.
+      shows: count-reads@rates
+    - says: Let one refill through at a time
+      breaks: It works at a cost. It stops the burst on her shard, but one cache server still takes every
+        read. We keep it as well.
+    - says: Copy the count onto several cache servers
+      breaks: It works at a cost. Reads spread out, but every refill must write all the copies.
+    - says: More copies of Nova's shard
+      breaks: The reads pile up at the cache server first. The shard isn't where they land.
+  hint: There are {{app_servers}}. What if each of them answered most reads itself?
+  beats:
+  - say: It's one entry, so one cache server gets every read. It takes {{cache_read_cap}} flat out, and
+      we plan for half, so that's {{hot_over_cache}} too much.
+    board: count-reads@rates
+  - say: One key that gets far more traffic than one machine takes is a hot key.
+    note: hot key
+  - say: And every {{count_ttl_s}}, the entry expires. Every read before the refill, the one read that
+      loads it again, misses too, and they all reach Nova's shard together.
+  - say: So each graph server keeps the counts it reads most in its own memory, for {{count_ttl_s}}.
+    board: local-copy@crowd
+  - say: Then each of the {{app_servers}} asks the cache once in that time. {{app_servers}} over {{count_ttl_s}}
+      is {{hot_refill}}, however big the crowd gets.
+    board: local-copy@local
+    note: '{{hot_refill}} reach the cache'
+  - say: We keep the single refill too. When the entry expires, the cache lets one refill through, and
+      her shard sees one read.
+    board: count-reads@local
+  - say: We pay in freshness. A count may sit {{count_ttl_s}} in the cache and as long in a graph server,
+      so up to {{count_stale_s}} old. Two servers may differ for a moment.
+    board: map@crowd-reads
+  term: hot-key
+- step: deep-page
+  frame: Last, a fan asks for the next page of Nova's followers, after {{deep_offset}}.
+  ask: A fan wants followers after {{deep_offset}}. How does the shard find them without passing over
+    the rest?
+  answers:
+    right:
+    - Start after the last id the fan saw. The in-list is sorted by follower id, so the shard jumps straight
+      there.
+    - Page by the last follower id returned, not by an offset.
+    wrong:
+    - says: Skip that many rows, then read a page
+      breaks: 'The shard passes over every row before it: {{deep_page_s}} here, and more for every page
+        deeper.'
+      shows: paging@skip
+  hint: Nova's in-list is sorted by follower id. What does the fan already know about where the next page
+    starts?
+  beats:
+  - say: The simple way skips {{deep_offset}}, then reads a page. At {{scan_rows_s}}, that takes {{deep_page_s}}.
+    board: paging@skip
+  - say: Instead, start after the last id the fan saw. The list is sorted by follower id, so the shard
+      jumps straight to it.
+    board: paging@after
+  - say: 'That''s cursor paging: each page starts after the last item seen. Each page hands back its last
+      id, and the app sends it for the next.'
+    note: 'cursor paging: after the last id'
+  - say: A page is one short read at any depth, and it skips tombstones. A new follow doesn't shift pages
+      already read.
+  - say: 'Nova''s whole in-list is {{top_in_bytes}}, which one shard holds easily. The cost: nobody can
+      jump to page nine thousand, and pages come in id order, not newest first.'
+  term: cursor-paging
+recap:
+- say: Here's the whole system. We started with one table, and let each requirement and number break it.
+  board: map
+- say: Too much data gave us shards through fixed pieces. Dead machines gave us copies, with a follow
+    answered once two have it.
+- say: '''Who follows Nova'' gave us each edge under both accounts. A half-written follow gave us a change
+    row, a relay, a log and an applier.'
+  board: flow-follow
+- say: Changes late or twice gave us numbers and tombstones. Repeated reads gave us a cache whose checks
+    carry numbers.
+  board: flow-check
+- say: Nova gave us stored counts, a count in parts, a copy on each graph server, and paging after the
+    last id.
+  board: flow-page
+- say: If you remember one thing, make it this. Write one side surely, with a note of what's owed, and
+    let numbers settle the rest.
