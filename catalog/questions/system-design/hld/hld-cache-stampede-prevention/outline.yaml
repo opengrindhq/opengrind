@@ -1,0 +1,802 @@
+# Cache Stampede Prevention: the story's spine, written before any other file, from the question alone.
+# Every other file of the question names these step ids. A number is an id in
+# numbers.yaml; a picture is an id in figures.yaml (map:<step> is the growing map's
+# stage for that step; <figure>:<group> is a staged figure shown up to that group).
+outline: 1
+question: hld-cache-stampede-prevention
+
+hard: >-
+  The answer everyone gives is a lock, and the question is what that lock must
+  survive. One load per key has to hold across thousands of servers, through a
+  loader that freezes or comes back late. And the requests that wait for that
+  load must not fill the servers when the backend turns slow, or retry it to
+  death when the backend fails.
+
+way_in:
+  main: break-every-step
+  also: [grow-by-pressure, follow-one-thing]
+  why: >-
+    A newcomer understands a cache and a miss in the first minute. So we start
+    with a plain cache and one popular product page, and let it fail. Each step
+    adds one piece, and the next step breaks that piece: the loader freezes,
+    then it comes back late with an old value, then callers wait at every
+    expiry, then the hot key swamps its node, then the backend slows, fails,
+    finds nothing, or meets an empty cache. Every failure is shown on the Wren
+    lamp, so the reader always knows what is being protected. Numbers come in
+    only where they say a design breaks: a reload's misses against what one
+    shard runs at once, waiting requests against a server's slots. The problem
+    set in the question, what everyone waiting does when the backend gets slow,
+    is paid off at wait-budget.
+
+example:
+  story: >-
+    Marlow, an online shop, opens its spring sale at 8 pm. Its hottest product
+    page, the Wren lamp's, is read {{key_reads}}. We follow that page and the
+    lamp's stock count through every step: an entry expires mid-sale, a loader
+    of it freezes, a stock count must never be shown wrong, the backend slows
+    and then fails, the lamp sells out and is removed, and the cache comes back
+    empty. Server A and Server B are two of the servers that call the cache. A
+    problem to keep in mind: one request loads and the rest wait for it. What do
+    they do when a backend read takes {{slow_s}}?
+  small: >-
+    Four servers each have three requests for the lamp page when its entry
+    expires. With no merging, that's twelve backend reads of the same row.
+    Merging inside each server makes it four. A claim on the cache node makes
+    it one. For the late loader: Server A claims the lamp's stock count with
+    token K, reads version 41 (stock 12), and pauses. Its claim ends. Server B
+    claims with token M, reads version 42 (stock 11), and stores it. Server A
+    wakes and sends version 41 with K. The node refuses it: K is no longer the
+    live token. For the version: Server B claims with token M and reads
+    version 41. Before it sets, a sale commits version 42 and the node hears of
+    it. B's token is still live, but 41 is older than 42, so the node refuses
+    the set.
+  values:
+    shop: Marlow
+    product: 'the Wren lamp'
+    loose_key: 'the lamp page'
+    strict_key: 'the lamp''s stock count'
+    servers: ['Server A', 'Server B']
+    versions: [41, 42]
+    tokens: [K, M]
+
+scope:
+  asks:
+    - you: How many reads, and how many does the cache answer today?
+      them: About {{peak_reads}} at peak, from {{app_servers}}. The cache answers {{hit_rate}} of them.
+    - you: What does a backend read cost, and how much can the backend take?
+      them: About {{backend_ms}} when it is healthy, about {{slow_s}} when it is ill. It serves {{backend_qps}} at most, split over {{backend_shards}}.
+    - you: How uneven are the reads?
+      them: Very. During a sale the hottest product page takes {{key_reads}} on its own, and about {{hot_keys}} are far above the rest.
+    - you: How old may a value be when it is served?
+      them: Product pages should be refreshed about every {{fresh_s}}, and {{stale_s}} older is fine. Stock counts must never be served old once a write is confirmed.
+    - you: How long will a caller wait?
+      them: Each read has a deadline of {{deadline_ms}}. After that the caller has given up.
+    - you: What can I change, and how do I hear about writes?
+      them: You own the shared cache fleet and a client library in every server. The backend stays as it is, and it publishes each committed write with its key and version.
+    - you: Does the backend ever fail, and can the cache lose its contents?
+      them: The backend can be down for minutes. The cache can come back empty after a restart, at peak.
+  must:
+    - Turn many concurrent misses of one key into one backend read, across the whole fleet of servers.
+    - Keep hot entries fresh without making callers wait for the refresh.
+    - Stop one hot key from overloading the cache node that holds it.
+    - Bound how long, and how many, requests wait when the backend is slow or failing.
+  well:
+    - '{{peak_reads}} at peak, with the hottest key at {{key_reads}}.'
+    - 'Every read answered, refused or given a not-found within {{deadline_ms}}.'
+    - 'No product page served older than {{served_age}}; no stock count served old after a confirmed write.'
+    - A slow backend may cause old values or fast refusals for keys it can't load, never failures for keys with a value we may serve.
+  not_now:
+    - How values are built, and the backend's own scaling.
+    - Placing keys on cache nodes, which is the cache fleet's job.
+    - Writes, beyond the clears and marks they send to the cache.
+
+numbers_that_matter:
+  - n: backend_use
+    decides: 'The normal misses already use this share of the backend. It has room for the misses, not for a burst on top of them.'
+  - n: shard_inflight
+    decides: 'What the shard holding one row runs at once. Every burst on one key is measured against it.'
+
+steps:
+  - id: plain-cache
+    title: Answer most reads from a cache
+    reason:
+      kind: number
+      n: peak_reads
+      against: backend_qps
+      says: 'Marlow''s servers make {{peak_reads}} at peak. The backend serves {{backend_qps}}.'
+    idea: >-
+      A cache, a fast store in memory, sits beside the backend. A server asks
+      the cache first. On a miss, when the cache doesn't have the key, the
+      server reads the backend and stores the value with a time to live, after
+      which the cache drops it. With {{hit_rate}} of reads answered by the
+      cache, the backend takes only the misses.
+    moves: [simplest-design, breaking-number]
+    cost: The backend is sized for the misses, {{misses_normal}}. It has no room for a burst on top of them.
+    leaves_open: >-
+      What happens when the lamp page's entry runs out mid-sale, while
+      {{key_reads}} still want it?
+    numbers: [peak_reads, backend_qps, hit_rate, misses_normal, key_reads]
+    term: time-to-live
+    pictures: [map:plain-cache, 'entry-life:ttl']
+    ask: Marlow makes {{peak_reads}} at peak, and the backend serves {{backend_qps}}. What's the simplest thing that works?
+    wrong:
+      - says: 'Add copies of the backend'
+        works_at_a_cost: 'a fleet of database copies, answering the same few keys over and over'
+    exit: Why is the backend sized for the misses, not the reads?
+
+  - id: one-load
+    title: Load a hot key once for the whole fleet
+    reason:
+      kind: number
+      n: herd
+      against: shard_inflight
+      says: >-
+        The lamp page's entry expires. A reload takes {{backend_ms}}, and every
+        read in that time misses: {{herd}}, the same read of the same row,
+        against the {{shard_inflight}} the shard holding that row runs at once.
+    idea: >-
+      Let one request load, and make the others wait for its answer. Merging
+      inside each server is not enough: it still sends one load per server, all
+      to the one shard that holds the row. So the cache node that holds the
+      entry decides. On a miss, it checks that no one is loading and records a
+      claim for the caller in one atomic step, a small script on the node, not
+      a read and then a write. The node parks the other servers' gets until the
+      value is stored, then answers them all. Each server still merges its own
+      requests, so the node sees one call per server.
+    worked: >-
+      Four servers, three requests each, all missing the lamp page. No merging:
+      twelve backend reads. Merging inside each server: four. A claim on the
+      node: one, and three parked servers answered when it lands.
+    moves: [breaking-number, tiny-example, options-with-verdicts]
+    options:
+      - try: 'Merge misses inside each server'
+        verdict: breaks
+        why: '{{per_server_loads}} identical reads for each expiry, all on one shard; with its usual misses, {{row_over}} what it runs at once, and it grows with the fleet'
+      - try: 'A lock service apart from the cache'
+        verdict: 'works at a cost'
+        why: 'a second system on every miss, and a lock that says "loading" while the entry says "fresh"'
+      - try: 'A merging proxy tier in front of the cache'
+        verdict: 'works at a cost'
+        why: 'an extra hop on every read, and another fleet to run that every read depends on'
+      - try: 'A claim on the cache node, plus merging in each server'
+        verdict: 'our pick'
+    cost: The cache node now carries a little logic of its own. And every caller waits for the one load.
+    leaves_open: The server holding the claim can freeze. Then who clears it?
+    numbers: [herd, backend_ms, key_reads, shard_inflight, per_server_loads, row_over]
+    term: request-coalescing
+    pictures: ['herd:claim', tiny-herd, cold-path, map:one-load]
+    ask: The lamp page expires and thousands of requests miss together. How do we make the backend see one read?
+    wrong:
+      - says: 'Every miss reads the backend; the hit rate is already high'
+        breaks: 'the hit rate is an average; one reload of the lamp page is {{herd}}'
+      - says: 'A lock inside each server'
+        breaks: 'one load per server, {{per_server_loads}} for each expiry, all on one shard'
+      - says: 'Refresh the value before it expires'
+        works_at_a_cost: 'one load still has to be chosen across the fleet, and a key nobody holds still misses; refresh-early comes back to it'
+    exit: Why must the decision about who loads live on the cache node, and not in each server?
+
+  - id: claim-ends
+    title: Free the key when its loader freezes
+    reason:
+      kind: example
+      says: 'Server A claims the lamp''s stock count, then freezes halfway through the load. Its connection to the node stays open, nobody clears the claim, and every reader waits for a load that never comes.'
+    idea: >-
+      Give the claim an end time, set by the node's own clock. A frozen loader
+      then costs one claim's length and no more. The length must cover the load
+      and its trip back: a load callers wait for has a timeout of
+      {{fg_timeout_ms}}, and its claim lasts {{fg_claim}}, the caller's
+      deadline. After that, the next miss takes a new claim.
+    moves: [wrong-answer-failing, options-with-verdicts]
+    options:
+      - try: 'A claim with no end'
+        verdict: breaks
+        why: 'a frozen loader leaves the key stuck until someone notices'
+      - try: 'A claim that ends after a short fixed time'
+        verdict: breaks
+        why: 'shorter than the load, a second loader starts while the first still runs'
+      - try: 'A claim that lasts the load''s timeout plus its trip back'
+        verdict: 'our pick'
+    cost: >-
+      A frozen loader holds its claim to the end. Readers of a key with no value
+      to serve wait until then, and the first of them run out of time.
+    leaves_open: A claim that ends can end while its loader is only slow. What if it comes back?
+    numbers: [fg_timeout_ms, fg_claim, backend_ms]
+    term: lease
+    pictures: [claim-life, 'budgets:claim', map:claim-ends]
+    ask: The server holding the claim freezes mid-load, still connected. What do the next readers of the lamp's stock count do?
+    wrong:
+      - says: 'Clear the claim when the loader finishes'
+        breaks: 'a frozen loader never finishes'
+      - says: 'Clear the claim when the loader''s connection drops'
+        works_at_a_cost: 'it covers a crash, but a frozen server keeps its connection open; node-dies comes back to it'
+      - says: 'Give the claim a few milliseconds'
+        breaks: 'a healthy load takes {{backend_ms}}, so a second loader starts while the first is still reading'
+    exit: How long must a claim last, and why that long?
+
+  - id: late-loader
+    title: Refuse a loader that comes back late
+    reason:
+      kind: example
+      says: 'Server A reads version 41 of the stock count and pauses. Its claim ends. Server B stores version 42. Then A wakes and sends version 41.'
+    idea: >-
+      The node gives each claim a new token, and stores a set only if it
+      carries the live token. A's token is no longer live, so its set is
+      refused. Each value also carries its row's version. The backend publishes
+      each committed write with its key and version, and a change reader passes
+      it to the key's node. The node drops a stock count it holds, remembers
+      the newest version, and never stores an older one. That stops a load
+      that read the row just before a write, even with a live token. Each
+      catches what the other misses: the token keeps one writer per claim, so a
+      late set of the same version can't end the live claim or give an old
+      value a new life; the version keeps older rows out.
+    moves: [tiny-example, wrong-answer-failing]
+    worked: >-
+      A claims with token K, reads version 41, stock 12, and pauses. Its claim
+      ends. B claims with token M, reads version 42, stock 11, and stores it. A
+      wakes and sends version 41 with K. The live token is M, so the set is
+      refused. Second case: B claims with M and reads version 41. A sale
+      commits version 42, and the node hears of it. B's token is live, but 41
+      is older than 42, so this set is refused too. Third case: no sale lands
+      during A's pause, so A and B both read version 41. A's late set passes
+      the version check; only the token refuses it.
+    cost: A token and a version on every entry, one comparison on each set, and a reader of the backend's writes.
+    leaves_open: >-
+      Each key now has at most one live claim, so at most one new load per
+      claim's length, whatever its loaders do. But every reader of the lamp
+      page still waits {{backend_ms}} at each expiry.
+    numbers: [backend_ms]
+    term: fencing-token
+    pictures: ['late:refused', 'version-race:refused', map:late-loader]
+    ask: A loader's claim ran out while it was paused, and another loader stored a newer value. What stops the first one's value replacing it?
+    wrong:
+      - says: 'Store whatever value a loader sends'
+        breaks: 'A''s stock 12 replaces B''s stock 11, for the whole of its life'
+      - says: 'Make the claim long enough that it never runs out'
+        breaks: 'a pause can be longer than any claim, and a frozen loader then holds the key that long'
+      - says: 'The token alone is enough'
+        breaks: 'a loader with a live token can still read the row just before a write, and store the older value'
+      - says: 'The version alone is enough'
+        breaks: 'a late set of the same version passes, ends the live claim, and gives an old value a new life'
+    exit: Why isn't an expiring claim enough on its own, and what do the token and the version each stop?
+
+  - id: serve-old
+    title: Answer with the old value during a reload
+    reason:
+      kind: example
+      says: >-
+        Every {{fresh_s}} the lamp page expires, and every read in the next
+        {{backend_ms}} waits for the one load. The backend is safe, but each
+        expiry makes thousands of shoppers wait.
+    idea: >-
+      Give each entry two times. Until fresh_until the value is served as it
+      is. After that, until stale_until, the node still returns it, and tells
+      one request to refresh it in the background, under a claim. A refresh
+      nobody waits for has a timeout of {{bg_timeout_s}}, and its claim lasts
+      {{bg_claim}}. Nobody waits, and the backend still sees one read. This is
+      only for loose kinds, such as product pages. A stock count has no old
+      window, so its expired entry takes the waiting path. A write to a loose
+      key marks its value old rather than dropping it, so a write never causes
+      a miss.
+    moves: [options-with-verdicts, numbered-flow]
+    options:
+      - try: 'Make every value live much longer'
+        verdict: breaks
+        why: 'each expiry still makes everyone wait, only less often, and freshness becomes whatever the life is'
+      - try: 'Serve the old value while one request refreshes'
+        verdict: 'our pick'
+    cost: >-
+      Shoppers see a lamp page up to one refresh old. Nothing loose is served
+      older than {{max_age}}, {{fresh_s}} fresh plus {{stale_s}} more.
+    leaves_open: >-
+      A hot stock count has no old value to serve, so its readers still wait at
+      every expiry.
+    numbers: [fresh_s, stale_s, max_age, bg_timeout_s, bg_claim, backend_ms]
+    term: stale-while-revalidate
+    pictures: ['entry-life:windows', old-path, map:serve-old]
+    ask: The backend is safe now, but every reader waits at each expiry. Does every reader need the new value?
+    wrong:
+      - says: 'Make every value live an hour'
+        breaks: 'the hourly expiry still makes everyone wait, and the page is up to an hour old'
+      - says: 'Keep serving the old value for as long as the backend is down'
+        works_at_a_cost: 'answers grow more wrong every minute and nobody can tell; failed-load bounds it'
+    exit: What are the two times on an entry, and which kinds of data may use the second?
+
+  - id: refresh-early
+    title: Refresh hot keys before they expire
+    reason:
+      kind: example
+      says: >-
+        The lamp's stock count is read {{key_reads}}, as often as its page, and
+        it may never be served old. So at every expiry, all its readers wait.
+    idea: >-
+      Refresh a hot key before its fresh life ends. The first read with less
+      than {{bg_timeout_s}} of fresh life left takes a background claim, while
+      everyone keeps the still-fresh value. Done for every key, this reloads
+      values nobody reads again, so it's for hot keys only. A server sees only
+      {{threshold_per_server}} of a key at the hot line, too little to tell
+      from noise, so the cache node finds hot keys. It counts its busiest keys
+      over the last {{window_s}} in a small table, and flags a key above
+      {{hot_threshold}} on its replies. That line is {{threshold_node_share}}
+      of what one node serves: below it, a key costs its node little.
+    moves: [options-with-verdicts, deciding-number]
+    options:
+      - try: 'Refresh every key early'
+        verdict: 'works at a cost'
+        why: 'loads for the long tail of keys nobody reads again'
+      - try: 'Each reader refreshes early by chance, more often near the end'
+        verdict: 'works at a cost'
+        why: 'no claim needed, but with {{app_servers}} reading, several win at once'
+      - try: 'Refresh keys the node flags hot, under a claim'
+        verdict: 'our pick'
+    cost: >-
+      A few extra loads, {{one_load_rate}} for all the hot keys together. And a
+      key is flagged only after {{window_s}} of counting.
+    leaves_open: >-
+      On a healthy backend, neither lamp key waits now; a refresh that outlasts
+      its timeout still ends in a miss. But the page's reads alone take
+      {{key_node_share}} of the node that holds it.
+    numbers: [key_reads, threshold_per_server, hot_threshold, threshold_node_share, window_s, one_load_rate, key_node_share, app_servers]
+    term: refresh-ahead
+    pictures: ['entry-life:early', counts, map:refresh-early]
+    ask: A hot stock count can't be served old. How do its readers avoid waiting at each expiry?
+    wrong:
+      - says: 'Let each server decide which keys are hot'
+        breaks: 'a key at the hot line is only {{threshold_per_server}} on each server, too little to see'
+      - says: 'Give the stock count an old window too'
+        breaks: 'a shopper could buy a lamp that sold out a minute ago'
+    exit: Why does the cache node, not a server, decide which keys are hot?
+
+  - id: copy-in-server
+    title: Take a hot key off its cache node
+    reason:
+      kind: number
+      n: key_reads
+      against: node_reads
+      says: >-
+        One cache node serves {{node_reads}} with room to spare. The lamp page
+        alone takes {{key_node_share}} of that, before the node's other keys.
+    idea: >-
+      A server that sees the hot flag keeps the value in its own memory for
+      {{near_s}}, and sends at most one get for it each time that copy runs
+      out. The node then sees about {{near_node_reads}} for the key, one per
+      server per copy, however hot it gets. Only loose kinds are copied, since
+      the copy adds up to {{near_s}} of age, and a copy can't hear about a
+      write; the stock count stays on its own node, which it fits, and Go
+      deeper splits a strict key that doesn't. The node now sees less than the
+      line that flagged the key, so a flag is dropped only below a lower line,
+      {{hot_exit}}.
+    moves: [breaking-number, options-with-verdicts]
+    options:
+      - try: 'Add cache nodes'
+        verdict: breaks
+        why: 'the lamp page still lives on one'
+      - try: 'Keep copies of the key on several nodes'
+        verdict: 'works at a cost'
+        why: 'every write must reach every copy'
+      - try: 'A short copy inside each server, for flagged keys'
+        verdict: 'our pick'
+    cost: >-
+      The lamp page fits on its node alone, so this is a trade. It buys room
+      for the node's other keys and for a key twice as hot, at up to
+      {{near_s}} more age.
+    leaves_open: >-
+      All of this assumes a healthy backend. When it slows, the readers waiting
+      on a load start to pile up.
+    numbers: [node_reads, key_node_share, near_s, near_node_reads, served_age]
+    term: near-cache
+    pictures: ['node-load:copies', map:copy-in-server]
+    ask: The lamp page takes most of one cache node on its own. How do we take its reads off that node?
+    wrong:
+      - says: 'Add cache nodes'
+        breaks: 'the lamp page still lives on one'
+      - says: 'Copy every key into every server'
+        breaks: 'no server has the memory, and every value gains up to {{near_s}} of age'
+      - says: 'Copy the stock count too'
+        breaks: "a copy can't hear about a write, so a shopper could see stock that's gone"
+    exit: How many reads of the lamp page reach its node once servers keep copies, and why doesn't that grow with its traffic?
+
+  - id: wait-budget
+    title: Stop waiting requests from filling a server
+    reason:
+      kind: number
+      n: pile_per_key
+      against: server_slots
+      says: >-
+        The backend slows to {{slow_s}} a read, past the load's timeout, so
+        every load of a key with no value fails, and its readers wait until
+        their deadline. The lamp's stock count, cleared by a sale, holds
+        {{pile_per_key}} on each server, and {{keys_to_fill}} keys like it fill
+        all {{server_slots}}. So do quieter keys, past {{fill_rate}} in all.
+    idea: >-
+      Followers wait within a budget. A follower waits at most {{wait_ms}},
+      which covers a healthy load, and the node parks its get no longer. A
+      server also caps the requests waiting on all keys together at
+      {{wait_cap}}. Past either limit, a request gets the old value if its kind
+      allows one, or else a fast refusal with a time to retry. The budgets
+      nest: the wait ends before the load's timeout, the timeout before the
+      claim, the claim at the caller's deadline. The cap is the guard; the
+      wait is an early answer.
+    moves: [breaking-number, options-with-verdicts]
+    options:
+      - try: 'Wait until the caller gives up'
+        verdict: breaks
+        why: '{{keys_to_fill}} keys like the lamp''s stock count fill a server, and requests for cached keys fail too'
+      - try: 'Never wait; refuse at once'
+        verdict: 'works at a cost'
+        why: 'on a healthy backend, every cold miss refuses {{local_waiters}} on each server that a load would have served'
+      - try: 'Wait within a budget, with a cap per server'
+        verdict: 'our pick'
+    cost: >-
+      When the backend is slower than {{wait_ms}}, readers of keys with no old
+      value are refused, quickly, and told when to retry.
+    leaves_open: A slow backend is now bounded. A backend that fails is next.
+    numbers: [slow_s, pile_per_key, keys_to_fill, fill_rate, server_slots, wait_ms, wait_cap, local_waiters]
+    term: load-shedding
+    pictures: ['pileup:budget', 'budgets:wait', map:wait-budget]
+    ask: Backend reads now take {{slow_s}}. How many requests does a server hold for the lamp's stock count, and what happens to everything else?
+    wrong:
+      - says: 'Let followers wait as long as it takes'
+        breaks: 'a server fills with waiting requests and refuses even cached keys'
+      - says: 'Queue the loads in front of the backend'
+        breaks: 'a queue in front of a slow backend is the same pile-up, one hop later'
+    exit: Why does each budget end before the next one, and what does a request get when its budget runs out?
+
+  - id: failed-load
+    title: Stop a failed load being retried by everyone
+    reason:
+      kind: example
+      says: >-
+        The backend goes down for minutes. A failed load frees its claim, the
+        next miss claims at once, and the backend gets one load of the lamp page
+        after another, back to back, which keeps it down.
+    idea: >-
+      Remember the failure on the node. A failed load sets a retry time, and
+      until then the node gives out no claim: readers get the old value inside
+      its window, or a fast refusal. The record holds no value and lasts as
+      long as the longest wait, so it outlives a value dropped at {{max_age}}
+      or pushed out. Each failure in a row doubles the wait,
+      from {{backoff_start_s}} up to one fresh life, with a random spread so hot
+      keys don't retry in step. The backend sees one try per key per wait,
+      {{one_load_rate}} for all hot keys once the waits are longest. A stock
+      count's wait stops at {{bg_timeout_s}}, a choice: it returns sooner, at
+      up to {{strict_retry_rate}} if every hot key were strict. Other keys add
+      their own tries; the gate of empty-cache caps every load, and a circuit
+      breaker in each server opens after several load timeouts in a row, then
+      lets one probe through after the current wait. Old values stop at
+      {{max_age}}, even while the backend is down, so an outage never becomes
+      wrong answers nobody can see.
+    moves: [wrong-answer-failing, options-with-verdicts]
+    options:
+      - try: 'Retry at once from the next miss'
+        verdict: breaks
+        why: 'a load per miss, back to back, for every key'
+      - try: 'Each waiting request retries after a fixed delay'
+        verdict: breaks
+        why: 'they all retry in the same burst'
+      - try: 'One shared wait per key, kept on the node, that doubles'
+        verdict: 'our pick'
+    cost: >-
+      Up to {{fresh_s}} to notice a backend that has recovered. Old values
+      cover that for product pages; stock counts are refused for up to
+      {{bg_timeout_s}}.
+    leaves_open: A load can succeed and find no row; then there's nothing to store, and the next miss loads again.
+    numbers: [max_age, one_load_rate, backoff_start_s, bg_timeout_s, strict_retry_rate]
+    term: exponential-backoff
+    pictures: [tries, age-bands, map:failed-load]
+    ask: The backend refuses every read. How many tries does it get for the lamp page in the next second?
+    wrong:
+      - says: 'Retry at once'
+        breaks: 'a load per miss, back to back, which keeps the backend down'
+      - says: 'Serve the old value until the backend is back'
+        breaks: 'after an hour, prices and stock are wrong and nobody can tell'
+    exit: Who retries a failed load, and when?
+
+  - id: missing-key
+    title: Remember a key that doesn't exist
+    reason:
+      kind: example
+      says: >-
+        The Wren lamp sells out and is removed. Its page is still read
+        {{key_reads}}, and every read misses, since there's nothing to store.
+    idea: >-
+      Store the not-found like a value, with a short life of {{bg_timeout_s}},
+      as long as a refresh may take. Readers then get "not found" from the
+      cache. A write's version clears it at once, so a new item is hidden for
+      at most that long only when no write reaches the cache.
+    moves: [wrong-answer-failing]
+    cost: A lamp put back on sale with no write seen may stay invisible for up to {{bg_timeout_s}}.
+    leaves_open: Every fix so far is about one key. What if every key misses at once?
+    numbers: [key_reads, backend_ms]
+    term: negative-caching
+    pictures: ['not-found:stored', map:missing-key]
+    ask: A removed product is still read thousands of times a second. What does each read do?
+    wrong:
+      - says: 'The claim already keeps it to one load'
+        breaks: 'one load after another, every reader waits {{backend_ms}} for "not found", nothing is copied into servers, and under a slow backend every read hits the wait cap'
+    exit: Why must a not-found be stored, and for how long?
+
+  - id: empty-cache
+    title: Survive a cache that comes back empty
+    reason:
+      kind: number
+      n: cold_key_misses
+      against: backend_qps
+      says: >-
+        The cache fleet restarts empty at peak. Different keys miss at
+        {{cold_key_misses}}, {{cold_over}} what the backend serves, and merging
+        can't help, since they're all different.
+    idea: >-
+      Each server's client has a gate that caps its own backend reads at
+      {{per_server_budget}}, so the fleet uses {{gate_share}} of the backend
+      and keeps the rest as a margin. A load that finds no room is refused at
+      once, never queued. The gate counts failed loads too, and bounds a flood
+      of reads for keys that don't exist; ids that can't exist are refused
+      before the cache. Hot keys come back first anyway: each is one load for
+      the whole fleet, and it's read the most. Flags come back once the
+      restarted node has counted for {{window_s}}. Each value's fresh life is
+      drawn from the last {{band_s}} of a fresh life, so keys filled together
+      don't all expire together.
+    moves: [breaking-number, options-with-verdicts]
+    options:
+      - try: 'Let every missing key load'
+        verdict: breaks
+        why: '{{cold_over}} what the backend serves, and it falls over'
+      - try: 'Queue what the gates can''t let in'
+        verdict: breaks
+        why: 'the queue grows by {{queue_growth}}, so waits pass any deadline, and the backend works on loads whose callers have left'
+      - try: 'A gate in each server, refusing past its share'
+        verdict: 'our pick'
+    cost: >-
+      For a while, about {{refused_share}} of missing keys are refused,
+      quickly, while the backend runs near full without falling over. A
+      shopper on a refused page gets a fast error and a retry a moment later.
+    leaves_open: Nothing. This is the final design.
+    numbers: [cold_key_misses, cold_over, gate_share, per_server_budget, refused_share, queue_growth, deadline_ms]
+    term: admission-control
+    pictures: ['refill:gated', 'expiries:spread', map:empty-cache]
+    ask: The whole cache comes back empty at peak. Merging can't help with different keys. What protects the backend?
+    wrong:
+      - says: 'Merge the misses'
+        breaks: 'they''re different keys, so there''s nothing to merge'
+      - says: 'Give every key the same life'
+        breaks: 'everything filled in the same second expires in the same second, a fresh life later'
+    exit: What does each server's gate refuse, and why refuse instead of queue?
+
+final:
+  picture: map:final
+  flows:
+    - id: flow-hot
+      title: A read of the lamp page near the end of its life
+      lines:
+        - 'A shopper opens the lamp page. Server A''s client finds no copy of it, since its last one just ran out.'
+        - 'It sends one get to the lamp page''s node, for every request of its own that wants it.'
+        - 'The node finds the value fresh, with less than {{bg_timeout_s}} left, and the key flagged hot.'
+        - 'It returns the value, the hot flag, and a background claim with a token.'
+        - 'Server A answers its requests, and keeps a copy for {{near_s}}.'
+        - 'Through its gate, Server A''s client reads the lamp page from the backend.'
+        - 'The backend answers with the value and its row''s version.'
+        - 'It sets the value with its token and version. The node checks both, stores it with a fresh life from the band, and ends the claim.'
+    - id: flow-cold
+      title: A cold miss of a quiet stock count
+      lines:
+        - 'A shopper opens a quiet product. Its stock count is not in the cache.'
+        - 'Server B''s client sends a get to the count''s node.'
+        - 'The node finds no entry and no claim, and records a claim with a token, in one step.'
+        - 'It tells Server B to load, and gives it the token.'
+        - 'Server B reads the backend through its gate, with a timeout of {{fg_timeout_ms}}.'
+        - 'The backend answers with the count and its row''s version.'
+        - 'Server B sets the value with its token and version.'
+        - 'The node stores it, and answers every get it parked meanwhile, each for up to {{wait_ms}}.'
+  stored: stores
+
+recap:
+  picture: map:final
+  check_yourself: from-exits      # one question per step, from each step's exit
+
+go_deeper:
+  - id: strict-writes
+    title: 'A write to a stock count'
+    covers: 'the writer clears the key and confirms only once the clear is answered, a sale shown as pending while the node is out of reach, the clear leaves the new version so an older load is refused, how long the node keeps that mark, writing hot strict keys instead of clearing them, the change stream as the second chance, and loads of strict kinds reading the primary'
+    pictures: [strict-write]
+  - id: node-dies
+    title: 'A cache node dies during a load'
+    covers: 'a claim ends at once when its loader''s connection drops, the second copy keeps the value, the claim is lost, parked gets move to the new owner, tokens carry the failover count so an old token never matches a new claim, stock counts treated as missing until the change reader replays, and at most one extra load'
+  - id: steady-flag
+    title: 'Keeping the hot flag steady'
+    covers: 'copies drop the node''s count under the line that flagged the key; a lower line and a delay of one fresh life keep the flag from flapping; flagged keys kept out of eviction'
+    pictures: [flag-lines]
+  - id: by-chance
+    title: 'Refreshing early by chance'
+    covers: 'each reader refreshes with a chance that rises near the end of the life, why it suits the copies inside servers, and why it makes a few loads, not one'
+  - id: sudden-hot
+    title: 'A key hot before it is flagged'
+    covers: 'the first counting window at full rate on one node, marking a planned sale''s keys hot in advance, and splitting a strict key too hot for one node'
+  - id: retries
+    title: 'Callers that retry'
+    covers: 'a time to retry on every refusal, spaced retries with randomness, a retry budget per caller, and why one retry is enough'
+  - id: what-breaks
+    title: 'What breaks first, and what to watch'
+    covers: 'backend reads per miss by kind, waiting requests and refusals, the oldest value served, claims that ran out, flags that come and go, and the change stream''s lag'
+
+pictures:
+  - id: question
+    shows: 'Shoppers, Marlow''s servers and the backend, and the lamp page''s entry running out'
+    kind: 'question picture'
+    look: sketch
+    where: question
+  - id: map
+    shows: 'The layer, a stage per step'
+    kind: 'growing system map'
+    look: sketch
+    where: 'every step'
+    stages: [plain-cache, one-load, claim-ends, late-loader, serve-old, refresh-early, copy-in-server, wait-budget, failed-load, missing-key, empty-cache]
+    note: 'servers, cache client, cache node and backend first; the claim at one-load; its end time at claim-ends; the change stream and reader at late-loader; two times at serve-old; the hot table at refresh-early; copies at copy-in-server; the wait cap at wait-budget; retry times at failed-load; not-found entries at missing-key; gates at empty-cache'
+  - id: entry-life
+    shows: 'One entry''s life: fresh, old but servable, gone'
+    kind: 'bands on a time axis'
+    look: clean
+    where: [plain-cache, serve-old, refresh-early]
+    stages: [ttl, windows, early]
+  - id: herd
+    shows: 'Backend reads for one expiry of the lamp page, against what its shard runs at once'
+    kind: 'bar chart to scale'
+    look: clean
+    where: one-load
+    stages: [every-miss, per-server, claim]
+  - id: tiny-herd
+    shows: 'Four servers, three requests each: twelve, four, then one load'
+    kind: 'cells, step-through'
+    look: sketch
+    where: one-load
+  - id: cold-path
+    shows: 'A miss on the node: check and claim in one step, parked gets, one set answers all'
+    kind: 'sequence, step-through'
+    look: sketch
+    where: one-load
+    stages: [claim, parked, answered]
+  - id: claim-life
+    shows: 'A claim from Server A''s freeze to the next reader''s claim'
+    kind: timeline
+    look: clean
+    where: claim-ends
+    stages: [freeze, ends]
+  - id: budgets
+    shows: 'The wait, the load''s timeout, the claim and the deadline, nested'
+    kind: 'nested bars on a time axis'
+    look: clean
+    where: [claim-ends, wait-budget]
+    stages: [claim, wait]
+  - id: late
+    shows: 'Server A paused, Server B stores version 42, A''s version 41 arrives'
+    kind: 'sequence with two loaders, step-through'
+    look: sketch
+    where: late-loader
+    stages: [pause, refused]
+  - id: version-race
+    shows: 'Server B holds a live token, reads 41, and a write of 42 lands first'
+    kind: 'sequence, step-through'
+    look: sketch
+    where: late-loader
+    stages: [write, refused]
+  - id: old-path
+    shows: 'A read past fresh_until: old value now, one refresh behind it'
+    kind: 'sequence'
+    look: sketch
+    where: serve-old
+  - id: counts
+    shows: 'A key at the hot line as one server sees it and as its node sees it'
+    kind: 'bar chart to scale'
+    look: clean
+    where: refresh-early
+  - id: node-load
+    shows: 'One cache node''s reads: the lamp page and the rest, before and after copies'
+    kind: 'bar chart to scale'
+    look: clean
+    where: copy-in-server
+    stages: [alone, copies]
+  - id: pileup
+    shows: 'Requests waiting on one server during a slow read, with and without a budget'
+    kind: 'bar chart to scale'
+    look: clean
+    where: wait-budget
+    stages: [no-budget, budget]
+  - id: tries
+    shows: 'Tries of the lamp page while the backend is down: at once, then doubling'
+    kind: timeline
+    look: clean
+    where: failed-load
+  - id: age-bands
+    shows: 'What a reader gets as the outage goes on, by kind'
+    kind: 'bands on a time axis'
+    look: clean
+    where: failed-load
+  - id: not-found
+    shows: 'Reads of a removed lamp: one load after another, then a stored not-found'
+    kind: 'sequence, step-through'
+    look: sketch
+    where: missing-key
+    stages: [loop, stored]
+  - id: refill
+    shows: 'Missing keys after an empty restart against the backend and the gates'
+    kind: 'bar chart to scale'
+    look: clean
+    where: empty-cache
+    stages: [misses, gated]
+  - id: expiries
+    shows: 'When keys filled together expire, with one life and with a band'
+    kind: 'bands on a time axis'
+    look: clean
+    where: empty-cache
+    stages: [same, spread]
+  - id: decide
+    shows: 'What a read does with the entry it finds'
+    kind: 'decision tree'
+    look: sketch
+    where: final
+  - id: flow-hot
+    shows: 'A read of the lamp page near the end of its life'
+    kind: 'numbered flow, animated'
+    look: sketch
+    where: final
+  - id: flow-cold
+    shows: 'A cold miss of a quiet stock count'
+    kind: 'numbered flow'
+    look: sketch
+    where: final
+  - id: stores
+    shows: 'What a cache node keeps for each entry, and for each kind'
+    kind: tables
+    look: clean
+    where: final
+  - id: strict-write
+    shows: 'A write to the lamp''s stock count, a late load, and the next reader'
+    kind: 'sequence, step-through'
+    look: sketch
+    where: 'go deeper'
+  - id: flag-lines
+    shows: 'The node''s count of the lamp page against the two lines'
+    kind: 'bands on a number axis'
+    look: clean
+    where: 'go deeper'
+
+# numbers_draft: each number the steps and scope show, with its formula sketch.
+# No computed value is typed here; numbers.yaml computes them.
+# Given (from the question's old solution.yaml, plus window_s and backoff_start_s):
+#   peak_reads, hit_rate, app_servers, backend_ms, slow_s, backend_qps, backend_shards,
+#   key_reads, node_reads, hot_threshold, hot_exit, hot_keys, window_s, fresh_s, stale_s,
+#   band_s, fg_timeout_ms, bg_timeout_s, wait_ms, deadline_ms, server_slots, wait_cap,
+#   near_s, cold_key_misses, gate_share, backoff_start_s
+# Formulas:
+#   misses_normal        = peak_reads * (1 - hit_rate / 100)
+#   backend_use          = 100 * misses_normal / backend_qps
+#   backend_inflight     = backend_qps * backend_ms / 1000
+#   shard_inflight       = backend_inflight / backend_shards
+#   herd                 = key_reads * backend_ms / 1000
+#   herd_over            = herd / shard_inflight
+#   per_server_loads     = app_servers
+#   row_over             = (per_server_loads + shard_inflight * backend_use / 100) / shard_inflight
+#   key_per_server       = key_reads / app_servers                  (aside)
+#   fg_claim             = deadline_ms
+#   bg_claim             = bg_timeout_s + (deadline_ms - fg_timeout_ms) / 1000
+#   max_age              = fresh_s + stale_s
+#   served_age           = max_age + near_s
+#   threshold_per_server = hot_threshold / app_servers
+#   threshold_node_share = 100 * hot_threshold / node_reads
+#   one_load_rate        = hot_keys / fresh_s
+#   key_node_share       = 100 * key_reads / node_reads
+#   near_node_reads      = app_servers / near_s
+#   pile_per_key         = key_per_server * deadline_ms / 1000
+#   keys_to_fill         = server_slots / pile_per_key
+#   fill_rate            = server_slots * 1000 / deadline_ms
+#   strict_retry_rate    = hot_keys / bg_timeout_s
+#   local_waiters        = key_per_server * backend_ms / 1000
+#   cold_over            = cold_key_misses / backend_qps
+#   gate_qps             = backend_qps * gate_share / 100            (aside)
+#   per_server_budget    = gate_qps / app_servers
+#   queue_growth         = cold_key_misses - gate_qps
+#   refused_share        = 100 * (1 - gate_qps / cold_key_misses)
+# Go deeper and figures only (aside): hung_gap = key_reads * fg_claim / 1000;
+#   waiters_budget = key_per_server * wait_ms / 1000; keys_to_cap = wait_cap / waiters_budget;
+#   early_at = fresh_s - bg_timeout_s; band_start = fresh_s - band_s; free_slots = server_slots - wait_cap.
+# Tiny examples (rechecked by script): four servers x three requests = twelve reads,
+#   four with merging per server, one with a claim; versions 41 then 42, stock 12 then 11.

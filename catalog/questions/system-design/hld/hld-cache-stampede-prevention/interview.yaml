@@ -1,0 +1,269 @@
+# The interviewer's notes for cache stampede prevention, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: Let's design a caching layer for Marlow, an online shop. Its spring sale opens at 8 pm, and its servers
+  build each product page from a backend database. The most popular page will be the Wren lamp's. When a popular
+  entry in the cache runs out, thousands of requests can miss it at once. Design the layer so the backend stays
+  safe and readers are still answered.
+clarifications:
+- ask: How many reads, and how many does the cache answer?
+  answer: About {{peak_reads}} at peak, from {{app_servers}}. The cache answers {{hit_rate}} of them.
+  shows: question
+- ask: What does a backend read cost, and how much can it take?
+  answer: About {{backend_ms}} when it's healthy, and about {{slow_s}} when it's ill. It serves {{backend_qps}}
+    at most, split over {{backend_shards}}. Each shard runs {{shard_inflight}} at once.
+- ask: How uneven are the reads?
+  answer: Very. During the sale the lamp page takes {{key_reads}} on its own, and about {{hot_keys}} keys are far
+    above the rest.
+- ask: How old may a value be?
+  answer: Product pages should be refreshed about every {{fresh_s}}, and {{stale_s}} older is fine. Stock counts
+    must never be served old once a write is confirmed.
+- ask: How long will a caller wait?
+  answer: Each read has a deadline of {{deadline_ms}}. After that, the caller has given up.
+- ask: What can I change?
+  answer: You own the cache fleet and a client library in every server. The backend stays as it is.
+- ask: How do I hear about writes?
+  answer: The backend publishes each committed write, with its key and version, on a stream you can read.
+- ask: How much can one cache node serve?
+  answer: About {{node_reads}}. Each key lives on one node.
+- ask: How many requests can one server hold at once?
+  answer: About {{server_slots}}.
+- ask: Does the backend fail, and can the cache lose everything?
+  answer: The backend can be down for minutes. The cache can come back empty after a restart, at peak.
+path:
+- phase: 'Scope: the read rates, how old a value may be, the deadline'
+  minutes: 5
+  steps: []
+- phase: A plain cache, and one load per key
+  minutes: 8
+  steps:
+  - plain-cache
+  - one-load
+- phase: Loaders that freeze or come back late
+  minutes: 10
+  steps:
+  - claim-ends
+  - late-loader
+- phase: Readers that needn't wait, and one hot node
+  minutes: 10
+  steps:
+  - serve-old
+  - refresh-early
+  - copy-in-server
+- phase: A slow backend, and a failed one
+  minutes: 10
+  steps:
+  - wait-budget
+  - failed-load
+- phase: A missing key, and an empty cache
+  minutes: 7
+  steps:
+  - missing-key
+  - empty-cache
+probes:
+- step: plain-cache
+  first: Marlow makes {{peak_reads}} at peak, and the backend serves {{backend_qps}}. Where do you start?
+  push:
+  - How much reaches the backend, and how much room is left?
+  good: 'Puts a cache in front, filled on a miss, with a time to live. Works out that the backend sees {{misses_normal}},
+    {{backend_use}} of what it serves: room for the misses, not for a burst.'
+- step: one-load
+  first: The lamp page's entry expires while {{key_reads}} still want it. What does the backend see?
+  push:
+  - What if each server merges its own misses?
+  - Where does the choice of one loader live, and how is it made safely?
+  good: Works out {{herd}} in one reload, on one shard that runs {{shard_inflight}} at once. Sees that merging per
+    server still leaves {{per_server_loads}}. Puts a claim on the cache node, taken in one atomic step, and parks
+    the other gets until the value is set.
+- step: claim-ends
+  first: The server holding the claim freezes mid-load, with its connection still open. What happens?
+  push:
+  - How long should the claim last, and whose clock decides?
+  good: Gives the claim an end time on the node's clock. Sizes it as the load's timeout of {{fg_timeout_ms}} plus
+    the trip back, {{fg_claim}}, which is also the caller's deadline.
+- step: late-loader
+  first: Server A, one of Marlow's servers, pauses past its claim. Server B loads a newer stock count. Then A wakes
+    and sets its older one. What stops it?
+  push:
+  - Is a check on the claim enough?
+  - What if B's own load read the row just before a sale?
+  - Why not just a version?
+  good: 'A token per claim, never handed out twice; the node stores a set only with the live token. Plus the row''s
+    version on each value, from the backend''s stream of writes, so an older row is never stored. Sees that the
+    version alone refuses A here, but not a late set of the same version, which would end the live claim and give
+    an old value a new life: the token keeps one writer per claim.'
+- step: serve-old
+  first: Each key has at most one live claim now. But every reader still waits for its load at each expiry. Must
+    they?
+  push:
+  - Which data may that apply to?
+  - How old can a product page get?
+  good: 'Two times per loose entry: fresh for {{fresh_s}}, then old for {{stale_s}}, served while one claim refreshes
+    in the background. Stock counts never use the old window. Nothing loose is older than {{max_age}}.'
+- step: refresh-early
+  first: The lamp's stock count can't be served old, and the lamp page shows it, so it's read {{key_reads}}. How
+    do its readers avoid waiting at each expiry?
+  push:
+  - Which keys get that treatment, and who decides?
+  good: Refreshes under a claim before expiry, for hot keys only. The cache node decides, since a key at the hot
+    line of {{hot_threshold}} is only {{threshold_per_server}} on each server.
+- step: copy-in-server
+  first: The lamp page takes {{key_node_share}} of the cache node that holds it. What do you do?
+  push:
+  - Does adding nodes help?
+  - What can't be copied, and why?
+  good: A short copy of {{near_s}} in each server's memory for flagged loose keys, so the node sees about {{near_node_reads}}
+    for the key however hot it gets. Stock counts are never copied. Adds the copy's life to the oldest age, {{served_age}}.
+- step: wait-budget
+  first: Backend reads now take {{slow_s}}. What happens inside one of your servers?
+  push:
+  - How many requests wait for the lamp's stock count on each server?
+  - What does a request get when its wait runs out?
+  good: Works out {{pile_per_key}} for that key on each server, and that {{keys_to_fill}} such keys fill {{server_slots}},
+    as do quieter keys past {{fill_rate}} in all. Bounds the follower's wait at {{wait_ms}}, caps waiting requests
+    at {{wait_cap}} per server, and past either serves old or refuses fast with a retry time. Nests the budgets.
+- step: failed-load
+  first: The backend is down for minutes. How often is it asked for the lamp page?
+  push:
+  - Where is the retry time kept, and what if the value is dropped?
+  - What do readers get meanwhile?
+  - How soon is a stock count readable once the backend is back?
+  good: Keeps one retry time per key on the node, in a record with no value that outlives the old value, doubling
+    from {{backoff_start_s}} up to one fresh life, with a little randomness. Caps a stock count's wait at {{bg_timeout_s}},
+    as a choice. Readers get the old value while its window lasts, else a fast refusal. Old values still stop at
+    {{max_age}}. A breaker in each server opens after several load timeouts in a row, and lets one probe through
+    after the current wait.
+- step: missing-key
+  first: The Wren lamp is removed, but its page is still read {{key_reads}}. What does each read do?
+  good: Sees every read missing, one load after another. Stores the not-found with a short life, cleared at once
+    by a write's version.
+- step: empty-cache
+  first: The cache comes back empty at peak. What protects the backend?
+  push:
+  - Why not queue the loads?
+  - Which keys come back first?
+  good: 'Sees {{cold_key_misses}} missing, {{cold_over}} the backend. A gate of {{per_server_budget}} in each server,
+    {{gate_share}} of the backend in all, refusing at once: a queue behind it would grow by {{queue_growth}}. The
+    gate counts failed loads too, and bounds a flood of keys that don''t exist. Spreads fresh lives over a band
+    so the refill doesn''t expire together.'
+- step: strict-writes
+  first: A shopper buys a lamp and sees confirmed. How does nobody see the old stock count after that?
+  good: The writer clears the key on its node, with the new version, and confirms only once the clear is answered;
+    if the node can't be reached in time, the sale shows as pending. The change reader covers a writer that dies.
+    Loads read the primary. A very busy count gets its new value written into the cache instead.
+- step: node-dies
+  first: The cache node holding a claim dies. What happens?
+  good: Its second copy takes over, without claims or parked gets. Servers retry, and the first retry claims and
+    loads. Each token carries the node's failover count, which the new owner raises, so an old token never matches
+    a new claim. Stock counts are treated as missing until the change reader replays the last few seconds, which
+    also covers a lost clear.
+- step: steady-flag
+  first: Copies cut what the node counts for the lamp page. What happens to its hot flag?
+  good: Sees the flag would flip on and off. Clears it only below a much lower line, {{hot_exit}}, and only after
+    a whole fresh life there.
+- step: by-chance
+  first: Why not let each reader refresh early by chance, with no claim at all?
+  good: Fine for a server's own copy. On the node, with {{app_servers}} reading, several win together, so it's a
+    few loads, not one.
+- step: sudden-hot
+  first: A key turns hot in an instant, before it's flagged. What happens?
+  good: It runs at full rate on one node for one counting window. Known sale keys can be marked hot ahead; a strict
+    key too hot for one node can be split across several keys.
+- step: retries
+  first: Callers retry their refusals. How do you stop that becoming a burst of its own?
+  good: Every refusal carries a retry time; the client spaces retries with randomness and keeps a retry budget,
+    such as a tenth of its requests.
+- step: what-breaks
+  first: What would you watch in production?
+  good: Backend reads per miss, waiting requests and refusals per server, the oldest value served, claims that ran
+    out, flags that flap, and the change stream's lag.
+wrong_roads:
+- says: Merge misses inside each server, and stop there
+  exposes: Each expiry still brings {{per_server_loads}} on one shard, {{row_over}} what it runs at once.
+  shows: herd@per-server
+- says: A claim with no end, cleared when the load finishes
+  exposes: A frozen loader never finishes, so every reader of the key is parked for good.
+  shows: claim-life@freeze
+- says: An end time is enough on its own
+  exposes: A paused loader wakes and sets an older value over a newer one.
+  shows: late@refused
+- says: Serve old values for everything, for as long as needed
+  exposes: Stock counts would show lamps that are gone, and in an outage answers grow wrong with nobody able to
+    tell.
+- says: Each server decides which keys are hot
+  exposes: A key at the line is {{threshold_per_server}} on each server, too few to tell from noise.
+  shows: counts@node
+- says: Let followers wait until the caller gives up
+  exposes: '{{keys_to_fill}} keys like the stock count fill a server, and cached keys fail too.'
+  shows: pileup@no-budget
+- says: Queue loads in front of the backend when it's slow or the cache is empty
+  exposes: After an empty restart, a queue behind the gates grows by {{queue_growth}}. Every wait passes the {{deadline_ms}}
+    deadline, and the backend works on loads whose callers have left.
+- says: A lock service apart from the cache to pick the loader
+  exposes: 'It works, at a cost: a second system on every miss, and a lock that can disagree with the entry. A claim
+    on the cache node does the same with one system.'
+levels:
+  mid: Puts a cache in front, sees the burst at expiry, and merges misses. With a nudge, moves the choice of loader
+    to the cache node, gives the claim an end time, and serves old product pages during a reload.
+  senior: Puts the claim on the cache node unprompted, sizes its end time, and adds a token and a version. Serves
+    old values only for loose kinds, refreshes hot keys early, and bounds waiting with a budget and a cap per server,
+    with a cost for each.
+  staff: Works the burst against one shard and waiting requests against a server's slots. Designs the node-side
+    hot flag and copies in each server, a shared retry time, a stored not-found and a gate for an empty cache. Covers
+    strict writes, a node that dies, and what to watch.
+rubric:
+- dimension: requirements
+  strong: Asks how old each kind of value may be, the caller's deadline, how uneven reads are, how writes are heard,
+    and what fails. Separates loose kinds from strict ones.
+  weak: Treats every value the same, and never asks about staleness or deadlines.
+  level:
+    mid: Asks about read rates and how old a value may be.
+    senior: Separates product pages from stock counts, and asks for the caller's deadline.
+    staff: Also asks how writes are heard and what happens when the backend or cache fails.
+- dimension: estimation
+  strong: 'Gives the read rate and the lamp page''s share, then does each sum where it decides something: one reload''s
+    misses against one shard, waiting requests against a server''s slots.'
+  weak: Opens with long arithmetic that decides nothing, or never sizes the burst.
+  level:
+    mid: Works out the backend's load from the hit rate.
+    senior: Sizes one reload's burst against one shard, unprompted.
+    staff: Also sizes waiting requests per server on a slow backend, and the refill after a restart.
+- dimension: architecture
+  strong: A cache fleet with claims, tokens and versions on the node, a client in each server with merging, copies,
+    budgets and a gate, and a reader of the backend's writes.
+  weak: A plain cache with a time to live, or a lock service bolted on beside it.
+  level:
+    mid: Reaches a claim on the cache node with help.
+    senior: Places each rule on the node or in the client, and says why.
+    staff: Adds the change reader, the hot flag and the gate, each tied to a need.
+- dimension: deepDive
+  strong: 'Explains what the claim''s end time, token and version each stop: a frozen loader, a second writer for
+    one claim, an older row. Nests the budgets so each ends before the next.'
+  weak: Names a lock with a timeout, and can't say what a late loader does.
+  level:
+    mid: Sees the frozen loader once shown a case.
+    senior: Finds the late loader alone, and fences it with a token.
+    staff: Finds the case only the version catches, and designs the strict write path.
+- dimension: tradeoffs
+  strong: 'Says what each choice costs: old pages, extra loads, a flag a window late, fast refusals on a slow backend,
+    refused misses during a refill.'
+  weak: Presents every choice as free.
+  level:
+    mid: Names the cost of serving old values once asked.
+    senior: Weighs waiting against refusing, and serving old against waiting, by kind of data.
+    staff: Names a cost for every choice unasked, and says when they'd choose differently.
+- dimension: communication
+  strong: Starts simple, and names what breaks before each change.
+  weak: Draws the final layer first, and can't say why each part is there.
+  level:
+    mid: Explains each part when asked why it's there.
+    senior: Leads the design, naming what breaks before each change.
+    staff: Keeps time across phases, and steers toward the slow backend before it's asked.
+notes: 'Never hand over a fix. When a candidate is stuck, ask a smaller question about the problem, such as who
+  sees every miss of one key. Don''t describe a mechanism or give its sizes; the good answers above are for judging,
+  not for saying. Listen for where the choice of loader lives: most candidates merge inside each server and stop,
+  so let the per-server sum show the gap. A lock service apart from the cache works at a cost; it isn''t wrong,
+  so ask what a second system costs on every miss. Let the candidate find the late loader from their own claim with
+  an end time. Stock counts may never be served old; product pages may, so a candidate who serves everything old
+  has missed the strict kind. Push on the slow backend only once one load per key works. Judge by what the candidate
+  reached alone: a step reached only after a nudge counts a level lower. Keep to the phase minutes, and move on
+  when a phase runs out, so every phase gets asked.'
