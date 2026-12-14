@@ -1,0 +1,431 @@
+# Sam's lesson for Time-Series Database: one entry per outline step, in its order, written ahead for speech.
+# Numbers are {{id}} from numbers.yaml; a board is a figure, figure@group, or map@step.
+steps:
+- step: one-table
+  frame: We're building the database behind Noor's dashboard at Larkspur. An agent, a small program on
+    each server, sends a reading of each metric every few seconds. Let's start with her simplest chart.
+  ask: What's the simplest store that can draw Noor's chart of Kestrel's CPU for the last hour?
+  answers:
+    right:
+    - 'A table with a row per reading: which series, the time, the value. Average Kestrel''s CPU rows
+      per minute over the last hour.'
+    - Put every reading in a database table, indexed by metric and time, and run an average query grouped
+      by minute.
+    wrong:
+    - says: Keep only the latest value of each metric
+      breaks: A chart needs every reading in its range. The latest value draws one dot, not an hour.
+      shows: reading-table@rows
+    - says: Keep one running average per metric
+      breaks: It can't tell the last hour from last week, and it can't draw a line minute by minute.
+  hint: A chart of an hour needs every reading in that hour. Where would you keep them, and how would
+    you find Kestrel's?
+  beats:
+  - say: Keep a table in an ordinary database, one row per reading. Each row holds the series, the time
+      it was measured, and the value.
+    board: reading-table@rows
+    note: a row per reading
+  - say: A time series, or a series for short, is the readings of one thing over time, like Kestrel's
+      CPU. Each metric of each server is its own series.
+    note: 'time series: one thing''s readings over time'
+  - say: Make series and time the table's key, the columns that name a row. The key is also an index, a
+      sorted list that finds one series' rows in a range without reading the rest.
+  - say: 'Noor''s chart is then one query: average Kestrel''s CPU values, grouped by minute, over the
+      last hour. That''s six readings a minute, one every ten seconds.'
+    board: reading-table@chart
+  - say: That's fine for a few hundred servers. But every reading is its own insert, with its own index
+      update. Larkspur sends millions a second.
+    board: map@one-table
+  term: time-series
+- step: batch-append
+  frame: 'Every reading is still one insert into one table. Larkspur has {{servers}}, each with {{series_per_server}},
+    one reading of each every {{interval_s}}. That''s {{avg_points_s}} on average, and bursts reach {{burst_factor}}
+    that: {{peak_points_s}}.'
+  ask: One database takes about {{db_inserts}}. A burst brings {{peak_points_s}}. Is it the bytes or the
+    writes that we run out of?
+  answers:
+    right:
+    - The writes. Each reading is tiny, but a disk pays a fixed cost per write. Join many readings into
+      one batch, and append it to a file in one write.
+    - The count of writes. Batch readings together and write each batch with one append.
+    wrong:
+    - says: A bigger database
+      breaks: None comes near {{peak_points_s}} inserts.
+      shows: write-load@gap
+    - says: Split the table over many databases
+      breaks: 'It works, at a cost: about {{db_split}} of them, each still paying an insert and an index
+        update per reading.'
+    - says: Keep the readings in memory and write them out later
+      breaks: Fast, but a restart loses readings we already said yes to. Memory comes back in the next
+        steps, made safe.
+    - says: Use the database's batched inserts, or a queue in front of it
+      breaks: A queue soaks up a burst, and group commit lets many inserts share one disk write. But each
+        row still pays its own insert and index update, so the row count still caps it.
+  hint: Each reading is about {{raw_bytes_per_point}}. Does a disk charge for the bytes, or for each write
+    it confirms?
+  beats:
+  - say: Here are the two, to scale. No single database comes near.
+    board: write-load@gap
+  - say: But it isn't the bytes. Each reading is {{raw_bytes_per_point}}, so a burst is {{ingest_wire}}
+      a second. A few disks write that easily.
+  - say: It's the count of writes. A disk pays a fixed cost for every write it confirms, because it must
+      be sure the bytes are really stored.
+    note: a fixed cost per write
+  - say: So pay it once for many readings. Ingest nodes, the servers that take readings in, join many
+      agents' readings into one batch. They append the batch to a file in one write.
+    board: many-agents@batch
+  - say: 'That''s batching: many small writes joined into one. A batch is written when it holds {{batch_points}},
+      or has waited {{batch_wait_ms}}, whichever comes first.'
+    board: many-agents@append
+    note: 'batching: many writes as one'
+  - say: Which node gets which reading? The series are split into shards, slices that each live on one
+      node. A hash, a number worked out from the series' name, picks the shard.
+  - say: Agents send to routers, small servers that look up each series' shard in a shard map and pass
+      it on. So every reading of Kestrel's CPU reaches the same node.
+    board: map@batch-append
+  - say: The node says yes, telling the agent its readings are stored, once the batch is on disk. An agent
+      that hears nothing sends its readings again.
+  - say: One node takes {{node_points_per_s}}, and we run each at {{target_util}}. So a burst needs {{ingest_nodes_one}},
+      one of them spare. Together they write {{batches_s}}.
+    board: write-load@batches
+  term: batching
+- step: blocks
+  frame: Batches are in a file in arrival order, every series mixed. Each node takes its share of the
+    {{avg_points_s}}, so in an hour it holds {{log_hour_points}}. Noor opens her hour chart, and Kestrel's
+    readings are scattered through all of them.
+  ask: Kestrel's readings are mixed in with millions of others in arrival order. How do we make an hour
+    of one series cheap to read?
+  answers:
+    right:
+    - Keep the newest readings in memory, grouped by series and in time order, and write them out every
+      couple of hours as a file sorted by series.
+    - Group each stretch of time by series before it goes to disk, with an index of where each series
+      starts.
+    wrong:
+    - says: Add an index to the batch file
+      breaks: It finds Kestrel's readings, but they sit one per batch, far apart, so each still costs
+        its own read.
+      shows: hour-on-disk@arrival
+    - says: Sort the file now and then
+      breaks: 'It works, at a cost: it rewrites everything again and again, while writes keep coming.'
+    - says: Put each series in its own file
+      breaks: That's millions of tiny files, and every batch would write to thousands of them. We'd be
+        back to a write per reading.
+  hint: What if Kestrel's readings sat next to each other on disk? When could you put them there?
+  beats:
+  - say: Keep the newest readings in memory too, grouped by series and in time order. That's the open
+      block.
+    board: hour-on-disk@grouped
+  - say: A block is a fixed stretch of time, stored series by series. Ours covers two hours, such as 8:00
+      to 10:00, with 10:00 out.
+    note: 'block: two hours, series by series'
+  - say: Each batch still goes to the file first, then into the open block. That file matters again soon.
+  - say: When the two hours end, the node writes the block out as one file, series by series, with a small
+      index of where each series starts.
+    board: map@blocks
+  - say: A chart reads Kestrel's readings from the open block, or jumps straight to its run in a closed
+      file.
+  - say: A block file is never edited once it's written. If a later step needs a different file, it writes
+      a new one in its place.
+  - say: Neighbours now compress, packing into far fewer bytes. A time is stored as the change in its gap,
+      the time since the reading before. That change is nearly always zero.
+    board: four-readings@stored
+    note: times and values as changes
+  - say: A value is stored as its change from the last one. The board shows the changes as plain numbers;
+      a block stores them as bits.
+  - say: As sent, a reading is {{raw_bytes_per_point}}. In a block it's about {{stored_bytes_per_point}}.
+  - say: The cost is memory. Two hours of a node's readings, at {{raw_bytes_per_point}} each, is about
+      {{head_per_node}}. And memory is gone when a node restarts.
+  term: block
+- step: replay
+  frame: On an ordinary Tuesday at 9:00, Kestrel's node, the ingest node that holds its shard, restarts.
+    Its open block, 8:00 to 9:00 so far, was only in memory, and we said yes to every one of those readings.
+  ask: The node restarts at 9:00 with an empty memory. Where are the readings from 8:00 to 9:00?
+  answers:
+    right:
+    - Still in the batch file from step 2. Replay it to rebuild the open block.
+    - Every batch was written to disk first, so the node reads that file back on restart.
+    wrong:
+    - says: They're lost, so write blocks out more often
+      breaks: 'Small blocks compress worse, and a crash still loses the stretch since the last one. And
+        they aren''t lost: look where every batch went first.'
+    - says: Copy each reading to another machine
+      breaks: That helps, and it's the next step. But on its own, a power cut to both machines still loses
+        everything.
+    - says: Save a snapshot of memory now and then
+      breaks: A snapshot makes a restart faster, and Go deeper uses one. But readings since the last snapshot
+        would still need something on disk.
+  hint: Before a batch went into the open block, where did it go?
+  beats:
+  - say: They're still in the file from step 2. Every batch went there first.
+    board: node-restart@crash
+  - say: 'So that file becomes the write-ahead log: a file every write goes to first, so a restart can
+      replay it.'
+    note: 'write-ahead log: written first, replayed'
+  - say: The log can't grow for ever. It's cut into segments, smaller files of a few minutes of arrivals
+      each. A segment is deleted only once every reading in it is in a block file.
+  - say: 'At 8:00 the node wrote the 6:00 to 8:00 block, and deleted the segments that block covered.
+      At 9:00 it restarts, and replays what''s left: an hour of segments.'
+    board: node-restart@replay
+  - say: A replayed reading that a block file already holds is skipped. One with the same series and time
+      as a reading held replaces it. So a replay is safe to repeat, and a resent batch counts once.
+    board: map@replay
+    note: replay is safe to repeat
+  - say: The cost is time. A node replays up to two hours of its readings, at {{node_points_per_s}}. That
+      takes up to {{replay_min}}.
+  - say: Meanwhile the node takes no writes. Agents hold their readings and send them again, and Noor's
+      charts for that shard stop moving until it's back.
+  term: write-ahead-log
+- step: copies
+  frame: The log sits on one disk. Later that Tuesday, at 9:30, Kestrel's node loses that disk. Its log
+    and its closed blocks were on it.
+  ask: Kestrel's node and its disk are gone. What has to be true already for its readings to survive?
+  answers:
+    right:
+    - Every batch must already be on other machines. Keep each shard on three nodes, and say yes once
+      two have it.
+    - Copy each shard to other nodes before saying yes, and switch to a copy when a node dies.
+    wrong:
+    - says: Copy to the other replicas after saying yes
+      breaks: A crash in that gap loses batches we said yes to.
+      shows: three-copies@send
+    - says: Use a disk array that keeps two copies
+      breaks: That survives a dead disk, but not a dead machine, a power cut, or a rack going dark.
+    - says: On failover, pick the follower with the longest log
+      breaks: Logs drop old segments, so length misleads. And a leader that's only cut off could still
+        get a yes from the other follower. Pick by the latest batch number, and give each leader a higher
+        term.
+  hint: If the batch is on only one machine when we say yes, what happens when that machine dies?
+  beats:
+  - say: 'They must already be on another machine. So each shard lives on {{replicas}} nodes, in different
+      racks, the cabinets that share power and network. Each is a replica: one of several copies of the
+      same data, each on its own machine.'
+    note: 'replica: one of several copies'
+  - say: 'One replica is the shard''s leader: it takes the shard''s batches. A small coordinator, on three
+      machines of its own, names each leader and keeps the shard map.'
+    board: map@copies
+  - say: 'The leader writes each batch to its log and sends it to the two followers. It says yes once
+      one follower has it in its log too: two of three.'
+    board: three-copies@agreed
+    note: yes after two of three
+  - say: Why not one? If the leader dies before copying, we lose batches we said yes to. Why not three?
+      One slow disk would slow every write.
+  - say: Each replica builds its own open block from its own log, and writes its own files. Same batches,
+      same order, so the same readings.
+  - say: If the leader dies, who takes over? Each batch carries a number, one more than the last, and a
+      follower takes them only in order, with no gaps. So its latest number says what it holds.
+  - say: The coordinator asks both followers, and makes the one further ahead the leader. Every batch we
+      said yes to reached at least one of them. If a follower doesn't answer, the coordinator waits.
+    note: new leader has the latest batch
+  - say: A quiet leader may only be cut off. So each new leader gets a higher term, a number that goes up
+      with every change of leader. Followers refuse an older term, so the old leader can't get a yes.
+  - say: For the dead disk, the coordinator adds a new replica, which copies the files and log from the
+      leader. A shard down to one replica refuses writes. A replica that merely restarts replays, then
+      catches up, while the other two keep taking writes.
+  - say: 'The cost: every reading is taken in three times. A burst needed {{ingest_nodes_one}} before;
+      now it needs {{ingest_nodes}}. And losing two replicas of one shard at once still loses its newest
+      batches.'
+  term: replica
+- step: summaries
+  frame: 'Writes are safe. Now Noor opens her year chart: the average CPU of the web servers, {{series_per_query}},
+    Kestrel among them. A year of readings, one every ten seconds, for each of them, is {{raw_long_points}}.'
+  ask: A year's chart draws a few hundred points. What could we keep so it doesn't read {{raw_long_points}}?
+  answers:
+    right:
+    - 'Keep summaries per series: each five minutes and each hour, the min, max, sum and count. A year
+      chart reads the hourly ones.'
+    - Work out coarser buckets ahead of time, with a sum and a count, and pick the bucket size by the
+      chart's range.
+    wrong:
+    - says: Keep the average of each five minutes
+      breaks: 'Two buckets with different counts give the wrong average: 65% where the truth is 52.5%.'
+      shows: two-buckets@averages
+    - says: Cache each chart's answer
+      breaks: It helps a refresh, but the first load of every chart still reads a year.
+    - says: Add query nodes
+      breaks: 'It works, at a cost: {{long_nodes_raw}} of them, just to read.'
+    - says: Keep daily buckets for year charts
+      breaks: 'It works, at a cost: a fourth set of files. Hourly buckets already fit the load, and serve
+        any whole-hour step, such as a day in another time zone.'
+  hint: The chart draws about one point a day. What's the least you could keep per hour and still give
+    a true average?
+  beats:
+  - say: 'First, the cost of reading raw. Of {{query_qps}} at peak, the busiest time, {{long_share}} are
+      year charts: {{long_qps}}. One query node reads {{scan_rate}}, and at {{target_util}} that''s {{long_nodes_raw}}
+      just to read.'
+    board: year-cost@raw
+  - say: 'But the chart draws a point about a day. So a background job, the compactor, runs on every replica.
+      On the leader, it reads each closed block, and writes a summary for each series and each five minutes:
+      the min, max, sum and count.'
+    board: map@summaries
+  - say: 'Each of those, one series over one stretch, is a bucket. It does the same for each hour. These
+      buckets are a rollup: a summary of a stretch of readings. The leader sends its summary files to the
+      followers.'
+    note: 'rollup: min, max, sum, count'
+  - say: Why a sum and a count? From 9:00 to 9:05, Kestrel sent 30 readings averaging 40%. From 9:05 to
+      9:10 its agent was restarting, and sent 10, averaging 90%.
+    board: two-buckets@buckets
+  - say: Average the two averages and you get 65%. But three readings in four were near 40%.
+    board: two-buckets@averages
+  - say: The sums are 1,200 and 900, and the counts 30 and 10. 2,100 over 40 is 52.5%, the truth. Add
+      the sums and the counts, then divide once.
+    board: two-buckets@sums
+    note: keep sum and count, never the average
+  - say: A query service takes each chart's question. A chart's step is the time between two of its points.
+      The service picks the widest bucket that fits inside the step, or the finest level still kept. It
+      asks every shard for sums and counts, adds them, and divides once.
+    board: chart-ranges
+  - say: 'The newest few hours have no summaries yet, so a shard adds up raw readings there. A year chart
+      now reads {{hour_long_points}}: a year of hours for each series. All the year charts need {{long_nodes_rolled}}
+      to read, not {{long_nodes_raw}}.'
+    board: year-cost@hourly
+  - say: One more cost hides there. With a summary file per day, a year chart makes {{day_file_reads}},
+      one per series per file. All year charts together make {{day_file_reads_s}}.
+  - say: So five-minute buckets go in a file per day, but hourly ones in a file per month. A year chart
+      then makes {{month_file_reads}}, and the newest files sit on fast disks or in memory.
+  term: rollup
+- step: tiers
+  frame: Raw readings are still kept for ever. A day of them is {{raw_day_stored}} in blocks. Two years
+    of that, on three replicas, is {{raw_two_years}}.
+  ask: Two years of raw readings would take {{raw_two_years}}. What can we let go of, and how?
+  answers:
+    right:
+    - 'Give each level its own life: raw for {{raw_life_days}}, five-minute buckets for {{rollup5_days}},
+      hourly for {{rollup1h_days}}. Delete whole block files when they expire.'
+    - Drop raw data after a couple of weeks and keep coarser summaries longer, deleting old files whole.
+    wrong:
+    - says: Delete readings one by one as they expire
+      breaks: A flood of small writes that competes with a burst, and the space only comes back after
+        a rewrite.
+    - says: Keep only summaries
+      breaks: No detail when an incident needs the last hour, and nothing to rebuild a summary from.
+    - says: Compress harder
+      breaks: A block is already about {{stored_bytes_per_point}} a reading. Kept for ever, it still grows
+        without end.
+  hint: Does a chart of last year need ten-second readings? And how is a two-hour block easiest to get
+    rid of?
+  beats:
+  - say: Not every level of detail is needed for as long. An incident needs the last few hours in full.
+      Last quarter needs five-minute points, and last year needs hours.
+  - say: 'So each level gets its own retention: how long it''s kept before it''s deleted. Raw for {{raw_life_days}},
+      five-minute buckets for {{rollup5_days}}, hourly ones for {{rollup1h_days}}.'
+    board: lives
+    note: 'retention: a life per level'
+  - say: How does old data leave? Blocks make it cheap. A block covers a fixed two hours, so once its
+      last reading passes its life, the whole file is deleted in one step.
+    board: old-blocks@gone
+  - say: Summary files cover a fixed day or month, and go the same way. And a block goes only once its
+      summaries are built.
+    board: map@tiers
+    note: whole files, no rewrites
+  - say: Now the disk. {{raw_day_stored}} a day, kept {{raw_life_days}} on three replicas, is {{raw_store}}.
+      The five-minute buckets come to {{store5}}, and the hourly ones to {{store1h}}.
+  - say: That's {{tier_total}} in all, beside {{raw_two_years}}. The five-minute buckets outweigh raw
+      readings, because they live far longer and each holds four numbers.
+    board: storage
+  - say: The cost is detail. Past {{raw_life_days}}, minute-by-minute readings are gone, and an old range
+      starts and ends on a bucket's edge.
+  term: retention
+- step: late-window
+  frame: Summaries are built from closed blocks. Back on that Friday, Wren, another web server, has a reading
+    from 9:59:50 held up by a network blip. It arrives at 10:59:40. The 8:00 to 10:00 block closed at 10:00.
+  ask: A reading belongs to a block that has already closed. Where does it go?
+  answers:
+    right:
+    - Into a small side block for that same two hours. Wait an hour after the block closes, then merge
+      the side block in and build the summaries.
+    - Keep late readings beside their closed block, and build summaries only an hour after the block closes.
+    wrong:
+    - says: Build each summary the moment its block closes
+      breaks: A reading that arrives even forty seconds after the close would miss it, and the summary
+        would stay wrong.
+    - says: Put it in the open block
+      breaks: The open block covers 10:00 to 12:00. A 9:59:50 reading there sits in the wrong file.
+    - says: Keep each block open in memory another hour
+      breaks: 'It works, at a cost: every node holds half as much again, about {{head_late}}, and a restart
+        replays more.'
+    - says: Drop readings that come after their block closes
+      breaks: Real readings lost. Wren's chart would dip at 9:59:50 for no reason.
+  hint: The reading knows when it was measured. Where could it wait, near its own block, until the summaries
+    are built?
+  beats:
+  - say: Readings that arrive in a different order from when they were measured are out-of-order writes.
+      Each reading carries the time it was measured, so we always know its block.
+    note: 'out-of-order: measured earlier, arrives later'
+  - say: If its block is still open, it sorts into place. If its block has closed, it goes to a small
+      side block for the same two hours, logged first like any reading.
+    board: map@late-window
+  - say: Now, when to build the summaries? At 10:00, the moment the block closes? Then a reading that
+      arrives even forty seconds after the close would miss them.
+  - say: So the compactor waits {{late_window_h}} after a block closes. At 11:00 each replica merges the
+      side block and the block into a new file, and drops the old pair. Then the leader builds the summaries.
+    board: arrival-times@late-window
+    note: wait an hour, then merge and build
+  - say: A reading at most an hour late was measured before 10:00, so it arrives before 11:00. It's always
+      in place before any summary is built.
+  - say: The cost is lag. A block covers {{block_h}} and the wait adds one more, so summaries come up
+      to {{summary_lag_h}} after a stretch starts. Until then, queries read raw readings, which is cheap.
+  term: out-of-order
+- step: very-late
+  frame: Now the problem we set at the start. Kestrel was offline from 9:00 to 12:00. At 12:00 it sends
+    three hours of readings at once. The 8:00 to 10:00 summaries were built at 11:00.
+  ask: Kestrel's 9:00 reading arrives at 12:00, after the 9:00 summaries were built. What do we do with
+    it?
+  answers:
+    right:
+    - Take it into a side file. Build the touched five-minute buckets again from the block and its side
+      files, and the hourly bucket from those.
+    - Accept it, and work out again every summary it touches from the raw readings, rather than adding
+      it to the old sum.
+    wrong:
+    - says: Refuse it
+      breaks: Real readings lost, and a hole in Noor's chart that never happened.
+      shows: kestrel-offline@question
+    - says: Add it to the summary's sum and count
+      breaks: A reading sent twice is counted twice, and the summary drifts from the raw readings.
+    - says: Rewrite the 8:00 to 10:00 block
+      breaks: 'It works, at a cost: a large compressed file rewritten on every replica, for a few readings.'
+  hint: The block and the late readings are both on disk. What if the summary were worked out again from
+    them?
+  beats:
+  - say: Sort them first. The 10:00 to 12:00 readings go to that block's side block. It's merged before
+      the 13:00 build, as before. Nothing more to do.
+    board: kestrel-offline@very-late
+  - say: The 9:00 to 10:00 readings belong to the 8:00 to 10:00 block, whose summaries are built. Those
+      need more.
+  - say: Take them into a side block, like any late reading. On its next pass, a few minutes on, each replica's
+      compactor writes it out as a side file, next to its block.
+    board: late-hour@side
+  - say: Then it finds the five-minute buckets they touch, here all twelve from 9:00 to 10:00. It builds
+      each again from the block and its side files.
+    board: late-hour@touched
+    note: rebuild, never add
+  - say: Where two readings share a series and a time, the one written last wins, so a side file beats
+      the block. Then the leader builds the 9:00 hourly bucket from its twelve, and sends the new buckets
+      on.
+    board: late-hour@hour
+  - say: 'That''s a backfill: writing old data in after the fact, and rebuilding what was built from it.'
+    note: 'backfill: old data in, summaries rebuilt'
+  - say: It rebuilds; it never adds to the old sum. So a batch sent twice still counts once, and the
+      readings that land before one pass rebuild each bucket once.
+    board: arrival-times@very-late
+  - say: Noor's chart shows a gap from 9:00 until 12:00, then the truth. A reading older than {{raw_life_days}}
+      has nothing left to rebuild from, so it's refused and counted.
+  - say: The work stays small. {{late_share}} of readings arrive after their block closes, and {{very_late_share}}
+      of those after their summaries. That's {{very_late_day}}.
+  - say: Each touches at most a five-minute bucket and an hourly one, so twice that many buckets, beside
+      {{buckets5_day}} built anyway.
+    board: map@very-late
+  term: backfill
+recap:
+- say: Here's the whole system. We started with one table, and let each number break it.
+  board: map
+- say: Millions of readings a second gave us batches on shards. A chart of one series gave us two-hour
+    blocks, grouped and compressed.
+  board: flow-write
+- say: A restart gave us the log, and a dead disk gave us three replicas with a yes after two.
+- say: A year's chart gave us buckets of min, max, sum and count. Two years of disk gave us a life for
+    each level.
+  board: flow-query
+- say: Late readings gave us side blocks and an hour's wait. Readings hours late gave us side files and
+    rebuilt buckets.
+- say: 'If you remember one thing, make it this: keep the sum and the count, and rebuild rather than patch.'

@@ -1,0 +1,193 @@
+# Practice on your own: the plan, and the checkpoints a design must pass, three hints each.
+brief: Design the database behind a metrics dashboard. An agent on each of {{servers}} sends a reading
+  of each of {{series_per_server}} every {{interval_s}}, with bursts of {{peak_points_s}}. Charts ask
+  for averages over the last hour to the last year. Readings come late, sometimes hours late, and old
+  data must shrink or go.
+plan:
+- part: 'Scope: rates, chart ranges, how long to keep, how late'
+  minutes: 5
+- part: A first design, and the number that breaks it
+  minutes: 5
+- part: Writes at scale, and keeping them safe
+  minutes: 15
+- part: Year charts and two years of data
+  minutes: 10
+- part: Late readings, and readings hours late
+  minutes: 10
+checkpoints:
+- id: hour-chart
+  case: Noor charts Kestrel's CPU over the last hour, a point a minute. What does your design read?
+  passes: Only Kestrel's CPU for that hour, found by series and time, not every reading the node took.
+  steps:
+  - one-table
+  - blocks
+  hints:
+  - Which readings does the chart need?
+  - They belong to one series, in one hour.
+  - Store readings so one series' run in a stretch of time is found and read in one go.
+- id: write-count
+  case: '{{peak_points_s}} arrive at a burst. How many disk writes is that in your design?'
+  passes: 'Far fewer than readings: readings are joined into batches of up to {{batch_points}}, one append
+    each.'
+  steps:
+  - batch-append
+  hints:
+  - What does one database take a second?
+  - A disk pays for each write it confirms, not for the bytes.
+  - Join many readings into one batch, and append it in one write.
+- id: same-node
+  case: Kestrel's CPU readings pass through different routers. Do they all reach the same node?
+  passes: Yes. A hash of the series picks its shard, and the shard map names the node.
+  steps:
+  - batch-append
+  hints:
+  - What decides where a reading goes?
+  - It must depend on the series, not the router.
+  - Hash the series to a fixed shard, and look up the shard's node.
+- id: one-series
+  case: Kestrel's readings are scattered through {{log_hour_points}} on its node. How does a chart read
+    just its hour?
+  passes: The newest readings are kept grouped by series, and each two-hour stretch is written out series
+    by series, with an index.
+  steps:
+  - blocks
+  hints:
+  - Where do Kestrel's readings sit in an arrival-order file?
+  - What if they sat next to each other?
+  - Group a stretch of time by series in memory, then write it out as one file with an index.
+- id: restart
+  case: On an ordinary Tuesday, Kestrel's node restarts at 9:00. Where do the readings from 8:00 to 9:00
+    come from?
+  passes: 'The log on disk: every batch went there first, and a segment is deleted only once its readings
+    are in files.'
+  steps:
+  - replay
+  hints:
+  - Where did each batch go before memory?
+  - That file still holds them.
+  - Replay the log segments that are left to rebuild the open block.
+- id: replay-twice
+  case: A node crashes after writing a block but before deleting its log segments. What happens on restart?
+  passes: It replays readings already in the file and skips them, so nothing counts twice.
+  steps:
+  - replay
+  hints:
+  - Which readings would the replay see again?
+  - Some are already in a block file.
+  - Skip readings a block file already holds; same series and time replaces.
+- id: dead-disk
+  case: Later that Tuesday, Kestrel's node loses its disk at 9:30. What's lost?
+  passes: 'Nothing we said yes to: each batch was in the leader''s log and one follower''s before the
+    yes. A new replica then copies the files and log from the leader.'
+  steps:
+  - copies
+  hints:
+  - Where else was each batch when we said yes?
+  - It must be on another machine already.
+  - Keep each shard on three nodes, and say yes after two have it in their logs.
+- id: slow-follower
+  case: One follower's disk is slow today. Do writes to its shard slow down?
+  passes: No. A yes needs the leader and one follower, so nobody waits for the slow one.
+  steps:
+  - copies
+  hints:
+  - How many copies does a yes wait for?
+  - Waiting for all three means waiting for the slowest.
+  - Say yes after the leader and one follower.
+- id: year-reads
+  case: Noor's year chart covers {{series_per_query}}. How many values does it read?
+  passes: About {{hour_long_points}}, from hourly buckets, not {{raw_long_points}}.
+  steps:
+  - summaries
+  hints:
+  - How many points can the chart draw?
+  - Each point covers about a day.
+  - Keep hourly buckets, and read those for a year.
+- id: true-average
+  case: One five-minute bucket has 30 readings averaging 40%, the next 10 averaging 90%. What does your
+    ten-minute point say?
+  passes: '52.5%: both sums over both counts, not 65%.'
+  steps:
+  - summaries
+  hints:
+  - What do the two averages give?
+  - Most of the readings were near 40%.
+  - Keep the sum and the count in each bucket, and divide once.
+- id: two-years
+  case: How much disk do two years of data take in your design?
+  passes: '{{tier_total}} with a life for each level, not {{raw_two_years}} for raw kept that long.'
+  steps:
+  - tiers
+  hints:
+  - Does a chart of last year need ten-second readings?
+  - Each level of detail can have its own life.
+  - Raw for {{raw_life_days}}, five-minute buckets for {{rollup5_days}}, hourly for {{rollup1h_days}}.
+- id: expire
+  case: A block's readings pass their life. How does the block leave the disk?
+  passes: 'Whole: the file is deleted in one step, once its summaries are built.'
+  steps:
+  - tiers
+  hints:
+  - What would deleting readings one by one cost?
+  - A block covers a fixed two hours.
+  - Delete the whole file once its last reading expires and its summaries exist.
+- id: hour-late
+  case: A network blip holds Wren's 9:59:50 reading until 10:59:40. Is it in the 9:55 bucket?
+  passes: Yes. It waits in a side block, and summaries are built only at 11:00, after the merge.
+  steps:
+  - late-window
+  hints:
+  - When does that block close, and when are its summaries built?
+  - What if they were built an hour after it closes?
+  - Keep late readings in a side block, merge it in at 11:00, then build.
+- id: offline
+  case: Kestrel sends 9:00 to 12:00 all at 12:00. What does Noor's 9:00 to 10:00 chart show, before and
+    after?
+  passes: 'A gap until 12:00, then the truth: the touched buckets are built again from the block and side
+    files.'
+  steps:
+  - very-late
+  hints:
+  - Were the 9:00 summaries already built?
+  - The raw readings are still on disk.
+  - Write the readings to a side file, and build each touched bucket again.
+- id: resent
+  case: Kestrel's agent sends its 9:00 batch twice. Does the 9:00 bucket count it twice?
+  passes: No. Buckets are rebuilt from raw readings, where the same series and time is one reading.
+  steps:
+  - very-late
+  - replay
+  hints:
+  - What would adding to the old sum do?
+  - Two readings with the same series and time are one.
+  - Rebuild the bucket from raw; never add to the old sum.
+self_check:
+  mid:
+  - I asked the write rate, the chart ranges and how long data is kept.
+  - I batched writes instead of inserting each reading.
+  - I grouped readings by series into blocks of time.
+  - I deleted old data by whole files.
+  senior:
+  - I kept a log on disk, and said when a segment may be deleted.
+  - I kept three replicas and said yes after two.
+  - I kept sum and count in each bucket, and said why not the average.
+  - I sized a year chart's reads and two years of disk.
+  - I waited before building summaries so late readings land first.
+  staff:
+  - I rebuilt buckets for readings hours late, and counted resends once.
+  - I said what the chart shows before and after a rebuild.
+  - I chose a new leader by its latest batch, and shut out the old one with a higher term.
+  - I covered too many series, slow disks, moving shards and a compactor that falls behind.
+variants:
+- id: percentile-charts
+  title: Percentile charts over a year
+  change: Charts also show the CPU that 99 readings in 100 stay under, over any range. What must each
+    bucket keep?
+- id: short-lived
+  title: Millions of short-lived containers
+  change: Servers are replaced by containers that live minutes, each a new label value. What breaks, and
+    what do you change?
+- id: regions
+  title: Servers in five regions
+  change: The fleet spans five regions, and some charts cover all of them. Where do readings live, and
+    how does a chart read them?
