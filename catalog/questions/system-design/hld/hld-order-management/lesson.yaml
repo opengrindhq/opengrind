@@ -1,0 +1,485 @@
+# Sam's lesson for Order Management: one entry per outline step, in its order, written ahead for speech.
+# Numbers are {{id}} from numbers.yaml; a board is a figure, figure@group, or map@step.
+steps:
+- step: one-table
+  frame: We're building the back office behind Fernhill's orders, the part customers never see. Orders
+    come in from channels, the web shop, the apps and marketplace feeds, and each one moves through payment,
+    packing, shipping and delivery. Let's start with the least that works.
+  ask: An order arrives from the Fernhill app. What's the least we need to take it and follow it to delivery?
+  answers:
+    right:
+    - A table of orders with a column for the step. Save the order, answer at once, and let workers drive
+      it on.
+    - Save the order at placed, answer the app, then call payment and the warehouse in the background
+      and update the step as news comes back.
+    wrong:
+    - says: 'Do it all in one request: save, charge, pack and ship, then answer the app'
+      breaks: Packing and shipping take hours or days. The app can't wait that long for an answer.
+    - says: Have the channel tell us each step
+      breaks: The channel doesn't know. The payment service, the warehouse and the carrier do, so they're
+        the ones who report.
+  hint: Packing takes hours. Should the app wait for it, or get an answer now and hear the rest later?
+  beats:
+  - say: Keep one table, orders. A row per order, and a column for the step it's at.
+    board: orders-table@rows
+    note: 'orders: a row each, with its step'
+  - say: Rosa orders a reading lamp in the Fernhill app. The app sends it to intake, our service that
+      takes orders in. Intake saves a row at placed, and answers the app with our order id.
+  - say: The rest takes hours, so it happens later. Intake puts a message on a queue, which is a list
+      of work waiting to be picked up.
+  - say: Workers read the queue. A worker is a server that takes one message at a time and does that
+      order's next step. Together they're the workflow.
+    board: map@one-table
+    note: 'workflow: workers drive each order'
+  - say: A worker asks the payment service to charge Rosa. On yes, it sets the step to paid, and asks
+      the warehouse to pack.
+  - say: The warehouse calls us back when the lamp is packed. A callback is a call an outside service
+      makes back to us when it has news.
+    board: orders-table@callback
+    note: 'callback: they call us with news'
+  - say: Our callback handler sets the step, and puts a message on the queue too, so a worker asks the
+      carrier, the delivery company, to collect. The carrier calls back shipped, then delivered.
+    board: steps-path@one-table
+  - say: For one order on a quiet day, that works. But each hand-off between machines can go wrong in
+      an ordinary way. An answer is lost, a server dies, a report comes late. The first to bite is the app,
+      waiting for our answer.
+  term: callback
+- step: resend
+  frame: Every channel gives each order an id of its own. The Fernhill app calls Rosa's lamp order Wren.
+    Intake saves Wren, but its answer is lost on the way. The app times out, and sends Wren again.
+  ask: The app sends Wren twice, a few milliseconds apart, to two intake servers. What decides that only
+    one order is made?
+  answers:
+    right:
+    - The store, with a unique row for the channel and Wren, written in the same transaction as the order.
+    - Use Wren as a key. A table with the channel and its id as the primary key refuses the second copy,
+      and we answer with the first order's id.
+    wrong:
+    - says: Check whether the order exists, then insert it
+      breaks: Both copies check before either inserts, so both find nothing and both insert.
+      shows: two-servers
+    - says: Keep the ids in a separate fast store, and check it first
+      breaks: 'It works, at a cost: two stores that can disagree. The key can be saved and the order lost,
+        or the other way round.'
+    - says: 'Compare the order''s contents: same customer, same items, same minute'
+      breaks: Rosa may really buy two lamps a minute apart. Only the channel knows which sends are one
+        order.
+    - says: Make the channel stop resending
+      breaks: It resends because it can't tell a lost answer from a lost order. It's doing the right thing.
+  hint: A read, then a write, is two steps, and the other copy fits between them. What in the store can
+    refuse a second row by itself?
+  beats:
+  - say: Here's the failure. Intake saves a second order, and the workflow charges Rosa for two lamps.
+    board: three-sends@twice
+  - say: It isn't rare. About {{retry_share}} of what reaches us is a repeat. At {{orders_per_day}}, that's
+      {{dup_per_day}}.
+  - say: Looking first doesn't work. Two servers each look for Wren, both find nothing, and both insert.
+    board: two-servers
+  - say: So the store itself must refuse the copy. We add a table with one row per channel and channel's
+      id, called submission keys. That pair is its primary key, so a second row with it is refused.
+    note: 'submission keys: one row per channel id'
+  - say: 'Used like this, Wren is an idempotency key: an id sent with a request, so the same request sent
+      twice is done once.'
+    note: 'idempotency key: twice sent, once done'
+  - say: Intake writes the key row and the order in one transaction, a group of writes the store saves
+      together or not at all. The second copy fails on the key, and gets the first order's id back.
+    board: three-sends@once
+  - say: The key row also keeps a fingerprint of the order, a short hash of its contents. A hash turns
+      any text into a short number, the same every time. If the app sent Wren again with two lamps, the
+      fingerprints would differ, and intake refuses it as a conflict.
+  - say: A channel retries for up to {{retry_horizon_days}}. We keep each key {{key_ttl_days}}, then a
+      nightly job deletes it.
+    board: key-memory
+  - say: Wren is in once. Now news about it starts arriving, from three services, in any order.
+    board: map@resend
+  term: idempotency-key
+- step: late-news
+  frame: 'Wren is at paid. Four reports arrive, in this order: the warehouse''s packed, the carrier''s
+    shipped, the carrier''s shipped again, and a second copy of packed, delayed on the way.'
+  ask: Wren is shipped, and a late packed report arrives. What should it be able to change?
+  answers:
+    right:
+    - Nothing. A report may only move an order from the step before to the step it reports, so a late
+      packed finds Wren past it.
+    - 'Write down which step may follow which, and make each report a conditional update: move to packed
+      only if the order is still at paid.'
+    wrong:
+    - says: Let each service set the status when it has news
+      breaks: The late packed sets Wren back to packed, and a worker asks the carrier to ship it again.
+      shows: late-reports@free
+    - says: Keep the newest report by its time
+      breaks: The warehouse's clock and the carrier's differ, so a later time isn't a later report.
+    - says: Keep only the reports, and replay them to get the step
+      breaks: 'It works, at a cost: every read replays the history, and two workers can still act on the
+        same report.'
+  hint: Which step must Wren be at for a packed report to make sense?
+  beats:
+  - say: Right now, each callback sets the step. Follow Wren. The late packed sets it back from shipped
+      to packed, and a worker asks the carrier to collect it again.
+    board: late-reports@free
+  - say: So write down which step may follow which. Placed to paid, paid to packed, packed to shipped,
+      shipped to delivered. Cancelled may follow placed, paid or packed, never once the parcel has left.
+    board: steps-path@moves
+  - say: 'That list is a state machine: the steps a thing can be at, and which step may follow which.'
+    note: 'state machine: which step may follow which'
+  - say: 'A callback no longer sets the step. It asks the store for one move, from the step before, in
+      one guarded update: set packed, only where the order is still at paid. The check and the write are
+      one SQL statement.'
+    board: guarded-move@update
+  - say: 'One row changed: the move happened. No row, and the order is past it: a repeat or late, so we
+      answer ok and the sender stops. No row, and the report is ahead of the order: we answer not yet,
+      and the sender tries later.'
+    board: guarded-move
+    note: 'one row: moved. none: read why'
+  - say: Each move also writes a history row in the same transaction, with the time by the store's clock.
+  - say: Replay the four. Packed needs paid, and moves Wren. Shipped needs packed, and moves it on.
+  - say: Shipped again needs packed, finds shipped, and changes nothing. The late packed needs paid, and
+      changes nothing either. Wren ends at shipped.
+    board: late-reports@guarded
+  - say: The store now decides every move. But the workflow still hears of a move from a message sent
+      after saving, and a server can die between the two.
+    board: map@late-news
+  term: state-machine
+- step: outbox
+  frame: Intake saves Wren, then dies before putting its message on the queue. Wren sits at placed for
+    ever. Nobody asks for the money, and nothing ships.
+  ask: Intake saves Wren and dies before sending its message. How do we make sure the workflow always
+    hears of a change?
+  answers:
+    right:
+    - Save the message in the same transaction as the change, as a row in the store, and have a separate
+      process send it afterwards.
+    - 'An outbox table: the change and its message commit together, and a relay publishes unsent rows
+      to the log.'
+    wrong:
+    - says: Send the message first, then save
+      breaks: A crash in between charges Rosa for an order that was never saved.
+    - says: Retry the send until it works
+      breaks: The server that would retry is the one that died.
+    - says: One transaction across the database and the queue
+      breaks: 'It works, at a cost: few queues can join one, and a slow queue then holds up every order''s
+        write.'
+  hint: One transaction saves its writes together or not at all. What if the message were one of those
+    writes?
+  beats:
+  - say: Here's the gap. Wren is saved, the message is lost, and the workflow never hears. The callback
+      handler has the same gap.
+    board: lost-change@crash
+  - say: So write the message into the store, as a row in an outbox table, in the same transaction as
+      the change. Intake and the callback handler both do this, and neither sends anything itself.
+  - say: 'This is a transactional outbox: a table where a change''s message is saved with the change,
+      and sent after.'
+    board: lost-change@outbox
+    note: 'outbox: the message saved with the change'
+  - say: A relay, a small process beside the store, reads unsent rows. It puts each on a log of order
+      changes, such as Kafka, and only then marks the row sent.
+  - say: A log is a list of messages that only grows, and each reader works through it at its own pace.
+      It replaces the queue, which hands a message to one reader and forgets it. A log keeps it, so more
+      than one reader can follow every change.
+  - say: The log is split by order id into slices, so one worker reads one order's changes in order.
+    board: map@outbox
+  - say: Each change also raises a version number on the order's row, and the outbox row carries it. A
+      reader can tell a newer change from an older one.
+  - say: 'Now the cost. The relay can send a row, then die before marking it. It sends it again, so a
+      change can reach the workflow twice.'
+  - say: 'To the store that''s harmless: a repeat moves nothing. But the worker that reads it again calls
+      the carrier again.'
+    board: relay
+  - say: While the relay is down, changes wait. Rosa sees placed a little longer, then everything catches
+      up. But the workflow also calls services we don't own.
+  term: outbox
+- step: call-once
+  frame: A worker asks the payment service to charge Rosa for Wren. Payment says yes. The worker dies
+    before moving Wren to paid, and hasn't marked its place in the log, so the change comes again.
+  ask: A worker charges Rosa and dies before writing it down. The message comes again. How does the next
+    worker not charge her twice?
+  answers:
+    right:
+    - Send a key with the charge, made of the order id and the action. Payment acts on a key once, and
+      a repeat gets that request's answer as it stands now.
+    - Make every outside call safe to repeat, with an idempotency key per order and action.
+    wrong:
+    - says: Have the worker write down that it charged, then call
+      breaks: The worker can die after writing and before calling, and then nobody charges her.
+    - says: Make the relay or the log deliver each message exactly once
+      breaks: A sender that dies after sending can't know whether the send landed. So some messages come
+        twice.
+    - says: Use the order id alone as the key for every call
+      breaks: A refund would then hand back the charge's answer and refund nothing. The action belongs
+        in the key.
+  hint: Intake already solved this once, for the channel's resends. Who has to remember this time?
+  beats:
+  - say: Here's the failure. Two workers, one charge each. Rosa has paid twice.
+    board: double-charge@twice
+  - say: 'No sender can promise exactly once. So messages come with at-least-once delivery: every message
+      arrives, and some arrive more than once.'
+    note: 'at-least-once: some arrive twice'
+  - say: 'Every outside call must then be safe to repeat. Each call carries a key: the order id and the
+      action, such as Wren''s id with charge.'
+  - say: The payment service, the warehouse and the carrier must each accept that key, and act on it only
+      once. A repeat starts nothing new. It gets that request's answer as it stands now, pending until decided,
+      then yes or no.
+    board: double-charge@once
+    note: 'key: order id + action'
+  - say: It's intake's idea again, on the other side of the call. A refund later gets its own key, with
+      refund. Otherwise payment would hand back the charge's answer and refund nothing.
+  - say: 'Payment may also answer pending, meaning not decided yet. The worker mustn''t wait for it: every
+      order behind Wren in its slice of the log would wait too.'
+  - say: So it saves a next try time on Wren's row, say ten seconds on, and moves to its next message.
+      A timer job, running every few seconds, finds orders whose time has come and writes a try-again
+      row to their outbox.
+    board: pending
+    note: 'pending: save a next try, move on'
+  - say: The next worker asks again, by the same key, until payment says yes or no. A repeat is now harmless.
+      But some failures aren't blips.
+    board: map@call-once
+  term: at-least-once
+- step: undo
+  frame: Back to the problem from the start. Rosa's rug is paid for and packed. Then the carrier says
+    it can't deliver to her address, and no retry will change that.
+  ask: Rosa's rug is paid for and packed, and the carrier can't deliver it. What should she end up with,
+    and in what order do we get there?
+  answers:
+    right:
+    - 'Her money back and the rug back on a shelf. Cancel the order first, then undo each step, last first:
+      unpack, then refund.'
+    - Move the order to cancelled with a guarded update, then run the undo steps in reverse, each keyed,
+      and end at refunded.
+    wrong:
+    - says: One transaction across payment, warehouse and carrier
+      breaks: They're outside services, slow, and can't take part in our transaction.
+    - says: Retry shipping until it works
+      breaks: The address never becomes reachable, so Rosa has paid and nothing ships.
+    - says: Refund first, then cancel
+      breaks: A crash in between leaves the order alive and moving on, with the money gone.
+    - says: Undo only the steps that answered yes, or refund at once even while the charge is pending
+      breaks: A pending charge can still go through after the cancel, and a refund sent first finds nothing.
+        Settle each request still out, by voiding it or waiting for its answer, then undo what went through.
+  hint: 'Which has to be saved first: the decision to stop, or the first undo?'
+  beats:
+  - say: 'Here''s the rug so far: paid, packed, and refused for good. It isn''t rare: about {{reversals_day}}
+      need an earlier step undone.'
+    board: rug@refused
+  - say: 'Every step gets an undo: unpack for packed, refund for paid. First the worker sorts the failure.
+      A timeout may clear, so it retries with a growing wait, through the next try time, up to a limit.
+      A no that won''t clear means the order will never ship.'
+  - say: Then it moves the order from packed to cancelled, by the same guarded update. The decision is
+      saved first, and no forward move can follow it.
+    board: steps-path@exits
+    note: cancel first, then undo
+  - say: 'Next it undoes the steps in reverse: unpack, then refund, each keyed with the order id and its
+      action. When the money is back, the order moves from cancelled to refunded. One cancelled before it
+      was paid stays at cancelled.'
+    board: undo-chain
+  - say: A chain of steps, each with an undo that runs if a later step can never succeed, is a saga.
+    note: 'saga: steps, each with an undo'
+  - say: One race is left. A request may still be out when we cancel, like a pending charge. A refund
+      sent now finds nothing, and the charge may land later.
+  - say: So the undo first asks payment to void the charge by its key, or waits for its final answer. Only
+      then does it refund what went through. And a success that arrives after the cancel starts its own
+      undo.
+  - say: The race runs the other way too. An old message may ask for a charge after the cancel. So a worker
+      records each request in the history before it calls, in a transaction that checks the order is still
+      at the step it expects. No row, no call.
+  - say: An undo can fail as well. It's retried with a growing wait, then the order is parked for a person,
+      with its history. Rosa sees cancelled, then refunded.
+    board: rug@undone
+  - say: A no is handled. Silence isn't.
+    board: map@undo
+  term: saga
+- step: stuck
+  frame: Wren is shipped. The carrier delivers it, but its delivered callback is lost. Nothing failed
+    on our side, so nothing retries.
+  ask: The carrier delivered Wren, and its callback was lost. How does Wren ever reach delivered?
+  answers:
+    right:
+    - Notice it's been at shipped longer than usual, and ask the carrier. Its answer goes through the
+      same guarded update.
+    - A job that finds orders stuck past a step's usual time and checks with the service in charge.
+    wrong:
+    - says: Wait for the carrier to call again
+      breaks: It thinks it already told us, so it never will.
+    - says: Ask the carrier about every open order, all the time
+      breaks: 'It works, at a cost: millions of calls for orders that are fine. Asking only about late
+        ones does the same job.'
+  hint: The history says when Wren became shipped. How long does shipped usually last?
+  beats:
+  - say: The history says when each order entered its step, by the store's clock.
+  - say: We already have a timer job that wakes orders whose next try is due. Now it also looks for orders
+      that have sat at a step longer than that step usually takes. Shipped usually becomes delivered within
+      a week.
+  - say: Every few minutes it finds orders past their step's limit, whoever was to move them. A lost callback,
+      a sender that gave up on not yet, a refund that never came.
+  - say: For each, it asks the service in charge about the order. Here the carrier says delivered.
+    board: stuck-job
+  - say: That answer goes through the same guarded update as a callback. If the real callback comes too,
+      one of them moves Wren and the other changes nothing.
+  - say: Checking our records against an outside service's like this is reconciliation.
+    board: map@stuck
+    note: 'reconciliation: check quiet orders'
+  - say: If the parcel is still on its way, the job saves a next check time, say a day on. So a slow parcel
+      is asked about once a day, not every few minutes.
+  - say: 'The cost: an order can sit until the job''s next run. And every part so far runs on one database.
+      A sale brings far more writes than one can take.'
+  term: reconciliation
+- step: shard
+  frame: Now the numbers press. A sale brings {{peak_orders_s}}, and each order is written {{events_per_order}}
+    over its life.
+  ask: We get {{transitions_peak}} at peak, and one database takes {{plan_per_shard}}. We split the store.
+    By what?
+  answers:
+    right:
+    - Hash the channel and the channel's id, so both copies of a resend land together. Carry the result
+      in our order id so callbacks find it.
+    - Shard by a hash of channel and channel order id into fixed buckets, with a bucket-to-shard map,
+      and put the bucket in the order id.
+    wrong:
+    - says: A bigger database
+      breaks: None takes {{transitions_peak}} at the load we plan for, or holds {{online_bytes}}.
+      shows: write-load@gap
+    - says: Shard by a new order id
+      breaks: Two copies of a resend get two new ids, land on two shards, and both insert.
+      shows: two-shards@new-id
+    - says: Shard by date
+      breaks: Every write of the day lands on today's shard.
+    - says: Shard by customer
+      breaks: 'It would make copies meet, and keep a customer''s orders together. But a marketplace order
+        may reach intake without our customer id. The channel and its id are always there.'
+  hint: Intake picks the shard before it knows a send is a repeat. What do both copies of Wren have in
+    common?
+  beats:
+  - say: Work it out. {{peak_orders_s}} times {{events_per_order}} is {{transitions_peak}}. One database
+      takes at most {{shard_writes}}, and we plan to run it at {{target_util}}, so it takes {{plan_per_shard}}.
+    board: write-load@gap
+    note: peak writes vs one database
+  - say: So we split the store into shards, each a database of its own holding part of the orders. That's
+      sharding. Each order stays with its key row, history and outbox rows on one shard, so one transaction
+      still covers them.
+    note: 'sharding: split the store'
+  - say: Which shard? Intake picks before it knows a send is a repeat. Shard by a new id, and the two
+      copies of Wren land apart, and both insert.
+    board: two-shards@new-id
+  - say: So intake hashes the channel and Wren to one of {{buckets}}. That count never changes. A small
+      bucket map says which shard holds each bucket, and intake puts the bucket in the order id.
+    board: two-shards@channel-id
+    note: hash(channel, id) to a bucket
+  - say: Both copies land in one bucket and meet on one key row. A callback finds the shard from the order
+      id. Adding a shard means moving whole buckets to it, so a resend still finds its first copy. Hashing
+      straight to a shard number would break that, since a new shard moves most ids.
+  - say: The writes need {{shards_needed}}, counting one more as room to grow. But {{retention_years}}
+      of orders and history come to {{online_bytes}}, and at {{shard_bytes}} a shard that's {{storage_shards}},
+      again with one to grow into. Size sets the count.
+    board: shard-count
+  - say: 'So at peak each shard takes {{transitions_peak}} spread over them: {{peak_per_shard}}, well
+      under plan.'
+    board: write-load@shards
+  - say: Each shard keeps a replica, a copy on another machine that takes over if it dies. It copies each
+      write before answering, because a replica copied later loses the last writes when it takes over, and
+      a lost paid is money.
+    board: map@shard
+  - say: 'The cost: a search across all orders now touches every shard. Tomas, on Fernhill''s support
+      team, wants every order at packed from yesterday.'
+  term: sharding
+- step: search
+  frame: Tomas searches by customer, step, channel and date. Those orders sit on every shard. Staff run
+    about {{search_qps}} in all.
+  ask: Tomas wants every order at packed from yesterday, and they sit on every shard. Where does his search
+    read?
+  answers:
+    right:
+    - A separate search index, built from the log of changes. It lags a few seconds; one order's own page
+      still reads the store.
+    - Feed a search engine from the change log and keep the higher version of each order. The order page
+      reads the shard by id.
+    wrong:
+    - says: Ask every shard and merge
+      breaks: 'It works, at a cost: every shard needs an index per filter on its write path, and each
+        search waits for the slowest shard.'
+    - says: Show an order's page from the search index too
+      breaks: It lags, so Tomas may see packed and promise Rosa the wrong thing.
+      shows: search-lag
+    - says: Update the search copy from intake and the workers directly
+      breaks: A crash between the store and the copy leaves them different for good. The log already holds
+        every change, in order.
+  hint: Something already reads every change, in order. Could a second reader build a copy for searching?
+  beats:
+  - say: Each shard could answer its part. But that needs a database index on every shard for each filter,
+      a sorted list that finds rows by one column, and each one slows the shard's writes.
+  - say: 'Instead, keep a search index: a separate copy of each order, shaped so searches by any field
+      are fast, such as Elasticsearch.'
+    note: 'search index: a copy for searching'
+  - say: An index builder reads the same log of changes the workflow reads, and updates the copy. Staff
+      search the copy.
+    board: map@search
+  - say: A change can come twice, or late. So the builder keeps a change only if its version is higher
+      than the one it holds. An old shipped never overwrites delivered.
+  - say: The copy runs a few seconds behind. A search may show Wren at packed a moment after it ships.
+      One order's own page reads the store by its id, so it's always right.
+    board: search-lag
+  - say: Tomas finds the orders. Now he wants to change {{bulk_orders}} of them at once, in a sale.
+  term: search-index
+- step: bulk-edit
+  frame: A marketplace feed sent us {{bulk_orders}} with a wrong price, and Fernhill cancels them all.
+    The sale is still running on the same shards.
+  ask: Tomas cancels {{bulk_orders}} in the middle of a sale. What do you protect, and how?
+  answers:
+    right:
+    - Customers' orders. A job cancels in batches through the same guarded update, below a share of capacity,
+      after Tomas confirms the count.
+    - Throttle the bulk job, route each cancel through the normal state machine, and pace the refunds
+      below what payment can take.
+    wrong:
+    - says: One big transaction
+      breaks: Locks on every shard at once, and one failed order rolls back all of them.
+    - says: Write straight to the store, skipping the workflow
+      breaks: A shipped order gets cancelled, and no refund runs.
+    - says: As fast as the shards allow
+      breaks: 'It works, at a cost: done in {{bulk_full_s}}, with every shard at its limit while customers
+        are buying.'
+      shows: bulk-load
+  hint: Each cancel is also a refund call. How many a second could the payment service take?
+  beats:
+  - say: A bulk edit job takes the order ids from the search index. It shows Tomas the count to confirm,
+      and only then writes. A wrong filter is caught there, since a cancel can't move back.
+    board: bulk-batches@count
+  - say: It edits in batches of {{batch_size}}. Each order goes through the same guarded update as a single
+      cancel. One that shipped since the index was read is skipped, and listed for Tomas.
+  - say: An order at packed may already be in the carrier's van. So where a collect was asked, the job
+      asks the carrier to call it off, and cancels only once it confirms. If the parcel has gone, the order
+      moves to shipped, and joins Tomas's list.
+    board: bulk-batches
+  - say: 'The job uses at most {{bulk_share}} of the shards'' planned capacity: {{bulk_budget}} across
+      them. It slows further when live writes rise. That''s throttling.'
+    board: bulk-load
+    note: 'throttling: a set pace'
+  - say: Each cancel is {{writes_per_edit}}, the order's row, a history row and an outbox row. {{bulk_orders}}
+      of them at {{bulk_budget}} take {{bulk_s}}. At full speed it would take {{bulk_full_s}}, with every
+      shard at its limit. Either way the store is done in seconds.
+  - say: The refunds are the real limit. {{bulk_budget}} at {{writes_per_edit}} each is {{bulk_cancels_s}},
+      and each one asks for a refund. Payment takes {{refund_rate}} from us.
+    board: refund-pace
+  - say: So every change still goes on the log of changes, and the relay also copies each cancel to an
+      undo log. Undo workers read it, and from now on they do every undo.
+  - say: 'Bulk cancels get a lane of their own, paced at {{bulk_refund_share}} of payment''s limit: {{bulk_refund_rate}}.
+      The refunds trail the cancels: {{bulk_orders}} at {{bulk_refund_rate}} is {{bulk_undo_s}}.'
+    board: map@bulk-edit
+  - say: Single cancels, like Rosa's rug, get a separate lane and the rest of the limit, so they never
+      wait behind the bulk ones. Payment limits charges apart, so a customer's charge never waits either.
+      And the job records each finished batch, so a restart carries on where it stopped.
+  term: throttling
+recap:
+- say: Here's the whole system. We started with one table, and let each everyday failure break it.
+  board: map
+- say: A lost answer gave us the channel's id as a key, saved with the order. Late news gave us allowed
+    moves, each a guarded update.
+  board: flow-place
+- say: A crash between saving and telling gave us the outbox. Repeated calls gave us a key on every outside
+    call.
+  board: flow-move
+- say: A step that can never succeed gave us cancel first, then undo last first. Silence gave us a job
+    that asks.
+  board: flow-undo
+- say: A sale gave us shards by bucket. Staff gave us a search index and a throttled bulk job, with refunds
+    paced on an undo log.
+- say: If you remember one thing, make it this. Every promise is kept by one write in our own store, and
+    every outside call is safe to repeat.
