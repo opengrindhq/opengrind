@@ -1,0 +1,420 @@
+# Sam's lesson for Conference Room Booking: one entry per outline step, in its order, written ahead
+# for speech. Numbers are {{id}} from numbers.yaml; a board is a figure, figure@group, or map@step.
+steps:
+- step: free-times
+  frame: 'We''re designing room booking for an office: people book on laptops, and on a wall screen outside
+    each room. Start with the simplest need. Maya opens Fern''s Tuesday on her laptop, and wants to see
+    when it''s free.'
+  ask: Maya opens Fern's Tuesday. What do we store, and how do the free times come out of it?
+  answers:
+    right:
+    - 'A table of bookings: owner, room, start and end. Read the day''s bookings and return the gaps between
+      them.'
+    - Store only the bookings, and work the free times out on each read.
+    wrong:
+    - says: Store each room's free times, and update them on every booking
+      breaks: Then two places hold the same fact, and they can disagree. Every booking must edit both,
+        and one edit can fail.
+    - says: Put a cache in front of the database
+      breaks: A cache is a fast store that keeps recent answers. It isn't needed here. We'll see the reads
+        are a few hundred a second, against thousands one copy of a database takes. A cache would only be
+        one more thing that can be stale.
+  hint: Free times are whatever the bookings leave. Do you need to store them at all?
+  beats:
+  - say: First, the sizes. There are {{rooms}}, and {{employees}} who may book. A room is bookable {{bookable_hours}}
+      a day in half hours, so it has {{slots_per_room_day}} a day.
+  - say: About {{booked_share}} are taken, at {{slots_per_booking}} a booking. That's {{bookings_day}}
+      a working day. With moves and cancels, squeezed into the top of each hour, it's {{peak_write_qps}}.
+    board: load@numbers
+  - say: Reads come mostly from the wall screens. Each asking every {{screen_refresh_s}} makes {{screen_reads}}.
+      With people's looks, the busiest moment is {{peak_read_qps}}.
+  - say: A database usually runs on a main machine, which takes the writes, with copies on other machines.
+      One copy takes about {{read_capacity}}. So one database will do, and the hard part here isn't load.
+    note: one database will do
+  - say: 'Now the design. A booking server is the program that answers laptops and screens. It keeps one
+      table in a database, with a row per booking: an id, the owner, the room, a start and an end.'
+    board: bookings-table@rows
+    note: a row per booking
+  - say: Free times are never stored. To show Fern's Tuesday, the server reads Fern's rows for that day,
+      and returns the gaps between them.
+    board: gaps@free
+  - say: 'Fern has Ravi''s stand-up, 9:00 to 9:30, and Ines''s review, 12:00 to 13:30. So there are three
+      gaps: before, between and after them.'
+  - say: 'Notice that 9:30 is free, though the stand-up ends then. A booking holds its start but not its
+      end. That''s a half-open interval: start in, end out.'
+    note: 'half-open: start in, end out'
+  - say: Stored free times could disagree with the bookings. Worked out on each read, they can't. Maya
+      sees 10:00 to 11:00 is free. Next, she books it.
+    board: map@free-times
+  term: half-open-interval
+- step: first-booking
+  frame: Maya presses Book for Fern, 10:00 to 11:00.
+  ask: Maya presses Book. What is the least the server must do to give her the room?
+  answers:
+    right:
+    - Read Fern's day, check nothing overlaps 10:00 to 11:00, and insert her booking.
+    - Check the time is free, then write the row and say yes.
+    wrong:
+    - says: 'Trust the laptop: it only offers free times'
+      breaks: The laptop drew Fern's day a minute ago. Someone may have booked since, so the server must
+        check.
+    - says: A lock or a database rule, so two can't book at once
+      breaks: You're ahead of us, and right to worry. First let's watch the simple version fail. The next
+        step weighs those options.
+  hint: What does the server need to know before it can safely say yes?
+  beats:
+  - say: 'One server isn''t enough: if it fails, nobody books. So we run two booking servers behind a
+      load balancer, a box that hands each request to any server that''s up.'
+    board: map@first-booking
+    note: two servers, a load balancer
+  - say: A server keeps nothing of its own between requests, so either can answer anything.
+  - say: Who is booking? On a laptop, Maya is signed in. At a wall screen, a person taps their badge,
+      and the server asks the employee directory, the company's list of staff, whose badge it is.
+  - say: Then the obvious thing. Read Fern's Tuesday, check that 10:00 to 11:00 overlaps nothing, and
+      insert Maya's row. Ends are out, so a booking that ends at 10:00 doesn't count.
+  - say: For one person at a time, that's enough. But there's a gap between the read and the insert.
+  - say: Here's the problem from the start. Kofi presses Book for 9:30 to 10:30 on Fern's screen at the
+      same moment, and lands on the other server.
+    board: two-presses@press
+  - say: Both servers read Fern's day as free. Both insert, and both say yes. Fern is double booked at
+      10:00.
+    board: two-presses@race
+  - say: 'That''s a race condition: two requests touch the same thing at once, and the result depends
+      on which goes first.'
+    note: race condition
+  - say: Reading again just before the insert only shortens the gap. Something has to see both requests.
+  term: race-condition
+- step: same-moment
+  frame: Maya and Kofi both got yes for Fern at 10:00. The two servers can't see each other.
+  ask: Maya and Kofi both see 10:00 free, on two servers, at the same moment. What can refuse the second
+    one for sure?
+  answers:
+    right:
+    - The database. Write a row per half-hour slot, with a unique key on room and slot start, so it refuses
+      the second 10:00 row.
+    - A unique constraint on room and slot, so the database rejects the second insert.
+    wrong:
+    - says: A lock, in the booking server or in a shared cache
+      breaks: A lock is a mark that lets one request through at a time. The other server can't see a lock
+        in this one's memory. A cache is a fast store servers share, and its lock has a time limit, so a
+        server that pauses past it still thinks it holds the lock.
+    - says: A unique key on the booking's room and start
+      breaks: Maya starts at 10:00 and Kofi at 9:30, so the key sees no clash.
+      shows: overlap@one-slot
+    - says: Do the read and the insert as one all-or-nothing step
+      breaks: 'All or nothing doesn''t stop two of them both reading free: each sees the day before the
+        other''s insert. We''ll need all or nothing next step, for another reason.'
+    - says: Lock Fern's row first, or use the strictest isolation level
+      breaks: Both work, at a cost. A lock must be remembered by every path that writes. The strictest
+        level runs requests as if one at a time, but makes the loser retry, and hides the rule in a setting.
+        A key on the data states the rule itself.
+  hint: The two servers share only one thing. What could it refuse?
+  beats:
+  - say: Something must see both requests. The servers share only one thing, the database. So the database
+      decides.
+  - say: 'Fern''s day is made of half hours. So each booking also writes a slot row for each half hour
+      it takes: the room, the slot''s start, and the booking.'
+    board: overlap@asks
+    note: a row per half hour
+  - say: Maya's booking writes Fern 10:00 and 10:30. Kofi's writes 9:30 and 10:00. They share one slot.
+    board: overlap@one-slot
+  - say: 'Now put a unique constraint on room and start: a rule in the database that no two rows share
+      those values.'
+    note: 'unique constraint: room and start'
+  - say: Whichever 10:00 row reaches the database first wins. Here that's Maya's, so Kofi's is refused,
+      whichever server sends it.
+    board: slot-inserts
+  - say: A key on the booking's start would miss this, since Maya and Kofi start at different times. Slot
+      rows turn every overlap into two rows with the same key.
+  - say: So we don't read first. We insert, and a refusal means taken. Kofi is sent Fern's day as it is
+      now, and his screen redraws.
+    board: map@same-moment
+  - say: Free times now come from the slot rows. A half hour with no row is free. A meeting shorter than
+      half an hour still takes a whole slot.
+  - say: The key only works on whole slots. So the server, and a check in the database, accept only times
+      on the hour or half hour. A booking from 9:45 would otherwise slip past Maya's 10:00.
+  - say: One catch. For now, each insert is saved on its own, the moment it runs. Kofi's 9:30 went in
+      before his 10:00 was refused.
+    board: slots-table@refused
+  term: unique-constraint
+- step: two-slots
+  frame: Kofi asked for 9:30 to 10:30. His 9:30 row was saved, and his 10:00 was refused. He holds half
+    a meeting, and nobody else can book 9:30.
+  ask: Kofi's first slot went in and his second was refused. What should the database hold afterwards?
+  answers:
+    right:
+    - Nothing of Kofi's. Put the booking and all its slots in one transaction, so a refusal undoes all
+      of it.
+    - 'All or nothing: save every row of the booking together, or none.'
+    wrong:
+    - says: Delete the rows that went in, after the refusal
+      breaks: If the server dies before the delete, the half booking stays. Meanwhile someone else may
+        be refused 9:30.
+      shows: kofi-rows@first-try
+    - says: Check all the slots first, then insert
+      breaks: That's a read then a write again. Someone can take a slot in between.
+  hint: What if the database saved a booking's rows only as a group?
+  beats:
+  - say: A booking should hold every slot it asked for, or none.
+  - say: 'So write it in one transaction: a group of writes the database saves all together, or not at
+      all.'
+    note: 'transaction: all or nothing'
+  - say: To commit is to save for good. Only then does anyone else see the rows.
+  - say: Kofi's 10:00 is refused, so the whole transaction is undone. His booking row and his 9:30 go
+      with it. If his server dies halfway, the database undoes it too.
+    board: kofi-rows@second-try
+  - say: 'One more rule: insert slots in order, earliest first. Otherwise two bookings could each hold
+      a row the other needs, and both would wait for ever. Watch Maya and Kofi meet.'
+    board: wait-order
+  - say: Maya inserts 10:00 and hasn't committed yet. Kofi inserts 9:30, reaches 10:00, and waits, since
+      the database can't yet tell whether Maya's row stays.
+  - say: Maya commits. Kofi's 10:00 is refused, and his booking is undone.
+  - say: Since both go in one order, whoever reaches the shared slot second just waits.
+  - say: 'The cost: a booking holds its rows until it commits. A whole day is only {{slots_per_room_day}},
+      so that''s quick.'
+  term: transaction
+- step: double-click
+  frame: Maya's booking commits. But her Wi-Fi drops the answer on its way back, and her laptop sends
+    the same request again.
+  ask: Maya's booking went in, but her laptop never heard. It sends the request again. What should it
+    get back?
+  answers:
+    right:
+    - Her booking, the one the first try made. The laptop sends a request tag that stays the same on retries,
+      and the server finds the booking with that tag.
+    - 'The same answer as the first time: the server spots the repeat by a request id, and returns the
+      booking.'
+    wrong:
+    - says: 'Refuse it: the slots are taken'
+      breaks: They're taken by Maya herself. She'd be told she has nothing, book Birch too, and hold two
+        rooms.
+      shows: lost-reply@retry
+    - says: Grey out the Book button after one press
+      breaks: The network retries on its own, long after the button.
+    - says: Check whether Maya already holds Fern then
+      breaks: That's a read then a write again, so two retries on two servers both see nothing yet. And
+        Maya may really want a second booking.
+  hint: How could the server tell a retry from a brand new press?
+  beats:
+  - say: Follow the retry. It inserts Maya's slots again, and her own 10:00 refuses them. She's told Fern
+      is taken.
+    board: lost-reply@retry
+  - say: The retry should get back the booking the first try made. The server just has to know it's the
+      same request.
+  - say: So when Maya opens the booking form, her laptop makes a request tag, a long random string. Every
+      click and every retry from that form sends the same tag. Changing the room or time makes a new one.
+  - say: 'That tag is an idempotency key: a tag a client sends, the same on every retry, so the server
+      acts once.'
+    note: 'idempotency key: same tag, one booking'
+  - say: The booking row stores it, with a unique constraint on owner and tag. And the booking row goes
+      in first, before any slot.
+    board: attempt
+  - say: A retry's insert meets the tag. The server stops, reads the booking that tag made, and returns
+      it.
+  - say: Why first? If slots went first, the retry would meet Maya's own 10:00, and the server couldn't
+      tell it from Kofi's clash.
+  - say: Two retries on two servers meet on the tag row too. One waits for the other to commit, then finds
+      the booking.
+    board: map@double-click
+  - say: If the first try was refused, its tag was undone with it, so a retry just tries again. And the
+      tag lives as long as its booking, so nothing grows on its own.
+  term: idempotency-key
+- step: move
+  frame: Maya wants her meeting in the afternoon, 14:00 to 15:00. But Kofi already holds 14:30 to 15:30.
+  ask: Maya moves her meeting to a time that turns out to be taken. What should she hold afterwards?
+  answers:
+    right:
+    - Her old time, 10:00 to 11:00. Do the move in one transaction, so a refused new slot undoes all of
+      it.
+    - 'The old time or the new one, never neither: delete the old slots and insert the new ones together.'
+    wrong:
+    - says: Cancel, then book the new time
+      breaks: Lena, a colleague, takes 10:00 in between, 14:30 is refused, and Maya has neither.
+      shows: move-case@first-try
+    - says: Book the new time, then cancel the old
+      breaks: A move to 10:30 is refused by Maya's own 10:30 slot. And a server that dies in between leaves
+        her two meetings.
+    - says: Find a free time first, then move
+      breaks: A read then a write. Kofi can take it in between.
+    - says: On cancel, delete the booking
+      breaks: Then a late retry of her first Book finds no tag, and books the meeting again. Mark it cancelled
+        instead.
+  hint: What if the old time were given up only in the same write that takes the new one?
+  beats:
+  - say: Do the whole move in one transaction. First update the booking row to the new time. Then delete
+      the slots of the old time, and insert the new ones in order.
+    board: move-case@second-try
+    note: a move is one transaction
+  - say: Kofi's 14:30 refuses a new row, so all of it is undone. Maya keeps her morning, and sees the
+      afternoon as it is now. Old rows go first, so a move onto part of its own time never refuses itself.
+  - say: Deleting first has a price. A move can get stuck against another booking, each holding a row
+      the other needs. The database spots it and undoes one, and the server runs that one again.
+  - say: Now another case. Later, Maya moves the meeting to 16:00 to 17:00 at Fern's screen. At that
+      same moment, her laptop, open on an old page, sends a move to 17:00 to 18:00.
+    board: two-changes@first-try
+  - say: Each move deletes the old rows and inserts its own. Maya holds both times, and her booking names
+      only one.
+  - say: So each booking has a version number. The update that opens every change matches only where
+      the id, the owner and the version all agree, and adds one to the version. No match, and the whole
+      change is undone.
+    board: two-changes@second-try
+  - say: 'That''s optimistic locking: a version on a row, checked on every change, so a change from an
+      old copy is refused.'
+    note: 'optimistic locking: check the version'
+  - say: The screen gets there first, and version one becomes two. The laptop's change finds no row at
+      version one, so it's refused, and shown the booking as it is.
+  - say: If a move works but its answer is lost, the retry carries the old version and is refused. So the
+      server reads the booking, and if it already shows the time asked for, it answers yes.
+  - say: A cancel works the same way. It marks the booking cancelled and deletes its slots, but keeps
+      the row and its tag. A late retry of Book finds the tag and books nothing.
+    board: map@move
+  term: optimistic-locking
+- step: wall-screens
+  frame: Fern's screen should show a change within a second or two. So should any laptop showing Fern's
+    Tuesday. Right now, a screen only learns of a change when it asks.
+  ask: Fern's screen must show Maya's booking within a second or two. How does it find out?
+  answers:
+    right:
+    - Tell it. Keep an open connection to each screen, send a note when its room's day changes, and let
+      it fetch the day again.
+    - Push a change notice to the screens over a connection they keep open, with a slow refresh as a safety
+      net.
+    wrong:
+    - says: Every screen asks every second or two
+      breaks: It works, at a cost. Every room's screen asking that often is thousands of reads a second,
+        half of what one copy takes, and nearly all of them find nothing new.
+    - says: 'Trust the screen: book whatever it shows as free'
+      breaks: A screen can be behind. Only the database knows what's taken, and it still decides.
+      shows: stale-screen
+    - says: Send the screen the new booking itself
+      breaks: Then a late or repeated note could draw the wrong day. A note that only names the changed
+        day is safe to get twice.
+  hint: Instead of every screen asking, who knows the moment a room's day changes?
+  beats:
+  - say: Polling means each screen asks every so often. Every {{screen_refresh_s}} is cheap, but a booking
+      could take that long to show.
+  - say: Every {{fast_poll_s}} looks instant. {{rooms}}, each asking that often, is {{poll_fast_qps}}.
+      One copy takes {{read_capacity}}, so that's {{fast_poll_load}} of it, nearly all saying nothing
+      changed.
+    board: load@polling
+  - say: It fits. But telling the screen gives back half a copy, and shows a booking sooner.
+  - say: 'So a push server holds an open connection to each wall screen, and to each laptop showing a
+      room''s day. That''s server push: the server tells a client that something changed, over a connection
+      the client keeps open.'
+    board: map@wall-screens
+    note: server push
+  - say: 'After a commit, the booking server sends it a short note: Fern, Tuesday changed. The push server
+      passes it on, and each screen fetches the day again from the main database.'
+    board: screen-note
+  - say: The note carries no booking, only which day changed. So a late or repeated note does no harm.
+  - say: Notes can go missing, so each screen also refreshes every {{safety_refresh_min}} on its own.
+      If the push server is down, bookings carry on, and screens are up to {{safety_refresh_min}} behind.
+  - say: A stale screen is never a danger. Say Fern's screen still draws 10:00 free, and Kofi books it
+      there. His insert meets Maya's row, is refused, and the screen gets the real day.
+    board: stale-screen
+  - say: One gap is left. The note goes out after the commit. If the server dies between the two, the
+      note is lost, and the screen waits for its slow refresh.
+  term: server-push
+- step: mail
+  frame: Maya gets a mail for every booking, move and cancel. A mail sender that's down mustn't stop bookings.
+    No mail may be lost, and every change must reach the push server.
+  ask: Maya's booking commits, then the server dies before it sends anything. How do her mail and Fern's
+    screen still hear?
+  answers:
+    right:
+    - Write a change row in the same transaction as the booking. A separate relay reads new change rows
+      and sends them on to the screens and a notifier.
+    - 'Use an outbox: record the change with the booking, and let a worker deliver it afterwards.'
+    wrong:
+    - says: Send the mail inside the booking request
+      breaks: If the mail sender is down, the booking waits or fails.
+    - says: Send the mail after the commit, and retry if it fails
+      breaks: A retry needs the server alive, and it died between the commit and the send.
+      shows: server-stops
+    - says: Put a message on a queue after the commit
+      breaks: 'A queue is a line of messages waiting their turn. Same gap: the server can die between the commit and the queue. Put it on before the commit
+        instead, and a booking that''s undone still sends a mail.'
+  hint: What if the mail to send were saved in the same all-or-nothing write as the booking?
+  beats:
+  - say: 'Write the change down with the booking. In the same transaction, insert a change row: a change
+      id, the kind, the booking, the owner, and the old and new room and times.'
+    board: change-rows
+  - say: If the booking commits, so does its change. If it's undone, so is the change. So a change row
+      exists exactly when its change happened.
+  - say: 'That''s a transactional outbox: a table of changes written with the data, and sent on by a separate
+      reader.'
+    note: 'outbox: the change, saved with the booking'
+  - say: 'The reader is the relay, a small worker. A few times a second, it asks for every change row
+      not yet marked sent, using an index, a sorted list the database keeps. It puts each on a change feed:
+      a log that readers work through at their own pace, such as Kafka. Then it marks the row sent.'
+    board: change-path
+  - say: If the relay restarts, it reads the unsent rows again. A change may go out twice, but never zero
+      times. Changes to different bookings can go out in any order, since each names its booking and its times.
+  - say: The push server reads the feed, and sends a note to each room a change touches. A move from Fern
+      to Birch tells both. This replaces the note the booking server sent itself.
+    board: map@mail
+  - say: A notifier, a worker that turns changes into mails, reads the feed too. It mails the owner, keeps
+      the id of each change it has mailed, and skips a repeat.
+    board: mail-once
+  - say: If it dies after mailing but before keeping the id, that one mail goes twice. That's rare, and
+      the mail sender can drop it too, since the notifier passes it the change id.
+  - say: If the mail sender is down, the notifier retries, and bookings carry on. If the feed stops, changes
+      wait in the table, and screens fall back to their slow refresh.
+  term: outbox
+- step: main-copy
+  frame: The database is now the one place a booking lives. Its main machine takes every write, and keeps
+    a copy on another machine, filled in the background, as most databases do by default.
+  ask: Maya was told yes, and the main database machine failed a moment later. What must already be true
+    for her booking to survive?
+  answers:
+    right:
+    - A copy must already have her booking. So a commit waits until a copy has it, before Maya is told
+      yes.
+    - 'Synchronous replication: don''t answer until at least one copy holds the write.'
+    wrong:
+    - says: Copy in the background
+      breaks: The main fails before the copy gets Maya's 10:00. The copy takes over without it, and Kofi
+        books 10:00.
+      shows: machine-fails@first-try
+    - says: Shard the database, so a failure hurts fewer rooms
+      breaks: The rooms on the failed shard still lose their last bookings. And the load never needed
+        shards.
+    - says: Take a backup every night
+      breaks: A backup misses everything booked since. Maya's booking is seconds old.
+  hint: When Maya is told yes, where else must her booking already be?
+  beats:
+  - say: Maya is told yes. A moment later the main fails, before its copy got her booking. The copy takes
+      over without it, and Kofi books 10:00.
+    board: machine-fails@first-try
+  - say: So a commit waits until a copy has the booking, before anyone is told yes. That's synchronous
+      replication.
+    board: machine-fails@second-try
+    note: 'synchronous replication: wait for a copy'
+  - say: Keep two copies, and wait for either one. Then one copy down doesn't stop bookings.
+    board: map@main-copy
+  - say: Every booking anyone was told about is on at least one copy. So on a failure, we compare both
+      copies, and the one furthest ahead takes over. If one can't be reached, we wait, and bookings pause
+      rather than risk one.
+  - say: The old main is cut off first, so it can't take a write if it wakes up. The other copy then follows
+      the new main.
+  - say: If the main fails after the commit but before the answer, Maya's laptop retries with the same
+      tag. It finds her booking, or books it now.
+  - say: The cost is one round trip to a copy for each commit. We worked out the busiest moment at {{peak_write_qps}},
+      so that's nothing.
+  - say: If both copies are down, the main stops taking bookings rather than risk them. People can still
+      see their days.
+  term: synchronous-replication
+recap:
+- say: Here's the whole system. We started with one table and one person, then let a second person break
+    each step.
+  board: map
+- say: Free times are gaps, worked out on each read. A slot row per half hour, with a unique constraint,
+    lets the database refuse the second person.
+  board: flow-book
+- say: One transaction makes a booking all or nothing. A request tag lets a retry find its booking. A
+    version stops two changes at once.
+- say: A push server tells the screens. A change row saved with the booking feeds the screens and the
+    mail.
+  board: flow-change
+- say: And a commit waits for a copy, so a failover keeps every booking.
+- say: If you remember one thing, make it this. Don't check, then write. Let the database refuse.
