@@ -1,0 +1,276 @@
+# The interviewer's notes for Online Bookstore, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: Let's design an online bookstore. Readers browse a catalog of a few hundred thousand titles,
+  search by title or author, and buy copies. Take Mira, a reader who wants Lanterns of Wexmoor, a novel
+  by Ida Penhale. Walk me from her search to a placed order.
+clarifications:
+- ask: Do readers need an account to browse?
+  answer: No. Anyone can browse and search. You sign in to buy.
+- ask: How exact must the stock on a page be?
+  answer: A few seconds old is fine. But we must never sell a copy we don't have.
+- ask: What happens while someone is paying?
+  answer: Paying can take a few minutes. Don't sell their copy to someone else meanwhile.
+- ask: Who takes cards and ships books?
+  answer: A payment provider takes cards. Our warehouse ships. We tell both.
+  shows: question
+- ask: What should search match?
+  answer: Words from the title or the author's name, in any order. Small typos would be nice.
+- ask: How big is the catalog?
+  answer: About {{titles}}, each about {{book_bytes}} with its description. It may grow {{growth}}.
+- ask: How much traffic do we get?
+  answer: About {{peak_pages}} at a usual peak, most of them reads. A sale day brings about {{sale_factor}}
+    that.
+- ask: How many orders?
+  answer: About {{sale_orders}} on a sale day.
+- ask: Are there other busy moments?
+  answer: Big new releases. One can bring {{launch_orders}} for a single book when it goes on sale.
+- ask: Where are the readers?
+  answer: All over the world. A popular book's page should show within {{page_target}} wherever they are.
+- ask: Do we need reviews, e-books or other sellers?
+  answer: Not now. One warehouse, printed books, our own stock.
+path:
+- phase: Scope, and the sizes
+  minutes: 5
+  steps: []
+- phase: 'A first store: one database, and search'
+  minutes: 7
+  steps:
+  - one-database
+  - find-by-words
+- phase: 'Selling a copy safely: the last copy, the hold, the charge, the warehouse'
+  minutes: 16
+  steps:
+  - last-copy
+  - hold-copy
+  - pay-once
+  - tell-warehouse
+- phase: 'A sale day: the cache, far readers, stock on a cached page'
+  minutes: 12
+  steps:
+  - cache-books
+  - near-readers
+  - stock-band
+- phase: A launch
+  minutes: 6
+  steps:
+  - launch-day
+probes:
+- step: one-database
+  first: What's the least you'd build for Mira to find a book and buy it?
+  push:
+  - What happens if the server dies halfway through Buy?
+  - Does the catalog fit on one machine?
+  good: Stateless web servers behind a load balancer, and one database with books, stock and orders. Buy
+    writes the order and lowers the stock in one transaction. Sizes the catalog at about {{catalog_bytes}},
+    {{grown_catalog_bytes}} grown, and keeps it on one machine.
+- step: find-by-words
+  first: Mira types penhale lanterns. One word is in the author's name, one in the title, and they're
+    in another order. What finds the book?
+  push:
+  - She types wexmor by mistake. Is the book still found?
+  - How do you rank what comes back?
+  good: Keeps, for each word, the list of books that contain it, in a search engine fed from the database.
+    Keeps the books on both lists and ranks by how well they match. The engine forgives a letter off.
+    Says how a changed book reaches search, every {{poll_s}} at first and later from the log.
+- step: last-copy
+  first: Lanterns has one copy left. Mira and Tomas click Buy in the same second. What happens in your
+    design?
+  push:
+  - Doesn't a transaction protect you?
+  - How does only one of them win?
+  good: Sees that both read one and both sell it. Makes the check and the change one conditional update,
+    and writes the order only if a row changed. Knows the update holds the row's lock until its transaction
+    commits, so at read committed the second re-reads after the first commits and finds zero, and that
+    serializable would cancel one instead.
+- step: hold-copy
+  first: Mira takes three minutes on her card, then closes the tab. What happens to her copy?
+  push:
+  - When exactly does it come back, and who decides?
+  - She opens checkout in two tabs. What happens?
+  - In the hold's transaction, which statement runs last, and why?
+  good: Takes the copy at checkout as an order in state held, ending {{hold_minutes}} later by the database's
+    clock. A job every {{sweep_s}} ends held orders past their end, and gives the copy back only if the
+    order is still held. One open order per reader per book. Runs the stock update last, right before
+    the commit, so the row's lock is as short as it can be.
+- step: pay-once
+  first: Mira clicks Pay. The charge goes through, but the answer is lost, and she clicks again. What
+    happens?
+  push:
+  - What do you send that makes the second charge harmless?
+  - Our server dies before the charge goes out. What then?
+  - Her card is declined, and she tries another. Is that the same request?
+  good: Moves the order to paying and stores an attempt number. Sends the order id with the attempt as
+    a key the provider keeps for about a day, so a repeat gets the first answer. Waits {{pay_timeout_s}},
+    then leaves it paying, hears the callback and asks by key. Marks it paid only while still paying with
+    that attempt, since the request, callback and job may all hear yes. Has the provider refuse a key it
+    never saw before giving the copy back, or waits out late requests and refunds. A new card is a new
+    attempt, with a new key.
+- step: tell-warehouse
+  first: The order is marked paid, and the server crashes before telling the warehouse. Does the book
+    ship?
+  push:
+  - What if you send first, then commit?
+  - The same message goes out twice. What happens?
+  good: Writes the message as a row in the same transaction that marks the order paid, only if that update
+    changed a row. A relay puts new rows on a log for the warehouse, email and search. Each service skips
+    event ids it has already seen, and the warehouse skips an order it has shipped. A declined or ended
+    order writes a row too, so the email reaches Mira either way.
+- step: cache-books
+  first: A sale day brings {{sale_pages}}, each about {{queries_per_page}}. One database serves {{db_reads}}.
+    What do you do?
+  push:
+  - A price changes while a slow request is filling the cache. Which price ends up there?
+  - What does the database still see?
+  good: Works out {{sale_queries}}, and puts a cache keyed by book in front, filled on a miss. With {{hit_rate}}
+    found, misses send {{miss_queries}}. Keeps entries fresh from the log, with a version so an old price
+    can't come back. Writes stay at {{order_writes}}, far under {{db_writes}}.
+- step: near-readers
+  first: A reader on another continent is {{far_rtt}} a round trip away. How fast does a page show?
+  push:
+  - How do you get under {{page_target}}?
+  - A book's price changes. How does a far city find out?
+  good: Counts {{round_trips}} for {{far_page_ms}}. Serves pages from a nearby city in {{edge_page_ms}}.
+    A rare page costs one far round trip over a connection kept open, {{miss_page_ms}}. Rewrites the cache
+    entry before dropping the page in the cities.
+- step: stock-band
+  first: A book page is kept in far cities for {{cdn_ttl}}. Tomas buys the last copy. What do other readers
+    see?
+  push:
+  - Why not read the stock for every view?
+  - A reader sees Only a few left, and it's gone at checkout. Is that a bug?
+  good: Keeps the page in the cities and fetches a stock band on its own, from a cache entry rewritten
+    from the log and expiring after {{stock_ttl}}. Says the band may be a little behind, and the order's
+    conditional update decides.
+- step: launch-day
+  first: At nine, Ida Penhale's new novel, The Glass Orchard, goes on sale, and {{launch_orders}} arrive
+    for it. What breaks first?
+  push:
+  - Is it the page?
+  - How many rows, and how does a hold pick one?
+  - How do you know it's sold out?
+  good: 'Checks the page first: it comes from the cities and its band from one cache entry, which one
+    node serves. Sees one row taking about {{row_rate}}. Splits the stock into {{launch_buckets}} at half
+    their limit; a hold picks one at random and tries another if it''s empty. The order stores its row,
+    and the band adds the rows up. Writes stay at {{launch_writes}}, under {{db_writes}}.'
+- step: failover
+  first: The database dies in the middle of a sale. What's lost?
+  good: Nothing a reader was told about, because a standby confirmed every write before the commit returned.
+    Keeps two standbys and waits for either, so one dead standby doesn't stall commits, and cuts the old
+    main off before promoting. A copy that lags would lose holds and paid orders. Checkout pauses for seconds,
+    while pages and search keep working.
+- step: stampede
+  first: The Glass Orchard's cache entry expires mid-launch. What happens?
+  good: Every server misses at once. One rebuilds under a short lock, while the rest get the old entry
+    or wait a moment. A dead cache node fails over to its replica, and refills are capped.
+- step: provider-down
+  first: The payment provider stops answering. What does checkout do?
+  push:
+  - Do card numbers ever touch your servers?
+  good: Times out after {{pay_timeout_s}}. A breaker opens when half the recent charges fail, and Pay
+    answers at once that payments are slow. A test charge half a minute later closes it. Holds and paying
+    orders wait it out, and keys stop double charges. Card numbers go from the browser straight to the
+    provider; we keep only a token for the card.
+- step: cart
+  first: Mira buys three books in one order. What changes?
+  good: The order gets a line per book. Checkout runs the conditional update for each line in one transaction,
+    in book id order so two orders can't deadlock. If one line fails, none is held. One charge covers the
+    order, and a line holds at most a few copies.
+- step: waiting-room
+  first: The launch crowd is far more than the rows can take. What then?
+  good: A line in front of checkout lets readers in at the pace the rows take, with a limit per reader
+    and a check against bots.
+- step: orders-grow
+  first: Orders outgrow one database. How do you split them?
+  good: Moves old orders out first. Then splits by book, keeping each book's stock rows with its orders
+    so a hold stays on one machine. Builds each reader's order list from the log.
+wrong_roads:
+- says: Read the stock, then write the order, as two steps
+  exposes: Two buyers both see the last copy, and both get it.
+  shows: last-copy@two-clicks
+- says: Take the copy only once the card is charged
+  exposes: The copy can be gone by then, and the card is already charged.
+- says: Take the copy at checkout, with no end
+  exposes: Readers who walk away keep copies forever.
+- says: Retry a lost charge as a new request
+  exposes: The provider takes both charges.
+- says: Commit the order, then send it to the warehouse
+  exposes: A crash between the two loses the order.
+- says: Delete the cache entry when a book changes
+  exposes: A slow reader that loaded the old book puts the old price back.
+- says: Read the stock row for every page view
+  exposes: On a sale day, {{sale_pages}} land on a database that serves {{db_reads}}.
+  shows: stale-page@one-page
+- says: Split the catalog across databases from the start
+  exposes: The catalog is {{catalog_bytes}}. Splitting it buys nothing yet, and an order for two books
+    could cross machines.
+levels:
+  mid: Builds one database with a transaction per order, and a search engine for words. Fixes the last
+    copy with a conditional update once pushed. Adds a hold with an end, and a cache for a sale day.
+  senior: Sees the last copy without a push. Designs the hold by the database's clock, one key per payment
+    attempt, and a message written in the same transaction as the order. Keeps the cache fresh with versions,
+    puts pages near readers, and fetches stock on its own.
+  staff: 'Handles every failure in the payment path: a lost answer, a server dead before sending, a decline,
+    a provider that''s down. Finds the busy stock row at a launch and splits it, with the sizes. Covers
+    failover without losing orders, a stampede on one entry, and a line to wait in.'
+rubric:
+- dimension: requirements
+  strong: Asks whether browsing needs an account, how fresh stock must be, what happens while paying,
+    and who takes cards and ships. Separates what decides a sale from what only shows.
+  weak: Designs pages and search, and never asks about stock, payment or the warehouse.
+  level:
+    mid: Asks how fresh stock must be once the opening is given.
+    senior: Asks what happens while someone pays, and who tells the warehouse.
+    staff: Also asks about launches and where readers are, before designing.
+- dimension: estimation
+  strong: 'Sizes the catalog to keep it on one machine. Does each sum where it decides something: a sale
+    day''s reads against one database, the far reader''s wait, a launch against one row.'
+  weak: Opens with long arithmetic that decides nothing, or never checks the launch against one row.
+  level:
+    mid: Compares a sale day's reads with one database.
+    senior: Sizes the catalog and the far reader's wait without being asked.
+    staff: Works out the rows a launch needs, and checks the writes still fit.
+- dimension: architecture
+  strong: Web servers, one database, a search engine, an outbox with a relay and a log, a cache kept fresh
+    from the log, a CDN, and a stock band fetched on its own.
+  weak: Many services and databases from the start, with stock and orders in different places.
+  level:
+    mid: Reaches one database, search, a cache and a CDN, with help on stock.
+    senior: Feeds the cache and search from one log, and keeps stock off the cached page.
+    staff: Ties every copy to the one outbox and log, and says what each copy may show.
+- dimension: deepDive
+  strong: Explains why the conditional update lets one buyer through, how a hold ends, why a repeated
+    charge is harmless, and why a paid order can't be lost.
+  weak: Says 'use a transaction' or 'use a lock' without saying what stops the second sale or the second
+    charge.
+  level:
+    mid: Fixes the last copy once shown two buyers.
+    senior: Designs the hold and the key without help, and the outbox once the crash is raised.
+    staff: Walks every payment failure, and the launch's rows, end to end.
+- dimension: tradeoffs
+  strong: 'Says what each choice costs: a walked-away copy off sale for minutes, a band a second old,
+    a page as old as its copy, the last copies taking a few tries.'
+  weak: Presents every choice as free, or promises exact stock on every page.
+  level:
+    mid: Names the cost of the cache once asked.
+    senior: Weighs read copies against a cache, and a hold's length against lost sales.
+    staff: Names a cost for every choice unasked, and says when they'd choose differently.
+- dimension: communication
+  strong: Follows Mira's order step by step, and names what goes wrong before each fix.
+  weak: Draws the final system first, and can't say why each part is there.
+  level:
+    mid: Explains each part when asked why it's there.
+    senior: Leads the design, naming what breaks before each change.
+    staff: Keeps time across phases, and steers to the hardest open problem.
+notes: 'Never hand over a fix. When a candidate is stuck, ask a smaller question about the case, such
+  as what each server read. Don''t describe a mechanism or give its sizes; the good answers above are
+  for judging, not for saying. Listen for the last copy. Most candidates read the stock and then write,
+  and say a transaction makes it safe: let their own walk through Mira and Tomas show both sales. Locking
+  the row with a read first is correct, just slower than one conditional update; accept it, and ask what
+  it costs. For a sale day, read copies of the database and a cache both work; read copies cost {{replicas_needed}},
+  each still running every query, so the cache is the better pick, but a candidate who sizes the copies
+  is fine at mid. Counting copies in the cache and splitting the stock into rows both spread a launch,
+  but only the rows keep the count and the orders in one transaction; a cache that fails over can sell
+  a copy twice. A bare queue of orders and a line in front of checkout are different: the queue leaves
+  readers not knowing whether they got a copy. A stock band a second old is the agreed freshness, not
+  a bug, as long as the order''s update decides. Judge by what the candidate reached alone: a step reached
+  only after a nudge counts a level lower. Keep to the phase minutes, and move on when a phase runs out.'
