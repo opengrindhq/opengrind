@@ -1,0 +1,197 @@
+# Practice on your own: the plan, and the checkpoints a design must pass, three hints each.
+brief: Design an online bookstore. Readers browse a catalog of {{titles}}, search by title or author,
+  and buy copies. Most traffic is reads, and a sale day brings {{sale_pages}}. Pages must load fast and
+  show stock, a copy must never be sold twice, and a card must never be charged twice.
+plan:
+- part: 'Scope: accounts, fresh stock, payment, the warehouse'
+  minutes: 5
+- part: 'A first store: one database, and search'
+  minutes: 7
+- part: Selling a copy safely
+  minutes: 15
+- part: A sale day, and readers far away
+  minutes: 12
+- part: A launch
+  minutes: 6
+checkpoints:
+- id: two-buyers
+  case: Lanterns has one copy. Mira and Tomas click Buy in the same second. How many orders does your
+    design write?
+  passes: One. A single conditional update takes the copy only if one is left. The other changes no row,
+    and sees Sold out.
+  steps:
+  - last-copy
+  hints:
+  - Walk both servers through your Buy, one statement at a time.
+  - Both can read one before either writes.
+  - Lower the stock by one only where it's still at least one, and write the order only if a row changed.
+- id: two-words
+  case: Mira searches for penhale lanterns, then for wexmor. Does she find Lanterns of Wexmoor both times?
+  passes: Yes. Each word has its list of books, the book is on both lists, and the engine matches a word
+    a letter off.
+  steps:
+  - find-by-words
+  hints:
+  - Where does each of her words appear?
+  - LIKE wants the letters in order, in one column.
+  - Keep, for each word, the books that contain it, in a search engine that forgives a letter off.
+- id: walk-away
+  case: Mira starts checkout, then closes the tab. When can Tomas buy that copy?
+  passes: Once her hold ends, {{hold_minutes}} later by the database's clock, plus at most one run of
+    the job, {{sweep_s}}.
+  steps:
+  - hold-copy
+  hints:
+  - What gives the copy back if she never pays?
+  - A hold needs an end, and someone to act on it.
+  - Write the order as held with an end time, and run a job that ends held orders past it.
+- id: two-tabs
+  case: Mira opens checkout in two tabs, and pays in both. How many copies does she hold, and how many
+    charges go through?
+  passes: One of each. One open order per reader per book, so both tabs find the same order, and both
+    charges carry its key.
+  steps:
+  - hold-copy
+  - pay-once
+  hints:
+  - What stops the second tab writing a second order?
+  - A unique index can allow one open order per reader per book.
+  - Both tabs share the order, so they share its key.
+- id: lost-answer
+  case: The provider charges Mira, but its answer is lost, and she clicks Pay again. How many charges?
+  passes: One. Both charges carry the same key, the order id with its attempt number, so the provider
+    returns the first answer.
+  steps:
+  - pay-once
+  hints:
+  - How could the provider tell the second charge is a repeat?
+  - The key has to come from the order, not the click.
+  - Store an attempt number before charging, and send the order id with it as the key.
+- id: pay-past-hold
+  case: Mira's payment is still confirming when her hold's end passes. Does the job give her copy to Tomas?
+  passes: No. Paying moved her order out of held, and the job only ends held orders.
+  steps:
+  - pay-once
+  - hold-copy
+  hints:
+  - What state is her order in while it's confirming?
+  - Which orders does the job end?
+  - Paying is its own state, and the job skips it.
+- id: never-sent
+  case: Our server moves Mira's order to paying, then dies before the charge goes out. What happens to
+    her copy?
+  passes: The job asks the provider by key and finds it unknown. It has the provider refuse that key
+    if it ever arrives, then ends the order and gives the copy back.
+  steps:
+  - pay-once
+  hints:
+  - Who notices an order stuck in paying?
+  - The provider can say whether it ever saw the key.
+  - Have the provider refuse that key first, then end the order and return the copy.
+- id: crash-after-commit
+  case: The server marks Mira's order paid, then dies. Does the warehouse hear about it?
+  passes: Yes. The message is an outbox row in the same transaction, and a relay puts it on the log.
+  steps:
+  - tell-warehouse
+  hints:
+  - Where is the message when the server dies?
+  - Two writes to two places can be split by a crash.
+  - Write the message into the database in the same transaction, and send it after.
+- id: sent-twice
+  case: The relay puts Mira's paid order on the log twice. How many books ship?
+  passes: One. Each event carries its outbox row's id, and every service skips an id it has seen.
+  steps:
+  - tell-warehouse
+  hints:
+  - Can a relay send something twice?
+  - What could tell the warehouse it's a repeat?
+  - Give each event an id, and skip ids already seen.
+- id: sale-reads
+  case: A sale day sends {{sale_queries}}. How many reach the database?
+  passes: 'Only the cache misses: {{miss_queries}}, under {{db_reads}}.'
+  steps:
+  - cache-books
+  hints:
+  - Most views are for the same books.
+  - What share of views find their page already built?
+  - Put a cache keyed by book in front, and fill it on a miss.
+- id: old-price
+  case: A slow request reads Lanterns' old price. The price changes, and the cache gets the new entry.
+    Then the slow request writes its entry. Which price stays?
+  passes: The new one. Each entry carries a version, and the cache keeps only the newer.
+  steps:
+  - cache-books
+  hints:
+  - Which write comes last?
+  - The last write isn't always the newest value.
+  - Give each entry a version every change raises, and write only if it's higher.
+- id: far-reader
+  case: A reader on another continent opens a rarely viewed book. How long until the page shows?
+  passes: 'About {{miss_page_ms}}: short round trips to a nearby city, then one far round trip over a
+    connection the city keeps open.'
+  steps:
+  - near-readers
+  hints:
+  - How many round trips does a new connection need?
+  - Which of them have to cross the world?
+  - A nearby city keeps pages, and fetches a missing one over a connection it already has open.
+- id: edge-stock
+  case: Tomas buys the last copy. A second later, what does a reader in a far city see on Lanterns' page?
+  passes: The page from the nearby city, and a band from our servers that says Sold out, a second or so
+    behind.
+  steps:
+  - stock-band
+  hints:
+  - Which part of the page changed?
+  - The page kept in the city was copied before the sale.
+  - Fetch the stock on its own, from a small entry the log keeps fresh.
+- id: launch
+  case: '{{launch_orders}} hit The Glass Orchard at nine. Can one stock row take them?'
+  passes: No. One row takes about {{row_rate}}. Split across {{launch_buckets}}, each hold picks one at
+    random, and the band adds them up.
+  steps:
+  - launch-day
+  hints:
+  - Is the page the busy part?
+  - Every hold locks the same row.
+  - Split the stock across rows run at half their limit, and let each hold pick one.
+- id: db-fails
+  case: The database fails in the middle of a sale. Is any paid order lost?
+  passes: No. A standby confirmed every write before the commit returned, so it holds every order a reader
+    was told about.
+  steps:
+  - failover
+  hints:
+  - What does the standby have when the main fails?
+  - A copy that lags loses the last writes.
+  - Make the standby confirm each write before the commit returns.
+self_check:
+  mid:
+  - I asked how fresh stock must be, and who takes cards.
+  - I put books, stock and orders in one database, with a transaction per order.
+  - I used a search engine for words in any order.
+  - I put a cache in front of the database for a sale day.
+  senior:
+  - I sold the last copy with one conditional update.
+  - I held a copy at checkout, with an end set by the database's clock.
+  - I made a repeated charge harmless with one key per attempt.
+  - I wrote the warehouse's message in the same transaction as the order.
+  - I kept cached pages fresh with versions, and fetched stock on its own.
+  staff:
+  - I handled a server that dies before the charge goes out.
+  - I split a launch book's stock across rows, with the sizes.
+  - I kept every order on failover with a standby that confirms each write.
+  - I covered a stampede on one entry, and a line to wait in.
+variants:
+- id: ebooks
+  title: E-books as well
+  change: Sell e-books too. There's no stock to run out of. What changes in the order, the hold and the
+    warehouse message?
+- id: marketplace
+  title: Other sellers' copies
+  change: Let other sellers list their own copies of a book. Stock now belongs to many sellers. How do
+    holds and the band change?
+- id: preorders
+  title: Preorders for a launch
+  change: Readers can preorder The Glass Orchard weeks ahead, and are charged when it ships. What do you
+    hold, and when do you charge?

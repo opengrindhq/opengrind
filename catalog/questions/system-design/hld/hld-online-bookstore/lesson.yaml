@@ -1,0 +1,452 @@
+# Sam's lesson for Online Bookstore: one entry per outline step, in its order, written ahead for speech.
+# Numbers are {{id}} from numbers.yaml; a board is a figure, figure@group, or map@step.
+steps:
+- step: one-database
+  frame: We're building an online bookstore. Readers browse, search by title or author, and buy copies.
+    Let's start with the least that works.
+  ask: What's the least we need for a reader to find a book and buy it?
+  answers:
+    right:
+    - Web servers behind a load balancer, and one database with books, stock and orders. Buy runs as one
+      transaction.
+    - One database. A page reads the book by its id, search uses LIKE, and Buy writes the order and lowers
+      the stock together.
+    wrong:
+    - says: Split the catalog across several databases from the start
+      breaks: Not yet. The whole catalog is {{catalog_bytes}}, so splitting it buys nothing, and an order
+        for two books could cross machines.
+      shows: catalog-size
+    - says: Keep the stock count in each web server's memory
+      breaks: Each server would have its own count, and a restart loses it. The count lives in one place,
+        the database.
+    - says: Put a cache in front of the database from day one
+      breaks: We'll want one on a sale day, and we'll get there in step seven. A usual day fits one database,
+        so start without it.
+    - says: Use a search engine right away
+      breaks: Good instinct, and it's the very next step. First get the store working end to end; LIKE
+        is the simplest search.
+  hint: What does a book page need to read, and what has to change together when someone buys?
+  beats:
+  - say: Put web servers behind a load balancer. A load balancer is a box that hands each request to any
+      free server.
+    board: map@one-database
+    note: 'load balancer: any free server'
+  - say: 'The servers keep nothing between requests, so any one can serve anyone. Behind them sits one
+      relational database, such as PostgreSQL, with four tables: books, authors, stock and orders.'
+    board: tables
+  - say: A book page is a few queries by the book's id. Search is a LIKE query, which looks for the typed
+      letters inside a column.
+  - say: 'Buy reads the stock, writes an order and sets the stock one lower. Those run as one transaction:
+      a group of changes that all happen or none do. The commit is the moment they become permanent.'
+    note: 'transaction: all or nothing'
+  - say: So if the server dies before the commit, the database undoes the order. An order never exists without its
+      copy taken. Paying comes in step four.
+  - say: Does the catalog fit? {{titles}} at about {{book_bytes}} each is {{catalog_bytes}}. Grown {{growth}},
+      it's {{grown_catalog_bytes}}, against {{machine_memory}} of memory on one machine.
+    board: catalog-size
+  - say: So we never split the catalog by book. The cost is that every page view is several queries on
+      the one database. And search only finds the exact letters, in order.
+  term: transaction
+- step: find-by-words
+  frame: Mira wants Lanterns of Wexmoor, a novel by Ida Penhale. She types penhale lanterns into the search
+    box.
+  ask: How do we find penhale lanterns when one word is in the author column and one is in the title?
+  answers:
+    right:
+    - Split every title and author name into words. Keep, for each word, the books that contain it, and
+      look up each word of the search.
+    - Use a search engine that keeps a list of books for every word, fed from the database.
+    wrong:
+    - says: Run LIKE once per word, joined with OR
+      breaks: 'It finds books, but every search scans every book, and ranking is crude: a long title with
+        lanterns ranks no lower than Mira''s. And it still misses her typo, wexmor.'
+      shows: two-words@scan
+    - says: The database's own full-text search
+      breaks: That's a word index kept inside the database, and it works, at a cost. It fits our size, but it shares the database with orders, and its
+        typo matching is weak.
+  hint: Instead of reading every book for the words, what could you keep for every word?
+  beats:
+  - say: LIKE looks for penhale lanterns, in that order, inside one column. No column holds it, so it
+      finds nothing. Her typo, wexmor, finds nothing either.
+    board: two-words@scan
+  - say: So turn it around. Take the words of every title and every author's name. For each word, keep
+      the list of books that contain it.
+  - say: 'That''s an inverted index: for each word, the list of books that contain it.'
+    note: 'inverted index: word to books'
+  - say: A search looks up each word's list, and keeps the books on both. Lanterns of Wexmoor is on both
+      lists, so it comes first.
+    board: two-words@lists
+  - say: A search engine such as OpenSearch keeps the index. It also matches a word that's a letter off,
+      so wexmor finds Wexmoor.
+    board: map@find-by-words
+  - say: A worker, a small program running in the background, copies every changed book into the engine
+      every {{poll_s}}. The cost is a second copy
+      of the catalog, and a new price reaches search up to {{poll_s}} late.
+  term: inverted-index
+- step: last-copy
+  frame: Here's the problem from the start. Lanterns has one copy left. Mira and Tomas click Buy in the
+    same second.
+  ask: Both servers read one copy left, and both sell it. What has to change?
+  answers:
+    right:
+    - 'Make the check and the change one statement: lower the stock by one only where it''s still at least
+      one.'
+    - A conditional update, and write the order only if it changed a row.
+    wrong:
+    - says: Wrap the read and the write in a transaction
+      breaks: Isolation sets what one transaction sees of another. At the usual default, read committed,
+        a statement sees only committed changes, so both still read one before either writes. It's still
+        two orders.
+      shows: last-copy@race
+    - says: Check the stock again just before writing
+      breaks: That's still a read then a write. The other server can slip in between.
+    - says: Lock the whole stock table
+      breaks: 'It works, at a cost: one order at a time, for every book in the store.'
+    - says: Lock the row with a read first, then update it
+      breaks: 'Correct, at a cost: two trips to the database while holding the lock. One statement does it in one.'
+  hint: What if the check and the change were one statement, which the database runs on its own?
+  beats:
+  - say: Each server reads the stock and sees one. Both write an order, and both set the stock to zero.
+      Two orders, one book.
+    board: last-copy@race
+  - say: 'The result depends on who reads before the other writes. That''s a race condition: a bug where
+      the result depends on which of two requests gets there first.'
+    note: 'race condition: timing decides'
+  - say: So make the check and the change one statement. Lower the stock by one, only where it's still
+      at least one.
+  - say: The update locks the row until its transaction commits, so the two run one after the other.
+      Mira's changes one row, and her order is written.
+    board: last-copy
+  - say: Tomas's waits for her commit, then reads the row again and finds zero. It changes no row, so his
+      server writes no order and shows Sold out.
+    note: 'no row changed: sold out'
+  - say: That re-read is what read committed does. At serializable, the strictest level, transactions act
+      as if run one at a time, so the database cancels one instead, and its server retries.
+  - say: 'The cost: two buyers of one book wait a moment for each other. But Buy takes the copy the instant
+      it''s clicked, and paying takes minutes.'
+    board: map@last-copy
+  term: race-condition
+- step: hold-copy
+  frame: Mira clicks Buy, and the copy is taken. She spends three minutes on her card, then closes the
+    tab. Nothing ever gives the copy back.
+  ask: Paying takes minutes, and some readers never finish. When should Mira's copy stop being for sale,
+    and when should it come back?
+  answers:
+    right:
+    - Take it at checkout, with an end time. If she hasn't paid by then, a job gives it back.
+    - Write her order as held, ending {{hold_minutes}} from now by the database's clock, and let a job
+      free the holds that ran out.
+    wrong:
+    - says: Take the copy only once she has paid
+      breaks: Tomas can buy it while she types her card. Then her card is charged for a book we don't
+        have.
+    - says: Take it when she adds it to her cart
+      breaks: Carts sit for days, so copies would vanish. A hold belongs to checkout, where it can end
+        in minutes.
+    - says: Keep it until she pays
+      breaks: Then readers who walk away keep copies forever.
+      shows: mira-checkout@no-end
+    - says: Let each web server free holds by its own clock
+      breaks: Servers' clocks differ. The database's clock alone decides when a hold ends.
+  hint: What if the copy were taken at checkout, but only for a while?
+  beats:
+  - say: Here's her copy over half an hour. At 10:20 Tomas comes back, and sees Sold out for a book nobody
+      paid for.
+    board: mira-checkout@no-end
+  - say: 'Taking it later doesn''t work: her card could be charged for a book Tomas already bought. So
+      take it at checkout, and let the taking end on its own.'
+  - say: 'That''s a reservation: a copy set aside for one reader for a few minutes, and given back if
+      they don''t pay. We''ll call it a hold.'
+    note: 'reservation: a hold that ends'
+  - say: 'The order row itself is the hold. Checkout writes it in state held, with the book, the price,
+      and when the hold ends: {{hold_minutes}} from now, by the database''s clock.'
+  - say: That insert and the conditional update from step three are one transaction. The stock update
+      runs last, so its row lock lasts only until the commit.
+  - say: A unique index, a rule that no two rows share a value, allows one open order per reader per book.
+      So a second tab finds the same order.
+  - say: A job runs every {{sweep_s}}. It ends each held order past its end, and gives the copy back,
+      but only if the order is still held.
+    board: mira-checkout
+  - say: 'Here are an order''s states so far: held, then paid or ended.'
+    board: order-states@hold-copy
+  - say: 'The cost: a walked-away copy is off sale for up to {{hold_minutes}}, plus one run of the job.
+      Then it comes back.'
+    board: map@hold-copy
+  term: reservation
+- step: pay-once
+  frame: Mira clicks Pay. The provider charges her card, but its answer is lost on the way back. Our server
+    gives up, and Mira clicks Pay again.
+  ask: The charge went through but the answer was lost. How does a second click not charge Mira twice?
+  answers:
+    right:
+    - Send a key with each charge that stays the same on a repeat, so the provider returns the first answer
+      instead of charging again.
+    - Use the order id and an attempt number as the charge's key, stored before sending, and resend with
+      the same key.
+    wrong:
+    - says: Ask the provider whether she was charged, then charge if not
+      breaks: The first charge may still be on its way. The provider says no, we charge again, and then
+        the first lands too.
+    - says: Use a new key on every click
+      breaks: Then the provider sees two different charges, and takes both.
+    - says: Never retry a payment
+      breaks: A lost answer would leave Mira not knowing whether she paid.
+  hint: How could the provider tell that the second charge is the same request as the first?
+  beats:
+  - say: To the provider, the second charge looks new, so it charges her again.
+    board: pay-twice@again
+  - say: 'So make the repeat harmless. Every charge carries an idempotency key: a key sent with a request,
+      so that sending it again changes nothing more.'
+    note: 'idempotency key: same key, same answer'
+  - say: The provider remembers each key for a while, often a day, and we settle every attempt well inside
+      that. A charge with a key it knows gets the first answer back, and no new charge.
+    board: pay-twice
+  - say: The key must be the same on both clicks, so it comes from the order. Before charging, one update
+      moves the order from held to paying, only if the hold hasn't ended, and stores an attempt number.
+  - say: The key is the order id with that attempt. A second click finds the order already paying, and
+      resends with the stored key. A new card after a decline is a new attempt, with a new key.
+  - say: We wait up to {{pay_timeout_s}}. With no answer, the order stays paying, and Mira sees Confirming
+      your payment. The provider calls us back, and a job asks it by key until it knows.
+  - say: A yes can reach us three ways, through the waiting request, the callback or the job. The paid
+      update runs only where the order is still paying with that attempt, so only the first changes a row.
+  - say: If the provider never heard of the key, our server died before sending. We pick a provider that
+      can refuse a key before it arrives, and the job asks it to, then ends the order and gives the copy
+      back.
+    board: order-states
+  - say: Without that kind of provider, the order stays paying until a late request can't arrive, and
+      any late charge is refunded.
+  - say: The hold job only ends held orders, so a payment can outlast the hold. Now the order is paid,
+      and the warehouse must hear about it.
+    board: map@pay-once
+  term: idempotency-key
+- step: tell-warehouse
+  frame: The server marks Mira's order paid, then crashes before it tells the warehouse. She's charged,
+    and her book never ships.
+  ask: The order is committed, and the server dies before telling the warehouse. How do we make sure it
+    still ships?
+  answers:
+    right:
+    - Write the message into the database in the same transaction as the order, and let a separate relay
+      send it after.
+    - An outbox table written in the transaction that marks the order paid, read by a relay that puts
+      it on a log.
+    wrong:
+    - says: Send to the warehouse, then commit
+      breaks: If the commit then fails, an unpaid order ships.
+    - says: Retry sending until it works
+      breaks: The server that would retry is the one that died.
+    - says: Have the warehouse check our order table
+      breaks: 'It works, at a cost: every new service, like email and search, needs its own poll of the
+        table.'
+  hint: What if the message were saved in the same place, at the same moment, as the order?
+  beats:
+  - say: The commit and the message are two writes to two places. A crash can fall between them.
+    board: order-crash@lost
+  - say: So write the message into the database itself. In the transaction that marks the order paid,
+      insert a row into an outbox table.
+  - say: 'That''s a transactional outbox: the message is written in the same transaction as the change,
+      and sent after. A crash before the commit loses both, and a crash after loses neither.'
+    note: 'outbox: same transaction, sent after'
+  - say: A relay, a small program of its own, reads new outbox rows and puts each on a log, such as Kafka.
+      A log is a list of messages that only grows. Each service that reads it keeps its own place.
+    board: order-crash
+  - say: Each message is an event, tagged with the book's id so one book's events stay in order. The warehouse,
+      the email sender and the search worker each read the log.
+    board: map@tell-warehouse
+  - say: 'Every change others need goes the same way: holds, returned copies, new prices. A declined or
+      ended order writes a row too, so Mira hears either way. The search worker stops polling, and reads
+      the log.'
+  - say: The paid row is written only if the paid update changed a row. A relay that dies before marking
+      a row sent sends it again, so each service skips an event id it has already seen.
+  - say: 'The cost: the warehouse hears a second or so later. Next, the crowd.'
+  term: transactional-outbox
+- step: cache-books
+  frame: Now the crowd. A usual peak, the busiest hour of a normal day, brings {{peak_pages}}. At {{queries_per_page}}
+    each, one database serves that. Then the store runs a sale.
+  ask: 'A sale day brings {{sale_factor}} the usual traffic: {{sale_queries}}, against {{db_reads}}. Most
+    are the same books'' pages. What do we do?'
+  answers:
+    right:
+    - Put a cache in front of the database, keyed by book, and fill it on a miss.
+    - Keep book pages in memory, in something like Redis, and refresh an entry when its book changes.
+    wrong:
+    - says: Add copies of the database for reading
+      breaks: It works, at a cost. {{sale_queries}} over {{db_reads}} each is {{replicas_needed}}, each
+        a little behind, each still running every query of every page.
+      shows: sale-load@sale
+    - says: A bigger database
+      breaks: It might work, at a cost. The catalog fits in memory, but every sale becomes a bet on one
+        machine's ceiling.
+    - says: Delete the cache entry when a book changes
+      breaks: A reader who loaded the old book just before can put it back. A version decides instead.
+    - says: Keep pages in cities near readers
+      breaks: That's coming, for readers far away, in the next step. First our own database has to survive
+        the sale.
+  hint: Most views are for the same books, and a book rarely changes. Where could their pages wait?
+  beats:
+  - say: 'A sale day is {{sale_factor}} a usual peak: {{sale_pages}}. At {{queries_per_page}} each, that''s
+      {{sale_queries}}, and one database serves {{db_reads}}.'
+    board: sale-load@sale
+  - say: 'So keep each book''s page in a cache: a fast store in memory, such as Redis. The entry is keyed
+      by the book''s id, and holds the book and its stock count.'
+  - say: A view reads the cache first. On a miss, when the entry isn't there, the server reads the database,
+      builds the entry and puts it in.
+    board: book-read
+  - say: 'That''s cache-aside: look in the cache first, and fill it from the database on a miss.'
+    note: 'cache-aside: miss, read, fill'
+  - say: 'Books rarely change, so {{hit_rate}} of views find their entry. Only the misses reach the database:
+      {{miss_queries}}, well under {{db_reads}}.'
+    board: sale-load
+  - say: To keep entries fresh, a cache worker reads the log. For each change, it reads the current values
+      from the database and rewrites the entry.
+  - say: Each entry carries a version. The book row and the stock row each count their changes, and the
+      entry's version is the two added up, so it rises when either changes.
+  - say: A small script, a few lines the cache runs as one step, keeps only the newer version. So a slow
+      reader can't put an old price over a newer one.
+    note: keep the newer version
+  - say: Entries also expire after {{book_ttl}}, in case a change is missed. Search results are kept by
+      their words for {{search_ttl}}, and the search engine gets copies to share the load.
+    board: map@cache-books
+  - say: 'Writes stay on the database. A sale day brings {{sale_orders}}, each writing {{writes_per_order}}
+      with the relay''s marks: that''s {{order_writes}}, far under {{db_writes}}. The cost: a change reaches the cache a second
+      late, and far readers still wait.'
+  term: cache-aside
+- step: near-readers
+  frame: Pages are fast near our servers. They sit in one region, one area of the world with its own data
+    centers. Now take a reader on another continent.
+  ask: Our servers are in one region. How does a reader on another continent get a page within {{page_target}}?
+  answers:
+    right:
+    - Keep copies of book pages in cities near readers, with a CDN.
+    - Serve pages from servers close to the reader, and drop a page there when its book changes.
+    wrong:
+    - says: Faster servers
+      breaks: The wait is the distance, not the server.
+    - says: Copies of the whole store in every region
+      breaks: 'It works, at a cost: stock and orders would have to agree across regions. Pages alone are
+        enough.'
+  hint: A book page is the same for every reader. Where could a copy of it wait?
+  beats:
+  - say: 'A round trip is a message out and its answer back. To another continent, each takes {{far_rtt}}.
+      A new connection needs {{round_trips}} before the page shows: find our address, connect, set up encryption,
+      fetch.'
+    board: round-trips@far
+  - say: That's {{far_page_ms}}, against {{page_target}}. Even if the address lookup is answered nearby,
+      the far trips left still miss the target.
+  - say: 'So use a CDN: servers in many cities that keep copies of pages, and answer readers from nearby.
+      We call those cities the edge.'
+    note: 'CDN: copies near readers'
+  - say: A book page is the same for every reader, so the nearest city keeps a copy for up to {{cdn_ttl}}.
+      Each round trip to it is {{edge_rtt}}, so the page shows in {{edge_page_ms}}.
+    board: round-trips
+  - say: Anything personal, like the cart, comes in its own small call. Popular searches are kept there
+      too, for a short while.
+  - say: 'A rarely viewed page isn''t in that city yet. The reader''s round trips still go to the city.
+      The city keeps a connection to us open, so its fetch adds one far round trip: {{miss_page_ms}} in all.'
+  - say: When a book changes, the cache worker rewrites the cache entry first, then tells the CDN to drop
+      the page. In that order, the city's next fetch finds the new entry.
+    board: map@near-readers
+  - say: 'The cost: a page at the edge is as old as its copy, and so is the stock it shows.'
+  term: cdn
+- step: stock-band
+  frame: Lanterns' page was copied to the edge saying Only one left. Then Tomas bought it. Every reader
+    near that city still sees a copy that isn't there.
+  ask: The page is copied to the edge for minutes. Stock changes with every sale. How does the page show
+    stock?
+  answers:
+    right:
+    - Keep the page at the edge, and fetch the stock on its own from our servers, from a small entry in
+      the cache.
+    - 'Split the page: the part that''s the same for everyone from the CDN, and a stock band from the
+      cache.'
+    wrong:
+    - says: Read the stock row for every page view
+      breaks: That's {{sale_pages}} back on a database that serves {{db_reads}}.
+    - says: Drop the page at the edge on every sale
+      breaks: 'It works, at a cost: a busy book is dropped every few seconds, so the edge keeps missing.'
+    - says: Make the page's stock always exact
+      breaks: Stock can change between seeing the page and clicking Buy anyway. The order decides, not
+        the page.
+  hint: Which part of the page changes with every sale, and which part almost never does?
+  beats:
+  - say: Here's the page in one city, and the stock row after Tomas buys.
+    board: stale-page@stale
+  - say: 'So split the page in two. The page itself still comes from the edge. The stock comes on its
+      own: the browser asks our servers, and the CDN forwards that call without keeping a copy.'
+  - say: Our servers answer from a small stock entry in the cache, one per book, with the stock row's
+      version. The cache worker rewrites it on every hold, ended hold and returned copy.
+    board: stale-page
+  - say: 'It expires after {{stock_ttl}}, in case a change is missed. The page shows a band, not a count:
+      In stock, Only a few left below {{few_left}}, or Sold out.'
+  - say: A quiet book's entry often expires between views, so its view costs one read by key. Popular
+      books' entries stay warm. A band changes far less often than a count.
+  - say: Here's where each part of the page comes from.
+    board: page-parts
+  - say: 'That''s eventual consistency: copies may be a little behind, and catch up soon after a change.
+      The band is usually a second old, and Only a few left is usually still true.'
+    note: 'eventual consistency: a little behind'
+  - say: It's fine because the band never decides a sale. Step three's update does. A reader who saw Only
+      a few left may get Sorry, it just sold out, and nothing is charged.
+    board: map@stock-band
+  term: eventual-consistency
+- step: launch-day
+  frame: 'At nine, Ida Penhale''s new novel, The Glass Orchard, goes on sale to a crowd: {{launch_orders}},
+    all for one book.'
+  ask: '{{launch_orders}} want The Glass Orchard at nine. Each one locks the same row. What breaks first,
+    and what do we do?'
+  answers:
+    right:
+    - The stock row. Split the book's stock across several rows, and have each hold pick one at random.
+    - One row's lock can't take that many updates, so spread the copies over rows, and add them up for
+      the band.
+    wrong:
+    - says: The page is the problem, so add cache nodes
+      breaks: The page comes from the edge, and its band from one cache entry. One cache node takes {{cache_ops}},
+        so the page is fine. The stock row isn't.
+    - says: A faster database
+      breaks: The limit is one row's lock, not the machine.
+      shows: launch-load@gap
+    - says: Count the copies in the cache, and write orders later
+      breaks: 'It works, at a cost: the count and the orders live in two places. A cache that fails over
+        can lose the last sales and sell them again.'
+    - says: Put orders in a queue and take them one at a time
+      breaks: 'It works, at a cost: readers wait without knowing whether they got a copy. Go deeper has
+        a better line to wait in.'
+  hint: If one row takes only so many updates a second, how many rows would you need?
+  beats:
+  - say: First the pages. The book gets {{launch_page_views}}. The page comes from the edge and its band
+      from one cache entry, and one cache node takes {{cache_ops}}. So pages are fine.
+  - say: Now the stock row. Each update holds its lock until its transaction commits, even run last, so
+      one row takes about {{row_rate}}. The launch sends {{launch_orders}}.
+    board: launch-load@gap
+  - say: A row that more requests want to change than its lock lets through is a hot row.
+    note: 'hot row: one lock, too many'
+  - say: So split the stock across rows. We run each at half its limit, to leave room for bursts and for
+      holds moved off empty rows. Twice {{launch_orders}}, over {{row_rate}}, is {{launch_buckets}}.
+  - say: The launch has {{launch_copies}}, so that's {{copies_per_row}} in each row.
+    board: launch-load
+  - say: A hold picks a row at random, and runs the conditional update on it. If the row is empty, it
+      tries another.
+    board: orchard-stock
+  - say: The order stores its row, and a returned copy goes back there. The band adds the rows up. Once
+      the stock entry reads zero, holds say Sold out without probing every row.
+    board: map@launch-day
+  - say: Every hold is an event for the same book, so the cache worker takes events in batches and reads
+      the book once per batch.
+  - say: The writes fit too. Each order makes {{writes_per_order}} from its hold to paid, counting the
+      relay's marks, so the launch writes {{launch_writes}}, under {{db_writes}}.
+  term: hot-row
+recap:
+- say: Here's the whole store. We started with one database, and let each requirement and each number
+    change it.
+  board: map
+- say: 'Mira''s order: a search engine finds the book, a conditional update takes the last copy, a hold
+    keeps it while she pays, and one key stops a double charge.'
+  board: flow-buy
+- say: An outbox row in the same transaction makes sure the warehouse hears, through a log.
+- say: 'For the crowd: a cache kept fresh from that log, a CDN near readers, and a stock band fetched
+    on its own.'
+  board: flow-price
+- say: And for a launch, the busy book's stock is split across rows.
+- say: If you remember one thing, make it this. Copies serve readers, and the database alone decides a
+    sale.
