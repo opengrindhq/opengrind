@@ -1,0 +1,480 @@
+# Sam's lesson for Digital Wallet: one entry per outline step, in its order, written ahead for speech.
+# Numbers are {{id}} from numbers.yaml; a board is a figure, figure@group, or map@step.
+steps:
+- step: two-balances
+  frame: We're building a digital wallet. People keep money in it, pay each other and pay shops, and use
+    a bank to top up or withdraw. Take Maya, with 50 dollars in her wallet. She owes her friend Leo 20
+    for dinner.
+  ask: Maya sends Leo 20 dollars. What's the least the system has to store and do?
+  answers:
+    right:
+    - A table with one row per account and its balance in cents. Take 2,000 from Maya and add 2,000 to
+      Leo in one transaction.
+    - Two balances, changed together in one database transaction, so both change or neither does.
+    wrong:
+    - says: Store the balance as a decimal number of dollars
+      breaks: A decimal that rounds can turn ten cents into slightly more or less. Over millions of payments,
+        the books stop adding up. Whole cents can't round.
+      shows: balance-rows@before
+    - says: Update Maya's row, then Leo's, as two separate writes
+      breaks: A crash between them takes 20 dollars from Maya that Leo never gets. Both changes must happen
+        together, or not at all.
+    - says: Keep a list of every payment as well
+      breaks: Good instinct, and it's exactly the next step. For now we only need the money to move correctly.
+  hint: Two numbers must change. What happens if the server dies after changing only one of them?
+  beats:
+  - say: Start with one database and one table. A database is the program that stores our rows on disk.
+      Each account is a row, with its balance in whole cents.
+    board: balance-rows@before
+    note: one row per account
+  - say: Why cents? A decimal type that rounds can make ten cents slightly more or less. Whole cents never
+      round, so Maya has 5,000 cents, and Leo has 1,000.
+    note: whole cents, never decimals
+  - say: The payment changes two rows. A debit takes money out of an account, and a credit puts money in.
+      So it's a debit of 2,000 to Maya and a credit of 2,000 to Leo. Both must change, or neither.
+  - say: A transaction gives us that. It's a group of changes the database makes all together, or not
+      at all. The changes become final when it commits. If the server crashes before that, the database
+      undoes the first change.
+    board: balance-rows@after
+    note: 'transaction: all or nothing'
+  - say: One more guard. Before Maya confirms, her phone shows Leo's name. Then it sends his account id,
+      never a name. So the money can only land on the account she saw.
+  - say: 'That''s the whole design so far: one table, one transaction.'
+    board: map@two-balances
+  - say: But ask where Maya's money went, and the table can't say. It holds two numbers and no history.
+  term: transaction
+- step: statement
+  frame: Maya wants a statement of every movement. And each morning, the bank sends us a file, and we
+    must check our numbers against it. Two balances can't show either.
+  ask: Maya asks where her 20 dollars went, and the bank's file disagrees with us. What should we have
+    kept?
+  answers:
+    right:
+    - 'A record of every movement, written on both accounts: Maya minus 2,000, Leo plus 2,000, adding
+      up to zero. Never edited.'
+    - Ledger entries, one per account touched, that sum to zero, only ever added. The balance stays as
+      a running total.
+    wrong:
+    - says: Keep a log of balance changes beside each balance
+      breaks: It shows Maya's side, but nothing ties it to Leo's. A payment with one side missing would
+        go unnoticed.
+      shows: dinner-entries@statement
+    - says: Edit the entry when a mistake is found
+      breaks: Then the record we check against is gone, and nobody can prove which number was right. A
+        mistake is fixed by a new, opposite payment.
+    - says: Drop the balance column and add up the entries on every read
+      breaks: 'It works, at a cost: every read sums every entry the account ever had. Keep the balance
+        as a running total, changed in the same transaction.'
+  hint: Think of each payment as written twice, once on each side. What should the two sides add up to?
+  beats:
+  - say: Keep every movement as rows that are only ever added. A transfer gets one row, and one entry
+      for each account it touches. All the entries together are the ledger, our book of every movement.
+    board: dinner-entries@statement
+  - say: Maya's entry says minus 2,000. Leo's says plus 2,000. Together, they add up to zero.
+    note: entries sum to zero
+  - say: 'That''s double-entry: every movement written on each account it touches, adding up to zero.
+      Money never appears or vanishes inside our books. It only moves.'
+    note: double-entry
+  - say: The balance column stays, as a running total. It changes in the same transaction as the entries,
+      so a balance is still one row to read.
+  - say: Now the books check themselves. Each balance must equal the sum of its entries. And all the entries
+      together must add up to zero.
+    board: map@statement
+  - say: An entry is never edited. A wrong payment is fixed by a new one the other way, and both stay
+      on the record.
+  - say: 'The cost is rows. We write {{entries_per_day}}: {{transfers_per_day}}, {{entries_per_transfer}}
+      each. Kept {{retention_years}}, at {{entry_bytes}} an entry, that''s {{ledger_bytes}}. Large, but simple.'
+  term: double-entry
+- step: two-at-once
+  frame: Maya has 5,000 cents. At the same moment, her phone sends Leo 2,000, and her tablet pays a shoe
+    shop called Cobalt Sneakers 4,000.
+  ask: Both requests reach the server at the same moment. Where does the check that she has enough happen,
+    and where does the change?
+  answers:
+    right:
+    - 'In one command: take the amount only where the balance is at least that much, and see whether
+      a row changed.'
+    - Check and change together, under the row's lock, so the second payment sees the first one's result.
+    wrong:
+    - says: Read the balance, check it, then write the new balance
+      breaks: Both read 5,000 before either writes. The phone writes 3,000, the tablet writes 1,000, and
+        6,000 cents leave an account that held 5,000.
+      shows: two-taps@both-read
+    - says: Lock the row for the whole request
+      breaks: It works, at a cost. The lock is held across trips between the service and the database,
+        so every payment on the account waits longer.
+    - says: Write only if the balance hasn't changed since the read, else retry
+      breaks: It works, at a cost. A busy account retries again and again. One command does the same
+        with no retry.
+    - says: Give each payment an id so it only counts once
+      breaks: That stops the same payment twice, and we'll need it next. But these are two different payments,
+        so ids don't stop them overspending.
+  hint: What if the check were part of the very command that changes the balance?
+  beats:
+  - say: Suppose each request reads the balance, checks it, then writes a new one.
+    board: two-taps@both-read
+  - say: Both read 5,000, and both see enough. The phone writes 3,000, then the tablet writes 1,000. Leo
+      and Cobalt get 6,000 cents, from an account that held 5,000.
+    note: both read, both write
+  - say: Two requests on one row, with a result that depends on timing, is called a race.
+  - say: Here's what saves us. While a transaction changes a row, the database holds a lock on it. Another
+      one that wants the row waits its turn.
+    note: 'a row lock: one at a time'
+  - say: 'So put the check inside the change. Take 4,000 from Maya, only where her balance is at least
+      4,000. That''s a conditional update: one database command that checks and changes together.'
+    board: two-taps@one-waits
+    note: conditional update
+  - say: The phone's command runs first. 5,000 is enough, so one row changes, and Maya has 3,000.
+  - say: The tablet's command waited on the lock. Now it sees 3,000, which is less than 4,000. No row
+      changes, so the tablet hears balance too low, and no entries are written.
+    board: map@two-at-once
+  - say: Locks bring one more trap. Say Maya pays Leo while Leo pays Maya. Each locks its payer's row,
+      then waits for the other's, and neither can go on.
+  - say: So every payment updates its two rows in account-id order. Then the two payments simply take
+      turns.
+  - say: 'The cost: payments on one account take turns. A person makes a few a second at most, so that''s
+      fine for now.'
+  term: conditional-update
+- step: lost-reply
+  frame: Now the problem from the start. Maya pays Leo on the train. Her debit commits, then the train
+    enters a tunnel, and the reply is lost. Her phone hears nothing, so it sends the payment again.
+  ask: Maya's phone sends the same payment twice. What has to be remembered, and where, so it counts once?
+  answers:
+    right:
+    - The phone sends a random key with each payment. The server stores the key in the same transaction
+      as the debit, so a resend finds it and gets the stored answer.
+    - A unique id per payment, saved with the debit before the money moves, so the second try returns
+      the first try's answer.
+    wrong:
+    - says: Never retry; show Maya an error
+      breaks: The money did move. Maya sees an error, pays again by hand, and Leo gets 40 dollars anyway.
+      shows: tunnel@first-try
+    - says: Refuse a second payment of the same amount to Leo within a minute
+      breaks: Two real dinners of 20 dollars look the same. And a slow resend after a minute still slips
+        through.
+    - says: Keep the keys in a fast cache in front of the database
+      breaks: A cache, a fast copy kept in memory, can lose a key while the debit stands. It can speed up the check, but never be it.
+        The key must sit in the same transaction as the money.
+    - says: Split the accounts over many databases
+      breaks: 'We''ll need that soon, for a different reason. It doesn''t help here: one database, two
+        tries, the money moves twice.'
+  hint: The phone knows it's the same payment. How can it tell the server, and where must the server write
+    that down?
+  beats:
+  - say: Count it out. Maya had 5,000, and the first try left 3,000. The resend asks for 2,000, which
+      still fits. So Leo gets 40 dollars.
+    board: tunnel@first-try
+    note: a resend passes the check
+  - say: 'The phone has to say: this is the same payment. So it makes a key: a random id for this one
+      payment, sent with every try, until it gets an answer. That''s an idempotency key. Idempotent means doing it twice has the same
+      effect as once.'
+    note: idempotency key
+  - say: The server inserts the key first, in the same transaction as the debit. The table is unique on
+      the account and the key, so a second insert of the same key fails.
+    board: tunnel@second-try
+    note: insert the key, then debit
+  - say: A resend's insert fails, so the server rolls back and returns the stored answer. Nothing moves
+      again. A refused payment stores refused, so a resend is refused too.
+  - say: Why the key first? If the debit ran first, a resend after the money left would see a smaller
+      balance, and might be told balance too low, for a payment that worked.
+  - say: Two tries at once? The second's insert waits on the first, like the row's lock. When the first
+      commits, the second finds the key.
+  - say: The key's row also holds the amount and Leo's account id. The same key with a different amount
+      or receiver is refused.
+  - say: So Maya never taps again. Her phone resends with the same key, and she sees one answer.
+    board: map@lost-reply
+  - say: The cost is a row per payment. Keys are kept {{key_days}}, at {{key_bytes}} each, so {{key_total_bytes}}
+      in all.
+  - say: Old keys are deleted, so a very late resend could look new. So each request carries the time
+      the phone first made it, the same on every try. The server refuses any request more than a day old.
+  term: idempotency-key
+- step: one-database
+  frame: Everything still runs on one database. Let's count the work at our size.
+  ask: At peak, with a flash sale on top, we get {{sale_tps}}. One database takes about {{shard_txn}}.
+    What now?
+  answers:
+    right:
+    - Split the accounts over several databases by account id, so each payment runs on the database that
+      holds the account it spends from.
+    - 'Shard by account id: each shard holds its accounts'' rows, entries and keys.'
+    wrong:
+    - says: Buy a bigger database
+      breaks: It works, at a cost. We need several times one database's safe load. A bigger machine buys
+        that once at best, and the next sale outgrows it.
+      shows: db-load@gap
+    - says: Add copies of the database for reads
+      breaks: Every payment is a write, and copies don't share the writes. The one database still takes
+        them all.
+    - says: Split by transfer id
+      breaks: Maya's balance check needs her row in one place. Her payments would land on many databases,
+        each with its own idea of her balance.
+    - says: Keep Maya and Leo on the same database
+      breaks: Anyone can pay anyone. No split keeps every pair together.
+  hint: 'Each payment needs one row to check: the payer''s. What if each database held only some of the
+    rows?'
+  beats:
+  - say: Start with the day. {{transfers_per_day}} is {{avg_tps}} on average. The peak is {{peak_factor}},
+      so {{peak_tps}}.
+  - say: A flash sale adds {{hot_peak_rps}} into one shop. Together that's {{sale_tps}}.
+    board: db-load@gap
+  - say: One database takes about {{shard_txn}}. The peak alone fits, just. But a database near its limit
+      is slow, with no room for a bad minute. The sale doesn't fit at all.
+    note: sale > one database
+  - say: So split the accounts. Each slice lives on its own database, called a shard. A hash, a number
+      worked out from the account id, picks the shard.
+    board: spread
+    note: 'shard: a slice of accounts'
+  - say: Each shard holds its accounts' rows, entries and keys. A payment runs on the shard of the account
+      it spends from. So Maya's check, debit and key stay in one transaction.
+  - say: 'We plan each shard at {{target_util}} of its limit: {{shard_usable}}. {{sale_tps}} over that,
+      rounded up, is {{shards_first}}.'
+    board: db-load@plan
+  - say: A shard must never lose a payment it confirmed. So it copies each commit to a standby, a second
+      database ready to take over, before it replies. While the standby takes over, that shard's payments wait a few seconds.
+    board: map@one-database
+  - say: 'The cost: two accounts share a shard only one time in {{shards_first}}. So about {{cross_first}}
+      of transfers have their two sides on different shards.'
+  - say: And all of Cobalt's sale still lands on Cobalt's one shard. We'll come back to that.
+  term: shard
+- step: two-shards
+  frame: Maya's account is on one shard, and Leo's is on another. Our payment was one transaction on one
+    database. No transaction covers two shards.
+  ask: Maya and Leo are on different shards. How does the payment finish, and where is the money in between?
+  answers:
+    right:
+    - Two halves, each a transaction on one shard. Half one debits Maya and credits a holding account.
+      Half two takes it from holding and credits Leo.
+    - Park the money in an account of our own between the two shards' transactions, so it's always somewhere.
+    wrong:
+    - says: Debit Maya's shard, then credit Leo's, nothing in between
+      breaks: If the credit fails, 2,000 cents has left Maya's shard and sits in no account at all.
+    - says: One commit across both shards
+      breaks: It works, at a cost. Most payments cross shards, so nearly every one holds locks on two
+        shards. And if the process running the commit dies once both are ready, both keep their locks
+        until it returns.
+    - says: Send Leo's credit as a message after Maya's half commits
+      breaks: That's close, and the next step makes it safe. Sent like this, a crash between the commit
+        and the send loses it.
+  hint: Between the two shards' changes, the money has to be somewhere. Whose account could hold it?
+  beats:
+  - say: Debit Maya, then credit Leo? If the credit fails, the money is in no account.
+    note: never nowhere
+  - say: So split the payment in two halves, each its own transaction on one shard. A change done in steps
+      like this, which always finishes or is undone, is a saga.
+    board: maya-to-leo@two-shards
+    note: 'saga: steps that finish'
+  - say: 'First the service checks that Leo''s account is open. Half one, on Maya''s shard: her key, the
+      conditional debit, and a credit to a holding account, which is our own account on that shard.'
+  - say: 'Half two, on Leo''s shard: take 2,000 from that shard''s holding account, and credit Leo. Each
+      half''s entries add up to zero on its own shard.'
+    board: dinner-entries@two-shards
+  - say: 'Holding is ours, so it may go below zero. Leo''s shard''s holding does, by 2,000. Add holding
+      across all shards, and you get the money on its way: 2,000 between the halves, zero after.'
+    note: holding sum = money on its way
+  - say: Holding is busy. Each shard's is written {{holding_row_rate}}, more than one row takes. So it
+      keeps no running balance, only entries.
+  - say: Maya hears accepted after half one, and her statement says on its way. Leo sees it after half
+      two, a moment later.
+    board: map@two-shards
+  - say: The cost is load. A crossing payment is now two transactions, so the sale's peak is {{sale_leg_peak}}.
+      At {{shard_usable}} a shard, that's {{shards}}, and about {{cross_shard_share}} of payments cross.
+  term: saga
+- step: crash-between
+  frame: So far the wallet service runs half two, right after half one commits. Now it crashes in between.
+    Maya's money sits in holding, and nothing anywhere says half two is owed.
+  ask: Right after half one commits, the wallet service dies. Who finishes the payment, and how do they
+    know to?
+  answers:
+    right:
+    - Half one also writes a row saying what's owed, in the same transaction. A separate process reads
+      waiting rows and sends each half two.
+    - Write the owed credit into a table on Maya's shard with half one, and have a relay retry it until
+      Leo's shard confirms.
+    wrong:
+    - says: Send half two as a message after half one commits
+      breaks: A crash between the commit and the send loses the message. The money waits in holding forever.
+      shows: wallet-crash@crash
+    - says: Retry half two until it works
+      breaks: Only safe if half two can't run twice. Without that, a retry after a lost reply credits
+        Leo twice. And after a crash, nobody knows to retry.
+    - says: Have Leo's shard watch Maya's shard for new debits
+      breaks: Every shard would watch every other shard. It's simpler to write down what's owed where
+        the debit happens.
+  hint: Half one's transaction can write more than one row. What could it write down, so the work survives
+    the crash?
+  beats:
+  - say: Here's the crash. Half one commits, then the service dies. Nothing remembers half two.
+    board: wallet-crash@crash
+  - say: 'The fix is to write down what''s owed in the same transaction that owes it. Half one also writes
+      a row: credit Leo 2,000 for this payment.'
+  - say: 'That''s a transactional outbox: a table of work still owed, written with the change that owes
+      it. If half one commits, so does the row. If not, neither does.'
+    note: 'outbox row: with half one'
+  - say: A relay finishes the work. It's a small process for each shard, with a spare that takes over
+      if it dies. It sends the waiting rows' half twos in parallel, grouped by the receiver's shard.
+  - say: A row that fails retries on its own. So a shard that's down holds up only the rows bound for it.
+      Once half two commits, the relay marks the row done, many rows in one write.
+    board: wallet-crash@relay
+  - say: The relay can crash too, after half two commits but before it marks the row done. So it sends
+      half two again.
+    board: wallet-crash@twice
+  - say: That's safe. Leo's shard writes each half two into a table that's unique on the payment and the
+      half. The second time, the insert fails, and nothing changes.
+    board: maya-to-leo@crash-between
+    note: 'half two: unique per payment'
+  - say: 'The row''s state is what Maya sees: on its way while it waits, done after. If Leo''s shard is
+      down, the row just waits, and the relay keeps trying.'
+    board: map@crash-between
+  - say: 'The cost: one more process to run and watch. The age of the oldest waiting row tells you how
+      late credits are.'
+  term: outbox
+- step: silent-bank
+  frame: Everything so far stayed inside our books. Now Leo withdraws 25 dollars to his bank. We call
+    the bank, and the call times out. The bank may have sent the money, or not.
+  ask: The bank call times out. How do you find out whether Leo's money left, and where is it meanwhile?
+  answers:
+    right:
+    - Keep the money set aside as pending, and ask the bank about our own reference for the withdrawal
+      until it says sent or refused.
+    - Move it to a pending account before the call, never call twice for one withdrawal, and look the
+      result up by our reference.
+    wrong:
+    - says: Treat the timeout as a failure and give Leo his money back
+      breaks: If the bank did pay out, Leo now has 25 dollars twice.
+      shows: bank-silence@call
+    - says: Call the bank again
+      breaks: If the first call went through, Leo is paid twice.
+    - says: Wait for the morning file to settle it
+      breaks: It works, at a cost. Leo waits a day for an answer the bank can give in minutes. The file
+        is the last check, not the first.
+  hint: We gave the bank our own reference. What can the bank tell us about it later?
+  beats:
+  - say: A timeout tells us nothing. The bank may have paid, or not.
+    board: bank-silence@call
+  - say: So before any call, the money leaves Leo's balance for a pending account on his shard, an account
+      of ours that holds it aside. While it sits there, the money is in a pending state.
+    note: 'pending: set aside'
+  - say: The move is the same conditional debit as before, with Leo's key. In the same transaction, we
+      write a pay-out row, like an outbox row, marked waiting.
+  - say: 'One part talks to the bank: the bank connector. It changes the row from waiting to tried with
+      a conditional update. Only the connector whose update changed it calls the bank, with our own reference.
+      It waits {{bank_timeout_s}}.'
+    board: leo-withdraws
+    note: 'tried: never sent again'
+  - say: A tried row is never sent again, only looked up. So two connectors, or one that restarts, can't
+      pay Leo twice.
+  - say: Sent? The row changes from tried to sent, and in that same transaction, entries move the money
+      from pending out to the bank. Refused? The row becomes refused, and entries give the money back to
+      Leo. Each change is conditional too, so only one thing ever settles a row.
+  - say: 'No answer? The money stays pending. The connector asks the bank about our reference: first after
+      {{first_check_min}}, then twice as long each time.'
+    board: bank-silence@checks
+  - say: After {{bank_status_checks}}, which is {{status_wait_hours}} in all, a person looks. A not found
+      soon after the call isn't proof, so we ask again.
+  - say: A top-up runs the other way, with a top-up row and our reference, looked up the same way. Leo
+      is credited only when that row changes from waiting to confirmed. The bank has its own account in
+      our books, one on each shard. It's ours, like holding, so it may go below zero.
+    board: map@silent-bank
+  - say: 'The cost is waiting. {{bank_share}} of payments touch a bank: {{bank_calls_per_day}}. {{unknown_pct}}
+      of calls end with no answer, so about {{unknown_per_day}} wait minutes or hours.'
+  term: pending-state
+- step: flash-sale
+  frame: Cobalt Sneakers runs a flash sale. Every payment adds to Cobalt's one balance row, on Cobalt's
+    one shard.
+  ask: Cobalt takes {{hot_peak_rps}} in its sale, and one balance row takes about {{row_updates_s}}. What
+    gives first, and what do we do?
+  answers:
+    right:
+    - The row gives first. Split Cobalt's balance into several rows spread over the shards, add each payment
+      to one of them, and read the sum.
+    - Credits need no balance check, so spread them over many parts of Cobalt's balance on different shards.
+    wrong:
+    - says: Add shards
+      breaks: Cobalt's row is still one row on one shard.
+      shows: cobalt-sale@rates
+    - says: Split every account the same way
+      breaks: A spend must check the whole balance. With parts, that means reading every part inside one
+        transaction, across shards.
+    - says: Queue Cobalt's credits and add them in batches
+      breaks: It works, at a cost. Cobalt's balance lags the sale. And the queue, a line of work waiting
+        its turn, is one more place a credit must never be lost.
+  hint: 'Which kind of change needs to read the whole balance first: adding money, or taking it?'
+  beats:
+  - say: Each update holds the row's lock until it commits, so one row takes about {{row_updates_s}}.
+      The sale is {{hot_over_row}} that. Even the whole shard takes only {{shard_txn}}.
+    board: cobalt-sale@rates
+    note: one row is the limit
+  - say: Adding money can't overdraw anything, so a credit needs no check. That means Cobalt's balance
+      doesn't have to be one row.
+  - say: 'So split it into parts, spread over the shards. Each part is a sub-account: one of several rows
+      that together hold one balance. The parts only take credits. Cobalt''s main row stays, and it spends.'
+    board: cobalt-credits@parts
+    note: 'sub-accounts: credits only'
+  - say: Half one picks a part at random, and writes it into the outbox row. So a retry of half two goes
+      to the same part, and can't credit Cobalt twice.
+  - say: Cobalt's balance is its main row plus its parts. A read adds them up.
+    board: cobalt-credits@read
+  - say: We plan each part at {{target_util}} of a row's limit. So the sale needs {{hot_subs}}, each taking
+      {{part_rate}}. Each shard takes about {{hot_per_shard}} of the sale.
+    board: cobalt-sale@parts
+  - say: Only busy shops are split. A person's account never is, since a spend must check the whole balance,
+      and that check needs one row.
+  - say: To pay Cobalt out, we sweep its parts into the main row, then withdraw once.
+    board: map@flash-sale
+  term: sub-account
+- step: morning-file
+  frame: 'Each piece now moves money correctly, as far as we can tell. Each morning, the bank sends a
+    file of yesterday''s movements: one line each, with our reference and the amount.'
+  ask: A month from now, how do we know the money is right?
+  answers:
+    right:
+    - Pair every line of the bank's file with our entries and open bank rows by reference, compare amounts,
+      and send anything unpaired or different to a person.
+    - Reconcile line by line against the bank's file each day, and settle differences with new entries.
+    wrong:
+    - says: Compare yesterday's totals with the bank's
+      breaks: Two mistakes that cancel look like none, and a total can't say which line is wrong.
+      shows: bank-file@lists
+    - says: Edit our entry to match the bank
+      breaks: The record is gone, and so is the proof of which side was wrong. A case is settled with
+        a new entry that says why.
+  hint: Every bank line carries our reference. What could you match it against?
+  beats:
+  - say: Here's yesterday's file beside our entries that touched the bank. We also bring every pay-out
+      and top-up row still open.
+    board: bank-file@lists
+  - say: 'A reconciler pairs them by our reference, then compares amounts. That''s reconciliation: pairing our records
+      with another party''s, line by line, and chasing every difference.'
+    board: bank-file@pairs
+    note: pair by reference, then amount
+  - say: Leo's withdrawal of 2,500 pairs. A top-up of 4,000 pairs. The third line says 1,500, where ours
+      says 1,550.
+    board: bank-file@cases
+  - say: A line with no pair waits one more day, since a movement near midnight can land in the next file.
+      Still unpaired, or a different amount? It's a case for a person, settled with a new entry.
+  - say: The file also ends the doubt over a withdrawal the bank never answered. Its row is still pending,
+      with no entry yet. If its line is in the file, the reconciler settles the row as sent, with the same
+      conditional change the connector uses.
+  - say: Our own books are checked all day too. Each balance against its entries, adding only the entries
+      since its last saved total. And every half one must find its half two, or a reversal, in good time.
+    board: map@morning-file
+  - say: 'Each line is {{bank_line_bytes}}, so the file is {{recon_file_bytes}}. We read it as a stream:
+      a line at a time, never loaded whole.'
+  - say: '{{mismatch_pct}} of lines disagree: {{mismatches}}. One person settles {{reviewer_per_day}}, so
+      we staff {{reviewers}}.'
+  term: reconciliation
+recap:
+- say: Here's the whole system. We started with one table and one transaction, and let each failure break
+    it.
+  board: map
+- say: A statement gave us entries that add up to zero. Two taps gave us one command that checks and
+    takes. A lost reply gave us a key, stored with the debit.
+- say: Too many payments gave us shards. Two shards gave us two halves through holding. A crash gave us
+    an outbox row and a relay.
+  board: flow-send
+- say: A silent bank gave us pending money and status checks. A flash sale gave us a busy shop's balance
+    in parts.
+  board: flow-withdraw
+- say: And every morning, each bank line is paired with our entries.
+- say: If you remember one thing, make it this. Every cent is always in some account we can point to,
+    even halfway through.

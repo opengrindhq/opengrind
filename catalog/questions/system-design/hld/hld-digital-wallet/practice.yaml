@@ -1,0 +1,193 @@
+# Practice on your own: the plan, and the checkpoints a design must pass, three hints each.
+brief: Design a digital wallet. People hold a balance, pay each other, pay shops, top up from a bank and
+  withdraw to it, and see a statement. Money is exact to the cent, a payment never happens twice or reaches
+  the wrong person, and each day is checked against the bank's file. About {{transfers_per_day}}, and
+  a flash sale sends {{hot_peak_rps}} into one shop.
+plan:
+- part: 'Scope: kinds of movement, exactness, what the bank gives'
+  minutes: 5
+- part: 'A first design: one transaction, a record, one balance''s race'
+  minutes: 10
+- part: Resent payments
+  minutes: 5
+- part: 'Scale: shards, two halves, a crash between'
+  minutes: 15
+- part: The bank, a flash sale, the morning check
+  minutes: 10
+checkpoints:
+- id: half-moved
+  case: The server dies after taking 20 dollars from Maya and before giving it to Leo. Where is the money?
+  passes: Still with Maya. Both changes are in one transaction, so the database undoes the first.
+  steps:
+  - two-balances
+  hints:
+  - What does the database do with half a change?
+  - Two rows change for one payment.
+  - 'Put both changes in one transaction: all or nothing.'
+- id: wrong-person
+  case: Maya types Leo's name, and two people are called Leo. Where does her money go?
+  passes: To the account she saw and confirmed. The phone shows the receiver before she confirms and sends
+    an account id, never a name.
+  steps:
+  - two-balances
+  hints:
+  - 'What does the server receive: a name or an id?'
+  - Maya should see who she's paying before she confirms.
+  - Show the name, then send the account id.
+- id: where-it-went
+  case: Maya asks where her 20 dollars went last Tuesday. What does your design show her?
+  passes: 'Her entries, newest first: minus 2,000 to Leo, written with Leo''s plus 2,000, adding up to
+    zero.'
+  steps:
+  - statement
+  hints:
+  - A balance is just one number.
+  - Each payment should leave a mark on both accounts.
+  - Write entries on each account touched that add up to zero, and never edit them.
+- id: fix-a-mistake
+  case: A payment of 15 dollars should have been 10. How do you fix it?
+  passes: With a new payment of 5 dollars back. Nothing is edited, so the record still shows what happened.
+  steps:
+  - statement
+  hints:
+  - What do we check the bank against?
+  - If you edit a row, what proof is left?
+  - Add a new, opposite movement; never edit.
+- id: two-taps
+  case: Maya has 50 dollars. Her phone sends 20 and her tablet spends 40 at the same moment. How much
+    leaves?
+  passes: 20. The first command takes it and leaves 30; the second checks 30 against 40 under the lock,
+    changes nothing, and is refused.
+  steps:
+  - two-at-once
+  hints:
+  - What does each request read before it writes?
+  - The check and the change must be one step.
+  - Take the amount only where the balance is at least that much, and count the rows changed.
+- id: tunnel
+  case: Maya's reply is lost, and her phone sends the same payment again. Does Leo get 40 dollars?
+  passes: No. The phone sends the same key; the key's insert fails in the same transaction, and the stored
+    answer comes back.
+  steps:
+  - lost-reply
+  hints:
+  - She still has 30 dollars, so the balance check passes.
+  - The phone knows it's the same payment.
+  - Store a per-payment key in the debit's transaction, before the debit.
+- id: key-first
+  case: A resend arrives after the first payment took Maya's last 20 dollars. What is the resend told?
+  passes: Accepted, the first answer. The key is checked before the debit, so it never sees the low balance.
+  steps:
+  - lost-reply
+  hints:
+  - Which runs first, the key check or the balance check?
+  - A balance check would see nothing left.
+  - Insert the key first; a duplicate returns the stored answer.
+- id: peak
+  case: At peak, with a flash sale on top, we get {{sale_tps}}. Does your design take it?
+  passes: Yes. Accounts are split over shards by account id, each planned at half its limit.
+  steps:
+  - one-database
+  hints:
+  - How much does one database take?
+  - Every payment is a write, so read copies don't help.
+  - Split accounts by id, so each payment runs on the payer's shard.
+- id: two-homes
+  case: Maya and Leo are on different shards. The credit to Leo fails. Where is Maya's 20 dollars?
+  passes: In the holding account on her shard, until half two lands. It's never in no account.
+  steps:
+  - two-shards
+  hints:
+  - No transaction covers two shards.
+  - The money needs a place between the two halves.
+  - Debit Maya and credit holding in one half; take from holding and credit Leo in the other.
+- id: service-dies
+  case: The wallet service crashes right after Maya's half commits. Does Leo ever get paid?
+  passes: Yes. Her half wrote an outbox row in the same transaction, and the relay sends Leo's half from
+    it.
+  steps:
+  - crash-between
+  hints:
+  - What survives the crash?
+  - Half one can write more than one row.
+  - Write what's owed in the same transaction, and let a relay send it.
+- id: sent-twice
+  case: The relay sends Leo's half, crashes before marking it done, and sends it again. Is Leo paid twice?
+  passes: No. Leo's half is unique on the payment and the half, so the second one changes nothing.
+  steps:
+  - crash-between
+  hints:
+  - Resending is expected here.
+  - Leo's shard has to spot a repeat.
+  - Make the second half unique on the payment and the half.
+- id: silent-bank
+  case: Leo's withdrawal call times out. Does he get his 25 dollars back?
+  passes: Not yet. It stays pending while the connector asks the bank about our reference; only a definite
+    answer moves it.
+  steps:
+  - silent-bank
+  hints:
+  - The bank may already have paid.
+  - We gave the bank our own reference.
+  - Keep it pending and look it up by reference; never call twice.
+- id: connector-restart
+  case: The bank connector calls the bank, then crashes before hearing back. On restart, does it call
+    again?
+  passes: No. The row was marked tried before the call, so it is only looked up, never sent again.
+  steps:
+  - silent-bank
+  - connector-restart
+  hints:
+  - What did it write before calling?
+  - A second call could pay twice.
+  - Mark tried first; a tried row is only looked up.
+- id: flash-sale
+  case: Cobalt's sale sends {{hot_peak_rps}}. Does one row take it?
+  passes: No, one row takes about {{row_updates_s}}. Cobalt's balance is split into parts over the shards,
+    and its balance is the main row plus the parts.
+  steps:
+  - flash-sale
+  hints:
+  - Compare the sale with one row's limit.
+  - Does a credit need to check the balance?
+  - Split only the busy shop's balance into parts, picked in the first half.
+- id: morning
+  case: The bank's file shows 1,500 where our entry says 1,550. What happens?
+  passes: It doesn't pair, so it becomes a case for a person, settled by a new entry that says why. Nothing
+    is edited.
+  steps:
+  - morning-file
+  hints:
+  - How do you pair a bank line with our entries?
+  - Reference and amount must both match.
+  - Unpaired or different goes to a person; settle with a new entry.
+self_check:
+  mid:
+  - I asked what exact means and what the bank gives back.
+  - I moved money in one transaction, in whole cents.
+  - I kept entries that add up to zero, never edited.
+  - I checked the balance in the same command that takes the money.
+  senior:
+  - I stored a key with the debit, before it, so a resend counts once.
+  - I split accounts over shards by account id.
+  - I ran a crossing payment in two halves through a holding account.
+  - I wrote what's owed in the same transaction, and made the second half safe to resend.
+  - I kept a timed-out withdrawal pending and asked the bank by reference.
+  staff:
+  - I said where every cent is at each moment, including holding below zero.
+  - I marked a pay-out tried before calling the bank.
+  - I split a busy shop's balance, with the part fixed in the first half.
+  - I reconciled with the bank line by line, and checked my own books all day.
+  - I covered standbys, a credit that can't land, and serving reads.
+variants:
+- id: two-currencies
+  title: A second currency
+  change: Maya holds dollars and euros. What changes in the accounts, the entries and a payment that converts?
+- id: scheduled
+  title: Scheduled payments
+  change: Maya pays rent on the first of each month, automatically. What runs it, and how do you make
+    sure it pays once?
+- id: group-split
+  title: Splitting a bill
+  change: Four friends each pay Leo a share of dinner, and he should only see it once all have paid. What
+    changes?

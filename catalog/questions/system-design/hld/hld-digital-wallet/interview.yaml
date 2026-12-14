@@ -1,0 +1,265 @@
+# The interviewer's notes for Digital Wallet, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: Let's design a digital wallet. People hold a balance, pay each other, pay shops, and move money
+  to and from their bank. Take Maya, who pays her friend Leo 20 dollars for dinner from her wallet. How
+  would you build the system that keeps the money?
+clarifications:
+- ask: How many payments a day, and how spiky?
+  answer: About {{transfers_per_day}}, with a peak {{peak_factor}}. A shop's flash sale can send thousands
+    a second into one account.
+  shows: question
+- ask: How big is a flash sale?
+  answer: Up to {{hot_peak_rps}} into one shop.
+- ask: Which kinds of movement do we support?
+  answer: Person to person, paying a shop, topping up from a bank, and withdrawing to a bank.
+- ask: What does exact mean?
+  answer: Whole cents, one currency, never a decimal that rounds. A customer's balance never goes below
+    zero.
+- ask: What does the bank give us?
+  answer: A call that can time out with no answer, a way to look a call up by our own reference, and a
+    file of the day's movements each morning.
+- ask: How long do we keep records, and can they change?
+  answer: '{{retention_years}}. Nothing is edited. A mistake is put right by a new, opposite movement.'
+- ask: What if the other person's account can't be reached for a while?
+  answer: Tell me what the sender sees, and where the money is while it waits. You decide how to carry
+    on.
+- ask: Are refunds, fraud and disputes in scope?
+  answer: No. A refund is just another payment here. Fraud checks and disputes are left out.
+- ask: More than one currency?
+  answer: No, one currency.
+path:
+- phase: Scope, and the size of a day
+  minutes: 5
+  steps: []
+- phase: 'A first design: one transaction, a record, the race on one balance'
+  minutes: 8
+  steps:
+  - two-balances
+  - statement
+  - two-at-once
+- phase: A lost reply and a resent payment
+  minutes: 7
+  steps:
+  - lost-reply
+- phase: 'Scale: shards, two halves, a crash between them'
+  minutes: 15
+  steps:
+  - one-database
+  - two-shards
+  - crash-between
+- phase: The bank, a flash sale, and the morning check
+  minutes: 10
+  steps:
+  - silent-bank
+  - flash-sale
+  - morning-file
+probes:
+- step: two-balances
+  first: Maya pays Leo 20 dollars. What do you store, and what happens if the server dies halfway?
+  push:
+  - How do you store the amounts?
+  - How do you make sure the money reaches Leo, and not someone else?
+  good: Stores balances in whole cents and moves both in one database transaction, so both change or neither
+    does. Sends the receiver's account id after showing the name, never a typed name.
+- step: statement
+  first: Maya asks where her money went, and the bank disagrees with us. What should we have kept?
+  push:
+  - Can a record ever change?
+  - How would you know your books are wrong?
+  good: Writes every payment as entries on each account it touches that add up to zero, only ever added.
+    Keeps the balance as a running total in the same transaction. Checks each balance against its entries,
+    and that all entries sum to zero. Fixes a mistake with a new, opposite payment.
+- step: two-at-once
+  first: Maya has 50 dollars. Her phone sends Leo 20 while her tablet spends 40, at the same moment. Walk
+    me through it.
+  push:
+  - What does each request read, and what does it write?
+  - Where exactly does the check happen?
+  good: 'Sees that read-then-write lets both pass, so 60 dollars leave an account with 50. Puts the check
+    in the change: one command that takes the amount only where the balance is enough, under the row''s
+    lock, and counts the rows changed. Updates two rows in account-id order, so Maya paying Leo while Leo
+    pays Maya can''t lock each other out. Row locks or retry-on-change are fine if the candidate names their
+    cost.'
+- step: lost-reply
+  first: Maya's reply is lost in a tunnel, and her phone sends the payment again. What happens?
+  push:
+  - She still has 30 dollars. Does the second try pass?
+  - Where do you remember the first try, and when do you write it?
+  - Two tries arrive at the same moment. Now what?
+  good: Has the phone send a random key per payment with every try. Inserts the key in the same transaction
+    as the debit, before it, unique on the account and the key, and stores the answer. A resend gets the
+    stored answer, including a refusal. Refuses the same key with a different amount or receiver. Knows
+    a cache in front can only speed it up. Each request carries the time the phone first made it, the same
+    on every try, and the server refuses one more than a day old, well inside the {{key_days}} keys are
+    kept.
+- step: one-database
+  first: At peak, with a flash sale, we get {{sale_tps}}. One database takes about {{shard_txn}}. What
+    do you do?
+  push:
+  - What do you split by, and why?
+  - A database dies. What happens to payments it confirmed?
+  good: Splits accounts over shards by account id, so a payment runs on the payer's shard with its check,
+    debit and key. Knows the sale needs several times one database's safe load, so a bigger machine buys
+    it once at best. Plans each shard at half its limit, about {{shards_first}} at first. Copies each commit
+    to a standby before replying. Sees that most payments now cross shards.
+- step: two-shards
+  first: Maya's account is on one shard, Leo's on another. How does the payment finish?
+  push:
+  - Where is the money between the two shards' changes?
+  - Why not one commit across both?
+  - What does Maya see, and when?
+  good: 'Runs two halves, each a transaction on one shard, with the money parked in a holding account
+    in between. Knows holding may go below zero on the receiving shard, and only its sum across shards
+    matters. Says the cost: two transactions per crossing payment, about {{shards}}. Knows one commit
+    across shards holds locks on both, and if the process running it dies once both are ready, both wait
+    for it.'
+- step: crash-between
+  first: The service dies right after Maya's half commits. Who finishes, and how do they know?
+  push:
+  - What if whatever finishes it crashes too, and sends Leo's half twice?
+  - What does Maya see while Leo's shard is down?
+  good: Writes what's owed into a table on Maya's shard in the same transaction as her half, and has a
+    relay send it until Leo's shard confirms. The relay sends in parallel, grouped by the receiver's shard,
+    so a shard that's down holds up only its own rows, and it marks rows done many at a time. Makes Leo's
+    half unique on the payment and the half, so a resend changes nothing. Maya sees on its way while it
+    waits.
+- step: silent-bank
+  first: Leo withdraws 25 dollars to his bank. The call times out. What do you do?
+  push:
+  - Can you call again?
+  - Your connector crashes right after calling. What happens when it restarts?
+  - How long do you wait before a person looks?
+  good: Moves the money to a pending account first, with a pay-out row. Marks the row tried before the
+    call with a conditional update, so only one connector calls, and never calls twice. Settles tried
+    to sent or refused with another conditional change, in the same transaction as its entries. Asks the
+    bank about our reference with growing waits, about {{status_wait_hours}}, before a person looks. Leo
+    sees pending. The timeout is {{bank_timeout_s}}. A top-up has its own row and reference, and credits
+    once.
+- step: flash-sale
+  first: Cobalt Sneakers runs a flash sale, {{hot_peak_rps}} into its account. What breaks?
+  push:
+  - Does adding shards help?
+  - Why not do the same for every account?
+  good: Sees one balance row takes about {{row_updates_s}}, so the sale is {{hot_over_row}} that. Splits
+    only the busy shop's balance into parts spread over shards, since credits need no check. Fixes the
+    part in Maya's half so a retry hits the same part. About {{hot_subs}}. Pays Cobalt out by sweeping
+    the parts into its main row, then withdrawing once.
+- step: morning-file
+  first: A month from now, how do you know the money is right?
+  push:
+  - A bank line has no match. What then?
+  - What do you check inside your own books?
+  good: Pairs each bank line by reference with our entries and the open pay-out and top-up rows, then
+    compares amounts. A matching line settles a withdrawal still pending. Waits a day for unpaired lines,
+    then sends them and different amounts to a person, settled with new entries. Also checks each balance
+    against its entries from a saved total, and matches each half one with its half two.
+- step: holding-row
+  first: How do you know no money is stuck between shards?
+  good: Doesn't compare live sums, since each shard is read at a slightly different moment. Matches each
+    half one in holding by transfer id with its half two or its reversal. A half one with neither past a
+    set age, such as an hour, alerts the person on call.
+- step: frozen
+  first: Leo's account is closed after Maya's half commits. What happens to her money?
+  good: Waits while Leo's shard is merely down. Reverses only after Leo's shard records a definite refusal
+    for that payment, then moves the money from holding back to Maya with entries that say why. The reversal
+    is unique on the transfer and reverse, written in the same transaction that marks the outbox row reversed,
+    so it can't run twice.
+- step: statements
+  first: Balance reads come to {{read_peak}}. Where do they go?
+  good: Serves reads from a store built from the ledger's changes, a moment behind, while a spend always
+    checks the shard's own row. The payment's reply carries the new balance, and the payer's own reads
+    just after go to the shard. Moves old entries to cheap storage, keeping each account's balance as of
+    the last month moved.
+wrong_roads:
+- says: Store money as a floating-point number of dollars
+  exposes: It rounds, so cents appear and vanish, and the books never add up exactly.
+- says: Read the balance, check it, then write the new one
+  exposes: Two payments both read 5,000 and both pass, so 6,000 cents leave an account that held 5,000.
+  shows: two-taps@both-read
+- says: Retry a timed-out payment with no key
+  exposes: The first try may have worked, so the money moves twice.
+  shows: tunnel@first-try
+- says: Keep the payment keys only in a cache
+  exposes: A cache can lose a key while the debit stands, so a resend pays again.
+- says: Debit one shard, then credit the other, with nothing in between
+  exposes: If the credit fails, the money is in no account at all.
+- says: Treat a bank timeout as declined and refund
+  exposes: If the bank did pay out, the customer is paid twice.
+- says: Keep only balances, and fix mistakes by editing them
+  exposes: There's nothing to check against the bank, and no proof of which number was right.
+- says: Add shards to take a flash sale
+  exposes: The shop's balance is still one row on one shard.
+  shows: cobalt-sale@rates
+levels:
+  mid: Moves money in one transaction in whole cents, keeps entries that add up to zero, and checks the
+    balance in the same command that takes the money. Adds a key against resends once shown a lost reply.
+    Splits by account when shown the load.
+  senior: Stores the key with the debit, before it, without a push. Splits by account and runs a crossing
+    payment in two halves through a holding account. Writes what's owed in the same transaction as the
+    first half, and makes the second half safe to send twice. Keeps a timed-out withdrawal pending and
+    asks the bank by reference.
+  staff: Says where every cent is at each moment, including below-zero holding and the bank's account.
+    Marks a pay-out tried before the call, splits a busy shop's balance with the part fixed in the first
+    half, and reconciles each morning line by line. Covers standbys, stuck money checks, a credit that
+    can never land, and reads served apart from the ledger.
+rubric:
+- dimension: requirements
+  strong: Asks which movements exist, what exact means, what the bank gives back, how long records live,
+    and what the sender sees while money waits.
+  weak: Designs a payment API with no questions about exactness, the bank or failures.
+  level:
+    mid: Asks about kinds of movement and exactness.
+    senior: Asks what the bank offers when a call times out.
+    staff: Asks what each party sees while money is in transit, before designing.
+- dimension: estimation
+  strong: 'Gives the day''s payments and peak, then does each sum where it decides something: the sale
+    against one database, the doubled load of two halves, the sale against one row.'
+  weak: Opens with long arithmetic that decides nothing, or never compares the sale with one row.
+  level:
+    mid: Compares the peak with one database.
+    senior: Sees that two halves double the transactions, and sizes the shards for it.
+    staff: Compares a flash sale with one row's limit without a push.
+- dimension: architecture
+  strong: A wallet service, ledger shards by account with standbys, holding accounts, an outbox and relay,
+    a bank connector with pending money, a busy shop split in parts, and a reconciler.
+  weak: One database with balances only, and a bank call made inline with no plan for silence.
+  level:
+    mid: Reaches shards and a ledger of entries with help.
+    senior: Adds holding, the outbox and relay, and the bank connector, each tied to a failure.
+    staff: Adds the shop's parts, standbys and the daily reconciler, and says what each stores.
+- dimension: deepDive
+  strong: Shows the race on one balance and fixes it in one command. Shows the resend and fixes it with
+    a key in the same transaction. Says where the money is between shards and during a silent bank call.
+  weak: Says 'use a lock' or 'use a key' without saying where they live or when they're written.
+  level:
+    mid: Fixes the race once shown two reads.
+    senior: Finds the resend case alone, and orders the key before the debit.
+    staff: Handles a relay sending twice, a connector restarting and a credit that can't land.
+- dimension: tradeoffs
+  strong: 'Says what each choice costs: turns on one row, a key row per payment, two transactions per
+    crossing payment, a relay to run, money waiting while the bank is silent.'
+  weak: Presents every choice as free, or picks one commit across shards without naming its cost.
+  level:
+    mid: Names the cost of shards once asked.
+    senior: Weighs one commit across shards against two halves, with the load.
+    staff: Names a cost for every choice unasked, and says when they'd choose differently.
+- dimension: communication
+  strong: Starts with one table, and names the failure that breaks each step before fixing it. Follows
+    one payment through.
+  weak: Draws the final system first, and can't say why each part is there.
+  level:
+    mid: Explains each part when asked why it's there.
+    senior: Leads the design, naming what breaks before each change.
+    staff: Keeps time across phases, and steers to the hardest open failure.
+notes: 'Never hand over a fix. When a candidate is stuck, ask a smaller question about the failure, such
+  as what each request reads. Don''t describe a mechanism or give its sizes; the good answers above are
+  for judging, not for saying. Let the candidate''s own walk-through show each failure: ask them to trace
+  Maya''s two taps, or the lost reply, step by step. Maya starts with 50 dollars and Leo with 10, so a
+  resend really passes the check. One commit across shards is a fair answer if the candidate names its
+  cost, locks on two shards for most payments; two halves through holding is the stronger answer. Don''t
+  confuse two things: holding going below zero on the receiving shard is correct, since it''s our account;
+  a customer''s balance going below zero is a bug. Likewise a relay sending a half twice is expected,
+  and only safe because the half is unique; a phone resending without a key is a bug. Treating a bank
+  timeout as failure and calling again both pay twice; neither works. Push on the bank and the flash sale
+  only once the core works. Judge by what the candidate reached alone: a step reached only after a nudge
+  counts a level lower. Keep to the phase minutes, and move on when a phase runs out.'
