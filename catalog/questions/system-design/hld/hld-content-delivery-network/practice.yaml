@@ -1,0 +1,192 @@
+# Practice on your own: the plan, and the checkpoints a design must pass, three hints each.
+brief: Design a content delivery network that serves images, pages and video for many publishers from
+  servers near viewers. At peak, {{web_rps}} for images and pages and {{viewers}} watching video. Changes
+  show within a minute for pages, a withdrawn file stops everywhere within {{takedown_s}}, and a whole
+  region can go dark.
+plan:
+- part: 'Scope: what''s served, how fresh, the takedown promise'
+  minutes: 5
+- part: A cache, then servers near viewers, sized by bytes
+  minutes: 10
+- part: Steering viewers and protecting origins
+  minutes: 10
+- part: Changes and takedowns
+  minutes: 15
+- part: A region that goes dark
+  minutes: 5
+checkpoints:
+- id: far-first-byte
+  case: Mira in Lisbon asks for a photo kept only in Oregon, on a new connection. How long until her first
+    byte, and where does your design answer from?
+  passes: 'From a server in Lisbon: {{near_first}}, not {{far_first}}.'
+  steps:
+  - edges-near
+  hints:
+  - Count the round trips before the first byte.
+  - Each one is {{rtt_far}} to Oregon, {{rtt_near}} within Lisbon.
+  - Put caches in every region, filled on demand.
+- id: fleet-size
+  case: How many servers near viewers does your design need, and what limits one of them?
+  passes: About {{servers}}, sized by bytes at {{target_use}} of each link, because video is most of the
+    bytes.
+  steps:
+  - size-by-bytes
+  hints:
+  - Compare one video file with one image.
+  - Video is {{video_out}}, images and pages {{web_out}}.
+  - Divide the bytes by what one link sends at its planned use.
+- id: find-lisbon
+  case: Mira's browser has only Larkspur's name. What gives it Lisbon's address, and what changes on an
+    evening when Lisbon is near the limit of its links?
+  passes: A DNS ranks regions by measured delay and skips broken or full ones, so on that evening she
+    gets the next region.
+  steps:
+  - steer
+  hints:
+  - The browser looks the name up first.
+  - The answer can differ for each lookup.
+  - Rank regions by delay from her network, health and load.
+- id: dns-change
+  case: You stop handing out one region in your DNS. Who still reaches it, and for how long?
+  passes: Viewers whose resolvers kept the answer, for {{dns_ttl}} or longer, and viewers already connected.
+  steps:
+  - steer
+  - dark-region
+  hints:
+  - Who keeps a DNS answer?
+  - For how long may a resolver keep it?
+  - Only new lookups move; something else must catch the rest.
+- id: miss-load
+  case: Edges miss {{shield_rps}}. How many of those reach publishers' origins in your design?
+  passes: 'About {{origin_rps}}: a shield in each region answers {{shield_hit}} of the misses.'
+  steps:
+  - shield
+  hints:
+  - Where does an edge's miss go?
+  - Lisbon's edges each miss on their own.
+  - Put a second layer in each region that every edge asks first.
+- id: premiere-rush
+  case: Thousands of Lisbon viewers ask for segment one of a new episode in the same second. How many
+    requests reach the publisher from Lisbon?
+  passes: One. Later requests wait for the fetch already under way, at each edge and at the shield.
+  steps:
+  - premiere
+  hints:
+  - What does the shield hold in that first second?
+  - The first request is already fetching the file.
+  - Make later requests wait for that one fetch, at both layers.
+- id: stuck-fetch
+  case: The one fetch for segment one hangs. What do the viewers waiting on it see?
+  passes: After {{collapse_wait}}, a few waiters fetch on their own, so their first byte comes in about
+    {{stuck_first}}. The rest, and fetches over the origin's cap, get an error after a few seconds, and
+    the player asks again.
+  steps:
+  - premiere
+  hints:
+  - Should a waiter wait forever?
+  - A normal miss takes about {{miss_first}}.
+  - Bound the wait, then let a few fetch on their own.
+- id: new-photo
+  case: Larkspur replaces the shoe photo, cached for a year. When does Mira see the new one?
+  passes: 'As soon as the page that names it is fresh: the new photo has a new name, so no old copy is
+    served for it.'
+  steps:
+  - new-names
+  hints:
+  - How long does the old copy live?
+  - What if the new photo had another name?
+  - Name files by their bytes, and let the page name the new file.
+- id: page-age
+  case: Larkspur's page lives a minute. The edge and the shield both keep it. How old can Mira's copy
+    be?
+  passes: 'A minute at most while the origin answers: a copy''s age counts from the origin''s last answer,
+    and the shield passes it down.'
+  steps:
+  - new-names
+  hints:
+  - Each cache could count its own minute.
+  - Then a copy could be two minutes old.
+  - Pass the copy's age down with it.
+- id: restart-miss
+  case: A server restarts while episode three is withdrawn. What does it serve when it comes back?
+  passes: Nothing until it has applied every entry after its last number, which it saved to disk with
+    its refuse list.
+  steps:
+  - takedown-log
+  - cut-off
+  hints:
+  - What would it know about what it missed?
+  - Number every takedown.
+  - It asks for everything after its number, and serves nothing until it has it.
+- id: who-done
+  case: Fernway asks which regions have stopped serving episode three. What do you answer from?
+  passes: 'From the numbers each server reports: a region is done once its servers have reached the entry''s
+    number.'
+  steps:
+  - takedown-log
+  hints:
+  - How would you know a server applied it?
+  - Each entry has a number.
+  - Have every server report the number it has reached.
+- id: cut-off-region
+  case: Lisbon's link to the control service is down for two minutes when episode three is withdrawn.
+    What is Lisbon sending a minute later?
+  passes: 'No episode at all: each server stopped {{lease_s}} after its newest applied heartbeat, and
+    redirects viewers to neighbours.'
+  steps:
+  - cut-off
+  hints:
+  - Lisbon can't hear the entry.
+  - Can a Lisbon server notice it hasn't heard from the log?
+  - Let each server serve only a fixed time after its newest applied heartbeat.
+- id: dark-peak
+  case: Lisbon loses power at its evening peak. Mira is mid-episode. What does she see?
+  passes: 'A short gap at most: routes move Lisbon''s addresses to neighbours in about {{route_s}}, and
+    her player has {{buffer_s}} buffered.'
+  steps:
+  - dark-region
+  hints:
+  - Her player still holds Lisbon's address.
+  - Could another region answer that address?
+  - Have neighbours announce it too, as a backup.
+- id: neighbour-room
+  case: Lisbon goes dark. Its neighbours were running at eighty percent of their links. What happens?
+  passes: They'd pass their links, get skipped, and push viewers further out. A neighbour may run at most
+    {{max_before}} at peak.
+  steps:
+  - dark-region
+  - size-by-bytes
+  hints:
+  - How much does each neighbour take on?
+  - Each takes a third of Lisbon's load.
+  - Keep every region low enough that it stays under {{skip_use}} after.
+self_check:
+  mid:
+  - I asked what's served, how fresh, and whether the takedown is a promise.
+  - I put caches near viewers, with a second layer before the origin.
+  - I steered viewers by DNS, and gave each file a life.
+  - I numbered takedowns instead of sending deletes.
+  senior:
+  - I sized the fleet by bytes, not requests.
+  - I said DNS answers are kept, so only new lookups move.
+  - I gave changed files new names, and pages a short life with a check.
+  - I made later requests for a new file wait on one fetch.
+  - I had every server report how far it got in the takedown log.
+  staff:
+  - I made the deadline hold for a region that can't hear, with a stop time after the newest heartbeat.
+  - I said what happens if the log itself goes quiet.
+  - I moved a dark region's viewers with neighbours that announce its addresses, inside a player's buffer.
+  - I kept regions low enough that the neighbours stay under the skip line.
+variants:
+- id: paid-files
+  title: Files for paying viewers
+  change: Some files are for paying viewers only. What checks a viewer's right at the edge, and how do
+    viewers still share one cached copy?
+- id: live-event
+  title: A live sports event
+  change: Serve a live match to ten times today's video viewers for two hours. A new segment appears every
+    few seconds. What changes?
+- id: fast-takedown
+  title: Takedowns in three seconds
+  change: Takedowns must land within three seconds instead. What does that do to how long a server may
+    serve without hearing the log, and what does it cost when links wobble?

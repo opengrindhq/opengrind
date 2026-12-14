@@ -1,0 +1,288 @@
+# The interviewer's notes for Content Delivery Network, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: Let's design a content delivery network. Take Mira, a viewer in Lisbon, opening a page from Larkspur,
+  a shoe shop that keeps its files on its own server in Oregon. We serve images, pages and video for many
+  publishers like Larkspur. How would you get their files to viewers like Mira?
+clarifications:
+- ask: What is served, and how much of it?
+  answer: Images, pages and video for many publishers. At peak, {{web_rps}} for images and pages, averaging
+    {{web_bytes}}, and {{viewers}} watching video.
+  shows: question
+- ask: How is video sent?
+  answer: As small files of {{clip_s}} of video each, asked for one after another. A viewer needs about
+    {{viewer_bytes}}.
+- ask: Is anything private, or different for each viewer?
+  answer: Treat everything as public for now. Logged-in pages stay with the publisher.
+- ask: How fresh must files be?
+  answer: A page may be a minute old. A replaced photo or video shouldn't be served in its old form for
+    long either.
+- ask: What about files withdrawn for legal reasons?
+  answer: No server may send one more than {{takedown_s}} after we accept the order. That's a promise,
+    not a target.
+- ask: How often are files withdrawn?
+  answer: Rarely, compared with everything else. A few hundred a day, sometimes a whole folder at once.
+- ask: What does losing a region look like?
+  answer: Every server in one metro area goes dark at once. Viewers there should keep watching, maybe
+    after a short pause.
+- ask: How fast must a file arrive?
+  answer: The first byte in tens of milliseconds when a copy is near, and a whole image well under a second
+    when it isn't.
+- ask: Where are our servers?
+  answer: Assume {{regions}}, each a metro area. How many servers each needs is yours to work out. A server's
+    link sends about {{node_link}}.
+- ask: Who owns the origin?
+  answer: The publisher. It's sized for their own needs, often in one place.
+- ask: How long do resolvers keep our DNS answers?
+  answer: We hand out answers that live {{dns_ttl}}. Some resolvers keep them longer.
+- ask: Can we recall files viewers already have?
+  answer: No. What's already in a browser or a player is out of reach. The promise is about what our servers
+    send.
+path:
+- phase: Scope, and the sizes
+  minutes: 5
+  steps: []
+- phase: 'A first design: one cache, then servers near viewers'
+  minutes: 6
+  steps:
+  - one-cache
+  - edges-near
+- phase: Sizing the fleet and steering viewers
+  minutes: 10
+  steps:
+  - size-by-bytes
+  - steer
+- phase: 'Protecting origins: misses and a premiere'
+  minutes: 8
+  steps:
+  - shield
+  - premiere
+- phase: Changes and takedowns
+  minutes: 14
+  steps:
+  - new-names
+  - takedown-log
+  - cut-off
+- phase: A dark region
+  minutes: 7
+  steps:
+  - dark-region
+probes:
+- step: one-cache
+  first: Larkspur's server is sized for a shop. What do you put in front of it?
+  push:
+  - What happens when a copy has been kept for a while?
+  good: A cache that keeps copies for a time to live the publisher sets, answers hits, and fetches misses
+    from the origin. Knows the origin then sees only misses.
+- step: edges-near
+  first: Mira is in Lisbon and that server is in Oregon. How long until her first byte?
+  push:
+  - Where would you answer her from instead?
+  - Would you copy every file to every region ahead of time?
+  good: 'Counts four round trips on a new secure connection: {{far_first}} from Oregon, {{near_first}}
+    from Lisbon. Puts caches in every region that fill on demand, and says copying everything everywhere
+    pays for files nobody near watches.'
+- step: size-by-bytes
+  first: How many servers do you need near viewers?
+  push:
+  - What limits one server?
+  - Why not run each one near full?
+  good: Sees that video is most of the bytes, {{video_out}} against {{web_out}}, so links decide. At {{target_use}}
+    of a {{node_link}} link, that's {{servers}}, about {{per_region}} a region, each answering only {{server_rps}}.
+    Keeps room for a neighbour going dark.
+- step: steer
+  first: Mira's browser knows only Larkspur's name. How does it reach a region that's near, healthy and
+    not full?
+  push:
+  - What does that choice actually see about Mira?
+  - A region breaks. How fast do its viewers move?
+  good: Answers lookups by DNS, ranked by delay measured from the viewer's network, skipping regions that
+    fail probes or are near their link limit. Knows the DNS sees the resolver, and that answers live {{dns_ttl}},
+    so only new lookups move. Puts a few load balancers in front of a region's edges that pass on only
+    what viewers send in, since one can't carry a region's bytes, and runs the DNS itself in many places.
+- step: shield
+  first: Edges answer most requests. Where do the misses go, and how many are there?
+  push:
+  - What would cut what reaches the publishers?
+  - Why not have the servers in a region ask each other?
+  good: 'Works out {{shield_rps}} of misses. Adds a second layer of cache per region that holds the long
+    tail once, split by a hash of the name. It answers {{shield_hit}} of misses, so {{origin_rps}} reach
+    origins, at one more hop: about {{miss_first}} on a miss at both. Says edges asking each other sends
+    bytes over two links.'
+- step: premiere
+  first: A new episode comes out, and thousands in Lisbon start it in the same second. What reaches the
+    publisher?
+  push:
+  - What do the second and third requests do?
+  - What if the first fetch hangs?
+  good: Makes later requests wait on the fetch already under way, at the edge and at the second layer,
+    so the origin sees one request per region, {{regions}} in all. Bounds the wait at {{collapse_wait}},
+    after which a few waiters fetch on their own, and caps fetches per origin.
+- step: new-names
+  first: Larkspur replaces the shoe photo, which was cached for a year. What do viewers in Lisbon see
+    tomorrow?
+  push:
+  - How would you make the new one show everywhere?
+  - How does a page stay fresh without asking the origin every time?
+  good: Gives files that change new names made from their bytes, so nothing chases old copies. Gives pages
+    a minute's life and checks them with a tag, getting a not-modified answer in a few bytes. Counts a
+    copy's age from the origin's last answer across both layers, and uploads files before the page that
+    names them.
+- step: takedown-log
+  first: A court orders an episode withdrawn within {{takedown_s}}. Its files were cached for a year.
+    What do you do?
+  push:
+  - One server is restarting when you send it. What happens?
+  - How does the publisher know it's done?
+  good: 'Writes each takedown under the next number in a log kept on a majority of machines, streams it
+    to every region through two relays, and has every server apply it in order: delete its copies, add
+    the path to a refuse list it checks before every answer, save the list and number to disk, then report
+    the number. Knows plain deletes are lost on a restart, and resending means tracking every server.'
+- step: cut-off
+  first: One region's link to your control service is down for two minutes while the episode is withdrawn.
+    What is that region sending a minute later?
+  push:
+  - Can a server there tell it's behind?
+  - Would taking the region out of DNS be enough?
+  good: Has each server stop serving {{lease_s}} after the newest heartbeat it has fully applied, so a
+    server that missed a takedown has stopped by the deadline. Has the leader confirm with a majority
+    before each heartbeat, so a cut-off old leader can't vouch for anyone. Uses the other {{spread_s}}
+    for clock error and answers under way, which check the lease at each chunk. Redirects viewers to neighbours,
+    where a stopped neighbour answers with an error, not another redirect.
+- step: dark-region
+  first: Lisbon loses power at its evening peak. What happens to its viewers, and to its neighbours?
+  push:
+  - Resolvers still hold Lisbon's address. Where do those viewers go?
+  - How full can the neighbours get?
+  good: Works out that an average region sends {{region_out}}, so each of {{neighbours}} rises from {{target_use}}
+    to {{use_after}}, under the {{skip_use}} skip line. Has each neighbour announce a group of Lisbon's
+    addresses as a backup. With routers checking links every second, routes move in about {{route_s}},
+    inside a player's {{buffer_s}} buffer; slower routers mean a pause, and images fail meanwhile. Says
+    a neighbour may run at most {{max_before}} at peak.
+- step: far-or-full
+  first: Mira uses a resolver in another country. Where does your system send her?
+  good: Uses part of the viewer's address when the resolver passes it. Otherwise has the player look up
+    a one-off name now and then, which pairs each viewer with its resolver, and learns from those timings
+    where a resolver's viewers really are. For a full region, sends new lookups on and lets connected
+    viewers finish, dropping video quality before refusing anyone.
+- step: stale-on-error
+  first: A news site edits a headline, and ten seconds later its origin goes down for five minutes. What
+    do viewers see?
+  good: Each edge keeps serving the version it last checked rather than an error, up to a limit the publisher
+    sets, so regions disagree until the origin is back. A withdrawn file is never served this way.
+- step: folders-and-lifts
+  first: One takedown entry names a path the servers' software can't read. The log is the same in every
+    region. What happens?
+  good: Sees that every server would get stuck on it, and every region would stop. Has the control service
+    read each entry with the servers' own reader before accepting it, and rolls new software out one region
+    at a time. A server that still can't read one refuses that publisher's whole site and carries on replaying,
+    and the relay reports it.
+- step: control-down
+  first: The machine that writes your takedown log dies. What happens?
+  good: The others pick a new leader within seconds, well inside {{lease_s}}, and it carries on the numbers
+    and heartbeats. Only a leader a majority confirms sends heartbeats. If all go quiet past {{lease_s}},
+    every region stops.
+- step: coming-back
+  first: Lisbon's power comes back. What does it do before it serves?
+  good: Replays every takedown it missed before serving. Knows much on its disks has expired, so it misses
+    far more than usual, and takes back its viewers a share at a time so origins aren't hit at once.
+wrong_roads:
+- says: One big cache in front of the origin
+  exposes: Mira waits {{far_first}} for a first byte.
+  shows: first-byte@oregon
+- says: Size the servers by requests a second
+  exposes: 'Video bytes fill the links: {{req_servers}} would each need {{req_server_out}}.'
+  shows: bytes@sent
+- says: Send viewers to the nearest region on a map
+  exposes: Networks join cities unevenly, the DNS sees the resolver, and the nearest region may be full.
+  shows: lookup@lisbon-full
+- says: Replace a file under the same name, with a long life
+  exposes: Edges serve the old one for as long as it lives.
+  shows: shoe-photo@same-name
+- says: Send a delete to every server for a takedown
+  exposes: A server that misses it keeps serving, and nobody knows.
+  shows: lagging@deletes
+- says: Take a cut-off region out of DNS to meet the deadline
+  exposes: Resolvers keep answers for {{dns_ttl}} or longer, and connected viewers keep fetching.
+  shows: cutoff@link-down
+- says: Change the DNS when a region goes dark, and call it done
+  exposes: Only new lookups move. Viewers still holding the dead address get nothing.
+- says: Run every region near full
+  exposes: A dark region's neighbours pass their links, get skipped, and push viewers further out.
+  shows: neighbours@after
+levels:
+  mid: Puts caches near viewers with a second layer before the origin, steers by DNS, and gives files
+    lives. Reaches a numbered takedown log once pushed past deletes, and sizes the fleet once asked what
+    limits a server.
+  senior: Sizes the fleet by bytes without a push. Knows DNS answers are kept, so a change moves only
+    new lookups. Uses new names for new bytes, makes later requests wait on one fetch, and builds a takedown
+    log every server applies and reports on.
+  staff: 'Makes the takedown deadline hold for a region that can''t hear, with a time limit after the
+    newest heartbeat applied, and says what that costs when the log goes quiet. Plans a dark region end
+    to end: neighbours that announce its addresses, a player''s buffer against route time, and room under
+    the skip line. Covers far resolvers, full shields and a region coming back.'
+rubric:
+- dimension: requirements
+  strong: Asks what is served and how big, how fresh each kind must be, how fast a takedown must land
+    and whether it's a promise, and what losing a region means. Says a network can't recall bytes already
+    delivered.
+  weak: Treats every file the same, or never separates a change from a withdrawal.
+  level:
+    mid: Asks about sizes and freshness once the opening is given.
+    senior: Separates a takedown from a change, and asks whether the deadline is a promise.
+    staff: Also asks what a region loss looks like and what's out of reach, before designing.
+- dimension: estimation
+  strong: Works out requests and bytes, sees that video decides the fleet, sizes servers with room, and
+    works out what reaches origins with and without a second layer. Says what being near saves before
+    the first byte.
+  weak: Sizes by requests alone, or works out numbers and never uses them.
+  level:
+    mid: Counts round trips from far and near once asked.
+    senior: Sizes the fleet by bytes without a push.
+    staff: Works the neighbours' rise after a dark region, and the most a region may run at peak.
+- dimension: architecture
+  strong: A routing DNS, edges in regions behind a load balancer, a shield per region, a control service
+    with a numbered log, and a relay per region. Walks a fetch and a takedown through every part.
+  weak: One box marked cache, or edges with no story for how a viewer reaches one or how a takedown reaches
+    them.
+  level:
+    mid: Reaches edges, a second layer and DNS steering.
+    senior: Adds the takedown log and relays, and walks a fetch end to end.
+    staff: Adds heartbeats and the stop rule, and neighbours that back up a region's addresses.
+- dimension: deepDive
+  strong: Explains steering and what resolvers do to it. Uses new names for new bytes. Makes the takedown
+    deadline hold for servers that can't hear. Protects origins by waiting at both layers. Plans the move
+    off a dark region.
+  weak: Names a mechanism with no detail, and stops at the surface when pushed on a cut-off region or
+    a dark one.
+  level:
+    mid: Explains the second layer and the page check once asked.
+    senior: Finds the restart case for deletes alone, and fixes it with numbers.
+    staff: Shows why a server that missed a takedown can't be serving at the deadline.
+- dimension: tradeoffs
+  strong: 'States what each choice gave up: rebuilt pages, regions that stop when cut off, servers kept
+    below full, and answers that live {{dns_ttl}}.'
+  weak: Presents choices as simply right, or can't say what they cost.
+  level:
+    mid: Names the cost of the second layer once asked.
+    senior: Weighs purging against new names, and short lives against a check.
+    staff: Names a cost for every choice unasked, including every region stopping if the log goes quiet.
+- dimension: communication
+  strong: Starts simple, names what breaks before each change, and keeps the board and the talk in step.
+  weak: Draws the final system first, and can't say why each part is there.
+  level:
+    mid: Explains each part when asked why it's there.
+    senior: Leads the design, naming what breaks before each change.
+    staff: Keeps time across phases, and steers toward the takedown and the dark region.
+notes: 'Never hand over a fix. When a candidate is stuck, ask a smaller question about the case, such
+  as what a restarting server hears. Don''t describe a mechanism or give its sizes; the good answers above
+  are for judging, not for saying. Most candidates can draw edges and a cache, so the round is about three
+  things one cache never faces. First, steering: listen for a DNS change treated as instant. Second, freshness:
+  the strong move is new names for new bytes, not purging. Third, and richest, the takedown. Many stop
+  at deletes. Ask what a region that can''t hear is serving a minute later, and let the candidate''s own
+  design show the gap; don''t say the deadline must hold without that region. Deletes, resending and taking
+  the region out of DNS all fail that case; none works alone. A stopped server redirecting viewers to
+  neighbours is part of a good answer, not a wrong road: the wrong road is relying on the DNS change alone.
+  If they don''t see that bytes decide the fleet, ask what limits one server. The numbers are theirs to
+  work out; the figures here are for answering what they ask. Leave minutes for the dark region and the
+  neighbours'' room. Judge by what the candidate reached alone: a step reached only after a nudge counts
+  a level lower. Keep to the phase minutes, and move on when a phase runs out.'
