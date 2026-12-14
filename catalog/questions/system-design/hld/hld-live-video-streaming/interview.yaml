@@ -1,0 +1,279 @@
+# The interviewer's notes for Live Video Streaming, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: Let's design a live streaming service. Take Nadia, who streams chess from her flat on a home
+  line. Anyone from a handful to millions of people watches her, on any screen, and chats while they watch.
+  How would you build it?
+clarifications:
+- ask: How many channels are live, and how many people watch?
+  answer: About {{live_channels}} at the evening peak, with {{peak_viewers}} watching in all. Most channels
+    have a handful of viewers.
+  shows: question
+- ask: How big can one broadcast get?
+  answer: The biggest reach {{big_viewers}}, most of them in the first few minutes, sometimes with no
+    warning.
+- ask: How far behind live may a viewer be?
+  answer: A few seconds. Creators talk to their chat, and a late answer kills the conversation.
+- ask: What do creators send from?
+  answer: Streaming software or our phone app, at about {{source_mbit}}, often on home lines or mobile
+    networks that dip and drop.
+- ask: What screens and networks do viewers have?
+  answer: Old phones on weak mobile networks, up to televisions on fast lines. A viewer's speed changes
+    while they watch.
+- ask: How must chat behave?
+  answer: Everyone in a room sees the same order, and sees their own message at once. In the biggest rooms
+    nobody reads every message anyway.
+- ask: What if a creator's connection drops?
+  answer: A short drop must not end the broadcast or lose its viewers.
+- ask: Do I design replays?
+  answer: No. A finished broadcast goes to the video platform, which already exists.
+- ask: How much does one server send?
+  answer: About {{edge_gbs}}.
+- ask: How many requests does one server at the origin answer?
+  answer: About {{origin_answers}}.
+path:
+- phase: Scope, and the sizes
+  minutes: 5
+  steps: []
+- phase: One broadcast, and how far behind viewers are
+  minutes: 10
+  steps:
+  - one-viewer
+  - short-parts
+- phase: Every screen, and what encoding costs
+  minutes: 7
+  steps:
+  - ladder
+  - ladders-by-audience
+- phase: Millions of viewers, and the newest part
+  minutes: 10
+  steps:
+  - edge-sites
+  - one-request-up
+- phase: The creator's line slows, then drops
+  minutes: 6
+  steps:
+  - weak-uplink
+  - hold-on-drop
+- phase: Chat in one order, for a room of millions
+  minutes: 7
+  steps:
+  - chat-order
+  - chat-cap
+probes:
+- step: one-viewer
+  first: How does Nadia's video get to a viewer's screen?
+  push:
+  - Why not push every frame to every viewer?
+  - Where can a player start playing?
+  good: Cuts the stream at fresh pictures into short files, writes them to a web server with a playlist
+    of the newest, and has players fetch them with plain web requests, holding a few ahead. Says a push
+    per viewer can't be shared by any cache, and a player can start only at a fresh picture.
+- step: short-parts
+  first: In your design, how far behind the camera is a viewer?
+  push:
+  - Where does that time go?
+  - How would you get it to a few seconds?
+  - What does that cost?
+  good: 'Adds up the pipeline ({{pipeline_s}}), one piece being finished and the pieces held: {{delay_long}}
+    with segments of {{seg_long_s}}. Cuts segments into parts of {{part_s}}, sent as made, with a player
+    holding {{held}} parts, for {{delay_parts}}. Has the player ask before the next part exists, so the
+    server answers when it''s written. Names the cost: {{req_ratio}} the requests, and only {{buffer_s}}
+    held.'
+- step: ladder
+  first: A viewer on a train can't carry the creator's bitrate. What do you do?
+  push:
+  - Who makes the lower qualities?
+  - When can a player switch between them?
+  good: Makes {{rungs}} on our side, the creator's own stream and copies at lower bitrates, decoding
+    once, with fresh pictures at the same instants in every one, set by the creator's stream. Players
+    switch at a segment's start; on a sudden slowdown a player drops the part it's fetching and fetches
+    the lower rung's copy of the segment from its first part, since it holds only {{buffer_s}}. Notes
+    the creator's line can't carry {{ladder_mbit}}. About {{cores_per_ladder}} a channel.
+- step: ladders-by-audience
+  first: What does that encoding cost across every live channel?
+  push:
+  - Does every channel need it?
+  - How would you know which ones do?
+  good: 'Works out {{all_ladder_cores}} for all, sees most channels have a handful of viewers, and encodes
+    only channels past a viewer count, {{ladder_share}} of them, passing the rest through: {{transcode_cores}}.
+    Counts viewers from playlist requests, and starts a ladder at the next segment, with a mark of our
+    own that tells our player to read the main playlist again; other players get the rungs on their next
+    join.'
+- step: edge-sites
+  first: How many bytes go out at peak, and where do they come from?
+  push:
+  - What does the server behind them keep, and where?
+  good: Works out {{egress}} against {{edge_gbs}} a server, and serves from edge sites near viewers, about
+    {{edge_servers}}. Keeps the origin to the last {{origin_keep_s}} of every rung, in memory, with a
+    copy to storage for replay.
+- step: one-request-up
+  first: A famous player joins Nadia's board, and {{big_viewers}} watch at once. For each new part, what
+    reaches the origin?
+  push:
+  - Doesn't the cache warm up?
+  - What if every viewer in a site went to one server?
+  - What happens when the origin is slow with a part?
+  good: Sees every request for a new part is a miss, {{big_rps}}, and that more origin servers, {{crowd_origins}},
+    grow with the crowd. Holds each server's requests and asks once, of one server per site picked by
+    the part's name; that one asks a regional tier, which asks the origin once. Shields get {{site_reqs}}
+    and the origin {{origin_reqs}}, whatever the crowd. If the one request fails or hangs for about {{part_s}},
+    a waiting one goes up instead. A slow origin stalls a whole site together.
+- step: weak-uplink
+  first: Nadia's line halves for {{dip_s}}. What do viewers see?
+  push:
+  - Where do the extra bytes wait?
+  - What would you change on her side?
+  good: 'Sees the backlog in her app''s send queue adds {{dip_delay}}, more than the whole {{delay_parts}}
+    delay, and never drains, since her line carries just about {{source_mbit}} with nothing to spare: a
+    stall, then lag. Lowers the encoder''s bitrate
+    when the queue grows, and raises it when it empties. Viewers get a softer picture instead.'
+- step: hold-on-drop
+  first: Nadia's router restarts, and she's gone for twenty seconds. What happens?
+  push:
+  - What do players do in the meantime?
+  - Her old connection wakes up. What stops its frames?
+  good: Holds the broadcast open for {{grace_s}}, and writes still parts on time after {{part_s}} of silence
+    so players keep playing, starting an encoder for a channel that passes through. On reconnect, checks
+    the stream key, keeps the broadcast id, raises a connection number in one conditional write, and drops
+    frames carrying a lower one. Marks the next part as following a break. Accepts that a jittery line
+    will show the still for a moment, and drops frames that arrive too late.
+- step: chat-order
+  first: Leo and Ines, two viewers on two chat servers, send at the same instant. Who decides the order?
+  push:
+  - Why not sort by timestamp?
+  - Is one machine per room a hot spot?
+  good: 'Gives each room one owner, picked by hashing the room''s id over the live machines, that numbers
+    every message, appends it to a log, and sends it in small batches to every chat server in the room;
+    screens sort by number, and the sender''s own shows at once at the bottom until numbered. Says timestamps give an order that''s never settled: a late message
+    lands above ones already read. Checks {{chat_rate}} against the {{owner_rate}} an owner takes.'
+- step: chat-cap
+  first: The biggest room sends {{chat_rate}}. What does each viewer get?
+  push:
+  - What would every message to everyone cost?
+  - How does a viewer see their own message?
+  good: Works out {{chat_naive}}, caps each viewer at {{shown_rate}}, and has the owner mark which numbered
+    messages are shown, so every server batches the same ones. Always shows the creator's and moderators'
+    messages, and builds one batch per room on each server every {{batch_s}}. The sender's app shows its
+    own message, and gets its number in a separate reply. Notes the creator sees only the sample too.
+- step: transcoder-dies
+  first: The transcoder for a big broadcast dies. What do viewers see?
+  good: Missed heartbeats, then a new transcoder under a higher assignment number that the origin checks.
+    The broadcast service gives it each stream's connection number and ingest server. It reads the playlist
+    for the last part and carries on after a break mark. Viewers stall a few seconds, then see video again
+    with a short jump. The origin keeps two copies of every part.
+- step: live-edge
+  first: Where does a viewer who joins start playing?
+  good: At the newest segment's first part, the newest fresh picture, then plays a little fast to catch
+    up. After a stall, the same, or a skip to the newest segment past a set lag.
+- step: owner-dies
+  first: A chat room's owner dies. Is any message lost, or numbered twice?
+  good: The owner holds a lease, which decides over the hash; when it runs out, the hash over the live
+    machines picks another, which takes a higher lease and reads the last number from the log. The log
+    refuses appends under an old lease. The owner sends a message on only once the log holds it on a majority
+    of copies, with its sender's id, so no number a viewer saw is lost or reused. Chat servers resend unnumbered
+    messages, and the new owner skips any whose sender's id the log already holds.
+- step: chat-abuse
+  first: How do you stop spam, and make a ban reach every viewer?
+  good: A per-user limit on each chat server, enforced by the owner too, since one person can open several
+    connections. Deletes and bans are numbered messages that every server puts in every batch, never sampled
+    away. After a ban, the owner refuses the sender's later messages.
+wrong_roads:
+- says: Push every frame to each viewer over a two-way connection
+  exposes: No cache can share a session per viewer, and millions watch.
+- says: Long segments and a player that holds several
+  exposes: Viewers are {{delay_long}} behind, and the creator's chat dies.
+  shows: leo-question@question
+- says: Encode every channel into every rung
+  exposes: '{{all_ladder_cores}}, nearly all for rungs nobody watches.'
+  shows: encode-cost@every
+- says: The cache warms up after the first viewers
+  exposes: Every new part is a miss everywhere at once.
+  shows: next-part-crowd@asks
+- says: Keep sending full bitrate when the line slows
+  exposes: The backlog adds {{dip_delay}}, and viewers stall, then stay behind.
+  shows: line-dip@full
+- says: End the broadcast on a dropped connection, and start a new one on return
+  exposes: Players show an error, and a new id loses every viewer's place.
+  shows: nadia-drop@drop
+- says: Order chat by timestamps
+  exposes: 'The order is never settled: a late message lands above ones already read.'
+- says: Send every chat message to every viewer
+  exposes: '{{chat_naive}} in the biggest room, and nobody can read it.'
+  shows: room-deliveries@everyone
+levels:
+  mid: Cuts the stream into short files with a playlist, serves them through edge sites near viewers,
+    and encodes several qualities. Works out the delay once pushed and shortens the pieces. Numbers chat
+    in one place per room.
+  senior: Adds up the delay unprompted and cuts segments into parts, with early asks. Gives ladders only
+    to channels with an audience, and lines up fresh pictures. Sees the newest part is a miss everywhere,
+    and lets one request up each tier. Caps chat per viewer with one batch per room.
+  staff: Lowers the creator's bitrate from the send queue, and holds a dropped broadcast with a still
+    picture and a connection number raised in one conditional write. Says why timestamps never settle
+    chat order. Covers a dead transcoder or owner, where a joining player starts, a full edge site, and
+    bans that are never sampled away.
+rubric:
+- dimension: requirements
+  strong: Asks how far behind viewers may be, how big one broadcast gets and how fast, what creators send
+    over, what chat must guarantee, and what a drop must not do.
+  weak: Designs an on-demand video site, and never asks how far behind live is allowed.
+  level:
+    mid: Asks about scale and screens once the opening is given.
+    senior: Asks how far behind viewers may be, and how fast a crowd arrives.
+    staff: Also asks about the creator's line and chat order before designing.
+- dimension: estimation
+  strong: 'Does each sum where it decides something: the delay from piece sizes, bytes out against one
+    server, ladder cores, requests for a new part, chat deliveries.'
+  weak: Opens with arithmetic that decides nothing, or never works out the delay.
+  level:
+    mid: Compares bytes out with what one server sends.
+    senior: Adds up the delay from the piece size and the pieces held.
+    staff: Works out the crowd's requests and the dip's backlog, and shows each one changes the design.
+- dimension: architecture
+  strong: An ingest server, a transcoder with a ladder for busy channels, an origin holding the last stretch
+    in memory, edge sites and shields, a broadcast service, and chat servers with one owner per room and
+    a log.
+  weak: One server that streams to every viewer, or the video sent to each viewer directly.
+  level:
+    mid: Reaches files, a playlist, a transcoder and edge sites.
+    senior: Adds shields, ladders by audience and an owner per chat room.
+    staff: Adds the held broadcast, connection numbers and capped batches, each tied to a need.
+- dimension: deepDive
+  strong: Explains why the newest part is a miss everywhere and how one request up per tier fixes it,
+    why fresh pictures must line up, and why timestamps never settle chat order.
+  weak: Says a cache handles the crowd, and stops there.
+  level:
+    mid: Sees the newest part is a miss once shown the crowd.
+    senior: Designs one request up per tier, and keeps a site's viewers spread.
+    staff: Handles the stuck old connection, and argues chat order from the owner's numbers.
+- dimension: tradeoffs
+  strong: 'Says what each choice costs: requests for parts, a small buffer, a slow viewer of a small channel,
+    a site that stalls together, a softer picture in a dip, a still picture in a drop, unseen chat.'
+  weak: Presents every choice as free.
+  level:
+    mid: Names the cost of shorter pieces once asked.
+    senior: Weighs ladders for every channel against busy ones, with sizes.
+    staff: Names a cost for every choice unasked, and says when they'd choose a two-way push instead.
+- dimension: communication
+  strong: Starts with one creator and one viewer, and names the number that breaks each step before fixing
+    it.
+  weak: Draws the final system first, and can't say why each part is there.
+  level:
+    mid: Explains each part when asked.
+    senior: Leads the design, naming what breaks before each change.
+    staff: Keeps time across phases, and steers to the crowd and the drop.
+notes: 'Never hand over a fix. When a candidate is stuck, ask a smaller question about the problem, such
+  as where the time goes from camera to screen. Don''t describe a mechanism or give its sizes; the good
+  answers above are for judging, not for saying. Let the candidate''s own sum show the delay, and their
+  own crowd show the miss. A two-way push per viewer is a fair design under a second behind; it isn''t
+  wrong, it costs far more per viewer, so ask what it costs at millions. More origin servers also works
+  at a cost; ask how it grows. Timestamps with a tie-break give one order in the end but never a settled
+  one; an owner''s number settles it. Don''t accept either as equal. Dropping chat at random for each
+  connection cuts the load too, but builds a batch per viewer and shows screens different samples; the
+  owner marking which messages are shown is the answer. If asked: the broadcast service is replicated, and
+  in an outage running broadcasts play on but none start, reconnect or change ladder; a dead ingest server
+  means the app reconnects to another, as in a drop; a viewer whose chat server dies gets the last few shown
+  messages from its new server''s memory, not everything since its last number. The still picture in a drop is not
+  the same as dropping frames in a dip: the still is for a silent stream, the lower bitrate for a slow
+  one. In one-request-up, viewers stay spread over a site''s servers; only the asking up goes through
+  one server per part. Judge by what the candidate reached alone: a step reached only after a nudge counts
+  a level lower. Keep to the phase minutes, and move on when a phase runs out, so every phase gets asked.'
