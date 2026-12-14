@@ -1,0 +1,454 @@
+# Sam's lesson for the message queue: one entry per outline step, in its order, written ahead for speech.
+# Numbers are {{id}} from numbers.yaml; a board is a figure, figure@group, or map@step.
+steps:
+- step: one-server
+  frame: 'We''re building the message queue between a payments service and the services that read its
+    messages: a service that holds messages until readers take them. Let''s start with one message: Marlow
+    Bakery''s charge, on its way to Ledger.'
+  ask: What's the simplest way to get Marlow's charge from the payments service to Ledger, without either
+    waiting for the other?
+  answers:
+    right:
+    - Put a server between them. The payments service adds the charge to a list there, and Ledger takes
+      it off when it's ready.
+    - 'A queue in the middle: the sender pushes, the reader pops, and neither waits.'
+    wrong:
+    - says: Have the payments service call Ledger directly
+      breaks: A slow Ledger then slows every payment, and a Ledger that's down loses the charge.
+    - says: Use a log, such as Kafka, straight away
+      breaks: That's where we're heading, in the next step. First see what the simplest middle server
+        costs, so the log has a reason.
+  hint: What if something sat between them and held the charge until Ledger was ready?
+  beats:
+  - say: Calling Ledger directly ties the two together. If Ledger is slow, every payment is slow. If it's
+      down, the charge is lost.
+  - say: So put one server between them. It holds a list for each topic. A topic is just a named stream
+      of messages, like payments.
+  - say: The payments service is the producer, the side that sends. It pushes the charge onto the back
+      of the payments list, and moves on.
+  - say: Ledger is a consumer, a side that reads. It pops messages off the front when it's ready, which
+      means it takes the oldest one and removes it from the list.
+    board: map@one-server
+    note: push to the back, pop from the front
+  - say: 'A server like this is a broker: a server that holds messages between the services that send
+      them and the ones that read them.'
+    note: 'broker: holds messages in between'
+  - say: Here's the catch. A pop removes the message. Once Ledger has the charge, nobody else can read
+      it.
+    board: three-readers@pop
+  - say: But Billing and Fraud need the charge too. That's the next problem.
+  term: broker
+- step: every-reader
+  frame: Billing, Fraud and Ledger each need every message. And a team that ships a bug may want to read
+    yesterday's messages again.
+  ask: Three services need every message, and one may want yesterday again. What does reading have to
+    stop doing?
+  answers:
+    right:
+    - Reading must stop removing. Keep the messages in a log, and let each service keep its own place
+      in it.
+    - Append messages to a file that's never changed, and give each reader a position it moves forward.
+    wrong:
+    - says: Copy each message into a list per service
+      breaks: It works, at a cost. Every message is written once per reader, a new service starts empty,
+        and a pop still can't go back.
+    - says: Delete a message once every service has read it
+      breaks: Then a team that shipped a bug can't read yesterday again.
+    - says: Track which messages each service has finished
+      breaks: 'It works, at a cost: a write for every message, for every reader. Keeping one number per
+        reader is far cheaper.'
+  hint: What if reading only looked at a message, and each reader just remembered how far it had got?
+  beats:
+  - say: Reading has to stop removing. So keep a log instead of a list.
+    board: three-readers@offsets
+  - say: A log is a file that only grows. Each message is added at the end and never changed.
+  - say: A message's place in the log is its offset, counted from zero. Billing, Fraud and Ledger each
+      keep the offset of the next message they'll read.
+    note: 'offset: a message''s place in the log'
+  - say: 'Reading copies bytes and changes nothing. So a fourth reading service costs the same as the
+      first: one more number.'
+  - say: Reading yesterday again means moving an offset back. A new service can start at the beginning,
+      or at the end.
+    board: map@every-reader
+  - say: For now, nothing is ever deleted, and everything sits on one server. We'll come back to both.
+  term: offset
+- step: split-topic
+  frame: Now the load. Ledger runs as several instances, running copies of its program on different machines.
+    One instance processes {{consumer_rate}}.
+  ask: The busiest topic takes {{big_topic}}, and one Ledger instance processes {{consumer_rate}}. How
+    do many instances share it?
+  answers:
+    right:
+    - Split the topic into pieces, each its own log, and give each piece to one instance.
+    - Partition the topic, and let each instance own some partitions and read them in order.
+    wrong:
+    - says: A bigger server
+      breaks: Ledger still reads one log, one message after another, at {{consumer_rate}}.
+      shows: reader-rate@rates
+    - says: Let Ledger's instances take turns on one log
+      breaks: Each would grab the next message, so one offset can't say what's done, and the log must track
+        every message. And two instances could hold one account's messages at once.
+    - says: Hash each account to a partition
+      breaks: That's the right next move, and we make it in the next step. First see why the topic needs
+        splitting at all.
+  hint: If one log is too much for one reader, what if there were many logs?
+  beats:
+  - say: Here are the two, to scale. One instance processes {{consumer_rate}}. The busiest topic takes
+      {{big_topic}}. One reader can't come close.
+    board: reader-rate@rates
+  - say: The server is in trouble too. Each message is read by three services on average, so at peak the
+      readers fetch {{read_out}}. One machine sends about {{broker_net}}.
+  - say: 'So split each topic into pieces. Each piece is a partition: its own log, with its own offsets.'
+    board: split-topic@parts
+    note: 'partition: one slice of a topic'
+  - say: Partitions sit on many servers, which we now call brokers. A service gives each partition to
+      exactly one of its instances.
+    board: split-topic@readers
+  - say: Divide {{big_topic}} by {{consumer_rate}}, and the busiest topic needs {{big_needed}}, each read
+      by its own instance. That's just enough, with nothing spare.
+    board: reader-rate@shared
+  - say: An instance with no partition has nothing to read. So a service never gains from more instances
+      than partitions.
+    board: map@split-topic
+  - say: 'For now, producers spread messages evenly over the partitions. The cost: order now holds inside
+      a partition only.'
+  term: partition
+- step: by-account
+  frame: Here's the problem from the start. Marlow's charge landed in partition one, behind Ledger A's
+    backlog. The refund landed in partition two, and idle Ledger B applied it first.
+  ask: Marlow's refund reached Ledger before its charge. How do we send both to the same instance?
+  answers:
+    right:
+    - 'Pick the partition from the account: hash Marlow''s account id and take the remainder by the partition
+      count.'
+    - Key messages by account, so every message about Marlow goes to one partition and one reader.
+    wrong:
+    - says: Use one partition for the whole topic
+      breaks: One reader at {{consumer_rate}} can't keep up with {{big_topic}}.
+    - says: Add partitions whenever the topic gets busy
+      breaks: The remainder changes, so an account's new messages land in a new partition and overtake
+        its old ones.
+      shows: more-partitions@six
+    - says: Number each account's messages, and let Ledger put them back in order
+      breaks: It works, at a cost. Ledger's instances would have to wait on, and hold, each other's messages.
+  hint: What if the account itself decided which partition a message goes to?
+  beats:
+  - say: Here's what went wrong. The charge waited behind A's backlog, while B applied the refund. Marlow's
+      balance went below zero.
+    board: marlow-order@spread
+  - say: 'So pick the partition from the account. The producer hashes Marlow''s account id: it turns the
+      id into a big number that looks random.'
+  - say: It divides that by the partition count, and the remainder, what's left over, is the partition.
+      Marlow's id hashes to 4,738. Divide by four, and two is left over. So both go to partition two.
+    board: marlow-order@one-partition
+  - say: 'The account id is the partition key: the field that decides where a message goes. Ledger B now
+      reads Marlow''s charge, then the refund.'
+    note: 'partition key: the account id'
+  - say: Order across accounts is given up. Nobody asked for it.
+  - say: But the count must stay fixed. With six partitions, the remainder of 4,738 is four. Marlow's
+      next refund would go to partition four, while an older charge waits in two.
+    board: more-partitions@six
+    note: the count stays fixed
+  - say: So a keyed topic gets room to grow from the start. The busiest topic needs {{big_needed}}, and
+      gets {{big_partitions}}, twice that.
+    board: map@by-account
+  term: partition-key
+- step: reader-crash
+  frame: Order holds while every instance stays up. Now Ledger B fetches a batch, the messages one fetch
+    returns, from Marlow's partition, and crashes halfway through.
+  ask: Ledger B crashes mid-batch. How does whoever takes partition two know where to start?
+  answers:
+    right:
+    - Each instance saves its offsets somewhere shared, after it processes them. Whoever takes the partition
+      starts from the last saved offset.
+    - A coordinator tracks the group and its saved offsets, and hands B's partitions to another instance,
+      which resumes from B's last save.
+    wrong:
+    - says: Save the offset as soon as the batch is fetched
+      breaks: A crash before the work is done skips those messages for good.
+      shows: commit-order@early
+    - says: Have the broker track which messages Ledger has finished
+      breaks: 'It works, at a cost: a write per message per reader, the cost we gave up in step 2.'
+    - says: Make Ledger skip anything it already applied
+      breaks: We'll get there in step 9. For now, a crash repeats a few seconds of work, and nothing is
+        lost.
+  hint: Something has to remember how far B got. When is it safe to write that down?
+  beats:
+  - say: 'Ledger''s instances form a consumer group: the instances of one service, sharing a topic''s
+      partitions so each has one reader.'
+    note: 'consumer group: shares the partitions'
+  - say: One broker acts as the group's coordinator. It hands out the partitions, and knows who's alive
+      by heartbeat, a small 'still here' message every few seconds.
+    board: map@reader-crash
+  - say: Each instance saves its offset for each partition with the coordinator, every {{commit_s}}. Save
+      after the work, never before.
+    board: commit-order@late
+    note: save after the work
+  - say: Here's the crash. B saved offset 41, processed on, then crashed. After {{session_s}} without
+      a heartbeat, the coordinator gives B's partitions to A.
+    board: crash-handover@moved
+  - say: A starts at 41. So it does again what B did after its last save. One instance processes {{consumer_rate}},
+      and saves every {{commit_s}}, so that's up to {{redelivered}}.
+  - say: Nothing is lost, and a little is repeated. That's at least once.
+  - say: 'One twist: B might not be dead, only stalled. It could wake after A took over, and save a later
+      offset over A''s.'
+  - say: So the coordinator keeps a generation number, a count that goes up each time the members change.
+      Every save carries its generation. B's is old, so its save is refused.
+  term: consumer-group
+- step: copies
+  frame: Readers recover now. But Marlow's partition lives on one broker, and brokers die. An accepted
+    message must survive one machine or one zone dying.
+  ask: Marlow's partition lives on one broker. What survives if that machine dies?
+  answers:
+    right:
+    - Nothing, unless it's copied. Keep each partition on three brokers, in three zones.
+    - Copy each partition to brokers in two other zones, with one copy taking the writes and the others
+      following.
+    wrong:
+    - says: Flush every write to disk
+      breaks: A flush forces a write from memory onto the disk itself. But a dead disk still loses it, and
+        a dead machine or zone takes it offline.
+    - says: Copy it to other disks of the same machine
+      breaks: A dead machine or zone takes every copy offline at once.
+    - says: Wait for every copy before answering the producer
+      breaks: That's the next step's question. First, where do the copies live?
+  hint: A zone is one building of a cloud region, with its own power. What if each copy were in a different
+    one?
+  beats:
+  - say: Keep each partition on three brokers, one in each zone. A zone is one building of a cloud region,
+      with its own power and network.
+  - say: 'Each copy is a replica. One replica is the leader: it takes every write and serves the reads.
+      The other two are followers.'
+    board: three-zones@copies
+    note: 'replica: leader and followers'
+  - say: Each follower fetches from the leader, in order, and writes what it gets. So its copy is the
+      leader's log, a moment behind.
+  - say: Each broker leads some partitions and follows others, so the work spreads.
+    board: map@copies
+  - say: The coordinator's saved offsets are kept the same way, in a log on the brokers, copied like any
+      partition. So a dead coordinator loses nothing.
+  - say: 'The cost: every byte crosses the network twice more, and takes three times the disk. And one
+      question is open: when the leader answers, which copies have the charge?'
+  term: replica
+- step: safe-ack
+  frame: The leader writes Marlow's charge, answers 'accepted', and dies a millisecond later. Neither
+    follower had fetched it yet.
+  ask: When may the leader tell the payments service that Marlow's charge is safe?
+  answers:
+    right:
+    - Once every copy that's keeping up has it, and at least two do.
+    - Keep a list of the followers in sync, answer once all of them have the batch, and refuse writes
+      with fewer than two.
+    wrong:
+    - says: As soon as the leader has written it
+      breaks: The leader can die before any follower fetches it, and an accepted message is lost.
+      shows: ack-rules@pick
+    - says: Once all three copies have it
+      breaks: It works, at a cost. One slow follower slows every write on its partitions, and a dead one
+        stops them.
+    - says: Once a majority, two of three, has it
+      breaks: That works too, and some systems do it. Our rule also needs two, but lets the list shrink
+        to the copies that are healthy.
+  hint: Waiting for the leader alone is too little, and waiting for all three is too much. Which copies
+    are worth waiting for?
+  beats:
+  - say: 'Producers send batches: a partition''s messages gathered up, and sent after {{linger_ms}} at
+      most. Followers fetch, and leaders answer, a batch at a time.'
+  - say: Here are three rules. The first lost the charge. The second waits for the slowest copy, so one
+      slow follower slows every write.
+    board: ack-rules@pick
+  - say: 'Our pick: track the copies keeping up, the in-sync replicas. The leader is always one of them.
+      A follower more than {{lag_s}} behind drops off the list.'
+    note: 'in-sync replicas: the copies keeping up'
+  - say: The leader answers once every listed copy has the batch, and the list still holds at least two.
+      Below two, it refuses new writes, and a batch still waiting fails. So an answered batch is on two
+      machines.
+  - say: Perhaps only in their memory, though. We don't flush every batch to disk. It's slow. If
+      every zone lost power at once, the last writes could go, and we count that as losing the region.
+  - say: The list must outlive the leader. So it lives in the cluster's record, a small store kept outside
+      the leader, copied across zones.
+    board: map@safe-ack
+  - say: The order matters. To drop a copy, the leader writes the record first, then stops waiting for
+      it. To add one, it starts waiting first, then writes the record. And the record refuses changes from
+      a leader that has been replaced.
+  - say: Readers see only what every listed copy holds. Here the leader has A to F, the listed follower
+      A to E. Readers stop at E.
+    board: read-limit@limit
+  - say: 'The cost: a send waits for a follower, about {{ack_ms}} in all. A slow or dead follower holds
+      up writes for up to {{lag_s}}, until it drops off.'
+  - say: With one copy left, writes are refused. The payments service must keep the payment and retry.
+      It saves the payment in its own database first, so a crash doesn't lose it.
+  term: in-sync-replicas
+- step: new-leader
+  frame: An accepted message is now on two machines. But Marlow's leader still dies. The follower in zone
+    B is on the list. The one in zone C is behind.
+  ask: Marlow's leader dies with one follower on the list and one behind. Which copy leads now, and what
+    happens to the old leader's last writes?
+  answers:
+    right:
+    - A listed copy leads, zone B's. When the old leader comes back, it drops what it wrote past the new
+      leader's start, and follows.
+    - Pick the new leader from the in-sync list, mark the change with a new number, and have the old leader
+      cut its log back and follow.
+    wrong:
+    - says: Whichever copy is up
+      breaks: Zone C's copy is behind. It lacks messages the producer was told were safe, so they'd be
+        lost.
+    - says: Let the old leader keep its last writes when it returns
+      breaks: No listed copy has them, so its log and the new leader's would disagree.
+  hint: Which copies are sure to hold everything the producer was told was safe?
+  beats:
+  - say: Someone has to pick. One controller, a process elected among the brokers, watches them all by
+      heartbeat.
+    board: map@new-leader
+  - say: 'When a leader is silent for {{broker_timeout_s}}, the controller reads that partition''s in-sync
+      list from the cluster''s record, and picks a listed copy: zone B''s.'
+  - say: It also raises the partition's leader epoch, a number that goes up with each new leader. The record
+      holds it too, so it can turn away an old leader. Producers and readers ask any broker who leads now.
+    board: leader-dies@picked
+    note: 'leader epoch: goes up per leader'
+  - say: Here, the old leader was number 7. It wrote offset 1204, which no follower had fetched, and died.
+      B leads as number 8, and the producer resends there.
+  - say: Later, the old leader comes back and sees number 8. It asks B where number 7's writes ended.
+      Before 1204, says B.
+    board: leader-dies@back
+  - say: So it cuts its log back to there, and follows B. What it cut never reached every listed copy,
+      so the producer was never told it was safe.
+  - say: 'The cost: the partition takes no writes for {{broker_timeout_s}} and a moment more. With a shorter
+      wait, the switch comes sooner, but a broker that stalls briefly would lose all its leaders for nothing.'
+  - say: And one resend still hurts, which is the next step.
+  term: leader-epoch
+- step: apply-once
+  frame: The leader writes Marlow's refund, and the answer is lost on the way back. The payments service
+    resends, so the refund sits in the log twice. And a crashed reader repeats work too.
+  ask: The refund is in the log twice, and Ledger may also repeat after a crash. How do we refund Marlow
+    only once?
+  answers:
+    right:
+    - Number each producer's batches so the leader drops a resend, and have Ledger record each charge's
+      or refund's id in the same transaction as the balance.
+    - 'Make repeats harmless at both ends: the broker spots repeated batch numbers, and Ledger checks
+      each refund''s unique id before applying.'
+    wrong:
+    - says: Promise exactly-once delivery
+      breaks: A reader can always crash between doing the work and saving its offset.
+    - says: Don't retry a send that timed out
+      breaks: A send that was never written is then lost.
+    - says: Save Ledger's offsets in its database, with the balance
+      breaks: That works too, for reader crashes. But a payments service that restarts with a new producer
+        id resends at a new offset. A unique id for each charge and refund catches that as well.
+  hint: What could the leader, and Ledger, each remember that would let them spot a repeat?
+  beats:
+  - say: 'Make every repeat harmless, at both ends. Something safe to repeat is idempotent: doing it twice
+      has the effect of doing it once.'
+    note: 'idempotent: safe to repeat'
+  - say: At the producer's end, the payments service gets a producer id. Each batch carries that id and
+      a number per partition that goes up by one.
+    board: lost-answer@twice
+  - say: The leader remembers each producer's last few numbers, in the log, so a new leader has them.
+      A resend gets the first offset back, and isn't written again.
+    board: lost-answer@caught
+  - say: The numbers keep order too. The leader takes only the next number. If an earlier batch was lost,
+      a later one that skips ahead is refused, and the producer resends from the gap.
+  - say: At Ledger's end, each charge and each refund has its own id, given when the payments service makes
+      it. One database transaction adds the refund's id and changes Marlow's balance.
+    board: ledger-apply@once
+  - say: A transaction writes several things, all or none. The id is unique, so a repeat fails to add it.
+      The transaction rolls back, undoing its writes, and Ledger skips the message.
+    board: ledger-apply@repeat
+    note: a unique id per charge and refund
+  - say: That catches a crash, a stalled instance that wakes up, and a restarted payments service with
+      a new producer id.
+    board: map@apply-once
+  - say: Delivery is still at least once. Only the effect is once. And everything is still kept forever.
+  term: idempotent
+- step: keep-week
+  frame: Nothing has been deleted since step 2. Kept forever, the log grows by {{day_bytes}} a day, one
+    copy. Readers need a week.
+  ask: Nothing has been deleted since step 2, and readers need a week. What do we delete, and how many
+    brokers does a week take?
+  answers:
+    right:
+    - Write each partition as a series of files, and delete a whole file once its newest message is a
+      week old. Then size the cluster for a week of every copy.
+    - Delete old files by age, read or not, and count brokers by disk.
+    wrong:
+    - says: Delete once everyone has read it
+      breaks: One slow reader fills the disk, and nobody can go back.
+    - says: Size the cluster by messages a second
+      breaks: A week of copies needs far more brokers than the traffic does.
+      shows: cluster-size@disk
+    - says: Delete each message as it turns a week old
+      breaks: 'It works, at a cost: files rewritten all day.'
+  hint: Files are cheap to delete whole. What if each file only held messages of about the same age?
+  beats:
+  - say: Write each partition as a series of files, starting a new one at about a gigabyte. Each file
+      is a segment.
+    board: segment-files@files
+    note: 'segment: one of a partition''s files'
+  - say: Delete a whole segment once its newest message is over a week old, by the broker's own clock,
+      read or not.
+    board: segment-files@delete
+  - say: Now size it. A day is {{day_bytes}}. With three copies, kept for seven days, that's {{stored}}.
+  - say: One broker holds {{broker_disk}}, and we leave room on each. So the week takes {{brokers}}, the
+      same number in each zone.
+    board: map@keep-week
+  - say: The network asks far less. Copies and reads together need only {{brokers_for_net}}. So disk,
+      not network, sizes the cluster.
+    board: cluster-size@disk
+    note: disk sizes the cluster
+  - say: Once a reader is more than a week behind, it misses messages. And the spare network helps when
+      Ledger stops for hours.
+  term: segment
+- step: catch-up
+  frame: Ledger's database goes down for {{outage_h}}, so Ledger stops reading. The busiest topic keeps
+    arriving, and holds at {{big_topic}}.
+  ask: Ledger is back after {{outage_h}}, with {{backlog}} waiting on the busiest topic. How does it catch
+    up?
+  answers:
+    right:
+    - Run an instance on every spare partition the topic was given, so Ledger processes twice what arrives.
+    - Use all {{big_partitions}}, one instance each, as long as Ledger's database takes the extra writes.
+    wrong:
+    - says: Start more instances than partitions
+      breaks: Each partition has one reader, so the extra instances sit idle.
+    - says: Add partitions to the topic now
+      breaks: Accounts move, so Marlow's new messages could overtake old ones still waiting. And the backlog
+        stays in the old partitions.
+    - says: Just wait with today's instances
+      breaks: They only keep pace with what arrives, so the backlog never shrinks.
+      shows: backlog@down
+  hint: Back in step 4, the busiest topic got more partitions than it needed. What were they for?
+  beats:
+  - say: The messages wait on disk, and the week leaves plenty of room. {{big_topic}} for {{outage_h}}
+      is {{backlog}}.
+  - say: Today's {{big_needed}} process exactly what arrives. So the backlog never shrinks.
+    board: backlog@down
+  - say: The spare partitions pay off. Run an instance on every one of the {{big_partitions}}. Together
+      they process twice what arrives.
+    board: backlog@full
+  - say: So the spare half clears the backlog in about {{catchup_h}}, if Ledger's database takes twice
+      its usual writes, and accounts spread evenly. The partition with the most waiting finishes last.
+    board: map@catch-up
+  - say: At peak, the brokers' memory reaches back only {{cache_min}}. So catch-up reads come from disk,
+      which every group shares.
+  - say: So the brokers cap each group's reads, in bytes a second. Ledger's cap is twice its usual rate,
+      enough to catch up, and low enough to leave the disks for the others.
+  - say: How far a group is behind is its consumer lag. An alert fires when the oldest message a group
+      hasn't read gets old.
+    note: 'consumer lag: how far behind'
+  term: consumer-lag
+recap:
+- say: Here's the whole system. We started with one server and a list, and met each requirement in turn.
+  board: map
+- say: A log with an offset per reader let every service read every message. Partitions let many readers
+    share a topic, and hashing the account kept each account in order.
+  board: flow-send
+- say: Offsets saved after the work made a crash repeat a little and lose nothing. Three copies, and answering
+    once the listed ones have it, made a dead broker lose nothing either.
+- say: Numbered batches and a unique id for each charge and refund turned repeats into no-ops. Whole files deleted after
+    a week sized the cluster by disk.
+  board: flow-read
+- say: And spare partitions let Ledger catch up after hours down.
+- say: If you remember one thing, make it this. Reading never removes anything, so each reader is just
+    a number in a log.
