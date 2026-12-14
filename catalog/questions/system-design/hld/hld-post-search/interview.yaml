@@ -1,0 +1,262 @@
+# The interviewer's notes for Post Search, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: 'Let''s design search for a social network''s posts. People type words or hashtags and get matching
+  posts, ranked for them. New posts should show up within seconds. Take Maya: she posts about the eclipse
+  at 10:05, and Leo, who follows her, searches #eclipse three seconds later. How would you build it?'
+clarifications:
+- ask: How many posts, kept how long, and how many searches?
+  answer: About {{posts_per_day}}, kept searchable for {{retention_years}}, and about {{searches_per_day}}.
+    The busiest hour is {{peak_factor}} the average.
+  shows: question
+- ask: What do people search for?
+  answer: Words and hashtags in posts, and other people. A hashtag is just another word. Finding people
+    can wait until the end.
+- ask: How fresh must results be?
+  answer: A post should be found within a few seconds. Under heavy load a late post beats a lost one,
+    but say how late.
+- ask: What does privacy mean here?
+  answer: Some posts are public, some for followers only. People block and mute others. A post that's
+    deleted or made private must disappear within a minute.
+- ask: Does every viewer see the same order?
+  answer: No. The match, how recent, and likes count, and so do whether the viewer follows the author,
+    and the viewer's language.
+- ask: Do bursts happen?
+  answer: Yes. A world event can bring {{burst_factor}} the usual posts for several minutes. Rarely, as
+    at an eclipse's totality, {{stress_factor}} for {{stress_s}}.
+- ask: How fast must a page come back?
+  answer: Within {{page_budget_ms}}.
+- ask: Who is Ravi?
+  answer: Another user. He doesn't follow Maya.
+path:
+- phase: Scope, and the sizes
+  minutes: 5
+  steps: []
+- phase: 'A first design: a list of posts per word'
+  minutes: 5
+  steps:
+  - one-machine
+- phase: Splitting the index, recent posts, slow machines
+  minutes: 15
+  steps:
+  - split-posts
+  - recent-first
+  - slow-shard
+- phase: Ranking, fresh posts and the burst
+  minutes: 12
+  steps:
+  - one-page
+  - new-posts
+  - big-burst
+- phase: Privacy and deletes
+  minutes: 8
+  steps:
+  - who-may-see
+  - deleted-posts
+probes:
+- step: one-machine
+  first: 'Leo searches #eclipse. How do you find the posts that hold it, fast?'
+  push:
+  - What do you keep for each word, and in what order?
+  - How does a two-word search work?
+  good: Keeps, for every word, the list of post ids that hold it, newest first, and walks two lists together
+    for a two-word search. Keeps a row per post for ranking. Notes the whole index is {{index_bytes}},
+    too big for one machine.
+- step: split-posts
+  first: The index is {{index_bytes}}, and one machine holds about {{shard_mem}}. How do you split it?
+  push:
+  - Where do a post's twenty words go?
+  - A common word is in {{common_word_pct}} of posts. Where does its list live?
+  - What does a search have to ask now?
+  good: 'Splits by a hash of the post id, so a post is one write and writes spread evenly. Rejects a split
+    by word: a common word''s list is {{common_list_bytes}}, more than one machine holds in memory, and
+    a post becomes a write per word. Spreading just the big lists brings back many-machine reads for common
+    words, and the write per word stays. Rejects a split by time: every new post lands on one machine.
+    Sees every search now asks every machine, each in {{hot_replicas}}. Indexing has cores of its own,
+    so each copy''s write and search limits hold at once.'
+- step: recent-first
+  first: Every machine answers every search. How many machines is that, and do they all need to?
+  push:
+  - What share of searches want only this week?
+  - How many machines do the recent posts need, and what decides it?
+  good: 'Keeps the last {{hot_days}} in memory, split by post id, and older weeks on disk, read only when
+    recent posts don''t fill a page. Sizes the recent machines by a burst''s writes: {{hot_shards_write}},
+    not the {{hot_shards_mem}} memory needs. Splits and copies each older week too, since up to {{old_search_qps}}
+    reach the newest one. Skips weeks without the word using a small word summary per week, reads several
+    at once, and stops at the time budget with a partial page.'
+- step: slow-shard
+  first: Each machine misses its deadline one time in a hundred. A search asks {{hot_shards}}. How often
+    is a search slow?
+  push:
+  - What do you do when one machine hasn't answered?
+  - Does a missing machine lose a whole topic?
+  good: Works out about {{slow_query_pct}}, assuming machines are slow independently. Sets a deadline
+    of about {{shard_deadline_ms}} per machine inside the {{page_budget_ms}} page, and sends a partial
+    page, marked so. Notes a missing machine holds random posts, not a topic.
+- step: one-page
+  first: Every machine sends back its matches. How do you rank them for Leo?
+  push:
+  - How many posts get the costly ranking, and what does it cost?
+  - Maya's post is three seconds old with no likes. Does it reach Leo's ranking?
+  good: A cheap score on each machine (match, recency, likes), its best {{top_k}} sent back, then a costly
+    ranking for Leo on a few hundred. Sends up to {{follow_cap}} accounts Leo follows with the search,
+    so each machine also returns its best {{followed_k}} by followed authors; past that cap, the ones
+    Leo interacts with most. Likes are a number in each post's fixed-size row, overwritten every few seconds.
+- step: new-posts
+  first: Maya posts at 10:05:00 and Leo searches at 10:05:03. Walk me through those three seconds.
+  push:
+  - What does Maya wait for before she's told it's saved?
+  - What if a copy of her machine is down?
+  good: Saves to the post store, appends to a log split like the machines, answers Maya. The log confirms
+    an append only once its own copies hold it. Each copy reads the log and makes new posts searchable
+    every {{refresh_s}}. A post read twice is kept once by its id. Maya never waits for the index.
+- step: big-burst
+  first: At totality, posts reach {{stress_qps}}, and your machines add {{write_capacity}}. What happens?
+  push:
+  - Would more copies help?
+  - What does an author see, and what does a searcher see?
+  good: The log holds the extra; posting never waits, and the post store and log are sized for {{stress_qps}}.
+    The machines lag, report it, and catch up. Searches say how fresh they are. Copies don't add indexing.
+    New machines mid-burst are too slow, since each needs {{hot_replicas}} started and the log split again.
+    Adds machines the day before a known event. At the end of totality the newest post is about {{lag_end_s}}
+    late.
+- step: who-may-see
+  first: 'Maya''s 10:07 post is for followers only. Ravi, who doesn''t follow her, searches #eclipse.
+    What stops him seeing it?'
+  push:
+  - Why not keep who may see each post in the index?
+  - The check drops posts. Is the page still full?
+  good: 'Keeps each post''s audience in its row. The first follow graph call, for the viewer''s follows,
+    also brings back blocks and mutes both ways. A second call checks the authors of the top {{check_candidates}}
+    ranked posts: does the viewer follow them, and is each account still open. Fetches more than the {{page_size}}
+    on a page, so on average the visible ones fill a page {{visible_margin}} over. If the second call
+    is slow, still applies the blocks and mutes, and leaves followers-only posts out.'
+- step: deleted-posts
+  first: Maya deletes her pier post at 10:20. By 10:21, no one may see it. How?
+  push:
+  - Why not take its id out of every list?
+  - When does the post actually leave the index?
+  - A query server restarts. Could the post come back?
+  good: Puts the delete on a changes log kept for days. Every query server reads it and keeps a list of
+    changed posts, about {{deny_list_bytes}}, dropped at search time. A post made followers-only stays
+    on the list with its new audience, and the machines write that audience into the post's row. The day
+    moving to disk and the weekly rewrite of older weeks use current rows, dropping deleted posts; an
+    entry leaves the list only once that rewrite is confirmed. A restarted server loads a saved list
+    and catches up before taking searches.
+- step: slow-copy
+  first: Can you get a slow machine's answer anyway, rather than a partial page?
+  good: Sends the same request to a second copy after most of the deadline, takes whichever answers first,
+    caps how often, and stops in an overload. Takes out a copy that keeps missing deadlines.
+- step: copy-returns
+  first: A copy of a machine crashes mid-burst. What does it lose, and how does it come back?
+  good: Loads its last saved copy of the lists with its place in the log, reads the log from there, keeps
+    one per post id, and takes searches only once level with the other copies, since mid-burst all of
+    them lag. Other copies answer meanwhile.
+- step: long-list
+  first: 'Everyone searches #eclipse. Its list is long on every machine. How does each stay inside the
+    deadline?'
+  good: Walks the list newest first and stops after a fixed number of matches or when time is nearly up.
+    Names the cost, that a much-liked or followed author's older post past the stop is missed.
+- step: oldest-day
+  first: How does the oldest day leave memory without a moment where it's nowhere?
+  good: Builds the day on disk from the shard's own lists and rows, which hold every audience change,
+    leaving deleted posts out; disk serves it before memory lets go; repeats are dropped by post id.
+- step: saved-and-sent
+  first: The post service crashes after saving a post and before the log. Is the post lost?
+  good: Writes a still-to-send row in the same transaction as the post. The service marks it sent after
+    the append; a relay appends rows still unmarked. Duplicates are dropped by id. Deletes take the same
+    path.
+- step: next-page
+  first: Leo scrolls to page two while new posts arrive. Does he see repeats?
+  good: The score is computed on the query server and likes move it, so shards can't filter by it. The
+    query server keeps the ranked ids for a few minutes, and page one's marker points into them. Page
+    two reads on and checks again. If they expired, it reruns on posts from before the first search
+    and drops the ids already shown.
+wrong_roads:
+- says: Put the posts in a database and search them with a text query
+  exposes: Fine for a small app, but the index is {{index_bytes}}, far past one machine.
+- says: Split the index by word
+  exposes: A common word's list is {{common_list_bytes}}, a post is a write per word, and a trending tag's
+    searches hit one machine.
+  shows: split@by-word
+- says: Split the index by time only
+  exposes: Every new post lands on the newest machine.
+- says: Wait for every machine before answering
+  exposes: About {{slow_query_pct}} of searches wait on a slow one.
+- says: Index the post before telling the author it's saved
+  exposes: Posting waits on the slowest copy, and fails when one is down.
+- says: Drop posts in a burst, or add copies to keep up
+  exposes: 'Dropping loses saved posts. Copies don''t help: every copy adds every post.'
+- says: Filter privacy at index time only
+  exposes: Follows, blocks and deletes change any second, and the index can't be changed quickly.
+- says: Remove a deleted post's id from every list right away
+  exposes: The lists are packed for reading, and older machines on disk rebuild only in bulk.
+levels:
+  mid: Builds a list of posts per word, splits it by post id once pushed, and indexes new posts from a
+    log so posting doesn't wait. Ranks with some viewer signal, and checks privacy at search time when
+    asked.
+  senior: Splits by post id without a push and says why a split by word or time fails. Keeps the last
+    week in memory, sized by a burst's writes. Sets a deadline with partial pages. Ranks in two stages
+    with the viewer's follows sent along. Lets the log absorb a burst and reports the lag. Checks privacy
+    after ranking, fetching extra.
+  staff: Works the slow-search share from the machine count, and hedges to a second copy with a cap. Hides
+    deletes with a list on every query server fed by a changes log, and says when the index drops them
+    and what a restart does. Covers the crash between save and log, a copy coming back, moving a day to
+    disk, and the next page.
+rubric:
+- dimension: requirements
+  strong: Asks what's searched, how fresh, what privacy means, how deletes must behave, whether order
+    is per viewer, and about bursts.
+  weak: Designs one global search, and never asks about freshness, privacy or deletes.
+  level:
+    mid: Asks about freshness and scale once the opening is given.
+    senior: Asks about privacy and per-viewer order before designing.
+    staff: Also asks how fast a delete must vanish and how big a burst gets.
+- dimension: estimation
+  strong: 'Gives the sizes, then works each sum where it decides: the index against one machine, the recent
+    machines for a burst, the share of slow searches.'
+  weak: Opens with arithmetic that decides nothing, or never sizes the index.
+  level:
+    mid: Sizes the index against one machine.
+    senior: Sizes the recent machines by the burst's writes, not memory.
+    staff: Works the slow-search share and the burst's backlog unasked.
+- dimension: architecture
+  strong: A list per word split by post id, recent posts in memory and older on disk, a query service
+    with deadlines and two-stage ranking, a log feeding the machines, a follow graph check, and a changes
+    log feeding a list of deleted posts.
+  weak: One database queried per search, with indexing inside the post request.
+  level:
+    mid: Reaches split lists, a log and a query service, with help on the split.
+    senior: Adds recent and older tiers, deadlines and two-stage ranking unprompted.
+    staff: Adds the changes log and deleted-post list, each tied to a need.
+- dimension: deepDive
+  strong: Explains why a split by post id spreads writes, why more machines asked means more slow searches,
+    and why a followed author's new post needs its own path to the ranking.
+  weak: Names parts without saying what breaks without them.
+  level:
+    mid: Explains the split once shown a common word.
+    senior: Finds the slow-machine problem and Maya's missing post alone.
+    staff: Designs deletes and privacy end to end, including restarts.
+- dimension: tradeoffs
+  strong: 'Says what each choice costs: reads for the split, partial pages for the deadline, cores for
+    ranking, freshness in a burst, a second follow graph call per search.'
+  weak: Presents every choice as free.
+  level:
+    mid: Names the cost of a partial page once asked.
+    senior: Weighs sizing for the worst burst against letting the log lag.
+    staff: Names a cost for every choice unasked, and says what the user sees.
+- dimension: communication
+  strong: Starts simple, and names the number or need that breaks each step before fixing it.
+  weak: Draws the final system first, and can't say why each part is there.
+  level:
+    mid: Explains each part when asked.
+    senior: Leads the design, naming what breaks before each change.
+    staff: Keeps time across phases, and steers to deletes and privacy.
+notes: 'Never hand over a fix. When a candidate is stuck, ask a smaller question, such as where post A''s
+  three words go. The good answers are for judging, not for saying. Listen for the split: many split by
+  word, and miss that a common word''s list outgrows a machine. Let them count the chance of a slow machine
+  themselves. On ranking, ask whether Maya''s new post reaches Leo''s ranking, and let them find that
+  the cheap score cuts it. Sizing the recent machines by memory is a weaker answer, not a wrong one: they
+  survive a burst, with no room; ask what load they run at. Sizing for totality works at a cost, while
+  dropping posts or adding copies is wrong. A candidate who checks the post store for every result works
+  at a cost; ask how many reads that is. Judge by what the candidate reached alone: a step reached only
+  after a nudge counts a level lower. Keep to the phase minutes, so every phase gets asked.'

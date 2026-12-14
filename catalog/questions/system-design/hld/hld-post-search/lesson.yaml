@@ -1,0 +1,387 @@
+# Sam's lesson for Post Search: one entry per outline step, in its order, written ahead for speech.
+# Numbers are {{id}} from numbers.yaml; a board is a figure, figure@group, or map@step.
+steps:
+- step: one-machine
+  frame: 'We''re building search for a social network''s posts. Leo types #eclipse, and wants the posts
+    that hold it, newest and best first. Let''s start with the simplest thing that works.'
+  ask: 'Leo searches #eclipse. How do we find the posts that hold it without reading every post?'
+  answers:
+    right:
+    - Keep, for every word, the list of posts that hold it. A search reads the list for each word.
+    - Build a map from each word to the ids of the posts it's in, newest first, and walk those lists.
+    wrong:
+    - says: Scan the posts table for the word
+      breaks: Every search would read every post kept, {{total_posts}}.
+    - says: Split the posts over many machines first
+      breaks: We'll get there, in the next step. First we need to know what each machine keeps for a search
+        to be fast.
+  hint: Think of the index at the back of a book. What does it keep for each word?
+  beats:
+  - say: Reading every post won't do. We keep {{total_posts}}, and every search would read them all. So
+      we work the answer out ahead of time, one word at a time.
+  - say: 'For every word or hashtag, keep the list of ids of the posts that hold it, newest first. That''s
+      an inverted index: a list of posts for each word.'
+    note: 'inverted index: word to posts'
+  - say: Here are three small posts. Maya's post A at 10:05, Leo's post B at 10:04, and Ravi's post C
+      at 10:06. Little words like 'the' are left out.
+    board: three-posts@posts
+  - say: 'Each word gets its list. #eclipse is C, then A. Pier is A, then B. Newest first.'
+    board: three-posts@lists
+  - say: 'A search for #eclipse pier walks both lists from the top, together, and keeps the posts in both.
+      That''s A. Newest first also means a search can stop once it has enough.'
+    board: three-posts@search
+  - say: 'Beside the lists sits a row per post: its author, time, audience and likes, for ranking. A post
+      takes {{bytes_per_post}} of index in all.'
+  - say: Adding a post means adding its id to one list per word. Reading is fast, but changing an id already
+      in a list is slow. The lists are packed, ids squeezed end to end with no gaps to edit. Remember that.
+    board: map@one-machine
+  - say: One machine can hold all this, for a small app. But our whole index is {{total_posts}} at {{bytes_per_post}}
+      each, so {{index_bytes}}. And posts arrive at {{write_qps}}.
+  term: inverted-index
+- step: split-posts
+  frame: One machine holds about {{shard_mem}} of index in memory, and adds at most {{shard_write_cap}}.
+    We have {{index_bytes}}, and {{write_qps}} on an average day. So the index must be split.
+  ask: The index has to be split over many machines. What decides which machine a post's ids go to?
+  answers:
+    right:
+    - A hash of the post id. The whole post, every word in it, goes to one machine, and posts spread evenly.
+    - 'Split by post, not by word: pick the machine from the post id, so a post is one write.'
+    wrong:
+    - says: Split by word, so a search asks only a few machines
+      breaks: A common word such as 'today' sits in {{common_word_pct}} of posts. Its list alone is {{common_list_bytes}},
+        more than any of our machines holds in memory. And a post becomes a write per word.
+      shows: common-word
+    - says: Split by word, but spread just the big lists over several machines
+      breaks: Then a search for a common word asks many machines again, and a post is still a write per
+        word, a write to each word's machine.
+    - says: Split by time, so old machines go quiet
+      breaks: Every new post lands on the newest machine. That's {{write_qps}} on one machine, more than
+        it adds.
+      shows: split@by-time
+    - says: Keep the last week apart from older posts
+      breaks: Good thinking, and that's the next step. First we need a split that spreads the writes at
+        all.
+  hint: Post A has three words. Count the machines it touches under each way of splitting.
+  beats:
+  - say: 'Each piece of a split is a shard: one machine''s part of the data. There are three ways to cut
+      it. Here''s post A''s three words.'
+    board: split@post-a
+    note: 'shard: one machine''s part'
+  - say: Split by word, and A becomes three writes to three machines. A usual post has twenty words. In
+      a large burst that's {{term_write_msgs}}.
+    board: split@by-word
+  - say: Worse, the word 'today' is in {{common_word_pct}} of posts. Over every post kept, its list is
+      {{common_list_bytes}}. One machine holds {{shard_mem}} in memory.
+    board: common-word
+  - say: Split by time, and every new post lands on the newest shard. That's more than one machine adds.
+    board: split@by-time
+  - say: So split by a hash of the post id. A hash turns the id into a number, spread evenly, and that
+      picks the shard. One write per post, and every shard takes the same share.
+    board: split@by-post
+    note: hash of the post id
+  - say: 'The cost is reads. Any shard may hold a match, so every search asks every shard. Every shard
+      takes every search: {{peak_search_qps}} in the busiest hour.'
+    board: map@split-posts
+  - say: One copy of a shard answers at most {{shard_read_cap}}. Indexing runs on cores of its own, so
+      a copy adds posts at its full rate while it answers. We plan to use {{target_util}} of any limit,
+      and keep a spare.
+  - say: So each shard runs as {{hot_replicas}}, called replicas. Every copy adds every post of its shard.
+  - say: 'Held all in memory, that''s {{all_mem_shards}}, each in {{hot_replicas}}: {{all_mem_machines}}.'
+  term: shard
+- step: recent-first
+  frame: That's {{all_mem_machines}} in memory, nearly all full of old posts. Yet {{recent_share}} of
+    searches are answered in full by the last week alone.
+  ask: Most searches want this week's posts. Why ask a shard of three-year-old posts for every one of
+    them?
+  answers:
+    right:
+    - Split by age first. Keep the last week in memory, split by post id, and move older weeks to disk,
+      read only when needed.
+    - Keep recent posts on their own machines in memory, and read older ones from disk only when the recent
+      ones don't fill a page.
+    wrong:
+    - says: Size the hot shards by memory alone
+      breaks: Memory needs {{hot_shards_mem}}. They'd survive a burst, but at {{mem_sized_load}} of what
+        they can add, well over our planned load, with no room to fall behind or grow.
+      shows: how-many-shards
+    - says: Drop posts older than a week
+      breaks: We were asked to keep {{retention_years}} searchable.
+  hint: Where is a new post written, and which posts do most searches want?
+  beats:
+  - say: 'Split by age first, then by post. The last {{hot_days}} stay in memory, split by a hash of the
+      post id. That''s the hot tier: the recent data, on fast machines, because most reads want it.'
+    board: map@recent-first
+    note: 'hot tier: the last week, in memory'
+  - say: How many hot shards? The last week is {{hot_index_bytes}}, so memory alone needs {{hot_shards_mem}}.
+    board: how-many-shards@memory
+  - say: But a large burst brings {{burst_qps}}. At our planned load a shard adds {{planned_write}}. That
+      needs {{hot_shards_write}}.
+    board: how-many-shards@writes
+  - say: 'So the write rate sets the count, not the memory. We run {{hot_shards}}, each in {{hot_replicas}}:
+      {{hot_nodes}}.'
+  - say: Older posts go to disk a week at a time, {{cold_shards}}. Splitting by time is fine there, since
+      no new posts arrive in an old week. Each week is still split by post id and copied. Up to {{old_search_qps}}
+      reach the newest week in the busiest hour.
+    board: old-and-new@tiers
+  - say: A search asks every hot shard. Only if the page isn't full does it read older weeks, newest first.
+      A small word summary per week lets it skip weeks without the word. It reads several at once, and
+      stops when the page is full or time runs out.
+    board: old-and-new@reading
+  - say: 'The cost: an old search is slower, reading from disk, and a much-liked old post never shows if
+      this week fills the page. Each night the oldest day moves to disk. And a search still asks {{hot_shards}}
+      at once, and waits for the slowest.'
+  term: hot-tier
+- step: slow-shard
+  frame: A search now asks {{hot_shards}} at once. Each one misses its deadline {{slow_shard_pct}} of
+    the time, from a pause or a busy disk. That sounds rare.
+  ask: Each shard misses its deadline one time in a hundred. How often is a search held up, and what should
+    it do?
+  answers:
+    right:
+    - 'Often: with every hot shard asked, {{slow_query_pct}} of searches meet a slow one. So give each
+      shard a deadline and send a partial page.'
+    - The chance grows with every shard asked. Wait only up to a deadline, then merge what came back.
+    wrong:
+    - says: Wait for every shard
+      breaks: Then {{slow_query_pct}} of searches wait on a slow shard.
+      shows: one-late
+    - says: Buy faster machines
+      breaks: Each slow answer gets rarer, but every search still asks every hot shard, so one is still
+        often slow.
+  hint: If each shard is fine 99 times in 100, what's the chance all of them are fine at once?
+  beats:
+  - say: If shards are slow independently, a search meets at least one slow shard {{slow_query_pct}} of
+      the time. Each shard asked adds a chance.
+    board: one-late
+    note: more shards, more slow searches
+  - say: The slowest answers of a service are its tail latency. Asking many shards turns one shard's rare
+      tail into the search's common case.
+    note: 'tail latency: the slowest answers'
+  - say: So give each shard a deadline of {{shard_deadline_ms}}, inside the page's {{page_budget_ms}}.
+      The query service, the servers that take each search, merges what came back by then.
+    board: slow-answer@answers
+  - say: If a shard is missing, the page goes out marked partial.
+    board: slow-answer@deadline
+  - say: A missing shard isn't a missing topic. Shards hold posts picked at random, so we lose a random
+      one of {{hot_shards}} shares of the matches.
+    board: map@slow-shard
+  - say: 'The cost: Leo might miss Maya''s post until he searches again. And now every hot shard''s best
+      comes back in time. Which make Leo''s page?'
+  term: tail-latency
+- step: one-page
+  frame: Leo follows Maya. Her post should rank above a stranger's with the same words. Ravi, who doesn't
+    follow her, may get another order.
+  ask: Every hot shard sends its best matches. How do we pick Leo's page without ranking thousands of
+    posts for him?
+  answers:
+    right:
+    - 'Rank in two stages: a cheap score on each shard, then Leo''s own ranking on the few best, with
+      his follows sent along so followed authors get in.'
+    - Each shard returns its best by match, recency and likes, plus its best by authors Leo follows. Then
+      rank those few for Leo.
+    wrong:
+    - says: Merge by time only
+      breaks: Leo asked for the best posts, and the person and the language count too.
+    - says: Rank every returned post for Leo
+      breaks: 'It works, at a cost: {{rerank_all_cores}} in the busiest hour, mostly for posts that never
+        make the page.'
+    - says: Take each shard's best by the cheap score only
+      breaks: 'Maya''s post is seconds old with no likes. Among thousands of #eclipse posts, it rarely
+        makes her shard''s best {{top_k}}, so following her never counts.'
+      shows: page-from-shards@returned
+  hint: Which part of the ranking needs Leo, and which part doesn't?
+  beats:
+  - say: 'Ranking for Leo needs Leo: whom he follows, and his language. That''s costly per post, so we
+      rank in two stages.'
+  - say: 'First, each shard scores its own matches cheaply: how well they match, how recent, and likes.
+      Likes sit in each post''s row.'
+  - say: Unlike a packed list, a row has a fixed size, so its like count can be overwritten where it
+      sits. A stream of like events does that every few seconds.
+  - say: Each shard sends back its best {{top_k}}. From {{hot_shards}}, that's {{merged_candidates}}.
+      The query service keeps the best {{rerank_pool}} by the cheap score.
+    board: page-from-shards@returned
+  - say: 'But Maya''s post is three seconds old with no likes. Among thousands of #eclipse posts, it rarely
+      makes her shard''s best {{top_k}}.'
+  - say: So the query service first reads whom Leo follows from the follow graph, the store of who follows
+      whom. It sends up to {{follow_cap}} along, the ones he interacts with most. Each shard also sends
+      its best {{followed_k}} by those authors.
+    board: map@one-page
+  - say: 'They join the pool, so Leo''s ranking sees {{rerank_size}}. That''s two-stage ranking: a cheap
+      score on many, a costly one on the few.'
+    board: page-from-shards@ranked
+    note: 'two-stage ranking: cheap, then costly'
+  - say: We count the cost in cores, the processors inside a machine. At {{rerank_cost_s}} a post, ranking
+      {{rerank_size}} for every search takes {{rerank_cores}} in the busiest hour. Ranking all of them
+      would take {{rerank_all_cores}}.
+    board: page-from-shards@page
+  - say: 'The cost: a stranger''s post its shard ranked low is never ranked for Leo. And the index only
+      finds what was added to it. How does Maya''s post get in within seconds?'
+  term: two-stage-ranking
+- step: new-posts
+  frame: Maya posts at 10:05:00. Leo searches at 10:05:03, and her post should be there.
+  ask: Leo searches three seconds after Maya posts. What has to happen in those three seconds, and what
+    can Maya not wait for?
+  answers:
+    right:
+    - Save the post, put it on a log, and answer Maya. The shards read the log and make new posts searchable
+      about every second.
+    - Maya waits only for a durable save. Indexing happens after, from a log each shard copy reads.
+    wrong:
+    - says: Add the post to every copy of its shard before answering Maya
+      breaks: Posting then waits on the slowest of {{hot_replicas}}, and fails when one is down.
+    - says: Rebuild the index every minute
+      breaks: Leo wouldn't see Maya's post for up to a minute.
+  hint: What must be true before Maya is told her post is saved? Does the index have to be part of that?
+  beats:
+  - say: Maya can't wait for the index. Adding her post to every copy of its shard means waiting on the
+      slowest of {{hot_replicas}}, and failing if one is down.
+  - say: So the post service saves her post in the post store, the database that has the final word on
+      every post. Then it appends the post to a log, such as Kafka.
+    board: maya-posts
+    note: 'log: a list that only grows'
+  - say: A log is a list of messages that only grows. Each reader works through it at its own pace, and
+      can go back and read it again. It's split like the hot tier, so each shard has its part.
+  - say: The log keeps copies too, and confirms an append only once they hold it. Otherwise a failed log
+      machine could lose a post Maya was told was saved.
+  - say: The post service marks the post sent, and answers Maya. She's done.
+    board: map@new-posts
+  - say: 'Each copy of her shard reads its part of the log, and adds her post to a segment: a small fresh
+      piece of index in memory. Every {{refresh_s}}, the segment becomes searchable.'
+    board: every-second@indexed
+  - say: A post added twice is harmless. Its id is its key, the value the index files it under, so a
+      copy keeps one.
+  - say: 'The cost: her post is found within about {{refresh_s}} of her answer, not at once. And saving
+      and appending are two writes. A crash between them is handled under Go deeper.'
+  term: log
+- step: big-burst
+  frame: A large burst, {{burst_qps}}, fits the shards we sized. But totality runs from 10:08 to 10:18,
+    and posts reach {{stress_qps}}. Every hot shard together adds {{write_capacity}}.
+  ask: At totality, posts arrive faster than every hot shard together can add them. What happens to the
+    extra?
+  answers:
+    right:
+    - The log holds it. Posting never waits for the index, so nothing is lost. The shards fall behind,
+      catch up later, and searches say how fresh they are.
+    - Let the shards lag, and report the lag. The extra waits on the log.
+    wrong:
+    - says: Add more copies of each shard
+      breaks: Every copy adds every post, so copies add search capacity, not indexing.
+    - says: Throw away what doesn't fit
+      breaks: A late post beats a lost one, and the author was told it was saved.
+    - says: Add shards during the burst
+      breaks: New shards start empty, but each needs {{hot_replicas}} started, and the log must be split
+        again. That takes longer than ten minutes.
+    - says: Size the hot tier for totality
+      breaks: 'It works, at a cost: {{stress_shards}}, all year, for ten minutes that come rarely.'
+  hint: Posting doesn't wait for the index. So what happens if the index falls behind?
+  beats:
+  - say: Here are the rates, to scale. Totality is past what every hot shard together adds.
+    board: eclipse-rates@capacity
+  - say: So let the log hold what the shards can't take yet. Posting never waits for the index, so Maya
+      and everyone else still post. The post store and the log are sized for {{stress_qps}}.
+  - say: The shards fall behind, and catch up once the rate drops. How far behind a reader is from the
+      log's newest message is its consumer lag. Each shard copy reports its own.
+    board: totality@backlog
+    note: 'consumer lag: how far behind'
+  - say: At 10:18, {{backlog_posts}} are waiting. The newest post is found {{lag_end_s}} late, and the
+      search says so. Nothing is lost.
+  - say: For an event known ahead, like an eclipse, we add shards the day before, and split the log into
+      more parts to match. New posts go to them. Old posts stay put, since every search asks every shard.
+  - say: Search is now fast, fresh and ranked. But it shows Ravi posts he may not see.
+  term: consumer-lag
+- step: who-may-see
+  frame: 'At 10:07, Maya posts again, for followers only. Ravi doesn''t follow her, and searches #eclipse.
+    The index holds words, not viewers, so it returns her post to him.'
+  ask: The index holds no viewer. How do we keep Maya's followers-only post from Ravi?
+  answers:
+    right:
+    - 'Check at search time, after ranking: ask the follow graph about the authors of the top posts, drop
+      what fails, and fetch more than a page so it stays full.'
+    - Keep each post's audience in its row, and check the top ranked posts against Ravi's follows, blocks
+      and mutes.
+    wrong:
+    - says: Leave followers-only posts out of the index
+      breaks: Leo follows Maya and must find them.
+    - says: Store in the index who may see each post
+      breaks: Follows and blocks change any second, and every change would rewrite packed lists.
+    - says: Check every match
+      breaks: 'It works, at a cost: thousands of checks for a page of {{page_size}}.'
+  hint: 'Which is cheaper: checking thousands of matches, or a few dozen ranked ones?'
+  beats:
+  - say: 'Each post''s row keeps its audience: public, or followers only. So we check at search time,
+      after ranking.'
+    board: leo-and-ravi@matches
+  - say: The first call to the follow graph, for Ravi's follows, now also brings back whom he blocks and
+      mutes, and who blocks him. Posts by those authors are dropped.
+    board: map@who-may-see
+  - say: Then the query service takes the top {{check_candidates}} of the ranked list, and sends their
+      authors to the follow graph in a second call. The first call held at most {{follow_cap}} follows,
+      so it can't settle them all.
+  - say: Does Ravi follow each author, and is each account still open, not gone private or deleted? It
+      drops what fails. Leo's page has Maya's followers-only post, and Ravi's doesn't.
+    board: leo-and-ravi@pages
+  - say: Why {{check_candidates}} for a page of {{page_size}}? About {{protected_share}} of posts are
+      followers only, so some get dropped. On average, the ones left fill a page {{visible_margin}} over.
+    board: short-page@checked
+  - say: 'That''s over-fetching: asking for more than a page needs, so the filter after it leaves enough.
+      If a page still comes up short, we ask the shards for more.'
+    board: short-page@page
+    note: 'over-fetching: fetch more than a page'
+  - say: The cost is a second call to the follow graph per search. If it's slow, the page still drops
+      the first call's blocks and mutes, and leaves followers-only posts out rather than show them unchecked.
+      Now, remember the problem from the start.
+  term: over-fetching
+- step: deleted-posts
+  frame: Here's the problem from the start. Maya deletes her pier post at 10:20. Its id sits in three
+    lists, on every copy of her shard. By 10:21 no one may see it.
+  ask: Maya's post id sits in packed lists on every copy of her shard. How does it vanish within a minute?
+  answers:
+    right:
+    - Don't touch the lists. Put the delete on a changes log; every query server keeps a list of changed
+      posts and drops them at search time. Clean the index later.
+    - Hide it at read time with a small list of deleted ids on every query server, until the index is
+      rebuilt without it.
+    wrong:
+    - says: Remove the id from every list at once
+      breaks: The lists are packed for reading, and an older shard on disk rebuilds only in bulk. The
+        minute would be missed.
+    - says: Read the post store for every checked post
+      breaks: 'It works, at a cost: {{store_checks}} in the busiest hour, to catch {{deletes_per_day}}.'
+  hint: The query service already checks every post on the page. What small thing could it check against?
+  beats:
+  - say: Don't touch the lists. The post service marks the post gone in the post store, and appends the
+      change to a changes log, kept for days.
+    board: maya-deletes@delete
+  - say: 'Every query server reads the changes log from its own place, and keeps the changed posts in
+      memory. That''s a deny list: items to drop at read time, until the data is cleaned.'
+    board: map@deleted-posts
+    note: 'deny list: drop at read time'
+  - say: The check from the last step drops a deleted post on it. Maya's post is hidden within seconds
+      of 10:20.
+    board: maya-deletes@hidden
+  - say: A post made followers-only goes on the list with its new audience, so Leo still sees it and Ravi
+      doesn't. The shards read the changes log too, and write the new audience into the post's row, like
+      likes.
+  - say: It's small. About {{deletes_per_day}} change, and the list keeps about {{deny_days}} of them,
+      {{deny_list_bytes}} on each query server.
+  - say: The index is cleaned later, when it's rebuilt anyway. The day moving to disk is built from the
+      shard's own rows, leaving deleted posts out. Each older week is rewritten from its rows weekly. An
+      entry leaves the list only once the rewrite that drops its post is confirmed.
+  - say: 'The cost: a deleted post shows while a query server lags the changes log, seconds. A server
+      too far behind stops taking searches. A restarted one loads a saved copy of its list and catches
+      up first.'
+  term: deny-list
+recap:
+- say: Here's the whole system. We started with one index on one machine, and let each number or need
+    break it.
+  board: map
+- say: Size gave us shards split by post id, in copies. Too many machines gave us the last week in memory
+    and older weeks on disk. Slow shards gave us a deadline.
+- say: Ranking for Leo gave us two stages, with his follows sent along. Here's one search, end to end.
+  board: flow-search
+- say: Freshness gave us a log the shards read, and bursts the lag that searches report.
+  board: flow-post
+- say: Privacy gave us a check after ranking, and deletes a list of changed posts on every query server.
+  board: flow-delete
+- say: If you remember one thing, make it this. The index is built to be read, so everything that changes
+    fast is checked at search time.
