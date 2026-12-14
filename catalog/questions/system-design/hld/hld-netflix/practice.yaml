@@ -1,0 +1,183 @@
+# Practice on your own: the plan, and the checkpoints a design must pass, three hints each.
+brief: Design a video streaming service. Subscribers watch on TVs, phones and laptops, start a play at
+  once, follow a falling link, and resume on any device. A plan allows {{max_screens}} at once. At the
+  evening peak {{peak_streams}} are playing, and about {{new_assets_day}} arrive from studios.
+plan:
+- part: 'Scope: the peak, the links, progress and the screen limit'
+  minutes: 5
+- part: A title on every link, and switching mid-play
+  minutes: 10
+- part: Preparing titles, and the player's choice
+  minutes: 10
+- part: Sending at the peak, rights and locked video
+  minutes: 12
+- part: Progress, screens and late reports
+  minutes: 12
+checkpoints:
+- id: weak-link
+  case: Low Tide's best picture needs {{top_mbps}}, and a phone on a weak link gets {{slow_mbps}}. What
+    does the phone play?
+  passes: A smaller rendition, made ahead of time. The device picks the best its link carries.
+  steps:
+  - renditions
+  hints:
+  - Can the phone's link carry the best picture?
+  - The same picture can be made more than once, at different sizes.
+  - Make several renditions once, ahead of time, and let the device pick.
+- id: mid-play-switch
+  case: Ten minutes in, Priya's link falls. Can her phone move to a smaller rendition without a jump?
+  passes: Yes. Every rendition is cut into segments at the same moments, each starting with a full frame,
+    so it switches at the next segment boundary.
+  steps:
+  - segments
+  hints:
+  - Where can a decoder start?
+  - Two files made separately put their full frames in different places.
+  - Cut every rendition at the same moments into segments that start with a full frame.
+- id: deadline
+  case: A new title is {{core_hours_asset}} of encoding, and must be ready within {{ready_h}}. Does your
+    design make it?
+  passes: Yes. Its time is cut into chunks, and each chunk in each rendition is a task, all run at once
+    on a fleet.
+  steps:
+  - prepare
+  hints:
+  - How many cores can one encode keep busy?
+  - A task per rendition is still many hours.
+  - Cut the title's time into chunks, and run a task per chunk per rendition.
+- id: rerun
+  case: One encoding task fails near the end. What's lost, and can a half-written run reach a viewer?
+  passes: Only that task. It returns to the queue after a time limit and runs again alone. Each run writes
+    under its own id, and the manifest names the run it used.
+  steps:
+  - prepare
+  hints:
+  - How big is one task?
+  - Where does a rerun write?
+  - Rerun the task alone under a new run id; mark the title ready last.
+- id: buffer-drain
+  case: Priya's phone is on the top rendition when the link falls to {{slow_mbps}}. Does the picture stop?
+  passes: No. The player sees its buffer fall and steps down after one segment, and the buffer refills.
+  steps:
+  - falling-link
+  hints:
+  - How long does a top segment take to fetch on this link?
+  - Who can see the buffer falling?
+  - Let the player pick each next segment from its speed and buffer.
+- id: first-picture
+  case: Priya presses play on a typical link. How soon does the picture appear?
+  passes: At once. The play starts on a small rendition, whose first segment arrives in {{first_fetch_s}}.
+  steps:
+  - falling-link
+  hints:
+  - What decides how long the first segment takes?
+  - A smaller first segment arrives sooner.
+  - Start low, then climb once the buffer has filled.
+- id: peak
+  case: At the evening peak, you send {{peak_egress_gbps}}. Where do the bits come from?
+  passes: From edge servers inside viewers' networks, with regional caches behind. Only {{origin_gbps}}
+    reaches the video store.
+  steps:
+  - evening-peak
+  hints:
+  - How much does one server send?
+  - Every viewer of a title asks for the same segments by name.
+  - Cache segments near viewers, with a second layer behind.
+- id: stranger
+  case: A stranger asks an edge for one of Low Tide's segments by name. What happens?
+  passes: Refused. The request has no token signed by the playback service, and the edge checks the signature
+    itself.
+  steps:
+  - rights
+  hints:
+  - What does a request carry when Priya's phone asks?
+  - The edge can't look anything up for every segment.
+  - Check rights once at play, and give the player a signed token each edge can check.
+- id: copied-file
+  case: Someone copies Low Tide's segments off a phone. Will they play on a laptop?
+  passes: No. Segments are encrypted once, and the key goes only to a checked play, locked to its secure
+    hardware.
+  steps:
+  - keys
+  hints:
+  - What does a copied file need to play?
+  - Every viewer can still get the same bytes.
+  - Encrypt once, and hand the key only to checked plays.
+- id: tv-to-phone
+  case: Priya stops on the TV at 41:10 and opens the phone a minute later. Where does it start?
+  passes: At 41:10. The pause sent a report at once, saved in a store by profile and title, which the
+    phone's play reads.
+  steps:
+  - resume
+  hints:
+  - Where can the phone see what the TV saved?
+  - When does a player report its position?
+  - Save the spot centrally with each renewal, and at once on pause.
+- id: crash-loss
+  case: The TV loses power in the middle of a play. How much progress is lost?
+  passes: At most one heartbeat, {{renew_s}}.
+  steps:
+  - resume
+  hints:
+  - When did the TV last report?
+  - How often does it report?
+  - A crash loses at most the time since the last heartbeat.
+- id: dead-phone
+  case: Priya's phone dies while the plan's {{max_screens}} are in use. She presses play on another TV.
+    When does she get a screen?
+  passes: Within {{lease_s}} of the phone's last report, when its screen's expiry passes. At once if the
+    phone comes back.
+  steps:
+  - screens
+  hints:
+  - What does the store stop getting from the phone?
+  - A screen could be held only while its device reports.
+  - Give each play an expiry that heartbeats renew, and count only live screens.
+- id: same-moment
+  case: Two devices press play at the same moment, with one screen free. How many get in?
+  passes: One. Taking a screen is one transaction that locks the account's row, so they take turns.
+  steps:
+  - screens
+  hints:
+  - What if both read the count before either adds?
+  - The read and the add must not be split.
+  - Take the screen in one transaction that locks the account first.
+- id: late-report
+  case: The TV's 41:10 report arrives after the phone has saved 52:00. What does the profile keep?
+  passes: 52:00. The phone's play has a newer number, so the store refuses the TV's report.
+  steps:
+  - two-saves
+  hints:
+  - Which play started later?
+  - Device clocks can't be trusted.
+  - Number each play, and write the spot only from the newest.
+self_check:
+  mid:
+  - I asked about the peak, the links, progress and the screen limit.
+  - I made renditions ahead of time, not at play.
+  - I sent video from caches near viewers.
+  - I checked rights when a play starts.
+  senior:
+  - I cut every rendition into segments at the same moments.
+  - I split encoding into chunks of time, with numbers.
+  - I let the player pick each segment from its buffer, and start low.
+  - I checked rights once, with a token each edge can check alone.
+  - I saved progress with regular reports in a store split by account.
+  staff:
+  - I freed a dead device's screen with an expiry, taken in one transaction.
+  - I kept the newest play's place with play numbers, not clocks.
+  - I said what a viewer sees when each part fails.
+  - I covered launch night and a cancelled plan.
+variants:
+- id: live-event
+  title: A live event
+  change: Stream a live football match to millions at once. What changes when segments are made seconds
+    before they're watched?
+- id: downloads
+  title: Downloads for offline viewing
+  change: Let a member download an episode to watch on a plane. How do rights, keys and the screen limit
+    work with no link?
+- id: short-videos
+  title: Short videos from members
+  change: Members upload short clips that others watch at once. What changes when anyone can upload, and
+    titles must be ready in minutes?
