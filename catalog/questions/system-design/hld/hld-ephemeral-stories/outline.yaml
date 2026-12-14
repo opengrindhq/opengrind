@@ -1,0 +1,726 @@
+# Ephemeral Stories: the story's spine, written before any other file, from the question alone.
+# Every other file of the question names these step ids. A number is an id in
+# numbers.yaml; a picture is an id in figures.yaml (map:<step> is the growing map's
+# stage for that step; <figure>:<group> is a staged figure shown up to that group).
+outline: 1
+question: hld-ephemeral-stories
+
+hard: >-
+  Three things. Watching far outnumbers posting, and each person has hundreds of
+  friends, so the tray must be cheap to build on every open. A story must stop at
+  one moment everywhere a copy of it sits, including edge servers that run none of
+  our code. And one big account's story draws tens of thousands of viewers a
+  second, all written to one list.
+
+way_in:
+  main: grow-by-requirement
+  also: [follow-one-thing, grow-by-pressure]
+  why: >-
+    The question asks four things in order: post a story, show the tray, end each
+    story on time, show the owner who watched. Each has a first answer a newcomer
+    can follow, so the story meets them one at a time, starting from one table and
+    one query. Within each, a number from the question breaks the simple answer:
+    a lookup per friend on every open, a day of video through our servers, one
+    story's viewers on one partition. One story, Ines's, is followed through every
+    step, from a train with a bad signal to the moment it stops playing. The
+    problem set in the question (an edge copy made a minute before the end, asked
+    for a minute after) is paid off in step 7, once the edge exists.
+
+example:
+  story: >-
+    Ines posts a short video from a train at 18:00 on Friday, on a bad signal. It
+    ends at 18:00 on Saturday. Her friend Dev opens his tray, sees her ring, and
+    taps it. Ines checks who watched. Kai, a singer with {{celebrity_followers}},
+    posts at 20:00 and a big share of his followers rush in. On Saturday at 18:00 Ines's
+    story stops, wherever a copy of it is.
+  small: >-
+    The problem to keep in mind, set in the question: Dev opens his tray at 17:58
+    on Saturday, and his phone now holds the link to Ines's video. At 17:59 Ana,
+    another friend near Dev, watches it, so the edge server near them keeps a copy.
+    At 18:01 Dev taps Ines's ring. The edge has the bytes and Dev has the link.
+    What stops it playing? Step 7 pays it off: the link carries the end time,
+    signed, and the edge checks it on every request, even from its own copy. A
+    request at 18:00:00 or later is refused; one at 17:59:59 plays. For the tray,
+    a tiny case: Dev has eight friends and two of them, Ines and Ana, have a live
+    story, so building his tray needs two story reads, not eight.
+  values:
+    poster: Ines
+    viewer: Dev
+    friend: Ana
+    big_name: Kai
+    posted: 'Friday 18:00'
+    ends: 'Saturday 18:00'
+    edge_copy: 'Saturday 17:59'
+    late_tap: 'Saturday 18:01'
+    kai_posts: 'Friday 20:00'
+    dev_friends_small: [Ines, Ana, Bo, Cy, Eli, Fay, Gus, Hal]
+
+scope:
+  asks:
+    - you: How many people use it, and how often do they post and watch?
+      them: About {{dau}} a day. A fifth post, about two stories each. Each person opens the tray about eight times and watches about thirty stories.
+    - you: How many friends, and how many have a story at once?
+      them: About {{friends}} each, and about a fifth have a live story at any moment. A few accounts have {{celebrity_followers}}.
+    - you: When exactly does a story end?
+      them: '{{story_hours}} after it was posted. It must never play after that, even from a copy near the viewer. Freeing the space can come a little later.'
+    - you: How fresh must the tray be?
+      them: A friend's new story should show within a minute or so. Your own shows at once.
+    - you: Who sees the views, and how exact must they be?
+      them: Only the owner, as a list and a count, while the story lives. They may lag by seconds, but nobody is listed twice.
+    - you: What about bad connections?
+      them: Photos and short videos. An upload must survive a dropped signal, and a retry must never post twice.
+  must:
+    - Post a photo or a short video as a story that ends {{story_hours}} after it's posted.
+    - Show each person a tray of friends with a live story. Tapping one plays that friend's stories in order, oldest first.
+    - Never show or play a story after its end, even from a copy near the viewer.
+    - Show the owner who viewed their story, and how many, while it lives.
+  well:
+    - '{{dau}} people a day. Watching outnumbers posting by {{read_write_ratio}}.'
+    - The tray opens in about a fifth of a second.
+    - A new story reaches friends' trays within about a minute.
+    - Views may lag by seconds. A viewer is never listed twice.
+  not_now:
+    - Making and editing media, and filters.
+    - Replies, close-friend lists and highlights. All three come back as variants for practice.
+    - Ads and moderation.
+    - The friend graph's own design. We ask it for a person's friends and take the answer.
+
+numbers_that_matter:
+  - n: read_write_ratio
+    decides: 'Watching outnumbers posting, so the tray and the media are where the work is.'
+  - n: peak_tray_qps
+    decides: 'Every one of these opens builds or reads a tray. A cost per open is multiplied by it.'
+  - n: tray_entries
+    decides: 'Only this many of {{friends}} have anything to show, so the tray need only ask about them.'
+  - n: peak_egress
+    decides: 'Video at peak. It can''t pass through our own servers.'
+  - n: hot_view_qps
+    decides: 'One big account''s story at its start, far more than one partition writes.'
+
+steps:
+  - id: one-story
+    title: Post a story that ends in a day
+    reason:
+      kind: requirement
+      says: 'Ines posts a short video. It must play for her friends for a day, and then never again.'
+    idea: >-
+      Two stores behind a story server. The video's bytes go to an object store,
+      such as S3, a store of files by name. A row goes in a stories table, split
+      across database nodes by owner: the story's id, its owner, its kind, the
+      media's name, and an end time. The database sets the end time from its own
+      clock, the post time plus {{story_hours}}, so one clock decides.
+      Every read asks for rows whose end time is still ahead, so an ended story
+      is never returned, whether or not its row is gone. The post is confirmed
+      only once the bytes and the row are both stored, and the row is on a second
+      node; each slice of the table is kept on three, so a node's failure loses
+      no confirmed story.
+    moves: [simplest-design, real-sql]
+    cost: >-
+      Every read compares a time. Ended rows and bytes stay until something
+      removes them, and step 8 comes back to that.
+    leaves_open: Ines is on a train. Her upload drops halfway, and her phone tries again.
+    numbers: [story_hours]
+    term: object-store
+    pictures: [map:one-story, story-row, 'story-day:the-day']
+    ask: Ines posts a video that must vanish after a day. What do we store, and who decides when it ends?
+    wrong:
+      - says: 'Delete the row with a job when the day is up'
+        breaks: 'a job that runs late leaves the story playing for as long as it''s late'
+      - says: 'Let the phone send the end time'
+        breaks: 'phone clocks are wrong, and a phone could send any time at all'
+    exit: Why does the database's clock set the end time, and why does every read check it?
+
+  - id: retry-upload
+    title: Finish an upload on a bad signal
+    reason:
+      kind: example
+      says: >-
+        Ines's train enters a tunnel halfway through the upload. Then, once the
+        bytes are in, the reply to her post is lost, so her phone sends the post
+        again.
+    idea: >-
+      Make every retry safe. The phone sends the video in parts, and the object
+      store keeps each part it gets; after a drop, the phone asks which parts
+      arrived and sends the rest. The post itself carries an idempotency key, an
+      id the phone picks once for this post and sends with every try. The stories
+      table keeps that key under a unique constraint on owner and key, so a second
+      try finds the first row and returns it, instead of making a second story.
+    moves: [tiny-example]
+    worked: >-
+      Ines's video goes in parts. Parts one to three arrive, then the tunnel.
+      Out of the tunnel, her phone asks, hears "three", and sends four and five.
+      It posts with its key. The row is written, but the reply is lost. The phone
+      posts again with the same key, and gets back the same story.
+    cost: >-
+      The object store holds parts of uploads that are never finished. A rule on
+      the store drops unfinished uploads after a day.
+    leaves_open: Ines's story is stored. Dev opens the app. How does he see it?
+    numbers: []
+    term: idempotency-key
+    pictures: [upload-parts, map:retry-upload]
+    ask: Ines's upload drops halfway, and later the reply to her post is lost. What must the phone and the server do so she ends up with exactly one story?
+    wrong:
+      - says: 'Start the upload again from the beginning'
+        works_at_a_cost: 'on a bad signal a large video may never finish, and every try sends every byte again'
+      - says: 'Refuse a post whose video matches a recent one'
+        breaks: 'Ines may post the same clip twice on purpose, and comparing videos is slow'
+    exit: How does a retried post find the first one instead of making a second?
+
+  - id: build-on-open
+    title: Show the tray of friends' stories
+    reason:
+      kind: requirement
+      says: 'Dev opens the app. Across the top, a ring for each friend with a live story. Tapping Ines''s plays her stories, oldest first.'
+    idea: >-
+      Build the tray when it's opened. The tray server asks the friend graph for
+      Dev's friends, then asks the stories table, friend by friend, for each one's
+      live stories: one read by owner. Friends with any go in the tray, the latest
+      poster first. Each entry holds that friend's live stories, oldest first, each
+      with a link to its media, so a tap plays at once and runs on to the next
+      friend. Nothing is prepared ahead, and the tray is never stale.
+    moves: [simplest-design, real-sql]
+    cost: Every open asks about every friend, {{friends}} lookups for one tray.
+    leaves_open: That's fine for a small app. At our size, multiply it by every open.
+    numbers: [friends]
+    term: fan-out-on-read
+    pictures: [map:build-on-open, 'dev-opens:all-eight']
+    ask: Dev opens the app. What's the simplest way to show him which friends have a live story?
+    wrong:
+      - says: 'When Ines posts, write her story into every friend''s stored tray'
+        works_at_a_cost: 'a write for every friend on every post, and a stored tray for every person. Step 4 counts it against building at open.'
+      - says: 'Show the newest stories of everyone'
+        breaks: 'Dev sees strangers, not his friends'
+    exit: How many lookups does one tray cost when we build it at open?
+
+  - id: live-friends
+    title: Ask only the friends who have a story
+    reason:
+      kind: number
+      n: naive_head_reads
+      against: head_node_reads
+      says: 'A read per friend on every open is {{naive_head_reads}} at peak. One database node answers {{head_node_reads}}.'
+    idea: >-
+      Most reads find nothing: a person has {{friends}}, and only {{tray_entries}}
+      have a live story. So each tray server keeps in memory the users who have
+      one, each with their latest end time. The stories table's change data
+      capture, a stream of every change it makes, adds a user when they post. An
+      expired user is skipped on read, so a late sweep only frees memory; a sweep
+      every few minutes drops them. To build Dev's
+      tray, the server keeps only the friends in that set, and reads just their
+      live stories, all at once; a read slower than a tenth of a second is dropped
+      and the tray ships without that friend. Each entry is a user id and a time,
+      so the whole set is {{active_set_bytes}}, a few times that in memory, and
+      fits on every tray server. The set alone could
+      draw the rings; we still read the stories, so the tray carries links and a
+      tap plays at once.
+    moves: [breaking-number, options-with-verdicts, tiny-example]
+    worked: >-
+      Dev has eight friends. Ines and Ana have a live story. The set says so, so
+      the server makes two reads, not eight.
+    options:
+      - try: 'Add database nodes until the reads fit'
+        verdict: 'works at a cost'
+        why: 'about {{naive_nodes}}, nearly all their work finding nothing'
+      - try: 'Write each new story into every friend''s stored tray'
+        verdict: 'works at a cost'
+        why: >-
+          {{write_fanout_peak}} at peak, fewer than the {{live_head_reads}} we are
+          about to make. But every person keeps a stored tray, one of Kai's posts
+          takes {{celeb_push_s}}, even at {{tray_write_rate}} for that post alone, and an early delete must
+          reach every copy.
+      - try: 'Draw the rings from the set, and read a friend''s stories only at a tap'
+        verdict: 'works at a cost'
+        why: 'no story reads at open, but every tap, and every move to the next friend, waits for a read before it plays'
+      - try: 'Keep the set of users with a live story, and read only friends in it'
+        verdict: 'our pick'
+    cost: >-
+      Each tray server holds the set and follows the stream. A friend's new story
+      reaches Dev's tray once the stream reaches his server, a few seconds later.
+      We read more than pushing would write; we take that for no stored trays and
+      no burst when Kai posts.
+    leaves_open: >-
+      That's {{live_head_reads}} at peak, and Dev opens the tray again and again
+      within a minute, getting the same answer.
+    numbers: [naive_head_reads, head_node_reads, tray_entries, naive_nodes, active_set_bytes, write_fanout_peak, live_head_reads, celeb_push_s]
+    term: change-data-capture
+    pictures: ['dev-opens:two-live', 'open-load:live-only', two-trays, tray-server, map:live-friends]
+    ask: At peak, a read per friend per open is {{naive_head_reads}}. Most of those friends have no story. What could we skip?
+    wrong:
+      - says: 'Write each new story into every friend''s tray'
+        works_at_a_cost: '{{write_fanout_peak}}, fewer than our reads, but a stored tray for every person and {{celeb_push_s}} for one of Kai''s posts'
+      - says: 'Keep a table of users with a live story, and look each friend up in it'
+        breaks: 'still a lookup per friend, now in a different table'
+    exit: Why can each tray server hold every user with a live story, and how does a user leave it?
+
+  - id: tray-cache
+    title: Reuse a tray for a minute
+    reason:
+      kind: number
+      n: live_head_reads
+      against: head_node_reads
+      says: >-
+        Reading only live friends is {{live_head_reads}} at peak, about
+        {{live_head_nodes}}. It fits. But opens come in bursts: Dev goes back to
+        his tray between friends' stories, and gets the tray he saw seconds ago.
+    idea: >-
+      Keep each finished tray in a cache, a fast store in memory, keyed by the
+      viewer. A tray lives a minute at most, and never past the earliest end time
+      among its stories. A hit still drops any story whose end has passed. We
+      assume {{tray_miss_pct}} of opens miss, and measure it once live. Then
+      story reads fall to {{head_reads_peak}}, about {{head_nodes}}. This is a
+      trade, not a rescue: the reads fell, and a tray can now be a minute behind.
+    moves: [options-with-verdicts]
+    options:
+      - try: 'No cache: build every tray at open'
+        verdict: 'works at a cost'
+        why: 'about {{live_head_nodes}} for the story reads'
+      - try: 'Cache each author''s live stories, shared by all their friends'
+        verdict: 'works at a cost'
+        why: 'the database reads fall as far, with no stale minute, but every open still gathers one entry per live friend from many cache nodes'
+      - try: 'Cache each viewer''s tray for a minute, never past its earliest end'
+        verdict: 'our pick'
+    cost: >-
+      A friend's new story can take about a minute to show. Ines's own app shows
+      her story at once, without asking the tray.
+    leaves_open: Dev taps Ines's ring. The tray holds a link. Where do the bytes come from?
+    numbers: [live_head_reads, live_head_nodes, tray_miss_pct, head_reads_peak, head_nodes]
+    term: time-to-live
+    pictures: [tray-reuse, 'open-load:after-cache', map:tray-cache]
+    ask: Dev opens his tray four times in a minute, between friends' stories. Must we build it four times?
+    wrong:
+      - says: 'Cache the tray for an hour'
+        breaks: 'a friend''s new story would take an hour to show, and we agreed on about a minute'
+      - says: 'Cache it for a minute, and serve whatever is in it'
+        breaks: 'a story that ended twenty seconds ago would still show in Dev''s tray'
+    exit: Why does a cached tray live no longer than its earliest end, and what does a hit still check?
+
+  - id: from-the-edge
+    title: Send the video from near the viewer
+    reason:
+      kind: number
+      n: peak_egress
+      says: 'Stories are watched {{peak_view_qps}} at peak, at about {{avg_media_bytes}} each: {{peak_egress}} of media, far more than our servers should pass on.'
+    idea: >-
+      The tray hands out links to the media, and the phone fetches the bytes from
+      a CDN, a network of edge servers near viewers that keep copies of what's
+      asked for. An edge with no copy fetches it from the object store once, and
+      keeps it. The object store sends {{origin_egress}}, since the edges
+      answer all but {{cdn_miss_pct}} of requests.
+    moves: [breaking-number]
+    cost: >-
+      Copies of Ines's video now sit on edge servers we don't run code on, kept
+      as long as each edge likes.
+    leaves_open: >-
+      The problem from the start. Saturday 17:59, the edge near Dev copies Ines's
+      video for Ana. At 18:01 Dev taps her ring. What stops it playing?
+    numbers: [peak_view_qps, avg_media_bytes, peak_egress, origin_egress, cdn_miss_pct]
+    term: cdn
+    pictures: [media-load, map:from-the-edge]
+    ask: Dev taps Ines's ring. At peak, {{peak_egress}} of media is being watched. Where should the bytes come from?
+    wrong:
+      - says: 'From the tray servers, which read the object store'
+        breaks: 'every byte of every view passes through our servers twice'
+      - says: 'Straight from the object store'
+        works_at_a_cost: 'far from most viewers, and every view of a popular video reads it again'
+    exit: What does an edge server do when it has no copy, and what share of requests reaches the object store?
+
+  - id: end-everywhere
+    title: Stop a story at its end, everywhere
+    reason:
+      kind: example
+      says: >-
+        Ines's story ends Saturday at 18:00. At 17:58 Dev opened his tray, so
+        his phone holds the link. At 17:59 the edge near him copied the video for
+        Ana. At 18:01 Dev taps. The table and the tray already check the end, but
+        the edge never asks them.
+    idea: >-
+      Put the end time in the link. The tray server signs each link with a secret
+      the CDN shares: the media's name, the story's end time, and a signature over
+      both. The edge checks the signature and the time first, on every request,
+      and only then looks up its copy, by the media's name alone. Before 18:00:00
+      it plays; at 18:00:00 or later it refuses, even with the bytes in hand. The
+      object store is private to the CDN, so nobody can go around the edge. An
+      edge keeps a copy no longer than the link's end. The phone's own bytes are a
+      copy too: the app checks each story's end before playing it, on the
+      server's time, which every tray carries.
+    moves: [wrong-answer-failing, options-with-verdicts]
+    options:
+      - try: 'A job that deletes ended stories, and tells the CDN to drop its copies'
+        verdict: breaks
+        why: 'a late job, or a slow drop at one edge, leaves the story playing for as long as it''s late'
+      - try: 'Tell each edge to keep its copy only until the end'
+        verdict: breaks
+        why: 'an edge may keep a copy past its expiry, and once it''s dropped, the next request fetches the bytes again from the object store'
+      - try: 'The end time in a signed link, checked on every request'
+        verdict: 'our pick'
+    cost: >-
+      Every edge request checks a signature and a time. The edge compares with its
+      own clock, so a story ends early or late by that clock's error; clocks are
+      kept in sync, with an alert on drift (Go deeper). A video
+      already being sent at 18:00 finishes.
+    leaves_open: >-
+      Nothing ended can play. But the bytes and rows are still there, a day's
+      worth more every day.
+    numbers: []
+    term: signed-url
+    pictures: [late-tap, copies, three-ends, media-link, map:end-everywhere]
+    ask: The edge near Dev holds Ines's video, and Dev's phone holds the link. He taps one minute after the end. What stops it?
+    wrong:
+      - says: 'A job deletes the story at its end'
+        breaks: 'the job is late by however long it''s late, and the edge''s copy isn''t touched'
+      - says: 'Set the edge''s copy to expire at the end'
+        breaks: 'the next request after it expires fetches the bytes again from the object store'
+    exit: Which places hold a copy of Ines's story, and what stops each one from playing it at 18:00 or later?
+
+  - id: free-space
+    title: Free the space after the end
+    reason:
+      kind: number
+      n: daily_media_bytes
+      says: 'Nothing ended can play, but {{daily_media_bytes}} of media is written every day and never removed.'
+    idea: >-
+      A sweeper, a background job, reads ended stories from each partition's index
+      on the end time, oldest first. For each, it deletes the media, then the row. It
+      removes as many as are posted, over a day. If it runs
+      late, only space is held longer; no story plays, since every read already
+      checks the end. A crash between storing the bytes and writing the row
+      leaves media with no row; a rule on the object store drops any media older
+      than two days.
+    moves: [options-with-verdicts]
+    options:
+      - try: 'Only a rule on the object store that drops media after two days'
+        verdict: 'works at a cost'
+        why: 'it runs about once a day, so the store holds up to three days of media, three times what we need'
+      - try: 'A sweeper that removes each story soon after its end, with the rule as a backstop'
+        verdict: 'our pick'
+    cost: A job to run and watch. Its lag is the age of the oldest ended story whose bytes remain.
+    leaves_open: Ines wants to know who watched her story.
+    numbers: [daily_media_bytes]
+    term: null
+    pictures: ['story-day:bytes-freed', after-the-end, map:free-space]
+    ask: Ended stories can't play. Must we still delete them, and how soon?
+    wrong:
+      - says: 'Never delete; nothing ended plays anyway'
+        breaks: '{{daily_media_bytes}} more every day, for nothing'
+    exit: If the sweeper stops for a day, what can a viewer play, and what grows?
+
+  - id: who-watched
+    title: Show Ines who watched
+    reason:
+      kind: requirement
+      says: 'Ines opens her story and wants the list of who watched it, and how many.'
+    idea: >-
+      Dev's phone reports a view once the story starts playing. The story server
+      puts the report on a queue, a list of work kept in order until it's done, and
+      answers at once. A recorder reads the queue and writes one row per viewer,
+      keyed by story and viewer, in a view store split by story. A queue can hand
+      over the same report twice; the key refuses the second row. The story's count
+      sits in the same partition, so one transaction adds the row and, only if it
+      was new, adds one to the count. Each row keeps the story's end time, and the
+      store drops it a little after.
+    moves: [options-with-verdicts]
+    options:
+      - try: 'Write the row inside the report call'
+        verdict: 'works at a cost'
+        why: 'the call waits on the view store, and when that store is slow or down, every report fails and phones retry at once'
+      - try: 'One counter per story'
+        verdict: breaks
+        why: 'Ines asked who, not only how many'
+      - try: 'A queue, then one row per viewer, keyed by story and viewer'
+        verdict: 'our pick'
+    cost: >-
+      Counts lag by seconds. A view store outage only delays them, as long as the
+      queue keeps the reports longer than the outage.
+    leaves_open: Kai posts at 20:00. Every view of his story goes to one story's rows.
+    numbers: [peak_view_qps]
+    term: message-queue
+    pictures: [view-path, same-view-twice, map:who-watched]
+    ask: Dev watches Ines's story. How does Ines get a list of viewers with Dev on it exactly once?
+    wrong:
+      - says: 'One counter per story'
+        breaks: 'it says how many, not who'
+      - says: 'Split each story''s viewers over many partitions'
+        works_at_a_cost: 'Ines''s story gets a few views a minute; step 10 needs that for Kai, not her'
+    exit: Why does a repeated view report never list Dev twice?
+
+  - id: kai-crowd
+    title: Spread one story's viewers
+    reason:
+      kind: number
+      n: hot_view_qps
+      against: partition_writes
+      says: >-
+        Kai's story gets {{hot_view_qps}} in its first minutes, all keyed by one
+        story, so all on one partition of the view store. One partition records
+        {{partition_writes}}, each a row and its count, and we plan to use half.
+    idea: >-
+      Split the story's viewer list into buckets. The bucket is a hash of the
+      viewer's id, so Dev always lands in the same one, and the unique key, now
+      story, bucket and viewer, still refuses his second row. The queue is split
+      by story and viewer too, since a queue partition keyed by story alone would
+      be just as hot. Each bucket keeps its own count. Kai's story gets
+      {{hot_buckets}}, set when he posts, from his follower count; most stories
+      get one. Kai reads every bucket's count and adds them up, and pages through
+      the list. Kai's tray side is fine: his newest story is read
+      {{celeb_head_reads}}, far below one node's {{head_node_reads}}.
+    moves: [breaking-number, options-with-verdicts]
+    options:
+      - try: 'Add partitions'
+        verdict: breaks
+        why: 'every row of Kai''s story still has the same key, so it still lands on one'
+      - try: 'Put each report in a random bucket'
+        verdict: breaks
+        why: 'a repeated report lands in another bucket, and Dev is listed twice'
+      - try: 'Buckets by a hash of the viewer'
+        verdict: 'our pick'
+    cost: >-
+      The owner reads several buckets and merges them. The bucket count is fixed
+      at posting, so a small account's story that suddenly goes viral stays in
+      one bucket.
+    leaves_open: Nothing. This is the final design.
+    numbers: [hot_view_qps, partition_writes, hot_buckets, celeb_head_reads, head_node_reads]
+    term: hot-key
+    pictures: [kai-rush, kai-viewers, map:kai-crowd]
+    ask: Kai's story gets {{hot_view_qps}}, and one partition records {{partition_writes}}. What do we do?
+    wrong:
+      - says: 'Add partitions to the view store'
+        breaks: 'all of Kai''s rows share one key, so they stay on one partition'
+      - says: 'Spread reports over buckets at random'
+        breaks: 'a repeated report can land in a second bucket, so Dev is listed twice'
+    exit: Why must the bucket come from the viewer, and what does Kai read to see his count?
+
+final:
+  picture: map:final
+  flows:
+    - id: flow-post
+      title: Ines posts a story
+      lines:
+        - Ines's phone sends the video in parts to the object store, through the story server.
+        - It posts with its idempotency key. The database writes the row and sets the end time from its own clock.
+        - The story server answers. Ines's own app shows her ring at once.
+        - The change stream adds Ines to every tray server's set, with her end time.
+    - id: flow-open
+      title: Dev opens his tray and taps Ines
+      lines:
+        - Dev opens the app. His tray isn't in the cache.
+        - The tray server gets his friends and keeps those in its set whose end time is ahead.
+        - It reads each one's live stories, oldest first, signs a link per story with its end time, and caches the tray.
+        - Dev taps Ines. His app checks her story's end, and the edge checks the link's signature and end time, then sends the video from its copy.
+        - Dev's phone reports the view. The story server puts it on the queue and answers.
+        - A recorder writes Dev's row into Ines's story and adds one to its count.
+    - id: flow-end
+      title: Ines's story ends
+      lines:
+        - At 18:00:00 on Saturday, every read of the row and every edge check refuses Ines's story.
+        - Cached trays drop it on their next hit, and expire by then anyway.
+        - Soon after, the sweeper deletes her video and then her row.
+        - A little later, the view store drops her viewers' rows.
+  stored: stores
+
+recap:
+  picture: map:final
+  check_yourself: from-exits
+
+go_deeper:
+  - id: cold-start
+    title: 'A tray server restarts at peak'
+    covers: 'an empty set copied from another tray server with its stream position, or rebuilt from the end-time index if all restart; staying out of the pool until caught up; an alert on stream lag; the cache lost whole; and one viewer''s opens sent to one server, so one build answers them'
+    pictures: [cold-tray]
+  - id: direct-upload
+    title: 'Uploads that skip our servers'
+    covers: 'short-lived upload links straight to the object store, and the upload bytes at peak'
+  - id: view-outage
+    title: 'The view store is down for twenty minutes'
+    covers: 'what the queue keeps and for how long, how long the backlog takes to drain at twice the normal rate, a report the phone couldn''t send, and one view store node failing over'
+    pictures: [view-outage]
+  - id: clocks
+    title: 'Whose clock ends a story?'
+    covers: 'the database sets it, edges compare it, drift and its alert, and a video already playing at the end'
+  - id: surprise-viral
+    title: 'A small account goes viral'
+    covers: 'doubling a live story''s bucket count when one bucket runs hot, and checking every earlier bucket so nobody is listed twice'
+  - id: unwatched-first
+    title: 'Putting unwatched friends first'
+    covers: 'the phone keeps what it has played, so the order needs no state on our side'
+  - id: delete-early
+    title: 'Ines deletes a story early, or blocks Dev'
+    covers: 'signed links and edge copies stay good until the end, so a queued delete retries until the row, the bytes and the CDN purge all succeed; edges may serve during the purge, cached trays age out within a minute, and a phone plays its copy until its next tray; shorter links shrink a block''s window'
+  - id: other-ways
+    title: 'Other ways'
+    covers: 'pushing small accounts'' stories into trays and pulling big ones, several regions, replies and highlights'
+
+pictures:
+  - id: question
+    shows: 'Dev''s tray: a ring per friend with a live story, and tapping one plays her stories in order'
+    kind: 'question picture'
+    look: sketch
+    where: question
+  - id: late-tap
+    shows: 'Saturday: Dev opens at 17:58, the edge copies at 17:59, the end at 18:00, Dev taps at 18:01'
+    kind: 'timeline with the edge, two stages'
+    look: sketch
+    where: [question, end-everywhere]
+    stages: [the-tap, the-check]
+  - id: map
+    shows: 'The system, a stage per step'
+    kind: 'growing system map'
+    look: sketch
+    where: 'every step'
+    stages: [one-story, retry-upload, build-on-open, live-friends, tray-cache, from-the-edge, end-everywhere, free-space, who-watched, kai-crowd]
+    note: 'the tray server comes at build-on-open; its set and the change stream at live-friends; the cache at tray-cache; the CDN at from-the-edge; the sweeper at free-space; the queue, recorder and view store at who-watched'
+  - id: story-row
+    shows: 'The stories table and the query that reads only live rows'
+    kind: 'table and SQL'
+    look: clean
+    where: one-story
+  - id: story-day
+    shows: 'Ines''s story on a time axis: posted, live, the end, the bytes freed'
+    kind: 'bands on a time axis'
+    look: clean
+    where: [one-story, free-space]
+    stages: [the-day, bytes-freed]
+  - id: upload-parts
+    shows: 'Parts sent, a tunnel, the rest sent, a post sent twice with one key'
+    kind: step-through
+    look: sketch
+    where: retry-upload
+  - id: dev-opens
+    shows: 'One open of Dev''s tray: eight friends asked, then only the two with a story'
+    kind: 'hand-made drawing, two stages'
+    look: sketch
+    where: [build-on-open, live-friends]
+    stages: [all-eight, two-live]
+  - id: open-load
+    shows: 'Story reads a second at peak against one node, to scale'
+    kind: 'bar chart to scale'
+    look: clean
+    where: [live-friends, tray-cache]
+    stages: [live-only, after-cache]
+    note: 'every friend, then live friends only, then after the cache'
+  - id: two-trays
+    shows: 'Ines posts: written into every friend''s tray, or found when each tray is built'
+    kind: 'side-by-side drawing'
+    look: sketch
+    where: live-friends
+  - id: tray-server
+    shows: 'A tray server''s set of users with a live story, fed by the change stream'
+    kind: 'hand-made drawing'
+    look: sketch
+    where: live-friends
+  - id: tray-reuse
+    shows: 'Dev''s opens in one minute: a build, hits, a story ending, a rebuild'
+    kind: timeline
+    look: clean
+    where: tray-cache
+  - id: media-load
+    shows: 'Media bytes a second at peak, and what reaches the object store'
+    kind: 'bar chart to scale'
+    look: clean
+    where: from-the-edge
+  - id: copies
+    shows: 'Every place a copy of Ines''s story lives, the phone''s own bytes included'
+    kind: 'hand-made drawing'
+    look: sketch
+    where: end-everywhere
+  - id: three-ends
+    shows: 'Three ways to end a story, and when each one stops it playing'
+    kind: 'bands on a time axis'
+    look: clean
+    where: end-everywhere
+  - id: media-link
+    shows: 'A media link: the name, the end time, the signature, and the edge''s check'
+    kind: 'annotated drawing'
+    look: sketch
+    where: end-everywhere
+  - id: after-the-end
+    shows: 'The sweeper''s pass over Ines''s story: the media, then the row'
+    kind: step-through
+    look: sketch
+    where: free-space
+  - id: view-path
+    shows: 'A play from the edge, and its view report through the queue'
+    kind: 'numbered flow, animated'
+    look: sketch
+    where: who-watched
+  - id: same-view-twice
+    shows: 'Dev''s view report delivered twice, and the second row refused'
+    kind: step-through
+    look: sketch
+    where: who-watched
+  - id: kai-rush
+    shows: 'Writes a second to Kai''s story against one partition, to scale'
+    kind: 'bar chart to scale'
+    look: clean
+    where: kai-crowd
+  - id: kai-viewers
+    shows: 'Kai''s viewers hashed into buckets, and the counts added up'
+    kind: 'hand-made drawing'
+    look: sketch
+    where: kai-crowd
+  - id: flow-post
+    shows: 'Ines posts a story'
+    kind: 'numbered flow, animated'
+    look: sketch
+    where: final
+  - id: flow-open
+    shows: 'Dev opens his tray and taps Ines'
+    kind: 'numbered flow, animated'
+    look: sketch
+    where: final
+  - id: flow-end
+    shows: 'Ines''s story ends'
+    kind: 'numbered flow'
+    look: sketch
+    where: final
+  - id: stores
+    shows: 'What''s stored where, and when each thing goes'
+    kind: tables
+    look: clean
+    where: final
+  - id: cold-tray
+    shows: 'Two opens of one viewer while the cache is cold, answered by one build'
+    kind: timeline
+    look: clean
+    where: 'go deeper'
+  - id: view-outage
+    shows: 'Two views through a view store outage'
+    kind: timeline
+    look: clean
+    where: 'go deeper'
+
+# numbers_draft: each number the story shows, with its formula sketch. Givens from the
+# old solution.yaml unless marked new. Values checked with python.
+# Givens:
+#   dau 500 million people a day; tray_opens 8 a day each; posters_pct 20%; stories_per_poster 2
+#   watch_per_user 30; friends 300; active_pct 20% (review: a fifth post daily, stories live a day)
+#   peak_factor 3; tray_miss_pct 40% (an assumption, measured once live)
+#   photo 70% at 300 KB, video 30% at 3 MB; stored_factor 1.5; cdn_miss_pct 5%
+#   head_node_reads 100,000 a second; target_util 50%; spare_nodes 1
+#   celebrity_followers 50 million; hot_view_pct 40% within hot_window_s 600 s
+#   partition_writes 5,000 a second; tray_write_rate 1 million a second; story_hours 24
+#   live_entry_bytes 16 (new); clock_alert_s 1 (new); outage_min 20 (new, go deeper)
+# Formulas:
+#   stories_day       = dau * posters_pct * stories_per_poster       (200 million; aside)
+#   post_qps          = stories_day / DAY                            (about 2,300 a second)
+#   peak_post_qps     = post_qps * peak_factor                       (about 6,900 a second; aside)
+#   peak_tray_qps     = dau * tray_opens / DAY * peak_factor         (about 139,000 opens a second)
+#   peak_view_qps     = dau * watch_per_user / DAY * peak_factor     (about 521,000 a second)
+#   read_write_ratio  = dau * watch_per_user / stories_day           (75)
+#   tray_entries      = friends * active_pct                         (60)
+#   naive_head_reads  = peak_tray_qps * friends                      (about 41.7 million a second)
+#   naive_nodes       = ceil(naive_head_reads / (node * util)) + spare  (835)
+#   live_head_reads   = peak_tray_qps * tray_entries                 (about 8.33 million a second)
+#   live_head_nodes   = ceil(live_head_reads / (node * util)) + spare   (168)
+#   head_reads_peak   = live_head_reads * tray_miss_pct              (about 3.33 million a second)
+#   head_nodes        = ceil(head_reads_peak / (node * util)) + spare   (68)
+#   write_fanout_peak = peak_post_qps * friends                      (about 2.08 million a second)
+#   celeb_push_s      = celebrity_followers / tray_write_rate        (50 seconds)
+#   active_set_bytes  = dau * posters_pct * live_entry_bytes         (1.6 GB)
+#   avg_media_bytes   = photo/video mix                              (1.11 MB)
+#   daily_media_bytes = stories_day * avg_media_bytes * stored_factor (333 TB)
+#   peak_egress       = peak_view_qps * avg_media_bytes              (about 578 GB a second)
+#   origin_egress     = peak_egress * cdn_miss_pct                   (about 29 GB a second)
+#   hot_view_qps      = celebrity_followers * hot_view_pct / hot_window_s  (about 33,000 a second)
+#   hot_buckets       = ceil(hot_view_qps / (partition_writes * util))     (14)
+#   celeb_head_reads  = celebrity_followers * tray_opens / DAY * peak * tray_miss_pct  (about 5,600 a second)
+# Go deeper only: peak_upload_bps, tray_servers, tray_cache_bytes, view_bytes_day, drain time.

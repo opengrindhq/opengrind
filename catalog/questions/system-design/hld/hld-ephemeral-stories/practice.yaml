@@ -1,0 +1,193 @@
+# Practice on your own: the plan, and the checkpoints a design must pass, three hints each.
+brief: 'Design stories for a social app: photos and short videos that vanish a day after they''re posted.
+  Friends see a tray of rings and tap one to play that friend''s stories in order. The owner sees who
+  watched. About {{dau}} use it, with about {{friends}} each, and a few accounts have {{celebrity_followers}}.'
+plan:
+- part: 'Scope: sizes, when a story ends, who sees views'
+  minutes: 5
+- part: 'A first design: the row, retries, a tray at open'
+  minutes: 8
+- part: The tray at our size
+  minutes: 12
+- part: The media, and stopping it at the end
+  minutes: 12
+- part: Views, and a big account
+  minutes: 8
+checkpoints:
+- id: late-cleanup
+  case: Whatever removes Ines's story runs an hour late. What does Dev see at 18:30 on Saturday?
+  passes: Nothing of hers. Every read checks the end time the database set, so a late cleanup only holds
+    space.
+  steps:
+  - one-story
+  - free-space
+  hints:
+  - What does a read ask for?
+  - The end time sits in the row.
+  - Have every read skip rows whose end has passed.
+- id: phone-clock
+  case: Ines's phone clock runs two hours fast. When does her story end?
+  passes: A day after the database took the post. The database's clock sets the end, never the phone's.
+  steps:
+  - one-story
+  hints:
+  - Who sends the time, and can you trust it?
+  - One clock should decide.
+  - Let the database set the end from its own clock.
+- id: tunnel
+  case: Ines's upload drops after three of five parts. What does her phone send next?
+  passes: It asks which parts arrived, and sends only parts four and five.
+  steps:
+  - retry-upload
+  hints:
+  - What does the object store already hold?
+  - The phone can ask.
+  - Upload in parts, and resend only the missing ones.
+- id: lost-reply
+  case: Her post is written, but the reply is lost, and the phone posts again. How many stories does she
+    have?
+  passes: One. The post carries a key the phone picked once, and a unique constraint on owner and key
+    returns the first row.
+  steps:
+  - retry-upload
+  hints:
+  - What could make two tries look the same to the server?
+  - The phone picks something once and sends it every time.
+  - An idempotency key under a unique constraint on owner and key.
+- id: reads-per-open
+  case: Dev has {{friends}}. How many story reads does one open of his tray make?
+  passes: One per friend with a live story, about {{tray_entries}}, and none when his tray is in the cache.
+  steps:
+  - build-on-open
+  - live-friends
+  - tray-cache
+  hints:
+  - How many of his friends have anything to show?
+  - Something could know who has a live story without reading stories.
+  - Keep a set of users with a live story, and read only friends in it.
+- id: kai-posts
+  case: Kai posts a story. How many writes does that cause on the tray side?
+  passes: One row. Trays find his story when they're built, so nothing is written for each of his {{celebrity_followers}}.
+  steps:
+  - live-friends
+  hints:
+  - Where does a tray get its stories from?
+  - Writing into every follower's tray is one way. What does it cost for Kai?
+  - Build trays at open from the live set, so a post is one row.
+- id: new-poster
+  case: Ana posts her first story in a week. How does Dev's tray learn she's live?
+  passes: The table's change stream adds her to every tray server's set within seconds, and Dev's cached
+    tray shows her within about a minute.
+  steps:
+  - live-friends
+  - tray-cache
+  hints:
+  - What tells the tray servers about a new story?
+  - The stories table could tell others about each change.
+  - Feed the live set from the table's change stream; the cache adds at most a minute.
+- id: cached-end
+  case: Dev's tray was cached at 17:59:30, and Ines's story ends at 18:00. He opens again at 18:00:10.
+    Does her ring show?
+  passes: No. The cached tray expired at her end, the earliest in it, and a hit drops ended stories anyway.
+  steps:
+  - tray-cache
+  hints:
+  - How long may a cached tray live?
+  - Never past the earliest end among its stories.
+  - Expire the tray at its earliest end, and check each story's end on a hit.
+- id: media-path
+  case: At peak, {{peak_egress}} of media is watched. How much of it do your own servers send?
+  passes: None. Edges near viewers send it, and the object store only answers their misses, about {{origin_egress}}.
+  steps:
+  - from-the-edge
+  hints:
+  - Where are the viewers, and where are your servers?
+  - Copies could sit near the viewers.
+  - Hand out links, and serve media from edge servers that keep copies.
+- id: late-tap
+  case: The edge near Dev copied Ines's video at 17:59. Dev taps at 18:01. Does it play?
+  passes: No. The link carries the end, signed, and the edge checks it before it uses its copy.
+  steps:
+  - end-everywhere
+  hints:
+  - Does the edge ever ask your servers?
+  - The request itself could carry the end.
+  - Sign the end into the link, and have the edge check it on every request.
+- id: edited-link
+  case: Dev edits the end time in his link to Sunday. Does it play?
+  passes: No. The signature no longer fits, and only the tray servers and the edges hold the key.
+  steps:
+  - end-everywhere
+  hints:
+  - What ties the end time to the rest of the link?
+  - A signature only fits the exact text it was made from.
+  - Sign name and end with a secret key the edges share; any change breaks it.
+- id: fetched-ahead
+  case: Dev's phone fetched Ines's video at 17:55. He opens it at 18:02 with no signal. Does it play?
+  passes: No. The app checks each story's end before playing, on the server's time it got with the tray.
+  steps:
+  - end-everywhere
+  hints:
+  - Is the phone's own copy a copy too?
+  - The app knows each story's end.
+  - Check the end in the app before playing, using the server's time, not the phone's.
+- id: sweeper-crash
+  case: The sweeper deletes Ines's media, then crashes. What's left, and does anything play?
+  passes: Her row is left. It's never read, since it has ended, and the next pass deletes it.
+  steps:
+  - free-space
+  hints:
+  - Which did the sweeper delete first, and why?
+  - The row is how the next pass finds the story.
+  - Delete the media, then the row, so a crash leaves something to find.
+- id: view-twice
+  case: Dev's view report is handed to a recorder twice. Is he listed twice?
+  passes: No. The row's key, story and viewer, refuses the second, and the count only grows for a new
+    row.
+  steps:
+  - who-watched
+  hints:
+  - What makes Dev's row unique?
+  - The second insert hits the same key.
+  - Key rows by story and viewer, and add to the count in the same transaction only for a new row.
+- id: kai-views
+  case: Kai's story gets {{hot_view_qps}}, and one partition records {{partition_writes}}. Where do the
+    writes go?
+  passes: Into buckets picked by a hash of the viewer, about {{hot_buckets}}, so each partition stays
+    under half. Kai adds up the counts.
+  steps:
+  - kai-crowd
+  hints:
+  - Does adding partitions help one story?
+  - The bucket must be the same for the same viewer.
+  - Bucket by a hash of the viewer's id, each bucket with its own count.
+self_check:
+  mid:
+  - I asked exactly when a story ends, and whether a copy may still play it.
+  - I put an end time in the row and checked it on every read.
+  - I built the tray at open, and cached it.
+  - I served media from servers near viewers.
+  senior:
+  - I counted reads per open at peak, and read only friends with a live story.
+  - I weighed pushing against reading with numbers, and picked one.
+  - I put the end in a signed link checked at the edge.
+  - I made uploads and posts safe to retry.
+  - I recorded each viewer once with a unique key, off the play path.
+  staff:
+  - I closed every copy of an ended story, the phone's included, and named clock drift.
+  - I split a big story's viewers by a hash of the viewer, with the queue to match.
+  - I checked whether Kai's tray reads are hot, with numbers.
+  - I covered a cold tray server, a view store outage and an early delete.
+variants:
+- id: replies
+  title: Replies to a story
+  change: Friends can reply to a story, and the owner gets the replies as messages. What do you store,
+    and does a reply outlive the story?
+- id: close-friends
+  title: Close friends only
+  change: Ines can post a story only her close friends see. What changes in the tray, the links and the
+    live set?
+- id: highlights
+  title: Highlights
+  change: Ines can keep a story on her page past its end, as a highlight. What changes in the row, the
+    sweeper and the links?
