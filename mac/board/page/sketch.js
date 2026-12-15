@@ -75,9 +75,11 @@ export function sketch(figure, { id, label, at, values, figures = [] }) {
   );
   const spanOf = (part) => markSpan.get(part) ?? [inOf(part), outOf(part)];
   const stages = groups.map((_, s) => s);
-  // A grid, a row, a chart and every other plain form are in the plain pen, as a lesson draws them; the system look has its own colours.
+  // A grid, a row, a chart and every other plain form are in the plain pen, as a lesson draws them, and so are tables drawn by
+  // hand; the system look has its own colours.
   const was = plainPen();
-  setPlainPen(figure.form !== "network" || was);
+  const handTables = figure.look === "sketch" && figure.network?.style === "tables";
+  setPlainPen(figure.form !== "network" || handTables || was);
   const drawn = [];
   try {
     for (const s of stages) {
@@ -346,6 +348,11 @@ function arrowhead(el, shape, position, kind, options) {
   const [x4, y4] = rotate([xs, ys], [x2, y2], angle);
   if (kind === "triangle" || kind === "triangle_outline") {
     return [generator.polygon([[x2, y2], [x3, y3], [x4, y4], [x2, y2]], { ...options, fill: kind === "triangle_outline" ? "#ffffff" : el.strokeColor, fillStyle: "solid", roughness: Math.min(1, options.roughness || 0) })];
+  }
+  if (kind === "diamond" || kind === "diamond_outline") {
+    // Twice as long as it is wide at its middle, its tip on the box: what a class owns or holds, marked at the owner.
+    const tail = [x2 - nx * minSize * 2, y2 - ny * minSize * 2];
+    return [generator.polygon([[x2, y2], [x3, y3], tail, [x4, y4], [x2, y2]], { ...options, fill: kind === "diamond_outline" ? "#ffffff" : el.strokeColor, fillStyle: "solid", roughness: Math.min(1, options.roughness || 0) })];
   }
   options.roughness = Math.min(1, options.roughness || 0);
   return [generator.line(x3, y3, x2, y2, options), generator.line(x4, y4, x2, y2, options)];

@@ -5,6 +5,7 @@ thing and expects the check to name it, so a rule that stops working stops the t
 """
 import re, sys, unittest
 from pathlib import Path
+from unittest import mock
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
@@ -421,6 +422,23 @@ class Chapter(unittest.TestCase):
         self.assertEqual(re.findall(r"<b>Figure (\d+)\.</b>", mc), ["1", "2", "3", "4"])
         self.assertIn("Figure 1 shows the model", mc)
         self.assertIn('class="sd timeplan tp-wide"', mc)
+
+    def test_the_time_plan_can_be_drawn_by_hand(self):
+        html = GOOD.replace("<figure data-timeplan></figure>", '<figure data-timeplan data-look="sketch"></figure>')
+        self.assertEqual(problems(html), [])
+        layout = next(p["html"] for p in ch.build(html, BLUEPRINT, PROJECTS, TOPICS)["machine-coding"]["parts"] if p["part"] == "layout")
+        self.assertIn('<figure class="sketch" style="--w:', layout)
+        self.assertIn('<svg class="sd sketch"', layout)
+        self.assertNotIn("tp-wide", layout)
+
+    def test_a_twist_is_a_strip_of_classes_or_a_picture_of_them(self):
+        html = GOOD.replace(STRIP, '<figure data-figure="change"></figure>')
+        needs = "needs a picture figure or a div.strip of div.cls"
+        with_kind = lambda kind: problems(html, b={**BLUEPRINT, "figures": {**BLUEPRINT["figures"], "change": {**SEQUENCE, "kind": kind}}})
+        self.assertFails(needs, with_kind("sequence"))
+        # Only the twists are asked about here: an old-format chapter has no picture kind of its own to draw.
+        with mock.patch.object(ch, "figure_problems", return_value=[]), mock.patch.object(ch, "drawing_problems", return_value=[]):
+            self.assertFalse([f for f in with_kind("picture") if needs in f])
 
     def test_a_written_figures_caption_says_its_values(self):
         html = '<section part="clarify" formats="classic"><p>{{fig:box}} shows it.</p><figure data-figure="box"></figure></section>'

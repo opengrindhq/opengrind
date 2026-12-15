@@ -78,7 +78,8 @@ On the page a sketch figure is as wide as its drawing, past the 680 px text colu
 - **A group with no parts is still a stage** when it brings stored marks, changes values or drops parts: the board takes it by name, shows nothing new, and draws its change.
 - **A tint goes under what it marks.** A highlight or a point's tint is drawn over its target's filled body and under every other item it meets: outlines, sides, lids, icons, lines and words (`ink.js` inkOrder). `layout-all.mjs` checks the stored marks and a point's tint on every part (`tintsOver`) and fails the gate on a tint drawn over anything else.
 - **A cross strikes its own part's words.** The layout check lets a cross mark's lines run through the words of the part it marks, since striking them is the point, and still refuses them through any other words.
-- **The escape hatch** for a picture only one question needs is a free sketch (`picture.sketch`) whose parts each name their group, and which drop works on like any other figure.
+- **The escape hatch** for a picture only one question needs is a free sketch (`picture.sketch`) whose parts each name their group, and which drop works on like any other figure. A part may carry a `tone`: its filled shapes take the tint under a dark outline, words that start inside one stay dark, and its other lines, outlines and words take the colour (`layout/sketch.js`). A shape ending in `dashed` has a dashed outline. A library picture's name joins its words with hyphens, since a shape is split on spaces (`pictures.js` pictureNamed).
+- **The page's own pen.** Tables with `look: sketch` are drawn in plain ink, as grids and rows are. The arrowheads include the diamond a class's owner wears, filled for owns and hollow for holds.
 
 ### Classes and states in the look
 

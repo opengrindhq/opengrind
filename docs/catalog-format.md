@@ -368,7 +368,7 @@ The build adds the chapter as plain text, `referenceDesign`, for the second inte
 An `ml` question has the same files. What differs is what its five steps are for (`topics/system-design-phases-ml.yaml`), where its deep dives go, and what its dossier's rubric scores. Video recommendation is the example to follow.
 
 - **Step 1, framing and metrics:** at least three questions to the interviewer, a table that turns the business goal into what the model predicts and what counts as a positive, a table of the metrics offline and in an experiment with the guardrails, and the assumptions and worked sums. ML rounds use few numbers, and use them to scope.
-- **Step 2, data and features:** a `schema` figure of one training example and a `graph` of how logs become labels and features, in batch and at request time. At least one deep dive, on the label or the features.
+- **Step 2, data and features:** a `schema` figure of one training example and a `graph` (or a `picture`) of how logs become labels and features, in batch and at request time. At least one deep dive, on the label or the features.
 - **Step 3, model and system:** a baseline first, the whole system with the request path and the training path as flows, and at least one deep dive on the model.
 - **Step 4, evaluation:** a table of the offline gates and the experiment, before any deep dive.
 - **Step 5:** as HLD's, with what drifts as well as what breaks.
@@ -508,7 +508,7 @@ questions/system-design/lld/<id>/
 | `concurrency` | classic, machine-coding | What breaks when two calls race, and where the lock goes |
 | `layout` | machine-coding | The project as a tree in a `pre` (one for each language when they differ), the time plan (`<figure data-timeplan></figure>`), what the reviewer will ask |
 | `stages` | implementation | One `<h4 data-stage="id">` for each stage, in the blueprint's order, each with its data structures, their costs, at least one `data-code` block and the tests that catch people |
-| `twists` | all | One `<h4 data-twist="id">` for each twist, in the blueprint's order, each followed by a `div.strip` of `div.cls` (`changed`, `new`, or plain for unchanged) |
+| `twists` | all | One `<h4 data-twist="id">` for each twist, in the blueprint's order, each followed by the classes it changes and the ones it leaves alone: a `picture` figure that draws them, or a `div.strip` of `div.cls` (`changed`, `new`, or plain for unchanged) |
 | `mistakes` | all | At least four, as a list |
 
 Any element inside a part may carry `formats` too, for a sentence only one room needs ("The spec answers most of these"). A part has no heading of its own: the build gives it a fixed `title`, and the app shows that.
@@ -521,7 +521,7 @@ Any element inside a part may carry `formats` too, for a sentence only one room 
 | `<figure data-figure="classes"></figure>` | That figure, drawn from `figures.yaml`, with its number and caption |
 | `<pre data-code="SmallestFit.pick"></pre>` | That method from the reference, once in Java and once in Python; the app shows the reader's language. `data-code="Spot"` takes the whole class. The Python name is the same in snake case |
 | `<pre data-lang="python">` | The block as written, shown only to a reader of that language. A part with one has its twin in the other language |
-| `<figure data-timeplan></figure>` | The machine coding time plan, from the stages' minutes, as a numbered figure. Minutes left after the stages become a last bar, "Test and tidy". A stage title wraps to fit its bar, so it needs no short form. It needs no `{{fig:…}}` sentence |
+| `<figure data-timeplan></figure>` | The machine coding time plan, from the stages' minutes, as a numbered figure. Minutes left after the stages become a last bar, "Test and tidy". A stage title wraps to fit its bar, so it needs no short form. It needs no `{{fig:…}}` sentence. With `data-look="sketch"` after `data-timeplan` it is drawn by hand, a row for each stage, for a chapter whose figures are |
 | `<h4 data-stage="fees">` | The stage's title and its minutes in implementation |
 
 **Figure kinds.** A Build question's figures are written in `figures.yaml` in the same format as a system design question's: the same forms and the same rules for titles, reveal groups, `given` values and the board (`formats/question-figures.json`). Two kinds matter most to a Build chapter, both a `network` figure:

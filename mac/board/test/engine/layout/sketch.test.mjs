@@ -6,6 +6,7 @@ import { describe, test } from "node:test";
 import { figure as FIGURE } from "../../../src/engine/formats.js";
 import { layout } from "../../../src/engine/layout/index.js";
 import { readShape } from "../../../src/engine/layout/sketch.js";
+import { pictureNamed } from "../../../src/pictures.js";
 import { IDS, validator } from "../validate.mjs";
 import { fits, planOf, sharedTests, word, written } from "./layout-b.mjs";
 
@@ -48,6 +49,34 @@ describe("sketch", () => {
     const pic = itemsOf(laid, "b", "pic")[0];
     assert.deepEqual([pic.x - dx, pic.y - dy, pic.w, pic.h, pic.name], [250, 180, 30, 30, "some-name"]);
     assert.equal(laid.items.length, 8, "the shape that doesn't read is left out; the title is the eighth");
+  });
+
+  test("a part's tone tints what it fills, colours its other ink, and leaves words inside a filled box dark", () => {
+    const laid = lay(sketch([
+      { id: "a", tone: "good", shapes: ["rect 0 0 100 40 fill round", "text 10 10 14 inside", "text 10 60 14 under it", "line 0 90 100 90", "circle 150 20 10"] },
+      { id: "b", tone: "no-such-tone", shapes: ["rect 200 0 50 40 fill", "text 200 60 14 plain"] },
+    ]));
+    const [filled, ring] = itemsOf(laid, "a", "box");
+    assert.deepEqual([filled.fill, filled.stroke], ["good", "ink"], "a tint, under its usual outline");
+    assert.deepEqual([ring.fill, ring.stroke], [undefined, "good"]);
+    assert.deepEqual(itemsOf(laid, "a", "text").map((it) => it.color), ["ink", "good"]);
+    assert.equal(itemsOf(laid, "a", "line")[0].stroke, "good");
+    assert.equal(itemsOf(laid, "b", "box")[0].fill, "wash", "a word that is no tone is no colour");
+    assert.equal(itemsOf(laid, "b", "text")[0].color, "ink");
+    assert.deepEqual(validate(IDS.laid, laid), []);
+  });
+
+  test("a shape that ends in dashed has a dashed outline", () => {
+    assert.deepEqual(readShape("rect 1 2 3 4 round dashed").flags, ["round", "dashed"]);
+    const laid = lay(sketch([{ id: "a", shapes: ["rect 0 0 100 40 dashed", "arrow 0 60 100 60 dashed", "line 0 80 100 80"] }]));
+    assert.equal(itemsOf(laid, "a", "box")[0].dash, "dashed");
+    assert.deepEqual(itemsOf(laid, "a", "line").map((it) => it.dash), ["dashed", undefined]);
+  });
+
+  test("a library picture is found by its name with hyphens for spaces", () => {
+    assert.ok(pictureNamed("stick-figure"));
+    assert.equal(pictureNamed("stick-figure"), pictureNamed("stick figure"));
+    assert.equal(pictureNamed("no-such-picture"), null);
   });
 
   test("a part with nothing that reads, or absent, holds a place and draws nothing", () => {
