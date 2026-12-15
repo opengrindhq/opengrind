@@ -37,14 +37,14 @@ struct SystemDesignAppTests {
 
     @Test("A page shows one step or all of them, and the question's page has no solution in it", .enabled(if: SystemDesignAppTests.built, "run mac/scripts/bundle-catalog.sh first"))
     func pages() throws {
-        let q = try BuiltCatalog.library().systemDesignQuestion(id: "hld-tiktok")
+        let q = try BuiltCatalog.library().systemDesignQuestion(id: "hld-distributed-lock-service")
         let chapter = try #require(q.chapter)
         let third = SystemDesignChapter.solutionPage(chapter, step: 3)
         #expect(third.contains("High-Level Design") && !third.contains("Deep Dive and Bottlenecks"))
         let all = SystemDesignChapter.solutionPage(chapter, step: nil)
         for step in chapter.steps { #expect(all.contains(step.title)) }
         let question = SystemDesignChapter.questionPage(q)
-        #expect(question.contains("swiping through one after another"))
+        #expect(question.contains("never be granted to two holders at the same time"))
         #expect(!question.contains("High-Level Design") && !question.contains("<svg"))
         for page in [third, all, question] {
             #expect(page.contains(StatementHTML.contentSecurityPolicy), "the page stays inert")
@@ -89,15 +89,15 @@ struct SystemDesignAppTests {
         #expect(SystemDesignPageView.expandScript.contains("svg.sd"), "only diagrams get the button")
     }
 
-    @Test("TikTok carries the figures a chapter is for", .enabled(if: SystemDesignAppTests.built, "run mac/scripts/bundle-catalog.sh first"))
+    @Test("The lock service carries the figures a chapter is for", .enabled(if: SystemDesignAppTests.built, "run mac/scripts/bundle-catalog.sh first"))
     func richChapter() throws {
-        let q = try BuiltCatalog.library().systemDesignQuestion(id: "hld-tiktok")
+        let q = try BuiltCatalog.library().systemDesignQuestion(id: "hld-distributed-lock-service")
         let html = try #require(q.chapter).steps.map(\.html).joined()
         for piece in ["class=\"actor\"", "class=\"bar-on\"", "class=\"frame\"", "schema-table", "class=\"strips\"", "class=\"bars\"", "class=\"box decision", "numbers worked"] {
             #expect(html.contains(piece), "missing \(piece)")
         }
         #expect(!html.contains("{{"))
-        #expect(html.contains("521K views/s"), "a computed number")
+        #expect(html.contains("410K commands/s"), "a computed number")
     }
 
     @Test("Nothing starts over a System Design practice", .enabled(if: SystemDesignAppTests.built, "run mac/scripts/bundle-catalog.sh first"), .enabled(if: BundledPaths.available, "run mac/scripts/bundle-shards.sh first"))
@@ -129,7 +129,7 @@ struct SystemDesignAppTests {
         let temp = TemporaryDirectory()
         let app = RoomFixtures.app(root: temp.url)
         try await eventually { app.systemDesign.total > 0 }
-        app.openSystemDesign("hld-stock-exchange")
+        app.openSystemDesign("hld-load-shedding-and-circuit-breaking")
         let practice = try #require(app.systemDesignPractice)
         try await eventually { practice.question != nil }
         #expect(practice.question?.statement.isEmpty == false)
@@ -146,7 +146,7 @@ struct SystemDesignAppTests {
         let temp = TemporaryDirectory()
         let app = RoomFixtures.app(root: temp.url)
         try await eventually { app.systemDesign.total > 0 }
-        app.openSystemDesign("hld-stock-exchange")
+        app.openSystemDesign("hld-load-shedding-and-circuit-breaking")
         let practice = try #require(app.systemDesignPractice)
         try await eventually { practice.question != nil }
         let opened = practice.openedAt
