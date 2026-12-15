@@ -2,6 +2,7 @@ import Foundation
 import OpenGrindCore
 import OpenGrindDossier
 import Testing
+import WebKit
 @testable import OpenGrindApp
 
 /// A design question written as a story, as the solution reader lists and shows it.
@@ -95,5 +96,77 @@ struct SystemDesignStoryPageTests {
         #expect(book.lacks == BuildSolution.lacksNote(reader: "cpp", shown: "python"))
         #expect(book.steps.last?.title == "Reference code" && book.pageOfSection == ["rack": 1])
         #expect(book.page(2).contains("<code>solution.py</code>"))
+    }
+
+    // MARK: - The map beside a step, in the web view the reader uses
+
+    /// A map far wider than its column: a phone calls a server, step 2 adds a store a long way to the right, step 3 adds nothing
+    /// and step 4 adds a line across the whole drawing.
+    static let wideMap: String = {
+        func box(_ x: Int) -> String {
+            "<path d=\"M\(x) 100 L\(x + 120) 100 L\(x + 120) 160 L\(x) 160 Z\" fill=\"#e4e8f6\"/><path d=\"M\(x) 100 L\(x + 120) 100 L\(x + 120) 160 L\(x) 160 L\(x) 100\" fill=\"none\" stroke=\"#2c2a33\"/>"
+        }
+        func line(_ from: Int, _ to: Int, y: Int) -> String { "<path d=\"M\(from) \(y) L\(to) \(y + 1)\" fill=\"none\" stroke=\"#2c2a33\"/>" }
+        return "<figure class=\"sketch\"><div class=\"plate\"><svg class=\"sd sketch\" viewBox=\"0 0 1500 600\" data-stages=\"a b d\"><g>"
+            + box(40) + line(160, 600, y: 130) + box(600) + "<path d=\"M40 500 L1440 500\" fill=\"none\" stroke=\"#2c2a33\"/></g>"
+            + "<g data-in=\"1\">" + line(720, 900, y: 130) + box(900) + "<path id=\"struck\" d=\"M900 100 L1020 160\" fill=\"none\" stroke=\"#e03131\"/></g>"
+            + "<g data-in=\"2\">" + line(160, 1400, y: 400) + "</g></svg></div></figure>"
+    }()
+
+    static let mapped = SystemDesignStory(wayIn: "grow-by-pressure", sections: [
+        .init(id: "question", kind: .question, title: "The question", html: "<p>Count views.</p>"),
+        .init(id: "a", kind: .step, title: "Step 1: A server", number: 1, html: "<p>One.</p>", map: "a"),
+        .init(id: "b", kind: .step, title: "Step 2: A store", number: 2, html: "<p class=\"think\">Where?</p><div class=\"after-think\"><p>Two.</p></div>", map: "b"),
+        .init(id: "c", kind: .step, title: "Step 3: A rule", number: 3, html: "<p>Three.</p>", map: "b"),
+        .init(id: "d", kind: .step, title: "Step 4: Across", number: 4, html: "<p>Four.</p>", map: "d"),
+    ], map: .init(figure: "diagram", stages: ["a", "b", "d"], html: wideMap))
+
+    /// The reader's page at a step, run as the reader runs it, and what `ask` says of it.
+    @MainActor static func read(at page: Int, thinking: Bool = false, _ ask: String) async throws -> [String: Any] {
+        let configuration = WKWebViewConfiguration()
+        configuration.websiteDataStore = .nonPersistent()
+        configuration.defaultWebpagePreferences.allowsContentJavaScript = false
+        let web = WKWebView(frame: NSRect(x: 0, y: 0, width: 1240, height: 860), configuration: configuration)
+        web.loadHTMLString(SystemDesignStoryPage.page(mapped, title: "View Counter", statement: "Count views.", at: page, thinking: thinking, still: true), baseURL: nil)
+        for _ in 0 ..< 500 where web.isLoading { try await Task.sleep(for: .milliseconds(20)) }
+        // The page's own message handler is the app's; here the script keeps what Expand would send.
+        let script = "window.webkit = { messageHandlers: { expandFigure: { postMessage: (m) => { window.sent = m; } } } };\n" + SystemDesignStoryPage.script
+        _ = try await web.callAsyncJavaScript(script + "\nreturn true;", contentWorld: .defaultClient)
+        let said = try await web.callAsyncJavaScript("""
+            const map = document.querySelector('aside.rmap'), svg = map.querySelector('.rmap-fig svg');
+            const frame = (text) => text.split(' ').map(Number);
+            const ink = (el) => getComputedStyle(el).stroke;
+            \(ask)
+            """, contentWorld: .defaultClient)
+        return try #require(said as? [String: Any])
+    }
+
+    @MainActor @Test("A step that adds to a map too small to read shows it close, in the accent, over a small whole map; Expand opens all of it")
+    func mapCloseUp() async throws {
+        let got = try await Self.read(at: 2, """
+            const view = frame(svg.getAttribute('viewBox')), small = map.querySelector('.rmap-whole');
+            map.querySelector('.big').click();
+            const sent = new DOMParser().parseFromString(window.sent.svg, 'text/html').querySelector('svg');
+            return { close: map.classList.contains('close'), left: view[0], right: view[0] + view[2], small: getComputedStyle(small).display,
+                     expanded: frame(sent.getAttribute('viewBox'))[2], cut: sent.querySelectorAll('.cut').length,
+                     lit: ink(svg.querySelector('g.fresh path[stroke="#2c2a33"]')), cross: ink(svg.querySelector('#struck')),
+                     old: ink(svg.querySelector('g > path[stroke]')) };
+            """)
+        #expect(got["close"] as? Bool == true && got["small"] as? String == "block")
+        let left = try #require(got["left"] as? Double), right = try #require(got["right"] as? Double)
+        #expect(left > 500 && left < 600 && right > 1020 && right < 1100, "the server it calls and the store, not the phone: \(left) to \(right)")
+        #expect(try #require(got["expanded"] as? Double) > 1400 && got["cut"] as? Int == 0)
+        #expect(got["lit"] as? String == "rgb(75, 68, 214)")
+        #expect(got["cross"] as? String == "rgb(224, 49, 49)", "a cross stays red")
+        #expect(got["old"] as? String == "rgb(44, 42, 51)")
+    }
+
+    @MainActor @Test("The whole map shows where a step adds nothing, where a close-up would hardly help, and before Think first's answer", arguments: [
+        (1, false), (3, false), (4, false), (2, true),
+    ])
+    func mapWhole(page: Int, thinking: Bool) async throws {
+        let got = try await Self.read(at: page, thinking: thinking, "return { close: map.classList.contains('close'), wide: frame(svg.getAttribute('viewBox'))[2], small: !!map.querySelector('.rmap-whole') };")
+        #expect(got["close"] as? Bool == false && got["small"] as? Bool == false)
+        #expect(try #require(got["wide"] as? Double) > 1400)
     }
 }
