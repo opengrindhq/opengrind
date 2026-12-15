@@ -81,7 +81,7 @@ extension Fixtures {
         let term = StoryTerm(name: "strategy pattern", plain: "a rule you can swap", step: "rule")
         let step = StoryStep(id: "rule", title: "Give lending a class of its own", frame: "The library changes its rule.", right: ["Only the rule's class"],
                              hint: "Which class should know it?", beats: [StoryBeat(say: "The shelf asks a rule.", board: "classes-map:rule")],
-                             exit: "Which class changes?", term: term, map: "classes-map:rule")
+                             exit: "Which class changes?", term: term, map: "classes-map:rule", stage: "late")
         d.teaching = TeachingNotes(intuition: "", lesson: [.init(ask: "What changes?", goal: "Says which", figures: ["classes:rule"], story: step)],
                                    recap: [StoryBeat(say: "A rule says who may borrow.", board: "classes-map"), StoryBeat(say: "One call runs through.", board: "move")],
                                    terms: [term])
@@ -93,6 +93,8 @@ extension Fixtures {
         let outline = try #require(LessonOutline(dossier: Self.buildDossier, board: board))
         #expect(outline.steps.map(\.title) == ["Give lending a class of its own", "The code", "Recap"], "no big picture first; the code step stays")
         #expect(outline.steps[0].story?.beats.count == 1 && outline.mapPart(at: 0) == "classes-map:rule")
+        #expect(outline.stage(at: nil) == "late" && outline.stage(at: 0) == "late", "the spec on screen shows the stages up to the step's")
+        #expect(outline.stage(at: 1) == nil && outline.stage(at: 9) == nil, "the code step opens every stage")
         let recap = outline.steps[2]
         #expect(recap.figures == ["classes-map", "move"] && recap.goal.hasPrefix("The recap's beats"))
         #expect(outline.recapWalksTheMap(recap))

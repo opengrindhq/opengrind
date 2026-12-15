@@ -39,11 +39,12 @@ const transparent = (c) => !c || c === "transparent" || c === "none";
  * last stage. With at, only that stage is drawn, in the whole figure's frame, so every stage has the same size.
  *
  * @param {object} figure a format-1 figure, its words already filled in
- * @param {{id: string, label: string, at?: string}} options id: unique on the page, it prefixes the glyph ids; label: what a
- *   screen reader says; at: a reveal group's id, to draw the figure as it stands there
+ * @param {{id: string, label: string, at?: string, wide?: boolean}} options id: unique on the page, it prefixes the glyph ids; label: what a
+ *   screen reader says; at: a reveal group's id, to draw the figure as it stands there; wide: the page has no map beside the figure, so it keeps the
+ *   way it reads best when that is wider than the text's column
  * @returns {{svg?: string, width?: number, height?: number, stages?: string[], problems: string[]}}
  */
-export function sketch(figure, { id, label, at, values, figures = [] }) {
+export function sketch(figure, { id, label, at, values, figures = [], wide = false }) {
   // values: the question's estimates by id, and their words as the page writes them (estimateTexts); figures: the question's
   // other figures, which a part's of names (a sequence's actor that is a node of the system).
   const session = { room: "page", facts: null, values: values ?? { estimates: {} }, figures: [figure, ...figures] };
@@ -51,7 +52,7 @@ export function sketch(figure, { id, label, at, values, figures = [] }) {
   if (staged.refuse) return { problems: [`the board can't draw it: ${staged.refuse.code}${staged.refuse.hint ? ` (${staged.refuse.hint})` : ""}`] };
   const { list, stateOf, leaves } = staged;
   const first = list[0];
-  const laid = laidStaged(staged, layout, { room: "page", plan: revealPlan(first), leaves });
+  const laid = laidStaged(staged, layout, { room: "page", wide, plan: revealPlan(first), leaves });
   if (laid.refuse) return { problems: [`the board can't lay it out: ${laid.refuse.code}`] };
   const problems = [];
   // A system network is drawn in the system look, unless it asks for the clean one.

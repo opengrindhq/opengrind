@@ -35,6 +35,13 @@ public sealed record LessonOutline
 
     public LessonOutline(List<Step> steps) { Steps = steps; }
 
+    /// The Build stage of the step at `at`, from 0: the first step's before any is heard, and none for a step that takes none.
+    internal string? Stage(int? at)
+    {
+        var i = at ?? Math.Max(0, Steps.FindIndex(s => s.Story?.Stage is not null));
+        return i >= 0 && i < Steps.Count ? Steps[i].Story?.Stage : null;
+    }
+
     /// The outline for a question, or null when its kind has none: the lesson is then Socratic, whatever the style says.
     /// Every lesson opens on the whole thing before its parts: system design on its whole-system map, Build on its class
     /// picture (each "The big picture"), DSA and SQL on the idea seen on a small example. System design explains the question
@@ -606,12 +613,15 @@ public sealed record LessonProgress
     /// A stepped Socratic lesson: the room shows the step list and takes a click on a step, with no Pause and no Go on, since
     /// the lesson waits for the learner. Its code step is theirs from the start (`CodeStep` is null).
     public bool Asks { get; set; }
+    /// The Build stage the step being heard teaches, so the spec on screen gives away no later one. Null once the learner takes over,
+    /// and in a lesson whose steps name no stage: the spec then shows every stage open.
+    public string? Stage { get; set; }
 
     public LessonProgress(List<string> titles, int? current, bool waitingForGoOn, int? codeStep = null, CodeLanguage? codeShown = null,
-                          bool yourTurn = false, bool asks = false)
+                          bool yourTurn = false, bool asks = false, string? stage = null)
     {
         Titles = titles; Current = current; WaitingForGoOn = waitingForGoOn; CodeStep = codeStep; CodeShown = codeShown;
-        YourTurn = yourTurn; Asks = asks;
+        YourTurn = yourTurn; Asks = asks; Stage = stage;
     }
 }
 
@@ -687,7 +697,8 @@ public sealed partial class InterviewEngine
             // A stepped lesson shows no solution: its code step is the learner's own, so the room has no code step to put up.
             return new LessonProgress(
                 titles: w.Outline.Steps.Select(s => s.Title).ToList(), current: playing ?? w.Current, waitingForGoOn: waiting,
-                codeStep: w.Asks ? null : w.Outline.CodeStep, codeShown: w.CodeShown, yourTurn: w.YourTurn, asks: w.Asks);
+                codeStep: w.Asks ? null : w.Outline.CodeStep, codeShown: w.CodeShown, yourTurn: w.YourTurn, asks: w.Asks,
+                stage: w.YourTurn ? null : w.Outline.Stage(at: playing ?? w.Current));
         }
     }
 

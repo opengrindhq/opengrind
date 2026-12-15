@@ -535,8 +535,11 @@ def only_builds(f, sections):
 
 # ---------------------------------------------------------------- the build
 
-def _draw(fig, group, figures, values, texts, units):
-    """A figure's drawing, as it stands at `group` when one is given. The picture engine draws a stage itself."""
+def _draw(fig, group, figures, values, texts, units, wide=False):
+    """A figure's drawing, as it stands at `group` when one is given. The picture engine draws a stage itself. wide: it has the
+    whole page, with no map beside it."""
+    if wide:
+        return written.draw(fig, figures, values, texts, build=True, units=units, at=group, wide=True)
     if group and "at" in inspect.signature(written.draw).parameters:
         return written.draw(fig, figures, values, texts, build=True, units=units, at=group)
     return written.draw(fig, figures, values, texts, build=True, units=units)
@@ -598,9 +601,9 @@ def build(folder, question, blueprint=None):
             return anywhere[0] if anywhere else None
         return number
 
-    def figure_html(fid, group, n):
+    def figure_html(fid, group, n, wide=False):
         fig = figures[fid]
-        drawing = _draw(fig, group, figures, values, texts, units)
+        drawing = _draw(fig, group, figures, values, texts, units, wide)
         caption = written.text(fig, fig.get("caption") or fig["title"], texts)
         after = ""
         if written.is_flow(fig):
@@ -632,7 +635,8 @@ def build(folder, question, blueprint=None):
             return f'<aside class="know-first"><p><b>Know first.</b> {md.inline(b["text"], said, number)}</p></aside>'
         if k == "figure":
             fid, group, _ = resolve(b["id"] + (f"@{b['group']}" if b["group"] else ""), figures, diagram, outline)
-            return figure_html(fid, group, b["n"])
+            # The final design's page has no map beside it, so a class diagram there reads left to right and fits the window.
+            return figure_html(fid, group, b["n"], wide=bool(blueprint) and fid == qf.CLASSES and b in final_blocks)
         if k == "levels":
             rows = "".join(f'<tr><th>{lv.capitalize()}</th><td>{md.inline(sd.render(levels[lv], said), said, number)}</td></tr>'
                            for lv in LEVELS) if levels else ""
@@ -648,6 +652,7 @@ def build(folder, question, blueprint=None):
             return blueprint.timeplan()
         raise ValueError(k)
 
+    final_blocks = next((s["blocks"] for s in sections if s["id"] == FINAL), [])
     out_sections = []
     only_for = {g["id"]: g["formats"] for g in outline.get("go_deeper") or [] if "formats" in g}
     for s in sections:

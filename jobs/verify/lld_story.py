@@ -178,6 +178,8 @@ def dossier(outline, story, blueprint, figures):
         board = figure(x["board"]) if "board" in x else None
         return {"say": x["say"], **({"board": board} if board else {}), **({"note": x["note"]} if "note" in x else {})}
 
+    # The stage of build.yaml each step teaches, so the room's spec opens no stage ahead of its step.
+    taken = {s["id"]: s["stage"] for s in outline["steps"] if s.get("stage")}
     steps = []
     for s in lesson["steps"]:
         at = figure(f"{st.MAP}@{s['step']}")
@@ -190,7 +192,8 @@ def dossier(outline, story, blueprint, figures):
         exit_ = sections[s["step"]]["exit"]
         steps.append({"ask": s["ask"], "goal": f"They can answer: {exit_}", **({"figures": named} if named else {}), "story": {
             "id": s["step"], "title": titles[s["step"]], "frame": s["frame"], "right": s["answers"]["right"], "wrong": wrong, "hint": s["hint"],
-            "beats": beats, "exit": exit_, **({"term": by_id[s["term"]]} if s.get("term") else {}), **({"map": at} if at else {})}})
+            "beats": beats, "exit": exit_, **({"term": by_id[s["term"]]} if s.get("term") else {}), **({"map": at} if at else {}),
+            **({"stage": taken[s["step"]]} if s["step"] in taken else {})}})
 
     def probe(p):
         return {"question": p["first"], "goodAnswer": p["good"], **{k: p[k] for k in ("stage", "twist") if k in p},

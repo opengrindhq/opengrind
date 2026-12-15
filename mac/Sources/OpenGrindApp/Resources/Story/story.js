@@ -314,6 +314,17 @@
     const grid = document.querySelector('.story-grid');
     if (grid) { grid.classList.add('solo'); }
     fit();
+    // The whole design in one look: as tall as what the window has left under the title, while its labels read.
+    const picture = document.querySelector('article figure.sketch'), drawing = picture && picture.querySelector('svg');
+    const whole = () => {
+      if (!drawing) { return; }
+      const box = drawing.viewBox.baseVal;
+      const left = window.innerHeight - 250;
+      const scale = Math.min(1, Math.max(READABLE / WORDS, left / box.height));
+      picture.style.setProperty('--w', Math.round(box.width * scale) + 'px');
+    };
+    whole();
+    window.addEventListener('resize', whole);
     return;
   }
 

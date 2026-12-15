@@ -21,14 +21,15 @@ _drawer = None
 _sketches = {}
 
 
-def sketch(fig, at=None, values=None, figures=()):
+def sketch(fig, at=None, values=None, figures=(), wide=False):
     """A figure drawn as the board draws it, by the board's own engine (sketch.mjs): {svg, width, stages, problems}. Every
     stage in one SVG, an element shown at some stages only tagged with data-in and data-out (docs/mac/modules/board.md, the
-    reading page); with at, a reveal group's id, the figure as it stands at that group, in the whole figure's frame.
+    reading page); with at, a reveal group's id, the figure as it stands at that group, in the whole figure's frame; wide, for a
+    page with no map beside it, lets a figure be wider than the text's column.
     One Node process serves the whole run; a figure drawn once is not drawn again."""
     global _drawer
-    request = {"figure": fig, "id": "f" + hashlib.sha1(json.dumps([fig, at], sort_keys=True).encode()).hexdigest()[:8],
-               "label": fig.get("caption") or fig.get("title") or fig["id"], **({"at": at} if at else {}),
+    request = {"figure": fig, "id": "f" + hashlib.sha1(json.dumps([fig, at] + [True] * wide, sort_keys=True).encode()).hexdigest()[:8],
+               "label": text(fig, fig.get("caption") or fig.get("title") or fig["id"], (values or {}).get("estimateTexts") or {}), **({"at": at} if at else {}), **({"wide": True} if wide else {}),
                **({"values": values} if values else {}), **({"figures": list(figures)} if figures else {})}
     key = json.dumps(request, sort_keys=True)
     if key in _sketches:
@@ -79,9 +80,9 @@ def as_written(fig):
     return "look" in fig or staged(fig)
 
 
-def _as_written(fig, figures, values, texts, at=None):
+def _as_written(fig, figures, values, texts, at=None, wide=False):
     others = [f for f in figures.values() if f is not fig and f.get("form") == "network"] if '"of"' in json.dumps(fig) else []
-    return sketch(fig, at, {"estimates": values or {}, "estimateTexts": texts or {}}, others)
+    return sketch(fig, at, {"estimates": values or {}, "estimateTexts": texts or {}}, others, wide)
 
 
 def staged(fig):
@@ -133,8 +134,16 @@ def text(fig, value, estimates):
     return render(_shown(value, _values(fig)), estimates)
 
 
+def _final_values(fig):
+    """The values a figure ends on: its own, with those its groups change."""
+    values = dict(_values(fig))
+    for group in fig.get("reveal", []):
+        values.update(group.get("given") or {})
+    return values
+
+
 def _nodes(nodes, diagram):
-    main = {node["id"]: node for node in body(diagram).get("nodes", [])} if diagram else {}
+    main = {node["id"]: _shown(node, _final_values(diagram)) for node in body(diagram).get("nodes", [])} if diagram else {}
     out = []
     for node in nodes:
         node = {"id": node} if isinstance(node, str) else node
@@ -223,11 +232,12 @@ def _row(fig):
     return {"rows": rows}
 
 
-def draw(fig, figures, values, texts, build=False, units=None, at=None):
+def draw(fig, figures, values, texts, build=False, units=None, at=None, wide=False):
     """The written figure itself is the drawing input; no legacy page figure is made. at, a reveal group's id: the figure as it
-    stands at that group, which only the board's own engine draws (a figure that names its look or changes between stages)."""
+    stands at that group, which only the board's own engine draws (a figure that names its look or changes between stages).
+    wide: such a figure may be wider than the text's column (sketch)."""
     if as_written(fig):
-        drawn = _as_written(fig, figures, values, texts, at)
+        drawn = _as_written(fig, figures, values, texts, at, wide)
         if not drawn["svg"]:
             raise ValueError(f"figure {fig['id']}: " + "; ".join(drawn["problems"]))
         return drawn["svg"]

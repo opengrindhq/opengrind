@@ -101,7 +101,7 @@ public class StoryLessonTests
             var term = new StoryTerm("strategy pattern", "a rule you can swap", "rule");
             var step = new StoryStep("rule", "Give lending a class of its own", "The library changes its rule.", ["Only the rule's class"],
                 hint: "Which class should know it?", beats: [new StoryBeat("The shelf asks a rule.", "classes-map:rule")],
-                exit: "Which class changes?", term: term, map: "classes-map:rule");
+                exit: "Which class changes?", term: term, map: "classes-map:rule", stage: "late");
             d.Teaching = new TeachingNotes(intuition: "", lesson: [new("What changes?", "Says which", ["classes:rule"], step)],
                 recap: [new StoryBeat("A rule says who may borrow.", "classes-map"), new StoryBeat("One call runs through.", "move")], terms: [term]);
             return d;
@@ -117,6 +117,11 @@ public class StoryLessonTests
         Assert.Equal(["Give lending a class of its own", "The code", "Recap"], outline.Steps.Select(s => s.Title));
         Assert.Single(outline.Steps[0].Story!.Beats);
         Assert.Equal("classes-map:rule", outline.MapPart(0));
+        // the spec on screen shows the stages up to the step's; the code step opens every stage
+        Assert.Equal("late", outline.Stage(null));
+        Assert.Equal("late", outline.Stage(0));
+        Assert.Null(outline.Stage(1));
+        Assert.Null(outline.Stage(9));
         var recap = outline.Steps[2];
         Assert.Equal(["classes-map", "move"], recap.Figures);
         Assert.StartsWith("The recap's beats", recap.Goal, StringComparison.Ordinal);

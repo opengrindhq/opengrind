@@ -168,6 +168,8 @@ class BuildStoryPage(unittest.TestCase):
         self.assertEqual((first["title"], first["map"], first["exit"]), ("One rack owns the hooks", "classes-map:rack", "Why does the rack find the hook, and not the front?"))
         self.assertEqual(first["beats"][0], {"say": "A rack holds the hooks and the coats on them.", "board": "classes-map:rack", "note": "Rack owns hooks"})
         self.assertEqual(steps[2]["story"]["term"]["name"], "strategy pattern")
+        taken = [s.get("stage") for s in story.load(FIXTURE)["outline"]["steps"]]
+        self.assertEqual([s["story"].get("stage") for s in steps], taken)
         self.assertEqual(self.dossier["teaching"]["recap"][0]["board"], "classes-map")
 
     def test_the_chapter_reads_as_plain_text(self):

@@ -32,6 +32,12 @@ public struct LessonOutline: Sendable, Hashable {
 
     public init(steps: [Step]) { self.steps = steps }
 
+    /// The Build stage of the step at `index`, from 0: the first step's before any is heard, and none for a step that takes none.
+    func stage(at index: Int?) -> String? {
+        let i = index ?? steps.firstIndex { $0.story?.stage != nil } ?? 0
+        return steps.indices.contains(i) ? steps[i].story?.stage : nil
+    }
+
     /// The outline for a question, or nil when its kind has none: the lesson is then Socratic, whatever the style says.
     /// Every lesson opens on the whole thing before its parts: system design on its whole-system map, Build on its class
     /// picture (each "The big picture"), DSA and SQL on the idea seen on a small example. System design explains the question
@@ -574,6 +580,9 @@ public struct LessonProgress: Sendable, Hashable {
     /// A stepped Socratic lesson: the room shows the step list and takes a click on a step, with no Pause and no Go on, since
     /// the lesson waits for the learner. Its code step is theirs from the start (`codeStep` is nil).
     public var asks = false
+    /// The Build stage the step being heard teaches, so the spec on screen gives away no later one. Nil once the learner takes over,
+    /// and in a lesson whose steps name no stage: the spec then shows every stage open.
+    public var stage: String? = nil
 }
 
 /// A walkthrough: the teacher runs the lesson from its outline, a stretch at a time, and carries on by itself after a short
@@ -645,7 +654,8 @@ extension InterviewEngine {
         // A stepped lesson shows no solution: its code step is the learner's own, so the room has no code step to put up.
         return LessonProgress(
             titles: w.outline.steps.map(\.title), current: playing ?? w.current, waitingForGoOn: waiting,
-            codeStep: w.asks ? nil : w.outline.codeStep, codeShown: w.codeShown, yourTurn: w.yourTurn, asks: w.asks)
+            codeStep: w.asks ? nil : w.outline.codeStep, codeShown: w.codeShown, yourTurn: w.yourTurn, asks: w.asks,
+            stage: w.yourTurn ? nil : w.outline.stage(at: playing ?? w.current))
     }
 
     // MARK: - Carrying on
