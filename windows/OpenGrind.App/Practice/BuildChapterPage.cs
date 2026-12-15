@@ -231,6 +231,7 @@ public static partial class BuildChapterPage
             article.build > section[data-part="checks"] + section { margin-top: 24px; padding-top: 0; } }
 
         article.build figure, article.build figure.table { margin: 24px 0 28px; }
+        article.build figure.sketch { margin-left: 50%; margin-right: 0; }
         article.build figcaption { padding: 0; }
         article.build .plate { padding: 16px; }
         @media (min-width: 560px) { article.build .plate > svg.sd { min-width: 0 !important; } }

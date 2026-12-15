@@ -520,7 +520,7 @@ def build(html, b, projects, topics, written_figures=None):
             if "data-figure" in a and direct:
                 fig = figures[a["data-figure"]]
                 drawing = written.draw(fig, figures, {}, {}, build=True)
-                return f'<figure{written.figure_attrs(drawing)}><div class="plate">{drawing}</div><figcaption><b>Figure {n}.</b> {escape(fig.get("caption") or fig["title"])}</figcaption></figure>'
+                return f'<figure{written.figure_attrs(drawing)}><div class="plate">{drawing}</div><figcaption><b>Figure {n}.</b> {escape(written.text(fig, fig.get("caption") or fig["title"], {}))}</figcaption></figure>'
             if "data-figure" in a:
                 fig = figures[a["data-figure"]]
                 return f'<figure><div class="plate">{draw(fig)}</div><figcaption><b>Figure {n}.</b> {escape(fig.get("caption", ""))}</figcaption></figure>'

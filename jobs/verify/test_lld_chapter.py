@@ -422,6 +422,13 @@ class Chapter(unittest.TestCase):
         self.assertIn("Figure 1 shows the model", mc)
         self.assertIn('class="sd timeplan tp-wide"', mc)
 
+    def test_a_written_figures_caption_says_its_values(self):
+        html = '<section part="clarify" formats="classic"><p>{{fig:box}} shows it.</p><figure data-figure="box"></figure></section>'
+        box = {"id": "box", "form": "row", "title": "Boxes", "caption": "A shelf of {{given.size}} boxes", "reveal": [{"id": "all-boxes", "role": "setup"}],
+               "data": {"given": {"size": 3}}, "row": {"strips": [{"label": "Shelf", "cells": [{"text": "a box"}]}]}}
+        out = ch.build(html, {**BLUEPRINT, "formats": ["classic"]}, PROJECTS, TOPICS, written_figures=[box])
+        self.assertIn("A shelf of 3 boxes</figcaption>", out["classic"]["parts"][-1]["html"])
+
     def test_code_comes_from_both_references(self):
         out = ch.build(GOOD, BLUEPRINT, PROJECTS, TOPICS)
         stages = next(p["html"] for p in out["implementation"]["parts"] if p["part"] == "stages")
