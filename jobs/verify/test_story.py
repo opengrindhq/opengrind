@@ -39,6 +39,9 @@ class Story(unittest.TestCase):
     def test_the_fixture_passes(self):
         self.assertEqual(story.problems(FIXTURE), [])
 
+    def test_the_fixtures_built_pages_keep_no_unfilled_name(self):
+        self.assertEqual(story.problems(FIXTURE, built=True), [])
+
     def test_the_build_matches_the_contract(self):
         built, chapter, numbers = story.build(FIXTURE, {})
         validator = jsonschema.Draft202012Validator(json.loads((ROOT / "formats/story.schema.json").read_text()))

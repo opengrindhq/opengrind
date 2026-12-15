@@ -226,7 +226,7 @@ def resolve(ref, figures, diagram, outline):
 
 # ---------------------------------------------------------------- checks
 
-def problems(folder, track="hld", blueprint=None):
+def problems(folder, track="hld", blueprint=None, built=False):
     """Why the story would be refused; [] when it passes. question.yaml and statement.md are system_design.py's, and a Build
     question's blueprint, tests and reference lld_build.py's."""
     import system_design as sd
@@ -517,6 +517,15 @@ def problems(folder, track="hld", blueprint=None):
                 out += [f"figures.yaml {fid}: {p}" for p in written.drawing_problems(board[fid], board, values, texts, units=units)]
             except (KeyError, ValueError, IndexError) as error:
                 out.append(f"figures.yaml {fid}: cannot be drawn ({error})")
+
+    # the built pages keep no unfilled name: every {{...}} in a drawing, a caption or a picture's spoken name is filled.
+    # Building draws every figure at every stage it is placed, so this runs for the questions named, not the whole catalog.
+    if built and not out:
+        built, _, _ = build(folder, None, blueprint)
+        pages = [(s["id"], s["html"]) for s in built["sections"]] + ([("map", built["map"]["html"])] if built.get("map") else [])
+        for where, html in pages:
+            for name in sorted(set(re.findall(r"\{\{[^}]*\}\}", html))):
+                out.append(f"{where}: the built page shows {name} unfilled; a figure's value or a label taken from another figure isn't filled")
     return out
 
 

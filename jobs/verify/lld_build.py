@@ -362,7 +362,7 @@ def run_reference(b, every, langs):
             for lang, (entry, code) in langs.items()}
 
 
-def check(q_dir, schemas, registry):
+def check(q_dir, schemas, registry, built=False):
     """The failures of one folder. An empty list means it passes."""
     fails = []
 
@@ -443,7 +443,7 @@ def check(q_dir, schemas, registry):
         fails.extend(topics_problems(topics()))
         if not (q_dir / "statement.md").exists():
             return fails + ["statement.md is missing"]
-        fails.extend(story.problems(q_dir, "lld", story_blueprint(q_dir, b, langs)))
+        fails.extend(story.problems(q_dir, "lld", story_blueprint(q_dir, b, langs), built=built))
     elif chapter is not None:
         formats_said = topics()
         fails.extend(topics_problems(formats_said))
@@ -524,7 +524,7 @@ def main():
         sys.exit(f"no Build question with the id {', '.join(missing)}")
     failing = 0
     for d in dirs:
-        fails = check(d, schemas, registry)
+        fails = check(d, schemas, registry, built=bool(want))
         print(f"{'FAIL' if fails else 'ok  '} {d.parent.name}/{d.name}")
         for f in fails:
             print(f"     - {f}")
