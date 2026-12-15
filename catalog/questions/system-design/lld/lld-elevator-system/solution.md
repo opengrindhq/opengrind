@@ -10,9 +10,9 @@ Asha steps into Car 0 and presses 6. Ben steps in behind her and presses 2.
 
 The car drops Ben off and carries on up. Dev reaches the doors on floor 4 just too late: the car has gone past him. He calls.
 
-Here's one problem to keep in mind. Time moves in ticks, and in one tick a car moves one floor. Say Dev calls one moment later, while a tick is half done.
+Here's one problem to keep in mind. Time moves in ticks, and in one tick a car moves one floor. Say Dev had reached the doors one moment later, and called while a tick was half done.
 
-Car 0 has reached Asha's floor and let her out, its last stop. It hasn't yet worked out that it has nothing left to do. So it still says it's going up, as {{fig:half-tick}} shows.
+By then Car 0 has reached Asha's floor and let her out, its last stop. It hasn't yet worked out that it has nothing left to do, so it still says it's going up, as {{fig:half-tick}} shows.
 
 Which car should answer Dev, and what does our code do? Step 10 answers it.
 
@@ -46,7 +46,7 @@ We leave out doors and weight, display boards, and up and down buttons on the fl
 
 ## Step 1: Start with one car {#one-car}
 
-Asha steps into Car 0 and presses 6. Something has to remember where the car is, and where she wants to go. Start with the fewest classes that do that.
+Asha steps into Car 0 and presses 6, and nothing happens. No code remembers where the car is, or where she wants to go. Start with the fewest classes that do.
 
 > Think first: Of all the nouns in the prompt, which one needs a class first, and why that one?
 
@@ -72,7 +72,7 @@ It costs one small object a car. But Ben has stepped in behind Asha and pressed 
 
 ## Step 2: Stop once at each floor {#stops-set}
 
-Asha has pressed 6 and Ben has pressed 2. Now Asha presses hers again, to be sure. Our car serves the three in that order. It rides past Ben's floor, comes back down for him, then climbs all the way up again for a floor it has already served.
+Ben watches his floor go by. Asha pressed 6 first, so our car takes her up, and only then comes back down for him. Then it climbs all the way up again, for nobody, because Asha had pressed hers a second time to be sure.
 
 {{figure: presses@asked}}
 
@@ -86,7 +86,7 @@ For now, the car goes to the nearest stop it holds. Ben gets out on the way, and
 
 {{figure: presses}}
 
-You could keep the list, and look through it for the floor before adding. That stops the repeats. But it searches on every press, and it keeps an order nobody uses.
+You could keep the list, and look through it for the floor before adding. That stops the repeats, but it searches on every press to keep an order nobody uses.
 
 {{figure: map@stops-set}}
 
@@ -96,11 +96,11 @@ It also can't say which stop comes next. "The nearest" worked for Ben, but two s
 
 ## Step 3: Know which way the car is going {#which-way}
 
-Car 0 is one floor below Asha's. Someone else in the car has now pressed 4, the floor just behind. Both stops are one floor away, as {{fig:sweep}} shows, so "the nearest" can't choose.
+Our rule, the nearest stop, has met a tie. Car 0 is one floor below Asha's, and someone else in the car has now pressed 4, the floor just behind. Both are one floor away, as {{fig:sweep}} shows.
 
 {{figure: sweep@tie}}
 
-Pick the one behind, and Asha rides back down with her floor in sight. Settling the tie by a fixed rule doesn't help for long. A rider who keeps pressing floors behind the car can keep dragging it back.
+Pick the one behind, and Asha rides back down with her floor in sight. A fixed rule for ties doesn't save her for long: a rider who keeps pressing floors just behind the car can keep dragging it back.
 
 > Think first: There's a stop one floor up and a stop one floor down. What must the car remember to choose well?
 
@@ -114,7 +114,7 @@ Anyone in the car knows the answer: we're going up, so the floor above comes fir
 
 {{figure: flags}}
 
-That type is an **enum**: a type whose values are a short fixed list, written out once. Ours is Direction. A wrong value can't be written down, so no method has to guard against one.
+{{fig:flags}} shows the pair that means nothing: a car that's idle and going up. An **enum** has no such pair. It's a type whose values are a short fixed list, written out once. Ours is Direction, and since a wrong value can't be written down, no method has to guard against one.
 
 {{code: Direction}}
 
@@ -134,9 +134,9 @@ Working it out is a little work on each question, and a car holds only a handful
 
 ## Step 4: Move one floor, then decide {#one-tick}
 
-Car 0 is at floor 5 going up, with a stop on either side. Say a tick first decides the way, and then moves. It decides "up", moves, and lets Asha out.
+Asha gets out, and Car 0 still says it's going up. Its only stop left is below, so anyone who asks is told the wrong way.
 
-Now the tick is over. The only stop left is below, and the car still says it's going up. Anyone who asks is told the wrong way.
+The fault is in the order of the work. One floor short of hers, the car had a stop on either side, and its tick decided before it moved. Asha's stop was still ahead then, so it said "up". Then it moved, let her out, and the tick was over.
 
 > Think first: In one tick a car may move, serve a stop and turn round. In what order, and why?
 
@@ -156,7 +156,7 @@ Settling has three cases. With no stops left, the car is idle. With one still ah
 
 {{code: Car.settle}}
 
-This is the **LOOK algorithm**: keep going while a stop is ahead, then turn round. The car looks at its stops, not at the building. A car that turned only at the top floor would ride on up past Asha with nothing to stop for.
+This rule has a name worth saying in an interview, the **LOOK algorithm**: keep going while a stop is ahead, then turn round. The car looks at its stops, not at the building. One that turned only at the top floor would ride on up past Asha's with nothing to stop for.
 
 {{figure: car}}
 
@@ -164,17 +164,13 @@ This is the **LOOK algorithm**: keep going while a stop is ahead, then turn roun
 
 {{figure: map@one-tick}}
 
-There's a small price. Say Asha's floor had been the only stop. Between serving and settling, the car has no stops, and still says up.
-
-With one press or tick at a time, nobody can see that. Step 10 comes back to it.
+There's a small price. Had Asha's floor been the only stop, the car would have no stops between serving and settling, and would still say up. With one press or tick at a time nobody can see that, but step 10 comes back to it.
 
 One car now works on its own. The building has two, and a rider can ask for one that isn't there.
 
 ## Step 5: Give the cars an owner {#building}
 
-A bad press for floor 12 reaches one of our cars. The building has ten floors, but the car doesn't know that. It takes the press, and twelve ticks later it's above the roof.
-
-Another press names Car 7, and there is no such car.
+A bad press for floor 12 reaches one of our cars. The building has ten floors, but the car doesn't know that. It takes the press, and twelve ticks later it's above the roof. Another press names Car 7, and there is no such car.
 
 > Think first: Someone presses 12 in a ten-floor building. Who should notice, and what comes back?
 
@@ -184,25 +180,21 @@ So add the class that does know: Building. It holds the floor count and the list
 
 {{figure: checks}}
 
+Two short helpers do the checking. `_car` finds a car by its number, or nothing, and `_valid_floor` says whether the building has that floor. In Java they're `car` and `validFloor`.
+
 {{code: Building.press}}
 
-On a tick, the building asks each car to step. No car ever looks at another.
+On a tick, the building asks each car to step, and no car ever looks at another.
 
-{{code: Building.tick}}
+One more class stands in front, ElevatorSystem. It only passes each call to the building, and it's there so that callers keep one small front while the classes behind it change.
 
-We were told that nothing throws. So the building also answers for what isn't there. It looks for the car, finds nothing, and gives each question its own empty answer, as {{fig:front}} shows.
+We were told that nothing throws, so the building also answers for what isn't there. Say a caller asks for the floor of Car 7. The building looks for the car, finds nothing, and turns that into -1, as {{fig:front}} shows.
 
 {{figure: front}}
 
 {{code: Building.floorOf}}
 
-The other two questions have the same shape. The way comes back as a word, up, down or idle, and this is the one place where a Direction becomes text. The stops come back in serving order.
-
-{{code: Building.directionOf}}
-
-{{code: Building.pendingOf}}
-
-One more class stands in front. Callers use ElevatorSystem, a thin class that passes each call to the building and does nothing else.
+The other two questions have the same shape. A car's way comes back as a word, up, down or idle, and this is the one place where a Direction becomes text. Its stops come back in serving order. For a missing car, they give an empty word and an empty list.
 
 The cost: a press now passes through three classes. And a car believes any floor it's given, so every press must come through the building.
 
@@ -210,15 +202,15 @@ Presses now work for both cars. But Dev isn't in a car. He's on floor 4, and som
 
 ## Step 6: Ask each car what a call costs it {#call-cost}
 
-To choose a car, we need a number for each. Try the distance.
+Mia, on floor 2, calls a car, and we send her the one that's leaving. It has just passed her on its way up to Asha's floor, while the other stands idle at the bottom.
 
-Take Mia, on floor 2. One car has passed her on its way up to Asha's floor, and the other is idle at the bottom. Both are two floors away, as {{fig:cost}} shows. The lower number wins the tie, so we send Car 0, which is leaving her.
+We compared distances. Both cars are two floors away, as {{fig:cost}} shows, so it was a tie, and the lower number won.
 
 {{figure: cost@cars}}
 
 > Think first: Both cars are two floors from Mia. Which one gets to her first, and how would you count it?
 
-Count the floors each car will really ride before it reaches her. While a stop is ahead, a car can't turn. So it goes first to its far stop: the farthest stop in the way it is going. Then it comes back.
+So the distance is the wrong number: count the floors each car will really ride before it reaches her. While a stop is ahead, a car can't turn. So it goes first to its far stop: the farthest stop in the way it is going. Then it comes back.
 
 {{figure: cost}}
 
@@ -239,11 +231,11 @@ Only the car knows its far stop, so the car answers. The method changes nothing.
 
 The number is a forecast. It's right for the stops the car holds now, and one new press can make it longer. It also counts floors, not stops, so a car with five stops on the way looks no slower.
 
-Each car can now name its price. Somebody has to ask them all, compare, and send one.
+Each car can now name its price, but nothing yet asks them all, compares, and sends one.
 
 ## Step 7: Pick the car in a part of its own {#who-picks}
 
-Now Dev calls. The car that has just gone past him says 3. The idle one, at the bottom, says 4. Someone must compare them, and we were told the way of choosing will change.
+Dev calls, and he gets two prices and no car. The one that has just gone past him says 3, and the idle one at the bottom says 4. Something must compare them, and we were told that the rule for choosing will change.
 
 > Think first: Each car has named its price. Who compares them, and who presses Dev's floor on the car that wins?
 
@@ -257,9 +249,13 @@ Our picker is a small class, NearestCar, with one method. Pick takes the cars an
 
 {{code: NearestCar.pick}}
 
-Picking changes nothing. So you can test a rule with two cars and no building.
+Picking changes nothing, so you can test a rule with two cars and no building.
 
-The building does the rest. It checks the floor, asks for a car, presses the floor on the car it gets, and returns that car's number.
+The building holds a picker, but it shouldn't name the class it uses, or a new rule would open it again. So it holds it as a Dispatcher. That's an **interface**: a type that names the methods a class must have, and says nothing of how they work.
+
+Here it's one method, pick. Python needs no such type: any object with a pick method will do.
+
+The building does the rest. It checks the floor, asks its dispatcher for a car, presses the floor on the car it gets, and returns that car's number.
 
 {{code: Building.request}}
 
@@ -269,17 +265,13 @@ The building does the rest. It checks the floor, asks for a car, presses the flo
 
 Say the car picked is already at the floor. Its press is refused, since a car never stops where it stands. But its number is still the right answer. Returning -1 there would tell the rider that their floor doesn't exist.
 
-The building shouldn't name the class it uses, or a new rule would open it again. So it holds its picker as a Dispatcher. That's an **interface**: a type that names the methods a class must have, and says nothing of how they work.
-
-Here it's one method, pick. Python needs no such type: any object with a pick method will do.
-
 {{figure: opens}}
 
-{{fig:opens}} tries three likely changes on both designs. With the choice in the building, each one opens it.
+{{fig:opens}} tries three likely changes on two designs, with the choice inside the building and in a class of its own. The changes are to add a way to choose, to switch ways while the building runs, and to test one way alone. Inside the building, each of them means changing Building, or setting a whole one up.
 
-It costs one more class, and in Java an interface with one class behind it for now.
+Our way costs one more class, and in Java an interface with one class behind it for now.
 
-Every part has been checked on its own. Nobody has run the whole morning through them.
+Every part has been checked on its own, but nobody has run the whole morning through them.
 
 ## Step 8: Run the morning by hand {#trace}
 
@@ -297,7 +289,7 @@ The first is Dev's call. The car doesn't turn round for him, though he's only on
 
 The second is the tick that reaches her floor. The car isn't idle there, because Dev's stop is left. It turns to down in that same tick. It's idle only when the last stop is gone.
 
-The morning is right by our rule. It took a few minutes of the round, and it shows something else. Car 1 never moved. Car 0 made every trip, and Dev waited for it to come back.
+The morning is right by our rule, and it took only a few minutes to check. But look at the other car. Car 1 never moved, while Car 0 made every trip and Dev waited for it to come back.
 
 ## Step 9: Add a second way to choose {#second-rule}
 
@@ -327,29 +319,29 @@ A switch changes later calls only. It's tempting to move the waiting stops to th
 
 {{figure: twist-policies}}
 
-{{fig:twist-policies}} is what to say when you're asked what changed. One class is new, the building learned its name, and the car gained one small question. The way a car moves is the same, and so is the first rule.
+{{fig:twist-policies}} is what to say when you're asked what changed. One class is new. The building learned its name and a way to switch, ElevatorSystem passes one more call, and the car answers one small question. How a car moves is the same, and so is the first rule.
 
 This shape is the **strategy pattern**: rules with the same method in classes of their own, so one can be swapped for another. Say the name now, when there are two rules to swap. With one, it would only have been decoration.
 
-The new rule has a price. The empty car rides seven floors to reach that caller, when the other was two away. Spreading calls out isn't the same as answering them sooner.
+The new rule has a price. The empty car rides seven floors to reach that caller, when the other was two away. So calls are spread out, and some of them wait longer.
 
 And every call so far has arrived between two ticks. Dev's might not.
 
 ## Step 10: Answer Dev's call in the middle of a tick {#two-callers}
 
-This is the problem from the start. Dev calls from the same floor, one moment later, when the clock has already started its tick.
+This is the problem from the start. Dev reaches the doors one moment later, and calls when the clock has already started its tick.
 
 > Think first: Asha is out, and the car hasn't settled. Dev calls at that moment. What does our code do?
 
+The clock and the riders don't take turns. The tick runs on one thread and Dev's call on another: two callers running at the same time, each using our classes without waiting for the other.
+
 {{figure: race}}
 
-{{fig:race}} follows the call. The building asks Car 0 for its cost. The car still says up, so it counts Dev as behind it. It looks for its far stop, in a set with nothing in it.
-
-So the call throws, and Dev gets no car.
+{{fig:race}} follows the call. The building asks Car 0 for its cost. The car still says up, so it counts Dev as behind it, and looks for its far stop in a set with nothing in it. So the call throws, and Dev gets no car.
 
 One moment earlier, the answer was Car 0, for a cost of three floors. One moment later, it's the same car, for two. In between, there's no right answer to read. That's a **race condition**: a result that depends on which of two callers gets there first.
 
-Don't count on Python running one thread at a time. It can switch to another thread between any two steps, and the gap between serving and settling is enough.
+Python may run only one thread at a time, but that doesn't save us. It can switch to the other between any two steps, and the gap between serving and settling is enough.
 
 So let one caller in at a time, with a lock: something only one thread can hold, while the others wait for it. The question is where it goes.
 
@@ -359,11 +351,9 @@ So let one caller in at a time, with a lock: something only one thread can hold,
 | A lock on each car, taken in each of its methods | Breaks: a tick still fits between the pick and the press |
 | One lock on the building, held for the whole call | Our pick |
 
-The middle one sounds careful, so try it on Mia. She calls just as Car 0 reaches her floor, and the picker takes it, at no cost. Then a tick runs, and the car leaves.
+The middle one sounds careful, so try it on Mia. Say she calls just as Car 0 reaches her floor, and the picker takes it, at no cost. Then a tick runs and the car leaves, so the building presses a floor that's now behind it. She waits seven more ticks, with an idle car two floors away.
 
-Now the building presses her floor, which is behind it. She waits seven more ticks, with an idle car two floors away.
-
-Each method was safe, and the call as a whole wasn't. So request holds one lock from the check to the press, and tick holds the same lock until every car has settled.
+Each method was safe, but the call is several of them, and a tick fitted in between. So request holds one lock from the check to the press, and tick holds the same lock until every car has settled. In Java, `synchronized` takes the building's own lock. In Python, the building makes one when it's built.
 
 ```java
 synchronized int request(int floor) {
@@ -384,7 +374,7 @@ synchronized void tick() {
 
 ```python
 def request(self, floor):
-    with self.lock:  # a threading.Lock(), made in __init__
+    with self.lock:  # threading.Lock(), made in __init__
         if not self._valid_floor(floor):
             return -1
         car = self.dispatcher.pick(self.cars, floor)
@@ -397,15 +387,15 @@ def tick(self):
             car.step()
 ```
 
-The building's other public methods take the lock the same way: press, the three questions, and the one that switches the rule. The whole code at the end of this page has no lock, since nothing there makes two calls at once.
+The building's other public methods take the lock the same way: press, the three questions, and the one that switches the rule. The questions change nothing, but without the lock they'd see the same half-done car. The cars and the rules need no lock of their own, since they're reached only through the building.
 
-The questions change nothing, but without the lock they'd see the same half-done car. The cars and the rules need no lock of their own, since they're reached only through the building.
+The whole code at the end of this page is what the tests run. They make one call at a time, so it leaves the lock out on purpose. Where a clock and riders call at once, add it as above.
 
 {{figure: race-locked}}
 
 {{fig:race-locked}} is the same moment again. Dev's call waits for the tick to end. By then Car 0 is idle, two floors above him, and it comes down.
 
-Calls to one building now go one at a time. Each is a few steps in memory, so the wait is short, as long as nothing slow happens while the lock is held.
+The price is that calls to one building now go one at a time. *What the one lock costs*, in Go deeper, says when that becomes too much.
 
 ## The final design {#final}
 
@@ -421,9 +411,9 @@ Here's one press and one tick through all of it.
 
 {{figure: press-tick}}
 
-A call from a floor takes the same road, with one stop more: the building asks its rule for a car before it presses. {{fig:request}} in step 7 shows that part.
+A call from a floor goes the same way, except that the building asks its rule for a car before it presses. {{fig:request}} in step 7 shows that part.
 
-Each class has one reason to change. A new way to move opens Car. A new way to choose is a new class. A new check on what comes in opens Building.
+Each class has its own reason to change. A new way to move opens Car, and a new check on what comes in opens Building. A new way to choose is a new class, and one line in Building to name it.
 
 ## In the interview {#interview}
 
@@ -441,9 +431,9 @@ Talk the design through, and write only the methods that carry a rule. Here's on
 
 Say your first class early, and say why it isn't Floor. Write the tick and the cost in full, since those are the two methods people get wrong. The rest can be a name and a line of talk.
 
-If time runs short, speak the second rule instead of writing it: one new class, one small question to each car. Keep the trace. It's worth more than another class.
+If time runs short, speak the second rule instead of writing it: one new class, one small question to each car. But keep the trace, which is worth more than another class.
 
-Expect a push on a car under repair, a full car, calls that say up or down, or a car for some floors only. Go deeper answers each.
+Then expect a push or two. The usual ones are a car under repair, a full car, calls that say up or down, and a car for some floors only. Go deeper answers each.
 
 What each level should show:
 
@@ -545,10 +535,10 @@ Write a small demo that runs the morning: Asha, Ben, Dev, then ticks until both 
 
 Then expect these.
 
-- "Where would I add a new way to choose?" A new class with pick, and one line where the building keeps its rules.
-- "Why is there no Floor class?" It would have nothing to do. A floor is a number.
-- "Why isn't the order stored?" It follows from the floor, the way and the stops, so there's nothing to keep in step.
-- "How would you test one rule?" Make two cars, press and step them into place, and call pick. No building needed.
+- "Where would I add a new way to choose?" Open LeastBusy, the class step 9 added.
+- "Why is there no Floor class?" Ask what it would do, as step 1 does.
+- "Why isn't the order stored?" Show the method that works it out, from step 3.
+- "How would you test one rule?" Write that test. Step 7 says how little it needs.
 
 ### In an implementation round {#stage-by-stage}
 
