@@ -10,6 +10,11 @@ clarifications:
     answer: No. Time is only the tick call, one step at a time.
   - question: Do floors have display boards or buttons I need to model?
     answer: No. Displays and button panels are out of scope.
+  - question: Can we work through one concrete morning?
+    answer: >-
+      Yes. Ten floors, two cars, both idle at floor 0. Asha gets into car 0 and presses 6, Ben presses 2, and then someone
+      on floor 4 calls a car.
+    figures: ['building:morning']
   - question: How big can the building be?
     answer: Up to a thousand floors and a handful of cars in the tests. Plain sets and a scan over the cars are fine.
   - question: Will calls come from several threads at once?
@@ -37,10 +42,10 @@ entities:
 approaches:
   - id: one-class
     name: Everything in the class the tests call
-    idea: ElevatorSystem keeps lists of floors and directions for every car, and each method works on them inline.
+    idea: ElevatorSystem keeps lists of floors, directions and stops with one slot for each car, and each method works on them inline.
     keyInsight: It passes the first stage, which is why people stop here. Every later rule becomes another branch inside the same methods.
     commonMistakes:
-      - Parallel lists for floor, direction and stops that must be kept in step.
+      - Parallel lists for floor, direction and stops that must be kept in step by index.
       - The cost of a floor worked out in the place that picks the car, so it copies the car's own rules.
   - id: textbook-nouns
     name: A class for every noun
@@ -54,52 +59,65 @@ approaches:
     strong: true
     idea: >-
       Each car owns its floor, direction and a set of stops, and works out its sweep order and the cost of a floor from those.
-      A building owns the cars and holds one small replaceable part that picks a car for a floor. The class the tests call
-      only passes calls along.
+      A building owns the cars, checks that a car and a floor exist, and holds one small replaceable part that picks a car for
+      a floor. The class the tests call only passes calls along.
     keyInsight: >-
       The part that keeps changing is how a car is chosen. Give it its own class with one method that only reads the cars,
       and let the car answer questions about itself. A new way of choosing is then a new class, and the cars never change.
     commonMistakes:
       - The chooser presses the stop itself, so a choice and a change are mixed.
       - The direction is decided before the car moves, so it turns one tick late.
+      - Two flags for the direction, so one pair of values means nothing.
 
 wrongApproaches:
+  - id: class-per-noun
+    idea: Draw a class for every noun in the prompt, such as Floor, Rider, Button and Door.
+    whyWrong: Most of them have nothing to do. A floor is a number and a press is a floor handed to a car, so the boxes add types but no behaviour, and the two real decisions still have no home.
+    counterexample: Ask what a Floor object does that the number 4 does not.
+    probe: Which of your classes has a method that changes something?
+    figures: [nouns]
+  - id: parallel-lists
+    idea: Keep every car's floor, direction and stops in lists inside the class the tests call, one slot for each car.
+    whyWrong: One car's state is spread over three lists that must stay in step by index, and every method has to know that. Each new piece of car state is another list.
+    counterexample: Asha's and Ben's presses go into car 0. Read across one index of your lists. What is that row?
+    probe: What would you have to change to give each car one more thing to remember?
+    figures: [lists]
   - id: fifo-queue
     idea: Keep each car's stops as a queue in the order they were pressed.
     whyWrong: A car then serves floors in the order of the presses, not the order of the building. It zig-zags, and a floor pressed twice is two stops.
-    counterexample: A car at floor 0 is pressed for floor 8, and then for floor 3. Which does it stop at first, and how many times does it pass floor 3?
-    probe: In what order should a car serve 8 and 3 if it is already heading up?
-    figures: [sweep]
+    counterexample: An idle car at floor 0 is pressed for 6, then 2, then 6 again. Which floors does it visit, in which order?
+    probe: What should the stops be after those three presses?
+    figures: [presses]
+  - id: two-flags
+    idea: Keep the car's way as two booleans, one for moving and one for going up.
+    whyWrong: Two flags allow four pairs, and one of them says the car is idle and going up at once. Every method must guard against a pair that means nothing.
+    counterexample: List all four pairs of your two flags and say what each one means.
+    probe: How many ways can a car be heading, and how many values do your flags allow?
+    figures: [flags]
   - id: stored-order
     idea: Keep a sorted list of the stops and update it on every press and move.
     whyWrong: The order follows from the floor, the direction and the set of stops, so a stored copy has to be kept in step with all three. One missed update shows a wrong order.
     counterexample: A car going up has stops above and below it, and then it moves one floor. Which entries of your list changed?
     probe: What would you have to update when the car moves one floor, and when it turns round?
     figures: [sweep]
-  - id: rules-inside-the-call
-    idea: Choose the car with a chain of if statements inside the method that handles a call.
-    whyWrong: Every new way of choosing edits that method, and the cost of a floor is copied into each branch.
-    counterexample: Another way of choosing a car arrives, based on something other than distance. Count the methods you have to open.
-    probe: If the way a car is chosen changed tomorrow, which methods would you edit?
-    figures: [request, 'classes:calls']
-  - id: distance-only
-    idea: Cost is the distance from the car to the floor, whatever the car is doing.
-    whyWrong: A car heading away from the floor cannot turn until its sweep is finished, so the real wait is longer than the distance.
-    counterexample: A car at floor 4 is heading up to 8 and a call comes from floor 2. An idle car sits at floor 0. Which one answers sooner?
-    probe: How long before a car heading up to 8 can reach floor 2?
-    figures: [cost]
   - id: turn-before-move
     idea: Decide the direction first and then move the car.
     whyWrong: The car does not yet know whether the floor it is about to reach is a stop, so it turns one tick late or leaves a stop behind.
     counterexample: A car at floor 2 going up has a single stop at 3. What is its direction after the tick in which it reaches 3?
     probe: At what point in a tick do you know whether anything is still ahead?
     figures: [turn]
-  - id: float-or-order-ties
-    idea: Leave a tie between equally good cars to whichever the collection returns first.
-    whyWrong: Different languages order a map differently, so the car sent changes, and a test has no single right answer.
-    counterexample: Three idle cars at floor 0 and a call from floor 5. Which car is sent, in every language?
-    probe: What rule makes the same car win every time?
-    figures: [request]
+  - id: distance-only
+    idea: Cost is the distance from the car to the floor, whatever the car is doing.
+    whyWrong: A car heading away from the floor cannot turn until its sweep is finished, so the real wait is longer than the distance.
+    counterexample: A car at floor 4 is heading up to 8 and a call comes from floor 2. An idle car sits at floor 0. Which one answers sooner?
+    probe: How long before a car heading up to 8 can reach floor 2?
+    figures: [cost]
+  - id: rules-inside-the-call
+    idea: Choose the car with a chain of if statements inside the method that handles a call.
+    whyWrong: Every new way of choosing edits that method, and the cost of a floor is copied into each branch. A way of choosing can't be tested without a whole building.
+    counterexample: Another way of choosing a car arrives, based on something other than distance, and it must be switched by name. Count the methods you have to open.
+    probe: If the way a car is chosen changed tomorrow, which methods would you edit?
+    figures: [opens, 'classes:rule']
 
 # The interview's ladder, about the design. build.yaml's hints are Practice's, about getting started.
 hints:
@@ -130,11 +148,14 @@ deepDives:
     stage: cars
     push: Its stops are 3 and 1 instead. What is its direction after the tick, and why not before?
     figures: [turn]
-  - question: What does press do when the floor is the car's own floor, or already a stop?
-    goodAnswer: The car's own floor is refused with false and nothing changes. A floor already a stop returns true and stays one stop, because the stops are a set.
-    stage: cars
-    push: An idle car with no stops is pressed for its own floor. What does it answer, and does its direction change?
-    figures: [car]
+  - question: Run the morning. Car 0 is pressed for 6 and then 2, two ticks pass, a call comes from floor 4, and car 0 is pressed for 2 again. What does each call return?
+    goodAnswer: >-
+      True and true. After two ticks car 0 is at floor 2 going up, Ben's stop is served and 6 is left. The call costs car 0
+      two floors and the idle car 1 four, so car 0 is sent and its stops are 4 then 6. The last press is car 0's own floor,
+      so it is refused with false. Car 1 never moves.
+    stage: calls
+    push: Car 1 had been at floor 3 instead of 0 when the call came. Which car is sent now, and what decides it?
+    figures: [trace]
   - question: A car at floor 4 is heading up to 8 and a call comes from floor 2. How much does it cost, and why not just the distance?
     goodAnswer: 10. It must finish the sweep to 8, which is 4 floors, and then come back to 2, which is 6. The car cannot turn before its stops ahead are done, so distance alone is too low.
     stage: calls
@@ -150,10 +171,13 @@ deepDives:
     stage: policies
     push: The rule is switched while calls are already assigned. What happens to those calls, and to the next one?
     figures: [busy, 'classes:policies']
-  - question: Two calls arrive while a tick is running. What can go wrong in your code?
-    goodAnswer: A cost could be read while a car is half moved, and two calls could read the same loads. Each public call must be one step, so one lock on the building covers it, held for a whole tick and for a call from the pick to the press.
-    push: Your lock covers the whole building. How long does a call hold it, and what would a lock per car get wrong?
-    figures: [request]
+  - question: A tick is moving a car onto its last stop just as a call arrives. What can go wrong in your code?
+    goodAnswer: >-
+      The car has moved and removed its last stop but not yet settled, so it still says up. A call behind it asks for its
+      far stop in an empty set, which throws. Even without that, a tick can run between the pick and the press. One lock on
+      the building fixes both: held from the pick to the press, and for the whole tick.
+    push: You lock each method of the car instead. What does that fix, and what can still happen between the pick and the press?
+    figures: [race, lock]
 
 followUps:
   - question: Management wants a different rule for choosing a car and wants to switch it without touching the cars. What changes?
@@ -182,22 +206,22 @@ followUps:
 
 rubric:
   - dimension: modelling
-    strong: Finds the car as the owner of its floor, direction and stops, a building that owns the cars, and the choosing of a car as its own part. Keeps floors and riders as plain values.
-    weak: Floor, Rider and Request classes with no behaviour, or one class that holds every car's state in parallel lists.
+    strong: Finds the car as the owner of its floor, direction and stops, a building that owns the cars, and the choosing of a car as its own part. Keeps floors and riders as plain values and the direction as one of three words.
+    weak: Floor, Rider and Request classes with no behaviour, one class that holds every car's state in parallel lists, or two flags for the direction.
   - dimension: extensibility
     strong: A new way of choosing a car is a new class, and the other twists land as a flag or a filter in the building. They can say which classes stay untouched.
     weak: Each new rule is another branch in the call, and a twist means editing the cars and the building together.
   - dimension: correctness
-    strong: Stops are a set, the sweep order is right on both sides, the direction is settled after the move, a car heading away costs its sweep, and ties go to the lower id.
-    weak: Stops served in press order, a turn one tick late, a cost that is only distance, or a tie left to map order.
+    strong: Stops are a set, the sweep order is right on both sides, the direction is settled after the move, a car heading away costs its sweep, ties go to the lower id, and a call is one step under a lock on the building.
+    weak: Stops served in press order, a turn one tick late, a cost that is only distance, a tie left to map order, or no answer for a call inside a tick.
   - dimension: codeQuality
-    strong: Small classes named after their jobs, a file each where the language allows, one place for each rule, and sentinels only at the outer class.
+    strong: Small classes named after their jobs, a file each where the language allows, one place for each rule, and sentinels made only at the edge.
     weak: Long methods that copy the cost into each rule, -1 and empty strings passed between inner classes, names that don't say what a thing does.
   - dimension: testing
-    strong: Runs early and often, reads a failure to its cause, and names the cases that catch people before the interviewer does.
+    strong: Runs early and often, traces a small case call by call, reads a failure to its cause, and names the cases that catch people before the interviewer does.
     weak: Writes everything before the first run, or changes code until a test passes without saying why it failed.
   - dimension: communication
-    strong: Asks the questions that change the classes first, says what each class won't do, and names what is left out.
+    strong: Asks the questions that change the classes first, sets each choice against the tempting one, says what each class won't do, and names what is left out.
     weak: Codes in silence, or talks about doors and display boards nobody asked for while the main flow is unbuilt.
 
 # The pattern's name and the reference's classes, and the later stages' and twists' words: those unlock when the room shows them.
@@ -229,15 +253,20 @@ safeWords:
   - {for: maintenance, say: repairs}
 
 interviewerNotes: >-
-  The marks are in two places: whether each car keeps its own state and works out its own order and cost, and whether choosing
-  a car gets its own part. Most candidates start with Floor, Rider and Door classes; let them say it, then ask what a Floor
-  does that a number does not, and move on. Watch the tick: the direction must be settled after the move and the served stop,
-  and that is where most code goes wrong. Save ten minutes for twists: swapping the rule is the one that shows the split, and
-  the filter twists show whether they see the building as the place that decides which cars are in play. In an implementation
-  round, keep to the stage that is open: do not hint at calls or rules early, and when a stage's tests pass, give the next
-  stage in a sentence or two. If their code passes but the cost of a floor is worked out in the place that picks the car, the
-  twist is where they find out; do not tell them before. A candidate who asks for a demo or a main program is told the tests
-  call the class directly.
+  In a classic round spend the 45 minutes about like this: 5 on the questions that change the classes, 3 on nouns to
+  classes, 15 on the classes one at a time, 7 on one call end to end and a traced run, 5 on two calls at once, 7 on twists
+  and 3 on naming patterns. The marks are in two places: whether each car keeps its own state and works out its own order
+  and cost, and whether choosing a car gets its own part. Most candidates start with Floor, Rider and Door classes; let them
+  say it, then ask what a Floor does that a number does not, and move on. Watch the tick: the direction must be settled
+  after the move and the served stop, and that is where most code goes wrong. Ask them to trace the morning call by call;
+  a design that can't say the state after each call is not finished. Save time for twists: swapping the rule is the one
+  that shows the split, and the filter twists show whether they see the building as the place that decides which cars are
+  in play. A mid-level candidate reaches the car and the building with a hint on the tick; a senior one reaches every pair
+  unprompted and names the pattern only when the second rule arrives; a staff one also places the lock and says what it
+  costs. In an implementation round, keep to the stage that is open: do not hint at calls or rules early, and when a
+  stage's tests pass, give the next stage in a sentence or two. If their code passes but the cost of a floor is worked out
+  in the place that picks the car, the twist is where they find out; do not tell them before. A candidate who asks for a
+  demo or a main program is told the tests call the class directly.
 
 teaching:
   intuition: >-
@@ -250,6 +279,7 @@ teaching:
     - What an interface or a duck-typed method lets a caller ignore
     - Sets, and sorting a part of a set
     - Composition, one object holding another and asking it to do part of the work
+    - What a lock does when two threads call the same object
   analogies:
     - A taxi driver knows where the cab is and which fares are aboard. A dispatcher only compares what each driver says, and never drives.
     - A bus that sweeps a route picks up everyone ahead of it first and only then turns round.
@@ -261,27 +291,72 @@ teaching:
     - change: A car carries only so many riders.
       teaches: Adding a limit on the car and asking it whether there is room.
   lesson:
-    - ask: Floor 3 is pressed on an idle car, and then one tick passes. Follow those two calls through the classes.
-      goal: Follows the press from the front door to the building and the car, says the building only checks the car and the floor, and the car adds the stop and picks its way, then that a tick makes every car take one step.
-      figures: [press-tick]
-    - ask: Open the car. What does one car need to know, and does it ever need another car? A car at floor 2 going up has stops 1, 4 and 6. In what order does it serve them, and where is that order kept?
-      goal: Gives a car its floor, its direction and its set of stops, says no car reads another, serves everything ahead nearest first and then turns, and works the order out when asked instead of storing it.
-      figures: [sweep]
-    - ask: Open the building. What does it check when a floor is pressed, and what does a tick do?
-      goal: Checks that the car and the floor exist before handing the press to the car, and on a tick steps every car once, never moving a car itself.
-      figures: [press-tick]
-    - ask: Which way can a car be heading, and what moves it from one to another?
-      goal: Draws idle, up and down, with the first press picking the way, a turn when nothing is ahead and idle after the last stop.
-      figures: [car]
-    - ask: A car going up reaches its last stop ahead while one stop is behind it. What happens in that tick, in which order?
-      goal: Moves, serves the stop, and only then settles the direction, so the car turns round at the end of the tick.
-      figures: [turn]
-    - ask: A call comes from a floor. What did that change touch, and what does the call cost each of two cars, one heading away and one idle?
-      goal: Has each car answer what the call would cost it, and a separate part compare the answers, so the building only presses the winner, charging a car heading away the trip to its far stop and back and an idle or approaching car the distance.
-      figures: ['classes:calls', cost]
-    - ask: Follow one call with two cars. Who checks what, who compares, and who changes anything?
-      goal: Traces the floor check, the rule asking each car its cost and changing nothing, and the building pressing the floor on the car it gets.
-      figures: [request]
-    - ask: Management wants a second rule for choosing a car, switched by name. What did that change touch, and what stays shut?
-      goal: Adds one small class with the same method and a map of rules by name in the building, with no change to the cars.
+    - ask: >-
+        Asha and Ben step into car 0 of a ten-floor building with two cars. Of the nouns you heard, which deserve a class,
+        and where should one car's floor, way and stops live?
+      goal: >-
+        Gives a class only to nouns with something to do, keeps floors and presses as numbers, and gives each car an object
+        that holds its own floor, direction and stops instead of lists with a slot for each car.
+      figures: ['classes:car', nouns, lists]
+    - ask: >-
+        In car 0 Asha presses 6, Ben presses 2, and Asha presses 6 again. What shape holds the stops, and what holds the
+        way the car is heading?
+      goal: >-
+        Keeps the stops as a set so a floor is one stop, and the way as one of idle, up or down rather than two flags, with
+        the first press picking the way, a turn when nothing is ahead and idle after the last stop.
+      figures: ['classes:car', presses, flags, car]
+    - ask: >-
+        A car at floor 2 going up has stops 1, 4 and 6. In what order does it serve them? Then, in the tick a car reaches its
+        last stop ahead, what happens first?
+      goal: >-
+        Serves everything ahead nearest first and then turns, works the order out when asked instead of storing it, and in a
+        tick moves, serves the floor, and only then settles the direction.
+      figures: ['classes:car', sweep, turn]
+    - ask: Two cars need an owner. Asha presses 6 and a tick passes. What does the owner check, and what does it do on a tick?
+      goal: >-
+        Has the building check that the car and the floor exist before handing the press to the car, which refuses only its
+        own floor, and step every car once on a tick without moving any car itself.
+      figures: ['classes:building', press-tick]
+    - ask: >-
+        The tests call one class with seven methods, and expect -1, an empty string or an empty list for a car that doesn't
+        exist. Where do those answers come from?
+      goal: >-
+        Makes the class the tests call a thin pass-through to the building, with nothing thrown inside and the empty answers
+        made only at the edge.
+      figures: ['classes:front']
+    - ask: >-
+        A car at floor 4 is going up to 8, another is idle at floor 0, and a call comes from floor 2. What does the call cost
+        each car, and who should work it out?
+      goal: >-
+        Has each car answer its own cost: the distance for an idle or approaching car, and for a car heading away the trip to
+        its far stop and back, ten floors here against two.
+      figures: ['classes:cost', cost]
+    - ask: >-
+        Car 0 is at floor 2 going up and car 1 is idle when someone on floor 4 calls. Who compares the two costs, who presses
+        the stop, and where does the code that chooses live?
+      goal: >-
+        Has a separate part compare the cars' costs and change nothing, has the building press the floor on the car it gets,
+        and hands that part to the building so a new way of choosing is a new class rather than a branch.
+      figures: ['classes:rule', request, opens]
+    - ask: >-
+        Run the whole morning: presses for 6 and 2 in car 0, two ticks, a call from floor 4, then a press for 2 again. What
+        does each call return, and where is car 0 after each?
+      goal: >-
+        Says true, true, car 0 at floor 2 with only 6 left after two ticks, car 0 sent for the call with stops 4 then 6, and
+        the last press refused because car 0 is on floor 2. Car 1 never moves.
+      figures: [trace]
+    - ask: >-
+        Management wants a second way to choose, switched by name. A call comes from floor 3 while car 0 has two stops and car
+        1 has none. What changes, and does the design now earn a pattern's name?
+      goal: >-
+        Adds one small class with the same method and a map of rules by name in the building, sends the idle car under the new
+        rule, leaves the cars unchanged, and names the pattern only now.
       figures: ['classes:policies', busy]
+    - ask: >-
+        A tick is moving car 0 onto its last stop just as someone on floor 1 calls. What can go wrong, and where does the lock
+        go?
+      goal: >-
+        Says the cost can read a car that has moved but not settled and throw, or a choice can be pressed after a tick moved the
+        cars, and puts one lock on the building held from pick to press and for the whole tick, naming its cost: a call waits
+        for every car to step.
+      figures: [race, lock]
