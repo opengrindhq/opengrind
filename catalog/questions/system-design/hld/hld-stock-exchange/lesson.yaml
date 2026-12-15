@@ -1,0 +1,471 @@
+# Sam's lesson for the stock exchange: one entry per outline step, in its order, written ahead for speech.
+# Numbers are {{id}} from numbers.yaml; a board is a figure, figure@group, or map@step.
+steps:
+- step: the-book
+  frame: We're building a stock exchange. Before any machine, let's see what an exchange does with one
+    order. Maya, a trader at Wren Capital, wants 300 shares of Alder at up to 101.00.
+  ask: Alder's sells are 100 at 100.50, then Kestrel's 200 and Osprey's 200 at 101.00, then 700 at 101.50.
+    Kestrel's came first at 101.00. What does Maya get?
+  answers:
+    right:
+    - The 100 at 100.50, then all of Kestrel's 200 at 101.00. Osprey's 200 and the 101.50 wait.
+    - 'Cheapest first: 100 at 100.50, then 200 from whoever came first at 101.00, which is Kestrel.'
+    wrong:
+    - says: The 300 that came in first
+      breaks: Price comes first. The 100 at 100.50 fills before any order at 101.00, whatever their times.
+      shows: book@fill
+    - says: 100 from Kestrel and 100 from Osprey
+      breaks: At one price, the earliest order fills first and whole. Kestrel came first, so Maya takes
+        all 200 of Kestrel's.
+    - says: Keep the book in memory from the start
+      breaks: That's where we'll end up. But start with the simplest thing that works, and let a number
+        show why it isn't enough. That's the next step.
+  hint: Sort the sells by price. Then, at one price, who's first in line?
+  beats:
+  - say: 'Each stock has an order book: the orders waiting to trade. Buys wait highest price first, sells
+      lowest first. At one price, they queue, earliest first.'
+    board: book@book
+    note: 'order book: best price, then earliest'
+  - say: A new buy takes the cheapest sells until it reaches its limit. Maya's limit is 101.00.
+  - say: She takes the 100 at 100.50. At 101.00, Kestrel came first, so she takes all 200 of Kestrel's.
+      That's her 300.
+    board: book@fill
+  - say: That's two trades, and a report to Maya and to each seller. Osprey's 200 waits, and 101.50 is
+      above her limit.
+  - say: A market order has no limit, and takes whatever's there. An immediate-or-cancel order drops what
+      doesn't fill at once. Neither changes the rule.
+  - say: Now a home for the book. The simplest is a database table, one row per waiting order. Brokers,
+      the firms that send orders for traders, reach us through a gateway, a server that holds each broker's
+      connection.
+    board: map@the-book
+  - say: 'A matching service runs each order as a transaction: one all-or-nothing change to the database.
+      Nothing counts until it commits, which saves it. Until then, it locks the best rows, keeping them
+      for itself, so no other buy can take them.'
+    board: book-table@locks
+    note: lock the best rows
+  - say: That's fine for a few orders a second. But every Alder order locks the same few rows. How many
+      orders does Alder get?
+  term: order-book
+- step: book-in-memory
+  frame: Every Alder order locks the same best rows in the table. So let's see how many orders Alder gets.
+  ask: The market peaks at {{peak_qps}}. Does one book have to handle all of that?
+  answers:
+    right:
+    - No. Books share nothing, so only Alder's own rate matters. That's still far too much for locked
+      rows, so keep the book in memory.
+    - One stock's rate decides. Hold each book in memory, in one program.
+    wrong:
+    - says: Spread every order over many machines
+      breaks: An Alder order can only match against Alder's book, which sits in one place. Spreading the
+        market doesn't split one book's load.
+    - says: A bigger database
+      breaks: The limit is waiting on locks for the same few rows, not the machine's size. A bigger machine
+        waits just the same.
+      shows: load@stock
+    - says: A distributed database
+      breaks: That's one database spread over many machines. One book is still one set of hot rows, and each lock now waits on the network too.
+  hint: An order for Alder can only ever trade with orders for Alder. What load does one book see?
+  beats:
+  - say: First the market. It sends {{messages_per_day}} a day over {{trading_seconds}} of trading, and
+      peaks at {{peak_factor}} the average. That's {{peak_qps}}.
+  - say: But books share nothing. An Alder order never touches another stock's book. So the load that
+      counts is one stock's.
+  - say: The busiest stock, Alder, takes {{hot_share}} of everything. That's {{hot_symbol_qps}} at peak.
+    board: load@stock
+    note: 'Alder alone: {{hot_symbol_qps}}'
+  - say: Each of those orders waits for the one before to finish on the same rows. Rows every order wants
+      are called hot rows, and a database manages about {{db_row_rate}} on one. Alder needs far more.
+  - say: 'So hold each book in memory, in a matching engine: a program that holds the books and turns
+      orders into trades.'
+    board: map@book-in-memory
+    note: 'matching engine: books in memory'
+  - say: Each side is a sorted list of price levels. A price level is one price and the queue of orders
+      waiting at it, earliest first. And a map from order id to order lets a cancel find its order at once.
+    board: book-memory
+  - say: A replace that raises the size or moves the price goes to the back of its queue. One that only
+      lowers the size keeps its place.
+  - say: One engine holds a group of stocks. A thread is one line of work inside a program, and a machine
+      runs many at once. For now, any thread may take any order.
+  term: matching-engine
+- step: one-sequence
+  frame: Orders reach the engine through many gateways. Kestrel and Osprey each send a sell of 200 Alder
+    at 101.00, a microsecond apart. Kestrel's reaches gateway A, and Osprey's reaches gateway B just after.
+  ask: Each gateway stamps the time, and B's clock runs a little behind. Who decides which sell was first?
+  answers:
+    right:
+    - Not a clock. One process numbers every message as it arrives, and the number is the order.
+    - A single sequencer that every order passes through, giving each the next number.
+    wrong:
+    - says: Use the gateway timestamps
+      breaks: B's clock is behind, so Osprey's sell, which came second, carries the earlier stamp. Maya
+        would fill against the wrong seller.
+      shows: two-gateways@clocks
+    - says: Synchronise the clocks closely
+      breaks: Even perfect stamps don't help. The engine could never know that an order with an earlier
+        stamp isn't still on its way.
+    - says: Use the broker's own time on the order
+      breaks: Then a firm could stamp its orders early and jump the queue.
+  hint: Forget clocks. What if every message had to pass one point, in single file?
+  beats:
+  - say: Here are the two sells. Gateway B's clock is a few microseconds behind, so Osprey's later sell
+      carries the earlier stamp.
+    board: two-gateways@clocks
+  - say: Better clocks don't fix it. With perfect stamps, the engine still couldn't know that an earlier
+      one isn't on its way. It would wait, with no idea how long.
+  - say: 'So no clock decides. Every message passes one sequencer: a single process that gives each message
+      the next number. The number is the order.'
+    board: two-gateways@numbered
+    note: 'sequencer: the number is the order'
+  - say: Kestrel's sell reaches it first and gets the lower number, so Kestrel is first in the queue at
+      101.00.
+  - say: Received now means reaching the sequencer. So every gateway gets a path to it of the same length.
+      The sequencer stamps the time too, so nothing later reads its own clock.
+    board: map@one-sequence
+  - say: The cost is one point that every message passes. It does very little each time, so one sequencer
+      numbers {{sequencer_capacity}}. Against the peak of {{peak_qps}}, that's {{sequencer_headroom}}
+      the need.
+  term: sequencer
+- step: one-thread
+  frame: The messages have one order now. But inside the engine, any thread may still take any order.
+    And a regulator may replay any day, years later, expecting the same trades.
+  ask: How many threads should match one book, and what does your answer buy you?
+  answers:
+    right:
+    - One thread per group of stocks, reading in number order with no locks. Then the same input always
+      gives the same trades.
+    - One. A single thread can't race itself, so a replay gives the same result.
+    wrong:
+    - says: As many threads as there are cores
+      breaks: Then whichever thread grabs the lock first decides who trades, and a replay can differ.
+      shows: two-runs@locks
+    - says: Split Alder's book across two machines
+      breaks: Each half would have its own earliest order at 101.00, so first would mean nothing.
+    - says: One thread can't keep up
+      breaks: Let's check. One thread does {{engine_capacity}}, and Alder needs {{hot_symbol_qps}}. That's
+        {{hot_headroom}} what it needs.
+  hint: Run one morning twice with many threads. Do the same orders always get the lock in the same order?
+  beats:
+  - say: Run one morning twice with many threads. One thread has Kestrel's sell, another has Osprey's.
+      Whichever grabs the lock on 101.00 first goes first.
+    board: two-runs@locks
+  - say: In run one, Kestrel wins. In run two, Osprey wins, and Maya fills against someone else. Thread
+      timing decided who traded.
+  - say: So give each group of stocks one thread. It reads in number order, with no locks, no clock, and
+      no disk or network call while it matches.
+    board: two-runs@single
+    note: one thread a group, no locks
+  - say: Trade ids come from the message that caused them. Maya's buy is message 812, so its trades are
+      812-1 and 812-2.
+  - say: 'Now the same numbered messages give the same books and the same trade ids, every time. That''s
+      determinism: the same input in the same order gives the same output.'
+    note: determinism
+  - say: Is one thread enough? It does {{engine_capacity}}. Alder needs {{hot_symbol_qps}}, so that's
+      {{hot_headroom}} what it needs.
+    board: load@thread
+  - say: We keep each thread at most {{target_util}} busy, so a burst never waits long. The market's {{peak_qps}}
+      then needs {{engine_threads}}.
+    board: map@one-thread
+  - say: 'The cost: a stock never gets more than one core, the part of a processor that runs one thread
+      at a time. A stock that outgrows its share gets a thread of its own, never a split book.'
+  term: determinism
+- step: journal
+  frame: Everything still lives in memory. At 11:00, the engine process restarts, and every book is gone,
+    with Osprey's waiting sell and the 700 at 101.50.
+  ask: What must we have kept to get every book back exactly?
+  answers:
+    right:
+    - Every numbered message, in order. Replay them through the same engine, and the books come back exactly.
+    - A journal of the input. The books can always be worked out again from it.
+    wrong:
+    - says: Save the books every few minutes
+      breaks: Everything since the last save is gone.
+    - says: Write each book change to a database
+      breaks: That puts a disk write inside the matching thread, the one place nothing may wait.
+    - says: Copy each change to a backup machine
+      breaks: 'It works, at a cost: it''s slow if the thread waits for each copy, and loses the last changes
+        if it doesn''t. We''ll build a backup in the next step, a better way.'
+  hint: The engine gives the same result for the same input. So which do you need to keep, the books or
+    the input?
+  beats:
+  - say: Keep the input, not the books. The sequencer writes each numbered message to a journal, a file
+      it only ever adds to, before the engine may read it.
+    board: map@journal
+    note: 'journal: every numbered message'
+  - say: The journal sits on the sequencer's machine. The engine runs on its own machine, and reads the
+      journal over the network into a queue in memory. The matching thread only reads that queue.
+  - say: 'The journal is the truth, and the books are worked out from it. That''s event sourcing: keep
+      every input in order, and work the state out from it.'
+    note: event sourcing
+  - say: A restart replays the journal from the day's first message. The engine always gives the same
+      result, so every book comes back exactly.
+  - say: Late in the day, that's slow. So a second process, on another machine, reads the same journal,
+      keeps its own books, and saves a snapshot every {{snapshot_s}}.
+    board: replay@saved
+  - say: A snapshot is a saved copy of the books, marked with the last number it includes. A restart loads
+      it, then replays from the next number.
+    board: replay@rebuilt
+  - say: At peak, each of the {{engine_threads}} takes about {{thread_qps}}. A thread replays at its full
+      {{engine_capacity}}, {{replay_speedup}} that.
+  - say: But new messages keep arriving during the replay. So after a restart, a thread catches up in at
+      most about {{replay_s}}.
+  - say: The journal is {{log_per_day}} a day, at {{message_bytes}} a message. We keep every day for years,
+      for the regulator.
+  term: event-sourcing
+- step: standby
+  frame: 'Two problems remain. About {{replay_s}} with Alder shut is a long time. And here''s the problem
+    from the start: the engine tells Maya filled, sends her trades to clearing, and its machine dies.
+    Clearing never got them.'
+  ask: How does another engine take over, with Maya's trade neither lost nor doubled?
+  answers:
+    right:
+    - A standby reads the same journal and holds the same books. It takes over, makes the same trades
+      with the same ids, and resends from the last id each receiver holds from this group.
+    - Replay the journal on a second engine, and let clearing drop repeats by trade id.
+    wrong:
+    - says: Restore last minute's snapshot
+      breaks: Maya's trades since then vanish, though she was told filled.
+    - says: The new engine numbers its trades from a fresh counter
+      breaks: Then its ids differ from the old ones, and clearing can't tell a repeat from a new trade.
+    - says: Copy every state change to a backup
+      breaks: It's slow if the thread waits for each copy. If it doesn't wait, the backup loses the last
+        changes when the engine dies.
+    - says: Keep the journal on several machines
+      breaks: We'll need that next, for a lost disk. Here the journal survived. It's the engine's machine
+        that died.
+  hint: We already have a process that reads the same journal and keeps its own books. What could it become?
+  beats:
+  - say: Look at what we have. The snapshot maker reads the same journal and holds the same books, a few
+      messages behind.
+    board: map@standby
+  - say: Make it a standby engine. It applies every message just as the engine does, but stays silent.
+    note: 'standby: same journal, same books'
+  - say: Copies that apply the same inputs in the same order hold the same state. That's state machine
+      replication.
+    note: state machine replication
+  - say: A monitor watches the engine's heartbeat, a small I'm-alive signal sent many times a second.
+      After {{engine_silence_ms}} of silence, it declares the engine dead, and writes the switch into the
+      journal as a numbered message.
+    board: takeover
+  - say: The standby reads to the end, and makes 812-1 and 812-2 with the very same ids, because it runs
+      the same messages through the same code. It keeps the day's outputs, to resend from.
+  - say: A receiver is anyone the engine sends to, like clearing or a gateway. Each keeps the last id it
+      holds from this engine group. Ids only grow, so holding 812-2 means holding 812-1 too.
+  - say: Clearing holds 809-1, since 810 and 811 made no trades here. So it gets 812-1 and 812-2. Wren's
+      gateway already holds 812-2, so it gets nothing new.
+    board: maya-filled@standby
+  - say: If a copy ever does arrive twice, its id gives it away, and the receiver drops it.
+  - say: Now the group has no standby and no snapshot maker. So a new second engine starts from the last
+      snapshot, catches up, and takes both jobs.
+  - say: 'The cost: a second engine for every group, and receivers that keep the last id from each group.
+      And Maya''s trade survived only because 812 was on the journal''s disk, on one machine.'
+  term: state-machine-replication
+- step: majority
+  frame: Now say message 812 reaches the journal's disk, and Maya is told filled. Then the sequencer's
+    machine dies, disk and all, before any other copy exists.
+  ask: When exactly is it safe to tell Maya filled?
+  answers:
+    right:
+    - Only once a majority of journal copies, on separate machines, hold 812.
+    - 'After enough copies hold the message that losing any one machine can''t lose it: a majority.'
+    wrong:
+    - says: As soon as the engine has matched it
+      breaks: If the machine dies now, Maya has a filled that the exchange no longer knows.
+      shows: three-copies@lost
+    - says: Once one disk has it
+      breaks: That disk can die with its machine.
+    - says: Copy it to other machines a moment later
+      breaks: The machine can die in that moment, and the last messages die with it.
+    - says: Wait for every copy
+      breaks: 'It works, at a cost: one slow machine would stall the whole market.'
+  hint: If any one machine dies, which copies must still be there?
+  beats:
+  - say: Keep {{replicas}} of the journal, and call each copy a replica. One is on the sequencer's own
+      disk, and the others each on a machine of their own.
+  - say: A replica answers only once the message is safely on its disk, on drives that survive a power
+      cut.
+    board: map@majority
+  - say: A message counts as confirmed once a majority, {{majority}}, hold it. Only then may the engine
+      act on it, so only then may anyone be told.
+    board: three-copies@write
+    note: 'confirmed: a majority holds it'
+  - say: Here the third copy is slow. The sequencer and the second copy make the majority, so nobody waits
+      for the slowest.
+  - say: Why is a majority enough? Any two majorities share at least one machine. So when the sequencer's
+      machine dies, whatever majority is left still has 812.
+    board: three-copies@lost
+  - say: A majority like this is a quorum.
+    note: quorum
+  - say: The cost is a network round trip, a message there and back, before anything counts. That's tens
+      of microseconds, so the sequencer sends in batches.
+  - say: The sequencer is still one process. If it dies, who numbers the next message? And what if it
+      was only paused?
+  term: quorum
+- step: fencing
+  frame: The sequencer's machine freezes for five seconds. The replicas give up on it and pick a new sequencer,
+    which numbers message 900. Then the old one wakes, still sure it leads, and writes its own 900.
+  ask: What stops the old sequencer writing?
+  answers:
+    right:
+    - A number that only grows, a term. The new sequencer has a higher one, and replicas refuse appends
+      with a lower term.
+    - Each append carries its leader's term, and the replicas reject an old term.
+    wrong:
+    - says: It checks a heartbeat before each write
+      breaks: It could freeze between the check and the write.
+    - says: Promote a replica and carry on
+      breaks: Then two writers each number a message 900, and there's no single order any more.
+      shows: paused-sequencer@refused
+    - says: Give the engines a term too
+      breaks: They don't need one. An engine only acts on confirmed messages, so an old one's outputs
+        match the new one's id for id, and receivers drop repeats.
+  hint: What could the replicas check on each write, that the old sequencer can't fake?
+  beats:
+  - say: Every sequencer holds a term, a number that only grows.
+    board: paused-sequencer@freeze
+    note: 'term: only grows'
+  - say: After {{takeover_s}} of silence, a replica becomes a candidate. It asks the others to vote it
+      in as sequencer, with the next term, and wins with a majority.
+    board: paused-sequencer@vote
+  - say: Each replica votes once per term. It votes only for a journal whose last message has a newer term
+      than its own, or the same term and is at least as long.
+  - say: Every confirmed message sits on a majority, and so do the winner's votes. Those share a machine,
+      so the winner has every confirmed message, and numbers on from the last.
+  - say: Every append, a message added to the journal's end, carries its term. A replica refuses any term lower than the highest it has seen.
+      So the old sequencer's 900, with term 7, is refused.
+    board: paused-sequencer@refused
+  - say: 'That''s fencing: refusing an old leader''s writes by a number that only grows.'
+    board: map@fencing
+    note: fencing
+  - say: A message the old one got onto too few replicas was never confirmed, so nobody acted on it. But
+      a replica holding it could still win a vote.
+  - say: So the new sequencer first writes a message of its own term. Once that's confirmed, anything
+      missing from the journal is lost for good, and its broker resends it.
+  - say: 'A sequencer cut off with a minority, fewer than half the replicas, can never confirm, so it can''t take orders. The cost:
+      in a network split that side can''t trade, and a takeover pauses trading for about {{takeover_s}}.'
+  term: fencing
+- step: risk
+  frame: The trading path is safe. But nothing stops Wren from buying more than it can pay for. Each firm
+    has a limit on what it has at stake, and an order priced far from the market must be refused.
+  ask: Where do you check Wren's limit, so the engine never waits for it?
+  answers:
+    right:
+    - Before the sequencer, in memory, in one risk process for Wren. A refused order never gets a number.
+    - In a single in-memory risk process per firm, between the gateway and the sequencer.
+    wrong:
+    - says: Inside the engine, asking a risk service
+      breaks: One slow answer stalls every stock on that thread.
+    - says: After the trade
+      breaks: The bad trade has already happened.
+    - says: Two gateways each keep Wren's counter
+      breaks: Two writers can each pass an order that the limit only had room for once.
+  hint: The engine must never wait. What if a refused order never reached the sequencer at all?
+  beats:
+  - say: 'Check before the sequencer, in memory. That''s pre-trade risk: checks against the firm''s limits
+      before an order can trade.'
+    board: risk-place
+    note: 'pre-trade risk: before the sequencer'
+  - say: All of Wren's orders go to one risk process for Wren. It's the one writer of Wren's counters,
+      the running totals of what Wren has at stake, so two checks can never race.
+    board: map@risk
+  - say: Wren's limit is 1,000,000, and 900,000 is at stake. A new order for 150,000 would make 1,050,000,
+      so it's refused at once, and never gets a number.
+    board: firm-limit@added
+  - say: An accepted order reserves its value, setting that much aside against Wren's limit. It reserves
+      at the worst price it could fill at, and risk stamps that price on the order. The engine never fills
+      past it.
+  - say: 'A buy''s worst price is its limit. Maya''s buy reserves 30,300: 300 at 101.00. Fills come back
+      from the engine. Hers filled for 30,250, so the last 50 goes back.'
+  - say: A sell can fill above its limit, and a market buy has none. So both reserve at the top of the
+      price band, a range around the last trade.
+  - say: A replace reserves its new value before it gives back the old. So the counters only err toward
+      refusing.
+  - say: Every risk process runs on the same hardware, an equal distance from the sequencer. A firm's own
+      flood delays only its own orders.
+  - say: Resends stop here too. Each session's client order ids only grow, and the risk process keeps
+      the highest. A resend gets the first order's status back, and reserves nothing.
+  - say: If a risk process dies, a new one rebuilds from the journal and the engine's outputs, and takes
+      over through a numbered message.
+  term: pre-trade-risk
+- step: market-data
+  frame: Every firm wants each trade, and each change to Alder's book, the moment it happens. Fair means
+    they all hear at the same moment.
+  ask: '{{subscribers}} want Maya''s trades at the same moment. How do they get them?'
+  answers:
+    right:
+    - Send each message once, and let the network copy it to every firm, on two feeds, numbered.
+    - One send that the network fans out to everyone, with numbers so a gap shows.
+    wrong:
+    - says: A connection to each firm, sent in a loop
+      breaks: That's {{unicast_qps}}, and the firm at the end of the loop always hears last.
+      shows: fanout@copies
+    - says: A message broker fanning out
+      breaks: That's a service that hands out copies. It adds a hop of delay, and still hands each firm its copy at a different time.
+  hint: Could one send reach every firm, with the copying done by the network?
+  beats:
+  - say: 'Each order message changes a book, so about one public message goes out for each order message:
+      {{peak_qps}} at peak.'
+  - say: A copy for each of {{subscribers}} would be {{unicast_qps}}. And the first firm in the loop always
+      hears first.
+    board: fanout@copies
+  - say: So send each message once. Multicast is one packet, a unit of data on the wire, sent to a group
+      address. The network's switches, the boxes that join cables, copy it to every subscriber.
+    board: fanout@once
+    note: 'multicast: one send, every firm'
+  - say: A publisher turns one engine group's outputs into public messages. Each group has its own channel,
+      a stream of public messages numbered one after another, so a missing one shows.
+    board: two-feeds
+  - say: Copies only land together if the paths are equal. So every firm's cable from the exchange's switch
+      is the same length, and copies land as near the same moment as the switch allows.
+  - say: It sends on two separate networks, feed A and feed B, and a firm keeps the first copy of each
+      number. A standby publisher builds the same numbers, ready to take over.
+    board: map@market-data
+  - say: Maya's own report leaves the engine together with the public message. They take different paths,
+      so we don't promise which arrives first.
+  - say: 'The catch: multicast doesn''t resend, so a packet lost on both feeds is just missing.'
+  term: multicast
+- step: gaps
+  frame: In the opening burst, a subscriber gets 101, 102, then 104 on Alder's channel. Message 103 was
+    lost on both feeds.
+  ask: What does the subscriber do, and does the feed slow down for it?
+  answers:
+    right:
+    - It sees the gap from the numbers, and asks a separate service for 103. The feed never waits.
+    - Ask a retransmission service for the missing number, and after a long gap load a snapshot.
+    wrong:
+    - says: The publisher resends 103 on the feed
+      breaks: Then every firm waits for one firm's loss.
+    - says: It ignores 103
+      breaks: Its copy of Alder's book is now wrong.
+      shows: gap@missing
+  hint: Who else has every numbered message, and isn't the feed?
+  beats:
+  - say: 'The numbers show the gap: 102, then 104.'
+    board: gap@missing
+  - say: The subscriber holds 104 and asks a separate service for 103. Sending a missed message again,
+      on request, is retransmission.
+    board: gap@filled
+    note: 'retransmission: ask, don''t wait'
+  - say: That service builds the same numbered messages as the publisher, from the engine's outputs. It
+      gets them over a connection that resends what's lost, and after a break asks again from its last id.
+  - say: We run two of them. Each keeps every message of the day, and answers from its own copy. The feed
+      never waits.
+    board: map@gaps
+  - say: After a long gap, asking one by one is slow. So the service also sends a snapshot of each book
+      every few seconds, marked with its last number. A firm loads one, and rejoins from there.
+  - say: One gap hides. A lost last message on a quiet channel has nothing after it. So a quiet channel
+      sends its last number every second.
+  - say: A subscriber that falls behind only hurts itself.
+  term: retransmission
+recap:
+- say: Here's the whole exchange. We started with one table, and let each number or failure break it.
+  board: map
+- say: One stock's rate gave us books in memory. Clocks that disagree gave us one sequencer. Locks gave
+    us one thread, so the same input gives the same trades.
+  board: flow-order
+- say: A restart gave us the journal. A dead engine gave us a standby that replays it. A dead disk gave
+    us a majority of copies, and a paused sequencer gave us terms.
+- say: Limits are checked before the sequencer. And every firm gets each message once, on two feeds, with
+    a service to fill gaps.
+  board: flow-feed
+- say: If you remember one thing, make it this. Order is decided once, by a number, and everything else
+    is worked out from the numbered input.
