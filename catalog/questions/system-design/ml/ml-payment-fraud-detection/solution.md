@@ -38,7 +38,7 @@ What does doing well mean? Catching fraud alone isn't the goal: declining everyo
 
 Two promises sit beside that. An answer comes in time, even when part of the system is slow. And every answer can be explained later, to a buyer or an auditor.
 
-We leave out the card network's own approval, moving the money, and how the code is made and sent. The reviewers' tools are someone else's too.
+We leave out the card network's own approval, moving the money, and the bank's side of the extra check: how it makes and sends its code. The reviewers' tools are someone else's too.
 
 ## The numbers that matter {#numbers}
 
@@ -60,7 +60,7 @@ So people can't be the main defence. They are for the few payments where every a
 
 ## Step 1: Answer with a few rules {#rules}
 
-Meera's account asks to buy the laptop, and checkout needs an answer within {{answer_ms}}. Past disputes sit in letters from banks. Nobody ever joined them to what checkout saw, so there's nothing to train a model on yet.
+Meera's account asks to buy the laptop, and checkout needs an answer within {{answer_ms}}. Banks have told us about past disputes, but nobody ever matched those to the payments checkout saw. So there's nothing to train a model on yet.
 
 > Think first: A payment arrives, and we have no past outcomes to learn from. What can answer it today?
 
@@ -100,7 +100,9 @@ When do we give it one?
 | Any dispute means fraud | Works at a cost: it's fast, but some disputes are quarrels with a shop, and the model learns those too |
 | Everyone waits for one cutoff, and later news corrects the label | Our pick |
 
-Our cutoff is {{outcome_wait_days}} after the payment. If the bank confirmed a fraud by then, the label is fraud. If nobody complained, it's good. A dispute that nobody has settled yet leaves the payment out.
+Our cutoff is {{outcome_wait_days}} after the payment, and every payment waits for it. A fraud that the bank confirms early waits too.
+
+On that day, a confirmed fraud gets the label fraud, and a payment nobody complained about gets the label good. A payment in a dispute that nobody has settled gets no label yet, so we leave it out of training.
 
 {{figure: two-lives}}
 
@@ -110,13 +112,13 @@ The cutoff isn't the moment the truth is final. A dispute that arrives later sti
 
 {{figure: which-may-train}}
 
-All this has a price. Today's payments teach us nothing for two months, so a new attack has no labels while it's happening. And silence proves nothing for sure: a few frauds are never noticed. Go deeper bounds how many.
+All this has a price. Today's payments teach us nothing for two months, so a new attack has no labels while it's happening. And silence proves nothing for sure: a few frauds are never noticed, and Go deeper works out how many that could be.
 
 Once the cutoff passes, the laptop gets its label. To learn from it, we also need the facts about it, and by then those have changed.
 
 ## Step 3: Keep what checkout saw {#logged-values}
 
-The laptop's label arrives, so we look the payment up. Meera's usual spend has gone up, because the laptop is now part of it. Her phone was first seen two months ago. Both signs of danger have faded, as {{fig:skew}} shows.
+By the time its label arrives, the laptop no longer looks suspicious. We look the payment up, and Meera's usual spend has gone up, because the laptop is now part of it. Her phone was first seen two months ago. Both signs of danger have faded, as {{fig:skew}} shows.
 
 {{figure: skew@looked-up}}
 
@@ -142,9 +144,9 @@ So each training row holds what checkout saw, and what happened after. {{fig:exa
 
 {{figure: example}}
 
-Code changes too. Somebody redefines "this hour" in one place and not another, and the live signal quietly stops matching the old rows. So each day we take a sample of payments, work their signals out again as of the payment's own time, and compare.
+The way we count can change too. Suppose an engineer changes what "this hour" means at checkout, and the saved rows still use the old meaning. Nothing fails, but the two no longer match. So each day we take a sample of payments, work out again what their signals should have been, and compare.
 
-The record gets bigger for every payment. And a new signal starts with no history. We log it for the whole wait before a model can learn from it, or rebuild it from old events with great care.
+The record gets bigger for every payment. And a new signal starts with no history. Either we save it for the whole wait before a model can learn from it, or we rebuild it from old events, where one small mistake makes every row wrong.
 
 Now we have honest rows. Nothing learns from them yet, and the rules still approve the laptop.
 
@@ -152,7 +154,7 @@ Now we have honest rows. Nothing learns from them yet, and the rules still appro
 
 Each sign of the laptop is ordinary alone. People buy laptops, people get new phones, and old accounts are mostly safe. A rule on any one of these turns away crowds of good buyers. Only the mix is doubtful, and rules don't weigh a mix.
 
-A model can. Ours reads all the signals, and gives one score: the higher, the riskier. It's made of boosted trees, many small decision trees whose answers add up. They weigh signs together, and they score a payment in a few milliseconds.
+A model can. Ours reads all the signals, and gives one score: the higher, the riskier. It's made of boosted trees: many small decision trees whose answers add up, each one added to fix the mistakes of those before it. They weigh signs together, and they score a payment in a few milliseconds.
 
 {{figure: model-path}}
 
@@ -186,15 +188,15 @@ We caused this ourselves, so we know how to undo it. Picture a thousand real pay
 
 In that table, nearly every payment like the laptop is a fraud. The model learned it correctly. The table was wrong, because the good payments had been taken out.
 
-So put them back, on paper. Each good payment we kept stands for many that we left out. Count them at their real number, work out the chance again, and the laptop comes back to where it belongs.
+So put them back, on paper. We kept so few that each good payment in the table stands for {{odds_factor}}. Call that its weight: how many real payments one row stands for.
+
+Count each one at its weight, and the twenty become about {{like_goods}} again. The frauds were all kept, so they count once each. Work out the chance again, and the laptop is back at {{laptop_risk}}.
 
 {{figure: undo-sample}}
 
-That's **calibration**: making a score match how often the thing really happens. It's one fixed correction, and it runs on every score the model gives. The order of the payments doesn't change, only what each score means.
+That's **calibration**: making a score match how often the thing really happens. It's one fixed correction, and it runs on every score the model gives. The order of the payments doesn't change, only what each score means. From now on, a payment's risk is this corrected chance.
 
 Then we check it, on later payments that nobody sampled. Of those given the laptop's risk, about a third should be fraud. If they aren't, we refit the correction to them.
-
-From here on, "risk" means this number.
 
 The check has a cost: it needs labelled payments too, so it runs weeks behind. When fraud shifts, the order of the scores often holds longer than their meaning.
 
@@ -202,9 +204,11 @@ So the laptop's risk is {{laptop_risk}}. What should checkout do with a payment 
 
 ## Step 6: Pick the cheapest action {#actions}
 
-Say we can only approve or decline. A fraud costs the whole payment, and a lost buyer costs less than half of it. So the cheapest place for a single line is low, at a risk a little under a third.
+If we can only approve or decline, we turn away many good buyers. The line between the two has to sit low, because a fraud costs the whole payment, and a lost buyer costs two fifths of it.
 
-The laptop sits just above it, so we decline it. We also decline everyone beside it, and about seven in ten of them are good buyers.
+Take seven equal payments, two of them fraud. Approve them all, and we lose two payments. Decline them all, and we lose five good buyers at two fifths each, which is two payments again. So the line belongs at two in seven, a little under a third.
+
+The laptop is above that line, so we decline it. And just above the line, about seven in ten are good buyers, as {{fig:one-line}} shows. We decline them too.
 
 {{figure: one-line}}
 
@@ -216,25 +220,27 @@ Don't look for a better line. Put a price on each answer instead, and take the c
 - Decline: we lose the buyer, if they were good.
 - Extra check: the bank's code costs a little every time, and a few thieves get past it.
 
-The code puts an answer between yes and no. For a very safe payment, even its small cost is too much. It takes over at a risk of about one in a hundred. Declining takes over only at {{decline_cut}}, when most such payments are fraud.
+The code puts an answer between yes and no. It costs about a hundredth of the payment, so it's worth sending once about one payment in a hundred is fraud. And it stops nine thieves in ten while losing few good buyers. So declining takes over only at {{decline_cut}}, when most such payments are fraud.
 
 {{figure: bands}}
 
 Now the two payments. Approving the groceries risks a fraction of a rupee, less than any check costs, so they go through.
 
-The laptop falls in the wide middle, so it gets a code. That costs {{laptop_usual_check}} on average, far less than approving or declining.
+Approving the laptop would cost its price times its risk, {{laptop_approve}} on average. With a code, one thief in ten still gets by, which is a tenth of that, and the code's own cost is a hundredth of the price. That adds up to {{laptop_usual_check}}. The laptop falls in the wide middle, so it gets a code.
 
-The costs and this sum live in a part of their own, the policy. The model says how likely fraud is. The policy says what to do about it. If a code gets dearer, people change the policy, and the model stays as it is.
+The part that knows the costs and picks the cheapest answer is the policy, and we keep it apart from the model. The model says how likely fraud is, and the policy says what to do about it. If a code gets dearer, people change the policy, and the model stays as it is.
 
-The costs are only estimates, and a wrong one moves every line. So each has an owner, and a date to look at it again.
+The costs are only estimates, and a wrong one moves every line. So somebody looks after them, and checks them again every few months.
 
 One hole is left. The code goes to Meera's number, and that number moved to the new phone this evening. If a thief moved it, the thief reads the code.
 
 ## Step 7: Give a person the few that need one {#review}
 
-When a number has just moved, most thieves would pass the code. So the policy prices it differently, and the laptop's costs change, as {{fig:laptop-costs}} shows.
+When a number has just moved, nine thieves in ten would pass the code. So the policy prices it differently, and the laptop's costs change, as {{fig:laptop-costs}} shows.
 
 {{figure: laptop-costs@automatic}}
+
+Take the last bar, declining. A lost buyer costs two fifths of the price, {{laptop_lost}} here. The buyer is good {{laptop_good}} of the time, so on average declining costs {{laptop_decline}}.
 
 A code now costs almost as much as approving. Declining is the cheapest answer left, and it turns away a buyer who is probably Meera. All three are bad.
 
@@ -248,21 +254,21 @@ A person could find out who is buying. So add a fourth action: hold the payment,
 | The largest first | Breaks: a large payment at a tiny risk needs nobody, and it takes the place of a doubtful one |
 | The largest saving first | Our pick |
 
-A review saves the difference between two costs: the cheapest automatic answer, and the cost with a person. A person isn't free or perfect. A few thieves still get by, a few good buyers are turned away, and the reviewer is paid.
+A review saves the difference between two costs: the cheapest automatic answer, and the cost with a person. A person isn't free or perfect. One thief in ten still gets by, one good buyer in ten is lost, and the reviewer is paid.
 
 {{figure: laptop-costs}}
 
-Even so, a review cuts the laptop's cost to about a quarter. That saves {{laptop_saving}}.
+So a review of the laptop costs a tenth of approving it, plus a tenth of declining it, plus {{review_cost}} for the reviewer. That's about a quarter of the cheapest automatic answer, and the rest is what the review saves: {{laptop_saving}}.
 
 On hold, the laptop joins the **review queue**: payments waiting for a person, in the order they should be looked at. Ours is ordered by what a review saves.
 
-Places go out through the day, so each hour has its share. As that share runs out, the saving needed to win a place goes up. We call that moving line the bar.
+We spread the day's places over its hours, so a busy morning can't use them all. As an hour's places run out, the saving needed to win one goes up. We call that moving line the bar.
 
 {{figure: review-bar}}
 
 The last payment to win a place today saves {{review_bar}}. The laptop is far above that, so it's in. The groceries couldn't save even one rupee. A payment under the bar gets its cheapest automatic answer.
 
-Where the code can be trusted, it nearly always beats a person. So most places go to payments like this one, where it can't.
+Where the code can be trusted, it nearly always beats a person. So places go to payments like this one, where it can't.
 
 The reviewer asks about past orders, which a thief wouldn't know, and where the laptop is going. It's Meera. She bought a new phone this afternoon, and kept her number. The reviewer approves the payment.
 
@@ -272,7 +278,7 @@ So far, the design answers the kinds of payment it has learned about. The next a
 
 ## Step 8: See a new attack before its labels {#new-attack}
 
-A group of thieves has a list of stolen cards, and wants to know which still work. They try them at a top-up shop. The amounts are small, and each card is used once, from a new phone.
+A group of thieves has a list of stolen cards, and wants to know which still work. They try them at a top-up shop, which adds credit to phones. The amounts are small, and each card is used once, from a new phone.
 
 One at a time, these payments look cheap and harmless, so we approve them. No label will say otherwise for weeks.
 
@@ -284,7 +290,7 @@ Don't watch the fraud rate. It counts confirmed fraud, so it stays calm while th
 
 Watch what needs no label: what comes in, and what we answer. When live payments move away from the ones the model learned from, that's **drift**, and it shows at once.
 
-A monitor reads the decisions as they're made. It compares each shop, country and kind of phone with the same hour in past weeks. It counts the tries, the new phones, and how often we send a code.
+The decision service sends each answer to a monitor as it's made. The monitor compares each shop, country and kind of phone with the same hour in past weeks: the tries, the new phones, and how often we send a code.
 
 {{figure: watch}}
 
@@ -357,19 +363,19 @@ So approve a few anyway. When the policy would decline a payment because of its 
 
 {{figure: loop}}
 
-Why save the chance? Because each of these rows stands for the thousand declined like it, and in every test it counts for all of them.
+Why save the chance? Because it gives the row its weight, as in step 5. At this chance, each row stands for a thousand declined payments, and in every test it counts for all of them.
 
-In training we cap that weight, to keep one odd row from dominating. But a cap distorts the scores, so we check them again at full weight.
+A weight that large lets one odd row swing the whole training. So in training we cap it. But a cap distorts the scores, so we check them again at full weight.
 
 It must be chance alone. Approving the declines that look safest would teach us about those, and nothing about the rest.
 
-The draw approves {{random_per_day}}, and that's enough. Say one decline in a hundred is the same mistake. A few months of draws approve enough of them to see that most were good. A rarer one takes longer.
+The draw approves {{random_per_day}}, and that's enough. Say one decline in a hundred is the same mistake. Two months of draws, and two more of waiting, give us {{pattern_rows}} for it. That's plenty to see that most of those buyers were good, though a rarer mistake takes longer.
 
-We pay for this with some fraud, approved on purpose. It's tiny beside the fraud we miss anyway. The draw never overrides a hard block. It also stops for the day once the money at risk reaches a cap the business agreed.
+We pay for this with some fraud, approved on purpose. It's tiny beside the fraud we miss anyway. The draw stops for the day once the money at risk reaches a limit the business agreed. It never overrides a hard block, so about those payments we still learn nothing, and we say so in our reports.
 
 It's slow, too. Labels take two months, and then a model has to be made, so a bad habit can last a season. Buyers who appeal are the faster way to hear.
 
-And some payments have no chance at all, such as those a hard block stops. We can't learn about them, so we report them apart.
+But the habit does end now. When we next decline buyers like Meera by mistake, the draw lets a few of them through, and their silence teaches a later model that they were good.
 
 ## The final design {#final}
 
@@ -422,9 +428,9 @@ We started with a few rules, and let the laptop break each design in turn.
 3. Facts that change: save what checkout saw, and train on that.
 4. Rare fraud: keep every fraud and a random share of the good, and never judge by how often the model is right.
 5. A score that's far too high: undo the sampling, so risk is a real chance.
-6. A single line: price each action, and take the cheapest.
-7. Three bad answers: a person, for the payments where a review saves the most.
-8. An attack with no labels: watch what comes in and what we answer, and cover the gap with a rule.
+6. One line that turns good buyers away: price each action, and take the cheapest.
+7. A payment with no good automatic answer: hold it for a person, if a review saves enough.
+8. An attack with no labels yet: watch what comes in and what we answer, and write a rule to hold until a model knows it.
 9. A new model: let it score before it acts, and look shop by shop.
 10. Declines nobody hears about: approve a few at random, and save the chance.
 
@@ -438,100 +444,92 @@ These go past most interviews. Read them once the core makes sense.
 
 ### When a signal is late or missing {#late-signals}
 
-Reading the signals, scoring and saving take {{path_ms}}, which leaves {{spare_ms}} for a bad day. The reads start together. Each gets a short limit, and when it passes, the decision goes on without the late ones.
+Reading the signals, scoring and saving are allowed {{path_ms}}, which leaves {{spare_ms}} for a bad day. The reads start together, each with a short limit, and the decision goes on without the late ones.
 
 {{figure: timeout}}
 
-Suppose the tries on the card don't arrive. Writing zero would be wrong: it says "this card was quiet", and that's a good sign. So we mark a gap. The model has met marked gaps in training, so it knows what they're worth.
+Suppose the tries on the card don't arrive. Writing zero would say "this card was quiet", and that's a good sign. So we mark a gap instead, and the model has met marked gaps in training. A buyer with no history is a gap too, not a risk.
 
-A buyer with no history is a gap too, not a risk. And a count that has fallen behind is used with its age beside it. During a burst of tries, a count from ten minutes ago is badly wrong.
+A count that has fallen behind is used with its age beside it.
 
-If the model itself is down, the rules answer alone. Small payments go through, large ones get a code, and every decision is marked as made without a model.
+If the model itself is down, the rules answer alone. Small payments go through, large ones get a code, and the record says so.
 
 ### When checkout asks twice {#asked-twice}
 
-We answer "hold", but the connection drops, and checkout hears nothing. So it asks again. If we treat that as a new payment, the laptop takes two review places, and its own first try counts against it.
+We answer "hold", but the connection drops, so checkout asks again. Treated as a new payment, the laptop would take two review places, and its own first try would count against it.
 
-Checkout sends the same payment id each time. The decision service looks for that id first, and if there's a saved answer, it gives the same one again.
+Checkout sends the same payment id each time. If an answer is already saved under that id, the decision service gives it again.
 
 {{figure: retry}}
 
-The signals, the risk, the answer and the review place are saved in one transaction, so there's never a place without a decision. The same transaction saves a note of what to send on, to the review queue and the training table. A small job sends the notes later, and may send one twice, so readers skip repeats by id. That pattern is called an outbox.
+The decision and its review place are saved in one transaction, so there's never one without the other. With them goes a note of what to send on, to the review queue, the monitor and the training table. A small job sends the notes later, perhaps twice, so readers skip repeats by id. That pattern is called an outbox.
 
 If the save can't finish in time, we answer "try again". We never give an answer we didn't record.
 
 ### When reviewers can't keep up {#full-queue}
 
-On a festival evening, people can't look as fast as the doubtful payments arrive. The bar does most of the work: as places run out, it takes a larger saving to win one.
+On a festival evening, doubtful payments arrive faster than people can look at them, and the bar climbs.
 
 {{figure: review-full}}
 
 Some holds still won't be reached. After {{hold_minutes}}, a hold ends with whichever automatic answer is cheapest, and the record says that no person saw it. Waiting too long is never a reason to approve.
 
-The bar also says when to hire. At the laptop's doubt, a payment needs to be at least {{bar_amount}} to win a place. And the last place of the day saves far more than the {{review_cost}} that a review costs. So each new reviewer would pay for themselves, and the bar falls as they join.
+The bar also says when to hire. On a usual day, the last place still saves {{review_bar}} after paying for the review, so each new reviewer would pay for themselves. As they join, the bar falls.
 
 ### Fraud nobody reports, and reports that aren't fraud {#unseen-fraud}
 
-Our labels trust silence. Two things can make silence wrong: a report that got lost on the way, and a fraud that the cardholder never noticed.
+Our labels trust silence, but a report can get lost, and a cardholder may never notice the fraud.
 
 {{figure: survey}}
 
-For the first, send the bank a random sample of payments, and ask what it knows. Watch the reports themselves too. If a bank's feed stops, measured fraud falls, and the charts look wonderful.
+For lost reports, send the bank a random sample of payments, and ask what it knows. And watch the reports themselves: if a bank's feed stops, measured fraud falls, and the charts look wonderful.
 
-For the second, the bank can't help. Nobody told it either. So pick some approved payments with no report, at random, and ask the cardholder, "Was this you?" Ask somewhere the thief is unlikely to be, such as the bank's app.
+For fraud nobody noticed, the bank can't help. So pick some approved payments with no report, at random, and ask the cardholder, "Was this you?" Ask somewhere the thief is unlikely to be, such as the bank's app.
 
-Suppose nobody says "not me" in two months of asking. That doesn't prove there's no hidden fraud. It puts a ceiling on it: among payments with no report, almost surely under {{survey_bound}} are fraud.
+Suppose two months of asking bring no "not me". That proves nothing for sure, but it puts a ceiling on hidden fraud. Among payments with no report, under {{survey_bound}} are fraud. A ceiling worked out this way holds nineteen times in twenty.
 
-Some reports aren't fraud either. A buyer who did buy the laptop may dispute it anyway. A person judges those, and they're counted apart.
+A buyer who did buy the laptop may also dispute it. A person judges those, and they're counted apart.
 
 ### Testing on old payments {#offline-tests}
 
-Before a new model scores anything live, it's tested on old, labelled payments. Two questions matter. **Precision** is, of the payments we stopped, the share that really were fraud. **Recall** is, of all the fraud there was, the share we stopped.
+Two measures judge a model on old, labelled payments. **Precision** is, of the payments we stopped, the share that really were fraud. **Recall** is, of all the fraud there was, the share we stopped.
 
-Each is easy to raise alone. Stop everyone, and recall is perfect; stop almost no one, and precision can be. So fix what we can afford, such as the review places and the codes, and compare how much fraud each model catches with that.
+Each is easy to raise alone: stop everyone, and recall is perfect. So fix the review places and codes we can afford, and compare how much fraud each model catches with them.
 
 {{figure: goal}}
 
-Three things keep the test fair. Train on earlier payments and test on later ones, since a random mix lets the model see the future. Keep each attack on one side, or it scores well by knowing the same thieves. And test on payments nobody sampled.
+Train on earlier payments and test on later ones, since a random mix lets the model see the future. Keep each attack on one side, or the model scores well by knowing the same thieves. And test on payments nobody sampled.
 
-Then read the result in slices: new accounts, each country, each kind of shop. A model can be better overall and worse for people who joined last month.
+Then read the result in slices, such as new accounts or one country, since a better total can hide harm to a few.
 
-The live comparison has a trap too. The accounts on the old model see {{control_frauds}} in the test, which sounds plenty. But one group of thieves makes thousands of them, so count accounts and attacks, not payments, when you ask how sure you are.
+The live comparison can mislead too. The accounts on the old model see {{control_frauds}} in the test, which sounds plenty. But one group of thieves makes thousands of them, so to judge how sure you are, count accounts and attacks.
 
 ### A ring behind many accounts {#rings}
 
-Six accounts each buy something small. Each has a clean card, and no past. One at a time, there's nothing to see.
-
-Together, they share a phone and an address. That's a ring: one group of thieves working through many accounts.
+Six accounts each buy something small, each with a clean card and no past. Together, they share a phone and an address. That's a ring: one group of thieves working through many accounts.
 
 {{figure: ring}}
 
-Start with counts, since we already have a place for them. How many accounts has this phone used this week? How many cards have paid for things sent to this address?
+Start with counts. How many accounts has this phone used this week? How many cards have paid for things sent to this address? A family shares a phone, and a hostel shares an address, so a count is one signal among others, and not a rule.
 
-Shared doesn't mean guilty. A family shares a phone, and a hostel shares an address. That's why a count is one signal among others, and not a rule.
+A model that reads the whole web of accounts can find rings that counts miss, but it's slower and harder to explain. It has to beat the counts first.
 
-A model that reads the whole web of accounts can find rings that counts miss. It's slower and harder to explain, so it has to beat the counts first.
-
-Thieves also learn by trying. A burst of small payments may be someone looking for our lines. So limit how many tries a card, a phone or a shop gets in an hour, and never say which sign gave a payment away.
+Thieves also learn by trying. So limit how many tries a card, a phone or a shop gets in an hour.
 
 ### Reasons, appeals and private data {#reasons}
 
-Every decline keeps its reason: the rule that matched, or the few signals that moved the score most. A reviewer sees them on opening a payment. An auditor can see them a year later, with the model and the policy that were live that day.
+Every decline keeps its reason: the rule that matched, or the few signals that moved the score most. An auditor can see it a year later, with the model and the policy that were live that day.
 
-The buyer gets a plain reason and a way to appeal. They don't get the line itself, or the sign that mattered, because a thief reads the same message.
+The buyer gets a plain reason and a way to appeal. They don't get the line itself, or the sign that mattered, because a thief reads the same message. An appeal that succeeds is a label too, marked with where it came from, since only some people appeal.
 
-An appeal that succeeds is a label too. But only some people appeal, so mark where the label came from, and don't count it as a random one.
-
-Keep card numbers out of all this. The records hold a token that stands in for the card, and they're deleted on a set date. And check who gets declined, by country and by kind of buyer, since a model can be unfair without anyone choosing it.
+The records hold a token in place of the card number, and they're deleted on a set date. And check who gets declined, by country and by kind of buyer, since a model can be unfair without anyone choosing it.
 
 ### Counting a random approval {#random-rows}
 
-Each random approval was one draw among many, so it stands for {{random_weight}}. Count it that many times, and the share of good buyers among our declines comes out right on average.
+Each random approval was one draw among many, so its weight is {{random_weight}}. Count it at that full weight, and the share of good buyers among our declines comes out right on average.
 
-It's the same idea as step 5. Any row kept by chance can be counted at one over that chance, and the real rates come back.
+It's the rule from step 5: a row kept by chance counts at one over that chance. Full weights bring the real rates back. Sampling without them distorts a score, and so does a cap on them, which is why we check again at full weight.
 
-Sampling distorts a score. Full weights restore it. A cap on the weights distorts it again. That's why a model trained with capped weights is checked once more at full weight.
+Finance will ask what this costs. If every one were an average-sized fraud, {{avg_amount}} each, the draw would lose {{random_worst}}. The fraud we approve by mistake costs far more, and without the draw, nobody can say how many good buyers we turn away.
 
-What do we tell finance, who ask why we approve risky payments on purpose? If every one were an average-sized fraud, it would cost {{random_worst}}. The fraud we approve by mistake costs far more than that. And without the draw, nobody can say how many good buyers we turn away.
-
-When the daily cap stops the draw, the chance is zero from then on. Save that zero, so nobody counts those hours as if a draw had run.
+When the daily limit stops the draw, save a chance of zero from then on, so nobody counts those hours as if it had run.
