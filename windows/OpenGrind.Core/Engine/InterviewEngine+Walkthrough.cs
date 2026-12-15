@@ -84,7 +84,7 @@ public sealed record LessonOutline
         var opens = teaching.Lesson.Any(step => (step.Figures ?? []).Any(f => DossierRenderer.FigureID(f) == ClassesFigure));
         var map = HasClassesMap(board);
         var steps = new List<Step>();
-        if (opens) steps.Add(BuildBigPicture(board));
+        if (opens) steps.Add(BuildBigPicture(board, FirstClassesGroup(teaching)));
         steps.AddRange(teaching.Lesson.Select(step => new Step(OneLine(step.Ask), OneLine(step.Ask), OneLine(step.Goal),
                                                                figures: (step.Figures ?? []).Select(f => map ? OnTheMap(f) : f).ToList())));
         steps.Add(new Step("The code", "How does the project say it, file by file?",
@@ -125,17 +125,32 @@ public sealed record LessonOutline
     internal const string ClassesMapFigure = "classes-map";
 
     /// A Build lesson's opening: the classes' map, each class in a sentence, one call followed through them. The full class
-    /// picture only when the board has no map.
-    internal static Step BuildBigPicture(BoardData? board)
+    /// picture only when the board has no map. As a design lesson's map does, it goes up only as far as the group of the class
+    /// picture the first step names (`upTo`), so a lesson that builds the classes up one at a time doesn't show them all first;
+    /// with no group named, it shows them all.
+    internal static Step BuildBigPicture(BoardData? board, string? upTo = null)
     {
         var menu = (board?.Facts["figures"]?.ArrayValue ?? []).Select(f => f["id"]?.StringValue).ToList();
         var map = menu.Contains(ClassesMapFigure);
-        return new Step(
-            BigPictureTitle, "The big picture: what are the classes, and how does one call pass through them?",
-            (map ? "The map of the classes is on the board, each a box with no members yet. " : "The whole class picture is on the board. ")
+        var opening = upTo is null
+            ? (map ? "The map of the classes is on the board, each a box with no members yet. " : "The whole class picture is on the board. ")
                 + "The classes are grouped into three or four roles in plain words. One call is followed through them once, from "
-                + "start to end, in about two minutes. Each class gets its details in the step that zooms into it.",
-            figures: [$"{(map ? ClassesMapFigure : ClassesFigure)}:all"]);
+                + "start to end, in about two minutes. Each class gets its details in the step that zooms into it."
+            : (map ? "The map's first classes are on the board, each a box with no members yet, " : "The class picture's first classes are on the board, ")
+                + "the rest to come a class at a time. Say in plain words what the question asks of them and which one the "
+                + "first step opens, in under a minute. Name no class that isn't up yet.";
+        var ask = upTo is null ? "The big picture: what are the classes, and how does one call pass through them?"
+            : "The big picture: what does the question ask of the classes, and where do we start?";
+        return new Step(BigPictureTitle, ask, opening, figures: [$"{(map ? ClassesMapFigure : ClassesFigure)}:{upTo ?? "all"}"]);
+    }
+
+    /// The group of the class picture a Build lesson's first step names (`base` for `classes:base`), or null when it names
+    /// none, or the whole (`classes:all`).
+    internal static string? FirstClassesGroup(TeachingNotes teaching)
+    {
+        var named = (teaching.Lesson.FirstOrDefault()?.Figures ?? []).FirstOrDefault(f =>
+            DossierRenderer.FigureID(f) == ClassesFigure && f.Contains(':') && !f.EndsWith(":all"));
+        return named?[(ClassesFigure.Length + 1)..];
     }
 
     /// The step that explains the question (a design lesson's first), from 0; null in a lesson without one.

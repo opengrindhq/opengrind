@@ -131,7 +131,7 @@ public class LearnWalkthroughPromptTests
         Assert.Empty(PromptLibrary.Placeholders(p));
         // Its own outline, numbered for the step tags: the class picture, the written steps, the project, the recap. The written
         // lesson isn't numbered a second time.
-        Assert.Contains("1. The big picture\n   Question: The big picture: what are the classes, and how does one call pass through them?", p,
+        Assert.Contains("1. The big picture\n   Question: The big picture: what does the question ask of the classes, and where do we start?", p,
                         StringComparison.Ordinal);
         Assert.Contains("2. What does the shelf remember between calls?\n   Question: What does the shelf remember between calls?", p, StringComparison.Ordinal);
         Assert.Contains("4. The code\n   Question: How does the project say it, file by file?", p, StringComparison.Ordinal);

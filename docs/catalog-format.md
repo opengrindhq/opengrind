@@ -373,7 +373,7 @@ An `ml` question has the same files. What differs is what its five steps are for
 - **Step 4, evaluation:** a table of the offline gates and the experiment, before any deep dive.
 - **Step 5:** as HLD's, with what drifts as well as what breaks.
 
-Every `h3` in steps 2 to 4 is a deep dive and has HLD's five parts; there are at least three. Anything else in those steps goes under an `h4` before them. The same reading bar holds: 1,500 words and 12 figures and tables. The dossier's rubric has one row for each of `framing`, `dataAndFeatures`, `modelChoice`, `evaluation`, `servingAndMonitoring` and `communication`.
+Every `h3` in steps 2 to 4 is a deep dive and has HLD's five parts; there are at least three. Anything else in those steps goes under an `h4` before them. The same reading bar holds: 1,500 words and 12 figures and tables. Draw what ML answers usually leave as words (a metric tree, a label timeline, training-serving skew, a gate ladder, a monitoring join and the feedback loop; docs/writing-solutions.md, "An ML solution"); this is recommended, not checked. The dossier's rubric has one row for each of `framing`, `dataAndFeatures`, `modelChoice`, `evaluation`, `servingAndMonitoring` and `communication`.
 
 ## SQL questions
 
@@ -526,7 +526,7 @@ Any element inside a part may carry `formats` too, for a sentence only one room 
 
 **Figure kinds.** A Build question's figures are written in `figures.yaml` in the same format as a system design question's: the same forms and the same rules for titles, reveal groups, `given` values and the board (`formats/question-figures.json`). Two kinds matter most to a Build chapter, both a `network` figure:
 
-- **The class diagram** (`style: classes`) is the whole reference design: a node for each class, its `fields` and `methods` as the compartments, and an edge for each relation, with a `kind` (owns, holds, implements, extends, uses, knows) and, where it helps, a `label` and a multiplicity. A node may be an `interface` or plain `data`. The groups run from the design of the first stages, then one for each stage that adds something, each naming the stage it belongs to: so a Build lesson can show what each stage added, in colour, and open one class at a time. The build adds a map of it without members, which is what a lesson draws.
+- **The class diagram** (`style: classes`) is the whole reference design: a node for each class, its `fields` and `methods` as the compartments, and an edge for each relation, with a `kind` (owns, holds, implements, extends, uses, knows) and, where it helps, a `label` and a multiplicity. A node may be an `interface` or plain `data`. The groups run from the design of the first stages, then one for each stage that adds something, each naming the stage it belongs to: so a Build lesson can show what each stage added, in colour, and open one class at a time. A stage may have several groups, one per class it brings, for a chapter that builds the classes up one at a time; a lesson whose first step names a group opens on the map that far. The build adds a map of it without members, which is what a lesson draws.
 - **The life of one thing** (`style: states`) is a `network` of states and the transitions between them, with one state marked `start`.
 
 The other forms (`sequence`, `row`, `chart`) work as they do for system design; a main path is a `sequence`. The shape is `formats/question-figures.schema.json`, and docs/writing-solutions.md § A Build solution walks through writing them.

@@ -75,7 +75,7 @@ public struct LessonOutline: Sendable, Hashable {
         else { return nil }
         let opens = teaching.lesson.contains { ($0.figures ?? []).contains { DossierRenderer.figureID($0) == classesFigure } }
         let map = hasClassesMap(board)
-        var steps = opens ? [buildBigPicture(board: board)] : []
+        var steps = opens ? [buildBigPicture(board: board, upTo: firstClassesGroup(teaching))] : []
         steps += teaching.lesson.map { step in
             Step(title: oneLine(step.ask), ask: oneLine(step.ask), goal: oneLine(step.goal),
                  figures: (step.figures ?? []).map { map ? onTheMap($0) : $0 })
@@ -119,16 +119,31 @@ public struct LessonOutline: Sendable, Hashable {
     static let classesMapFigure = "classes-map"
 
     /// A Build lesson's opening: the classes' map, each class in a sentence, one call followed through them. The full class
-    /// picture only when the board has no map.
-    static func buildBigPicture(board: BoardData?) -> Step {
+    /// picture only when the board has no map. As a design lesson's map does, it goes up only as far as the group of the class
+    /// picture the first step names (`upTo`), so a lesson that builds the classes up one at a time doesn't show them all first;
+    /// with no group named, it shows them all.
+    static func buildBigPicture(board: BoardData?, upTo group: String? = nil) -> Step {
         let menu = (board?.facts["figures"]?.arrayValue ?? []).compactMap { $0["id"]?.stringValue }
         let map = menu.contains(classesMapFigure)
-        return Step(
-            title: bigPictureTitle, ask: "The big picture: what are the classes, and how does one call pass through them?",
-            goal: (map ? "The map of the classes is on the board, each a box with no members yet. " : "The whole class picture is on the board. ")
+        let opening = group == nil
+            ? (map ? "The map of the classes is on the board, each a box with no members yet. " : "The whole class picture is on the board. ")
                 + "The classes are grouped into three or four roles in plain words. One call is followed through them once, from "
-                + "start to end, in about two minutes. Each class gets its details in the step that zooms into it.",
-            figures: ["\(map ? classesMapFigure : classesFigure):all"])
+                + "start to end, in about two minutes. Each class gets its details in the step that zooms into it."
+            : (map ? "The map's first classes are on the board, each a box with no members yet, " : "The class picture's first classes are on the board, ")
+                + "the rest to come a class at a time. Say in plain words what the question asks of them and which one the "
+                + "first step opens, in under a minute. Name no class that isn't up yet."
+        let ask = group == nil ? "The big picture: what are the classes, and how does one call pass through them?"
+            : "The big picture: what does the question ask of the classes, and where do we start?"
+        return Step(title: bigPictureTitle, ask: ask, goal: opening, figures: ["\(map ? classesMapFigure : classesFigure):\(group ?? "all")"])
+    }
+
+    /// The group of the class picture a Build lesson's first step names (`base` for `classes:base`), or nil when it names
+    /// none, or the whole (`classes:all`).
+    static func firstClassesGroup(_ teaching: TeachingNotes) -> String? {
+        let named = (teaching.lesson.first?.figures ?? []).first {
+            DossierRenderer.figureID($0) == classesFigure && $0.contains(":") && !$0.hasSuffix(":all")
+        }
+        return named.map { String($0.dropFirst(classesFigure.count + 1)) }
     }
 
     /// The step that explains the question (a design lesson's first), from 0; nil in a lesson without one.
