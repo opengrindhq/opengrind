@@ -100,6 +100,12 @@ class Written(unittest.TestCase):
         self.assertEqual([f["id"] for f in figs], ["classes", "classes-map"])
         self.assertNotIn("compartments", figs[1]["network"]["nodes"][0])
         self.assertEqual([g["id"] for g in figs[1]["reveal"]], ["base"], "a group left with no part goes")
+        # A group whose given changes a class's note stays: the map moves on though only members are added.
+        noted = copy.deepcopy(classes)
+        noted["network"]["nodes"][0]["note"] = "{{given.a_note}}"
+        noted["reveal"][1]["given"] = {"a_note": "it goes"}
+        figs = qf.figures(self.folder({"format": 1, "given": {"a_note": "it stands"}, "figures": [noted]}))
+        self.assertEqual([g["id"] for g in figs[1]["reveal"]], ["base", "later"])
         # The board guesses data from fields with no method: the map, which has no members, says so in words.
         classes["network"]["nodes"][1]["compartments"] = [{"title": "fields", "lines": [{"text": "n: int"}]}]
         figs = qf.figures(self.folder({"format": 1, "figures": [classes]}))
