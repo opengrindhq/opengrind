@@ -361,7 +361,7 @@ def check_dossier(dossier, sol, schema, statement, track="hld"):
     return fails
 
 
-def check(d, schemas, taxonomy, dsa_ids, show=False):
+def check(d, schemas, taxonomy, dsa_ids, show=False, built=False):
     """Returns the failures of one question folder (an empty list means it passes)."""
     fails = []
 
@@ -395,7 +395,7 @@ def check(d, schemas, taxonomy, dsa_ids, show=False):
     if story.is_story(d):
         # Written as a story: its own files and checks (story.py), and nothing of a chapter's.
         ok(q["track"] in SOLUTION_TRACKS, f"track {q['track']} has no solution format yet")
-        fails.extend(story.problems(d, q["track"]))
+        fails.extend(story.problems(d, q["track"], built=built))
         sol = None
 
     if sol is not None:
@@ -512,7 +512,7 @@ def main():
     dirs = [d for d in question_dirs() if not want or d.name in want]
     seen, total, with_solution = {}, 0, 0
     for d in dirs:
-        fails = check(d, schemas, taxonomy, dsa_ids, show="--show" in sys.argv)
+        fails = check(d, schemas, taxonomy, dsa_ids, show="--show" in sys.argv, built=bool(want))
         if d.name in seen:
             fails.append(f"id also used in {seen[d.name]}")
         seen[d.name] = d.parent.name

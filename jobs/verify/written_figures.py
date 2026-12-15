@@ -21,14 +21,15 @@ _drawer = None
 _sketches = {}
 
 
-def sketch(fig, at=None, values=None, figures=()):
+def sketch(fig, at=None, values=None, figures=(), label=None):
     """A figure drawn as the board draws it, by the board's own engine (sketch.mjs): {svg, width, stages, problems}. Every
     stage in one SVG, an element shown at some stages only tagged with data-in and data-out (docs/mac/modules/board.md, the
     reading page); with at, a reveal group's id, the figure as it stands at that group, in the whole figure's frame.
-    One Node process serves the whole run; a figure drawn once is not drawn again."""
+    One Node process serves the whole run; a figure drawn once is not drawn again. label, the picture's spoken name: its
+    caption or title unless given."""
     global _drawer
     request = {"figure": fig, "id": "f" + hashlib.sha1(json.dumps([fig, at], sort_keys=True).encode()).hexdigest()[:8],
-               "label": fig.get("caption") or fig.get("title") or fig["id"], **({"at": at} if at else {}),
+               "label": label or fig.get("caption") or fig.get("title") or fig["id"], **({"at": at} if at else {}),
                **({"values": values} if values else {}), **({"figures": list(figures)} if figures else {})}
     key = json.dumps(request, sort_keys=True)
     if key in _sketches:
@@ -80,8 +81,12 @@ def as_written(fig):
 
 
 def _as_written(fig, figures, values, texts, at=None):
-    others = [f for f in figures.values() if f is not fig and f.get("form") == "network"] if '"of"' in json.dumps(fig) else []
-    return sketch(fig, at, {"estimates": values or {}, "estimateTexts": texts or {}}, others)
+    # A part's of takes its label from another figure: that figure's own values fill it, as they do where it is drawn.
+    others = ([_shown(copy.deepcopy(f), _values(f)) for f in figures.values() if f is not fig and f.get("form") == "network"]
+              if '"of"' in json.dumps(fig) else [])
+    # The picture's spoken name is its caption as the page shows it, with the figure's values and estimates in.
+    label = render(_shown(fig.get("caption") or fig.get("title") or fig["id"], _values(fig)), texts or {})
+    return sketch(fig, at, {"estimates": values or {}, "estimateTexts": texts or {}}, others, label)
 
 
 def staged(fig):
