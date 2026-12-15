@@ -1,0 +1,193 @@
+# Practice on your own: the plan, and the checkpoints a design must pass, three hints each.
+brief: Design the ads platform for a search and video site. Advertisers such as Kestrel Shoes run campaigns
+  with a bid per click and a daily budget. Each page gets up to four ads within {{latency_ms}}, each real
+  click is billed once and never past the budget, and serving survives a lost data center. At the busiest
+  hour, {{peak_rps}} ask for ads.
+plan:
+- part: 'Scope: traffic, how advertisers pay, how strict a budget is'
+  minutes: 5
+- part: A first design, then serving from memory
+  minutes: 10
+- part: Choosing in time, and sizing for a lost data center
+  minutes: 10
+- part: Budgets across data centers
+  minutes: 15
+- part: Clicks, repeats and crashes
+  minutes: 10
+checkpoints:
+- id: rank-order
+  case: Kestrel bids 80 cents and 3 in 100 click it. Pebble bids 120 cents and 1 in 100 click. Which does
+    your design rank higher?
+  passes: 'Kestrel. Ads rank by bid times the chance of a click: 2.4 cents a show against Pebble''s 1.2.'
+  steps:
+  - one-database
+  hints:
+  - When does an advertiser actually pay?
+  - A bid nobody clicks earns nothing.
+  - Rank by bid times the chance of a click.
+- id: no-database
+  case: '{{peak_rps}} ask for ads at the busiest hour. Which database does a page wait on?'
+  passes: None. Every server holds every ad in memory, {{index_bytes}} in all, rebuilt each minute by an
+    index builder with a spare.
+  steps:
+  - index-in-memory
+  hints:
+  - How many of these queries does one database answer?
+  - How much memory do all the ads take?
+  - Hold a full index of every ad in each server's memory.
+- id: spain-out
+  case: Kestrel takes Spain out at 10:00:05, and the next copy of the index leaves at 10:01. Does someone
+    in Spain see the ad at 10:00:30?
+  passes: No. Edits that take reach away go out at once, as numbered messages.
+  steps:
+  - revoke
+  hints:
+  - Which edits can wait a minute, and which can't?
+  - A pause takes reach away.
+  - Send pauses and narrower targeting to every server at once.
+- id: lost-last
+  case: The last pause message to one server is lost, and no newer one follows. How does the server find
+    out?
+  passes: A heartbeat each second names the latest number. A server silent for {{stale_s}} stops showing
+    ads.
+  steps:
+  - revoke
+  hints:
+  - A gap shows only when a later number arrives.
+  - What if the builder said the latest number even with nothing new?
+  - Send a heartbeat with the latest number, and stop serving when it goes quiet.
+- id: old-copy
+  case: A server restarts and loads a copy of the index built before Kestrel's pause. Does Spain see the
+    ad again?
+  passes: No. The copy records its last revocation, and the server replays later ones before it serves.
+  steps:
+  - revoke
+  hints:
+  - What doesn't an older copy know?
+  - The pauses are numbered.
+  - Record the last number in each copy, and replay later ones on load.
+- id: core-time
+  case: '{{candidates}} match a search. How much core time does one page take, against {{latency_ms}}?'
+  passes: '{{cpu_ms}}, from a cheap score for every match and a full score for {{finalists}}.'
+  steps:
+  - two-stage
+  hints:
+  - Multiply the matches by the full score's time.
+  - Only a few matches can win.
+  - Score everything cheaply, then only the best few in full.
+- id: east-down
+  case: East fails at the busiest hour. What load does each of your servers carry?
+  passes: 'At most the planned {{target_util}}: {{servers_per_region}} per data center, sized for {{peak_per_region_after}}.'
+  steps:
+  - lose-region
+  hints:
+  - Where do East's pages go?
+  - Each of the other three takes a third of the busiest hour.
+  - Size every data center for the busiest hour with one gone.
+- id: slow-page
+  case: For a few minutes after a failure, servers are overloaded. Is Noor's page late?
+  passes: No. A deadline of {{deadline_ms}} sends the best ads found so far.
+  steps:
+  - lose-region
+  hints:
+  - New servers take minutes to start.
+  - A page with fewer ads beats a late page.
+  - Give each request a deadline, and send the best found by then.
+- id: budget-gone
+  case: Kestrel could win {{hot_share_pct}} of the busiest hour's shows. When does its budget run out?
+  passes: Late in the day, if at all. It's held to a plan of {{hot_plan}} at the busiest hour, not gone
+    in as little as {{hot_gone_min}}.
+  steps:
+  - pacing
+  hints:
+  - Work out Kestrel's spend a minute at the busiest hour.
+  - Compare it with its budget.
+  - Hold spend to a plan that follows the day's traffic.
+- id: far-ask
+  case: A page in South needs to know if Kestrel may show. Whom does it ask?
+  passes: Its own data center's budget service, which answers from memory and spends a slice from Kestrel's
+    home.
+  steps:
+  - slices
+  hints:
+  - How long is a trip to another data center?
+  - What if South held a little of Kestrel's money?
+  - Give each data center short slices of the budget from the campaign's home.
+- id: dead-slice
+  case: East fails holding a slice of Kestrel's budget. Can Kestrel be overbilled, and when is the money
+    free again?
+  passes: No overbill. The slice counts in full for {{stranded_s}} from its start, and until the worker
+    has billed past that. Then only its billed clicks count.
+  steps:
+  - slices
+  - one-transaction
+  hints:
+  - What can East still spend after it fails?
+  - Clicks on East's last shows still come for a minute.
+  - Count the slice in full until its end, a margin and the click window.
+- id: billing-slow
+  case: The billing store is slow for a minute. Does Noor reach Kestrel's page?
+  passes: Yes. The click is logged with a copy, she is sent on, and billing catches up from the log.
+  steps:
+  - click-log
+  hints:
+  - Does Noor need the bill done?
+  - Something must keep the click safe.
+  - Write the click to a copied log, answer, and bill from the log.
+- id: twice
+  case: The log delivers Noor's click twice. How many bills?
+  passes: One. The ledger keys rows by the click id, made at the show, so the second is refused.
+  steps:
+  - bill-once
+  hints:
+  - What do the two deliveries share?
+  - The click id travels in the link.
+  - Keep a ledger with the click id as a unique key.
+- id: crash-between
+  case: The worker crashes after adding to the spend, before the ledger row. On the retry, how many times
+    is the click in the spend?
+  passes: Once. The cap, the spend and the row are one transaction, so the first try left nothing.
+  steps:
+  - one-transaction
+  hints:
+  - Two writes, and a crash between them.
+  - What if they could only happen together?
+  - Put the cap, the spend and the row in one transaction on the campaign's node.
+- id: late-click
+  case: A click arrives after Kestrel's budget is spent. What is Kestrel billed?
+  passes: Nothing. The transaction cuts the price to what's left of the budget.
+  steps:
+  - one-transaction
+  hints:
+  - Who pays for clicks past the budget?
+  - The bill reads the budget as it writes.
+  - Cut the price to what's left, inside the transaction.
+self_check:
+  mid:
+  - I asked how advertisers pay, how strict a budget is, and the time allowed.
+  - I ranked ads by bid times the chance of a click.
+  - I held every ad in each server's memory, not in a database a page waits on.
+  - I answered the click first and billed from a log.
+  senior:
+  - I sent pauses at once, numbered, so a missed one is noticed.
+  - I worked out the core time per page, and scored in two stages.
+  - I sized the servers for the busiest hour with one data center gone.
+  - I showed how fast a busy budget goes, and held it to a plan.
+  - I billed each click once with a ledger keyed by its id, in one transaction with the spend.
+  staff:
+  - I shared one budget across data centers with short slices, charged at expected cost.
+  - I showed a dead data center's slice can only make a campaign spend less.
+  - I covered a lost home data center, heartbeats, and the daily check of the bills.
+  - I said what I'd watch to see it breaking.
+variants:
+- id: pay-per-show
+  title: Pay per show
+  change: Advertisers pay for each ad shown, not each click. What gets simpler in the money half, and
+    what stays?
+- id: account-budget
+  title: A budget for a whole account
+  change: Kestrel sets one daily budget across all its campaigns. Where does that budget live, and what
+    does a bill write?
+- id: five-centers
+  title: A fifth data center
+  change: We add a fifth data center. How many servers does each need now, and what changes for the slices?
