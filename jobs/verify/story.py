@@ -219,7 +219,7 @@ def resolve(ref, figures, diagram, outline):
 
 # ---------------------------------------------------------------- checks
 
-def problems(folder, track="hld"):
+def problems(folder, track="hld", built=False):
     """Why the story would be refused; [] when it passes. question.yaml and statement.md are system_design.py's."""
     import system_design as sd
     folder = Path(folder)
@@ -492,8 +492,9 @@ def problems(folder, track="hld"):
             except (KeyError, ValueError, IndexError) as error:
                 out.append(f"figures.yaml {fid}: cannot be drawn ({error})")
 
-    # the built pages keep no unfilled name: every {{...}} in a drawing, a caption or a picture's spoken name is filled
-    if not out:
+    # the built pages keep no unfilled name: every {{...}} in a drawing, a caption or a picture's spoken name is filled.
+    # Building draws every figure at every stage it is placed, so this runs for the questions named, not the whole catalog.
+    if built and not out:
         built, _, _ = build(folder, None)
         pages = [(s["id"], s["html"]) for s in built["sections"]] + ([("map", built["map"]["html"])] if built.get("map") else [])
         for where, html in pages:
