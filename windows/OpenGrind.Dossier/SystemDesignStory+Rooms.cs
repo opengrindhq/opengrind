@@ -418,7 +418,7 @@ public sealed partial record SystemDesignStory
     internal string ReferenceText() => string.Join("\n\n", Sections.Select(s =>
     {
         var html = Regex.Replace(s.Html, @"<svg\b[\s\S]*?</svg>", "");
-        html = Regex.Replace(html, "</(div|figcaption|figure)>", "\n");
+        html = Regex.Replace(html, "</(div|figcaption|figure|summary)>", "\n");
         html = Regex.Replace(html, "</t[dh]>", " | ");
         return $"## {s.Title}\n" + CodebaseRoundNotes.PlainText(html);
     }));

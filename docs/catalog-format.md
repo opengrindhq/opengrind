@@ -290,7 +290,8 @@ A question can instead be **written as a story** (`docs/writing-solutions.md`, "
 questions/system-design/<track>/<id>/
   question.yaml, statement.md   as above
   outline.yaml     the story's spine: what's hard, the way in, the running example, the steps, the pictures; it owns the step ids
-  numbers.yaml     the values given and the sums worked out from them; a text shows one with {{id}}
+  numbers.yaml     the values given and the sums worked out from them; a text shows one with {{id}}; a sum's how says it in words,
+                   for the page's {{all-numbers}}
   figures.yaml     every picture; diagram is the growing map, its groups named by the steps that add them
   terms.yaml       each term's standard name, plain meaning and the step that teaches it; what the interviewer holds back
   solution.md      the written solution, in fixed sections around the steps
@@ -300,6 +301,8 @@ questions/system-design/<track>/<id>/
 ```
 
 The schemas are `catalog/schema/system-design-{outline,numbers,terms,lesson,story-interview,practice}.schema.json`; `jobs/verify/story.py` checks what they can't say. The build puts `story` in `q/<id>.json` (its shape is `formats/story.schema.json`): the page's sections as HTML with the figures drawn, the map drawn once, the levels and check-yourself questions, the numbers, the terms, and the lesson, interview and practice with their numbers in words. It also makes `chapter` from the same sections, one step each, so a reader that knows only chapters shows a story question too. A number reads in words in the story ("2 million views a second") and short on the board ("2M views a second").
+
+**A Build question written as a story** keeps `build.yaml`, `tests/` and `solutions/` ("Build questions", below) beside the same story files, with no `chapter.html` and no `dossier.yaml`; `numbers.yaml` is there only when a number is shown. Its map is the figure `classes`. `outline.yaml` adds `stage` and `twist` to a step, and `twist` and `formats` to a `go_deeper` entry; `interview.yaml` adds `entities`, `stage` and `twist` on a probe, and `case` and `ask` on a wrong road. `jobs/verify/lld_story.py` holds its checks. `q/<id>.json` gets the `story` (its `map.figure` is `classes-map`, and a section names its `formats` when it isn't for all), and the build makes the same `chapter` and `dossier` a Build question has today from it: each format's parts, and the rooms' questions, hints, rubric and written lesson.
 
 **chapter.html** is the solution as you read it: five `<section step="n">`, in the order of a 45-minute interview, holding the writing and any plain tables. The timings and general advice for each step are not here: they are the same for every question and live in `topics/system-design-phases.yaml`. Only a short list of tags, attributes and class names is allowed, and `jobs/verify/sd_chapter.py` has the list.
 

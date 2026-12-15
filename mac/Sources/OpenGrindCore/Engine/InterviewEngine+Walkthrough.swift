@@ -69,20 +69,27 @@ public struct LessonOutline: Sendable, Hashable {
     /// question with its class diagrams), the reference project on screen, and a recap on the map. Nil outside a Build round,
     /// without a written lesson, or without a reference project. With the map on the board, a step's class picture is the map:
     /// `classes:boards` becomes `classes-map:boards`, that stage's change on the map, so the full class picture goes up only when
-    /// the learner asks for it (a judged lesson ended on it, every member at once, read at 67%).
+    /// the learner asks for it (a judged lesson ended on it, every member at once, read at 67%). A written lesson keeps its steps as
+    /// written, has no big picture before them (its map grows from the first), and its recap says its own beats.
     static func buildSteps(_ d: ProblemDossier, board: BoardData? = nil) -> [Step]? {
         guard d.isBuildRound, let teaching = d.teaching, !teaching.lesson.isEmpty, solutionProject(d, in: .python) != nil
         else { return nil }
-        let opens = teaching.lesson.contains { ($0.figures ?? []).contains { DossierRenderer.figureID($0) == classesFigure } }
+        let opens = !teaching.isStory
+            && teaching.lesson.contains { ($0.figures ?? []).contains { DossierRenderer.figureID($0) == classesFigure } }
         let map = hasClassesMap(board)
         var steps = opens ? [buildBigPicture(board: board, upTo: firstClassesGroup(teaching))] : []
         steps += teaching.lesson.map { step in
-            Step(title: oneLine(step.ask), ask: oneLine(step.ask), goal: oneLine(step.goal),
-                 figures: (step.figures ?? []).map { map ? onTheMap($0) : $0 })
+            Step(title: oneLine(step.story?.title ?? step.ask), ask: oneLine(step.ask), goal: oneLine(step.goal),
+                 figures: (step.figures ?? []).map { map ? onTheMap($0) : $0 }, story: step.story)
         }
         steps.append(Step(title: "The code", ask: "How does the project say it, file by file?",
                           goal: "Each class on screen, pointed at by file and line, tied to the decision it owns, and the main call "
                               + "followed through the files.", isCode: true, material: "the reference project, on screen"))
+        if teaching.isStory {
+            let recap = DossierRenderer.storyRecapStep(teaching, map: classesMapFigure)
+            steps.append(Step(title: recapTitle, ask: recap.ask, goal: recap.goal, figures: recap.figures ?? [], isRecap: true))
+            return steps
+        }
         steps.append(Step(title: recapTitle, ask: "Recap: what shaped the design?",
                           goal: "Names the decisions that shaped the classes, the trap to avoid and the one idea to keep.",
                           figures: map ? [classesMapFigure] : [], isRecap: true))
@@ -161,6 +168,12 @@ public struct LessonOutline: Sendable, Hashable {
 
     /// The lesson's maps: the whole-system map of a design lesson, and a Build lesson's classes' map.
     static let maps = [DossierRenderer.mapFigure, classesMapFigure]
+
+    /// Whether the recap walks the whole map in several stretches: a design lesson's with a map, and a written Build lesson's.
+    func recapWalksTheMap(_ step: Step) -> Bool {
+        step.figures.contains("\(DossierRenderer.mapFigure):all")
+            || step.figures.contains(Self.classesMapFigure) && steps.contains { $0.story != nil }
+    }
 
     /// The part of the lesson's map step `i` (from 0) is about: the last `diagram` or `classes-map` group its own figures name
     /// (on the classes' map, the stage whose change it shows); nil for a step that names none, the question and the opening. The recap names
@@ -830,7 +843,7 @@ extension InterviewEngine {
         // The recap heard to its end is not said again; one cut off is. A map recap is heard once its stretches are.
         if let step = u.step ?? w.current, w.outline.steps[step].isRecap, u.feedDone, heard == u.displayText {
             w.recapLines += 1
-            let walksTheMap = w.outline.steps[step].figures.contains("\(DossierRenderer.mapFigure):all")
+            let walksTheMap = w.outline.recapWalksTheMap(w.outline.steps[step])
             if !walksTheMap || w.recapLines >= Self.recapStretches(w.outline) { w.recapHeard = true }
         }
         // A stepped lesson's line that opens another step starts that step's question afresh, a step gone back to included,
@@ -935,7 +948,7 @@ extension InterviewEngine {
                 line += "the recap, the last step. "
                     + (w.recapAsked ? Self.recapAskedLine : w.recapHeard ? Self.recapHeardLine
                         : Self.recapLine(code: w.outline.codeStep != nil && !config.dossier.isBuildRound,
-                            map: step.figures.contains("\(DossierRenderer.mapFigure):all")))
+                            map: w.outline.recapWalksTheMap(step)))
             } else {
                 line += "\"\(step.ask)\"."
                 if !step.goal.isEmpty { line += " Its goal: " + step.goal + (step.goal.last.map { ".!?".contains($0) } == true ? "" : ".") }

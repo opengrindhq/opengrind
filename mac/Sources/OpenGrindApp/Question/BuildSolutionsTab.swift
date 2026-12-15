@@ -19,7 +19,7 @@ struct BuildSolutionsTab: View {
         let solution = PageSolution(title: entry.title, category: "Build", kind: .build(entry: entry, question: question, chapter: chapter),
                                     place: place, practice: QuestionSolutionsTab.practice(app, entry))
         if let book = solution.book(app: app, language: language, pageLanguage: language, pages: pages) {
-            SolutionCard(category: "Build", steps: book.steps, place: place) {
+            SolutionCard(category: "Build", steps: book.thinksFirst ? SystemDesignStoryPage.cardSteps(book.steps) : book.steps, place: place) {
                 revealed = true
                 app.fullSolution = solution
             }

@@ -256,7 +256,7 @@ def reference_text(chapter):
     for step in chapter["steps"]:
         html = re.sub(r"<svg\b.*?</svg>", "", step["html"], flags=re.S)
         html = re.sub(r"<(script|style)\b.*?</\1>", "", html, flags=re.S)
-        html = re.sub(r"</(p|li|h3|h4|tr|figcaption|div|figure)>", "\n", html)
+        html = re.sub(r"</(p|li|h3|h4|tr|figcaption|div|figure|summary)>", "\n", html)
         html = re.sub(r"</t[dh]>", " | ", html)
         html = re.sub(r"<[^>]+>", "", html)
         for a, b in (("&amp;", "&"), ("&lt;", "<"), ("&gt;", ">"), ("&quot;", '"'), ("&#39;", "'"), ("&nbsp;", " ")):
@@ -393,9 +393,11 @@ def check(d, schemas, taxonomy, dsa_ids, show=False):
     texts = [("title", q["title"])] + [("knownAs", k) for k in q.get("knownAs", [])] + ([("statement", statement)] if statement else [])
 
     if story.is_story(d):
-        # Written as a story: its own files and checks (story.py), and nothing of a chapter's.
-        ok(q["track"] in SOLUTION_TRACKS, f"track {q['track']} has no solution format yet")
-        fails.extend(story.problems(d, q["track"]))
+        # Written as a story: its own files and checks (story.py), and nothing of a chapter's. A Build question's also needs its
+        # blueprint and reference, so lld_build.py runs them.
+        if not (d / "build.yaml").exists():
+            ok(q["track"] in SOLUTION_TRACKS, f"track {q['track']} has no solution format yet")
+            fails.extend(story.problems(d, q["track"]))
         sol = None
 
     if sol is not None:

@@ -71,6 +71,18 @@ struct BuildCatalogQuestionTests {
     }
 
     /// A page in the older format still decodes; its old text design is dropped, and it reads as having no solution yet.
+    @Test func aPageWrittenAsAStoryCarriesItBesideTheChapter() throws {
+        let story = #""story": {"format": 1, "wayIn": "grow-by-requirement", "checkYourself": [], "map": {"figure": "classes-map", "stages": ["fill"]}, "sections": [{"id": "fill", "kind": "step", "title": "Step 1: Fill", "number": 1, "html": "", "figures": []}, {"id": "plan", "kind": "deeper", "title": "A two-hour round", "html": "", "figures": [], "formats": ["machine-coding"]}]}, "chapter":"#
+        let page = Self.chapterPage.replacingOccurrences(of: #""chapter":"#, with: story)
+        let question = try CatalogQuestion.decode(Data(page.utf8))
+        #expect(question.chapter != nil && question.buildStory?.map?.figure == "classes-map")
+        #expect(question.buildStory?.shown(in: "classic").sections.map(\.id) == ["fill"])
+        #expect(question.buildStory?.shown(in: "machine-coding").sections.map(\.id) == ["fill", "plan"])
+        let unreadable = Self.chapterPage.replacingOccurrences(of: #""chapter":"#, with: #""story": {"format": "two"}, "chapter":"#)
+        let chapterOnly = try CatalogQuestion.decode(Data(unreadable.utf8))
+        #expect(chapterOnly.buildStory == nil && chapterOnly.chapter != nil, "a story it can't read leaves the chapter")
+    }
+
     @Test func aPageWithoutAChapterHasNoSolutionYet() throws {
         let dossier = try CatalogQuestion.decode(Data(Self.page.utf8)).dossier()
         let build = try #require(dossier.build)

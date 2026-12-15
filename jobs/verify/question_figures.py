@@ -30,6 +30,7 @@ REGISTRY = Registry().with_resources([
 ])
 DIAGRAM = "diagram"            # the whole system (question-figures.json ids.diagram)
 CALLERS = ("service", "worker")   # the kinds of the whole system that say lane (question-figures.json lanes)
+CLASSES = "classes"            # a Build question's class diagram, the growing map of one written as a story
 MAP = "-map"                   # a class diagram's map, which the build adds (ids.map)
 ROLES = ff.RULES["closed"]["role"]
 LOADER = yaml.SafeLoader   # the strict reader: the C one takes flow mappings the pure one refuses (a "?" in a bare label)

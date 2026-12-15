@@ -80,6 +80,7 @@ Optional diagrams with the statement (format and rules: [catalog-format.md](../.
 
 A system design question written as a story carries its lesson, interview and practice files in its page's `story` (format: `formats/story.schema.json`). `SystemDesignStory+Rooms` turns them into what the rooms already read, so the engine has one path: `interviewDossier` returns `story.dossier` when the story has both a lesson and an interview, and the chapter's dossier otherwise.
 
+- **A Build question's story** is on `CatalogQuestion.buildStory`, for the solution reader only: the build already made its `chapter` and `dossier`. `shown(in:)` leaves out the sections other formats keep to themselves. A story this version can't read leaves the chapter.
 - **Snake case kept.** The page keeps the files' own keys (`wrong_roads`, `held_back`, `say_instead`); the decoders name them. Numbers arrive filled in.
 - **Figures by group.** A story names a picture as `fig@step`; the rooms name it as `fig:group`, the stage the map has reached at that step (`mapGroup`). The final stage is `diagram:all`'s last.
 - **Not read:** a rubric dimension the dossier has no row for is skipped rather than guessed; a checkpoint's level is its place in the list.

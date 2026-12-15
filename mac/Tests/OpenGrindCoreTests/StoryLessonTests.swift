@@ -75,6 +75,40 @@ extension Fixtures {
         #expect(!prompt.contains("Your notes say to pose a step's question"))
     }
 
+    /// A Build question's written lesson: its steps on the classes' map, with the reference project for its code step.
+    static var buildDossier: ProblemDossier {
+        var d = Fixtures.buildWalkDossier
+        let term = StoryTerm(name: "strategy pattern", plain: "a rule you can swap", step: "rule")
+        let step = StoryStep(id: "rule", title: "Give lending a class of its own", frame: "The library changes its rule.", right: ["Only the rule's class"],
+                             hint: "Which class should know it?", beats: [StoryBeat(say: "The shelf asks a rule.", board: "classes-map:rule")],
+                             exit: "Which class changes?", term: term, map: "classes-map:rule")
+        d.teaching = TeachingNotes(intuition: "", lesson: [.init(ask: "What changes?", goal: "Says which", figures: ["classes:rule"], story: step)],
+                                   recap: [StoryBeat(say: "A rule says who may borrow.", board: "classes-map"), StoryBeat(say: "One call runs through.", board: "move")],
+                                   terms: [term])
+        return d
+    }
+
+    @Test func aBuildQuestionsWrittenLessonIsTaughtAsWritten() throws {
+        let board = BoardData(facts: ["figures": [["id": "classes"], ["id": "classes-map"], ["id": "move"]]])
+        let outline = try #require(LessonOutline(dossier: Self.buildDossier, board: board))
+        #expect(outline.steps.map(\.title) == ["Give lending a class of its own", "The code", "Recap"], "no big picture first; the code step stays")
+        #expect(outline.steps[0].story?.beats.count == 1 && outline.mapPart(at: 0) == "classes-map:rule")
+        let recap = outline.steps[2]
+        #expect(recap.figures == ["classes-map", "move"] && recap.goal.hasPrefix("The recap's beats"))
+        #expect(outline.recapWalksTheMap(recap))
+        let plain = try #require(LessonOutline(dossier: Fixtures.buildWalkDossier, board: board))
+        #expect(!plain.recapWalksTheMap(plain.steps.last!), "a lesson that isn't written keeps its one-stretch recap")
+        let notes = DossierRenderer.render(Self.buildDossier, for: .walker, lesson: outline)
+        for line in ["1. Give lending a class of its own", "   Frame: The library changes its rule.", "   - The shelf asks a rule. [board: classes-map:rule]",
+                     "   Exit check: Which class changes?", "- strategy pattern: a rule you can swap (taught in: Give lending a class of its own)",
+                     "2. Question: How does the project say it, file by file?", "- A rule says who may borrow. [board: classes-map]"] {
+            #expect(notes.contains(line), "\(line)")
+        }
+        var config = InterviewConfig(dossier: Self.buildDossier, purpose: .learn)
+        config.teachingStyle = .socratic
+        #expect(try TalkerPrompt(config: config).systemPrompt.contains("This lesson is written step by step."))
+    }
+
     @Test func aStepIsAskedThenItsBeatsCarryOnThenItsExitCheckWaits() async throws {
         let h = try harness()
         h.talker.enqueue(Self.intro)

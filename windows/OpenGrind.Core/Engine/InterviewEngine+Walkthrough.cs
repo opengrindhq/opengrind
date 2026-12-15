@@ -76,20 +76,27 @@ public sealed record LessonOutline
     /// question with its class diagrams), the reference project on screen, and a recap on the map. Null outside a Build round,
     /// without a written lesson, or without a reference project. With the map on the board, a step's class picture is the map:
     /// `classes:boards` becomes `classes-map:boards`, that stage's change on the map, so the full class picture goes up only when
-    /// the learner asks for it (a judged lesson ended on it, every member at once, read at 67%).
+    /// the learner asks for it (a judged lesson ended on it, every member at once, read at 67%). A written lesson keeps its steps as
+    /// written, has no big picture before them (its map grows from the first), and its recap says its own beats.
     internal static List<Step>? BuildSteps(ProblemDossier d, BoardData? board = null)
     {
         if (!d.IsBuildRound || d.Teaching is not { } teaching || teaching.Lesson.Count == 0 || SolutionProject(d, CodeLanguage.Python) is null)
             return null;
-        var opens = teaching.Lesson.Any(step => (step.Figures ?? []).Any(f => DossierRenderer.FigureID(f) == ClassesFigure));
+        var opens = !teaching.IsStory && teaching.Lesson.Any(step => (step.Figures ?? []).Any(f => DossierRenderer.FigureID(f) == ClassesFigure));
         var map = HasClassesMap(board);
         var steps = new List<Step>();
         if (opens) steps.Add(BuildBigPicture(board, FirstClassesGroup(teaching)));
-        steps.AddRange(teaching.Lesson.Select(step => new Step(OneLine(step.Ask), OneLine(step.Ask), OneLine(step.Goal),
-                                                               figures: (step.Figures ?? []).Select(f => map ? OnTheMap(f) : f).ToList())));
+        steps.AddRange(teaching.Lesson.Select(step => new Step(OneLine(step.Story?.Title ?? step.Ask), OneLine(step.Ask), OneLine(step.Goal),
+                                                               figures: (step.Figures ?? []).Select(f => map ? OnTheMap(f) : f).ToList(), story: step.Story)));
         steps.Add(new Step("The code", "How does the project say it, file by file?",
                            "Each class on screen, pointed at by file and line, tied to the decision it owns, and the main call "
                                + "followed through the files.", isCode: true, material: "the reference project, on screen"));
+        if (teaching.IsStory)
+        {
+            var recap = DossierRenderer.StoryRecapStep(teaching, map: ClassesMapFigure);
+            steps.Add(new Step(RecapTitle, recap.Ask, recap.Goal, figures: recap.Figures, isRecap: true));
+            return steps;
+        }
         steps.Add(new Step(RecapTitle, "Recap: what shaped the design?",
                            "Names the decisions that shaped the classes, the trap to avoid and the one idea to keep.",
                            figures: map ? [ClassesMapFigure] : [], isRecap: true));
@@ -172,6 +179,11 @@ public sealed record LessonOutline
 
     /// The lesson's maps: the whole-system map of a design lesson, and a Build lesson's classes' map.
     internal static readonly string[] Maps = [DossierRenderer.MapFigure, ClassesMapFigure];
+
+    /// Whether the recap walks the whole map in several stretches: a design lesson's with a map, and a written Build lesson's.
+    internal bool RecapWalksTheMap(Step step) =>
+        step.Figures.Contains($"{DossierRenderer.MapFigure}:all")
+            || (step.Figures.Contains(ClassesMapFigure) && Steps.Any(s => s.Story is not null));
 
     /// The part of the lesson's map step `i` (from 0) is about: the last `diagram` or `classes-map` group its own figures name
     /// (on the classes' map, the stage whose change it shows); null for a step that names none, the question and the opening. The recap names
@@ -893,7 +905,7 @@ public sealed partial class InterviewEngine
         if ((u.Step ?? w.Current) is { } at && w.Outline.Steps[at].IsRecap && u.FeedDone && heard == u.DisplayText)
         {
             w.RecapLines += 1;
-            var walksTheMap = w.Outline.Steps[at].Figures.Contains($"{DossierRenderer.MapFigure}:all");
+            var walksTheMap = w.Outline.RecapWalksTheMap(w.Outline.Steps[at]);
             if (!walksTheMap || w.RecapLines >= RecapStretches(w.Outline)) w.RecapHeard = true;
         }
         // A stepped lesson's line that opens another step starts that step's question afresh, a step gone back to included,
@@ -1017,7 +1029,7 @@ public sealed partial class InterviewEngine
                 line += "the recap, the last step. "
                     + (w.RecapAsked ? RecapAskedLine : w.RecapHeard ? RecapHeardLine
                         : RecapLine(w.Outline.CodeStep is not null && !Config.Dossier.IsBuildRound,
-                            map: step.Figures.Contains($"{DossierRenderer.MapFigure}:all")));
+                            map: w.Outline.RecapWalksTheMap(step)));
             }
             else
             {

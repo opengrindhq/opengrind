@@ -51,12 +51,14 @@ public sealed partial record SystemDesignStory
         /// The map's stage read beside it; null before the map has one.
         public string? Map { get; set; }
         [JsonRequired] public List<Figure> Figures { get; set; } = [];
+        /// The formats that show it, in a Build question's story; null for all of them.
+        public List<string>? Formats { get; set; }
 
         public Section(string id, KindType kind, string title, int? number = null, string html = "", string? idea = null, string? think = null, string? exit = null,
-                       string? map = null, List<Figure>? figures = null)
+                       string? map = null, List<Figure>? figures = null, List<string>? formats = null)
         {
             Id = id; Kind = kind; Title = title; Number = number; Html = html; Idea = idea;
-            Think = think; Exit = exit; Map = map; Figures = figures ?? [];
+            Think = think; Exit = exit; Map = map; Figures = figures ?? []; Formats = formats;
         }
 
         [JsonConstructor] internal Section() { }
@@ -125,4 +127,7 @@ public sealed partial record SystemDesignStory
 
     /// The steps, in order.
     [JsonIgnore] public List<Section> Steps => Sections.Where(s => s.Kind == Section.KindType.Step).ToList();
+
+    /// The story as one of a Build question's formats shows it: without the sections other formats keep to themselves.
+    public SystemDesignStory Shown(string format) => this with { Sections = [.. Sections.Where(s => s.Formats?.Contains(format) ?? true)] };
 }

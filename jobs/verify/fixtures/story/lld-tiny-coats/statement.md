@@ -1,0 +1,1 @@
+A small theatre has a coat check with a few numbered hooks. A guest hands in a coat and gets the number of the hook it hangs on. With that number they collect it later, and pay what it costs. Design the classes behind it.

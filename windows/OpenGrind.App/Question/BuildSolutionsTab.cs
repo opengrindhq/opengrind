@@ -20,7 +20,7 @@ public sealed partial class BuildSolutionsTab : UserControl
         var language = app.Defaults.SolutionLanguage;
         if (solution.Book(app, language, language, new SolutionPageCache()) is { } book)
         {
-            Content = new SolutionCard("Build", book.Steps, place, () =>
+            Content = new SolutionCard("Build", book.ThinksFirst ? SystemDesignStoryPage.CardSteps(book.Steps) : book.Steps, place, () =>
             {
                 if (!revealed) reveal();
                 app.FullSolution = solution;

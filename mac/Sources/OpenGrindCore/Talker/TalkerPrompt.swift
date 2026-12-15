@@ -84,7 +84,7 @@ public struct TalkerPrompt: Sendable {
         }
         if PromptName.steps(config) {
             // A written lesson (a story question's) has its own: its steps are taught as written, with an exit check each.
-            let written = design && config.dossier.teaching?.isStory == true
+            let written = config.dossier.teaching?.isStory == true
             values["EACH_STEP"] = try PromptLibrary.part(written ? "learn-steps-each-story" : "learn-steps-each")
             values["QUESTIONS"] = try questionTest(thinker: false)
         }

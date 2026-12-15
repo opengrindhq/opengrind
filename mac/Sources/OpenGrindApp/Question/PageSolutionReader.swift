@@ -14,8 +14,9 @@ struct PageSolution {
         case build(entry: CatalogEntry, question: CatalogQuestion, chapter: BuildChapter)
         /// A Codebase question's chapter and reference, from what it holds back.
         case codebase(entry: CatalogEntry, heldBack: CodebaseHeldBack)
-        /// A Build room's chapter: the room's format, in the room's code language.
-        case buildRoom(BuildRoom, language: CodeLanguage)
+        /// A Build room's chapter, or its story where the question is written as one: the room's format, in the room's code
+        /// language.
+        case buildRoom(BuildRoom, language: CodeLanguage, story: SystemDesignStory?)
     }
 
     /// The question's title: Back names it, and the list of steps is headed by it.
@@ -109,7 +110,7 @@ extension PageSolution {
             let still = app.reducesAnimations
             return SolutionBook(steps: SystemDesignStoryPage.steps(story), page: { step in
                 pages.page("story/\(thinking)/\(still)/\(step.map(String.init) ?? "all")") {
-                    SystemDesignStoryPage.page(story, question: question, at: step, thinking: thinking, still: still)
+                    SystemDesignStoryPage.page(story, title: question.title, statement: question.statement, at: step, thinking: thinking, still: still)
                 }
             }, question: 0, sections: SystemDesignStoryPage.followed(story), pageOfSection: SystemDesignStoryPage.pageNumbers(story), thinksFirst: true)
         case .approaches(let solution, let question, let hints):
@@ -132,6 +133,10 @@ extension PageSolution {
             guard let shown = chapter.format(preferring: picked) else { return nil }
             let approach = question.solutions?.approaches.first
             let book = Self.solution(parts: chapter.parts(for: shown), reference: approach?.files ?? [:], code: approach?.code ?? [:], language: language)
+            if let story = question.buildStory, !story.sections.isEmpty {
+                return Self.book(story, title: entry.title, statement: question.statement ?? "", format: shown, solution: book, reader: language,
+                                 languages: Self.languages(approach?.files ?? [:]), pages: pages, thinking: thinking, still: app.reducesAnimations)
+            }
             return SolutionBook(steps: book.steps.map { ChapterStep(number: $0.number, title: $0.title, help: $0.title) },
                                 page: { step in pages.page("\(shown.rawValue)/\(book.language)/\(step ?? 0)") { book.page(step: step) } },
                                 format: shown.title, languages: Self.languages(approach?.files ?? [:]), language: book.language,
@@ -148,14 +153,33 @@ extension PageSolution {
                                 page: { step in pages.page("\(shown.rawValue)/\(book.language)/\(step ?? 0)") { book.page(step: step) } },
                                 format: shown.title, languages: Self.languages(heldBack.reference.files), language: book.language,
                                 sections: book.sections)
-        case .buildRoom(let build, let reader):
+        case .buildRoom(let build, let reader, let story):
             guard build.hasSolution else { return nil }
             let book = build.solution(language: reader)
+            if let story, !story.sections.isEmpty {
+                return Self.book(story, title: build.problem.title, statement: build.problem.statement, format: build.format, solution: book,
+                                 reader: reader.rawValue, languages: [], pages: pages, thinking: thinking, still: app.reducesAnimations)
+            }
             return SolutionBook(steps: book.steps.map { ChapterStep(number: $0.number, title: $0.title, help: $0.title) },
                                 page: { step in build.solutionPage(language: reader, step: step) },
                                 format: build.format.title, language: book.language,
                                 lacks: BuildSolution.lacksNote(reader: reader.rawValue, shown: book.language), sections: book.sections)
         }
+    }
+
+    /// A Build question's story as one of its formats shows it, read as a design question's is, with the code in `solution`'s
+    /// language and its reference project the last page.
+    @MainActor static func book(_ whole: SystemDesignStory, title: String, statement: String, format: BuildFormat, solution: BuildSolution,
+                                reader: String, languages: [String], pages: SolutionPageCache, thinking: Bool, still: Bool) -> SolutionBook {
+        let story = whole.shown(in: format.rawValue)
+        let code = SystemDesignStoryPage.Code(language: solution.language, reference: solution.reference ?? [:], entry: solution.entry)
+        return SolutionBook(steps: SystemDesignStoryPage.steps(story, code: code), page: { step in
+            pages.page("story/\(format.rawValue)/\(code.language)/\(thinking)/\(still)/\(step.map(String.init) ?? "all")") {
+                SystemDesignStoryPage.page(story, title: title, statement: statement, at: step, thinking: thinking, still: still, code: code)
+            }
+        }, question: 0, format: format.title, languages: languages, language: code.language,
+           lacks: BuildSolution.lacksNote(reader: reader, shown: code.language), sections: SystemDesignStoryPage.followed(story, code: code),
+           pageOfSection: SystemDesignStoryPage.pageNumbers(story), thinksFirst: true)
     }
 
     /// A Build chapter in the reader's code language, with the reference project the question publishes: language word to path

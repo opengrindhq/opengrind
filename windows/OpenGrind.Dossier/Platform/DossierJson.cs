@@ -22,6 +22,7 @@ namespace OpenGrind.Dossier;
 [JsonSerializable(typeof(CatalogQuestion.Approach), TypeInfoPropertyName = "CatalogQuestionApproach")]
 [JsonSerializable(typeof(List<CatalogQuestion.Approach>), TypeInfoPropertyName = "CatalogQuestionApproaches")]
 [JsonSerializable(typeof(CatalogQuestion.BuildDossierProbe))]
+[JsonSerializable(typeof(CatalogQuestion.BuildStoryProbe))]
 [JsonSerializable(typeof(CatalogIndex))]
 [JsonSerializable(typeof(CatalogTopics))]
 [JsonSerializable(typeof(CatalogCompanies))]
