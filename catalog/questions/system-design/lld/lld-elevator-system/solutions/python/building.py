@@ -40,7 +40,7 @@ class Building:
 
     def direction_of(self, car_id):
         car = self._car(car_id)
-        return "" if car is None else car.direction
+        return "" if car is None else car.direction.value
 
     def pending_of(self, car_id):
         car = self._car(car_id)
