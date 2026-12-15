@@ -1,0 +1,279 @@
+# The interviewer's notes for the short-video app, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: Let's design a short-video app. Take Ines, who posts a clip of a kite from her phone, and Ravi,
+  who swipes through his page on a bus with a slow link. How would you build it?
+clarifications:
+- ask: How many people use it, and how much do they watch?
+  answer: '{{dau}} open the app on a day, and each watches {{views_per_user_day}}. And {{uploads_per_day}}
+    arrive.'
+  shows: question
+- ask: What are the phones and links like?
+  answer: Mostly phones, many on slow links. Assume a slow link moves {{slow_link_rate}}.
+- ask: What should a swipe feel like?
+  answer: The next video starts at once, with no black screen, even on a slow link.
+- ask: What does personal mean?
+  answer: Every page is picked for that person, and a video they watched must not come back for {{seen_days}}.
+- ask: How soon must a new upload be seen?
+  answer: Within about two minutes of the creator starting to send it. And new videos must get viewers.
+- ask: What happens when a video has to come down?
+  answer: It must stop starting within about two minutes of the decision, and the same clip posted again
+    should be blocked.
+- ask: Do I design the model that scores videos?
+  answer: No. Take it as a service that scores a video for a person, and say what you ask of it.
+- ask: How big is a view?
+  answer: About {{view_bytes}} sent, on average.
+- ask: How long is a video worth showing?
+  answer: About {{pool_days}} after it's posted.
+- ask: Which regions do we serve?
+  answer: Design for one region first, and say what changes for several.
+- ask: Do I need comments, likes, ads or live streams?
+  answer: No. Leave them out.
+path:
+- phase: Scope, and the sizes
+  minutes: 5
+  steps: []
+- phase: Upload, playback and the swipe
+  minutes: 10
+  steps:
+  - first-post
+  - slow-link
+  - next-swipe
+- phase: Going live, and sending video everywhere
+  minutes: 7
+  steps:
+  - prepare
+  - far-phones
+- phase: Choosing the page
+  minutes: 15
+  steps:
+  - ravi-taste
+  - order-page
+  - no-repeats
+  - new-videos
+- phase: Removal
+  minutes: 8
+  steps:
+  - take-down
+  - same-clip
+probes:
+- step: first-post
+  first: Ines posts a clip. Walk me through where the file and its details go.
+  push:
+  - Why not keep the file in the database?
+  good: Saves the file in object storage, keeps a row per video with owner, file name and time in a database,
+    and has a feed list videos for the phone to play. Keeps files out of the database, since every play
+    would copy them.
+- step: slow-link
+  first: Ravi's link brings {{slow_link_rate}}, and the clip plays {{sharp_rate}}. What happens when he
+    presses play?
+  push:
+  - What would you send him instead?
+  - The bus enters a tunnel, and the link falls to {{tunnel_rate}}. What does the player do?
+  good: 'Sees the clip stall, since the link brings half a second of video each second. Makes several
+    qualities, cut into pieces of {{seg_s}}, and starts on the small one: a first piece of {{first_seg_bytes}}
+    arrives in {{first_seg_s}}. In the tunnel, a middle piece would take {{mid_tunnel_s}}, longer than
+    it plays, so it drops to the small one.'
+- step: next-swipe
+  first: Ravi swipes every few seconds. What does he see between videos?
+  push:
+  - How would you remove that gap?
+  - What does your answer cost in bytes?
+  good: Fetches the first piece of the next {{prefetch_depth}} while one plays, once a few seconds of
+    the playing video are in hand and before reading further ahead or moving up a quality. Those get
+    played when he swipes on; the waste is at most {{prefetch_waste}} when he stops, against {{view_bytes}}
+    for a view.
+- step: prepare
+  first: Making every quality takes {{ladder_s}}, and sending the original takes {{upload_s}}. The clip
+    must be visible within two minutes. How?
+  push:
+  - What does Ines's phone wait for?
+  - A worker dies halfway through a clip. What happens?
+  good: Saves the original, writes the row as processing, queues a job and answers the phone. Workers
+    make the small quality first; after a scan the row turns live at {{publish_s}}, and the sharper ones
+    follow. The small quality and scan are a separate job the queue hands out first, so a burst of uploads
+    doesn't delay it. A lease on the job lets another worker take over, files named by video, quality
+    and piece make repeats harmless, and the row turns live only if still processing, in one conditional
+    write, so a retry never revives a held or removed video.
+- step: far-phones
+  first: At peak, phones pull {{peak_egress}}. Where do those bytes come from?
+  push:
+  - What does your store still send?
+  - 'A clip nobody nearby has watched: who serves its first viewer?'
+  good: 'Puts copies on servers in many cities near phones, since short pieces cache well. The store sends
+    only the misses: {{origin_rate}} at {{cdn_miss_pct}} missed. Says a new clip''s first viewer in each
+    city waits for the store.'
+- step: ravi-taste
+  first: There are {{pool_videos}} worth showing. How do you find the few hundred Ravi might like, for
+    every page request?
+  push:
+  - How is a clip posted a minute ago found?
+  - Why not work out every page ahead of time?
+  good: Gives videos and people embeddings from the model service, and uses a nearest-neighbour index
+    of {{index_total}}, a full copy per server, kept fresh from the table's change stream. A new clip's
+    embedding comes from its picture, sound and caption. Pages made ahead go stale and are wasted on people
+    who don't open the app.
+- step: order-page
+  first: The model that predicts watch time scores {{heavy_rate}} on one core. What does scoring {{retrieved}}
+    per request cost at {{peak_feed_qps}}?
+  push:
+  - Can you spend less without a worse page?
+  - That model is down. What does Ravi get?
+  good: Works out about {{one_stage_cores}}, planned at {{target_util}} busy. Adds a cheap pass that keeps
+    {{heavy_kept}}, for {{two_stage_cores}} in all. Falls back to the cheap order if the costly model
+    fails, and measures what the cheap pass loses on a sample of requests.
+- step: no-repeats
+  first: Ravi watched a pasta video an hour ago, and opens the app again. How does the feed avoid showing
+    it?
+  push:
+  - How much does that record take, for everyone?
+  - Can it ever hide a video he never saw? Can it ever show a repeat?
+  good: 'View events reach a log whose readers update a per-person seen record; the next page is asked
+    for early, with unsent views and the ids held, which the feed drops. A compact bit set, {{seen_filters}}
+    per person by stretch of the window, the oldest dropped whole and a new one when one fills: {{seen_bytes}}
+    against {{seen_list_bytes}} for plain lists, saved to disk. About {{seen_fp_pct}} hidden by mistake,
+    a watched video hidden {{seen_days}} to {{seen_max_days}}, and no repeat before unless a view was
+    lost or the readers fell far behind.'
+- step: new-videos
+  first: A clip went live ten minutes ago, and has no views. The model ranks by watch time. When is it
+    shown?
+  push:
+  - How do you know you've set aside enough?
+  good: Keeps {{fresh_slot_pct}} of places for videos under {{test_impressions}}, near the person's taste,
+    using view counts from the log. Checks that new videos need {{fresh_needed}} of all views, so the
+    share covers it on average, and picks the least-viewed new videos first so niche clips don't starve.
+- step: take-down
+  first: A reviewer decides a clip called Rooftop must come down. Copies sit on servers in many cities
+    and on phones. It must stop starting within two minutes. How?
+  push:
+  - One city's server never hears the purge. How long can Rooftop play there?
+  - Its first piece is already on Ravi's phone. What stops it?
+  - What is the longest it can still start, and what could stretch that?
+  good: A signed playback address for the whole path, good for {{token_ttl_s}}, keyed by us and the
+    CDN, checked on every request, signature and expiry out of the cache key. The feed signs only live
+    rows, read from a copy whose heartbeat is within {{tombstone_lag_s}}, else the table, else not at all,
+    so at most {{exposure_s}}. The phone times passes from its own request, plays pieces fetched ahead only
+    while good, rechecks each loop, renews ahead. Names server clock drift as the stretch.
+- step: same-clip
+  first: Ten minutes later, Rooftop's account posts it again, a second shorter. How do you catch it?
+  push:
+  - Why not compare a hash of the file?
+  - What about copies posted before the removal?
+  good: Takes a summary of picture and sound at scan time and keeps every video's in an index that finds
+    close ones. Keeps removed clips' summaries in a list, holds close matches for a reviewer, and searches
+    the index for live copies when a summary joins the list.
+- step: parts-fail
+  first: The model that orders pages goes down at peak. What does Ravi see?
+  good: The feed waits a tenth of a second at most, then sends the cheap order. A breaker stops calls
+    after a run of timeouts and lets one through every few seconds; a success closes it. Ravi sees a slightly
+    worse page.
+- step: dropped-upload
+  first: Ines's link drops halfway through the upload. What happens?
+  good: Chunks resume where they stopped, and an upload id from the phone makes a resent finish one video,
+    not two.
+- step: row-reads
+  first: 'Every page checks each row is live: {{meta_reads}} at peak. How does the table keep up?'
+  good: Copies of the table, fed by the change stream, take the reads. Their lag must stay inside the
+    {{tombstone_lag_s}} a removal has to reach the feed. A heartbeat row the table rewrites every second
+    shows each copy's lag; a stale copy is skipped, and if all are stale the feed reads the table.
+- step: first-session
+  first: A brand-new person opens the app. What's on their first page?
+  good: Popular videos for their region and language, plus new videos. Their taste forms from the first
+    swipes, as view events update it within seconds.
+wrong_roads:
+- says: Send one file at one quality, and let the phone download it
+  exposes: On a slow link the sharp file arrives slower than it plays, so it stalls, or the first frame
+    waits many seconds.
+  shows: one-quality
+- says: Make every quality before going live
+  exposes: Upload to live takes {{ladder_publish_s}}, past two minutes.
+  shows: publish-clock@every
+- says: Serve every piece from a bigger store
+  exposes: '{{peak_egress}} leaves one place, and each piece crosses the world.'
+  shows: egress@phones
+- says: Score every candidate with the full model
+  exposes: '{{one_stage_cores}} at peak, mostly on videos never shown.'
+  shows: cores@one
+- says: Remember seen videos in the app
+  exposes: A new session starts empty, so videos come back.
+- says: Wait for history before showing a new video
+  exposes: It's never shown, so it never gets history.
+- says: Delete the files and purge the servers to take a video down
+  exposes: 'A lost purge leaves a copy playing with no limit, and the phone''s piece is untouched. Expiring
+    every copy within a minute fails too: rarely watched clips miss every time, and the phone is still
+    untouched.'
+  shows: copies@removed
+- says: Match a re-upload by a hash of the file
+  exposes: One changed frame changes the whole hash.
+  shows: reupload@hash
+levels:
+  mid: Puts the file in a file store with a row per video, makes several qualities in short pieces once
+    the slow link is shown, puts a CDN in front, and pulls candidates near the person from an index. Reaches
+    a seen record and a removal with help.
+  senior: Works out the slow link against the sharp quality, and picks short pieces at several qualities,
+    with the next first pieces fetched ahead. Goes live on the small quality off a queue. Sizes the scoring
+    and adds a cheap pass. Keeps a compact seen record per person fed by view events, and sets places
+    aside for new videos, with the share checked.
+  staff: Bounds a removal by the trip to the feed plus one pass's life, with passes checked on every request
+    for cached copies and on the phone for pieces fetched ahead, and names what stretches it. Handles
+    the seen filters' added-up error and forgetting by stretch, lost views, job leases, a model outage,
+    and re-uploads by fingerprint.
+rubric:
+- dimension: requirements
+  strong: Asks about scale, phones and links, what a swipe must feel like, how long before a repeat, how
+    fast an upload must show, and what a removal means. States what's left out.
+  weak: Starts drawing a player and a database without asking about links or removal.
+  level:
+    mid: Asks about scale and links once the opening is given.
+    senior: Asks how soon uploads show and how long before a repeat.
+    staff: Also asks how fast a removal must land, and from when the clock starts.
+- dimension: estimation
+  strong: 'Does each sum where it decides something: the slow link against the sharp quality, the bytes
+    at peak, the scoring cores, the seen record''s size, the share new videos need.'
+  weak: Works out numbers up front and never uses them, or never sizes delivery.
+  level:
+    mid: Works out the bytes at peak and sees delivery is the biggest job.
+    senior: Sizes the scoring cores and the seen record unasked.
+    staff: Checks the places set aside cover new videos, and bounds a removal in seconds.
+- dimension: architecture
+  strong: An upload service with a queue and transcoders, a file store behind a CDN, a feed built from
+    an index, two scoring passes, a view log with seen filters and counts, and a review tool.
+  weak: One service and one database, or boxes named from memory with no reason.
+  level:
+    mid: Reaches the store, a CDN, a queue and an index, with help on scoring.
+    senior: Adds two passes, the view log and seen record unprompted.
+    staff: Ties every part to the clip's path, including the change stream that carries a removal.
+- dimension: deepDive
+  strong: Shows why short pieces at several qualities start fast, why the seen filter never shows a repeat,
+    and why the removal bound holds even when a purge is lost.
+  weak: Says use a CDN, use machine learning and purge the cache, with nothing on cost, repeats or bounds.
+  level:
+    mid: Explains pieces at several qualities once the stall is shown.
+    senior: Explains the seen filter's one-sided mistake, and the fallback when the model fails.
+    staff: Proves the removal bound, including the phone's piece and a lost purge.
+- dimension: tradeoffs
+  strong: 'Says what each choice costs: storage for the qualities, bytes fetched ahead, a soft picture
+    at first, a candidate the cheap pass drops, a hidden video, worse pages for new ones, renewals for
+    passes.'
+  weak: Presents every choice as free.
+  level:
+    mid: Names the cost of the CDN's misses once asked.
+    senior: Weighs plain seen lists against a filter, with sizes, and picks one.
+    staff: Names a cost for every choice unasked, and says when they'd choose differently.
+- dimension: communication
+  strong: Follows one clip through the system, and names what breaks before each change.
+  weak: Draws the final system first, and can't say why each part is there.
+  level:
+    mid: Explains each part when asked why it's there.
+    senior: Leads the design, naming what breaks before each change.
+    staff: Keeps time across phases, and steers to removal before time runs out.
+notes: 'Never hand over a fix. When a candidate is stuck, ask a smaller question about the case, such
+  as what Ravi sees when he presses play. Don''t describe a mechanism or give its sizes; the good answers
+  above are for judging, not for saying. Let the candidate''s own numbers show the stall: ask what happens
+  on Ravi''s link, never whether the clip is too sharp. The model is a service, so don''t let the round
+  become its design. Listen for three moments: the first frame on a slow link, how the page is narrowed
+  and kept free of repeats, and the bound on a removal. A purge is a fine first answer for removal; ask
+  what happens if one city never hears it, and what about the piece on the phone. Expiring every copy
+  within a minute is a real option too, at a cost: ask about a rarely watched clip. A plain list of seen
+  ids is a fine answer; ask what it costs for everyone, and whether they''d trade it. Judge by what the
+  candidate reached alone: a step reached only after a nudge counts a level lower. Keep to the phase minutes,
+  and move on when a phase runs out, so removal always gets asked.'
