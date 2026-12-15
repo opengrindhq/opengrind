@@ -11,7 +11,7 @@ clarifications:
     answer: Approve, decline, request an extra check, or hold pending review. A separate service handles final authorization.
   - question: When do we know a payment was fraud?
     answer: A dispute is early evidence. Issuer, chargeback and investigation confirmations arrive weeks later; some attempts never receive an outcome.
-    figures: [labels:case]
+    figures: [labels:case, settle:reports]
   - question: How much traffic and time do we have?
     answer: About {{payments_per_day}} and an answer before {{checkout_budget}}. Peak is {{peak_qps}}.
   - question: What data may we use at checkout?
@@ -41,31 +41,36 @@ approaches:
       - Assuming the action taken in old logs was the correct action
   - id: risk-policy
     name: Risk score with action policy
-    idea: Score the chance of confirmed fraud from decision-time features, then use hard rules and calibrated score bands to approve, challenge, review or decline. Train only on mature outcomes and release changes through shadow scoring and controlled traffic.
-    keyInsight: The model estimates a stable target while policy makes changing business costs and capacity explicit.
+    idea: >-
+      Score the chance of confirmed fraud from the values checkout saw, then use hard rules and score bands that mean real
+      chances to approve, challenge, review or decline. Train only on mature outcomes, release through a no-treatment
+      comparison and a ramp beside a fixed control, and approve a small, capped share of risky payments at random so the
+      model can learn what its declines hide.
+    keyInsight: The model estimates a stable target while policy makes changing business costs and capacity explicit, and a little randomness keeps the model from teaching itself.
     strong: true
     commonMistakes:
       - Treating an unresolved payment as a good training example
       - Putting review capacity inside the model instead of the policy
+      - Retraining only on the payments the last model let through
 wrongApproaches:
   - id: all-clean
     idea: Treat every payment with no dispute today as a good payment.
     whyWrong: Recent fraud and fraud that is never reported enter the negative class. The model learns that a lack of time is evidence of safety.
-    counterexample: A payment is approved today, disputed next week and confirmed later. A daily training job would already have taught the model that it was good.
+    counterexample: The headphones payment is held today, disputed three days later and confirmed on day twelve. A daily training job would already have taught the model that it was good.
     probe: A payment has no report yet because it happened this morning. What label does your next training run give it?
-    figures: [labels]
+    figures: [labels, settle]
   - id: current-features
     idea: Rebuild an old example from current account and merchant tables.
     whyWrong: Later payments and later investigations change those tables. The model sees information unavailable at checkout and looks better offline than live.
     counterexample: A card makes several attempts after the payment being trained. The current hourly count includes those future attempts.
     probe: When you train on a payment from last month, which attempts may appear in its hourly count?
-    figures: [example, pipeline]
+    figures: [skew, example]
   - id: accuracy
     idea: Pick the model with the highest accuracy on a balanced sample.
-    whyWrong: Fraud is rare. Accuracy hides the cost of missed fraud, and the balanced sample cannot state production precision or calibrated risk.
+    whyWrong: Fraud is rare. Accuracy hides the cost of missed fraud, and the balanced sample cannot state production precision or a risk that means a real chance.
     counterexample: A model approves every payment and looks accurate while protecting almost none of the confirmed fraud.
     probe: If fraud is uncommon, what does a model that always approves look like under accuracy?
-    figures: [model-path]
+    figures: [goal, model-path]
   - id: one-threshold
     idea: Decline every payment above one fixed model threshold.
     whyWrong: It throws away a challenge that could recover good payments and has no way to respect finite review capacity.
@@ -77,7 +82,13 @@ wrongApproaches:
     whyWrong: A random split leaks related campaigns across time, and offline logs reflect the old policy's choices. It cannot measure checkout harm.
     counterexample: A model catches an old attack family offline but challenges many good new accounts in traffic.
     probe: What would prevent that model from reaching every checkout immediately?
-    figures: [evaluation]
+    figures: [evaluation, ladder]
+  - id: own-outcomes
+    idea: Retrain every week on the outcomes of the payments the live model approved or reviewed.
+    whyWrong: Declined payments never get an outcome. A pattern the model wrongly declines never produces a label that says so, and each new model inherits the mistake.
+    counterexample: Last month's model declined every payment from a new phone brand. Its owners were good buyers, but no row ever recorded it, so this month's model declines them too.
+    probe: Last month's model declined one group of buyers by mistake. Which of your training rows would ever tell the next model?
+    figures: [loop]
 hints:
   - level: 1
     text: What does a score predict, and what event gives you a trustworthy answer later?
@@ -94,63 +105,66 @@ hints:
   - level: 5
     text: How would you know that a new pattern is dangerous before enough outcomes arrive?
     when: They rely on delayed labels alone for monitoring.
+  - level: 6
+    text: Which payments never get an outcome at all, and what does that do to the next model?
+    when: They retrain only on observed outcomes and call the loop closed.
 deepDives:
   - question: What is the training label, and how do you prevent outcome delay from lying to the model?
     goodAnswer: >-
       Uses issuer, chargeback and investigation-confirmed fraud as positives, investigated-cleared or audited mature no-report negatives, and excludes
       unresolved payments from supervised training. The label job keeps outcome history, emits a versioned current label after the
-      common cutoff for positives and negatives, and splits by payment event time. Random audits check reporting rates; review-picked outcomes are flagged by source and reported apart, and only the random exploration and audit slices are weighted by their logged probabilities. It explains that {{waiting_payments}} lie inside the observation window, including censored attempts, so the
+      common cutoff for positives and negatives, and splits by payment event time. Random audits check reporting rates; review-picked outcomes are flagged by source and reported apart, and only the random approval and audit slices are weighted by their logged probabilities. It explains that {{waiting_payments}} lie inside the observation window, including censored attempts, so the
       newest attacks need early monitoring. For the push, it checks received-time lag and feed completeness by slice before interpreting a lower fraud rate. It freezes promotion,
       censors incomplete merchant-period labels rather than making negatives, restores the missing feed, versions the corrected snapshot,
       and reruns evaluation on fully mature comparable cohorts. A larger nominal sample cannot compensate for systematic missing outcomes.
     push: A merchant reporting feed goes silent and measured fraud falls while approval stays stable. Why might a larger test still be misleading, and what evidence must be repaired?
-    figures: [labels, pipeline, example]
+    figures: [labels, settle, pipeline]
   - question: How do you keep a training example faithful to the checkout decision?
     goodAnswer: >-
       Logs the exact served feature values, missingness, source times, score, action and versions under the payment id. It freezes
-      the vector before scoring, joins later outcomes to those values, uses point-in-time recomputation only as a check, and alerts
+      the vector before scoring, joins later outcomes to those values, uses point-in-time recomputation only as a sampled check, and alerts
       if serving and replay disagree. A timeout is explicit input, not a disguised normal value. For the push, the feature-definition
       version is in every decision record and model package, so the split deployment is visible by scorer and version; it halts
       promotion, isolates the affected records, then either replays them under the recorded version or excludes the mixed interval
       from training.
     push: A feature definition changes at noon but only half of the scorers receive it. How would your records reveal which decisions used which meaning?
-    figures: [example, pipeline, serve]
+    figures: [skew, example, timeout]
   - question: How do you train and report performance for rare, costly fraud?
     goodAnswer: >-
       Keeps all recent confirmed fraud, deterministically samples {{negative_ratio}} for efficiency, and uses
       inverse sampling and bounded loss weights in training. It calibrates on a later natural-rate period, rejects accuracy and
       balanced-sample precision, and reports capture, good-payment harm and calibration by action band and slice. For the push,
       the new-account high-risk band is a launch-blocking slice failure: it investigates features, label maturity, calibration and
-      policy movement for that slice, keeps the candidate in shadow or rolls it back, and does not trade a concentrated
+      policy movement for that slice, keeps the candidate out of treatment or rolls it back, and does not trade a concentrated
       good-customer harm for an average capture gain.
     push: The new model catches more fraud overall but its high-risk band is wrong for new accounts. Which result decides whether it can launch?
     figures: [model-path, bands]
   - question: Why should a score not decide approve or decline directly?
     goodAnswer: >-
-      Separates prediction from action. Hard rules override risk, while a versioned policy converts calibrated bands into approve,
+      Separates prediction from action. Hard rules override risk, while a versioned policy converts score bands into approve,
       challenge, review and decline using fraud loss, customer friction and queue capacity. Review holds the customer payment pending. Ranked hourly admission adapts to remaining quota
-      at {{review_target}}; the decision and reservation commit durably together before reply, so retries consume capacity once. It monitors score calibration and action
+      at {{review_target}}; the decision and reservation commit durably together before reply, so retries consume capacity once. It monitors the score's meaning and action
       rates, with an approved fallback when review fills. For the push, it changes the challenge-cost input and proposes revised
       bands without retraining, simulates the new policy on natural-rate validation, checks good-payment recovery, fraud loss and
       review use by slice, then ships only through a reversible traffic test.
     push: The price of challenging a good customer rises after a checkout change. What can you alter without retraining, and what evidence do you need first?
-    figures: [bands, diagram:act]
+    figures: [bands, reviewfull, diagram:act]
   - question: How do you test a change when attackers and labels both change over time?
     goodAnswer: >-
-      Uses fully mature train, validation and test intervals, disjoint calibration and policy-search slices, {{shadow_days}} of shadow scoring, then a candidate ramp with fixed control and action and latency guardrails. Random loss-capped approvals in the eligible high band log propensities for weighted reject inference; zero-probability cases remain unsupported. It distinguishes a routine refresh from a new feature, label or policy change,
-      waits for mature outcomes before broad release, and watches distributions before labels arrive. For the push, it compares the
+      Uses fully mature train, validation and test intervals, disjoint calibration and policy-search slices, {{shadow_days}} of shadow scoring, then a candidate ramp with fixed control and action and latency guardrails. A routine retrain waits at its last ramp step until its first ramp payments mature; a new feature, label or policy runs {{experiment_days}} against the control and waits for those labels before broad release.
+      Random loss-capped approvals in the eligible high band log their chances before acting and are used as inverse weights; payments with no chance of approval remain unsupported and are reported apart. It watches distributions before labels arrive. For the push, it compares the
       merchant category's served feature values, candidate-versus-live score and band movement, challenge eligibility, missingness
       and queue admissions; a doubled category action rate pauses the candidate before any payment receives its policy, even if
-      aggregate shadow scores look stable.
-    push: Shadow scores are stable, but the challenge rate doubles only for one merchant category. What do you inspect before sending any payment through the new policy?
-    figures: [evaluation, learn, rollback]
+      aggregate scores look stable.
+    push: The candidate's scores are stable beside the live model, but its challenge rate doubles only for one merchant category. What do you inspect before sending any payment through the new policy?
+    figures: [ladder, evaluation, rollback, loop]
 followUps:
   - question: A feature source has a widespread timeout. How do you keep checkout safe?
     goodAnswer: Serve an explicit missing value and timeout reason, track its rate, and use the pretested degraded model or prior policy. Do not decline every payment because an upstream source failed.
     figures: [serve, timeout]
   - question: A merchant suffers a sudden burst of small attempts. What changes first?
-    goodAnswer: Monitor merchant-level attempt and device diversity signals, then add a bounded temporary rule or challenge path while investigators examine cases and mature labels catch up.
-    figures: [shift]
+    goodAnswer: Monitor merchant-level attempt and device diversity signals and action rates, then add a bounded temporary rule or challenge path while investigators examine cases and mature labels catch up.
+    figures: [shift, watch]
   - question: How would you handle a customer with no account history?
     goodAnswer: Use payment, device and merchant context plus explicit missing-history indicators. Apply a conservative policy band and use successful challenges to recover good payments rather than assuming fraud.
     figures: [model-path]
@@ -160,21 +174,27 @@ followUps:
   - question: A new model lowers fraud loss but raises checkout latency. What ships?
     goodAnswer: Nothing until the latency guardrail holds. Reduce online feature work, batch reads, simplify the model or keep the prior model; fraud improvement does not excuse checkout timeout.
     figures: [serve]
+  - question: Finance asks why you approve some risky payments on purpose. What do you tell them?
+    goodAnswer: >-
+      Without them, a pattern the model wrongly declines never gets an outcome, so every later model repeats the mistake. The share is small,
+      excludes hard blocks, stops at a reviewed loss budget of {{exploration_loss_cap}}, and logs each chance so the rows can be weighted. Payments
+      that could never be approved stay unknown and are reported as such.
+    figures: [loop]
 rubric:
   - dimension: framing
     strong: Turns fraud loss and customer friction into a probability target, delayed label and separate action policy. Asks about actions, outcome timing, traffic and review capacity.
     weak: Starts by naming a classifier, calls disputes certain fraud, or treats approval as the only good outcome.
   - dimension: dataAndFeatures
-    strong: Explains the decision record, point-in-time features, delayed labels, missingness and freshness. Knows current aggregates leak future information.
+    strong: Explains the decision record, point-in-time features, a shared label cutoff, missingness and freshness. Logs served values and checks them against a sampled recompute.
     weak: Lists generic device and amount features without source, time or logging rules. Rebuilds old examples from current tables.
   - dimension: modelChoice
-    strong: Starts with rules as baseline and fallback, then selects a bounded-cost model with class weighting, sampled negatives and calibration. Separates score from action.
+    strong: Starts with rules as baseline and fallback, then selects a bounded-cost model with weighted rare examples, sampled negatives and a score mapped back to real chances. Separates score from action.
     weak: Optimizes accuracy, says oversampling fixes production precision, or has the model return a direct action with no policy.
   - dimension: evaluation
-    strong: Uses time-separated natural-rate evaluation, calibration, action-band metrics and slices. Separates shadow scoring, routine refreshes and longer new-policy experiments.
-    weak: Uses one random split or one average score, ignores delayed outcomes, or launches immediately after offline improvement.
+    strong: Uses time-separated natural-rate evaluation, action-band metrics and slices. Gates a routine retrain apart from a new design, and says declined payments have no outcome, fixed with random approvals whose chances are logged.
+    weak: Uses one random split or one average score, ignores delayed outcomes or what the logs cannot show, or launches immediately after offline improvement.
   - dimension: servingAndMonitoring
-    strong: Meets checkout time with bounded feature reads, a fast durable commit before reply and asynchronous analytical export, handles missing sources, protects review capacity, and watches drift before labels mature.
+    strong: Meets checkout time with bounded feature reads, a fast durable commit before reply and asynchronous analytical export, handles missing sources, protects review capacity, and watches inputs and action rates before labels mature.
     weak: Makes review unlimited, waits for analytical logs or outcomes, declines on every timeout, or calls monitoring retraining.
   - dimension: communication
     strong: Leads from goal to label, features, score, actions and evaluation, checking assumptions as each decision depends on one.
@@ -184,23 +204,30 @@ neverReveal:
   - calibration
   - shadow scoring
   - holdout
+  - selection bias
+  - exploration
+  - skew
 safeWords:
   - {for: class weighting, say: giving costly rare examples more influence}
   - {for: calibration, say: making a risk score match later outcomes}
   - {for: shadow scoring, say: comparing a candidate without changing customer treatment}
   - {for: holdout, say: a small group that keeps the current policy}
+  - {for: selection bias, say: outcomes known only for what the last model let through}
+  - {for: exploration, say: approving a few risky payments at random}
+  - {for: skew, say: a gap between what training sees and what checkout saw}
 interviewerNotes: >-
   Candidates often jump to a model or a threshold. Let them sketch it, then ask what the score means and when they know
   whether it was right. Strong candidates separate confirmed outcomes from reports, log what the scorer saw, and make the
   action policy explicit. Push on the rare class, review capacity and delayed labels. Spend the final part on release and
-  monitoring: a candidate who says retrain on the newest fraud without addressing maturity or attacker feedback has not
-  closed the loop.
+  monitoring, then ask what the next model learns from this one's declines: a candidate who says retrain on the newest
+  outcomes without saying which payments never get one has not closed the loop.
 teaching:
   intuition: >-
     Start with the fact that a payment decision happens now while the truth arrives later. That forces a durable record of
     exactly what checkout saw and a training set that waits for outcomes to mature. Then separate a probability from the
     decision it supports: the same risk can mean approve, an extra check or a decline depending on the cost of being wrong
-    and the people available to investigate. Finally, treat every offline result as old evidence against an adaptive problem.
+    and the people available to investigate. Treat every offline result as old evidence against an adaptive problem. Finally,
+    notice that the model only learns about payments it let through, so a little randomness is what lets it find its own mistakes.
   prerequisites:
     - What a label, feature and supervised example are
     - The difference between a probability score and a decision threshold
@@ -209,34 +236,38 @@ teaching:
   analogies:
     - A fire alarm. Its sensitivity is not the same as the evacuation policy; the cost of a false alarm changes the response.
     - A receipt. It records what a cashier saw at the time, not what the customer bought on later visits.
+    - A bouncer who turns people away never learns whether they would have behaved. Letting a few in at random is the only way to find out.
   lesson:
-    - ask: A payment arrives at checkout. Walk it to its answer. Which parts does it pass, what are we predicting, and what actions can checkout take?
-      goal: Follows the payment from checkout through the decision API to the model's risk and the saved decision, and defines the target as confirmed-fraud risk rather than a checkout action, because the right action depends on costs and review capacity that change without the model changing.
-      figures: [diagram:start]
-    - ask: Here is one payment and its later reports. What is safe to call a label?
-      goal: Classifies a final confirmed outcome, a mature cleared payment and an unresolved payment correctly, because a payment with no report yet may only be too new to have one.
-      figures: [diagram:outcomes, labels]
-    - ask: How do you make an example that contains only what checkout knew?
-      goal: Describes one immutable decision record, saved before checkout hears the answer and later joined to its outcome, because a value looked up later counts attempts made after the payment.
-      figures: [diagram:record, example, pipeline]
-    - ask: What signals would you use, and which need to be current at decision time?
-      goal: Explains why every aggregate window ends before the payment event time, and why a value that did not arrive is marked missing rather than filled with a normal-looking default.
-      figures: [diagram:signals, pipeline:features]
+    - ask: A payment arrives at checkout and needs an answer now. What exactly should the model predict, and how would we know the system helps?
+      goal: Follows the payment from checkout through the decision API to a risk and a saved decision, names the target as the chance of confirmed fraud rather than an action, and names fraud loss per payment with good payments turned away as the live measures, rejecting accuracy because a model that approves everything scores well on it.
+      figures: [diagram:start, goal]
+    - ask: Here is one payment and its later reports. What is safe to call a label, and from which day?
+      goal: Classifies a confirmed outcome, a mature cleared payment and an unresolved payment correctly, and says fraud and clean payments wait for the same cutoff, because counting fraud early would make the newest weeks look risky.
+      figures: [diagram:outcomes, labels, settle]
+    - ask: How do you make a training row that contains only what checkout knew?
+      goal: Describes the values served at the decision, saved with it and later joined to the outcome, with a sampled recompute as of the payment time to catch a gap, because a value looked up later counts attempts made after the payment.
+      figures: [diagram:record, example, skew]
+    - ask: Which signals must be fresh at checkout, and what reaches the model when one of them fails?
+      goal: Explains why every count window ends before the payment, and why a value that did not arrive or is stale is marked as a gap rather than filled with a normal-looking default or treated as a reason to decline.
+      figures: [diagram:signals, pipeline:features, timeout]
     - ask: How can a learner pay attention to rare fraud without making its risk score meaningless?
-      goal: Explains why a natural-rate evaluation set is required after sampling training negatives, because the sampled table changed the base rate the score would otherwise claim.
+      goal: Says sampled clean payments and weights make training cheaper and fairer to fraud, and that the output is then mapped to real chances on a later period at the natural rate, because the sampled table changed the base rate.
       figures: [diagram:learn, model-path:inputs, model-path:score]
-    - ask: A score is high. How should checkout respond, and what constrains that choice?
-      goal: Explains why a calibrated score and a capacity-bound action policy are separate, and that review holds a payment rather than approving it, so a full day raises the admission bar and an expired hold moves to an extra check.
-      figures: [diagram:act, bands, model-path:policy, reviewfull]
-    - ask: Walk one payment through the decision path, then one mature outcome through learning.
-      goal: Explains which commit must precede the checkout reply, why a retry with the same decision id gets the recorded action and cannot spend review capacity twice, and why an early confirmation cannot enter training yet.
-      figures: [diagram:start, serve, retry, diagram:learn, learn]
+    - ask: A score is high. How should checkout respond, and what limits that choice?
+      goal: Keeps the score and a policy table apart, prices each action at the risk, and says review holds a payment within the team's daily places, so a full day raises the bar and an expired hold moves to an extra check.
+      figures: [diagram:act, bands, reviewfull]
+    - ask: Walk one payment through the decision path, then one settled outcome through learning.
+      goal: Says the decision and any review place are saved before checkout hears the answer, that a retry with the same id gets the saved action and cannot spend a review place twice, and that an early confirmation waits for the cutoff before training.
+      figures: [serve, retry, learn]
     - ask: What must a candidate model prove before it changes a customer decision?
-      goal: Orders mature offline tests, a no-treatment comparison and a candidate ramp, distinguishes candidate exposure from the fixed current-policy control, and puts a bad model back by moving the registry's pointer, never by rebuilding.
-      figures: [diagram:learn, evaluation, rollback]
-    - ask: What would reveal a new attack before its outcomes arrive, and what happens when a signal source fails?
-      goal: Names a pre-label operational signal that can pause a candidate safely, and scores a timed-out or stale signal as a marked gap, never as a reason to decline.
-      figures: [diagram:signals, shift, timeout]
+      goal: Orders mature offline tests, a comparison that treats no customer, and a ramp beside a fixed control, and says a routine retrain waits at its last step for mature labels while a new feature, label or policy needs a longer test against the control first.
+      figures: [ladder, evaluation]
+    - ask: What would reveal a new attack or a bad candidate before its outcomes arrive?
+      goal: Names input mix, gaps and action rates by slice as alarms that need no outcome, says the live loss arrives weeks late, and pauses a candidate on an unexplained action move, going back by moving the registry's pointer.
+      figures: [watch, shift, rollback]
+    - ask: The model blocks a payment. What does tomorrow's model learn about whether that block was right?
+      goal: Says declined payments never get an outcome so a wrong decline repeats, and proposes approving a small capped share of high-band payments at random with each chance logged and used as a weight, plus a random audit of approvals.
+      figures: [loop]
   practiceVariants:
     - change: The product can challenge only a small share of customers.
       teaches: The challenge band is a scarce intervention and needs an explicit capacity budget.
