@@ -2381,11 +2381,15 @@ def replay(trace, run):
         state["wrote"], state["read"], state["frames"] = set(), set(), 0
 
     for i, frame in enumerate(frames):
+        body = frame
         if i == opens:
+            if kind == "loop" and "enter" in frame:   # the start shows the call's arguments, not an empty board
+                apply_frame(state, {k: v for k, v in frame.items() if k in ("line", "enter", "new")})
+                body = {k: v for k, v in frame.items() if k not in ("enter", "new")}
             keep()
         before = reach(state, run["watch"]) if kind == "change" else set()
         was = copy.deepcopy(state) if kind == "change" and not steps else None
-        apply_frame(state, frame)
+        apply_frame(state, body)
         state["frames"] += 1
         places = list(frame.get("set", {}))
         state["wrote"] |= set(places)

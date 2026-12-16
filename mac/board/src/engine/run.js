@@ -143,10 +143,19 @@ export function replay(trace, walk) {
     state.read = new Set();
   };
   frames.forEach((frame, i) => {
-    if (i === opens) keep(i - 1);
+    let body = frame;
+    if (i === opens) {
+      // A loop that opens on the frame that enters the call: the start shows the call's arguments, not an empty board.
+      if (kind === "loop" && frame.enter) {
+        const { enter, new: made, line } = frame;
+        applyFrame(state, { line, enter, ...(made ? { new: made } : {}) });
+        body = Object.fromEntries(Object.entries(frame).filter(([k]) => k !== "enter" && k !== "new"));
+      }
+      keep(i - 1);
+    }
     const before = kind === "change" ? reach(state, watch) : null;
     const was = kind === "change" && !steps.length ? structuredClone(state) : null;
-    applyFrame(state, frame);
+    applyFrame(state, body);
     const places = Object.keys(frame.set ?? {});
     for (const place of places) state.wrote.add(place);
     for (const place of frame.read ?? []) state.read.add(place);

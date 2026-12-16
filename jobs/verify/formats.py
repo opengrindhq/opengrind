@@ -1411,6 +1411,14 @@ def check_figures():
     if len(by_change) != 3 or figure_format.ever_at(by_change[0], "run.n", None) != [4] or figure_format.ever_at(by_change[0], "run.lo", None) != [0] \
             or figure_format.ever_at(by_change[0], "run.mid", None) or figure_format.ever_at(by_change[1], "run.mid", None) != [2]:
         fail("a walk by change should open on the state before its first watched write, the arguments shown")
+    # A loop whose first pass starts on the frame that enters the call: the start shows the arguments, and no pass yet.
+    entering = {"format": 1, "solution": "s", "test": "t", "language": "python", "entry": "f", "frames": [
+        {"line": 2, "enter": {"fn": "f", "text": "f([7, 9])", "args": [["xs", {"$": "o1"}]]}, "new": {"o1": {"kind": "list", "items": [7, 9]}}, "loop": 0, "set": {"i": 0}},
+        {"line": 2, "loop": 1, "set": {"i": 1}}, {"line": 3, "exit": None}]}
+    by_loop = figure_format.replay(entering, {"solution": "s", "steps": "loop", "loop": 0})
+    if len(by_loop) != 3 or not figure_format.ever_at(by_loop[0], "run.xs", None) or figure_format.ever_at(by_loop[0], "run.i", None) \
+            or figure_format.ever_at(by_loop[1], "run.i", None) != [0] or by_loop[1]["frames"] != 1:
+        fail("a loop that starts on the frame entering the call should open on the call's arguments")
     # A loop inside a loop: each loop counts its own passes, and a pass of the outer one ends the inner one's count.
     nested = {"format": 1, "solution": "try-every-pair", "test": "example-1", "language": "python", "entry": "pairs", "frames": [
         {"line": 1, "enter": {"fn": "pairs", "text": "pairs([6, 4], [2, 3, 5])", "args": [["first", {"$": "o1"}], ["second", {"$": "o2"}]]},
