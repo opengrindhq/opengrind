@@ -70,20 +70,14 @@ enum SystemDesignTour {
             if let id = questions.first(where: \.hasRooms)?.id ?? withSolution.first {
                 app.openQuestion(id)
                 await snap("sd-question-problem-\(suffix)", wait: 1500)
-                QuestionTabRequest.current = .solutions
-                await snap("sd-question-hidden-\(suffix)", wait: 400)
-                QuestionTabRequest.shared.revealsSolutions = true
-                await snap("sd-question-solution-\(suffix)", wait: 1500)
-                // Across the whole window, on the step the tab was on.
+                // Its solution across the whole window, on its third step; then the page, whose Solution tile offers to continue there.
                 QuestionTabRequest.shared.solutionStep = 3
-                await snap("sd-question-solution-step3-\(suffix)", wait: 1200)
-                QuestionTabRequest.shared.opensFullWindow = true
+                QuestionTabRequest.shared.opensSolution = true
                 await snap("sd-question-solution-window-\(suffix)", wait: 1500)
-                QuestionTabRequest.shared.opensFullWindow = false
+                QuestionTabRequest.shared.opensSolution = false
                 app.fullSolution = nil
                 await snap("sd-question-solution-back-\(suffix)", wait: 800)
                 QuestionTabRequest.shared.solutionStep = nil
-                QuestionTabRequest.shared.revealsSolutions = false
                 QuestionTabRequest.current = .attempts
                 await snap("sd-question-attempts-\(suffix)", wait: 400)
                 QuestionTabRequest.current = nil

@@ -13,7 +13,7 @@ using OpenGrind.Session;
 
 namespace OpenGrind.App;
 
-/// Learn, Practice or Interview: the symbol, the name and a few words about each.
+/// Practice, Learn or Interview, in that order: the symbol, the name and a few words about each.
 public static class SessionKindTiles
 {
     public static string Symbol(SessionKind kind) => kind switch
@@ -32,12 +32,12 @@ public static class SessionKindTiles
         _ => "Help",
     };
 
-    /// A system design question has no tests, so its Practice is the board alone.
-    public static string Detail(SessionKind kind, string interviewer, bool design = false) => kind switch
+    /// A tile's one-liner on the start sheet. The question page's are `StartTile`'s.
+    public static string Detail(SessionKind kind, string interviewer) => kind switch
     {
         SessionKind.Learn => "With a mentor, at your pace",
         SessionKind.Interview => $"{interviewer} asks and reports",
-        SessionKind.Practice => design ? "Just you and the board, no AI" : "Just you and the tests, no AI",
+        SessionKind.Practice => "Just you and the tests, no AI",
         _ => "A mentor on your attempt",
     };
 
@@ -53,9 +53,13 @@ public static class SessionKindTiles
         {
             var kind = kinds[i];
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            var start = kind == SessionKind.Learn ? StartTile.Learn : kind == SessionKind.Interview ? StartTile.Interview : StartTile.Practice;
+            var facts = new StartTileFacts { Interviewer = interviewer };
+            var hasAI = start.HasAI(facts);
             var tile = ChoiceTile.Make(
-                SessionTileContent.Make(kind, null, detail?.Invoke(kind) ?? Detail(kind, interviewer), layout, kind == selection ? SessionTileContent.Tone.Accented : SessionTileContent.Tone.Plain),
-                kind == selection, unavailable?.Invoke(kind), () => choose(kind), Title(kind),
+                SessionTileContent.Make(Symbol(kind), Title(kind), detail?.Invoke(kind) ?? Detail(kind, interviewer), layout,
+                    kind == selection ? SessionTileContent.Tone.Accented : SessionTileContent.Tone.Plain, hasAI ? [new WithAIMark(shortForm: true, help: start.AIHelp(facts))] : []),
+                kind == selection, unavailable?.Invoke(kind), () => choose(kind), StartTile.Spoken(Title(kind), hasAI),
                 new Thickness(layout == SessionTileContent.Layout.Inline ? 12 : 14, layout == SessionTileContent.Layout.Inline ? 10 : 12,
                     layout == SessionTileContent.Layout.Inline ? 12 : 14, layout == SessionTileContent.Layout.Inline ? 10 : 12));
             Grid.SetColumn(tile, i);
@@ -106,47 +110,61 @@ public static class ChoiceTile
 }
 
 /// What a session tile looks like inside, shared by the setup's picker and the question page's start strip: the corner, the symbol chip,
-/// the name and the one-liner. The strip sets them in a row.
+/// the name and the one-liner. The picker stacks the chip over the words; the start sheet sets them in a row, and the strip does the same a
+/// size smaller, on one line each.
 public static class SessionTileContent
 {
-    public enum Layout { Stacked, Inline }
-    /// Quiet; the accent on the symbol alone; or white on the accent fill.
-    public enum Tone { Plain, Accented, OnAccent }
+    public enum Layout { Stacked, Inline, Strip }
+    /// The symbol chip: quiet; the accent on its tint; white on the accent, for the default; or With AI's violet.
+    public enum Tone { Plain, Accented, Filled, AI }
 
     public const double Radius = 10;
 
-    public static FrameworkElement Make(SessionKind kind, string? title, string detail, Layout layout, Tone tone, UIElement? accessory = null)
+    /// `accessories` are beside the name: the AI mark, the shortcut, or the spinner.
+    public static FrameworkElement Make(string symbol, string title, string detail, SessionTileContent.Layout layout, SessionTileContent.Tone tone, List<FrameworkElement> accessories)
     {
-        var glyph = Ui.Image(SessionKindTiles.Symbol(kind), 15, tone == Tone.Plain ? Palette.Label2 : tone == Tone.Accented ? Palette.AccentText : Palette.OnAccent);
+        var strip = layout == SessionTileContent.Layout.Strip;
+        var (color, fill) = tone switch
+        {
+            SessionTileContent.Tone.Accented => (Palette.AccentText, Palette.AccentTint),
+            SessionTileContent.Tone.Filled => (Palette.OnAccent, Palette.AccentColor),
+            SessionTileContent.Tone.AI => (Palette.Violet, Palette.VioletFill),
+            _ => (Palette.Label2, Palette.Raised),
+        };
+        var side = strip ? 28 : 30;
         var chip = new Border
         {
-            Width = 30, Height = 30, CornerRadius = new CornerRadius(8), Child = glyph, VerticalAlignment = VerticalAlignment.Center,
-            Background = tone == Tone.Plain ? Palette.Raised : tone == Tone.Accented ? Palette.AccentTint : Palette.Faded(Palette.OnAccent, 0.2),
+            Width = side, Height = side, CornerRadius = new CornerRadius(8), Child = Ui.Image(symbol, strip ? 14 : 15, color),
+            VerticalAlignment = VerticalAlignment.Center, Background = fill,
         };
-        var name = Ui.Text(title ?? SessionKindTiles.Title(kind), 13, tone == Tone.OnAccent ? Palette.OnAccent : Palette.Label, FontWeights.SemiBold);
+        var name = Ui.Text(title, 13, Palette.Label, FontWeights.SemiBold);
         name.VerticalAlignment = VerticalAlignment.Center;
         var head = Ui.Row(7, name);
-        if (accessory is FrameworkElement a)
+        foreach (var accessory in accessories)
         {
-            a.VerticalAlignment = VerticalAlignment.Center;
-            head.Children.Add(a);
+            accessory.VerticalAlignment = VerticalAlignment.Center;
+            head.Children.Add(accessory);
         }
-        var line = Ui.Text(detail, 11.5, tone == Tone.OnAccent ? Palette.Faded(Palette.OnAccent, 0.9) : Palette.Label3);
-        line.TextWrapping = TextWrapping.Wrap;
-        line.MaxLines = 2;
-        line.TextTrimming = TextTrimming.CharacterEllipsis;
-        var words = Ui.Column(layout == Layout.Stacked ? 2 : 1, head, line);
+        var line = Ui.Text(detail, strip ? 11 : 11.5, Palette.Label3);
+        if (!strip)
+        {
+            line.TextWrapping = TextWrapping.Wrap;
+            line.MaxLines = 2;
+            line.TextTrimming = TextTrimming.CharacterEllipsis;
+        }
+        var words = Ui.Column(layout == SessionTileContent.Layout.Stacked ? 2 : strip ? 0 : 1, head, line);
         words.VerticalAlignment = VerticalAlignment.Center;
-        if (layout == Layout.Stacked)
+        if (layout == SessionTileContent.Layout.Stacked)
         {
             chip.Margin = new Thickness(0, 0, 0, 8);
             chip.HorizontalAlignment = HorizontalAlignment.Left;
             return Ui.Column(2, chip, words);
         }
         // A grid, not a row: the words get the tile's width left of the chip, so a long line wraps to its second line instead of being cut.
+        // The strip's tiles are as wide as their words, so there it is the words that set the column.
         var inline = new Grid { ColumnSpacing = 10 };
         inline.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        inline.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        inline.ColumnDefinitions.Add(new ColumnDefinition { Width = strip ? GridLength.Auto : new GridLength(1, GridUnitType.Star) });
         inline.Children.Add(chip);
         Grid.SetColumn(words, 1);
         inline.Children.Add(words);
@@ -154,102 +172,141 @@ public static class SessionTileContent
     }
 }
 
-/// The ways into a question, as tiles under its title: Learn, Practice, Interview, in that order, only the ones it has.
-/// Practice is the filled one and the default; the other two are plain tiles whose symbol alone carries the accent, so they read as
-/// choices and not as switched off. Under them, when something would help the person's next step, one quiet line says so (`StartNudge`)
-/// and the tile it points at gets an accent rim.
+/// The page's Solution tile: what it needs beyond its words. `IsReading`: the page is still reading the question, so whether there is a
+/// solution isn't known, and the tile keeps its place, unseen. `IsOpening`: pressed, and still loading. `Failure`: why it couldn't be
+/// opened, said under the strip.
+public sealed record SolutionTile(Action Open, bool IsReading = false, bool IsOpening = false, string? Failure = null);
+
+/// The ways into a question, as tiles under its title: Practice, Solution, Learn, Interview, in that order, only the ones it has
+/// (`StartTile`). Every tile has the same quiet surface and is as wide as its words; they wrap where the page is narrow. Practice is the
+/// default, by its filled symbol and its shortcut alone. What has an AI in it says so, in With AI's violet. Under them, when something would
+/// help the person's next step, one quiet line says so (`StartNudge`) and the tile it points at gets an accent rim.
 public sealed partial class SessionStartStrip : UserControl
 {
-    private const double StripWidth = 720;
-    private const double Gap = 8;
+    private readonly Dictionary<StartTile, ActionTile> tiles = [];
+    /// The tile the keyboard goes to once this strip is on the page.
+    private (StartTile Tile, FocusState State)? keyboard;
 
-    public SessionStartStrip(List<SessionKind> kinds, string interviewer, Action<SessionKind> start, bool design = false, string practiceTitle = "Practice",
-        string? practiceDetail = null, bool practiceIsOpening = false, StartNudge.Line? nudge = null, Func<SessionKind, string?>? help = null,
-        bool isEnabled = true)
+    /// `solution` is null where the question has none to read. `practiceTitle` is "Continue" while a Build draft is waiting. `canStart` is
+    /// whether a session can start now; the solution is read either way, since reading starts none. `help` is a tile's tooltip; null is its
+    /// one-liner.
+    public SessionStartStrip(List<SessionKind> kinds, StartTileFacts facts, SolutionTile? solution, Action<SessionKind> start, string practiceTitle = "Practice",
+        bool practiceIsOpening = false, bool canStart = true, StartNudge.Line? nudge = null, Func<SessionKind, string?>? help = null)
     {
-        // Three columns of the strip's width, so a question with two rooms has two tiles of the same size, not two wide ones.
-        var tile = (StripWidth - 2 * Gap) / 3;
-        var row = new Grid { ColumnSpacing = Gap, HorizontalAlignment = HorizontalAlignment.Left, Width = tile * kinds.Count + Gap * Math.Max(kinds.Count - 1, 0) };
-        for (var i = 0; i < kinds.Count; i++)
+        var row = new ChipFlow(8);
+        foreach (var tile in StartTile.Shown(kinds, solution is not null))
         {
-            var kind = kinds[i];
-            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-            var detail = kind == SessionKind.Practice && practiceDetail is not null ? practiceDetail : SessionKindTiles.Detail(kind, interviewer, design);
-            var action = new ActionTile(kind, kind == SessionKind.Practice ? practiceTitle : null, detail, kind == SessionKind.Practice && practiceIsOpening,
-                nudge?.Kind == kind && kind != SessionKind.Practice, help?.Invoke(kind) ?? detail, () => start(kind)) { IsEnabled = isEnabled };
-            Grid.SetColumn(action, i);
-            row.Children.Add(action);
+            if (tile.Kind() is { } kind)
+            {
+                var practice = kind == SessionKind.Practice;
+                row.Children.Add(tiles[tile] = new ActionTile(tile, facts, practice ? practiceTitle : tile.Title(), practice && practiceIsOpening, nudge?.Kind == kind && !practice,
+                    help?.Invoke(kind), () => start(kind)) { IsEnabled = canStart });
+            }
+            else if (solution is not null)
+            {
+                var read = new ActionTile(tile, facts, tile.Title(), solution.IsOpening, false, "Read the solution (Ctrl+R)", solution.Open);
+                if (solution.IsReading)
+                {
+                    read.IsEnabled = false;
+                    read.Opacity = 0;
+                    AutomationProperties.SetAccessibilityView(read, Microsoft.UI.Xaml.Automation.Peers.AccessibilityView.Raw);
+                }
+                row.Children.Add(tiles[tile] = read);
+            }
         }
         var column = Ui.Column(9, row);
+        if (solution?.Failure is { } failure) column.Children.Add(FailureLine(failure));
         if (nudge is not null) column.Children.Add(NudgeLine(nudge));
-        column.MaxWidth = StripWidth;
-        column.HorizontalAlignment = HorizontalAlignment.Left;
         Content = column;
+        HorizontalContentAlignment = HorizontalAlignment.Stretch;
         IsTabStop = false;
+    }
+
+    /// Takes the keyboard over from the strip this one replaces: a tile pressed keeps it while its spinner comes and goes. Called before that
+    /// strip leaves the page. A strip replaced before it was drawn hands on what it was to have.
+    public void TakeKeyboard(SessionStartStrip? last)
+    {
+        if (last is null) return;
+        keyboard = last.keyboard ?? last.tiles.Where(t => t.Value.FocusState != FocusState.Unfocused)
+            .Select(t => ((StartTile, FocusState)?)(t.Key, t.Value.FocusState)).FirstOrDefault();
+        if (keyboard is not { } held) return;
+        if (!tiles.TryGetValue(held.Tile, out var tile))
+        {
+            keyboard = null;
+            return;
+        }
+        tile.Loaded += (_, _) =>
+        {
+            if (keyboard is null) return;
+            keyboard = null;
+            tile.Focus(held.State);
+        };
+    }
+
+    private static FrameworkElement FailureLine(string failure)
+    {
+        var words = Ui.Text($"The solution couldn't be loaded. {failure}", 12, Palette.Label2);
+        return Line(Ui.Image("exclamationmark.triangle", 11, Palette.Warning), words, words.Text);
     }
 
     private static FrameworkElement NudgeLine(StartNudge.Line line)
     {
-        var glyph = Ui.Image(SessionKindTiles.Symbol(line.Kind), 11, Palette.AccentText);
         // The part that says what to do is the accent's; what is so stays quiet.
         var words = Ui.Text("", 12, Palette.Label2);
         words.Inlines.Add(new Run { Text = line.Lead + " " });
         words.Inlines.Add(new Run { Text = line.Next, Foreground = Palette.AccentText, FontWeight = Typefaces.Weight(FontWeights.Medium) });
-        words.TextWrapping = TextWrapping.Wrap;
-        var row = Ui.Row(6, glyph, words);
-        AutomationProperties.SetName(row, line.Text);
-        return row;
+        return Line(Ui.Image(SessionKindTiles.Symbol(line.Kind), 11, Palette.AccentText), words, line.Text);
     }
 
-    /// One tile: the primary or secondary button surface, so a tile looks like the buttons elsewhere, and presses like them.
+    private static Grid Line(TextBlock glyph, TextBlock words, string name)
+    {
+        words.TextWrapping = TextWrapping.Wrap;
+        var line = new Grid { ColumnSpacing = 6, MaxWidth = 720, HorizontalAlignment = HorizontalAlignment.Left };
+        line.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        line.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        line.Children.Add(glyph);
+        Grid.SetColumn(words, 1);
+        line.Children.Add(words);
+        AutomationProperties.SetName(line, name);
+        return line;
+    }
+
+    /// One tile: the secondary button's surface, so a tile looks like the buttons elsewhere, and presses like them.
     private sealed partial class ActionTile : PlainButton
     {
-        public ActionTile(SessionKind kind, string? title, string detail, bool isOpening, bool rimmed, string help, Action action)
+        public ActionTile(StartTile tile, StartTileFacts facts, string title, bool isOpening, bool rimmed, string? help, Action action)
         {
-            var primary = kind == SessionKind.Practice;
-            UIElement? accessory = null;
-            if (primary)
+            var detail = tile.Detail(facts);
+            var hasAI = tile.HasAI(facts);
+            var tone = tile switch
             {
-                accessory = isOpening
-                    ? new Microsoft.UI.Xaml.Controls.ProgressRing { Width = 12, Height = 12, IsActive = true, Foreground = Palette.OnAccent }
-                    // The tile's text needs the room more than the word does: Enter is its own key's glyph here, as the Mac's keycap is one symbol.
-                    : new KeyHint(KeyHint.Windows("⌘↩").Replace("Enter", "↵"), KeyHint.StyleKind.OnAccent);
-            }
-            var content = SessionTileContent.Make(kind, title, detail, SessionTileContent.Layout.Inline,
-                primary ? SessionTileContent.Tone.OnAccent : SessionTileContent.Tone.Accented, accessory);
-            content.Margin = new Thickness(12, 10, 12, 10);
-            content.HorizontalAlignment = HorizontalAlignment.Left;
-            var face = new Grid();
-            var hover = new Border();
-            FrameworkElement surface = primary ? PrimarySurface.Make(SessionTileContent.Radius, hover) : SecondarySurface.Make(SessionTileContent.Radius);
-            if (primary)
-            {
-                // The glow under the filled tile, in the accent's ring colour.
-                var shadowHost = new Grid();
-                var shape = new Microsoft.UI.Xaml.Shapes.Rectangle { RadiusX = SessionTileContent.Radius, RadiusY = SessionTileContent.Radius, Fill = Palette.AccentColor };
-                face.Children.Add(shadowHost);
-                face.Children.Add(shape);
-                Motion.Shadow(shadowHost, shape, () => Palette.WithAlpha(Palette.AccentRing.Color, 0.75), 18, 4);
-            }
+                StartTile.Practice => SessionTileContent.Tone.Filled,
+                StartTile.Solution => SessionTileContent.Tone.Accented,
+                _ => SessionTileContent.Tone.AI,
+            };
+            var accessories = new List<FrameworkElement>();
+            if (hasAI) accessories.Add(new WithAIMark(shortForm: true, help: tile.AIHelp(facts)));
+            if (isOpening) accessories.Add(new Microsoft.UI.Xaml.Controls.ProgressRing { Width = 12, Height = 12, MinWidth = 12, MinHeight = 12, IsActive = true, Foreground = Palette.Label2 });
+            else if (tile == StartTile.Practice) accessories.Add(new KeyHint(KeyHint.Windows("⌘↩")));
+            var content = SessionTileContent.Make(tile.Symbol(), title, detail, SessionTileContent.Layout.Strip, tone, accessories);
+            content.Margin = new Thickness(10, 0, 14, 0);
+            content.VerticalAlignment = VerticalAlignment.Center;
+            var surface = SecondarySurface.Make(SessionTileContent.Radius);
+            var face = new Grid { Height = 48 };
             face.Children.Add(surface);
-            if (rimmed && !primary)
-            {
-                face.Children.Add(new Border { CornerRadius = new CornerRadius(SessionTileContent.Radius), BorderBrush = Palette.AccentColor, BorderThickness = new Thickness(1.5) });
-            }
+            if (rimmed) face.Children.Add(new Border { CornerRadius = new CornerRadius(SessionTileContent.Radius), BorderBrush = Palette.AccentColor, BorderThickness = new Thickness(1.5) });
             face.Children.Add(content);
             Content = face;
-            HorizontalContentAlignment = HorizontalAlignment.Stretch;
             Click += (_, _) => action();
-            ToolTipService.SetToolTip(this, help);
-            AutomationProperties.SetName(this, title ?? SessionKindTiles.Title(kind));
+            ToolTipService.SetToolTip(this, help ?? detail);
+            AutomationProperties.SetName(this, StartTile.Spoken(title, hasAI));
             AutomationProperties.SetHelpText(this, detail);
-            // Only the Practice tile answers Ctrl+Enter.
-            if (primary) KeyboardAccelerators.Add(new KeyboardAccelerator { Key = Windows.System.VirtualKey.Enter, Modifiers = Windows.System.VirtualKeyModifiers.Control });
+            // Ctrl+Enter is Practice's. Ctrl+R, the solution's, is the window's (`OpenGrindCommands`).
+            if (tile == StartTile.Practice) KeyboardAccelerators.Add(new KeyboardAccelerator { Key = Windows.System.VirtualKey.Enter, Modifiers = Windows.System.VirtualKeyModifiers.Control });
+            KeyboardAcceleratorPlacementMode = KeyboardAcceleratorPlacementMode.Hidden;
             Hover.Track(this, (hovering, pressed) =>
             {
-                var lit = hovering && IsEnabled;
-                if (primary) hover.Background = pressed ? new SolidColorBrush(Palette.Rgba(0, 0, 0, 0.12)) : lit ? new SolidColorBrush(Palette.Rgba(255, 255, 255, 0.08)) : null;
-                else ((Border)surface).Background = lit ? Palette.Raised2 : Palette.Raised;
+                surface.Background = hovering && IsEnabled ? Palette.Raised2 : Palette.Raised;
                 Motion.SpringScale(this, pressed ? 0.98f : 1f);
             });
             IsEnabledChanged += (_, _) => Opacity = IsEnabled ? 1 : 0.45;

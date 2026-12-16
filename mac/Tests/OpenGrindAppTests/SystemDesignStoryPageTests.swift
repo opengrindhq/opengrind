@@ -73,7 +73,6 @@ struct SystemDesignStoryPageTests {
         #expect(SystemDesignStoryPage.steps(classic, code: code).map(\.title) == ["The question", "One rack owns the hooks", "Reference code"])
         #expect(SystemDesignStoryPage.steps(Self.buildStory.shown(in: "machine-coding"), code: code).map(\.title)
                     == ["The question", "One rack owns the hooks", "A two-hour round", "Reference code"])
-        #expect(SystemDesignStoryPage.cardSteps(SystemDesignStoryPage.steps(classic, code: code)).map(\.title) == ["The question", "One rack owns the hooks"])
         #expect(SystemDesignStoryPage.followed(classic, code: code).map(\.index) == [0, 1])
         func page(_ at: Int?) -> String {
             SystemDesignStoryPage.page(classic, title: "Coat check", statement: "", at: at, thinking: false, still: false, code: code)

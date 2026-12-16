@@ -59,11 +59,10 @@ enum CodebaseRoomTour {
         }
         app.open(.question(question))
         await snap("codebase-question-page", wait: 2.5)
-        QuestionTabRequest.shared.revealsSolutions = true
-        QuestionTabRequest.current = .solutions
+        QuestionTabRequest.shared.opensSolution = true
         await snap("codebase-question-solution", wait: 3)
-        QuestionTabRequest.shared.revealsSolutions = false
-        QuestionTabRequest.current = .problem
+        QuestionTabRequest.shared.opensSolution = false
+        app.fullSolution = nil
         await snap("codebase-question-page-again", wait: 1)
 
         // The start sheet in each format, for Practice and then Interview.

@@ -58,10 +58,10 @@ enum ScreensTour {
                     QuestionTabRequest.current = tab
                     await snap("question-\(tab.rawValue)-\(suffix)")
                 }
-                QuestionTabRequest.shared.revealsSolutions = true
-                QuestionTabRequest.current = .solutions
-                await snap("question-solutions-shown-\(suffix)")
-                QuestionTabRequest.shared.revealsSolutions = false
+                QuestionTabRequest.shared.opensSolution = true
+                await snap("question-solution-\(suffix)")
+                QuestionTabRequest.shared.opensSolution = false
+                app.fullSolution = nil
                 QuestionTabRequest.current = .askedAt
                 QuestionTabRequest.shared.showsTapSheet = true
                 await snap("question-tap-\(suffix)")
@@ -250,18 +250,16 @@ extension ScreensTour {
 /// changes). Nil leaves the page on the user's choice.
 @MainActor @Observable
 final class QuestionTabRequest {
-    enum Tab: String, CaseIterable { case problem, askedAt, solutions, attempts }
+    enum Tab: String, CaseIterable { case problem, askedAt, attempts }
     static let shared = QuestionTabRequest()
     var tab: Tab?
     /// The "I was asked this too" sheet is open.
     var showsTapSheet = false
     /// The flag sheet is open on whatever page or room is on screen.
     var showsFlagSheet = false
-    /// The Solutions tab shows its solutions without the reveal.
-    var revealsSolutions = false
-    /// The solution shown opens across the whole window.
-    var opensFullWindow = false
-    /// The step a question page's solution shows.
+    /// The page opens its solution across the whole window, as its Solution tile does.
+    var opensSolution = false
+    /// The step the solution opens on.
     var solutionStep: Int?
     /// The reader shows every step, scrolled this far down its page (0 to 1).
     var scrollsAllTo: Double?

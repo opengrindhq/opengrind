@@ -106,8 +106,8 @@ public sealed partial class AppModel
 
     // Sessions
 
-    /// The interviewer's name, as Settings has it. Settings aren't on Windows yet: the default.
-    public string InterviewerName => "Sam";
+    /// The interviewer's name, as Settings has it.
+    public string InterviewerName => Settings.Interview.InterviewerName;
 
     /// The start sheet: up while this is set, for one question or a random pick.
     private SetupModel? setup;
