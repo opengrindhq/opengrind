@@ -83,8 +83,7 @@ public sealed partial class AppModel
             TestsCache = new TestsCache(System.IO.Path.Combine(Options.DataRoot, "tests"), new URLSessionFetcher(ClientVersion.Header));
             RefreshUpdateStatus();
             RefreshPlanBase();
-            CatalogRevision += 1;
-            await SystemDesign.Load(Repo);
+            await CatalogChanged();
             // The question pages a first launch left out: seconds on a slow PC, so after the first screen, on a thread below what the person
             // is doing. Unpacking them leaves a few hundred MB the collector would keep: given back as soon as they are in.
             var fill = Task.Factory.StartNew(() =>
@@ -108,8 +107,7 @@ public sealed partial class AppModel
             async Task AfterFill()
             {
                 if (!await fill) return;
-                CatalogRevision += 1;
-                await SystemDesign.Load(Repo);
+                await CatalogChanged();
             }
         }
         finally
@@ -175,9 +173,17 @@ public sealed partial class AppModel
         if (Account is not null && AccountCheck.IsDue(LastAccountCheck, AccountIsWaiting, DateTimeOffset.Now)) _ = RefreshAccount();
         if (outcome is SyncOutcome.Updated or SyncOutcome.Rebuilt)
         {
-            CatalogRevision += 1;
-            await SystemDesign.Load(Repo);
+            await CatalogChanged();
         }
+    }
+
+    /// Screens read the catalog again, then the system design list. A screen that fails to redraw is logged and doesn't keep the list
+    /// from loading: it was left empty for the session when a question page's rebuild threw.
+    private async Task CatalogChanged()
+    {
+        try { CatalogRevision += 1; }
+        catch (Exception e) { Log.Error($"A screen couldn't redraw for the catalog's change: {e.Message}"); }
+        await SystemDesign.Load(Repo);
     }
 
     // Lookups
