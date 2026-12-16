@@ -99,6 +99,8 @@ public sealed partial class InterviewEngine
         r.AskedAtWork = WorkRevision;
         r.AskedAtBoard = BoardRevision;
         r.ToldOutOfRange = Walk?.OutOfRange;
+        // A written step's part of the map, held while its question waited: lit by the first reply after the answer was taken.
+        if (trigger != RunTrigger.PickedStep && Walk?.Current is { } step && WrittenAnswerTaken(step)) r.MapLight = UnlitPart(step);
         Run = r;
         LastTalkerRequestAt = Elapsed;
         // The note is said once; a speculative request only uses it if it's committed.

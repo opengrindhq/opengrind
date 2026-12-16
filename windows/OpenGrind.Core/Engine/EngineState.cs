@@ -416,6 +416,9 @@ internal sealed record WalkState
     /// A written step (from 0) whose exit check was answered and whose next line was heard ending on a question: the step doesn't carry on by itself until they say something or a silence
     /// nudge is heard. Carried on 16 s after such a question, a judged lesson left it unanswered (13 Dec).
     public int? QuestionWaitsIn { get; set; }
+    /// The figure parts whose show or add reached the board (`diagram:cache`), so a written step's part is lit once
+    /// (`InterviewEngine.MapPartHeld`).
+    public HashSet<string> ShownParts { get; set; } = [];
 
     public WalkState(LessonOutline outline, bool asks = false) { Outline = outline; Asks = asks; }
 

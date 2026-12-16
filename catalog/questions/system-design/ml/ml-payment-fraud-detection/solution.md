@@ -194,6 +194,8 @@ Count each one at its weight, and the twenty become about {{like_goods}} again. 
 
 {{figure: undo-sample}}
 
+We use the weight here, on the score, and not while training. Every good payment we kept has the same weight, so one correction undoes them all.
+
 That's **calibration**: making a score match how often the thing really happens. It's one fixed correction, and it runs on every score the model gives. The order of the payments doesn't change, only what each score means. From now on, a payment's risk is this corrected chance.
 
 Then we check it, on later payments that nobody sampled. Of those given the laptop's risk, about a third should be fraud. If they aren't, we refit the correction to them.
@@ -328,7 +330,9 @@ So let the new model score before it acts. It scores every live payment beside t
 
 We compare the two shop by shop, never only in total. The jump at electronics shops shows up in the gaps and in the codes, before any buyer has met it.
 
-With that fixed, the new model answers for a small share of accounts. The share grows while its answers stay sane and fast. Accounts are split by a fixed rule on the account number, so a buyer always meets the same model.
+The fix is in the old rows. At those shops, we mark the address as missing as often as it's late live, and train again. Now the model has met that gap, and it scores beside the old one once more.
+
+Once the jump is gone, the new model answers for a small share of accounts. The share grows while its answers stay sane and fast. Accounts are split by a fixed rule on the account number, so a buyer always meets the same model.
 
 A few accounts stay on the old model throughout. Once those weeks have labels, we compare what each model lost. If anything looks wrong, we go back to the old one, which is still loaded.
 
@@ -364,6 +368,8 @@ So approve a few anyway. When the policy would decline a payment because of its 
 {{figure: loop}}
 
 Why save the chance? Because it gives the row its weight, as in step 5. At this chance, each row stands for a thousand declined payments, and in every test it counts for all of them.
+
+This time the weight goes into the training too. In step 5, every good row had the same weight, so one correction on the score was enough. Here only these few rows carry it, and no single correction can make up for that.
 
 A weight that large lets one odd row swing the whole training. So in training we cap it. But a cap distorts the scores, so we check them again at full weight.
 

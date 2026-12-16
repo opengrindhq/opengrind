@@ -1,0 +1,210 @@
+# Practice on your own: the plan, and the checkpoints a design must pass, three hints each.
+brief: 'Design an engine that runs long processes made of steps, shared by thousands of businesses. Follow
+  one order: Tidewater, a lamp shop, reserves Mira''s lamp, charges her card, waits for Priya in the workshop
+  to pack it, books a courier, then emails Mira. About {{workflows_per_day}} start, each with {{steps_per_workflow}}.
+  No step may be skipped or run out of order, and no card charged twice.'
+plan:
+- part: 'Scope: sizes, dangerous steps, who shares the engine'
+  minutes: 5
+- part: Steps in order, and progress that survives a crash
+  minutes: 8
+- part: The load on the store, and two machines at once
+  minutes: 10
+- part: A dead worker, the card, and waits of days
+  minutes: 12
+- part: Failure for good, one big tenant, and operators
+  minutes: 10
+checkpoints:
+- id: next-step
+  case: Mira's lamp is reserved. What hands out the charge, and could the courier be booked before it?
+  passes: An engine hands out one step at a time, and only after the one before it is reported done. The
+    courier can't be booked early.
+  steps:
+  - in-order
+  hints:
+  - Who knows the whole list of steps?
+  - The courier's step must not be anywhere a worker can take it yet.
+  - Let an engine hold the list, and queue a step only when the last one is reported done.
+- id: restart-in-a-wait
+  case: Mira's order waits for Priya. Every machine running your engine restarts. What does the next one
+    know?
+  passes: Everything that happened to her order. It reads the saved rows, and sees she's waiting for packed.
+  steps:
+  - restart
+  hints:
+  - What would a machine that knows nothing need to read?
+  - Memory and queues won't do. A waiting order has nothing on a queue.
+  - Save each thing that happens as a numbered row, and work out the state from the rows.
+- id: start-twice
+  case: Tidewater's shop starts Mira's order, gets no reply, and starts it again. How many lamps are reserved?
+  passes: One. Both calls carry the same key, such as the order number, and the store keeps one workflow
+    per key.
+  steps:
+  - restart
+  - commit-load
+  hints:
+  - How could the engine tell that both calls are about one order?
+  - The shop already has a number for the order.
+  - Send the order number with the start, and make it unique. Both calls must reach the same database,
+    so build the workflow's id from it.
+- id: crash-between
+  case: Your engine saves lamp reserved, and its machine dies at once. Does the charge ever happen?
+  passes: Yes. The charge's task was saved in the same commit, and a separate loop sends it.
+  steps:
+  - crash-gap
+  hints:
+  - How many separate writes follow a report?
+  - A crash can always fall between two writes to two places.
+  - Save the event and the next task in one commit, and let a small loop send saved tasks to the queue.
+- id: busiest-hour
+  case: The busiest hour is {{peak_factor}} the average, and one database takes {{shard_commits}}. How
+    many databases do you need?
+  passes: About {{shards_needed}} at {{target_util}} of each, plus one for slack. Each workflow's rows
+    stay together in one of them.
+  steps:
+  - commit-load
+  hints:
+  - Count the commits, not the workflows.
+  - Each step commits when it's taken and when it's done.
+  - Multiply workflows by steps, at {{commits_per_step}} a step, take the busiest hour, and leave room
+    on each database. Split by workflow id.
+- id: frozen-machine
+  case: The machine looking after Mira's order freezes, and another takes over. The first one wakes and
+    saves the same step. Is the card charged twice?
+  passes: No. The store refuses the second save, because that row already exists.
+  steps:
+  - two-owners
+  hints:
+  - Does the first machine know that it lost the order?
+  - Only the store sees both saves.
+  - Have each save name the row number it expects to add, and let the store refuse one that's taken.
+- id: silent-worker
+  case: A worker takes the step that books the courier, and loses power. When does another worker get
+    the step?
+  passes: When its claim runs out, {{claim_s}} after its last message. The step then goes out as a new
+    try.
+  steps:
+  - dead-worker
+  hints:
+  - What does a live worker do that a dead one can't?
+  - One time limit for every step would have to fit the slowest one.
+  - Have the worker say it's still working every few seconds, and hand the step out again when the messages
+    stop.
+- id: lost-report
+  case: A worker charges Mira's card, and dies before it reports. Another worker takes the step. How much
+    does Mira pay?
+  passes: Once. Both tries send the provider the same key, so the second gets the first answer back.
+  steps:
+  - card-charge
+  hints:
+  - Who knows that the charge went through?
+  - Only the provider knows. What could each try tell it?
+  - Send the same key on every try, made from the workflow and the row where the step was scheduled.
+- id: provider-down
+  case: The provider remembers a key for {{dedupe_window_h}}. It's down, and your engine keeps trying.
+    When do you stop, and why?
+  passes: Well before the provider forgets, here after {{retry_max_h}}. Past that, you ask the provider
+    what happened, or a person does.
+  steps:
+  - card-charge
+  hints:
+  - What does the provider do with a key it has forgotten?
+  - A task can also sit in a queue for a long time before a worker takes it.
+  - Stop new tries well inside the provider's memory, and put a time on each task after which a worker
+    asks instead of charging.
+- id: never-packed
+  case: Tidewater gives up on a wait after five days. Priya never says the lamp is packed, and your machines
+    restart on day three. Does Mira's order still give up on time?
+  passes: Yes. The deadline is a saved row, and whichever machine looks after her order finds it when
+    it's due.
+  steps:
+  - long-wait
+  hints:
+  - Where would an alarm be after a restart?
+  - About {{pending_timers}} are open at once, so each must cost almost nothing.
+  - Save the deadline as a row in the same commit as the wait, and scan for rows that are due.
+- id: same-moment
+  case: Priya says the lamp is packed at the very moment the five days run out. Does the order ship, or
+    give up?
+  passes: Exactly one of them. Both try to add the same next row, so the first wins. The other reads again
+    and does nothing.
+  steps:
+  - long-wait
+  - two-owners
+  hints:
+  - Both want to change the same order. What already settles that?
+  - Each save names the row number it expects.
+  - Let both try to add the same next row. The store takes one and refuses the other.
+- id: refused-address
+  case: The courier refuses Mira's address for good. What happens to her money and the lamp, and in what
+    order?
+  passes: The card is refunded, then the lamp is released, then Mira gets an email. Each is a step that
+    survives a crash.
+  steps:
+  - cant-finish
+  hints:
+  - Which finished steps can be undone?
+  - No single transaction covers the stock and the payment provider.
+  - Run an undo for each finished step, newest first, one at a time, each with its own key.
+- id: unknown-charge
+  case: The charge times out on its last try. Do you cancel the order and release the lamp?
+  passes: Not yet. The money may have been taken. You ask the provider about the key, or hand the order
+    to a person.
+  steps:
+  - cant-finish
+  - card-charge
+  hints:
+  - Does a timeout mean the card wasn't charged?
+  - Someone knows the answer, and it isn't your engine.
+  - Ask the provider about the charge's key before you undo anything. If it can't say, a person decides.
+- id: big-neighbour
+  case: Kestrel, a much bigger business, starts {{burst_workflows}} in an hour. Mira's next step is ready.
+    How long does it wait?
+  passes: About one task. Tasks go out in turns by tenant, and Kestrel's are held to its limit.
+  steps:
+  - tenant-burst
+  hints:
+  - What is ahead of Mira's task in the line?
+  - Limiting new starts doesn't slow the workflows that are already running.
+  - Give each tenant a limit, both on starts and on each database, and send tasks in turns by tenant.
+- id: stuck-orders
+  case: Thousands of orders are stuck on one courier's error. How does an operator find them, and what
+    if one has moved on by the time they press retry?
+  passes: They search a copy grouped by step and error. The engine checks the retry against the saved
+    rows, and does nothing if the order has moved.
+  steps:
+  - stuck
+  hints:
+  - Which databases would that search slow down?
+  - A copy can be a little behind, as long as it doesn't decide anything.
+  - Feed a separate search index from the history, and check every action against the history itself.
+self_check:
+  mid:
+  - I asked how many workflows there are, how long they live, and which steps are dangerous.
+  - I ran steps one at a time through a queue, and held no worker during a wait.
+  - I saved progress so that a restart loses nothing.
+  - I handed a dead worker's step out again.
+  senior:
+  - I saved the event and the next task in one commit.
+  - I counted commits, and split the store by workflow id.
+  - I let the store refuse a frozen machine's write.
+  - I sent the same key on every try, and stopped inside the provider's memory.
+  - I saved deadlines as rows, and undid steps newest first.
+  staff:
+  - I said what happens when a charge's outcome is unknown, and when an undo fails.
+  - I limited a big tenant at the front door and on the shards, and sent tasks in turns.
+  - I decided every operator's action against the history, not the search copy.
+  - I covered changed definitions, very long histories and a second region.
+variants:
+- id: side-by-side
+  title: Steps that run side by side
+  change: Let an order book the courier and print the receipt at the same time, and go on only when both
+    are done. What changes in what you save?
+- id: short-steps
+  title: Very short workflows
+  change: Every workflow now has three quick steps, and none of them waits for a person. A machine can
+    still die at any moment. Which parts of your design could you drop, and which do you still need?
+- id: two-regions
+  title: Two regions
+  change: The engine must carry on when a whole region is lost. What do you copy, when, and what can still
+    go wrong with a payment?
