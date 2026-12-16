@@ -1197,6 +1197,11 @@ function resolveWhole(figure, session, state, examplesOnly = false) {
     resolved.marks = marks;
     // say: the sentence under the picture at the step shown, on a reading page (figure.json steps.say). Off the contract.
     if (fig.say && r.state.run) Object.defineProperty(resolved, "said", { value: saidOf(r, fig.say), enumerable: false });
+    // say.stages: a sentence for each reveal group, filled with the values given at this state (figure.json steps.say).
+    if (fig.say?.stages && !r.state.run) {
+      const stages = Object.fromEntries(Object.entries(fig.say.stages).map(([id, text]) => [id, fill(text, r.ctx(`say.stages.${id}`)).text]));
+      Object.defineProperty(resolved, "saidStages", { value: stages, enumerable: false });
+    }
     delete fig.say;
     const over = overLimit(fig, session?.room ?? "lesson");
     if (over) refuse(over.code, over.at, over.hint, { have: over.have, limit: over.limit });
