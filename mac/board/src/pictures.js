@@ -9,8 +9,9 @@ import { FONT_NUNITO, INK, base } from "./ink.js";
 /** canonical name → the library's entry. */
 export const PICTURES = new Map(library.pictures.map((p) => [p.name, p]));
 
+/** The picture of a name, whose words may be joined by hyphens, as a sketch's shape line writes them. */
 export function pictureNamed(name) {
-  return PICTURES.get(name) ?? null;
+  return PICTURES.get(name) ?? PICTURES.get(String(name).replace(/-/g, " ")) ?? null;
 }
 
 /** The interviewer's pen: hand-drawn, in the same ink as the typed drawings. */

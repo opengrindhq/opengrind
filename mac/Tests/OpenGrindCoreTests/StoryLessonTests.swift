@@ -75,6 +75,42 @@ extension Fixtures {
         #expect(!prompt.contains("Your notes say to pose a step's question"))
     }
 
+    /// A Build question's written lesson: its steps on the classes' map, with the reference project for its code step.
+    static var buildDossier: ProblemDossier {
+        var d = Fixtures.buildWalkDossier
+        let term = StoryTerm(name: "strategy pattern", plain: "a rule you can swap", step: "rule")
+        let step = StoryStep(id: "rule", title: "Give lending a class of its own", frame: "The library changes its rule.", right: ["Only the rule's class"],
+                             hint: "Which class should know it?", beats: [StoryBeat(say: "The shelf asks a rule.", board: "classes-map:rule")],
+                             exit: "Which class changes?", term: term, map: "classes-map:rule", stage: "late")
+        d.teaching = TeachingNotes(intuition: "", lesson: [.init(ask: "What changes?", goal: "Says which", figures: ["classes:rule"], story: step)],
+                                   recap: [StoryBeat(say: "A rule says who may borrow.", board: "classes-map"), StoryBeat(say: "One call runs through.", board: "move")],
+                                   terms: [term])
+        return d
+    }
+
+    @Test func aBuildQuestionsWrittenLessonIsTaughtAsWritten() throws {
+        let board = BoardData(facts: ["figures": [["id": "classes"], ["id": "classes-map"], ["id": "move"]]])
+        let outline = try #require(LessonOutline(dossier: Self.buildDossier, board: board))
+        #expect(outline.steps.map(\.title) == ["Give lending a class of its own", "The code", "Recap"], "no big picture first; the code step stays")
+        #expect(outline.steps[0].story?.beats.count == 1 && outline.mapPart(at: 0) == "classes-map:rule")
+        #expect(outline.stage(at: nil) == "late" && outline.stage(at: 0) == "late", "the spec on screen shows the stages up to the step's")
+        #expect(outline.stage(at: 1) == nil && outline.stage(at: 9) == nil, "the code step opens every stage")
+        let recap = outline.steps[2]
+        #expect(recap.figures == ["classes-map", "move"] && recap.goal.hasPrefix("The recap's beats"))
+        #expect(outline.recapWalksTheMap(recap))
+        let plain = try #require(LessonOutline(dossier: Fixtures.buildWalkDossier, board: board))
+        #expect(!plain.recapWalksTheMap(plain.steps.last!), "a lesson that isn't written keeps its one-stretch recap")
+        let notes = DossierRenderer.render(Self.buildDossier, for: .walker, lesson: outline)
+        for line in ["1. Give lending a class of its own", "   Frame: The library changes its rule.", "   - The shelf asks a rule. [board: classes-map:rule]",
+                     "   Exit check: Which class changes?", "- strategy pattern: a rule you can swap (taught in: Give lending a class of its own)",
+                     "2. Question: How does the project say it, file by file?", "- A rule says who may borrow. [board: classes-map]"] {
+            #expect(notes.contains(line), "\(line)")
+        }
+        var config = InterviewConfig(dossier: Self.buildDossier, purpose: .learn)
+        config.teachingStyle = .socratic
+        #expect(try TalkerPrompt(config: config).systemPrompt.contains("This lesson is written step by step."))
+    }
+
     @Test func aStepIsAskedThenItsBeatsCarryOnThenItsExitCheckWaits() async throws {
         let h = try harness()
         h.talker.enqueue(Self.intro)
@@ -108,13 +144,85 @@ extension Fixtures {
         try await h.advance(by: 20)
         #expect(h.talker.requestCount == asked, "nothing carries on while it waits")
         await h.engine.candidateTyped("Because a small site has few views.")
-        try await eventually("answered") { await h.engine.walk?.exitAnsweredIn == 1 }
         try await eventually("asked for the reply") { h.talker.requestCount > asked }
         #expect(stateText(h.talkerRequests[asked]).contains("Its exit check: asked and answered."))
         try await h.spokenLine(5)
         try await eventually("on the next step") { await h.snapshot().lesson?.current == 2 }
         w = await h.engine.walk
         #expect(w?.exitAskedIn == nil && w?.exitAnsweredIn == nil, "a new step starts afresh")
+    }
+
+    // MARK: The map's part waits for the answer
+
+    static let mapBoard: BoardData = {
+        guard case .object(var json) = CuesPromptTests.facts.json else { fatalError("the snapshot facts are an object") }
+        json["figures"] = [["id": "diagram", "parts": ["app", "store"], "groups": ["one-table", "batch"]]]
+        return BoardData(facts: .object(json))
+    }()
+
+    func mapHarness(_ style: TeachingStyle = .socratic, lost: Bool = false, _ replies: String...) throws -> Harness {
+        let h = try Harness(thinkerEnabled: false, purpose: .learn, dossier: Fixtures.storyDossier, board: Self.mapBoard, teachingStyle: style, lost: lost)
+        h.talker.enqueue(Self.intro)
+        for reply in replies { h.talker.enqueue(reply) }
+        return h
+    }
+
+    func lit(_ h: Harness) -> [String] {
+        h.sink.events.compactMap { if case .interviewerDrew(let tag) = $0.kind, tag.contains("show diagram") { tag } else { nil } }
+    }
+
+    @Test func aWrittenStepsPartIsLitOnlyOnceItsQuestionIsAnswered() async throws {
+        let h = try mapHarness(.socratic, "[STEP 2] Views come in fast. What's the simplest way to count them?",
+                               "Not quite. What would each page need?", "Yes. One row per page.",
+                               "Each view adds one. Why does one row per page work for a small site?",
+                               "Right, it stays small. [STEP 3] At peak there are too many writes. How do we write less often?")
+        await h.engine.start()
+        try await eventually("opening heard") { await h.engine.phase == .clarify }
+        try await answer(h, "Ready.", line: 2)
+        #expect(lit(h) == [], "the part is the answer: nothing lit as the step opens")
+        #expect(try #require(await h.engine.lessonLine()).contains("Its part of the map: diagram:one-table. It shows the answer to the step's question, so it isn't up yet"))
+        try await answer(h, "A file for every view.", line: 3)
+        #expect(lit(h) == [], "a wrong answer, and the question asked again")
+        try await answer(h, "One row per page.", line: 4)
+        #expect(lit(h) == [], "the reply that takes the answer")
+        #expect(try #require(await h.engine.lessonLine()).contains("The step's question is settled, so the app lights it now"))
+        try await h.advance(by: 20)
+        try await h.spokenLine(5)
+        try await eventually("lit with the first beat") { lit(h) == ["[BOARD show diagram:one-table]"] }
+        try await eventually("the exit check heard") { await h.engine.walk?.exitAskedIn == 1 }
+        try await answer(h, "Because a small site has few views.", line: 6)
+        try await eventually("on the next step") { await h.snapshot().lesson?.current == 2 }
+        #expect(lit(h) == ["[BOARD show diagram:one-table]"], "lit once, and the next step's part waits in its turn")
+    }
+
+    @Test func aStepLeftInTheReplyToItsAnswerHasItsPartLitAsTheNextOpens() async throws {
+        let h = try mapHarness(.socratic, "[STEP 2] Views come in fast. What's the simplest way to count them?", "[STEP 3] At peak there are too many writes. How do we write less often?")
+        await h.engine.start()
+        try await eventually("opening heard") { await h.engine.phase == .clarify }
+        try await answer(h, "Ready.", line: 2)
+        try await answer(h, "One row per page.", line: 3)
+        try await eventually("on the next step") { await h.snapshot().lesson?.current == 2 }
+        #expect(lit(h) == ["[BOARD show diagram:one-table]"], "the step left, not the one just asked")
+    }
+
+    @Test func aWrittenStepWhoseQuestionIsDroppedIsLitAsItOpens() async throws {
+        let h = try mapHarness(.socratic, lost: true, "Sure, I'll teach.", "[STEP 2] Views come in fast. One row per page counts them.")
+        await h.engine.start()
+        try await eventually("opening heard") { await h.engine.phase == .clarify }
+        try await answer(h, "Just teach me.", line: 2)
+        try await answer(h, "Just tell me.", line: 3)
+        #expect(await h.engine.lost.teachRequests >= 2)
+        #expect(lit(h) == ["[BOARD show diagram:one-table]"])
+    }
+
+    @Test func aWrittenWalkthroughStillLightsAStepAsItOpens() async throws {
+        let h = try mapHarness(.walkthrough, "[STEP 2] Views come in fast. One row per page counts them.")
+        await h.engine.start()
+        try await h.spokenLine(1)
+        try await h.advance(by: 20)
+        try await h.spokenLine(2)
+        try await eventually("lit") { lit(h) == ["[BOARD show diagram:one-table]"] }
+        #expect(try #require(await h.engine.lessonLine()).contains("The app lights it as the step opens, so don't show it again;"))
     }
 
     @Test func theNextStepWaitsWhileTheExitCheckIsStillToAsk() async throws {
@@ -253,7 +361,7 @@ extension Fixtures {
     @Test func theStepLineBeforeItsQuestionGivesTheFrame() {
         let step = Fixtures.storyDossier.teaching!.lesson[0]
         let line = InterviewEngine.storyState(step.story!, ask: step.ask, WalkState(outline: LessonOutline(steps: []), asks: true), step: 1)
-        #expect(line.contains("Open the step with its frame, \"Views come in fast.\", with the map's stage up"))
+        #expect(line.contains("Open the step with its frame, \"Views come in fast.\", on the board as it stands"))
         #expect(line.contains("\"What's the simplest way to count views?\""))
     }
 }

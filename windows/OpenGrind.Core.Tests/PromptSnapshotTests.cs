@@ -11,6 +11,7 @@ namespace OpenGrind.Core.Tests;
 /// there, and its notes are in the Swift test.
 /// Since 7 Dec the design keys (`talker.hld.*`, `talker.ml.*`) carry the question as a lesson's first step, so a design lesson's
 /// numbered steps start with "The question".
+/// Since 15 Dec a Build lesson whose first step names one group of the class picture opens on that group (`talker.build.walk`, `.steps`).
 ///
 /// `OPENGRIND_PROMPT_SNAPSHOT_DUMP=<folder>` writes every text there, to diff two trees. On a mismatch each text of that key is
 /// written to a temporary folder, named in the failure.

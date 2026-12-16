@@ -33,6 +33,7 @@ REGISTRY = Registry().with_resources([
 CODING = ("dsa", "sql")         # tracks whose figures show data, not a system
 DIAGRAM = "diagram"            # the whole system (question-figures.json ids.diagram)
 CALLERS = ("service", "worker")   # the kinds of the whole system that say lane (question-figures.json lanes)
+CLASSES = "classes"            # a Build question's class diagram, the growing map of one written as a story
 MAP = "-map"                   # a class diagram's map, which the build adds (ids.map)
 ROLES = ff.RULES["closed"]["role"]
 LOADER = yaml.SafeLoader   # the strict reader: the C one takes flow mappings the pure one refuses (a "?" in a bare label)
@@ -164,7 +165,8 @@ def _guessed_data(fig, node):
 
 
 def _map(fig):
-    """A class diagram's map (ids.map): its classes, relations and groups, without members. A group left with no part goes."""
+    """A class diagram's map (ids.map): its classes, relations and groups, without members. A group that adds no part and no given
+    value goes: one that changes a class's note through given stays, so the map changes at a step that only adds members."""
     out = copy.deepcopy(fig)
     out["id"] = (fig["id"][:32 - len(MAP)].rstrip("-") + MAP)
     out["title"] = f"{fig['title']}, without members"[:60]
@@ -175,7 +177,7 @@ def _map(fig):
         node.pop("compartments", None)
     named = {x.get("reveal") for x in out["network"]["nodes"] + out["network"].get("edges", [])}
     first = out["reveal"][0]["id"]
-    out["reveal"] = [g for g in out["reveal"] if g["id"] == first or g["id"] in named]
+    out["reveal"] = [g for g in out["reveal"] if g["id"] == first or g["id"] in named or _changes(out, g)]
     return out
 
 
@@ -252,6 +254,11 @@ def table_problems(folder, doc, tables):
             out.append(f"{FILE} tables.answer: {answer} returns rows other than the reference's on {dataset}, so the pictures and the "
                        f"answer disagree")
     return out
+
+
+def _changes(fig, group):
+    """Whether the group gives a value that a part of the figure shows."""
+    return bool(set(group.get("given") or {}) & _uses(fig["network"]))
 
 
 def figures(folder):

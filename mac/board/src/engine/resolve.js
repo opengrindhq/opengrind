@@ -7,11 +7,13 @@
 
 import { addressed, at, ID } from "./address.js";
 import { bound, build, byValue, compares, untyped } from "./builder.js";
+import { derived } from "./derive.js";
 import { client, figure as RULES, figureSchema } from "./formats.js";
 import { overLimit } from "./limits.js";
 import { builderProblem, contextOf } from "./shapes.js";
 import { idFor, KINDS } from "./marks.js";
 import { jobsOf } from "./layout/look.js";
+import { statesOf } from "./state.js";
 import { CALL_IDS, NONE, RUN_IDS, caught, fill, isPlaceholder, namesEstimate, readsRun, refsIn, refuse, shown, soleRef, textOf, valueOf } from "./values.js";
 
 const FORMAT = client.figure;
@@ -322,13 +324,21 @@ function textTones(cells, cellTones, where) {
   return toned.length ? toned : null;
 }
 
+/** The state a figure ends in: its given values with those its groups change (reveal.given). Another figure calls its parts what it ends up calling them. */
+function lastState(figure, session) {
+  const [base] = statesOf(figure, session);
+  const changed = Object.assign({}, ...(figure.reveal ?? []).map((g) => g.given ?? {}));
+  const data = { ...(figure.data ?? {}), given: { ...(figure.data?.given ?? {}), ...changed } };
+  return { ...base, given: { ...data.given, ...derived(data) } };
+}
+
 /** An actor or a node with of takes the label and kind of that node of another figure of the question. */
 function taken(node, of, session) {
   // of names another figure of the question; the node of the same id there lends its label and kind (identity.of).
   const other = (session?.figures ?? []).find((f) => f && f.id === of);
   const found = other?.network?.nodes?.find((n) => n.id === node.id);
   if (!found) return;
-  if (node.label === undefined && found.label !== undefined) node.label = found.label;
+  if (node.label === undefined && found.label !== undefined) node.label = fill(found.label, { state: lastState(other, session) }).text;
   if (node.kind === undefined && found.kind !== undefined) node.kind = found.kind;
 }
 

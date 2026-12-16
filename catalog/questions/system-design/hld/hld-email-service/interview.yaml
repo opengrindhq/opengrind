@@ -1,0 +1,343 @@
+# The interviewer's notes for Email Service, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: Let's design an email service for millions of people. It sends our users' mail to other mail
+  servers, takes in mail from those servers, and shows each mailbox on all of a person's devices. Take
+  Maya, who runs a small bakery and keeps her mail with us. She sends an invoice to Theo, whose address
+  is at Larkmail, a big mail provider. What would you want to know first, and how would you get her invoice
+  there?
+clarifications:
+- ask: How many accounts are there, and how much mail?
+  answer: About {{users}}. Each sends {{sent_per_user}}, and receives {{received_per_user}} it wants.
+  shows: question
+- ask: How much of what arrives is spam?
+  answer: Most of it. Only {{legit_pct}} of what reaches us is mail anyone wants.
+- ask: How bad is it to lose a mail?
+  answer: Very. A lost invoice does real harm. Once we've told Maya it's sent, it must survive losing
+    any one machine. Losing a whole region is out of scope.
+- ask: How bad is it to send a mail twice?
+  answer: 'It does harm too: think of a password reset. Repeats must be rare, and I''d like you to tell
+    me how rare.'
+- ask: What if the other mail server is down?
+  answer: Keep trying for {{give_up_days}}, then tell the sender it failed.
+- ask: How much mail will one provider take from us?
+  answer: It varies. Larkmail gets {{domain_share}} of all the mail we send, and takes at most {{domain_limit}}
+    from us.
+- ask: How many devices does a person use?
+  answer: '{{devices_per_user}}, and a phone may be offline for days. A read or a delete on one shows
+    up on the others.'
+- ask: How big is a mail?
+  answer: 'Take {{message_bytes}} on average, without attachments. Attachments already have a place to
+    live: an object store.'
+- ask: How busy is the busiest hour?
+  answer: About {{peak_factor}} the day's average.
+- ask: Do we need search, calendars or mailing lists?
+  answer: No. Leave out calendars, contacts, mailing lists, attachment previews and building the search
+    index.
+path:
+- phase: 'Scope: how much mail, and how bad a loss or a repeat is'
+  minutes: 5
+  steps: []
+- phase: A first design that sends one mail, then a slow server
+  minutes: 5
+  steps:
+  - send-now
+  - slow-server
+- phase: The same mail sent twice, and a crash mid-delivery
+  minutes: 10
+  steps:
+  - resend
+  - worker-crash
+- phase: A big server goes down, comes back, or says no
+  minutes: 12
+  steps:
+  - server-down
+  - dead-server
+  - recovery
+  - undeliverable
+- phase: Mail coming in, most of it spam
+  minutes: 6
+  steps:
+  - receive
+  - spam
+- phase: One mailbox on several devices
+  minutes: 7
+  steps:
+  - devices
+  - two-devices
+probes:
+- step: send-now
+  first: Maya presses Send. Walk me through your first version, up to Larkmail having the invoice.
+  push:
+  - What does Maya see while that happens?
+  - Who is responsible for the invoice at each point?
+  good: The app hands the mail to one of our servers, which looks up Larkmail's mail server, connects
+    and hands it over with SMTP. Once Larkmail answers that it has the mail, Larkmail is responsible.
+    Sees that Maya waits as long as Larkmail does. Starting straight from a queue is fine too, if they
+    say what it buys.
+- step: slow-server
+  first: Today Larkmail takes {{slow_answer_s}} to answer. What does Maya see?
+  push:
+  - What has to be true before you tell her it's sent?
+  - One of your machines dies right after you tell her. Where's her invoice?
+  good: Splits accepting a mail from delivering it. Writes the body to an object store and a job to a
+    queue, and answers Maya only once a majority of the queue's copies hold the job. Workers deliver later.
+    Says that "Sent" now means accepted, not delivered.
+- step: resend
+  first: Maya's phone never gets your answer, so the app sends the invoice again. What does Theo get?
+  push:
+  - What if Maya really does mean to send the same invoice twice?
+  - Both copies of the request arrive at the same moment. Walk me through it.
+  - Her phone was offline for days before it tried again. Does that still work?
+  good: The app makes a key for each press of Send and reuses it on a retry. Jobs are unique on sender,
+    key and destination, added in one atomic insert, never a read then a write. The body and the Sent
+    copy are keyed the same way. Finished jobs are kept for {{key_days}}, so a late retry still matches;
+    for anything older the app asks Maya.
+- step: worker-crash
+  first: Larkmail says it has the invoice. Then the machine that sent it dies. What happens next?
+  push:
+  - How often will someone get a mail twice? Put a number on it.
+  - What if Larkmail's answer never reaches you?
+  good: 'Marks a job done only after the send, so the job comes back when the dead worker''s claim runs
+    out. Delivery is at least once. For the number, give {{crashes_per_day}} a day and up to {{inflight_per_worker}}
+    under way on each worker if asked: at most {{dup_candidates}} a day, one in every {{dup_one_in}}.
+    A lost or late answer also repeats a mail, and that has to be measured.'
+- step: server-down
+  first: Larkmail goes down for {{outage_hours}}. What happens to the mail that's waiting for it?
+  push:
+  - How many tries does one mail make before you give up?
+  - What does Larkmail see in the minute it comes back?
+  - Whose clock decides that a mail is due?
+  good: '{{backlog_msgs}} pile up. The wait grows after each failure, from about {{base_retry_min}} to
+    a cap of hours, with a random spread. Works out that one short wait for all would hit Larkmail with
+    {{flat_retry_qps}} on its return, against the {{domain_limit}} it takes. One clock decides when a
+    job is due: that of the queue machine holding it. With a cap of {{retry_cap_hours}}, one mail makes
+    {{total_attempts}} over {{give_up_days}}, against {{flat_attempts}} with one short wait.'
+- step: dead-server
+  first: Larkmail doesn't refuse. It just doesn't answer. What does that do to the rest of your system?
+  push:
+  - How many connections are open in the busiest hour?
+  - How do you find out that Larkmail is back?
+  good: Each try holds a connection until the timeout, {{connect_timeout_s}} here if they ask. At peak
+    that's {{tied_slots}} stuck on Larkmail, against {{healthy_slots}} that all other mail needs at {{deliver_s}}
+    a delivery. Marks the destination down after a run of failures, holds its jobs without trying them,
+    and lets one through every so often as a test.
+- step: recovery
+  first: It's 15:00, and Larkmail is back with {{backlog_msgs}} waiting. What do you do in the next minute?
+  push:
+  - Maya sent her invoice at 9:10. When does it go?
+  - How long until the pile is gone?
+  - What if Larkmail is up, but answers slowly?
+  good: 'One limit for each destination, shared by all workers, lowered when the server pushes back. Oldest
+    mail first. With new mail at {{peak_domain_qps}} in the busiest hour, {{drain_qps}} is left, so the
+    pile takes {{drain_hours}}, and a new mail may wait up to {{new_wait_min}}. Also caps deliveries under
+    way: at {{slow_answer_s}} an answer, the full limit would hold {{slow_inflight}} open.'
+- step: undeliverable
+  first: Maya mistyped Theo's address. How does she find out, and when?
+  push:
+  - What if the server says it's busy?
+  - When do you stop trying, and what do you count?
+  good: Reads the kind of answer. A permanent refusal is reported at once, in Maya's own inbox, under
+    an id made from the job so it can't appear twice. A temporary one retries, and is reported {{give_up_days}}
+    after we accepted the mail. After a few hours, tells her we're still trying. Counts age, not tries,
+    since a held job makes none. Never reports on a report. Remembers refused addresses, so we stop mailing
+    them.
+- step: receive
+  first: Theo replies. Take me from Larkmail's server to Maya's inbox.
+  push:
+  - Your server dies halfway through. Who has the mail?
+  - Larkmail sends the same reply twice. What does Maya see?
+  good: Larkmail finds our receiving servers from our domain's listing. We store the body and the inbox
+    row on a majority of copies, then say we have it. If a write fails, we say try later and Larkmail
+    keeps the mail. Repeats match on our own id, made from the sender, the mail's id and a hash of the
+    body, since the sender picks the mail's id and two mails can share one.
+- step: spam
+  first: '{{arriving_qps}} reach us, and only {{legit_pct}} of that is wanted. What do you do with the
+    rest?'
+  push:
+  - Scanning one body takes {{scan_core_ms}} of processor time. What does your plan cost at peak?
+  - Once you're sure a mail is spam, what happens to it?
+  good: 'Judges the sender first: its address, its past, and whether it may send for its domain. Scans
+    only what''s left. Sizes both at {{target_util}} busy: {{no_early_cores}} to scan everything, and
+    {{scan_cores}} if the early checks turn away {{early_reject_pct}} of the spam, a share to give if
+    asked. Doubtful mail goes to the Spam folder. If the scanner is down, says try later. Refuses during
+    the conversation, since the sender of spam is forged and a later report would hit someone innocent.'
+- step: devices
+  first: Maya's phone was offline for a day. How does it catch up?
+  push:
+  - How does it know it missed nothing?
+  - Her laptop is open. How does it hear of a new mail, and what does that cost over all our users?
+  good: 'A numbered list of changes for each mailbox, written by one leader in the same transaction as
+    the change. A device asks for everything after its last number. Open devices keep a request waiting
+    instead of asking on a timer. Give {{online_pct}} of devices online if asked: {{connections}}, so
+    a timer of {{poll_s}} would cost {{poll_qps}}.'
+- step: two-devices
+  first: Offline, Maya's phone marks Theo's reply read. A minute later she deletes it on her laptop. Then
+    the phone comes back online. What should each device show, and how do you get there?
+  push:
+  - The phone's clock runs fast, so its mark carries the later time. Does your answer change?
+  - The phone marks one mail read while the laptop stars it. What's left at the end?
+  good: The mail stays deleted everywhere. Each mail has a version, and a change names the version it
+    was made from. The check and the write are one atomic step. A delete applies at any version and leaves
+    a marker. An older flag or move is refused, and the device catches up and tries again, so a read mark
+    and a star both stand.
+- step: stall
+  first: The machine holding a job freezes for longer than you planned for, then wakes up and carries
+    on. What happens?
+  push:
+  - Can it overwrite what another machine has done since?
+  good: A second worker has the job by then, with a higher attempt number. The first one's "done" names
+    the old number and is refused. It may still send its copy of the mail, one more rare repeat. Cutting
+    a delivery off at {{send_timeout_min}}, inside a claim of {{lease_min}}, keeps a merely slow worker
+    from getting there.
+- step: failover
+  first: The machine that takes Maya's mailbox writes fails. Can a device see a change vanish?
+  push:
+  - What happens to a change it had numbered but not copied?
+  good: No. A change is shown only once a majority of the copies hold it. The new leader is the copy with
+    the most changes. A change that reached no other copy was never shown, so its number can be given
+    again, and the device that sent it gets no answer and sends it once more.
+- step: biggest-destination
+  first: Larkmail gets {{domain_share}} of all your mail. Does any one machine carry all of that?
+  push:
+  - How do millions of waiting jobs stay out of the way of the rest?
+  - One shop's mailbox gets hundreds of mails a second. What gives?
+  good: 'No. Jobs are spread over the queue''s partitions by a hash of sender and key. One shared limit
+    keeps the total in bounds, and it''s small: a few numbers for each destination, with a standby. Workers
+    take jobs only for destinations that may run, found through an index on destination and accepted time.
+    For the shop''s mailbox, one leader takes every change, so that leader is the limit. Batches the changes,
+    with one number per batch, and wakes devices once per batch.'
+- step: long-offline
+  first: A phone sits in a drawer for two months, then comes back. What does it ask for, and what does
+    it get?
+  push:
+  - A server holding many device connections dies. What do the others see?
+  good: Changes are kept for {{sync_days}}, so its number is too old. It reads the mailbox whole, once,
+    with the latest number, and carries on from there. When a connection server dies, devices reconnect
+    elsewhere after a random pause. Each asks from its own number, so nothing is missed.
+- step: our-reputation
+  first: One of our accounts is stolen and starts sending spam. What does that do to everyone else's mail?
+  push:
+  - How would you notice it early?
+  good: Other servers may start refusing all our mail. So each account has a sending limit by the hour
+    and the day, lower for new ones. A sudden jump, or many undeliverable mails, pauses the account until
+    its owner signs in again. We sign what we send, and bulk mail goes out from its own addresses.
+- step: search
+  first: Maya deletes a mail. When does search stop finding it?
+  good: 'Within seconds. The search index follows the mailbox''s numbered changes like any device: it
+    remembers the last number it saw and asks for what came after. It''s split by mailbox id, so one search
+    stays on one machine.'
+- step: big-mail
+  first: Maya sends one mail to five people at Larkmail, and one of the addresses is wrong. What happens?
+  good: One job, since one conversation can name several recipients. The job keeps an answer for each
+    of them, and is done when each has a final one. The wrong address is reported alone, and the other
+    four are delivered, and the refusal never makes us send to them again. An attachment is stored once,
+    and the mail points at it.
+- step: other-ways
+  first: A sign-in code has to arrive within a minute. Does your design manage that while a big pile is
+    waiting?
+  good: Gives urgent mail its own queue and workers, and keeps a share of each destination's limit for
+    it at the pacer. Without that share, the pile would use up the whole limit. If the destination is
+    down, nothing gets the code there, and the candidate says so. Is honest that we only know the other
+    server took the mail, not that it was read.
+wrong_roads:
+- says: Tell Maya it's sent as soon as our server has the mail in memory
+  exposes: A crash right after the answer loses a mail she was told was sent.
+  shows: accepted@in-memory
+- says: Check whether the job exists, then add it if it doesn't
+  exposes: Two copies of the request arrive together. Both find nothing, and both add a job.
+- says: Each mail goes out exactly once, because one worker takes each job
+  exposes: The worker can die after Larkmail took the mail and before it's marked done. The job has to
+    come back, so the mail goes again.
+- says: Retry every job every few minutes until it works
+  exposes: When Larkmail is back, the pile hits it with {{flat_retry_qps}}. It takes {{domain_limit}}.
+  shows: retry-rates
+- says: Split Larkmail's limit evenly between the workers
+  exposes: An idle worker's share is wasted, and changing the limit means telling every worker.
+- says: Accept every mail, and send spam back later
+  exposes: Spam forges its sender, so what we send back lands on someone innocent.
+- says: Every device asks for changes every {{poll_s}}
+  exposes: That's {{poll_qps}}, against {{change_qps}} that really happen. Nearly every answer is "nothing
+    new".
+- says: Keep the change with the latest time
+  exposes: The phone's clock runs fast, so a read mark made before the delete brings the mail back.
+  shows: two-devices@by-clock
+levels:
+  mid: Puts a queue between accepting and delivering, and stores a mail before promising anything. Retries
+    with growing waits, and reports a permanent refusal at once. Gives each device a way to catch up on
+    changes. Handles a repeated send, and a crash after the send, once asked about them.
+  senior: Makes a repeated send harmless without a push, with one atomic write. Says delivery is at least
+    once and puts a number on repeats. Sees that a silent server ties up shared workers, stops trying
+    it, and lets its pile out under one shared limit. Judges senders before reading bodies. Numbers each
+    mailbox's changes, and settles two devices without clocks.
+  staff: 'Works out each failure from both sides of a hand-over: who holds the mail, and what the user
+    sees. Covers a worker that wakes after its claim ran out, a mailbox leader that fails, and the service
+    that paces deliveries failing. Weighs oldest first against what new mail waits. Protects our own sending
+    name from a stolen account.'
+rubric:
+- dimension: requirements
+  strong: Asks how bad a lost mail and a repeated mail are, how long to keep trying, how much arriving
+    mail is spam, and how long a device can be offline. Turns the answers into promises the design must
+    keep.
+  weak: Starts drawing without asking about loss, repeats or servers that are down.
+  level:
+    mid: Asks about the amount of mail and what happens when a server is down.
+    senior: Asks how bad a loss and a repeat are, and says which one to prefer when both can't be avoided.
+    staff: Also says what losing one machine or a whole region may cost, and what "Sent" promises the
+      user.
+- dimension: estimation
+  strong: 'Does each sum where it decides something: the pile against Larkmail''s limit, the connections
+    a silent server holds, the cores spam would cost, and the requests a timer would make.'
+  weak: Opens with long arithmetic that decides nothing, or never sizes the pile or the spam.
+  level:
+    mid: Works out the mail sent and received a second.
+    senior: Sizes the pile after the outage, and compares its return with what Larkmail takes.
+    staff: Puts a number on repeated mails, and works out how long the pile takes to clear and what new
+      mail waits.
+- dimension: architecture
+  strong: A submit server, a body store, a queue kept on several machines, and workers paced for each
+    destination. Receiving servers that check the sender first, and a mailbox store with a numbered change
+    list.
+  weak: One server that takes, sends and stores mail, with the user waiting on it.
+  level:
+    mid: Reaches a queue, workers, receiving servers and a mailbox store.
+    senior: Keeps bodies out of the queue, paces each destination in one place, and checks senders before
+      bodies.
+    staff: Ties every part to the failure it handles, and says what happens when that part fails too.
+- dimension: deepDive
+  strong: Follows one mail through a lost answer, a dead worker and a server that's down for hours. Shows
+    where a repeat can still happen, and why an old change from an offline device can't undo a newer one.
+  weak: Claims each mail goes exactly once, or lets the latest clock time win.
+  level:
+    mid: Sees the mail may go twice once shown the crash between the send and "done".
+    senior: Finds that gap alone, and settles the two devices by what each had seen.
+    staff: Handles a worker that wakes late and a mailbox leader that fails, with no change a device saw
+      taken back.
+- dimension: tradeoffs
+  strong: 'Says what each choice costs: repeats in exchange for no loss, hours of delay for growing waits,
+    new mail waiting behind old, and real mail refused from a poor sender.'
+  weak: Presents every choice as free.
+  level:
+    mid: Names the cost of answering Maya before delivery, once asked.
+    senior: Weighs a lost mail against a repeated one, and short waits against long ones.
+    staff: Names a cost for every choice unasked, and says when they'd choose differently.
+- dimension: communication
+  strong: Starts with one mail and the simplest design, and names what breaks before fixing it. Keeps
+    saying who holds the mail.
+  weak: Draws the final system first, and can't say why each part is there.
+  level:
+    mid: Explains each part when asked why it's there.
+    senior: Leads the design, naming the failure before each change.
+    staff: Keeps time across phases, and steers toward the hardest open problem.
+notes: 'Never hand over a fix. When a candidate is stuck, ask a smaller question about the failure, such
+  as who holds the mail right now. The good answers above are for judging, not for saying. Give a size
+  from them only when the candidate asks for it. Listen for "exactly once". Don''t correct it: ask what
+  happens if the machine dies right after Larkmail took the mail, and let their own run show it. On the
+  two devices, let them try their rule on the case before you mention the fast clock. A cap on connections
+  to Larkmail, or separate workers for it, does protect other mail. It''s a fair answer at a cost: every
+  new mail to Larkmail still waits and fails. A shorter timeout alone doesn''t settle it. Splitting the
+  limit evenly between workers is a wrong road as the normal plan. As a fallback while the service that
+  paces deliveries is down, a small fixed share is a good answer. Holding a down server''s mail and growing
+  the waits aren''t rivals: the waits are still needed for a server that''s up and refuses one mail for
+  now. A delete that always wins is right for deletes; ask about two moves of one mail. Judge by what
+  the candidate reached alone: a step reached only after a nudge counts a level lower. Keep to the phase
+  minutes, and move on when a phase runs out, so receiving and devices always get asked.'

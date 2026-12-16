@@ -176,12 +176,15 @@ public static partial class BuildChapterPage
     private static string ReplacingGroups(string pattern, string text, Func<List<string>, string> change) =>
         Regex.Replace(text, pattern, m => change([.. m.Groups.Cast<Group>().Select(g => g.Success ? g.Value : "")]), RegexOptions.Singleline);
 
+    public static string ReferenceSection(Dictionary<string, string> files, string? entry = null) =>
+        $"<section class=\"part\" data-part=\"reference\"><h3>The reference code</h3>{ReferenceFiles(files, entry)}</section>";
+
     /// The files in a stable order: the entry file first, then the files at the top, then the rest, by path.
-    public static string ReferenceSection(Dictionary<string, string> files, string? entry = null)
+    public static string ReferenceFiles(Dictionary<string, string> files, string? entry = null)
     {
         var blocks = Ordered([.. files.Keys], entry).Select(path =>
             $"<h4><code>{Escape(path)}</code></h4><pre class=\"refcode\"><code>{CodeColours.Html(files[path].Trim('\n', '\r'), System.IO.Path.GetExtension(path).TrimStart('.'))}</code></pre>");
-        return $"<section class=\"part\" data-part=\"reference\"><h3>The reference code</h3><p>The project the tests were run on, file by file.</p>{string.Concat(blocks)}</section>";
+        return $"<p>The project the tests were run on, file by file.</p>{string.Concat(blocks)}";
     }
 
     /// The entry file first, the one holding the class the tests call; then the files at the top, then the rest, by path.
@@ -231,6 +234,7 @@ public static partial class BuildChapterPage
             article.build > section[data-part="checks"] + section { margin-top: 24px; padding-top: 0; } }
 
         article.build figure, article.build figure.table { margin: 24px 0 28px; }
+        article.build figure.sketch { margin-left: 50%; margin-right: 0; }
         article.build figcaption { padding: 0; }
         article.build .plate { padding: 16px; }
         @media (min-width: 560px) { article.build .plate > svg.sd { min-width: 0 !important; } }

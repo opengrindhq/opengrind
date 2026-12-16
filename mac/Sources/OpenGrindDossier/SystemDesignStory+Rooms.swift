@@ -364,7 +364,7 @@ extension SystemDesignStory {
     func referenceText() -> String {
         sections.map { s in
             let html = s.html.replacingOccurrences(of: "<svg\\b[\\s\\S]*?</svg>", with: "", options: .regularExpression)
-                .replacingOccurrences(of: "</(div|figcaption|figure)>", with: "\n", options: .regularExpression)
+                .replacingOccurrences(of: "</(div|figcaption|figure|summary)>", with: "\n", options: .regularExpression)
                 .replacingOccurrences(of: "</t[dh]>", with: " | ", options: .regularExpression)
             return "## \(s.title)\n" + CodebaseRoundNotes.plainText(html: html)
         }.joined(separator: "\n\n")

@@ -189,12 +189,14 @@ public sealed record StoryStep
     public StoryTerm? Term { get; set; }
     /// The growing map's stage beside this step (`diagram:<group>`); null before the map has a stage.
     public string? Map { get; set; }
+    /// A Build question's stage this step teaches (`BuildStage.Id`): the room's spec shows the stages up to it. Null when the step takes none.
+    public string? Stage { get; set; }
 
     public StoryStep(string id, string title, string frame, List<string> right, List<StoryWrongAnswer>? wrong = null, string hint = "",
-                     List<StoryBeat>? beats = null, string? exit = null, StoryTerm? term = null, string? map = null)
+                     List<StoryBeat>? beats = null, string? exit = null, StoryTerm? term = null, string? map = null, string? stage = null)
     {
         Id = id; Title = title; Frame = frame; Right = right; Wrong = wrong ?? []; Hint = hint;
-        Beats = beats ?? []; Exit = exit; Term = term; Map = map;
+        Beats = beats ?? []; Exit = exit; Term = term; Map = map; Stage = stage;
     }
 
     [JsonConstructor] internal StoryStep() { }

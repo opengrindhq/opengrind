@@ -280,7 +280,7 @@ public sealed partial class SolutionAsk : UserControl
 }
 
 /// A room's solution across the whole room window. A DSA or SQL one reads the question first, then the hints, the approaches, the code and
-/// the mistakes, as a question's page reads it; a Build room's reads its chapter. The room waits underneath as it was; Back or Esc goes back
+/// the mistakes, as a question's page reads it; a Build room's reads its story or its chapter. The room waits underneath as it was; Back or Esc goes back
 /// to the code.
 public sealed partial class PracticeSolutionWindow : UserControl
 {
@@ -290,13 +290,6 @@ public sealed partial class PracticeSolutionWindow : UserControl
         HorizontalContentAlignment = HorizontalAlignment.Stretch;
         VerticalContentAlignment = VerticalAlignment.Stretch;
         IsTabStop = false;
-        if (model.Build is { } build)
-        {
-            // A Build room's chapter, in the room's format and code language.
-            Content = new FullSolutionWindow(app, new PageSolution(model.Problem.Title, "Build", new PageSolution.Kind.BuildRoom(build, model.Language),
-                build.SolutionPlace) { Back = "Back to your code" }, model.HideSolution);
-            return;
-        }
         _ = Load(model, app);
     }
 
@@ -304,6 +297,13 @@ public sealed partial class PracticeSolutionWindow : UserControl
     {
         CatalogQuestion? question = null;
         try { question = await app.LoadCatalogQuestion(model.Problem.Id, fetch: false); } catch { }
+        if (model.Build is { } build)
+        {
+            // A Build room's story or chapter, in the room's format and code language.
+            Content = new FullSolutionWindow(app, new PageSolution(model.Problem.Title, "Build",
+                new PageSolution.Kind.BuildRoom(build, model.Language, question?.BuildStory), build.SolutionPlace) { Back = "Back to your code" }, model.HideSolution);
+            return;
+        }
         var problem = model.StatementProblem;
         var title = problem.IsIdentityHidden ? "Today's problem" : problem.Title;
         var statement = new StatementContent(title, problem.Statement, problem.Examples, problem.Figures, problem.Constraints, problem.Sql);

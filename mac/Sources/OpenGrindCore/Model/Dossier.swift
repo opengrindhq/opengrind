@@ -168,11 +168,13 @@ public struct StoryStep: Codable, Sendable, Hashable {
     public var term: StoryTerm?
     /// The growing map's stage beside this step (`diagram:<group>`); nil before the map has a stage.
     public var map: String?
+    /// A Build question's stage this step teaches (`BuildStage.id`): the room's spec shows the stages up to it. Nil when the step takes none.
+    public var stage: String?
 
     public init(id: String, title: String, frame: String, right: [String], wrong: [StoryWrongAnswer] = [], hint: String,
-                beats: [StoryBeat], exit: String? = nil, term: StoryTerm? = nil, map: String? = nil) {
+                beats: [StoryBeat], exit: String? = nil, term: StoryTerm? = nil, map: String? = nil, stage: String? = nil) {
         self.id = id; self.title = title; self.frame = frame; self.right = right; self.wrong = wrong; self.hint = hint
-        self.beats = beats; self.exit = exit; self.term = term; self.map = map
+        self.beats = beats; self.exit = exit; self.term = term; self.map = map; self.stage = stage
     }
 }
 

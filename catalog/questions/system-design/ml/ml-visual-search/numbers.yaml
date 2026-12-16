@@ -1,0 +1,268 @@
+# Visual search's numbers. Each one shows in the story only where a decision turns on it; the outline names
+# which step shows which. The rest are read in the closed "All the numbers" section, so every sum says how it
+# is worked out. Units are written as words, so prose reads them aloud well.
+given:
+  - id: products
+    label: Products in the catalogue
+    value: 20000000
+    unit: products
+  - id: images_per_product
+    label: Pictures of each product, on average
+    value: 4
+    unit: pictures
+  - id: searches_per_day
+    label: Photo searches on a usual day, taps on another dot included
+    value: 5000000
+    unit: searches a day
+  - id: peak_factor
+    label: The busiest hour against the average
+    value: 4
+    unit: times
+  - id: server_budget
+    label: Time our servers may take for one search, once the photo has arrived
+    value: 300
+    unit: ms
+  - id: dims
+    label: Numbers in the list for one picture
+    value: 256
+    unit: numbers
+  - id: bytes_per_number
+    label: Memory for each number of a list
+    value: 4
+    unit: bytes
+  - id: link_bytes
+    label: Memory for one picture's links to its neighbours
+    value: 256
+    unit: bytes
+  - id: shard_memory
+    label: Memory one machine gives to the graph
+    value: 32000000000
+    unit: bytes
+  - id: replicas
+    label: Copies kept of every shard
+    value: 3
+    unit: copies
+  - id: compare_rate
+    label: Pictures one core compares with a photo, read one after another
+    value: 10000000
+    unit: pictures a second
+  - id: cores_per_machine
+    label: Cores in one machine
+    value: 32
+    unit: cores
+  - id: ann_visited
+    label: Pictures one walk compares in one shard, a piece of the graph
+    value: 20000
+    unit: pictures
+  - id: walk_ms
+    label: Time allowed for the walk, waits for memory included
+    value: 10
+    unit: ms
+  - id: walk_recall
+    label: Of the ten pictures truly nearest to a photo, the share a walk must find
+    value: 95
+    unit: '%'
+  - id: neighbours
+    label: Closest pictures the walk hands over
+    value: 400
+    unit: pictures
+  - id: candidates
+    label: Products left once those pictures are merged
+    value: 150
+    unit: products
+  - id: rerank_us
+    label: Time the second look takes for one product on one core
+    value: 200
+    unit: µs
+  - id: stock_ms
+    label: Time allowed for the live stock check
+    value: 20
+    unit: ms
+  - id: photo_ms
+    label: Time to find the item in a photo, cut it out and turn it into numbers, on a GPU
+    value: 40
+    unit: ms
+  - id: shown
+    label: Results on the first screen
+    value: 12
+    unit: results
+  - id: gpu_rate
+    label: Catalogue pictures one GPU turns into numbers, in batches
+    value: 1000
+    unit: pictures a second
+  - id: new_products_per_day
+    label: New products on a usual day
+    value: 200000
+    unit: products a day
+  - id: stock_events_per_day
+    label: 'Stock changes on a usual day: every sale, return and delivery'
+    value: 40000000
+    unit: stock changes a day
+  - id: graded_pairs_per_week
+    label: Photo and product pairs people grade
+    value: 30000
+    unit: pairs a week
+  - id: pairs_per_photo
+    label: Products graded beside one photo
+    value: 60
+    unit: products
+  - id: consent_pct
+    label: Searches whose shopper lets us keep the photo
+    value: 10
+    unit: '%'
+  - id: review_photos
+    label: Photos buyers attached to reviews of things they bought
+    value: 3000000
+    unit: photos
+  - id: regions
+    label: Delivery regions
+    value: 10
+    unit: regions
+
+sums:
+  # searching
+  - id: images
+    label: Catalogue pictures to search
+    formula: products * images_per_product
+    unit: pictures
+    how: products, times the pictures of each
+  - id: peak_qps
+    label: Searches in the busiest hour
+    formula: searches_per_day / DAY * peak_factor
+    unit: searches a second
+    how: searches a day, shared over its seconds, times how much busier the busiest hour is
+  - id: brute_s
+    label: Comparing one photo with every catalogue picture on one core
+    formula: images / compare_rate
+    unit: seconds
+    how: catalogue pictures, divided by the pictures one core compares a second
+  - id: brute_cores
+    label: Cores busy in the busiest hour, comparing with every picture
+    formula: peak_qps * brute_s
+    unit: cores
+    how: searches a second in the busiest hour, times the seconds each one takes
+  - id: brute_machines
+    label: Machines busy in the busiest hour, comparing with every picture
+    formula: ceil(brute_cores / cores_per_machine)
+    unit: machines
+    how: the cores busy comparing, divided by the cores in one machine, rounded up
+  - id: index_bytes
+    label: The graph, with the numbers and links of every picture
+    formula: images * (dims * bytes_per_number + link_bytes)
+    unit: bytes
+    how: catalogue pictures, times the memory for one picture's numbers and links
+  - id: shards
+    label: Shards the graph is cut into
+    formula: ceil(index_bytes / shard_memory)
+    unit: shards
+    how: the graph's size, divided by what one machine gives it, rounded up
+  - id: index_machines
+    label: Machines that hold the graph, with every copy
+    formula: shards * replicas
+    unit: machines
+    how: shards, times the copies of each
+  - id: pictures_per_look
+    label: Catalogue pictures for each one a walk compares
+    formula: images / (ann_visited * shards)
+    unit: pictures
+    how: catalogue pictures, divided by the pictures compared over every shard
+  - id: ann_ms
+    label: One shard's comparisons on one core
+    formula: ann_visited / compare_rate * 1000
+    unit: ms
+    how: "pictures compared in one shard, divided by a core's rate; waits for memory come on top, so we allow {{walk_ms}}"
+  - id: ann_cores
+    label: Cores busy in the busiest hour on walks
+    formula: round(peak_qps * walk_ms / 1000 * shards)
+    unit: cores
+    how: searches a second in the busiest hour, times the time allowed for a walk, times the shards
+  # the second look, and one search's time
+  - id: rerank_ms
+    label: The second look at the products found
+    formula: candidates * rerank_us / 1000
+    unit: ms
+    how: products left after merging, times the time for each
+  - id: rerank_all_min
+    label: The second look at the whole catalogue
+    formula: round(products * rerank_us / 1000000 / 60)
+    unit: minutes
+    how: every product, times the time for each, on one core
+  - id: serve_ms
+    label: One search, with every stage allowed for
+    formula: photo_ms + walk_ms + stock_ms + rerank_ms
+    unit: ms
+    how: the photo, the walk, the stock check and the second look, one after another
+  - id: after_walk_ms
+    label: When the walk ends
+    formula: photo_ms + walk_ms
+    unit: ms
+    aside: true
+    how: the photo, then the walk
+  - id: after_stock_ms
+    label: When the stock check ends
+    formula: after_walk_ms + stock_ms
+    unit: ms
+    aside: true
+    how: the photo, the walk, then the stock check
+  - id: spare_ms
+    label: Time left for waiting, the network and slow moments
+    formula: server_budget - serve_ms
+    unit: ms
+    how: the servers' time, less what one search is allowed
+  - id: photo_gpus
+    label: GPUs busy in the busiest hour on photos
+    formula: ceil(peak_qps * photo_ms / 1000)
+    unit: GPUs
+    how: searches a second in the busiest hour, times the time for one photo, rounded up
+  # what changes
+  - id: new_images
+    label: New catalogue pictures on a usual day
+    formula: new_products_per_day * images_per_product
+    unit: pictures a day
+    how: new products a day, times the pictures of each
+  - id: stock_ratio
+    label: Stock changes for each new picture
+    formula: stock_events_per_day / new_images
+    unit: stock changes
+    how: stock changes a day, divided by new pictures a day
+  - id: stock_peak
+    label: Stock changes in the busiest hour
+    formula: stock_events_per_day / DAY * peak_factor
+    unit: stock changes a second
+    how: stock changes a day, shared over its seconds, times how much busier the busiest hour is
+  - id: region_bytes
+    label: One yes or no for every product and region
+    formula: products * regions / 8
+    unit: bytes
+    how: products, times regions, at eight marks to a byte
+  - id: dead_month_pct
+    label: Pictures of products that have left, after a month with no rebuild
+    formula: 30 * 100 * new_products_per_day / products
+    unit: '% of the live ones'
+    how: the share of the catalogue that is replaced in a day, times thirty days
+  - id: days_to_full
+    label: Days with no rebuild before dead pictures fill the graph's machines
+    formula: floor((shard_memory * shards / index_bytes - 1) * products / new_products_per_day)
+    unit: days
+    how: the room left in memory as a share of the graph, divided by the share of the catalogue replaced in a day
+  # a new encoder, and learning
+  - id: reembed_hours
+    label: GPU time to turn the whole catalogue into numbers again
+    formula: round(images / gpu_rate / HOUR)
+    unit: hours
+    how: catalogue pictures, divided by the pictures one GPU takes an hour
+  - id: rollout_machines
+    label: Machines while two graphs run side by side
+    formula: index_machines * 2
+    unit: machines
+    how: the machines of one graph, twice
+  - id: kept_photos
+    label: Photos shoppers let us keep
+    formula: searches_per_day * consent_pct / 100
+    unit: photos a day
+    how: searches a day, times the share whose shopper agrees
+  - id: graded_photos
+    label: Photos whose long list gets graded
+    formula: graded_pairs_per_week / pairs_per_photo
+    unit: photos a week
+    how: pairs graded a week, divided by the products beside each photo, if the graders do nothing else

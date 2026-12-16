@@ -1445,6 +1445,16 @@ def build_body(fig, base, ctx):
         build_card(body, p, ctx)
 
 
+def last_state(figure, session):
+    """The state a figure ends in: its given values with those its groups change (reveal.given). Another figure calls its parts
+    what it ends up calling them."""
+    given = dict((figure.get("data") or {}).get("given") or {})
+    for group in figure.get("reveal") or []:
+        given.update(group.get("given") or {})
+    data = {**(figure.get("data") or {}), "given": given}
+    return {**states_of(figure, session)[0], "given": {**given, **ff.derived(data)}}
+
+
 def of_nodes(fig, session):
     """An actor or a node with of takes the label and kind of that node in another figure of the question (identity.of)."""
     others = {f["id"]: f for f in session.get("figures") or [] if isinstance(f, dict)}
@@ -1456,7 +1466,7 @@ def of_nodes(fig, session):
                 if node["id"] == part["id"]:
                     for k in ("label", "kind"):
                         if k in node and k not in part:
-                            part[k] = node[k]
+                            part[k] = fill(node[k], last_state(other, session)) if k == "label" else node[k]
 
 
 LEANS = {"bad-format", "bad-body", "bad-target", "bad-id", "unbound-name"}   # a cut figure's refusals that say its examples lean on the rest
