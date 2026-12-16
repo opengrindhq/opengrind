@@ -1,15 +1,47 @@
 ## Try every start
 
-For each start position, extend the end one letter at a time until the piece holds every needed letter. The first complete end gives the shortest piece for that start, so stop there. Keep the shortest piece over all starts, and only replace it on a strictly shorter piece, so ties go to the left.
+What's hard here: a piece can be long enough and still lack one letter, and you can't tell where the shortest good piece starts.
 
-This is simple and correct. It is also slow. Each start may scan most of the rest of s, and with 100,000 letters that is about 5 billion steps in the worst case: O(n^2) time, plus O(|t|) to set up the counts for each start. It is fine on short strings, but it is too slow at the largest limits.
+So try every start. Walk right from it, counting letters, until the piece holds everything `t` asks for. Stop there, because going further only makes the piece longer. Keep the shortest piece found. Replace it only when a new one is strictly shorter, so ties go to the left.
+
+The picture below runs this on `s = abxaaab`, `t = aba`. The grid has a cell for every piece of `s`: its row is the start, its column the end. Each step fills one row.
+
+<figure data-figure="every-start"></figure>
+
+It is correct, because every start gets its best piece. But each walk throws its counts away, and the next one reads most of the same letters again. With 100,000 letters that can be about 5 billion reads. The time is O(n²), plus the cost of counting `t` again for each start. The space is O(1), since there are only 52 different letters.
 
 ## Slide a window with counts
 
-Keep a count of each letter of t, and a count of how many letters are still missing. Move the right end across s. Each new letter lowers its count, and the missing count drops only when a letter that was still needed is taken in.
+The insight: when a piece works, keep its counts. Drop letters from its left for as long as it can spare them, then carry on to the right.
 
-When nothing is missing, the window is complete. Move the left end forward while the window still holds everything, that is, while the left letter is spare. Then record the window if it is the shortest so far, and drop one needed letter from the left to make it incomplete again.
+To know what it can spare, keep one count for each letter. Start with the copies `t` asks for. Taking a letter in lowers its count, and dropping one raises it. So the count says how the window stands:
 
-Take s = pivotal and t = tal. The right end moves letter by letter. Nothing is missing only once the last letter l arrives, so the first complete window is the whole word. The left end then moves past p, i, v and o, which t does not need, and stops at t, which it does. The window is tal, length 3, and that is the answer.
+- above zero, the window still owes copies of that letter
+- at zero, it has exactly enough
+- below zero, it has copies to spare
 
-Each end only moves forward across s, so each letter enters and leaves once. The time is O(n + m), and the counts take constant space for ASCII letters.
+Also keep `missing`, how many letters of `t` the window lacks in total. It changes only when a letter that was owed comes in, or one that isn't spare goes out. At zero, the window works, and we never compare whole tables.
+
+In the picture below, watch the last steps. Both `x` and an `a` are below zero, so both are dropped.
+
+<figure data-figure="counts"></figure>
+
+When the left letter isn't spare, the window is as short as it gets for this right end. Measure it. Then give that letter up and move on. This technique is called a sliding window.
+
+### Why nothing is missed
+
+The picture below runs the same code beside the grid. Each step settles every piece with the same end.
+
+<figure data-figure="window"></figure>
+
+While the window lacks a letter, every piece inside it lacks that letter too, so they turn grey. When the window works, an earlier start or a later end only makes a longer piece, so those are crossed out. That start is finished, and `left` never has to move back. The grid holds 28 pieces. The window measures three, and those settle all the rest.
+
+### The traps
+
+Counts matter, not just which letters are there. On `s = bab`, `t = aa`, one `a` is not enough, so the answer is the empty string.
+
+Keep dropping while the left letter is spare. On `s = xaaxbc`, `t = ab`, dropping only one letter returns `aaxb`, but the answer is `axb`.
+
+### Cost
+
+Each letter of `s` comes into the window once and leaves at most once. Counting `t` takes one pass. So the time is O(n + m), for the lengths of `s` and `t`. The counts cover at most 52 letters, so the space is O(1).

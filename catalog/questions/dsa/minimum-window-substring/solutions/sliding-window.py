@@ -1,5 +1,5 @@
 def min_window(s: str, t: str) -> str:
-    need = {}  # positive: letters still missing; negative: spare copies in the window
+    need = {}  # above zero: copies the window still owes; below zero: spare copies in it
     for ch in t:
         need[ch] = need.get(ch, 0) + 1
     missing = len(t)
@@ -12,12 +12,15 @@ def min_window(s: str, t: str) -> str:
         if missing == 0:
             # Drop spare letters from the left while the window still holds everything.
             while need[s[left]] < 0:
-                need[s[left]] += 1
+                spare = s[left]
+                need[spare] += 1
                 left += 1
-            if best_len is None or right - left + 1 < best_len:
-                best_start, best_len = left, right - left + 1
-            # Drop one needed letter, so the window is incomplete again.
-            need[s[left]] += 1
+            length = right - left + 1
+            if best_len is None or length < best_len:
+                best_start, best_len = left, length
+            # Give up one needed letter, so the window is incomplete again.
+            dropped = s[left]
+            need[dropped] += 1
             missing += 1
             left += 1
     return "" if best_len is None else s[best_start:best_start + best_len]
