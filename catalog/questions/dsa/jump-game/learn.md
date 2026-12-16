@@ -1,18 +1,18 @@
 ## Pattern
 
-One pass that keeps the farthest point reached so far.
+One pass that keeps the farthest index reached so far.
 
 ## Key insight
 
-Standing on a reachable place lets you reach every place up to that place plus its value. So the farthest reach only grows as you walk, and the answer is yes the moment it covers the last position. A place beyond the reach can never be stood on, so the walk can stop there.
+Standing on a reachable index reaches every index up to that index plus its value. So the farthest reach only grows as you walk. An index past the reach can never be stood on, so the walk can stop there. The answer is yes the moment the reach covers the last index.
 
 ## Questions that lead there
 
-1. How would you check every jump from every place? Which places get checked more than once?
-2. Suppose you have walked to index 3. How far could you have reached so far, and what does standing on index 3 add?
-3. When does the walk have to stop? What makes an index unreachable?
+1. How would you check every jump from every place? Show places, then step through it. Which places get checked more than once?
+2. Suppose the walk stands on index 2 of the second example. How far has it reached, and what does standing there add? Show reach, then step through it.
+3. When does the walk have to stop? Step through reach until the cross appears. What makes an index unreachable?
 4. Can a zero stop you if you never stand on it?
-5. Once the farthest reach covers the last position, is there anything left to check?
+5. Once the reach covers the last index, is there anything left to check?
 6. Why can one number, the farthest reach, stand in for all the places you have reached?
 
 ## Traps
