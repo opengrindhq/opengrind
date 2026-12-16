@@ -1,18 +1,19 @@
 ## Pattern
 
-Binary search where each step decides which of the two halves to keep, using the order inside the list.
+Binary search where each step decides which half to keep, using the order that is still inside the list.
 
 ## Key insight
 
-After the rotation, at least one side of the middle is still in increasing order. Check whether the target lies inside that ordered side, using its two ends. If it does, the target can only be there, so keep that side. If not, the target must be on the other side. Each step still throws away half the list, so the search stays logarithmic.
+After the rotation, at least one side of the middle is still in increasing order. Find that side, then check whether the target lies between its two ends. If it does, the target can only be there, so keep it. If it does not, keep the other side. Each pass still discards half the list, so the search stays logarithmic.
 
 ## Questions that lead there
 
-1. When you split at the middle, what do you know about the values on each side?
-2. If the middle value is bigger than the left end, what does that say about the left side?
-3. Given an ordered side with known ends, how do you test whether the target could be inside it?
-4. What happens to the other side when the target is inside the ordered side?
-5. What should the loop do when the two ends have crossed?
+1. Before you split, what is still true about the order of the values on each side?
+2. Compare the left end with the middle. What does that tell you about the left side?
+3. Given a side in order, with its two ends known, how do you test whether the target could be inside it?
+4. Once you know the target is inside the ordered side, what can you throw away?
+5. Show the scan first, then the split. Which one uses the order of the list?
+6. What should the loop do when the window is down to one position?
 
 ## Traps
 
