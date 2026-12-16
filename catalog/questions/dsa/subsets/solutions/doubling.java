@@ -3,12 +3,13 @@ class Solution {
         List<List<Integer>> result = new ArrayList<>();
         result.add(new ArrayList<>());
         for (int num : nums) {
-            int size = result.size();
-            for (int i = 0; i < size; i++) {
-                List<Integer> subset = new ArrayList<>(result.get(i));
-                subset.add(num);
-                result.add(subset);
+            List<List<Integer>> copies = new ArrayList<>();
+            for (List<Integer> subset : result) {
+                List<Integer> copy = new ArrayList<>(subset);
+                copy.add(num);
+                copies.add(copy);
             }
+            result.addAll(copies);
         }
         return result;
     }
