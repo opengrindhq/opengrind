@@ -4,33 +4,54 @@ given:
 tables:
   dataset: three-levels-and-a-stranger
   queries:
-    staff: SELECT staff_id, full_name, reports_to FROM clinic_staff ORDER BY staff_id
-    direct: |
-      SELECT staff_id, full_name, CASE WHEN staff_id = 1 THEN 'head' ELSE 'report' END
+    staff: |
+      SELECT staff_id, full_name, reports_to, CASE WHEN staff_id = reports_to THEN 'self' ELSE 'plain' END
+      FROM clinic_staff ORDER BY staff_id
+    head_name: {value: true, sql: "SELECT full_name FROM clinic_staff WHERE staff_id = 1"}
+    loner: {value: true, sql: "SELECT full_name FROM clinic_staff WHERE reports_to IS NULL"}
+    hit_n: {value: true, sql: "SELECT COUNT(*) FROM clinic_staff WHERE reports_to = 1"}
+    matches: |
+      SELECT staff_id, full_name, reports_to, CASE WHEN reports_to = 1 THEN 'hit' ELSE 'miss' END
+      FROM clinic_staff ORDER BY staff_id
+    base: |
+      SELECT staff_id, full_name, CASE WHEN staff_id <> 1 THEN 'kept' ELSE 'dropped' END
       FROM clinic_staff WHERE reports_to = 1 ORDER BY staff_id
+    base_names:
+      value: true
+      sql: |
+        SELECT group_concat(full_name, ' and ')
+        FROM (SELECT full_name FROM clinic_staff WHERE reports_to = 1 AND staff_id <> 1 ORDER BY staff_id)
     twojoins: |
       SELECT staff_id, full_name, CASE WHEN reports_to = 1 THEN 'level 1' ELSE 'level 2' END
       FROM clinic_staff
       WHERE staff_id <> 1
         AND (reports_to = 1 OR reports_to IN (SELECT staff_id FROM clinic_staff WHERE reports_to = 1 AND staff_id <> 1))
       ORDER BY 3, 1
-    walk: |
+    n_two:
+      value: true
+      sql: |
+        SELECT COUNT(*) FROM clinic_staff
+        WHERE staff_id <> 1
+          AND (reports_to = 1 OR reports_to IN (SELECT staff_id FROM clinic_staff WHERE reports_to = 1 AND staff_id <> 1))
+    whole: |
       WITH RECURSIVE under_head(staff_id, depth) AS (
         SELECT staff_id, 1 FROM clinic_staff WHERE reports_to = 1 AND staff_id <> 1
         UNION
         SELECT s.staff_id, u.depth + 1 FROM clinic_staff s JOIN under_head u ON s.reports_to = u.staff_id
       )
-      SELECT s.staff_id, s.full_name, s.reports_to, u.depth, 'level ' || u.depth
+      SELECT s.staff_id, s.full_name, CASE WHEN u.depth > 2 THEN 'missed' ELSE 'level ' || u.depth END
       FROM under_head u JOIN clinic_staff s ON s.staff_id = u.staff_id
       ORDER BY u.depth, s.staff_id
+    ken: {value: true, sql: "SELECT full_name FROM clinic_staff WHERE staff_id = 5"}
+    ken_boss: {value: true, sql: "SELECT b.full_name FROM clinic_staff s JOIN clinic_staff b ON b.staff_id = s.reports_to WHERE s.staff_id = 5"}
     round1: |
       WITH RECURSIVE under_head(staff_id, depth) AS (
         SELECT staff_id, 1 FROM clinic_staff WHERE reports_to = 1 AND staff_id <> 1
         UNION
         SELECT s.staff_id, u.depth + 1 FROM clinic_staff s JOIN under_head u ON s.reports_to = u.staff_id
       )
-      SELECT s.staff_id, s.full_name, s.reports_to, u.depth
-      FROM under_head u JOIN clinic_staff s ON s.staff_id = u.staff_id
+      SELECT s.full_name, p.full_name, u.depth
+      FROM under_head u JOIN clinic_staff s ON s.staff_id = u.staff_id JOIN clinic_staff p ON p.staff_id = s.reports_to
       WHERE u.depth = 1 ORDER BY s.staff_id
     round2: |
       WITH RECURSIVE under_head(staff_id, depth) AS (
@@ -38,8 +59,8 @@ tables:
         UNION
         SELECT s.staff_id, u.depth + 1 FROM clinic_staff s JOIN under_head u ON s.reports_to = u.staff_id
       )
-      SELECT s.staff_id, s.full_name, s.reports_to, u.depth
-      FROM under_head u JOIN clinic_staff s ON s.staff_id = u.staff_id
+      SELECT s.full_name, p.full_name, u.depth
+      FROM under_head u JOIN clinic_staff s ON s.staff_id = u.staff_id JOIN clinic_staff p ON p.staff_id = s.reports_to
       WHERE u.depth = 2 ORDER BY s.staff_id
     round3: |
       WITH RECURSIVE under_head(staff_id, depth) AS (
@@ -47,9 +68,15 @@ tables:
         UNION
         SELECT s.staff_id, u.depth + 1 FROM clinic_staff s JOIN under_head u ON s.reports_to = u.staff_id
       )
-      SELECT s.staff_id, s.full_name, s.reports_to, u.depth
-      FROM under_head u JOIN clinic_staff s ON s.staff_id = u.staff_id
+      SELECT s.full_name, p.full_name, u.depth
+      FROM under_head u JOIN clinic_staff s ON s.staff_id = u.staff_id JOIN clinic_staff p ON p.staff_id = s.reports_to
       WHERE u.depth = 3 ORDER BY s.staff_id
+    r1_names:
+      value: true
+      sql: "SELECT group_concat(full_name, ' and ') FROM (SELECT full_name FROM clinic_staff WHERE staff_id IN (2, 6) ORDER BY staff_id)"
+    r2_names:
+      value: true
+      sql: "SELECT group_concat(full_name, ' and ') FROM (SELECT full_name FROM clinic_staff WHERE staff_id IN (3, 4) ORDER BY staff_id)"
     loop1: |
       WITH RECURSIVE w(staff_id, depth) AS (
         SELECT staff_id, 1 FROM clinic_staff WHERE reports_to = 1
@@ -74,11 +101,58 @@ tables:
              ELSE 'new' END
       FROM w JOIN clinic_staff s ON s.staff_id = w.staff_id
       WHERE w.depth = 2 ORDER BY s.staff_id
+    r2_again:
+      value: true
+      sql: "SELECT group_concat(full_name, ', ') FROM (SELECT full_name FROM clinic_staff WHERE staff_id IN (1, 2, 6) ORDER BY staff_id)"
+    loopans: |
+      WITH RECURSIVE w(staff_id) AS (
+        SELECT staff_id FROM clinic_staff WHERE reports_to = 1
+        UNION
+        SELECT s.staff_id FROM clinic_staff s JOIN w ON s.reports_to = w.staff_id
+      )
+      SELECT s.staff_id, s.full_name, CASE WHEN s.staff_id = 1 THEN 'head' ELSE 'fine' END
+      FROM w JOIN clinic_staff s ON s.staff_id = w.staff_id ORDER BY s.staff_id
+    verdict: |
+      WITH RECURSIVE under_head(staff_id, depth) AS (
+        SELECT staff_id, 1 FROM clinic_staff WHERE reports_to = 1 AND staff_id <> 1
+        UNION
+        SELECT s.staff_id, u.depth + 1 FROM clinic_staff s JOIN under_head u ON s.reports_to = u.staff_id
+      )
+      SELECT s.staff_id, s.full_name,
+        CASE WHEN s.staff_id = 1 THEN 'the head'
+             WHEN u.depth IS NULL THEN 'never found'
+             ELSE 'round ' || u.depth END
+      FROM clinic_staff s LEFT JOIN under_head u ON u.staff_id = s.staff_id
+      ORDER BY s.staff_id
+    n_found:
+      value: true
+      sql: |
+        WITH RECURSIVE under_head(staff_id) AS (
+          SELECT staff_id FROM clinic_staff WHERE reports_to = 1 AND staff_id <> 1
+          UNION
+          SELECT s.staff_id FROM clinic_staff s JOIN under_head u ON s.reports_to = u.staff_id
+        )
+        SELECT COUNT(*) FROM under_head
+    stranger_names:
+      value: true
+      sql: "SELECT group_concat(full_name, ' and ') FROM (SELECT full_name FROM clinic_staff WHERE staff_id IN (7, 8) ORDER BY staff_id)"
     anyboss: |
-      SELECT staff_id, full_name, CASE WHEN staff_id = 8 THEN 'stranger' ELSE 'kept' END
-      FROM clinic_staff WHERE reports_to IS NOT NULL AND reports_to <> staff_id ORDER BY staff_id
-    strangerchain: |
-      SELECT staff_id, full_name, reports_to FROM clinic_staff WHERE staff_id IN (7, 8) ORDER BY staff_id DESC
+      SELECT s.staff_id, s.full_name, CASE WHEN s.staff_id = s.reports_to THEN 'self' ELSE s.reports_to END,
+        CASE WHEN s.staff_id IN (1, 8) THEN 'stranger' ELSE 'kept' END
+      FROM clinic_staff s WHERE s.reports_to IS NOT NULL ORDER BY s.staff_id
+    pia: {value: true, sql: "SELECT full_name FROM clinic_staff WHERE staff_id = 8"}
+    chainends: |
+      WITH RECURSIVE up(start_id, cur_id) AS (
+        SELECT staff_id, reports_to FROM clinic_staff WHERE staff_id <> 1
+        UNION
+        SELECT up.start_id, s.reports_to FROM up JOIN clinic_staff s ON s.staff_id = up.cur_id WHERE up.cur_id <> 1
+      )
+      SELECT s.staff_id, s.full_name,
+        CASE WHEN up.cur_id = 1 THEN 'Maya' ELSE 'no manager' END,
+        CASE WHEN up.cur_id = 1 THEN 'reaches' ELSE 'lost' END
+      FROM up JOIN clinic_staff s ON s.staff_id = up.start_id
+      WHERE (up.cur_id = 1 OR up.cur_id IS NULL) AND s.reports_to IS NOT NULL
+      ORDER BY s.staff_id
     kenup: |
       WITH RECURSIVE up(start_id, cur_id, step) AS (
         SELECT staff_id, reports_to, 1 FROM clinic_staff WHERE full_name = 'Ken'
@@ -87,6 +161,9 @@ tables:
       )
       SELECT b.full_name, up.step, CASE WHEN up.cur_id = 1 THEN 'head' ELSE 'up' END
       FROM up JOIN clinic_staff b ON b.staff_id = up.cur_id ORDER BY up.step
+    ken_chain:
+      value: true
+      sql: "SELECT group_concat(full_name, ', ') FROM (SELECT full_name FROM clinic_staff WHERE staff_id IN (2, 3) ORDER BY staff_id DESC)"
     piaup: |
       WITH RECURSIVE up(start_id, cur_id, step) AS (
         SELECT staff_id, reports_to, 1 FROM clinic_staff WHERE full_name = 'Pia'
@@ -106,165 +183,224 @@ tables:
 figures:
   - id: staff
     form: grid
-    title: clinic_staff, one row a member of staff
+    title: clinic_staff
     look: sketch
+    say:
+      stages:
+        rows: "{{given.head_name}}'s row names staff {{given.head}}, so the head reports to themself. {{given.loner}} has no manager on record."
     grid:
       style: table
       columns: [staff_id, full_name, reports_to]
       tones: [{is: "NULL", tone: muted}]
       from: {each: "{{given.staff}}", pick: ["[0]", "[1]", "[2]"]}
     reveal:
-      - {id: rows, role: setup, label: the clinic's rows, each: true}
+      - {id: rows, role: setup, label: the clinic's rows}
+    marks:
+      - {kind: highlight, at: ["0/*"], tone: accent, reveal: rows}
 
   - id: direct
     title: Who reports to the head
     look: sketch
+    say:
+      stages:
+        match: "{{given.hit_n}} rows have reports_to = {{given.head}}. {{given.head_name}}'s own row is one of them."
+        start: "The base case adds staff_id <> {{given.head}}, which drops {{given.head_name}}. {{given.base_names}} start the walk."
     figures:
       - id: everyone
         form: grid
-        title: clinic_staff
-        reveal: [{id: everyone, role: setup, label: the staff table}]
+        title: Each member and their manager
+        reveal: [{id: match, role: setup, label: the rows whose reports_to is the head's id}]
         grid:
           style: table
-          columns: [staff_id, full_name, reports_to]
-          tones: [{is: "NULL", tone: muted}]
-          from: {each: "{{given.staff}}", pick: ["[0]", "[1]", "[2]"]}
-      - id: reports
+          columns: [name, reports_to]
+          from: {each: "{{given.matches}}", pick: ["[1]", "[2]"], tone: "{{.[3]}}", tones: [{is: hit, tone: accent}, {is: miss, tone: muted}]}
+      - id: begin
         form: grid
-        title: 'reports_to = {{given.head}}'
-        reveal: [{id: reports, role: answer, label: the rows whose reports_to is the head's id}]
+        title: Base case
+        reveal: [{id: start, role: answer, label: the base case keeps everyone but the head}]
         grid:
           style: table
-          columns: [staff_id, full_name]
-          from: {each: "{{given.direct}}", pick: ["[0]", "[1]"], tone: "{{.[2]}}", tones: [{is: head, tone: bad}]}
+          columns: [name, kept]
+          from: {each: "{{given.base}}", pick: ["[1]", "[2]"], tone: "{{.[2]}}", tones: [{is: dropped, tone: bad}, {is: kept, tone: c1}]}
     joins:
-      - {from: everyone, to: reports, "on": {from: staff_id, to: staff_id}}
-    rows: [[everyone, reports]]
+      - {from: everyone, to: begin, "on": {from: name, to: name}}
+    rows: [[everyone, begin]]
 
   - id: fixed-joins
-    title: One join against the whole walk
+    title: A fixed number of joins
     look: sketch
+    say:
+      stages:
+        reached: "Each self-join adds one level. These joins find {{given.n_two}} people and stop."
+        whole: "{{given.ken}} reports to {{given.ken_boss}}, whom the joins did find, so {{given.ken}} is one level too deep. Each join reaches one level more, so a deeper tree always needs another join."
     figures:
       - id: reached
         form: grid
-        title: One join reaches
-        reveal: [{id: reached, role: setup, label: 'the rows one join reaches, coloured by level'}]
+        title: What the joins reach
+        reveal: [{id: reached, role: setup, label: 'the rows the joins reach, by level'}]
         grid:
           style: table
           columns: [id, name, level]
-          from: {each: "{{given.twojoins}}", pick: ["[0]", "[1]", "[2]"], tone: "{{.[2]}}"}
+          from: {each: "{{given.twojoins}}", pick: ["[0]", "[1]", "[2]"], tone: "{{.[2]}}", tones: [{is: level 1, tone: c1}, {is: level 2, tone: c2}]}
       - id: whole
         form: grid
         title: Everyone under the head
-        reveal: [{id: whole, role: answer, label: 'everyone under the head, by level'}]
+        reveal: [{id: whole, role: answer, label: 'the whole tree, with the row the joins miss'}]
         grid:
           style: table
           columns: [id, name, level]
-          from: {each: "{{given.walk}}", pick: ["[0]", "[1]", "[4]"], tone: "{{.[4]}}"}
+          from: {each: "{{given.whole}}", pick: ["[0]", "[1]", "[2]"], tone: "{{.[2]}}", tones: [{is: level 1, tone: c1}, {is: level 2, tone: c2}, {is: missed, tone: bad}]}
     rows: [[reached, whole]]
 
   - id: rounds
     title: The walk, round by round
     look: sketch
+    say:
+      stages:
+        first: "Round one is the base case: {{given.r1_names}}, the people who report to {{given.head_name}}."
+        second: "Round two finds {{given.r2_names}}. Each reports to someone found in round one."
+        third: "Round three finds {{given.ken}}, who reports to {{given.ken_boss}} from round two."
+        fourth: "Nobody reports to {{given.ken}}, so round four finds nobody new and the walk stops."
     figures:
-      - id: first
+      - id: one
         form: grid
-        title: First round, the base case
+        title: Round one
         reveal: [{id: first, role: setup, label: the base case}]
         grid:
           style: table
-          columns: [id, name, reports_to]
-          from: {each: "{{given.round1}}", pick: ["[0]", "[1]", "[2]"], tone: "{{.[3]}}"}
-      - id: second
+          columns: [found, reports to]
+          from: {each: "{{given.round1}}", pick: ["[0]", "[1]"], tone: "{{.[2]}}", tones: [{is: "1", tone: c1}]}
+      - id: two
         form: grid
-        title: Second round
-        reveal: [{id: second, role: answer, label: 'who reports to the first round'}]
+        title: Round two
+        reveal: [{id: second, role: answer, label: who reports to round one}]
         grid:
           style: table
-          columns: [id, name, reports_to]
-          from: {each: "{{given.round2}}", pick: ["[0]", "[1]", "[2]"], tone: "{{.[3]}}"}
-      - id: third
+          columns: [found, reports to]
+          from: {each: "{{given.round2}}", pick: ["[0]", "[1]"], tone: "{{.[2]}}", tones: [{is: "2", tone: c2}]}
+      - id: three
         form: grid
-        title: Third round
-        reveal: [{id: third, role: answer, label: 'who reports to the second round'}]
+        title: Round three
+        reveal: [{id: third, role: answer, label: who reports to round two}]
         grid:
           style: table
-          columns: [id, name, reports_to]
-          from: {each: "{{given.round3}}", pick: ["[0]", "[1]", "[2]"], tone: "{{.[3]}}"}
-      - id: fourth
+          columns: [found, reports to]
+          from: {each: "{{given.round3}}", pick: ["[0]", "[1]"], tone: "{{.[2]}}", tones: [{is: "3", tone: c3}]}
+      - id: four
         form: grid
-        title: Fourth round
-        reveal: [{id: fourth, role: answer, label: 'nobody reports to the third round, so the walk stops'}]
+        title: Round four
+        reveal: [{id: fourth, role: answer, label: 'nobody reports to round three, so the walk stops'}]
         grid:
           style: table
-          columns: [id, name, reports_to]
-          cells: [["", "", ""]]
-    rows: [[first, second], [third, fourth]]
+          columns: [found, reports to]
+          cells: [["(none)", ""]]
+    rows: [[one, two], [three, four]]
+
+  - id: outcome
+    title: Who the walk found
+    look: sketch
+    say:
+      stages:
+        verdict: "The walk found {{given.n_found}} people, not counting {{given.head_name}}, the head. {{given.stranger_names}} are never found: {{given.loner}}'s manager is NULL, and the other reports to {{given.loner}}, so no chain leads up to the head."
+        sorted: "Joining the ids to clinic_staff gives names, and ORDER BY puts them in id order, not round order."
+    figures:
+      - id: everyone
+        form: grid
+        title: clinic_staff, with the round that found each member
+        reveal: [{id: verdict, role: setup, label: 'each member, with the round that found them'}]
+        grid:
+          style: table
+          columns: [id, name, found in]
+          from:
+            each: "{{given.verdict}}"
+            pick: ["[0]", "[1]", "[2]"]
+            tone: "{{.[2]}}"
+            tones: [{is: round 1, tone: c1}, {is: round 2, tone: c2}, {is: round 3, tone: c3}, {is: the head, tone: muted}, {is: never found, tone: muted}]
+      - id: final
+        form: grid
+        title: The answer
+        reveal: [{id: sorted, role: answer, label: 'the found members with their names, in id order'}]
+        grid:
+          style: table
+          columns: [id, name]
+          from: {each: "{{given.answer}}", pick: ["[0]", "[1]"]}
+    joins:
+      - {from: everyone, to: final, "on": {from: id, to: id}}
+    rows: [[everyone, final]]
 
   - id: going-round
     title: A walk that starts at the head
     look: sketch
+    say:
+      stages:
+        start: "This base case keeps {{given.head_name}}, because the head's own row says reports_to = {{given.head}}."
+        again: "Round two finds {{given.r2_again}} again, and so would every round after. UNION ALL never stops."
+        wrongans: "UNION drops rows already found, so a round of only old rows adds nothing and the walk ends. But {{given.head_name}} stays in the answer, though the head is under no one."
     figures:
-      - id: start
+      - id: begun
         form: grid
-        title: First round
-        reveal: [{id: start, role: setup, label: 'a base case that keeps the head'}]
+        title: Round one
+        reveal: [{id: start, role: setup, label: a base case that keeps the head}]
         grid:
           style: table
           columns: [id, name]
           from: {each: "{{given.loop1}}", pick: ["[0]", "[1]"], tone: "{{.[2]}}", tones: [{is: head, tone: bad}]}
-      - id: again
+      - id: repeat
         form: grid
-        title: Second round
-        reveal: [{id: again, role: answer, label: 'the head and her reports are found a second time'}]
+        title: Round two
+        reveal: [{id: again, role: answer, label: the head and the first round are found a second time}]
         grid:
           style: table
           columns: [id, name]
           from: {each: "{{given.loop2}}", pick: ["[0]", "[1]"], tone: "{{.[2]}}", tones: [{is: head, tone: bad}, {is: again, tone: bad}]}
-    rows: [[start, again]]
+      - id: wrong
+        form: grid
+        title: Answer with UNION
+        reveal: [{id: wrongans, role: answer, label: the head comes back in the answer}]
+        grid:
+          style: table
+          columns: [id, name]
+          from: {each: "{{given.loopans}}", pick: ["[0]", "[1]"], tone: "{{.[2]}}", tones: [{is: head, tone: bad}]}
+    rows: [[begun, repeat], [wrong]]
 
   - id: stranger
     title: Members with a manager on record
     look: sketch
+    say:
+      stages:
+        anyone: "This rule keeps anyone with a manager on record. It wrongly keeps {{given.pia}}, and {{given.head_name}}, whose manager is herself."
+        chains: "{{given.pia}}'s manager is {{given.loner}}, who has no manager. The chain never reaches {{given.head_name}}."
     figures:
       - id: anyone
         form: grid
         title: Reports to someone
-        reveal: [{id: anyone, role: setup, label: 'everyone with a manager on record'}]
+        reveal: [{id: anyone, role: setup, label: everyone with a manager on record}]
         grid:
           style: table
-          columns: [id, name]
-          from: {each: "{{given.anyboss}}", pick: ["[0]", "[1]"], tone: "{{.[2]}}", tones: [{is: stranger, tone: bad}]}
+          columns: [name, reports_to]
+          from: {each: "{{given.anyboss}}", pick: ["[1]", "[2]"], tone: "{{.[3]}}", tones: [{is: stranger, tone: bad}]}
       - id: chain
         form: grid
-        title: Where Pia's managers lead
-        reveal: [{id: chain, role: answer, label: 'the chain ends at a member with no manager'}]
+        title: Where each chain ends
+        reveal: [{id: chains, role: answer, label: the manager each chain of managers ends at}]
         grid:
           style: table
-          columns: [id, name, reports_to]
-          tones: [{is: "NULL", tone: bad}]
-          from: {each: "{{given.strangerchain}}", pick: ["[0]", "[1]", "[2]"]}
+          columns: [name, chain ends at]
+          from: {each: "{{given.chainends}}", pick: ["[1]", "[2]"], tone: "{{.[3]}}", tones: [{is: reaches, tone: good}, {is: lost, tone: bad}]}
     rows: [[anyone, chain]]
-
-  - id: outcome
-    form: grid
-    title: The answer, in order of id
-    look: sketch
-    grid:
-      style: table
-      columns: [id, name]
-      from: {each: "{{given.answer}}", pick: ["[0]", "[1]"]}
-    reveal:
-      - {id: rows, role: answer, label: one row for each member under the head, each: true}
 
   - id: climb
     title: Climbing the managers of two members
     look: sketch
+    say:
+      stages:
+        ken: "{{given.ken}}'s managers run {{given.ken_chain}}, then {{given.head_name}}. The climb stops at the head, whose own row would loop, so {{given.ken}} is kept."
+        pia: "{{given.pia}} climbs to {{given.loner}} and then runs out of managers. The climb never meets the head, so {{given.pia}} is dropped."
     figures:
       - id: ken
         form: grid
         title: From Ken
-        reveal: [{id: ken, role: setup, label: 'each manager of Ken in turn'}]
+        reveal: [{id: ken, role: setup, label: each manager of Ken in turn}]
         grid:
           style: table
           columns: [manager, step]
@@ -272,7 +408,7 @@ figures:
       - id: pia
         form: grid
         title: From Pia
-        reveal: [{id: pia, role: answer, label: 'each manager of Pia in turn'}]
+        reveal: [{id: pia, role: answer, label: each manager of Pia in turn}]
         grid:
           style: table
           columns: [manager, step]

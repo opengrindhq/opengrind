@@ -10,33 +10,19 @@ Two librarians can earn the same pay, and they count as one amount. So "top thre
 
 First join the librarians to their branch, so each row has a branch name. Then we need a number for each librarian that depends on the other librarians of the same branch.
 
-A window function does this. It computes a value for every row from a group of related rows, and it keeps every row. `PARTITION BY branch_id` splits the rows into one list per branch. `ORDER BY annual_pay DESC` inside `OVER` puts the highest pay first in each list.
+A window function does this. It computes a value for every row from a group of related rows, and it keeps every row. `PARTITION BY branch_id` splits the rows into one list per branch. `ORDER BY annual_pay DESC` inside `OVER` puts the highest pay first in each list. Here `ROW_NUMBER` counts each list, only to show where a count restarts.
 
 <figure data-figure="partitions"></figure>
 
-The colours are the lists. Riverside and Hilltop each get their own, and no row has been merged away. A `GROUP BY` could not do this, because it would collapse each branch to one row.
+A `GROUP BY` could not do this, because it would collapse each branch to one row.
 
 ### Number a tie three ways
 
-Now we need a number for each row, so we can keep the first three. Three functions number rows inside a list, and they differ only on ties. Take Northside, where two librarians share the top pay. Rows of one colour are on one amount.
+Now we need a number for each row, so we can keep the first three. Three functions number rows inside a list, and they differ only on ties. Take Hilltop, where two librarians share the top pay and two lower amounts sit below them. Same colour means the same amount.
 
-`ROW_NUMBER` gives every row its own number, even when the pay is equal.
+<figure data-figure="ties"></figure>
 
-<figure data-figure="count-people"></figure>
-
-Ola Gray and Ivo Chen use up the numbers one and two. Raj Dutt is on only the third amount, yet gets number four. Keeping numbers up to three cuts Raj, and the red outline marks that row. This counts people, not amounts.
-
-`RANK` gives equal pay the same place, which is closer.
-
-<figure data-figure="gap-after-tie"></figure>
-
-The two on top are both first. But the next place is skipped, so Pia Moss is third and Raj Dutt is fourth. Raj is cut again, because `RANK` leaves a gap after a tie.
-
-`DENSE_RANK` gives equal pay the same place and leaves no gap.
-
-<figure data-figure="one-per-amount"></figure>
-
-Now the places are the amounts: first, first, second, third. Raj Dutt is third and stays. A place from `DENSE_RANK` is a pay level, which is what the question counts.
+A place from `DENSE_RANK` is a pay level, which is what the question counts. `ROW_NUMBER` counts people, and `RANK` leaves a gap after a tie.
 
 ### Keep the first three levels
 
@@ -44,7 +30,7 @@ We want to filter on the level, but a `WHERE` cannot see it. The database applie
 
 <figure data-figure="levels"></figure>
 
-Back on the first example, Riverside has four levels. Ben Ayala sits on the fourth, so only Ben is left out, outlined in red. Hilltop has two levels and three librarians, so all three stay, and Lia Park and Sam Reyes share the top level. A branch with fewer than three levels needs no special rule.
+A branch with fewer than three levels needs no special rule. A branch with a tie can return more than three people.
 
 ### Start from the librarians
 
@@ -52,7 +38,7 @@ A common slip is to start from `branches` with a `LEFT JOIN`, so no branch is lo
 
 <figure data-figure="blank-row"></figure>
 
-A branch with no librarians still gives one row, with `NULL` for the name and pay. That row is the only one in its list, so it takes the first level and slips into the result. The statement says such a branch must not appear. Start from `librarians` and use a plain `JOIN`: a branch with nobody in it then has no rows.
+The statement says a branch with nobody in it must not appear. Start from `librarians` and use a plain `JOIN`: that branch then has no rows.
 
 Here is the whole query.
 
@@ -71,7 +57,7 @@ WHERE pay_level <= 3
 ORDER BY branch_name, annual_pay DESC, librarian_name;
 ```
 
-On the first example it returns these rows.
+On the same rows it returns these.
 
 <figure data-figure="answer"></figure>
 

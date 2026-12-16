@@ -4,10 +4,15 @@ tables:
   queries:
     musicians: SELECT musician_id, stage_name FROM musicians ORDER BY musician_id
     requests: SELECT musician_id, outcome FROM hold_requests ORDER BY request_id
-    inner_rows: |
-      SELECT m.stage_name, h.outcome
-      FROM musicians m JOIN hold_requests h ON h.musician_id = m.musician_id
-      ORDER BY m.musician_id, h.request_id
+    plain_rows: |
+      SELECT stage_name, outcome FROM (
+        SELECT m.musician_id AS mid, h.request_id AS rid, m.stage_name AS stage_name, h.outcome AS outcome
+        FROM musicians m JOIN hold_requests h ON h.musician_id = m.musician_id
+        UNION ALL
+        SELECT m.musician_id, 0, m.stage_name, 'no row'
+        FROM musicians m
+        WHERE NOT EXISTS (SELECT 1 FROM hold_requests h WHERE h.musician_id = m.musician_id)
+      ) ORDER BY mid, rid
     left_rows: |
       SELECT m.stage_name, h.outcome
       FROM musicians m LEFT JOIN hold_requests h ON h.musician_id = m.musician_id
@@ -21,12 +26,14 @@ tables:
       FROM musicians m LEFT JOIN hold_requests h ON h.musician_id = m.musician_id
       GROUP BY m.musician_id, m.stage_name ORDER BY m.musician_id
     bare: |
-      SELECT m.stage_name, COUNT(h.request_id),
+      SELECT m.stage_name,
+             SUM(CASE WHEN h.outcome = 'confirmed' THEN 1 ELSE 0 END),
+             COUNT(h.request_id),
              ROUND(1.0 * SUM(CASE WHEN h.outcome = 'confirmed' THEN 1 ELSE 0 END) / COUNT(h.request_id), 2)
       FROM musicians m LEFT JOIN hold_requests h ON h.musician_id = m.musician_id
       GROUP BY m.musician_id, m.stage_name ORDER BY m.musician_id
     guarded: |
-      SELECT m.stage_name, COUNT(h.request_id),
+      SELECT m.stage_name,
              CASE WHEN COUNT(h.request_id) = 0 THEN 0
                   ELSE ROUND(1.0 * SUM(CASE WHEN h.outcome = 'confirmed' THEN 1 ELSE 0 END) / COUNT(h.request_id), 2) END
       FROM musicians m LEFT JOIN hold_requests h ON h.musician_id = m.musician_id
@@ -35,6 +42,8 @@ tables:
       dataset: rounding-thirds
       sql: |
         SELECT m.stage_name,
+               SUM(CASE WHEN h.outcome = 'confirmed' THEN 1 ELSE 0 END),
+               COUNT(h.request_id),
                SUM(CASE WHEN h.outcome = 'confirmed' THEN 1 ELSE 0 END) / COUNT(h.request_id)
         FROM musicians m LEFT JOIN hold_requests h ON h.musician_id = m.musician_id
         GROUP BY m.musician_id, m.stage_name ORDER BY m.musician_id
@@ -45,6 +54,100 @@ tables:
                ROUND(1.0 * SUM(CASE WHEN h.outcome = 'confirmed' THEN 1 ELSE 0 END) / COUNT(h.request_id), 2)
         FROM musicians m LEFT JOIN hold_requests h ON h.musician_id = m.musician_id
         GROUP BY m.musician_id, m.stage_name ORDER BY m.musician_id
+    lone:
+      value: true
+      sql: |
+        SELECT m.stage_name FROM musicians m
+        WHERE NOT EXISTS (SELECT 1 FROM hold_requests h WHERE h.musician_id = m.musician_id)
+        ORDER BY m.musician_id LIMIT 1
+    busiest:
+      value: true
+      sql: |
+        SELECT m.stage_name FROM musicians m JOIN hold_requests h ON h.musician_id = m.musician_id
+        GROUP BY m.musician_id, m.stage_name ORDER BY COUNT(*) DESC, m.musician_id LIMIT 1
+    busiest_n:
+      value: true
+      sql: |
+        SELECT COUNT(*) FROM hold_requests h
+        GROUP BY h.musician_id ORDER BY COUNT(*) DESC, h.musician_id LIMIT 1
+    busiest_share:
+      value: true
+      sql: |
+        SELECT ROUND(1.0 * SUM(CASE WHEN h.outcome = 'confirmed' THEN 1 ELSE 0 END) / COUNT(*), 2) FROM hold_requests h
+        GROUP BY h.musician_id ORDER BY COUNT(*) DESC, h.musician_id LIMIT 1
+    flat:
+      value: true
+      sql: |
+        SELECT m.stage_name FROM musicians m JOIN hold_requests h ON h.musician_id = m.musician_id
+        GROUP BY m.musician_id, m.stage_name
+        HAVING SUM(CASE WHEN h.outcome = 'confirmed' THEN 1 ELSE 0 END) = 0
+        ORDER BY m.musician_id LIMIT 1
+    flat_n:
+      value: true
+      sql: |
+        SELECT COUNT(*) FROM hold_requests h
+        GROUP BY h.musician_id
+        HAVING SUM(CASE WHEN h.outcome = 'confirmed' THEN 1 ELSE 0 END) = 0
+        ORDER BY h.musician_id LIMIT 1
+    flat_yes:
+      value: true
+      sql: |
+        SELECT SUM(CASE WHEN h.outcome = 'confirmed' THEN 1 ELSE 0 END) FROM hold_requests h
+        GROUP BY h.musician_id
+        HAVING SUM(CASE WHEN h.outcome = 'confirmed' THEN 1 ELSE 0 END) = 0
+        ORDER BY h.musician_id LIMIT 1
+    flat_share:
+      value: true
+      sql: |
+        SELECT ROUND(1.0 * SUM(CASE WHEN h.outcome = 'confirmed' THEN 1 ELSE 0 END) / COUNT(*), 2) FROM hold_requests h
+        GROUP BY h.musician_id
+        HAVING SUM(CASE WHEN h.outcome = 'confirmed' THEN 1 ELSE 0 END) = 0
+        ORDER BY h.musician_id LIMIT 1
+    lone_total:
+      value: true
+      sql: |
+        SELECT COUNT(h.request_id) FROM musicians m LEFT JOIN hold_requests h ON h.musician_id = m.musician_id
+        WHERE h.request_id IS NULL
+    lone_yes:
+      value: true
+      sql: |
+        SELECT SUM(CASE WHEN h.outcome = 'confirmed' THEN 1 ELSE 0 END)
+        FROM musicians m LEFT JOIN hold_requests h ON h.musician_id = m.musician_id
+        WHERE h.request_id IS NULL
+    lone_share:
+      value: true
+      sql: |
+        SELECT CASE WHEN COUNT(h.request_id) = 0 THEN 0
+                    ELSE ROUND(1.0 * SUM(CASE WHEN h.outcome = 'confirmed' THEN 1 ELSE 0 END) / COUNT(h.request_id), 2) END
+        FROM musicians m LEFT JOIN hold_requests h ON h.musician_id = m.musician_id
+        WHERE h.request_id IS NULL
+    third_name:
+      dataset: rounding-thirds
+      value: true
+      sql: SELECT stage_name FROM musicians ORDER BY musician_id LIMIT 1
+    third_yes:
+      dataset: rounding-thirds
+      value: true
+      sql: |
+        SELECT SUM(CASE WHEN outcome = 'confirmed' THEN 1 ELSE 0 END) FROM hold_requests
+        WHERE musician_id = (SELECT MIN(musician_id) FROM musicians)
+    third_total:
+      dataset: rounding-thirds
+      value: true
+      sql: |
+        SELECT COUNT(*) FROM hold_requests WHERE musician_id = (SELECT MIN(musician_id) FROM musicians)
+    third_whole:
+      dataset: rounding-thirds
+      value: true
+      sql: |
+        SELECT SUM(CASE WHEN outcome = 'confirmed' THEN 1 ELSE 0 END) / COUNT(*) FROM hold_requests
+        WHERE musician_id = (SELECT MIN(musician_id) FROM musicians)
+    third_share:
+      dataset: rounding-thirds
+      value: true
+      sql: |
+        SELECT ROUND(1.0 * SUM(CASE WHEN outcome = 'confirmed' THEN 1 ELSE 0 END) / COUNT(*), 2) FROM hold_requests
+        WHERE musician_id = (SELECT MIN(musician_id) FROM musicians)
     result: |
       SELECT m.musician_id AS musician_id,
              m.stage_name AS stage_name,
@@ -60,6 +163,10 @@ figures:
   - id: meet
     title: Which requests belong to which musician
     look: sketch
+    say:
+      stages:
+        people: "The answer needs one row for each of these musicians, whatever their requests."
+        asks: "An arrow joins each request to its musician. {{given.busiest}} has {{given.busiest_n}} requests; {{given.lone}} has none."
     figures:
       - id: people
         form: grid
@@ -84,16 +191,20 @@ figures:
   - id: kept-or-lost
     title: The same join, kept or lost
     look: sketch
+    say:
+      stages:
+        inner: "A plain join has no row for {{given.lone}}: no request names that musician. Nothing later can bring {{given.lone}} back."
+        outer: "A left join starts from the musicians, so {{given.lone}} stays, with NULL where a request would be."
     figures:
       - id: inner
         form: grid
         title: Plain join
-        reveal: [{id: inner, role: setup, label: "a plain join: one row for each request"}]
+        reveal: [{id: inner, role: setup, label: "a plain join: one row for each request, and none for the musician with no request"}]
         grid:
           style: table
           columns: [stage_name, outcome]
-          tones: [{is: Mira, tone: c1}, {is: Sol, tone: c2}, {is: Ivo, tone: c3}]
-          from: {each: "{{given.inner_rows}}", pick: ["[0]", "[1]"]}
+          tones: [{is: Mira, tone: c1}, {is: Sol, tone: c2}, {is: Ivo, tone: c3}, {is: "no row", tone: bad}]
+          from: {each: "{{given.plain_rows}}", pick: ["[0]", "[1]"]}
       - id: outer
         form: grid
         title: Left join
@@ -105,8 +216,12 @@ figures:
           from: {each: "{{given.left_rows}}", pick: ["[0]", "[1]"]}
     rows: [[inner, outer]]
   - id: buckets
-    title: One bucket for each musician
+    title: Flag each request, then one bucket for each musician
     look: sketch
+    say:
+      stages:
+        rows: "A CASE gives each confirmed request a one and every other a zero. {{given.lone}}'s row has no request, so it gets a zero."
+        groups: "Each bucket adds its flags into yes and counts its real requests into total. {{given.lone}} has none, so total is {{given.lone_total}}."
     figures:
       - id: rows
         form: grid
@@ -129,32 +244,42 @@ figures:
     joins:
       - {from: rows, to: groups, "on": {from: name, to: name}}
     rows: [[rows, groups]]
+    marks:
+      - {kind: highlight, at: ["rows:3/*", "groups:1/*"], tone: accent, reveal: groups}
   - id: zero-guard
     title: Dividing when a musician has no requests
     look: sketch
+    say:
+      stages:
+        plain: "The share is yes over total, divided as a decimal. For {{given.lone}} that is {{given.lone_yes}} over {{given.lone_total}}: here dividing by zero gives NULL; some databases raise an error."
+        checked: "A CASE tests for an empty total first, so {{given.lone}} shows {{given.lone_share}}. {{given.flat}} also shows {{given.flat_share}}, from a real division: {{given.flat_yes}} of {{given.flat_n}}."
     figures:
       - id: plain
         form: grid
-        title: Divide as it is
+        title: Divide as a decimal
         reveal: [{id: plain, role: setup, label: "the share with no check: a blank for Sol"}]
         grid:
           style: table
-          columns: [stage_name, total, share]
-          tones: [{is: "NULL", tone: bad}]
-          from: {each: "{{given.bare}}", pick: ["[0]", "[1]", "[2]"]}
+          columns: [stage_name, "yes", total, decimal share]
+          tones: [{is: Mira, tone: c1}, {is: Sol, tone: c2}, {is: Ivo, tone: c3}, {is: "NULL", tone: bad}]
+          from: {each: "{{given.bare}}", pick: ["[0]", "[1]", "[2]", "[3]"]}
       - id: checked
         form: grid
         title: Check the total first
         reveal: [{id: checked, role: answer, label: "the same share with a check: Sol shows zero"}]
         grid:
           style: table
-          columns: [stage_name, total, share]
-          tones: [{is: Sol, tone: good}]
-          from: {each: "{{given.guarded}}", pick: ["[0]", "[1]", "[2]"]}
+          columns: [stage_name, share]
+          tones: [{is: Mira, tone: c1}, {is: Sol, tone: good}, {is: Ivo, tone: c3}]
+          from: {each: "{{given.guarded}}", pick: ["[0]", "[1]"]}
     rows: [[plain, checked]]
   - id: rounding
     title: The same division, two ways
     look: sketch
+    say:
+      stages:
+        whole: "A second, small set of musicians, chosen so the shares fall between whole numbers. Two whole numbers divide to a whole number, so every share is cut. {{given.third_name}}'s {{given.third_yes}} of {{given.third_total}} shows {{given.third_whole}}."
+        decimal: "Making one side a decimal keeps the fraction, and ROUND keeps two places. {{given.third_name}} now shows {{given.third_share}}."
     figures:
       - id: whole
         form: grid
@@ -162,25 +287,30 @@ figures:
         reveal: [{id: whole, role: setup, label: "dividing one count by another: every share is cut to a whole number"}]
         grid:
           style: table
-          columns: [stage_name, share]
-          from: {each: "{{given.thirds_whole}}", pick: ["[0]", "[1]"]}
+          columns: [stage_name, "yes", total, whole-number share]
+          tones: [{is: "0", tone: bad}]
+          from: {each: "{{given.thirds_whole}}", pick: ["[0]", "[1]", "[2]", "[3]"]}
       - id: decimal
         form: grid
-        title: Decimals, rounded
+        title: Decimal, rounded
         reveal: [{id: decimal, role: answer, label: "a decimal first, then rounded to two places"}]
         grid:
           style: table
           columns: [stage_name, share]
+          tones: [{is: "0.33", tone: good}, {is: "0.67", tone: good}, {is: "0.17", tone: good}]
           from: {each: "{{given.thirds_round}}", pick: ["[0]", "[1]"]}
     rows: [[whole, decimal]]
   - id: result
     form: grid
     title: Every musician, with a share
     look: sketch
+    say:
+      stages:
+        rows: "Each share is computed as a decimal, rounded to two places. {{given.busiest}} gets {{given.busiest_share}}; {{given.lone}} and {{given.flat}} both get {{given.lone_share}}."
     grid:
       style: table
       columns: [musician_id, stage_name, confirmed_share]
       tones: [{is: Mira, tone: c1}, {is: Sol, tone: c2}, {is: Ivo, tone: c3}]
       from: {each: "{{given.result}}", pick: ["[0]", "[1]", "[2]"]}
     reveal:
-      - {id: rows, role: answer, label: one row for each musician, each: true}
+      - {id: rows, role: answer, label: one row for each musician}

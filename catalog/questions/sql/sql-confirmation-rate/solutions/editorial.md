@@ -4,43 +4,41 @@ Take three musicians. Mira has three requests, Sol has none, and Ivo has two. Ea
 
 <figure data-figure="meet"></figure>
 
-Sol matches no request, and the arrows show it. The question is hard because Sol must still appear, with a share of 0.
+Sol gets no arrow. The question is hard because Sol must still appear, with a share of 0.
 
 ## Keep every musician, count their requests
 
 ### Step 1: keep Sol
 
-Matching musicians to requests is a join. A plain join keeps only the pairs that match, so it has one row for each request and none for Sol. A left join starts from the musicians and keeps each one. Sol gets a single row with NULL where the request would be.
+Matching musicians to requests is a join. Step through the same join twice: first plain, then left.
 
 <figure data-figure="kept-or-lost"></figure>
 
-On the left, Sol is gone, and no later step can bring Sol back. A query that counts the left side's rows will never show a musician with no requests. We use the left join, so the musicians table decides who appears.
+A query that counts the plain join's rows will never show a musician with no requests. We use the left join, so the musicians table decides who appears.
 
 ### Step 2: one bucket for each musician
 
 The joined table has one row for each request, but we want one row for each musician. `GROUP BY` puts the rows that share a musician into one bucket, and each bucket becomes one output row.
 
-Inside a bucket we need two numbers: the confirmed requests and all requests. For the first, a `CASE` turns each row into 1 if the outcome is confirmed and 0 otherwise. Adding those up gives the confirmed count. A comparison with NULL is never true, so Sol's row gets 0.
+Inside a bucket we need two numbers: the confirmed requests and all requests. A `CASE` turns each row into 1 if the outcome is confirmed and 0 otherwise, and adding those gives the confirmed count. For the total we count `COUNT(h.request_id)`, which skips NULL.
 
 <figure data-figure="buckets"></figure>
 
-The same colours follow each musician into the grouped table. For the second number we count the request ids with `COUNT(h.request_id)`. Sol's id is NULL, and `COUNT` skips NULL, so Sol's total is 0. Mira shows 2 of 3, and Ivo shows 0 of 2.
-
 ### Step 3: guard the empty bucket
 
-Now divide the confirmed count by the total. For Sol that is 0 divided by 0, and the database gives NULL, not 0. The statement wants 0, so the NULL is a wrong answer.
+Now divide the confirmed count by the total. The statement wants 0 for a musician with no requests, so a NULL there is a wrong answer.
 
 <figure data-figure="zero-guard"></figure>
 
-Ivo shows 0 because the division worked: no confirmed requests out of two. Sol shows NULL because there was nothing to divide. We check the total first, with `CASE WHEN COUNT(h.request_id) = 0 THEN 0`, and only divide otherwise. Both musicians then show 0, for different reasons.
+We check the total first, with `CASE WHEN COUNT(h.request_id) = 0 THEN 0`, and only divide otherwise.
 
 ### Step 4: round the share
 
-Dividing one whole number by another keeps only the whole part in SQLite. Two confirmed out of three would give 0. Multiplying by `1.0` first makes the division use decimals, and `ROUND(..., 2)` cuts the result to two places, rounding half up.
+Dividing one whole number by another keeps only the whole part in SQLite. Multiplying by `1.0` first makes the division use decimals, and `ROUND(..., 2)` cuts the result to two places, rounding half up.
 
 <figure data-figure="rounding"></figure>
 
-The left table is what plain division gives for Gus, Ines and Kit, whose true shares are about a third, two thirds and a sixth. The right table has the shares the statement asks for.
+These are three other musicians, whose true shares are about a third, two thirds and a sixth.
 
 ### The whole query
 

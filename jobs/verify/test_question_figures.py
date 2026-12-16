@@ -390,3 +390,12 @@ class SqlTables(unittest.TestCase):
         self.assertTrue(any("tables.answer" in p for p in qf.problems(self.folder(doc), track="sql")))
         doc["tables"]["queries"]["answer"] = "SELECT name FROM people WHERE boss IS NOT NULL"
         self.assertFalse(any("tables.answer" in p for p in qf.problems(self.folder(doc), track="sql")))
+
+    def test_a_value_query_gives_its_one_cell_to_a_sentence(self):
+        doc = self.doc()
+        doc["tables"]["queries"]["boss"] = {"sql": "SELECT name FROM people WHERE boss IS NULL", "value": True}
+        doc["figures"][0]["say"] = {"stages": {"rows": "{{given.boss}} has no boss."}}
+        self.assertEqual(qf.figures(self.folder(doc))[0]["data"]["given"]["boss"], "Ada")
+        self.assertEqual(qf.problems(self.folder(doc), track="sql"), [])
+        doc["tables"]["queries"]["boss"]["sql"] = "SELECT name FROM people"
+        self.assertTrue(any("tables.queries.boss: is marked value" in p for p in qf.problems(self.folder(doc), track="sql")))
