@@ -1,11 +1,19 @@
 ## Flip each link as you walk
 
-Walk the list with two pointers. The `current` pointer is the node being handled, and `previous` is the node before it in the new order, which starts as nothing.
+Each node points forward, and reversing means every node must point back. That wipes out the forward link, so save it first.
 
-For each node, first save the link to the next node, because changing the link would lose it. Then point the node back at `previous`, move `previous` onto this node, and move `current` onto the saved node. Each node is handled once.
+Walk the list once with two pointers. `previous` starts with nothing. For each node, save its old link, point the node back at `previous`, then move both pointers one step on.
 
-When `current` runs out, `previous` holds the last node you touched. That node is the new front of the list, so return it.
+The pictures below walk the first example, one pass at a time. The first shows the part already flipped. The second shows the part still to go.
 
-Walking `[5, -3, 8]`: the first step points 5 at nothing and moves on; the second points -3 at 5; the third points 8 at -3. The last node touched is 8, so the answer is 8, -3, 5.
+<figure data-figure="flipped"></figure>
 
-Time is O(n), since each node is handled once. Space is O(1), since only two pointers are kept. An empty list returns nothing, because `current` starts with nothing to handle.
+<figure data-figure="to-flip"></figure>
+
+Each pass adds one node to the front of the flipped part and takes one off the front of the part still to go. When the second picture is empty, the first is the answer.
+
+Why it's correct: the saved link is the only way to reach the rest of the list, so no node is lost. Each node is flipped once, and the last node flipped is the new front. So return `previous`.
+
+The trap is returning the old head. The old head was flipped first, so it now ends the list and points to nothing.
+
+Time is O(n), since each node is handled once. Space is O(1), since the walk keeps only `previous`, `current` and the saved link.
