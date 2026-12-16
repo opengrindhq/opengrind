@@ -1,7 +1,7 @@
 """Tests for a Build dossier. Run: python -m unittest discover -s jobs/verify -p 'test_*.py'
 
-The parking lot's dossier, blueprint and reference are the fixture: it must pass, and each test breaks one thing and expects
-the check to name it.
+fixtures/build-dossier is a parking lot in the chapter format, with its dossier, blueprint and reference: it must pass,
+and each test breaks one thing and expects the check to name it.
 """
 import copy, json, sys, unittest
 from pathlib import Path
@@ -12,7 +12,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import lld_build  # noqa: E402
 
-Q = lld_build.CAT / "questions/system-design/lld/lld-parking-lot"
+Q = HERE / "fixtures/build-dossier"
 SCHEMA = json.loads((lld_build.CAT / "schema/build-dossier.schema.json").read_text())
 
 

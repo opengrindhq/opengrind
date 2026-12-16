@@ -562,7 +562,7 @@ Did my mail arrive? "Got it" means the other server took responsibility, and tha
 
 Mail between two of our own users still goes through a job and the same checks. But the worker writes it straight into the other mailbox, the way a receiving server would, with no SMTP hop.
 
-Mail that must arrive within a minute, such as a sign-in code, can get its own queue and workers. Then a backlog never sits in front of it.
+Mail that must arrive within a minute, such as a sign-in code, can get its own queue and workers. It also needs a small share of each destination's limit kept for it, or a backlog draining to the same server still holds it up.
 
 Several regions: each mailbox lives in one home region, so its change list keeps one leader. Sending can run in every region, with the pacer's limits split between them.
 

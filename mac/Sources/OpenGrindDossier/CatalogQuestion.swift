@@ -41,6 +41,8 @@ public struct CatalogQuestion: Decodable, Sendable, Hashable {
     public var chapter: BuildChapter?
     /// A Build question's dossier, which opens Interview and Learn. The page's key is `dossier`; `decode` reads it.
     public var buildDossier: BuildDossier?
+    /// A Build question's solution written as a story. The page's key is `story`; `decode` reads it.
+    public var buildStory: SystemDesignStory?
 
     /// What a blueprint adds to a page. The formats and the signature's stages are on the page itself.
     public struct BuildPart: Codable, Sendable, Hashable {
@@ -207,6 +209,9 @@ public struct CatalogQuestion: Decodable, Sendable, Hashable {
             // A dossier this version can't read only closes Interview and Learn; Practice still opens.
             struct Probe: Decodable { var dossier: BuildDossier? }
             question.buildDossier = (try? JSONValue.decode(Probe.self, from: data))?.dossier
+            // A story it can't read leaves the chapter, which says the same.
+            struct StoryProbe: Decodable { var story: SystemDesignStory? }
+            question.buildStory = (try? JSONValue.decode(StoryProbe.self, from: data))?.story
         }
         return question
     }

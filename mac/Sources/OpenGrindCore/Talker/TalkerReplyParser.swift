@@ -75,6 +75,8 @@ public enum ControlTag: String, Sendable, Hashable, Codable, CaseIterable {
 ///   sentence: a reply that closes one step in two or three sentences and then opens the next lost the new step, its board
 ///   and its frame (story lessons of 13 Dec, six times in two lessons). Inside a later sentence, or a second one, it is a stray.
 /// - Short bracketed stage directions ("[laughs]", "[pause]") are dropped silently.
+/// - A model's own markup tag ("</think>", "</you>") is a stray too, wherever it stands (`markupTag`): the words around it are
+///   said. Inline code, comparisons (`a < b`) and generics (`Map<K, V>`) stay.
 /// - Fenced code blocks are dropped: the interviewer never reads code aloud.
 /// - An unclosed tag-like bracket at the end of the stream (a reply cut by the token cap in
 ///   the middle of "[TO_COD") is dropped too.
@@ -113,6 +115,8 @@ public struct TalkerReplyParser: Sendable {
     private var pending = ""        // raw text not yet classified (partial fence or bracket)
     private var atStart = true      // nothing but whitespace (and dropped stage directions) so far
     private var inFence = false
+    private var inCode = false      // inside inline code (`…`)
+    private var tagAfterSpace = false       // a markup tag was dropped after a space: the space after it goes too
     private var previous: Character = " "  // last character passed to the segmenter
     private var lastWritten: Character?     // last non-space character passed to the segmenter
     private var spaceBeforeBoard = false    // a space was taken out before a board tag
@@ -205,7 +209,7 @@ public struct TalkerReplyParser: Sendable {
                     atStart = false
                     continue
                 }
-                if !inFence { text.append(contentsOf: chars[i..<j]); previous = "`"; lastWritten = "`"; wordsYet = true }
+                if !inFence { inCode.toggle(); text.append(contentsOf: chars[i..<j]); previous = "`"; lastWritten = "`"; wordsYet = true }
                 i = j
                 continue
             }
@@ -288,6 +292,25 @@ public struct TalkerReplyParser: Sendable {
                 }
                 continue
             }
+            if ch == "<", !inCode {
+                let read = Self.markupTag(chars[i...], after: lastWritten, glued: !atStart && (previous.isLetter || previous.isNumber), final: final)
+                if read == .undecided { break }   // wait for the rest
+                if case .tag(let length) = read {
+                    // After a finished sentence it is a boundary, as a stray bracket tag is.
+                    if let last = lastWritten, ".!?…".contains(last) {
+                        flushText()
+                        out += segmenter.finish().map(Output.sentence)
+                    }
+                    out.append(.strayTag(String(chars[i..<(i + length)])))
+                    tagAfterSpace = previous.isWhitespace
+                    i += length
+                    continue
+                }
+            }
+            if tagAfterSpace {
+                tagAfterSpace = false
+                if ch.isWhitespace { i += 1; continue }
+            }
             if atStart && ch.isWhitespace { i += 1; continue }
             atStart = false
             write(ch, to: &text)
@@ -327,6 +350,33 @@ public struct TalkerReplyParser: Sendable {
         let rest = t.dropFirst(4).drop { $0 == " " || $0 == ":" || $0 == "#" || $0 == "_" }
         guard !rest.isEmpty, rest.count <= 3, rest.allSatisfy(\.isNumber) else { return nil }
         return Int(rest)
+    }
+
+    enum Markup: Equatable { case no, undecided, tag(length: Int) }
+
+    /// The names models give the parts of a reply: their tags are strays wherever they stand, opening or closing.
+    private static let replyMarkup: Set<String> = ["think", "thinking", "thought", "reasoning", "you", "assistant", "user", "system"]
+    /// Longest name of a markup tag examined: speech waits for its end.
+    private static let maxMarkupName = 24
+
+    /// Whether a "<" opens a stray markup tag: an opening or closing tag of `replyMarkup`, or any other closing tag that stands
+    /// where no sentence is under way (a judged lesson said "</you>" and "</think>" aloud after a full stop). Another closing tag
+    /// inside a sentence is the subject ("close it with </div>"). `last` is the last character said; `glued`, that a letter or
+    /// digit stands right before it: an opening tag there is a generic (`List<user>`). A closing tag the token limit cut off counts as whole.
+    static func markupTag(_ rest: ArraySlice<Character>, after last: Character?, glued: Bool, final: Bool) -> Markup {
+        var i = rest.startIndex + 1
+        let closing = i < rest.endIndex && rest[i] == "/"
+        if closing { i += 1 }
+        let name = String(rest[i...].prefix(maxMarkupName + 1).prefix { $0.isLetter || $0 == "_" || $0 == "-" })
+        i += name.count
+        if name.count > maxMarkupName { return .no }
+        let whole = i < rest.endIndex
+        if !whole && !final { return .undecided }
+        if whole ? rest[i] != ">" || name.isEmpty : !closing { return .no }
+        let known = replyMarkup.contains(name.lowercased())
+        let between = last.map { ".!?…\"”’)".contains($0) } ?? true
+        guard closing ? known || between : known && !glued else { return .no }
+        return .tag(length: i - rest.startIndex + (whole ? 1 : 0))
     }
 
     enum BoardOpening { case no, undecided, yes }

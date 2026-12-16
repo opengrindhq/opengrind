@@ -1382,7 +1382,7 @@ def _object(node, used, body=None, hidden=()):
     are left out."""
     req, parts, folded = node.get("required", []), [], False
     for key, sub in node["properties"].items():
-        if key in hidden:
+        if key in hidden or sub.get("drawer") is False:   # drawer false: a field only a writer's figure sets
             continue
         if body and key in body:
             if not folded:

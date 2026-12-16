@@ -1,0 +1,574 @@
+# Sam's lesson for the workflow engine: one entry per outline step, in its order, written ahead for speech.
+# Numbers are {{id}} from numbers.yaml; a board is a figure, figure@group, or map@step.
+steps:
+- step: in-order
+  frame: We're building an engine that runs long processes made of steps. Tidewater, a small shop that
+    sells handmade lamps, uses it. Mira orders a lamp. Her order must reserve the lamp, charge her card,
+    wait for Priya in the workshop to say it's packed, book a courier, then email Mira. The code for each
+    step runs on Tidewater's own machines.
+  ask: What's the least we need to run Mira's five steps in order?
+  answers:
+    right:
+    - A list of the steps, and an engine that hands out one at a time. It moves on only when a worker
+      reports the last one done.
+    - An engine that queues the next step for a worker, waits for its report, then queues the one after.
+    wrong:
+    - says: Run the whole order as one program on one machine
+      breaks: It ties up that machine for the days Priya takes. And the engine can't see where the order
+        is, or stop it.
+    - says: Put all five steps on the queue at once
+      breaks: The order breaks. Workers take whatever is waiting, so the courier could be booked before
+        the card is charged.
+    - says: Let each service tell the next one when it's done
+      breaks: Nobody holds the whole list. If a message goes missing, no one can say where Mira's order
+        is, or start its next step.
+    - says: Save every step in a database
+      breaks: A saved row doesn't run anything. Something still has to hand out the next step, and that's
+        all we need so far. Saving matters as soon as the engine restarts, which is our next step.
+  hint: Who should know the whole list? And when is it safe to hand out the next step?
+  beats:
+  - say: Start with the list itself. Tidewater writes its steps down once, in order. That's a definition.
+      Each run of it is a workflow, so Mira's order is one workflow.
+    board: question
+    note: 'workflow: one run of the list'
+  - say: The engine walks the list. It puts the next step on a task queue, a line of work that workers
+      take from. A worker is a machine that runs a step's code.
+    board: order-steps@first
+    note: 'task queue: work waiting for a worker'
+  - say: 'A worker takes reserve-lamp, runs Tidewater''s code, and reports back: lamp reserved.'
+  - say: Only then does the engine queue charge-card. So no step runs early, and none is skipped.
+    board: order-steps@next
+    note: report first, then the next step
+  - say: A wait sends nothing. The engine just notes that it's waiting for packed. When Priya presses
+      Packed in her app, the app tells the engine, and it queues book-courier.
+    board: order-steps@wait
+  - say: Here's the system so far. The gateway is the front door that every start comes through. Tidewater
+      is one tenant, a business that shares the engine. It has its own queue for each kind of step, and
+      only its workers take from those.
+    board: map@in-order
+    note: 'tenant: a business on the engine'
+  - say: One problem to keep in mind. A worker asks the payment provider, the outside company that charges
+      cards, to charge Mira's. It does. Then the worker's machine dies before it can say so. Does Mira
+      pay once or twice? We'll answer that once we know what the engine does about a dead worker.
+    board: lost-report@case
+    note: does Mira pay once or twice?
+  term: task-queue
+- step: restart
+  frame: So far, everything the engine knows about Mira's order is in its memory. The engine runs on several
+    machines, which we call nodes. Node A restarts while her order waits for Priya, along with thousands
+    of others.
+  ask: What must have been saved, and where, for another node to carry on with Mira's order?
+  answers:
+    right:
+    - Everything that happened to the order, saved in a database as it happens. Any node can read it and
+      work out what's next.
+    - A list of events per workflow, only ever added to, kept on disk.
+    wrong:
+    - says: Nothing more, the queue already holds what's next
+      breaks: The queue is empty for Mira. A waiting order has nothing on it, and a step a worker took
+        leaves no trace there.
+      shows: order-steps@wait
+    - says: One row per workflow with its current step
+      breaks: It loses the path. The order survives the restart, but nobody can see how it got there,
+        or which tries were made. So we'd rather keep every event.
+    - says: Keep a copy of the memory on a second node
+      breaks: It helps when one node restarts. But both copies are memory, so if both nodes go down, every
+        order is lost. And it still doesn't show how an order got here. Save it on disk.
+    - says: Save a copy of the memory every minute
+      breaks: Everything since the last copy is lost. A card charged in that minute would look as if it
+        was never charged.
+  hint: Suppose you're the new node, and you know nothing. What would you want to read about Mira's order?
+  beats:
+  - say: Save what happened, as a list. A row is only ever added, never changed, and the rows are numbered
+      from the first. Here's Mira's.
+    board: order-record@rows
+    note: only add rows, never change them
+  - say: We call that list the workflow's history. It's kept in the history store, a database that saves
+      it on disk.
+    board: map@restart
+  - say: 'Nobody saves the current state. We read it from the list. Lamp reserved, then charge-card scheduled:
+      so the charge is next.'
+    board: order-record@rebuild
+    note: read the state from the list
+  - say: 'You''ll hear a name for this in interviews: event sourcing. You keep a list of what happened,
+      and read the state from it.'
+    note: event sourcing
+  - say: So when Node A restarts, any node reads Mira's history, rebuilds her order, and carries on.
+  - say: Starting works the same way. The start is saved as row one before the shop gets the workflow's
+      id back. So if you hold an id, the workflow is saved.
+  - say: What if the shop's start call gets no reply, and it calls again? Each start carries a start key,
+      such as Mira's order number. The store allows one row per key, so two calls make one workflow.
+    note: 'start key: two calls, one workflow'
+  - say: We pay for this in storage, since every row is kept. And a very long history takes time to rebuild.
+  term: event-sourcing
+- step: crash-gap
+  frame: When lamp reserved comes in, the engine does two things. It saves the row, then it puts charge-card
+    on the queue. This time, Node A saves the row and dies before it queues the charge. Nothing is queued,
+    so Mira's order waits for ever, and no screen shows anything wrong.
+  ask: How can the engine save the report and hand out the next step, so a crash in between loses neither?
+  answers:
+    right:
+    - Save the report and the next task together, in one commit. Something else reads saved tasks and
+      puts them on the queue.
+    - Write the task to a table in the same transaction as the event, and have a separate loop send it.
+    wrong:
+    - says: Queue the step first, then save
+      breaks: A crash in between runs the charge while the history knows nothing about it. After the restart,
+        the charge is queued again, and runs twice.
+    - says: After a restart, look for steps that seem to be missing
+      breaks: There's too much to rebuild. With {{workflows_per_day}}, each open about {{lifetime_days}},
+        that's {{open_workflows}} after every restart. And you can't tell whether a step was already sent,
+        so some would run twice.
+    - says: Save and queue in one transaction
+      breaks: One transaction can't cover both. The queue is a separate system, so our database can't
+        undo a send, or promise one. So what can one transaction in our own database hold?
+    - says: Keep trying to queue it until it works
+      breaks: The machine that would keep trying is the one that died. Its plan to retry died with it.
+      shows: save-and-send@crash
+  hint: Two writes to two places can always be split by a crash. What can our database promise about writes
+    made to it alone?
+  beats:
+  - say: Here's the crash. Lamp reserved is saved, Node A dies, and charge-card never reaches the queue.
+    board: save-and-send@crash
+  - say: The fix is one commit. A commit is a group of writes that a database saves all together, or not
+      at all.
+    note: 'commit: all together or not at all'
+  - say: In one commit, the engine saves lamp reserved, charge-card scheduled, and a row in a tasks table.
+    board: save-and-send@fixed
+  - say: Then a relay sends it. A relay is a small loop that runs beside the engine. It reads new task
+      rows, puts them on the queue, and marks them sent.
+    board: map@crash-gap
+    note: 'relay: sends saved tasks'
+  - say: That tasks table is an outbox. Its messages are saved in the same commit as the change, and a
+      relay sends them.
+    note: outbox
+  - say: Try the crash again. If Node A dies after the commit, the task row is there, and the relay sends
+      it.
+  - say: If it dies before the commit, nothing was saved. But a worker repeats its report until the engine
+      says it has it. So the report comes again, and the next node saves it.
+  - say: One thing can still happen. The relay may send a task and die before marking it sent, so a step
+      can be queued twice. The engine keeps the first report and drops the second. Running the step twice
+      is something we'll come back to.
+    note: a step may be queued twice
+  term: outbox
+- step: commit-load
+  frame: Every step now makes {{commits_per_step}}. One saves that a worker took it. The other saves its
+    result, with the next task. We start {{workflows_per_day}}, each with about {{steps_per_workflow}},
+    and the busiest hour is {{peak_factor}} the average. One database takes about {{shard_commits}}.
+  ask: Roughly how many commits a second is that in the busiest hour, and what does it mean for our one
+    database?
+  answers:
+    right:
+    - About {{peak_commit_rate}}, far more than one database takes. Split the workflows over several databases,
+      with each workflow's rows kept together.
+    - Too many for one. Split by workflow id, so one commit still holds a workflow's event and its task.
+    wrong:
+    - says: It's fine, only a few hundred workflows start each second
+      breaks: That misses the steps. Each workflow has {{steps_per_workflow}}, and each step makes {{commits_per_step}},
+        so the store sees far more than the starts.
+      shows: commit-bars@gap
+    - says: Use a bigger database, or add copies of it
+      breaks: A bigger machine isn't enough, since we need many times what one takes, with room to spare.
+        Copies help with reads, but these are writes, and every copy must take every one.
+    - says: Spread the rows evenly over many databases
+      breaks: It splits up one workflow's rows. Then Mira's event and her next task sit in two databases,
+        and no single commit can hold both. That brings the last step's crash back.
+    - says: Give each tenant its own database
+      breaks: The load comes out lopsided. A tenant is a business that shares the engine, and a big one
+        could fill its database alone, while thousands of small ones leave theirs idle.
+  hint: Multiply workflows, steps and commits, then spread them over a day. And remember what one commit
+    has to hold.
+  beats:
+  - say: Let's work it out. Multiply {{workflows_per_day}} by {{steps_per_workflow}}, at {{commits_per_step}}
+      a step. Spread over the day, that's about {{commit_rate}}.
+  - say: The busiest hour is {{peak_factor}} that, so {{peak_commit_rate}}. Here it is beside what one
+      database takes, to scale.
+    board: commit-bars@gap
+  - say: 'So split the store. Each part is called a shard: a separate database that holds some of the
+      workflows.'
+    note: 'shard: holds some of the workflows'
+  - say: Which shard gets Mira's order? We take a hash of its workflow id, a number worked out from the
+      id that spreads ids evenly. All her rows sit in that one shard, so one commit still holds her event
+      and her task.
+    note: all of one workflow in one shard
+  - say: How many shards? We plan to use {{target_util}} of each, so a slow moment isn't an outage. {{shards_needed}}
+      carry the peak that way. With {{spare_shards}} more for slack, we run {{shards}}, which take {{capacity}}.
+    board: commit-bars@shards
+  - say: The workflow id is made from the tenant and the start key. So if the shop's start is sent twice,
+      both land on the same shard, and the second is refused.
+  - say: Each shard has a standby, a copy on another machine. A commit counts only once the standby has
+      it too, so a dead disk loses nothing.
+  - say: One engine node owns each shard, and every write for its workflows goes through it. So its writes
+      rarely clash, and it can keep recent workflows in memory.
+    board: map@commit-load
+    note: one owner node per shard
+  - say: A small membership service keeps track of the owners. It's a few machines that agree on which
+      nodes are alive. When a node dies, it hands that node's shards to another.
+  term: shard
+- step: two-owners
+  frame: Worker 1 reports lamp reserved, just as Node A freezes for a while. Mira's shard moves to Node
+    B, so Worker 1 repeats its report there. Node B saves lamp reserved and schedules the charge. Then
+    Node A wakes up, still sure it owns her order, and saves them too. Now charge-card is scheduled twice.
+  ask: Both nodes believe they own Mira's order, and both add the next row. How do we make sure only one
+    of them counts?
+  answers:
+    right:
+    - The store decides. Each write says which row number it expects to add, and it's refused if that
+      row already exists.
+    - Make the workflow id and row number unique, so the second row four fails and its whole commit is
+      undone.
+    wrong:
+    - says: It can't happen, only one node owns a shard
+      breaks: Node A doesn't know it lost the shard. It was frozen when the shard moved, and it wakes
+        up thinking nothing changed.
+      shows: slow-node@clash
+    - says: Have the owner hold a lock with a time limit
+      breaks: The lock runs out while Node A is frozen. Node A wakes up still thinking it holds it, and
+        writes anyway.
+    - says: Have Node A check it's still the owner before it saves
+      breaks: It can freeze right after the check. The shard moves, Node A wakes, and it saves on an answer
+        that's out of date. The check has to be part of the save.
+    - says: Number the owners, and refuse writes from an old one
+      breaks: It stops Node A, but not everything. The right owner can also clash with itself, say when
+        it handles two reports at once. Checking the row catches both. Owner numbers will matter if we
+        ever run in two regions.
+  hint: Neither node can be trusted to know who owns the order. Who sees both writes?
+  beats:
+  - say: Here's the clash. Both nodes try to add row four.
+    board: slow-node@clash
+  - say: 'The nodes can''t settle it, but the store sees both writes. So every save says the row number
+      it expects to add: this is row four.'
+    note: each save says its row number
+  - say: The store takes it only if row four doesn't exist yet. It checks that inside the same commit,
+      so nothing can slip in between.
+  - say: Node B got there first. Node A's row four is refused, and its whole commit is undone, the second
+      charge-card task included.
+    board: slow-node@refused
+  - say: Each write says what it expects to find, and is refused if that has changed. That's called optimistic
+      concurrency.
+    note: optimistic concurrency
+  - say: A refused node reads the history again, and decides again. Here the step is done, so Node A does
+      nothing, and lets go of the shard. If the step were still open, it would save at the next free row.
+  - say: 'Every commit that changes a workflow adds a row: a worker taking a step, a result, a retry.
+      So this one check guards them all.'
+    board: map@two-owners
+  - say: Only the relay's sent mark doesn't add a row. At worst, a late one sends a task twice, and we
+      already allow that. A refusal costs us one more read, and refusals are rare.
+  term: optimistic-concurrency
+- step: dead-worker
+  frame: The engine is safe now. But workers die too. Worker 1 takes book-courier off the queue, and its
+    machine loses power. The task is gone from the queue, no report comes, and Mira's order waits for
+    ever.
+  ask: How does the engine find out that Worker 1 died, and what happens to the step?
+  answers:
+    right:
+    - The worker sends small still-working messages while it runs. When they stop for long enough, the
+      engine hands the step out again.
+    - Give the worker the task for a short time that it must keep renewing. If it stops, the task goes
+      to another worker.
+    wrong:
+    - says: Wait for the worker to come back
+      breaks: A dead machine may never come back, and Mira's order waits with it.
+      shows: worker-dies@silence
+    - says: Put one fixed time limit on every step
+      breaks: It notices too late. The limit must be longer than the slowest step, so a worker that dies
+        on a quick step isn't missed until then. It works, but at that cost.
+    - says: Give every step a key, so running it twice is harmless
+      breaks: It doesn't tell us that Worker 1 died. Nothing would run the step a second time at all.
+        First we have to notice.
+    - says: Have the engine ask the machine if it's alive
+      breaks: A live machine doesn't prove the step is still running. Its program may have crashed. And
+        a machine we can't reach for a moment may be working fine.
+  hint: A dead worker can't tell you it died. From where the engine stands, what would look different
+    if it were alive?
+  beats:
+  - say: 'When Worker 1 takes book-courier, the shard''s owner saves: taken by Worker 1, try one. That''s
+      a claim on the task, and it ends at a set time by the owner''s clock.'
+  - say: While it works, Worker 1 sends a heartbeat every {{heartbeat_s}}. That's a small message that
+      says still working. Each one pushes the end of the claim on.
+    board: worker-dies@work
+    note: 'heartbeat: still working'
+  - say: So the claim is short, and Worker 1 has to keep renewing it. That kind of claim is a lease.
+    note: 'lease: a claim you must renew'
+  - say: Heartbeats change only the owner's memory, never the store. So they cost no commits.
+  - say: A claim lasts {{missed_beats}}, so that's {{claim_s}}. A worker can miss two and still keep its
+      task. But if its machine dies, the heartbeats stop.
+    board: worker-dies@silence
+  - say: The claim runs out. In one commit, the owner saves that try one timed out, with a new task for
+      try two. The relay sends it.
+    board: worker-dies@again
+    note: 'claim runs out: try two'
+  - say: What if a worker dies before its claim is even saved? The commit that schedules a step also saves
+      a take-by deadline. If nobody has claimed the step by then, the owner sends it again.
+  - say: And if the owner dies? The next owner never saw the heartbeats, so it gives every running claim
+      a fresh full length. A dead worker is then noticed a little later.
+    board: map@dead-worker
+  - say: There's a price, though. A step can now run twice. A slow worker may finish after its step was
+      handed out again. While the step is open, the first success counts, and later reports are dropped.
+    note: a step can run twice
+  term: lease
+- step: card-charge
+  frame: Now the problem from the start. Worker 1 charged Mira's card and died before it reported. Its
+    claim runs out, Worker 2 takes the step, and charges her again. We make {{payment_calls}}, and about
+    {{worker_loss_pct}} of them lose their report. That's {{lost_reports}}.
+  ask: Worker 2 is about to try again. What could every try send, so Mira pays once?
+  answers:
+    right:
+    - The same key every time. The payment provider remembers it, and returns the first answer instead
+      of charging again.
+    - An id for this charge, made from the workflow and the step, so the provider can recognise the repeat.
+    wrong:
+    - says: Check our history before charging
+      breaks: The history doesn't know. The charge happened at the provider, and Worker 1 died before
+        telling us.
+      shows: lost-report@case
+    - says: Save a note, about to charge, before the call
+      breaks: It leaves us guessing. Worker 2 finds the note with no answer beside it, and can't tell
+        whether the card was charged.
+    - says: Send a new random id with each try
+      breaks: The provider sees two different ids, so it sees two charges. Mira still pays twice.
+    - says: Keep retrying for as long as it takes
+      breaks: It can still charge her twice. The provider remembers a request for only {{dedupe_window_h}}.
+        After that, a late try looks new.
+      shows: retry-window@memory
+  hint: Only the provider knows the charge went through. What does Worker 2 know that Worker 1 knew too?
+  beats:
+  - say: Here it is again. The provider took the money, and the report never arrived. Only the provider
+      knows.
+    board: lost-report@case
+  - say: So let the provider recognise the retry. Every try sends the same request key.
+  - say: The second time it sees the key, the provider returns its first answer, charged, and takes nothing.
+      Worker 2 reports it, the engine saves card charged, and Mira pays once.
+    board: lost-report@retry
+    note: same key on every try
+  - say: The standard name is an idempotency key. It goes with a request, so a repeat changes nothing.
+    note: idempotency key
+  - say: 'Ours is the workflow id and the row where the step was scheduled: Mira''s order, row five. Try
+      two is the same step, so it keeps that row.'
+    note: 'key: mira-order, row five'
+  - say: Why the row, and not the step's name? A workflow may charge a card more than once, in a loop.
+      Each time round gets a new row, so it gets a new key.
+  - say: The provider forgets a key after {{dedupe_window_h}}. So the engine starts no new try after {{retry_max_h}},
+      counted from the first.
+    board: retry-window@retries
+  - say: A task could still sit in a queue past that. So each one carries a time not to call after. A
+      worker that gets it later doesn't charge. It asks the provider whether the key was used, and reports
+      what it hears.
+  - say: So steps are handed out at least once, and the key makes a second run change nothing. The catch
+      is that the other side must accept a key. A charge still failing after {{retry_max_h}} goes to an
+      operator, a person who looks after the engine.
+    board: map@card-charge
+  term: idempotency-key
+- step: long-wait
+  frame: Mira has paid once. But now Priya goes on holiday and never presses Packed. Nothing ever ends
+    Mira's wait, and her money is held. Tidewater wants a wait to give up after five days.
+  ask: What ends Mira's wait after five days, and where does that deadline live?
+  answers:
+    right:
+    - A row in the store with the time it's due, saved with the wait. The shard's owner looks for rows
+      that are due.
+    - A saved deadline that the engine scans for, so a restart can't lose it.
+    wrong:
+    - says: Keep a program asleep until then
+      breaks: We can't hold that many. {{open_workflows}} are open, and {{waiting_share}} of them are
+        waiting, so that's {{pending_timers}} asleep. A restart would lose them too.
+      shows: wait-two-ways@held
+    - says: Set an alarm in the owner's memory
+      breaks: A restart loses it. So does a move to another node, and in five days one of those is likely.
+    - says: Put a message on the queue that arrives in five days
+      breaks: Sending it is a second write, outside our commit, so a crash can lose it. And when Priya
+        does press Packed, the message is still on its way.
+    - says: Have a job check every open workflow
+      breaks: It reads far too much. That's {{open_workflows}}, over and over, to find the few that are
+        due.
+  hint: The deadline has to outlive every machine. Where do we already keep things that do?
+  beats:
+  - say: 'First, how many waits are there? We start {{workflows_per_day}}, each open about {{lifetime_days}},
+      so {{open_workflows}} are open. About half are waiting: {{pending_timers}}.'
+  - say: Now compare the steps that are running. We run about {{step_rate}}, each for about {{step_s}},
+      so {{in_flight}} at once. A thread is one line of work inside a program. Holding one per wait would
+      take thousands of times the machines.
+    board: wait-two-ways@held
+  - say: 'So the deadline is a row. The commit that saves waiting for packed also adds a timer row: give
+      up at this time, five days on.'
+    board: wait-two-ways@parked
+    note: a deadline is a row
+  - say: 'That row is a durable timer: a deadline that survives any restart, because it''s saved.'
+    note: durable timer
+  - say: The shard's owner scans its timer rows by due time, and acts on each one that's due. If the owner
+      restarts, it just scans again.
+    board: map@long-wait
+  - say: 'Priya''s press of Packed is a signal: a message to a running workflow. It goes to the owner
+      of Mira''s shard, like a report. The commit that ends the wait also deletes the timer row.'
+    note: 'signal: a message to a workflow'
+  - say: Now say both come at once. Priya presses Packed just as the five days run out.
+    board: both-at-once@arrive
+  - say: The signal saves row nine, packed. The timer tries to save gave up, also as row nine, and it's
+      refused. It reads again, sees the wait is over, and does nothing. Mira's order moves on once.
+    board: both-at-once@settle
+  - say: After an outage, many deadlines are due at once. The owner works through them at a set rate,
+      so one may be acted on a little late.
+  term: durable-timer
+- step: cant-finish
+  frame: This time, say Priya did pack the lamp, and book-courier runs. The courier refuses Mira's address,
+    for good. But the lamp is reserved, and her card is charged.
+  ask: The courier won't take the order. What should the engine do about the lamp and the money?
+  answers:
+    right:
+    - 'Undo the earlier steps, newest first: refund the card, then release the lamp. Then tell Mira.'
+    - Run an undo for each finished step that has one, one at a time, in reverse order.
+    wrong:
+    - says: Roll the whole order back in one transaction
+      breaks: No one commit covers it. The lamp is held by the stock service, which tracks Tidewater's
+        lamps, and the money is at the payment provider. Our database can't undo either one.
+    - says: Keep retrying the courier
+      breaks: The answer won't change. The courier refused the address, and Mira's money is held while
+        we keep asking.
+    - says: Run every undo at the same time
+      breaks: The lamp could go back on sale before Mira has her money back. And if it fails halfway,
+        nobody can say what state her order is in.
+    - says: Undo as soon as any step times out
+      breaks: A timeout isn't a no. The charge may have gone through, and we'd be guessing. Ask the provider
+        first.
+  hint: The courier won't change its mind, so the order can't go forward. What has already been done that
+    Mira or Tidewater would want put back?
+  beats:
+  - say: First, is it worth retrying? A timeout often passes, so wait and try again, a bit longer each
+      time, with a little randomness. That's called backoff. Each of those waits is a timer row too.
+    board: courier-fails@tries
+    note: 'backoff: wait longer each time'
+  - say: But address refused is a definite no. That ends the tries.
+  - say: Now undo, newest first. Refund the card, and only then release the lamp. Then email Mira that
+      her order couldn't ship.
+    board: courier-fails@undo
+    note: refund, release, email
+  - say: 'This is a saga: a chain of steps that each have an undo. If the chain can''t finish, the undos
+      run in reverse.'
+    note: saga
+  - say: We go newest first because later steps were built on earlier ones. This way, the lamp goes back
+      on sale only once Mira's money is back.
+  - say: One commit saves the failure and plans the undo. Each undo step is queued when the one before
+      it is done, and has its own request key. So it's as safe as any other step.
+    board: map@cant-finish
+  - say: Be careful with a step that only timed out. If the charge timed out on its last try, the engine
+      asks the provider about its key, or hands the order to an operator. It never guesses.
+    note: a timeout isn't a no
+  - say: An undo can fail too. Say the refund is refused because the charge is too old. Then the order
+      stops as undo failed, and goes to an operator with the step and its error.
+  - say: Some steps can't be undone, like an email. Put those last in the list, after every step that
+      might fail.
+  term: saga
+- step: tenant-burst
+  frame: So far, Mira's order has had the engine to itself. Now meet Kestrel, a much bigger tenant. At
+    nine one morning it starts {{burst_workflows}} in an hour. They're short, service calls with no waits,
+    so all their steps fall in that hour.
+  ask: What does that do to Tidewater's orders, and how do we keep Kestrel's burst from hurting them?
+  answers:
+    right:
+    - Every shard gets flooded, and Mira's next step waits behind Kestrel's. Limit what each tenant may
+      use, and take tenants' tasks in turns.
+    - A limit per tenant, held where starts come in and on the shards, so one tenant can't fill the line.
+    wrong:
+    - says: Nothing, Tidewater has its own queue and workers
+      breaks: Its queue runs dry. Mira's next task sits in a shard, behind a long line of Kestrel's, and
+        never reaches Tidewater's workers.
+      shows: tenant-turns@line
+    - says: Add more shards when the load grows
+      breaks: Everyone waits while they're added. And we'd be paying for one tenant's worst hour, every
+        hour.
+    - says: Limit how many workflows Kestrel may start
+      breaks: It's not enough alone. Most commits come from steps, not starts. The workflows we already
+        let in keep bringing commits until they end.
+    - says: Give Kestrel its own shards
+      breaks: They'd sit idle outside its burst. And any of our thousands of tenants could be the next
+        to burst, so we'd need spare shards for each.
+  hint: Kestrel's workflows are spread over every shard. So what is Mira's next task waiting behind?
+  beats:
+  - say: Work it out. {{burst_workflows}} in an hour, each with about {{steps_per_workflow}}, at {{commits_per_step}}
+      a step, is {{burst_commit_rate}}.
+  - say: Add our usual peak, and it's {{burst_load}}. All our shards flat out take {{full_capacity}}.
+      So that's {{burst_over_capacity}} what we have.
+    board: burst@load
+  - say: Commits slow down, and unsent tasks pile up. Each shard's relay sends them in the order they
+      were written. So Mira's next step waits behind all of Kestrel's, while Tidewater's workers sit idle.
+    board: tenant-turns@line
+  - say: So each tenant gets a limit, here in commits a second. That's a tenant quota. Kestrel's is {{tenant_share}}
+      of what we plan for, so {{tenant_limit}}.
+    board: burst@limit
+    note: 'tenant quota: a limit per tenant'
+  - say: The limit holds in two places. The gateway turns it into starts, and refuses the rest with a
+      clear try later.
+  - say: And each shard holds a share of it. Kestrel's tasks past that share wait in the store, unsent,
+      so its commits come at a pace we can take.
+  - say: Each relay also reads tasks in turns by tenant. So Mira's goes out after one of Kestrel's, not
+      after all of them.
+    board: tenant-turns@turns
+    note: tasks sent in turns by tenant
+  - say: All the limits add up to more than we have, because few tenants burst at once. If many do, the
+      turns share each shard fairly.
+    board: map@tenant-burst
+  - say: Kestrel pays the cost. Its batch takes {{burst_hours}} instead of one, and every refused start
+      says why.
+  term: tenant-quota
+- step: stuck
+  frame: 'One thing is left. Some workflows are stuck: they wait on something that won''t come by itself.
+    Their retries are used up, an undo failed, or a deadline passed. Thousands are stuck at any time,
+    spread over every shard.'
+  ask: How does an operator find the stuck ones and see why, without slowing the orders that are running?
+  answers:
+    right:
+    - Keep a separate search index, fed from the history a little behind. Search that, and send actions
+      to the engine.
+    - Copy each workflow's state into something built for searching, and leave the shards alone.
+    wrong:
+    - says: Search the history store directly
+      breaks: Every search asks all {{shards}}, the same databases that run the steps. Grouping {{open_workflows}}
+        by step and error adds load right where commits matter most.
+    - says: Read the logs
+      breaks: Logs don't group anything. You'd see thousands of lines, and none says which workflow is
+        waiting on what.
+    - says: Alert on anything that has waited a long time
+      breaks: Most of those are fine. Priya may take days, and that's normal. Stuck means waiting on something
+        that won't come.
+    - says: Let the operator fix the state in the search copy
+      breaks: The copy is seconds behind, and it doesn't run anything. The order may have moved on already.
+        Only the history decides.
+  hint: The shards are busy running steps. What could an operator search instead?
+  beats:
+  - say: Give operators their own copy to search. A search index is a store built for finding things by
+      their fields.
+  - say: Each shard feeds it from its change log, the database's own list of commits in order. The feed
+      saves how far it has read, so after a restart it carries on from there and misses nothing.
+    board: map@stuck
+  - say: Updates can arrive out of order. So the index keeps each workflow's highest row number, and ignores
+      anything older.
+  - say: It's only there for finding workflows, and it's called a visibility index.
+    note: visibility index
+  - say: Operators search it by tenant, state, step and error. Stuck workflows are grouped, so thousands
+      at book-courier with address refused show up as one line.
+    board: stuck-view
+    note: grouped by step and error
+  - say: 'Then they act: retry, cancel, or send a signal. Every action goes to the engine, and is decided
+      against the history, never the index.'
+    note: act on the history, not the index
+  - say: That's because the index is seconds behind. An operator may retry an order that just moved on.
+      The engine sees that in the history, and does nothing.
+  term: visibility-index
+recap:
+- say: Here's the whole engine. We started with a list of steps in memory, and broke it one machine at
+    a time.
+  board: map
+- say: A restart wiped the memory, so we kept a history and read the state from it. Then a crash fell
+    between two writes, so the event and the next task went into one commit.
+  board: flow-step
+- say: One database couldn't take all those commits, so we split it into shards, each with one owner.
+    And when a frozen owner woke up, the row number let the store refuse its write.
+- say: When a worker dies, its heartbeats stop and its claim runs out, so another takes the step. Every
+    try sends the same key, so Mira pays once.
+  board: lost-report@retry
+- say: A wait is just a row now. When the courier refused the address, we undid the steps, newest first.
+    Kestrel got a limit and has to take turns, and operators got an index of their own.
+  board: flow-wait
+- say: And here's the habit to keep. Any machine can die at any moment. So save what happened first, and
+    make it safe to do a thing twice.
+  board: stores

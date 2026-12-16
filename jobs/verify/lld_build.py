@@ -18,8 +18,10 @@ from referencing import Registry, Resource
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import lld_chapter  # noqa: E402
+import lld_story  # noqa: E402
 import question_figures as qf  # noqa: E402
 import runner  # noqa: E402
+import story  # noqa: E402
 import system_design as sd  # noqa: E402
 
 CAT = sd.CAT
@@ -33,9 +35,9 @@ ONE_RUN_MS = 4000  # the app stops a whole run at 10 s, and Java's start-up and 
 MAX_TESTS, MAX_CALLS, MAX_EXPECTED = 60, 40, 2000
 NOT_IN_A_FOLDER = ("solution.yaml",)  # two sources for one question
 FOLDER = {"question.yaml", "statement.md", "build.yaml", "tests", "solutions", "chapter.html", "dossier.yaml", "figures.yaml"}
-RUBRIC = ("modelling", "extensibility", "correctness", "codeQuality", "testing", "communication")
-# A name of two or more capitalised words joined (SpotPicker): written in a dossier, it must be a class the reader can find.
-CLASS_LIKE = re.compile(r"\b[A-Z][a-z0-9]+(?:[A-Z][a-z0-9]+)+\b")
+STORY_FOLDER = FOLDER | {"solution.md", *story.FILES.values()}   # written as a story; story.py refuses the old ones
+RUBRIC = story.RUBRIC["lld"]
+CLASS_LIKE = lld_story.CLASS_LIKE
 JAVA_TYPE = re.compile(r"\b(?:class|interface|record|enum)\s+([A-Z]\w*)")
 OLD_DESIGN = ("classes", "flows", "choices")  # the old text solution, which the chapter replaced
 TOPICS = CAT / "topics/build-formats.yaml"
@@ -83,6 +85,11 @@ def load_dossier(q_dir):
 def chapter_html(q_dir):
     path = q_dir / "chapter.html"
     return path.read_text() if path.exists() else None
+
+
+def story_blueprint(q_dir, b, projects):
+    """What the story's checks and build read of a Build question, from `projects`'s files."""
+    return lld_story.Blueprint(b, {lang: files for lang, (_, files) in projects.items()}, (q_dir / "statement.md").read_text())
 
 
 def topics(path=TOPICS):
@@ -355,7 +362,7 @@ def run_reference(b, every, langs):
             for lang, (entry, code) in langs.items()}
 
 
-def check(q_dir, schemas, registry):
+def check(q_dir, schemas, registry, built=False):
     """The failures of one folder. An empty list means it passes."""
     fails = []
 
@@ -371,7 +378,8 @@ def check(q_dir, schemas, registry):
     ok(q_dir.parent.name == "lld", f"track {q_dir.parent.name} has no Build questions: only lld does")
     for name in NOT_IN_A_FOLDER:
         ok(not (q_dir / name).exists(), f"{name} is here too: a blueprint is the only source of a Build question")
-    for extra in sorted({p.name for p in q_dir.iterdir() if not p.name.startswith(".")} - FOLDER - set(NOT_IN_A_FOLDER)):
+    told = story.is_story(q_dir)
+    for extra in sorted({p.name for p in q_dir.iterdir() if not p.name.startswith(".")} - (STORY_FOLDER if told else FOLDER) - set(NOT_IN_A_FOLDER)):
         ok(False, f"{extra}: nothing reads this file")
     errs = sorted(jsonschema.Draft202012Validator(schemas["build.schema.json"], registry=registry).iter_errors(b), key=lambda e: list(e.path))
     for e in errs[:8]:
@@ -385,7 +393,8 @@ def check(q_dir, schemas, registry):
     if qf.written(q_dir):
         # The figures are figures.yaml's: build.yaml keeps none.
         ok("figures" not in b, "build.yaml figures: the figures are in figures.yaml, so build.yaml keeps none")
-        fails.extend(qf.problems(q_dir, qf.build_context(b), "lld"))
+        if not told:   # a story's checks read them with its numbers
+            fails.extend(qf.problems(q_dir, qf.build_context(b), "lld"))
     chapter = chapter_html(q_dir)
     fails.extend(design_problems(b, chapter is not None))
     if fails:
@@ -430,12 +439,17 @@ def check(q_dir, schemas, registry):
     editorial = q_dir / "solutions/editorial.md"
     if editorial.exists():
         fails.extend(text_problems("solutions/editorial.md", editorial.read_text()))
-    if chapter is not None:
+    if told:
+        fails.extend(topics_problems(topics()))
+        if not (q_dir / "statement.md").exists():
+            return fails + ["statement.md is missing"]
+        fails.extend(story.problems(q_dir, "lld", story_blueprint(q_dir, b, langs), built=built))
+    elif chapter is not None:
         formats_said = topics()
         fails.extend(topics_problems(formats_said))
         fails.extend(chapter_problems(chapter, b, langs, formats_said, qf.figures(q_dir) if qf.written(q_dir) else None))
     try:
-        dossier = load_dossier(q_dir)
+        dossier = None if told else load_dossier(q_dir)
     except yaml.YAMLError as e:
         return fails + [qf.yaml_message(q_dir / "dossier.yaml", e)]
     if dossier is not None:
@@ -510,7 +524,7 @@ def main():
         sys.exit(f"no Build question with the id {', '.join(missing)}")
     failing = 0
     for d in dirs:
-        fails = check(d, schemas, registry)
+        fails = check(d, schemas, registry, built=bool(want))
         print(f"{'FAIL' if fails else 'ok  '} {d.parent.name}/{d.name}")
         for f in fails:
             print(f"     - {f}")

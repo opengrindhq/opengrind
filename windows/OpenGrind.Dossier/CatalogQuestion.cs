@@ -46,6 +46,8 @@ public sealed partial record CatalogQuestion
     public BuildChapter? Chapter { get; set; }
     /// A Build question's dossier, which opens Interview and Learn. The page's key is `dossier`; `Decode` reads it.
     public BuildDossier? BuildDossier { get; set; }
+    /// A Build question's solution written as a story. The page's key is `story`; `Decode` reads it.
+    public SystemDesignStory? BuildStory { get; set; }
 
     /// What a blueprint adds to a page. The formats and the signature's stages are on the page itself.
     public sealed record BuildPart
@@ -229,6 +231,8 @@ public sealed partial record CatalogQuestion
         {
             // A dossier this version can't read only closes Interview and Learn; Practice still opens.
             try { question.BuildDossier = DossierJson.Read<BuildDossierProbe>(data).Dossier; } catch (JsonException) { question.BuildDossier = null; }
+            // A story it can't read leaves the chapter, which says the same.
+            try { question.BuildStory = DossierJson.Read<BuildStoryProbe>(data).Story; } catch (JsonException) { question.BuildStory = null; }
         }
         return question;
     }
@@ -275,6 +279,12 @@ public sealed partial record CatalogQuestion
     internal sealed record BuildDossierProbe
     {
         public BuildDossier? Dossier { get; set; }
+    }
+
+    /// `StoryProbe` in Swift's `decode`.
+    internal sealed record BuildStoryProbe
+    {
+        public SystemDesignStory? Story { get; set; }
     }
 }
 

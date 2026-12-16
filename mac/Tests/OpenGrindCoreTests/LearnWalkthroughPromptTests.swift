@@ -115,7 +115,7 @@ import Testing
         #expect(PromptLibrary.placeholders(in: p).isEmpty)
         // Its own outline, numbered for the step tags: the class picture, the written steps, the project, the recap. The written
         // lesson isn't numbered a second time.
-        #expect(p.contains("1. The big picture\n   Question: The big picture: what are the classes, and how does one call pass through them?"))
+        #expect(p.contains("1. The big picture\n   Question: The big picture: what does the question ask of the classes, and where do we start?"))
         #expect(p.contains("2. What does the shelf remember between calls?\n   Question: What does the shelf remember between calls?"))
         #expect(p.contains("4. The code\n   Question: How does the project say it, file by file?"))
         #expect(p.contains("5. Recap\n") && !p.contains("1. Question: What does the shelf"))

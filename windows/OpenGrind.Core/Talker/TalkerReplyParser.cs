@@ -94,6 +94,8 @@ public static class ControlTagExtensions
 ///   sentence: a reply that closes one step in two or three sentences and then opens the next lost the new step, its board
 ///   and its frame (story lessons of 13 Dec, six times in two lessons). Inside a later sentence, or a second one, it is a stray.
 /// - Short bracketed stage directions ("[laughs]", "[pause]") are dropped silently.
+/// - A model's own markup tag ("</think>", "</you>") is a stray too, wherever it stands (`MarkupTag`): the words around it are
+///   said. Inline code, comparisons (`a < b`) and generics (`Map<K, V>`) stay.
 /// - Fenced code blocks are dropped: the interviewer never reads code aloud.
 /// - An unclosed tag-like bracket at the end of the stream (a reply cut by the token cap) is dropped too.
 /// - Everything else goes through a streaming `SentenceSegmenter`.
@@ -131,6 +133,8 @@ public sealed record TalkerReplyParser
     private string pending = "";        // raw text not yet classified (partial fence or bracket)
     private bool atStart = true;        // nothing but whitespace (and dropped stage directions) so far
     private bool inFence = false;
+    private bool inCode = false;        // inside inline code (`…`)
+    private bool tagAfterSpace = false;     // a markup tag was dropped after a space: the space after it goes too
     private string previous = " ";      // last character passed to the segmenter
     private string? lastWritten;        // last non-space character passed to the segmenter
     private bool spaceBeforeBoard = false;  // a space was taken out before a board tag
@@ -243,7 +247,7 @@ public sealed record TalkerReplyParser
                     atStart = false;
                     continue;
                 }
-                if (!inFence) { text.AddRange(chars.GetRange(i, j - i)); previous = "`"; lastWritten = "`"; wordsYet = true; }
+                if (!inFence) { inCode = !inCode; text.AddRange(chars.GetRange(i, j - i)); previous = "`"; lastWritten = "`"; wordsYet = true; }
                 i = j;
                 continue;
             }
@@ -340,6 +344,30 @@ public sealed record TalkerReplyParser
                 }
                 continue;
             }
+            if (ch == "<" && !inCode)
+            {
+                var glued = !atStart && (Characters.IsLetter(previous) || Characters.IsNumber(previous));
+                var (read, length) = MarkupTag(chars, i, lastWritten, glued, final);
+                if (read == Markup.Undecided) break;   // wait for the rest
+                if (read == Markup.Tag)
+                {
+                    // After a finished sentence it is a boundary, as a stray bracket tag is.
+                    if (lastWritten is not null && ".!?…".Contains(lastWritten, StringComparison.Ordinal))
+                    {
+                        FlushText();
+                        output.AddRange(Sentences(segmenter.Finish()));
+                    }
+                    output.Add(new Output.StrayTag(Slice(i, i + length)));
+                    tagAfterSpace = Characters.IsWhitespace(previous);
+                    i += length;
+                    continue;
+                }
+            }
+            if (tagAfterSpace)
+            {
+                tagAfterSpace = false;
+                if (Characters.IsWhitespace(ch)) { i += 1; continue; }
+            }
             if (atStart && Characters.IsWhitespace(ch)) { i += 1; continue; }
             atStart = false;
             Write(ch, text);
@@ -389,6 +417,36 @@ public sealed record TalkerReplyParser
         if (rest.Count == 0 || rest.Count > 3 || !rest.All(Characters.IsNumber)) return null;
         return int.TryParse(string.Concat(rest), System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var number)
             ? number : null;
+    }
+
+    internal enum Markup { No, Undecided, Tag }
+
+    /// The names models give the parts of a reply: their tags are strays wherever they stand, opening or closing.
+    private static readonly HashSet<string> ReplyMarkup = ["think", "thinking", "thought", "reasoning", "you", "assistant", "user", "system"];
+    /// Longest name of a markup tag examined: speech waits for its end.
+    private const int MaxMarkupName = 24;
+
+    /// Whether a "<" opens a stray markup tag: an opening or closing tag of `ReplyMarkup`, or any other closing tag that stands
+    /// where no sentence is under way (a judged lesson said "</you>" and "</think>" aloud after a full stop). Another closing tag
+    /// inside a sentence is the subject ("close it with </div>"). `last` is the last character said; `glued`, that a letter or
+    /// digit stands right before it: an opening tag there is a generic (`List<user>`). A closing tag the token limit cut off counts as whole.
+    /// `rest` starts at `from`; the length is the tag's, 0 without one.
+    internal static (Markup Read, int Length) MarkupTag(List<string> rest, int from, string? last, bool glued, bool final)
+    {
+        var i = from + 1;
+        var closing = i < rest.Count && rest[i] == "/";
+        if (closing) i += 1;
+        var start = i;
+        while (i < rest.Count && i - start <= MaxMarkupName && (Characters.IsLetter(rest[i]) || rest[i] is "_" or "-")) i += 1;
+        if (i - start > MaxMarkupName) return (Markup.No, 0);
+        var name = string.Concat(rest.GetRange(start, i - start));
+        var whole = i < rest.Count;
+        if (!whole && !final) return (Markup.Undecided, 0);
+        if (whole ? rest[i] != ">" || name.Length == 0 : !closing) return (Markup.No, 0);
+        var known = ReplyMarkup.Contains(name.ToLowerInvariant());
+        var between = last is null || ".!?…\"”’)".Contains(last, StringComparison.Ordinal);
+        if (!(closing ? known || between : known && !glued)) return (Markup.No, 0);
+        return (Markup.Tag, i - from + (whole ? 1 : 0));
     }
 
     internal enum BoardOpening { No, Undecided, Yes }

@@ -53,6 +53,18 @@ class Written(unittest.TestCase):
         self.assertEqual(figs[1]["data"], {"given": {"ok": "200"}})
         self.assertEqual({f["made"] for f in figs}, {"writer"})
 
+    def test_a_flow_names_a_part_as_the_system_ends_up_calling_it(self):
+        import written_figures as written
+        diagram = copy.deepcopy(DIAGRAM)
+        diagram["network"]["nodes"][1]["label"] = "{{given.api}}"
+        diagram["data"] = {"given": {"api": "Service"}}
+        diagram["reveal"][1]["given"] = {"api": "Two services"}
+        self.assertEqual(written._nodes(["api"], diagram)[0]["label"], "Two services")
+        import figure_reading as reading
+        flow = {"id": "read", "form": "sequence", "sequence": {"actors": [{"id": "api", "of": "diagram"}]}}
+        reading.of_nodes(flow, {"figures": [diagram]})
+        self.assertEqual(flow["sequence"]["actors"][0]["label"], "Two services")
+
     def test_a_dsa_list_is_not_this_file(self):
         d = Path(tempfile.mkdtemp())
         (d / qf.FILE).write_text(yaml.safe_dump([{"id": "a", "kind": "array"}]))
@@ -100,6 +112,12 @@ class Written(unittest.TestCase):
         self.assertEqual([f["id"] for f in figs], ["classes", "classes-map"])
         self.assertNotIn("compartments", figs[1]["network"]["nodes"][0])
         self.assertEqual([g["id"] for g in figs[1]["reveal"]], ["base"], "a group left with no part goes")
+        # A group whose given changes a class's note stays: the map moves on though only members are added.
+        noted = copy.deepcopy(classes)
+        noted["network"]["nodes"][0]["note"] = "{{given.a_note}}"
+        noted["reveal"][1]["given"] = {"a_note": "it goes"}
+        figs = qf.figures(self.folder({"format": 1, "given": {"a_note": "it stands"}, "figures": [noted]}))
+        self.assertEqual([g["id"] for g in figs[1]["reveal"]], ["base", "later"])
         # The board guesses data from fields with no method: the map, which has no members, says so in words.
         classes["network"]["nodes"][1]["compartments"] = [{"title": "fields", "lines": [{"text": "n: int"}]}]
         figs = qf.figures(self.folder({"format": 1, "figures": [classes]}))

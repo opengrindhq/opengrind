@@ -270,7 +270,15 @@ public enum DossierRenderer {
             if walker, lesson != nil { notes.lesson = [] }
             out.append(Self.teachingNotes(notes, walks: walker))
         }
-        if let lesson { out.append(Self.lessonText(lesson)) }
+        if let lesson, let teaching = d.teaching, teaching.isStory {
+            // A written lesson's steps are taught as written, so they are given whole.
+            out.append(Self.storyLessonText(lesson.steps.map {
+                TeachingNotes.LessonStep(ask: $0.ask, goal: $0.goal, figures: $0.figures, story: $0.story)
+            }, walks: true))
+            if let words = Self.storyTermsText(teaching) { out.append(words) }
+        } else if let lesson {
+            out.append(Self.lessonText(lesson))
+        }
         func tagged(_ q: BuildQuestion) -> String {
             let tag = q.stage.map { " (once stage \($0) is built)" } ?? q.twist.map { " (as twist \($0))" } ?? ""
             return "- \(q.question)\(tag)\n  Good answer: \(q.goodAnswer)" + (walker ? "" : pushLine(q.push)) + figureLine(q.figures, for: audience)
@@ -362,10 +370,11 @@ public enum DossierRenderer {
 
     /// A written lesson's recap: its beats in order, the map whole beside it. No big picture comes before a written lesson's first
     /// step: its map grows from that step, and the recap is where it is seen whole.
-    static func storyRecapStep(_ t: TeachingNotes) -> TeachingNotes.LessonStep {
+    /// `map` is the whole map's name on the board: a Build lesson's is its classes' map.
+    static func storyRecapStep(_ t: TeachingNotes, map: String = "\(mapFigure):all") -> TeachingNotes.LessonStep {
         let beats = t.recap ?? []
-        var figures = ["\(mapFigure):all"]
-        for name in beats.compactMap(\.board) where !figures.contains(name) && figureID(name) != mapFigure { figures.append(name) }
+        var figures = [map]
+        for name in beats.compactMap(\.board) where !figures.contains(name) && figureID(name) != figureID(map) { figures.append(name) }
         return TeachingNotes.LessonStep(
             ask: "Recap: what shaped the design?",
             goal: beats.isEmpty ? "Names the questions that decided the design, the trap to avoid and the one idea to keep."

@@ -76,6 +76,8 @@ import Testing
             #expect(css.contains("--accent: \(theme.light.accentText.css);"), "\(theme.id) light")
             #expect(css.contains("--accent: \(theme.dark.accentText.css);"), "\(theme.id) dark")
             #expect(css.contains("--accent-soft: #") && css.contains("--select: rgba("))
+            #expect(css.components(separatedBy: "--lit: ").count == 2 && css.contains("--lit: \(theme.light.accentText.css);"),
+                    "a drawing is inverted in dark mode, so it takes the light accent in both")
             #expect(!css.contains("--good") && !css.contains("--bad"), "a verdict colour is never the theme's")
         }
     }

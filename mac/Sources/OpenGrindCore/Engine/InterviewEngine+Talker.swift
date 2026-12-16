@@ -90,6 +90,8 @@ extension InterviewEngine {
         r.askedAtWork = workRevision
         r.askedAtBoard = boardRevision
         r.toldOutOfRange = walk?.outOfRange
+        // A written step's part of the map, held while its question waited: lit by the first reply after the answer was taken.
+        if trigger != .pickedStep, let i = walk?.current, writtenAnswerTaken(at: i) { r.mapLight = unlitPart(at: i) }
         run = r
         lastTalkerRequestAt = elapsed
         // The note is said once; a speculative request only uses it if it's committed.

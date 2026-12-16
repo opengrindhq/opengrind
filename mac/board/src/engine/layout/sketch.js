@@ -4,11 +4,19 @@
 // sketch: a rect, an ellipse or a circle is a box, a line or an arrow is a line, a text is words at
 // its own size with its top left where written, and a pic is a library picture as tall as written
 // and as wide (the skin fits the picture inside). The drawing is moved, never scaled, so it sits
-// under the title. Fill is a wash. A closed line returns to its first point; its fill is not drawn.
+// under the title. Fill is a wash, or the part's tone (figure.json sketch.tone): a filled shape is
+// tinted and keeps its dark outline, words inside one stay dark, and the part's other lines,
+// outlines and words take the tone. A closed line returns to its first point; its fill is not drawn.
 // A shape that doesn't read is left out, as a picture the library lacks is.
 
 import { figure as FIGURE } from "../formats.js";
 import { frame } from "./frame.js";
+
+/** The colour words a part's tone may be; any other is no tone. */
+const TONE_WORDS = new Set(FIGURE.open.tone.words);
+
+/** Whether the point x, y is inside the box [bx, by, w, h]. */
+const within = (x, y, [bx, by, w, h]) => x >= bx && x <= bx + w && y >= by && y <= by + h;
 
 /** A JSON pointer into `figure`. */
 function pointer(figure, path) {
@@ -65,28 +73,35 @@ export function lay(resolvedList, ctx) {
   const { measure } = f;
   const empty = [];
   for (const part of first.parts.filter((p) => p.kind === "sketchpart")) {
-    const shapes = (pointer(first.figure, part.path)?.shapes ?? []).map(readShape).filter(Boolean);
+    const written = pointer(first.figure, part.path);
+    const shapes = (written?.shapes ?? []).map(readShape).filter(Boolean);
+    const tone = TONE_WORDS.has(written?.tone) ? written.tone : null;
     if (part.absent || !shapes.length) {
       empty.push(part.key);
       continue;
     }
+    const filled = [];
     for (const { shape, nums, flags, words } of shapes) {
-      const fill = flags.includes("fill") ? { fill: "wash" } : {};
+      const washed = flags.includes("fill") && shape !== "line";
+      const fill = washed ? { fill: tone ?? "wash" } : {};
+      const pen = { ...(tone && !washed ? { stroke: tone } : {}), ...(flags.includes("dashed") ? { dash: "dashed" } : {}) };
       if (shape === "rect" || shape === "ellipse") {
         const [x, y, w, h] = nums;
         const kind = shape === "ellipse" ? "ellipse" : flags.includes("round") ? "round" : "rect";
-        f.box(part.key, { x: Math.min(x, x + w), y: Math.min(y, y + h), w: Math.abs(w), h: Math.abs(h), shape: kind, ...fill });
+        f.box(part.key, { x: Math.min(x, x + w), y: Math.min(y, y + h), w: Math.abs(w), h: Math.abs(h), shape: kind, ...fill, ...pen });
+        if (washed) filled.push([Math.min(x, x + w), Math.min(y, y + h), Math.abs(w), Math.abs(h)]);
       } else if (shape === "circle") {
         const [cx, cy, r] = nums;
-        f.box(part.key, { x: cx - Math.abs(r), y: cy - Math.abs(r), w: 2 * Math.abs(r), h: 2 * Math.abs(r), shape: "ellipse", ...fill });
+        f.box(part.key, { x: cx - Math.abs(r), y: cy - Math.abs(r), w: 2 * Math.abs(r), h: 2 * Math.abs(r), shape: "ellipse", ...fill, ...pen });
+        if (washed) filled.push([cx - Math.abs(r), cy - Math.abs(r), 2 * Math.abs(r), 2 * Math.abs(r)]);
       } else if (shape === "line" || shape === "arrow") {
         const pts = [];
         for (let i = 0; i + 1 < nums.length; i += 2) pts.push([nums[i], nums[i + 1]]);
         if (flags.includes("closed")) pts.push(pts[0]);
-        f.line(part.key, { pts, ...(flags.includes("curved") ? { curved: true } : {}), ...(shape === "arrow" ? { end: "arrow" } : {}) });
+        f.line(part.key, { pts, ...(flags.includes("curved") ? { curved: true } : {}), ...(shape === "arrow" ? { end: "arrow" } : {}), ...pen });
       } else if (shape === "text") {
         const [x, y, size] = nums;
-        f.text(part.key, { x, y, text: words, size, font: "hand" });
+        f.text(part.key, { x, y, text: words, size, font: "hand", ...(tone && !filled.some((box) => within(x, y, box)) ? { color: tone } : {}) });
       } else if (shape === "pic") {
         const [x, y, h] = nums;
         f.pic(part.key, { x, y, w: Math.abs(h), h: Math.abs(h), name: words });

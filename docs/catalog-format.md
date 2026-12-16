@@ -87,7 +87,7 @@ Figures show the input and the answer, never the technique.
 
 ### A coding question's figures
 
-A DSA question may keep its `figures.yaml` in the figure format instead, as a design question does (`format: 1`, `given`, `figures`): `jobs/verify/question_figures.py` tells the two apart. Its figures may bind a test (`data.test`) and a run of one of its solutions (`data.run`), which the build records. A figure shows only where its text places it: `<figure data-figure="id"></figure>` on a line of its own in `statement.md` (shown with the question) or `solutions/editorial.md` (shown in the solution). The build draws each placed figure in the board's own engine (`jobs/verify/sketch.mjs`), a run's figure at every step of the run, and ships it in the question's `figures` as kind `drawn`, with `at` (statement or solution), `steps` and `opens`. Learn's board gets every figure of the file and steps a run's figure on the run. `docs/writing-solutions.md` § A coding question says how to write them.
+A DSA question may keep its `figures.yaml` in the figure format instead, as a design question does (`format: 1`, `given`, `figures`): `jobs/verify/question_figures.py` tells the two apart. Its figures may bind a test (`data.test`) and a run of one of its solutions (`data.run`), which the build records. A figure shows only where its text places it: `<figure data-figure="id"></figure>` on a line of its own in `statement.md` (shown with the question) or `solutions/editorial.md` (shown in the solution). The build draws each placed figure in the board's own engine (`jobs/verify/sketch.mjs`), a run's figure at every step of the run, and ships it in the question's `figures` as kind `drawn`, with `at` (statement or solution), `steps` and `opens`. Learn's board gets every figure of the file and steps a run's figure on the run. [writing-coding.md](writing-coding.md) says how to write them.
 
 ## The figure format
 
@@ -288,22 +288,25 @@ questions/system-design/<track>/<id>/
 
 `id` starts with the track (`hld-url-shortener`) and never matches a DSA id. `difficulty` is `easy`, `medium`, `hard` or `expert`. Tracks and their categories are in `topics/system-design.yaml`; the schemas are `system-design-*.schema.json` in `catalog/schema/`. A question without `solution.yaml` is a statement only, which is enough to show in Explore and for Practice to start from.
 
-A question can instead be **written as a story** (`docs/writing-solutions.md`, "A design question written as a story"). Its folder holds `outline.yaml` in place of `solution.yaml`, `chapter.html` and `dossier.yaml`:
+A question can instead be **written as a story** (`docs/writing-stories.md`). Its folder holds `outline.yaml` in place of `solution.yaml`, `chapter.html` and `dossier.yaml`:
 
 ```
 questions/system-design/<track>/<id>/
   question.yaml, statement.md   as above
   outline.yaml     the story's spine: what's hard, the way in, the running example, the steps, the pictures; it owns the step ids
-  numbers.yaml     the values given and the sums worked out from them; a text shows one with {{id}}
+  numbers.yaml     the values given and the sums worked out from them; a text shows one with {{id}}; a sum's how says it in words,
+                   for the page's {{all-numbers}}
   figures.yaml     every picture; diagram is the growing map, its groups named by the steps that add them
   terms.yaml       each term's standard name, plain meaning and the step that teaches it; what the interviewer holds back
   solution.md      the written solution, in fixed sections around the steps
-  lesson.yaml      optional: Sam's lesson, one entry per step
-  interview.yaml   optional: the interviewer's opening, clarifications, path, probes, wrong roads, levels and rubric
-  practice.yaml    optional: the plan, checkpoints with three hints each, a self-check per level, variants
+  lesson.yaml      Sam's lesson, one entry per step
+  interview.yaml   the interviewer's opening, clarifications, path, probes, wrong roads, levels and rubric
+  practice.yaml    the plan, checkpoints with three hints each, a self-check per level, variants
 ```
 
 The schemas are `catalog/schema/system-design-{outline,numbers,terms,lesson,story-interview,practice}.schema.json`; `jobs/verify/story.py` checks what they can't say. The build puts `story` in `q/<id>.json` (its shape is `formats/story.schema.json`): the page's sections as HTML with the figures drawn, the map drawn once, the levels and check-yourself questions, the numbers, the terms, and the lesson, interview and practice with their numbers in words. It also makes `chapter` from the same sections, one step each, so a reader that knows only chapters shows a story question too. A number reads in words in the story ("2 million views a second") and short on the board ("2M views a second").
+
+**A Build question written as a story** keeps `build.yaml`, `tests/` and `solutions/` ("Build questions", below) beside the same story files, with no `chapter.html` and no `dossier.yaml`; `numbers.yaml` is there only when a number is shown. Its map is the figure `classes`. `outline.yaml` adds `stage` and `twist` to a step, and `twist` and `formats` to a `go_deeper` entry; `interview.yaml` adds `entities`, `stage` and `twist` on a probe, and `case` and `ask` on a wrong road. `jobs/verify/lld_story.py` holds its checks. `q/<id>.json` gets the `story` (its `map.figure` is `classes-map`, and a section names its `formats` when it isn't for all), and the build makes the same `chapter` and `dossier` a Build question has today from it: each format's parts, and the rooms' questions, hints, rubric and written lesson.
 
 **chapter.html** is the solution as you read it: five `<section step="n">`, in the order of a 45-minute interview, holding the writing and any plain tables. The timings and general advice for each step are not here: they are the same for every question and live in `topics/system-design-phases.yaml`. Only a short list of tags, attributes and class names is allowed, and `jobs/verify/sd_chapter.py` has the list.
 
@@ -372,12 +375,12 @@ The build adds the chapter as plain text, `referenceDesign`, for the second inte
 An `ml` question has the same files. What differs is what its five steps are for (`topics/system-design-phases-ml.yaml`), where its deep dives go, and what its dossier's rubric scores. Video recommendation is the example to follow.
 
 - **Step 1, framing and metrics:** at least three questions to the interviewer, a table that turns the business goal into what the model predicts and what counts as a positive, a table of the metrics offline and in an experiment with the guardrails, and the assumptions and worked sums. ML rounds use few numbers, and use them to scope.
-- **Step 2, data and features:** a `schema` figure of one training example and a `graph` of how logs become labels and features, in batch and at request time. At least one deep dive, on the label or the features.
+- **Step 2, data and features:** a `schema` figure of one training example and a `graph` (or a `picture`) of how logs become labels and features, in batch and at request time. At least one deep dive, on the label or the features.
 - **Step 3, model and system:** a baseline first, the whole system with the request path and the training path as flows, and at least one deep dive on the model.
 - **Step 4, evaluation:** a table of the offline gates and the experiment, before any deep dive.
 - **Step 5:** as HLD's, with what drifts as well as what breaks.
 
-Every `h3` in steps 2 to 4 is a deep dive and has HLD's five parts; there are at least three. Anything else in those steps goes under an `h4` before them. The same reading bar holds: 1,500 words and 12 figures and tables. The dossier's rubric has one row for each of `framing`, `dataAndFeatures`, `modelChoice`, `evaluation`, `servingAndMonitoring` and `communication`.
+Every `h3` in steps 2 to 4 is a deep dive and has HLD's five parts; there are at least three. Anything else in those steps goes under an `h4` before them. The same reading bar holds: 1,500 words and 12 figures and tables. Draw what ML answers usually leave as words (a metric tree, a label timeline, training-serving skew, a gate ladder, a monitoring join and the feedback loop; docs/writing-solutions.md, "An ML solution"); this is recommended, not checked. The dossier's rubric has one row for each of `framing`, `dataAndFeatures`, `modelChoice`, `evaluation`, `servingAndMonitoring` and `communication`.
 
 ## SQL questions
 
@@ -512,7 +515,7 @@ questions/system-design/lld/<id>/
 | `concurrency` | classic, machine-coding | What breaks when two calls race, and where the lock goes |
 | `layout` | machine-coding | The project as a tree in a `pre` (one for each language when they differ), the time plan (`<figure data-timeplan></figure>`), what the reviewer will ask |
 | `stages` | implementation | One `<h4 data-stage="id">` for each stage, in the blueprint's order, each with its data structures, their costs, at least one `data-code` block and the tests that catch people |
-| `twists` | all | One `<h4 data-twist="id">` for each twist, in the blueprint's order, each followed by a `div.strip` of `div.cls` (`changed`, `new`, or plain for unchanged) |
+| `twists` | all | One `<h4 data-twist="id">` for each twist, in the blueprint's order, each followed by the classes it changes and the ones it leaves alone: a `picture` figure that draws them, or a `div.strip` of `div.cls` (`changed`, `new`, or plain for unchanged) |
 | `mistakes` | all | At least four, as a list |
 
 Any element inside a part may carry `formats` too, for a sentence only one room needs ("The spec answers most of these"). A part has no heading of its own: the build gives it a fixed `title`, and the app shows that.
@@ -525,12 +528,12 @@ Any element inside a part may carry `formats` too, for a sentence only one room 
 | `<figure data-figure="classes"></figure>` | That figure, drawn from `figures.yaml`, with its number and caption |
 | `<pre data-code="SmallestFit.pick"></pre>` | That method from the reference, once in Java and once in Python; the app shows the reader's language. `data-code="Spot"` takes the whole class. The Python name is the same in snake case |
 | `<pre data-lang="python">` | The block as written, shown only to a reader of that language. A part with one has its twin in the other language |
-| `<figure data-timeplan></figure>` | The machine coding time plan, from the stages' minutes, as a numbered figure. Minutes left after the stages become a last bar, "Test and tidy". A stage title wraps to fit its bar, so it needs no short form. It needs no `{{fig:…}}` sentence |
+| `<figure data-timeplan></figure>` | The machine coding time plan, from the stages' minutes, as a numbered figure. Minutes left after the stages become a last bar, "Test and tidy". A stage title wraps to fit its bar, so it needs no short form. It needs no `{{fig:…}}` sentence. With `data-look="sketch"` after `data-timeplan` it is drawn by hand, a row for each stage, for a chapter whose figures are |
 | `<h4 data-stage="fees">` | The stage's title and its minutes in implementation |
 
 **Figure kinds.** A Build question's figures are written in `figures.yaml` in the same format as a system design question's: the same forms and the same rules for titles, reveal groups, `given` values and the board (`formats/question-figures.json`). Two kinds matter most to a Build chapter, both a `network` figure:
 
-- **The class diagram** (`style: classes`) is the whole reference design: a node for each class, its `fields` and `methods` as the compartments, and an edge for each relation, with a `kind` (owns, holds, implements, extends, uses, knows) and, where it helps, a `label` and a multiplicity. A node may be an `interface` or plain `data`. The groups run from the design of the first stages, then one for each stage that adds something, each naming the stage it belongs to: so a Build lesson can show what each stage added, in colour, and open one class at a time. The build adds a map of it without members, which is what a lesson draws.
+- **The class diagram** (`style: classes`) is the whole reference design: a node for each class, its `fields` and `methods` as the compartments, and an edge for each relation, with a `kind` (owns, holds, implements, extends, uses, knows) and, where it helps, a `label` and a multiplicity. A node may be an `interface` or plain `data`. The groups run from the design of the first stages, then one for each stage that adds something, each naming the stage it belongs to: so a Build lesson can show what each stage added, in colour, and open one class at a time. A stage may have several groups, one per class it brings, for a chapter that builds the classes up one at a time; a lesson whose first step names a group opens on the map that far. The build adds a map of it without members, which is what a lesson draws.
 - **The life of one thing** (`style: states`) is a `network` of states and the transitions between them, with one state marked `start`.
 
 The other forms (`sequence`, `row`, `chart`) work as they do for system design; a main path is a `sequence`. The shape is `formats/question-figures.schema.json`, and docs/writing-solutions.md § A Build solution walks through writing them.

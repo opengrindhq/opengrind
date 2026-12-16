@@ -25,14 +25,14 @@ public interface IStatementSource
 
 public sealed partial class InterviewModel : IStatementSource
 {
-    /// A Build round's spec follows the stage open now.
+    /// A Build round's spec follows the stage open now, and a written lesson's the stage its step teaches.
     public ProblemPresentation StatementProblem
     {
         get
         {
             if (Setup.Problem.BuildRound is not { } round) return State.Problem;
             var problem = State.Problem with { };
-            var stage = Snapshot.BuildStage ?? Setup.Problem.Build?.Stages.FirstOrDefault()?.Id;
+            var stage = Snapshot.Lesson?.Stage ?? Snapshot.BuildStage ?? Setup.Problem.Build?.Stages.FirstOrDefault()?.Id;
             problem.Statement = BuildSpec.Markdown(Setup.Problem, round.Format, stage, Setup.Language);
             problem.Examples = BuildSpec.Examples(Setup.Problem, round.Format, stage);
             return problem;
@@ -137,7 +137,7 @@ public sealed partial class StatementPane : UserControl
     /// stage moves on.
     private void Draw(InterviewModel room)
     {
-        var key = (room.IsStatementRevealed, room.Setup.Problem.IsBuildRound ? room.Snapshot.BuildStage : null);
+        var key = (room.IsStatementRevealed, room.Setup.Problem.IsBuildRound ? room.Snapshot.Lesson?.Stage ?? room.Snapshot.BuildStage : null);
         if (drawnFor == key) return;
         drawnFor = key;
         if (!key.IsStatementRevealed)
