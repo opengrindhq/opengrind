@@ -5,11 +5,13 @@ class Solution {
         int best = 0, left = 0;
         for (int right = 0; right < s.length(); right++) {
             char ch = s.charAt(right);
-            if (lastSeen[ch] >= left) {
-                left = lastSeen[ch] + 1;
+            int old = lastSeen[ch]; // where this character was last, or -1 if it is new
+            if (old >= left) {
+                left = old + 1;
             }
             lastSeen[ch] = right;
-            best = Math.max(best, right - left + 1);
+            int length = right - left + 1;
+            best = Math.max(best, length);
         }
         return best;
     }
