@@ -8,14 +8,14 @@ A rotated sorted list has at most one place where the values drop. Cut it at the
 
 ## Questions that lead there
 
-1. Show `question`. What is the slowest way that surely works? What does it cost? Then step through `scan`.
+1. Show `question`. What is the slowest way that surely works? What does it cost? Then step through `scan`. How much does one failed look rule out?
 2. The task wants logarithmic time. What must each look at the list achieve?
-3. Would an ordinary binary search work here? Show `plain` and ask where it goes wrong.
-4. Show `shape`. Cut the list at the middle. What can you say about each side?
+3. Would an ordinary binary search work here? Step through `plain` and ask where it goes wrong.
+4. Show `shape`. How many times can the values drop? Cut the list at the middle. What can you say about each side?
 5. How do you tell which side only climbs, using the left end and the middle?
-6. You know a side climbs. How do you test whether the target is inside it?
-7. Step through `halve`. At each step, which side was kept, and why?
-8. What should the loop do when the left end passes the right end?
+6. You know a side climbs. What is everything it can hold? Show `range` up to the blue box. Where can this target be, and what can go? What if the target were outside the box?
+7. Step through `halve`. At each step, which side climbs, does the target's line meet the box, and what goes?
+8. What if the target isn't there? Step through `missing`. Why can you trust the -1? What should the loop do when the left end passes the right end?
 
 ## Traps
 
