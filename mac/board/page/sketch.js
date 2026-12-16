@@ -138,6 +138,9 @@ export function draw(stages, { id, label, only = null, ids = [] }) {
   const width = Math.ceil(x1 - x0 + 2 * MARGIN);
   const height = Math.ceil(y1 - y0 + 2 * MARGIN);
   // Each element's drawing, and the stages it is in, in the order first met: a later stage's new element after what it joins.
+  // Every stage keeps its own drawing order: an element an earlier stage put before what this stage draws under it (a word
+  // that stage drew before a tint this one adds, a tint drawn before a row that came in later) gets a second copy, shown
+  // from this stage, so a tint never covers the words it sits under.
   const seen = new Map();
   const order = [];
   stages.forEach((els, s) => {
@@ -146,14 +149,19 @@ export function draw(stages, { id, label, only = null, ids = [] }) {
     for (const el of els) {
       const out = element(el, used, missing);
       if (!out) continue;
-      let at = seen.get(out);
+      const copies = seen.get(out) ?? [];
+      const box = boxOf(el);
+      // A copy drawn before something this stage has already drawn over the same spot would end up under it.
+      const under = (c) => order.slice(order.indexOf(c) + 1, after + 1).some((o) => o.in.at(-1) === s && meetsBox(o.box, box));
+      let at = copies.find((c) => c.in.at(-1) !== s && !under(c));
       if (!at) {
-        at = { out, in: [] };
-        seen.set(out, at);
+        at = { out, in: [], box };
+        copies.push(at);
+        seen.set(out, copies);
         order.splice(after + 1, 0, at);
       }
       at.in.push(s);
-      after = order.indexOf(at);
+      after = Math.max(after, order.indexOf(at));
     }
   });
   const last = stages.length - 1;
@@ -296,6 +304,14 @@ function cornerRadius(x, el) {
   }
   return 0;
 }
+
+function boxOf(el) {
+  const xs = [0, el.width ?? 0, ...(el.points ?? []).map((p) => p[0])];
+  const ys = [0, el.height ?? 0, ...(el.points ?? []).map((p) => p[1])];
+  return [el.x + Math.min(...xs), el.y + Math.min(...ys), el.x + Math.max(...xs), el.y + Math.max(...ys)];
+}
+
+const meetsBox = (a, b) => a[0] <= b[2] && b[0] <= a[2] && a[1] <= b[3] && b[1] <= a[3];
 
 function drawables(el) {
   const w = el.width;
