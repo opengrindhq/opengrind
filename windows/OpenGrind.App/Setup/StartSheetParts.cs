@@ -414,7 +414,7 @@ public sealed partial class BeforeYouStart : UserControl
         var fix = Fix(item);
         fix.Margin = new Thickness(0, 8, 0, 0);
         var words = Ui.Column(4, title, reason, fix);
-        var row = new Grid { Padding = new Thickness(18, 14, 18, 14), ColumnSpacing = 10 };
+        var row = new Grid { Padding = new Thickness(18, 14, 18, 14), ColumnSpacing = 10, Tag = new SheetPart(item.Id) };
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         row.Children.Add(glyph);

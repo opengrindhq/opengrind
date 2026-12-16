@@ -317,11 +317,18 @@ public sealed partial class FullSolutionWindow : UserControl
     /// With every step shown, where the page has been scrolled to; reset as Show all is switched.
     private PageScroll scroll = new(0, 0);
     private bool? lastShowsAll;
+    private readonly Action close;
+    /// The step before and after the one shown (← and → in the page); null with every step shown.
+    private (int? Before, int? After) neighbours;
+    /// When Esc or a step key last acted: a key the page hands on and the window's own accelerator may both see one press.
+    private long lastEscape;
+    private long lastMove;
 
     public FullSolutionWindow(AppModel app, PageSolution solution, Action close)
     {
         this.app = app;
         this.solution = solution;
+        this.close = close;
         pageLanguage = app.Defaults.SolutionLanguage;
         FrameworkElement back;
         if (solution.Back is { } words)
@@ -390,7 +397,7 @@ public sealed partial class FullSolutionWindow : UserControl
         escape.Invoked += (_, e) =>
         {
             e.Handled = true;
-            if (over.Content is null) close(); else over.Content = null;
+            Escape();
         };
         KeyboardAccelerators.Add(escape);
         KeyboardAcceleratorPlacementMode = KeyboardAcceleratorPlacementMode.Hidden;
@@ -462,7 +469,7 @@ public sealed partial class FullSolutionWindow : UserControl
         var html = book.Page(showsAll ? null : shown);
         if (reader is null || view is null)
         {
-            view = new SystemDesignPageView(html, onExpand: figure => over.Content = new ExpandedFigureView(figure, () => over.Content = null), onLanguage: language =>
+            view = new SystemDesignPageView(html, onExpand: figure => Figure(figure), onLanguage: language =>
             {
                 Choose(language);
                 // A DSA or SQL page switched its own blocks; any other is written again in the new language.
@@ -480,6 +487,8 @@ public sealed partial class FullSolutionWindow : UserControl
                     progressLeft.Width = new GridLength(1 - now.Fraction, GridUnitType.Star);
                 }
             };
+            view.TakesFocus = true;
+            view.OnKey = Key;
             reader = Reader(view);
             body.Content = reader;
         }
@@ -508,11 +517,64 @@ public sealed partial class FullSolutionWindow : UserControl
         var filled = showsAll ? (following ? scroll.Fraction : 1) : (index + 1.0) / book.Steps.Count;
         progressDone.Width = new GridLength(filled, GridUnitType.Star);
         progressLeft.Width = new GridLength(1 - filled, GridUnitType.Star);
-        foot.Content = showsAll ? null : new SolutionFoot(index > 0 ? book.Steps[index - 1] : null, index + 1 < book.Steps.Count ? book.Steps[index + 1] : null, number =>
+        neighbours = showsAll ? (null, null) : (index > 0 ? book.Steps[index - 1].Number : null, index + 1 < book.Steps.Count ? book.Steps[index + 1].Number : null);
+        foot.Content = showsAll ? null : new SolutionFoot(index > 0 ? book.Steps[index - 1] : null, index + 1 < book.Steps.Count ? book.Steps[index + 1] : null, Move);
+    }
+
+    /// Goes to a step: from the foot, its arrow keys, or the page's.
+    private void Move(int number)
+    {
+        if (Repeated(ref lastMove)) return;
+        solution.Place.Step = number;
+        Show();
+    }
+
+    /// Closes the figure if one is open, else the reader.
+    private void Escape()
+    {
+        if (Repeated(ref lastEscape)) return;
+        if (over.Content is null) close(); else Figure(null);
+    }
+
+    /// True for a second report of a press acted on under 150 ms ago.
+    private static bool Repeated(ref long last)
+    {
+        var now = Environment.TickCount64;
+        if (now - last < 150) return true;
+        last = now;
+        return false;
+    }
+
+    /// A key the page handed on (its WebView2 has the keyboard).
+    private void Key(string key)
+    {
+        switch (key)
         {
-            place.Step = number;
-            Show();
-        });
+            case "Escape":
+                Escape();
+                break;
+            case "ArrowLeft" when over.Content is null && neighbours.Before is { } before:
+                Move(before);
+                break;
+            case "ArrowRight" when over.Content is null && neighbours.After is { } after:
+                Move(after);
+                break;
+        }
+    }
+
+    /// Opens a figure over the reader, or (null) closes it and gives the page the keyboard back.
+    private void Figure(ExpandedFigure? figure)
+    {
+        if (figure is not null)
+        {
+            if (view is not null) view.TakesFocus = false;
+            over.Content = new ExpandedFigureView(figure, () => Figure(null));
+            return;
+        }
+        over.Content = null;
+        if (view is null) return;
+        view.TakesFocus = true;
+        _ = view.TakeFocus();
     }
 
     /// The rail, a rule, and the bar, the page and the foot beside them.
