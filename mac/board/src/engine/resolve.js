@@ -883,6 +883,16 @@ export function joinArrows(fig, fillText = (t) => t) {
   return out;
 }
 
+/**
+ * Whether a mark of a resolved figure is one of the arrows a scene's join draws. They are marks, so a reveal and the report
+ * reach them, but the scene's layout routes and draws them itself: whatever places marks leaves these.
+ */
+export function joinDrawnMark(resolved) {
+  const keyOf = new Map(resolved.parts.map((p) => [p.path, p.key]));
+  const joined = new Set(joinArrows(resolved.figure).map(([a, b]) => `${keyOf.get(a)}>${keyOf.get(b)}`));
+  return (mark) => mark.kind === "arrow" && joined.has(`${mark.targets?.[0]?.[0]}>${mark.to?.[0]}`);
+}
+
 /** The arrows a from's arrow links and a scene's joins draw, as arrow marks after the figure's own. */
 function drawnArrows(r, resolved, taken) {
   const byPath = new Map(resolved.parts.map((p) => [p.path, p]));
