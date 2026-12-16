@@ -807,12 +807,14 @@ public sealed partial class FilterMenu : UserControl
         button.Click += (_, _) => Open();
         Content = button;
         IsTabStop = false;
-        Hover.Track(button, (hovering, pressed) => { hover = hovering; Show(); });
+        Hover.Track(button, (hovering, _) => { hover = hovering; light(hover); });
         Show();
         TopRow.Register(button);
     }
 
     private bool hover;
+    /// Colours the face on show for the pointer (`FilterFace.Hover`).
+    private Action<bool> light = _ => { };
 
     /// The face's words: another value changes them in place.
     public string Value
@@ -842,19 +844,21 @@ public sealed partial class FilterMenu : UserControl
         faces.Children.Clear();
         foreach (var other in sizedFor.Where(v => v != value))
         {
-            var hidden = Face(other, false);
+            var hidden = Face(other).View;
             hidden.Opacity = 0;
             hidden.IsHitTestVisible = false;
             AutomationProperties.SetAccessibilityView(hidden, Microsoft.UI.Xaml.Automation.Peers.AccessibilityView.Raw);
             faces.Children.Add(hidden);
         }
-        faces.Children.Add(Face(value, hover));
+        var shown = Face(value);
+        light = shown.Hover;
+        light(hover);
+        faces.Children.Add(shown.View);
         ToolTipService.SetToolTip(button, quiet && value != "Any" ? $"{title}: {value}" : showsTitle ? null : title);
         AutomationProperties.SetName(button, $"{title}: {value}");
     }
 
-    private FrameworkElement Face(string shown, bool hovering) =>
-        FilterFace.Make(showsTitle ? title : null, shown, marksChoice && shown != "Any", quiet ? title : null, hovering);
+    private FilterFace Face(string shown) => FilterFace.Make(showsTitle ? title : null, shown, marksChoice && shown != "Any", quiet ? title : null);
 
     private void Open()
     {
@@ -870,19 +874,20 @@ public sealed partial class FilterMenu : UserControl
     }
 }
 
-/// The face of a filter: boxed with its chevron, or a plain label.
-public static class FilterFace
+/// The face of a filter: boxed with its chevron, or a plain label. `Hover` colours it for the pointer. The pointer never makes a face anew: a
+/// press can be the first a filter hears of it, and a press on an element that has just been taken out reaches nothing.
+public sealed record FilterFace(FrameworkElement View, Action<bool> Hover)
 {
     /// Around a quiet label: room for the pointer, with the label's own place unchanged.
     public const double QuietMargin = 6;
 
     /// `quiet` is the filter's name, on a face drawn as a plain label: the name alone until something is chosen, then the value alone in the
     /// accent.
-    public static FrameworkElement Make(string? title, string value, bool active, string? quiet, bool hovering)
+    public static FilterFace Make(string? title, string value, bool active, string? quiet)
     {
         if (quiet is not null)
         {
-            var color = active ? Palette.AccentText : hovering ? Palette.Label : Palette.Label2;
+            var color = active ? Palette.AccentText : Palette.Label2;
             var words = Ui.Text(active ? value : quiet, 13, color, FontWeights.Medium);
             words.MaxWidth = 140;
             words.MaxLines = 1;
@@ -899,7 +904,9 @@ public static class FilterFace
             Grid.SetColumn(chevron, 2);
             inner.Children.Add(words);
             inner.Children.Add(chevron);
-            return new Border { Height = 24, Padding = new Thickness(QuietMargin, 0, QuietMargin, 0), Background = Palette.Faded(Palette.Panel, 0.0001), Child = inner };
+            return new FilterFace(
+                new Border { Height = 24, Padding = new Thickness(QuietMargin, 0, QuietMargin, 0), Background = Palette.Faded(Palette.Panel, 0.0001), Child = inner },
+                hovering => words.Foreground = chevron.Foreground = active ? Palette.AccentText : hovering ? Palette.Label : Palette.Label2);
         }
         var block = new TextBlock { MaxLines = 1, TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center };
         Font.Ui(block, 12.5, FontWeights.Medium);
@@ -910,14 +917,14 @@ public static class FilterFace
         var face = new Border
         {
             Height = Metrics.FilterHeight, Padding = new Thickness(11, 0, 11, 0), CornerRadius = new CornerRadius(8),
-            Background = active ? Palette.AccentTint : hovering ? Palette.Raised2 : Palette.Raised, Child = Ui.Row(6, block, down),
+            Background = active ? Palette.AccentTint : Palette.Raised, Child = Ui.Row(6, block, down),
         };
         if (!active)
         {
             face.BorderBrush = Palette.Line2;
             face.BorderThickness = new Thickness(1);
         }
-        return face;
+        return new FilterFace(face, hovering => face.Background = active ? Palette.AccentTint : hovering ? Palette.Raised2 : Palette.Raised);
     }
 }
 
@@ -929,6 +936,7 @@ public sealed partial class CompanyFilter : PlainButton
     private readonly Grid face = new();
     private string value = "Any";
     private bool hovering;
+    private Action<bool> light = _ => { };
     private readonly Flyout flyout = new() { Placement = FlyoutPlacementMode.BottomEdgeAlignedRight };
     private readonly PromptedField field = new("Search companies", "Search companies", well: false);
     private readonly StackPanel list = new() { Spacing = 1, Padding = new Thickness(5) };
@@ -942,7 +950,7 @@ public sealed partial class CompanyFilter : PlainButton
         Content = face;
         HorizontalAlignment = HorizontalAlignment.Left;
         VerticalAlignment = VerticalAlignment.Center;
-        Hover.Track(this, (hovering, _) => { this.hovering = hovering; Paint(); });
+        Hover.Track(this, (hovering, _) => { this.hovering = hovering; light(hovering); });
         Paint();
 
         var presenter = new Style(typeof(FlyoutPresenter));
@@ -984,7 +992,10 @@ public sealed partial class CompanyFilter : PlainButton
     private void Paint()
     {
         face.Children.Clear();
-        face.Children.Add(FilterFace.Make(null, value, value != "Any", "Company", hovering));
+        var shown = FilterFace.Make(null, value, value != "Any", "Company");
+        light = shown.Hover;
+        light(hovering);
+        face.Children.Add(shown.View);
     }
 
     public void Show(CatalogRepository.CompanyRow? company)
