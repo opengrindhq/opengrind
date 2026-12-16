@@ -106,6 +106,19 @@ Put the prompt first: `--allowedTools` takes every word after it as a tool name.
 
 It must name the trick and why it is safe, in its own words. If it can't, or a step confuses it, redo the picture, not the text, and ask again.
 
+## Writing it with agents
+
+One writer per question, in one session, then readers that never saw the writer's notes. Each stage saves its output, so a run cut off by a usage limit resumes where it stopped.
+
+| | Stage | Model | What it does |
+|---|---|---|---|
+| 1 | The writer | Opus, high effort; Sonnet, high effort, only for an easy or medium question once a maintainer has compared its pictures with Opus's on the same questions | Reads this page, "Words" and the example's folder. Writes `figures.yaml`, the editorial, `learn.md` and `interview.yaml` to "Make every step teach", and every approach in four languages. Then draws the sheets and checks every step itself, as "Look at every step" asks |
+| 2 | First reader | Haiku, at most three rounds | Sees only the renamed sheets, as above. A miss goes back to the writer's session, which redraws the picture |
+| 3 | Step reviewer | Sonnet, medium effort | Reads every sheet against the code with the questions of "Look at every step", and lists each step that's wrong. The writer's session fixes them |
+| 4 | Checks | a script | `jobs/local/local.sh check <id>` |
+
+The fixes go back to the writer's own session: it already knows the question, so a fix costs a fraction of a fresh reader. A question isn't done until both readers pass it.
+
 ## Checks
 
 `jobs/local/local.sh check <id>` runs the question's own checks, the figures (schema, every value bound, every placed id known), records every run and shows every picture on a live board. The checks can't tell whether a step teaches the right thing: that is what "Make every step teach" and "Look at every step" are for.
