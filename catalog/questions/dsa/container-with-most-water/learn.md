@@ -8,12 +8,12 @@ A tank that uses the shorter of the two end walls can never beat the one just me
 
 ## Questions that lead there
 
-1. Write the brute force out loud. How many pairs is that for 100,000 walls?
-2. Which single tank is the widest? Measure it.
+1. Show `any-pair`. Write the brute force out loud. How many pairs is that for 100,000 walls?
+2. Show the first step of `walk`. Which single tank is the widest? Measure it.
 3. In that tank, which wall decides the height?
 4. Pair that wall with any wall closer in. Can the tank get wider? Can it get taller?
 5. So what can you say about every tank that uses that wall?
-6. What does that let you do with it?
+6. Step `walk` to its crosses. What does that let you do with the short wall, and what happens to the bracket?
 
 ## Traps
 

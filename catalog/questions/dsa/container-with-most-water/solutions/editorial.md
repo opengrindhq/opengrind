@@ -1,23 +1,19 @@
 ## Measure every pair
 
-Any two walls `i < j` make a tank of width `j - i` and height `min(heights[i], heights[j])`. Checking all pairs is correct and simple, but it's about 5 billion pairs for 100,000 walls: O(n²) time, O(1) space.
+Any two walls make a tank, so the simplest method tries every pair. Measure each pair's tank and keep the largest. The picture shows one pair, with a bracket over the gap between them.
+
+<figure data-figure="any-pair"></figure>
+
+Checking every pair is correct, because no pair is skipped. But 100,000 walls make about 5 billion pairs. That is O(n²) time and O(1) space.
 
 ## Close in from the shorter end
 
-Start with the widest possible tank, between the first and the last wall. Say the left wall is the shorter one.
+Every pair is too many, so ask which tanks can be thrown away. Start with the widest tank, between the first wall and the last.
 
-Now think about every other tank that uses that left wall. Its partner would be some wall closer in, so the tank is narrower. Its height is still capped by the left wall, so it's no taller. None of those tanks can beat the one we just measured. The left wall is finished: step past it.
+Say the left wall is the shorter one. Every other tank that uses it has a partner closer in. Those tanks are narrower, and no taller. So none can beat the tank just measured, and the left wall can be dropped.
 
-Do the same with the new pair, always stepping past the shorter end, until the two ends meet. When the heights are equal, stepping past either one is safe, for the same reason.
+The picture walks the first example. Each pass measures the bracketed tank, keeps the best, then steps past the shorter end. Every wall outside the tank is crossed out.
 
-On the first example, `heights = [3, 7, 2, 5, 8, 1]`:
+<figure data-figure="walk"></figure>
 
-| Left wall | Right wall | Width × height | Best | Step past |
-|---|---|---|---|---|
-| 0 (height 3) | 5 (height 1) | 5 × 1 = 5 | 5 | right |
-| 0 (height 3) | 4 (height 8) | 4 × 3 = 12 | 12 | left |
-| 1 (height 7) | 4 (height 8) | 3 × 7 = 21 | 21 | left |
-| 2 (height 2) | 4 (height 8) | 2 × 2 = 4 | 21 | left |
-| 3 (height 5) | 4 (height 8) | 1 × 5 = 5 | 21 | left |
-
-Each step drops one wall, so there are `n - 1` steps: O(n) time, O(1) space.
+Each pass drops one wall, so there are at most n − 1 passes: O(n) time and O(1) space. When the two heights are equal, either end can be dropped, for the same reason.
