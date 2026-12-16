@@ -25,7 +25,10 @@ private:
         int best = unreachable;
         for (int coin : coins) {
             if (coin <= rest) {
-                best = min(best, fewest(coins, rest - coin) + 1);
+                int left = rest - coin;
+                int after = fewest(coins, left);  // coins still needed after this one
+                int count = after + 1;
+                best = min(best, count);
             }
         }
         // Cache unreachable remainders too, or they are explored again and again.

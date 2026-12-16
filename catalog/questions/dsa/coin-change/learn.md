@@ -12,8 +12,8 @@ The fewest coins for an amount is one plus the fewest for what's left after one 
 2. If no single coin is safe, what do you have to try for the first coin?
 3. After the first coin, what question is left?
 4. Show `tries`. Which two boxes leave the same amount? What does that suggest?
-5. Show `memo` and step through it. What happens at the second call for the same amount?
-6. Show `order`. Which earlier boxes does an amount read, and in what order should we fill them?
+5. Show `memo` and step through it. At each step, what does the box for what is left say, and what does this coin add? What happens when 2 is left for the second time, and why is that safe?
+6. Show `order`. Which boxes does the last amount read, and which do those read? So in what order should we fill them?
 7. Show `levels`. Why is the first time we reach nothing left already the fewest coins?
 
 ## Traps

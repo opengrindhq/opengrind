@@ -6,7 +6,7 @@ So we try every coin as the first one. After one coin, the same question remains
 
 A coin larger than what is left is skipped. Nothing left costs no coins. An amount that no branch can finish is impossible.
 
-The picture shows the first two coins for amount 9 with coins 2 and 5. Look at the two tinted boxes. Paying 2 then 5 leaves the same amount as 5 then 2.
+The picture shows the first two coins for amount 9 with coins 2 and 5. Look at the two tinted boxes. Paying 2 then 5 leaves the same amount as 5 then 2, so the work under both is the same.
 
 <figure data-figure="tries"></figure>
 
@@ -18,11 +18,11 @@ With `n` coins and smallest coin `s`, time is O(n^(amount / s)). Space is O(amou
 
 What is left to pay is all that matters, not how you got there. So solve each amount once and remember its answer. This is memoization.
 
-Step through the picture. Each step is one call of `fewest`. The row below holds one box per amount. A box fills when its amount is solved, and `∞` means it can't be paid.
+Step through the picture. The tree shows the amounts still to pay, and the row below holds one box per amount. Each step pays one coin. The purple amount is the one being paid, and the blue one is what is left. The arrow in the row adds the coin to what the blue box says. A box fills when its amount is solved, and `∞` means it can't be paid.
 
 <figure data-figure="memo"></figure>
 
-Watch the last step. The amount 2 is already in the table, so it gets no calls under it. Here that saves only one call. With large amounts it saves almost all of them.
+Watch for the step where paying 2 from 4 leaves 2 again. Box 2 is already filled, so the 2 gets nothing under it. That is safe, because the fewest coins for 2 doesn't depend on how we got there. Here it saves only one call. With large amounts it saves almost all of them.
 
 Remember impossible amounts too. If only successes are stored, dead ends are explored again, and the work stays exponential.
 
@@ -34,7 +34,7 @@ Deep recursion is the next problem. Every amount needs only smaller amounts. So 
 
 Start with zero coins for amount 0, and mark every other box as unreachable. For each amount, look back one coin's worth for every coin that fits. Keep the smallest of those, plus one.
 
-The picture shows the boxes that the last amount reads.
+The picture first shows the boxes that the last amount reads. The grey arrows then show what those boxes read. Every arrow starts to the left of where it ends, so each box is final before anything reads it.
 
 <figure data-figure="order"></figure>
 
@@ -50,7 +50,7 @@ The table fills every amount, even when the answer is only a few coins. We can i
 
 Every amount one coin away comes first, then every amount two coins away. The first time nothing is left, we have used the fewest coins. An amount already seen is never queued again.
 
-Reveal the levels in turn. The crossed box repeats an amount that was already queued. The highlighted box leaves nothing.
+Reveal the levels in turn. The crossed box repeats an amount that was already reached, so it is not searched again. The highlighted box leaves nothing. No earlier level did, so no payment uses fewer coins.
 
 <figure data-figure="levels"></figure>
 
