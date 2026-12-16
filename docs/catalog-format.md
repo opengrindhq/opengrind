@@ -85,6 +85,10 @@ A figure the app can't read at a readable size is left out, never drawn small: a
 
 Figures show the input and the answer, never the technique.
 
+### A coding question's figures
+
+A DSA question may keep its `figures.yaml` in the figure format instead, as a design question does (`format: 1`, `given`, `figures`): `jobs/verify/question_figures.py` tells the two apart. Its figures may bind a test (`data.test`) and a run of one of its solutions (`data.run`), which the build records. A figure shows only where its text places it: `<figure data-figure="id"></figure>` on a line of its own in `statement.md` (shown with the question) or `solutions/editorial.md` (shown in the solution). The build draws each placed figure in the board's own engine (`jobs/verify/sketch.mjs`), a run's figure at every step of the run, and ships it in the question's `figures` as kind `drawn`, with `at` (statement or solution), `steps` and `opens`. Learn's board gets every figure of the file and steps a run's figure on the run. `docs/writing-solutions.md` § A coding question says how to write them.
+
 ## The figure format
 
 One format will hold every picture: the figures above, a system design or Build solution's figures, and what the board draws in a session. It is fixed in `formats/figure.schema.json` and `formats/figure.json`, with worked examples in `formats/examples/figures.yaml`. Figures are still written as this file describes, and the build still draws them for pages as it does today.

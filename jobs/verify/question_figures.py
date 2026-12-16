@@ -245,6 +245,9 @@ def stage_problems(fig, context):
     return out
 
 
+CODING = ("dsa", "sql")
+
+
 def problems(folder, context=None, track=None):
     """Why figures.yaml would be refused. context is figure_format's (estimates, stages, tests…); track is the question's."""
     folder = Path(folder)
@@ -269,8 +272,9 @@ def problems(folder, context=None, track=None):
         if fid.endswith(MAP):
             out.append(f"{FILE} {fid}: an id ending in {MAP} is a map the build makes (formats/question-figures.json ids.map)")
     builds = track == "lld"
+    coding = track in CODING
     has_diagram = DIAGRAM in ids
-    if not builds and not has_diagram:
+    if not builds and not coding and not has_diagram:
         out.append(f"{FILE}: a system design question has a figure {DIAGRAM}, the whole system")
     if has_diagram:
         d = raw[ids.index(DIAGRAM)]
@@ -306,7 +310,7 @@ def problems(folder, context=None, track=None):
                 a, b = line["from"], line.get("to") or line["from"]
                 if a != b and of.get(a) and of.get(b) and frozenset((a, b)) not in edges:
                     out.append(f"{where}: {a} to {b} runs along no edge of {DIAGRAM}")
-    if not builds and has_diagram and not any(is_flow(f) for f in raw):
+    if not builds and not coding and has_diagram and not any(is_flow(f) for f in raw):
         out.append(f"{FILE}: no flow: a numbered sequence over {DIAGRAM} with a detail on every message")
     given = doc.get("given") or {}
     used = set().union(*(_uses(f) for f in raw)) if raw else set()

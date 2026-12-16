@@ -131,13 +131,65 @@ def board_of(q_dir, numbers=None):
     return board
 
 
+# Where a coding question's text places one of its figures: a line of its own (docs/catalog-format.md, "A coding question's figures").
+PLACED = re.compile(r'^[ \t]*<figure data-figure="([a-z][a-z0-9-]*)"></figure>[ \t]*\n?', re.M)
+
+
+def facts_for(q_dir, facts, test):
+    """The sheet's facts with the test a figure names as the example in view, so its in. and out read that test."""
+    if not test or (facts.get("example") or {}).get("id") == test:
+        return facts
+    for t in json.loads((q_dir / "tests/examples.json").read_text()):
+        if t.get("id") == test:
+            return {**facts, "example": {"id": test, "args": t.get("args") or t.get("input"), "out": t.get("expected")}}
+    return facts
+
+
+def drawn_figures(q_dir, board, statement, editorial):
+    """A DSA or SQL question's figures, written in the format (figures.yaml), drawn as the reading page shows them: each one
+    statement.md or editorial.md places, in the board's own engine and look, as {id, svg, caption, alt, drawn, at}, with steps
+    when it steps (a run's figure at every step of the run, or a figure's reveal groups), and opens "start" for a run. at says
+    which text places it: statement (shown with the question) or solution. A figure placed nowhere is left out: Learn's board
+    still has it."""
+    import written_figures as wf
+    placed = {fid: "statement" for fid in PLACED.findall(statement or "")}
+    for fid in PLACED.findall(editorial or ""):
+        placed.setdefault(fid, "solution")
+    out = []
+    written = {f["id"]: f for f in fc.question_figures(q_dir)}
+    for fid, at in placed.items():
+        fig = written.get(fid)
+        if fig is None:
+            sys.exit(f"{q_dir.name}: its text places figure {fid}, which figures.yaml doesn't have")
+        label = fig.get("caption") or fig.get("title") or fid
+        if (fig.get("data") or {}).get("run"):
+            got = wf.sketch_run(board, fig, label=label)
+        else:
+            got = wf.sketch({"look": "sketch", **fig}, label=label, facts=facts_for(q_dir, board["facts"], (fig.get("data") or {}).get("test")))
+        if not got.get("svg"):
+            sys.exit(f"{q_dir.name}: figure {fid} can't be drawn: {'; '.join(got.get('problems') or [])}")
+        stages = got.get("stages") or []
+        out.append({"id": fid, "kind": "drawn", "svg": got["svg"], "caption": fig.get("caption") or "", "alt": fig.get("alt") or "", "drawn": True,
+                    "at": at, **({"steps": len(stages)} if len(stages) > 1 else {}),
+                    **({"opens": "start"} if (fig.get("data") or {}).get("run") else {})})
+    return out
+
+
 def build_question(q_dir):
     q = yaml.safe_load((q_dir / "question.yaml").read_text())
     sol = yaml.safe_load((q_dir / "solutions/solutions.yaml").read_text())
-    figures = yaml.safe_load(text(q_dir / "figures.yaml") or "[]") or []
-    for f in figures:
-        if f["kind"] == "svg":
-            f["svg"] = (q_dir / f.pop("file")).read_text()
+    board = board_of(q_dir)
+    statement = text(q_dir / "statement.md")
+    editorial = text(q_dir / "solutions/editorial.md")
+    if fc.qf.written(q_dir):
+        # Figures written in the format: drawn here by the board's own engine, a run's figure at every step of it.
+        figures = drawn_figures(q_dir, board, statement, editorial)
+        statement = PLACED.sub("", statement or "").strip() + "\n"
+    else:
+        figures = yaml.safe_load(text(q_dir / "figures.yaml") or "[]") or []
+        for f in figures:
+            if f["kind"] == "svg":
+                f["svg"] = (q_dir / f.pop("file")).read_text()
     examples = json.loads((q_dir / "tests/examples.json").read_text())
     hidden = json.loads((q_dir / "tests/hidden.json").read_text())
     gen = load_module(q_dir / "tests/large.py", f"large_{q['id']}") if (q_dir / "tests/large.py").exists() else None
@@ -153,15 +205,15 @@ def build_question(q_dir):
     full = {
         **q,
         "status": "reviewed" if q.get("provenance", {}).get("reviewer") else ("reported" if q.get("stub") else "verified"),
-        "statement": text(q_dir / "statement.md"),
+        "statement": statement,
         "figures": figures,
         "learn": text(q_dir / "learn.md"),
         "interview": yaml.safe_load(text(q_dir / "interview.yaml") or "null"),
         "solutions": sol,
-        "editorial": text(q_dir / "solutions/editorial.md"),
+        "editorial": editorial,
         "tests": {"examples": examples, "hidden": hidden},
     }
-    full["board"] = board_of(q_dir)
+    full["board"] = board
     listing = {k: full.get(k) for k in ("id", "title", "summary", "knownAs", "domain", "difficulty", "topics", "status", "related")}
     # Which rooms a question has, from which files it ships: nothing is flagged by hand. Practice always; Learn and
     # Interview only with their content. (A Reported question has none: the app doesn't open it at all.)

@@ -43,10 +43,11 @@ const transparent = (c) => !c || c === "transparent" || c === "none";
  *   screen reader says; at: a reveal group's id, to draw the figure as it stands there
  * @returns {{svg?: string, width?: number, height?: number, stages?: string[], problems: string[]}}
  */
-export function sketch(figure, { id, label, at, values, figures = [] }) {
+export function sketch(figure, { id, label, at, values, figures = [], facts = null }) {
   // values: the question's estimates by id, and their words as the page writes them (estimateTexts); figures: the question's
-  // other figures, which a part's of names (a sequence's actor that is a node of the system).
-  const session = { room: "page", facts: null, values: values ?? { estimates: {} }, figures: [figure, ...figures] };
+  // other figures, which a part's of names (a sequence's actor that is a node of the system); facts: a coding question's sheet
+  // facts, whose example in. and out read.
+  const session = { room: "page", facts, values: values ?? { estimates: {} }, figures: [figure, ...figures] };
   const staged = stagedResolve(figure, session);
   if (staged.refuse) return { problems: [`the board can't draw it: ${staged.refuse.code}${staged.refuse.hint ? ` (${staged.refuse.hint})` : ""}`] };
   const { list, stateOf, leaves } = staged;

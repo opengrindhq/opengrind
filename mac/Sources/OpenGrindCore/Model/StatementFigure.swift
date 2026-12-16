@@ -16,12 +16,23 @@ public struct StatementFigure: Codable, Sendable, Hashable, Identifiable {
     public var caption: String
     /// What the figure shows, for VoiceOver and for the interviewer's prompt.
     public var alt: String
+    /// Drawn by the catalog's build in the board's own engine and look (a coding question's figures.yaml), so it is shown as built,
+    /// letters as outlines it defines once, rather than through the sanitiser, which keeps hand-written SVG to the figure classes.
+    /// Set only where a catalog question becomes a dossier: never read from a dossier's JSON.
+    public var drawn = false
+    /// A drawn figure that steps: a run's figure at every step of the run, or a figure's reveal groups (svg `data-stages`).
+    public var steps: Int?
+    /// A run's figure opens at the run's start ("start"); a figure in stages at its last stage, as drawn.
+    public var opens: String?
 
-    public init(id: String, svg: String, caption: String, alt: String) {
+    public init(id: String, svg: String, caption: String, alt: String, drawn: Bool = false, steps: Int? = nil, opens: String? = nil) {
         self.id = id
         self.svg = svg
         self.caption = caption
         self.alt = alt
+        self.drawn = drawn
+        self.steps = steps
+        self.opens = opens
     }
 
     private enum CodingKeys: String, CodingKey { case id, svg, caption, alt }

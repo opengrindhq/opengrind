@@ -28,14 +28,17 @@ public sealed record ApproachSolution
     public List<ShownApproach> Approaches { get; set; }
     public string? Editorial { get; set; }
     public List<WrongIdea> WrongIdeas { get; set; }
+    /// The figures the editorial places (`<figure data-figure="id"></figure>` on a line of its own), drawn by the build.
+    public List<StatementFigure> Figures { get; set; } = [];
 
     public bool IsEmpty => Approaches.Count == 0 && Editorial is null;
 
-    public ApproachSolution(List<ShownApproach> approaches, string? editorial = null, List<WrongIdea>? wrongIdeas = null)
+    public ApproachSolution(List<ShownApproach> approaches, string? editorial = null, List<WrongIdea>? wrongIdeas = null, List<StatementFigure>? figures = null)
     {
         Approaches = approaches;
         Editorial = editorial;
         WrongIdeas = wrongIdeas ?? [];
+        Figures = figures ?? [];
     }
 
     /// The published solution, or a dossier's own ladder with its Python.
@@ -43,6 +46,7 @@ public sealed record ApproachSolution
     {
         var text = question?.Editorial?.Trim();
         Editorial = text is { Length: > 0 } ? text : null;
+        Figures = question?.SolutionFigures ?? [];
         if (question?.Solutions?.Approaches is { Count: > 0 } published)
         {
             Approaches = [.. published.Select(a => new ShownApproach(a.Id, a.Name, a.Idea, a.Time ?? "", a.Space ?? "", a.Optimal, a.KeyInsight, a.Code, a.CommonBugs ?? []))];
@@ -140,8 +144,8 @@ public static class ApproachPage
                 }.OfType<string>().ToList();
                 if (cost.Count > 0) out_.Append("<p class=\"chips\">" + string.Concat(cost.Select(c => $"<span class=\"chip\">{c}</span>")) + "</p>");
                 // The editorial's opening leads the first approach; one that can't be cut per approach is read whole there.
-                if (index == 0 && lead is not null) out_.Append(MarkdownHTML.Render(lead));
-                if (parts is not null && parts[index].Length > 0) out_.Append(MarkdownHTML.Render(parts[index]));
+                if (index == 0 && lead is not null) out_.Append(StatementHTML.RenderPlacing(lead, solution.Figures));
+                if (parts is not null && parts[index].Length > 0) out_.Append(StatementHTML.RenderPlacing(parts[index], solution.Figures));
                 else if (parts is null && index == 0 && lead is not null) { /* Read whole above. */ }
                 else out_.Append(MarkdownHTML.Render(approach.Idea));
                 if (approach.KeyInsight is { Length: > 0 } insight) out_.Append($"<div class=\"insight\"><b>Key insight</b>{MarkdownHTML.Render(insight)}</div>");
@@ -149,7 +153,7 @@ public static class ApproachPage
                 break;
             }
             case ApproachSteps.Kind.WriteUp:
-                out_.Append("<h2>The solution</h2>" + MarkdownHTML.Render(solution.Editorial ?? ""));
+                out_.Append("<h2>The solution</h2>" + StatementHTML.RenderPlacing(solution.Editorial ?? "", solution.Figures));
                 break;
             case ApproachSteps.Kind.Code:
             {
@@ -251,6 +255,14 @@ public static class ApproachPage
         .mistakes li p { margin: 0; }
         .mistakes .why { color: var(--ink2); font-size: 15px; margin-top: 2px; }
         .mistakes .bugs li { margin-bottom: 8px; }
+        /* A run drawn at every step: the stepper under it (shared/web/story/story.js). */
+        figure.drawn .stepper { display: flex; align-items: center; justify-content: center; gap: 6px; margin-top: 10px; }
+        figure.drawn .stepper button { width: 30px; height: 28px; border-radius: 7px; border: 1px solid var(--rule2); background: var(--paper);
+                                       color: var(--ink); font-size: 13px; line-height: 1; cursor: default; }
+        figure.drawn .stepper button:disabled { opacity: .35; }
+        figure.drawn .stepper .of { font-size: 12.5px; color: var(--ink2); min-width: 86px; text-align: center; font-feature-settings: "tnum"; }
+        figure.drawn svg g[data-in], figure.drawn svg g[data-out] { transition: opacity .25s ease; }
+        @media (prefers-reduced-motion: reduce) { figure.drawn svg g[data-in], figure.drawn svg g[data-out] { transition: none; } }
         """;
 }
 #endif

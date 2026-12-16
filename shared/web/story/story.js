@@ -5,6 +5,53 @@
 // whether it adds that stage (data-owns). The map, aside.rmap, is drawn once with every stage: svg[data-stages], and a part shown at
 // some stages only wrapped in g[data-in][data-out] (indices; no data-out, to the end). With body.thinking a step that adds a stage
 // keeps the map as it was until its Show the answer. On a page of every section the map follows the scroll.
+//
+// A figure the build drew that steps, on any other page (a DSA solution's run, figure.drawn[data-steps]): a stepper under it, Back,
+// the step, Next and Play. A run opens at its start (data-opens="start"); Play walks it a step a second to its end.
+(() => {
+  const body = document.body;
+  if (!body || body.classList.contains('story')) { return; }
+  document.querySelectorAll('figure.drawn[data-steps]').forEach((figure) => {
+    const svg = figure.querySelector('svg[data-stages]');
+    const count = svg ? (svg.getAttribute('data-stages') || '').split(/\s+/).filter(Boolean).length : 0;
+    const list = svg ? Array.from(svg.querySelectorAll('g[data-in], g[data-out]')) : [];
+    if (count < 2 || list.length === 0) { return; }
+    const run = figure.getAttribute('data-opens') === 'start';
+    const row = document.createElement('div');
+    row.className = 'stepper';
+    row.innerHTML = '<button class="prev" aria-label="Step before">‹</button><span class="of" aria-live="polite"></span>'
+      + '<button class="next" aria-label="Next step">›</button>' + (run ? '<button class="play" aria-label="Play">▶</button>' : '');
+    const of = row.querySelector('.of'), prev = row.querySelector('.prev'), next = row.querySelector('.next'), play = row.querySelector('.play');
+    let at = 0, timer = null;
+    const stop = () => { if (timer) { clearInterval(timer); timer = null; } if (play) { play.textContent = '▶'; play.setAttribute('aria-label', 'Play'); } };
+    const go = (i) => {
+      at = Math.max(0, Math.min(count - 1, i));
+      list.forEach((g) => {
+        const a = g.hasAttribute('data-in') ? parseInt(g.getAttribute('data-in'), 10) : 0;
+        const b = g.hasAttribute('data-out') ? parseInt(g.getAttribute('data-out'), 10) : Infinity;
+        g.style.opacity = a <= at && at < b ? '1' : '0';
+      });
+      of.textContent = run ? (at === 0 ? 'Start' : 'Step ' + at + ' of ' + (count - 1)) : (at + 1) + ' of ' + count;
+      prev.disabled = at === 0;
+      next.disabled = at === count - 1;
+    };
+    prev.addEventListener('click', () => { stop(); go(at - 1); });
+    next.addEventListener('click', () => { stop(); go(at + 1); });
+    if (play) {
+      play.addEventListener('click', () => {
+        if (timer) { stop(); return; }
+        if (at === count - 1) { go(0); }
+        play.textContent = '❚❚';
+        play.setAttribute('aria-label', 'Pause');
+        timer = setInterval(() => { if (at >= count - 1) { stop(); } else { go(at + 1); } }, 1000);
+      });
+    }
+    const caption = figure.querySelector('figcaption');
+    figure.insertBefore(row, caption);
+    go(run ? 0 : count - 1);
+  });
+})();
+
 (() => {
   const body = document.body;
   if (!body || !body.classList.contains('story')) { return; }

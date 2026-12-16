@@ -99,6 +99,11 @@ public struct CatalogQuestion: Decodable, Sendable, Hashable {
         public var value: String?
         public var directed: Bool?
         public var marks: [Mark]?
+        /// A figure the build drew (kind `drawn`): which text places it, `statement` or `solution`, how many steps it has when it
+        /// steps, and where it opens (`start` for a run).
+        public var at: String?
+        public var steps: Int?
+        public var opens: String?
 
         public struct Mark: Codable, Sendable, Hashable {
             public var type: String
@@ -114,6 +119,16 @@ public struct CatalogQuestion: Decodable, Sendable, Hashable {
                 self.at = at
                 self.label = label
             }
+        }
+    }
+
+    /// The figures shown with the statement: all but those the solution's text places.
+    public var statementFigures: [Figure] { (figures ?? []).filter { $0.at != "solution" } }
+
+    /// The figures the solution's text places, drawn by the build, as its pages show them.
+    public var solutionFigures: [StatementFigure] {
+        (figures ?? []).filter { $0.at == "solution" && $0.kind == "drawn" }.compactMap { f in
+            f.svg.map { StatementFigure(id: f.id, svg: $0, caption: f.caption, alt: f.alt, drawn: true, steps: f.steps, opens: f.opens) }
         }
     }
 
@@ -412,7 +427,8 @@ extension CatalogQuestion {
             timePlan: interview?.timePlan ?? .standard45, rubric: interview?.rubric ?? [], neverReveal: neverReveal ?? [],
             vocabulary: interview?.vocabulary ?? [], interviewerNotes: interview?.interviewerNotes ?? "",
             provenance: Self.provenanceLine(provenance))
-        dossier.figures = (figures ?? []).compactMap { figure in
+        dossier.figures = statementFigures.compactMap { figure in
+            if figure.kind == "drawn" { return figure.svg.map { StatementFigure(id: figure.id, svg: $0, caption: figure.caption, alt: figure.alt, drawn: true) } }
             var svg = figure.svg
             if svg == nil, let drawn = Self.drawn(figure, signature: signature, examples: tests.examples) {
                 // A drawing the sanitiser would have to change is left out rather than shown wrong.
