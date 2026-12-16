@@ -49,9 +49,14 @@ public static class OpenGrindCommands
         // Settings is a page of the window. With a room open it waits, as Back and Forward do.
         Add(Comma, control, () => app.WhenNoSheetIsUp(() => app.ShowSettings(app.SettingsPane)), () => !RoomOpen() && !app.IsNavigationHeld && !app.IsSheetUp);
 
-        Add(VirtualKey.R, control | shift, () => app.StartRandom(SessionKind.Learn), () => !RoomOpen() && app.CanStartRandom(SessionKind.Learn));
         Add(VirtualKey.R, control | alt, () => app.StartRandom(SessionKind.Practice), () => !RoomOpen() && app.CanStartRandom(SessionKind.Practice));
-        Add(VirtualKey.R, control, () => app.StartRandomInterview(), () => !RoomOpen() && app.CanStartRandom(SessionKind.Interview));
+        Add(VirtualKey.R, control | shift, () => app.StartRandom(SessionKind.Learn), () => !RoomOpen() && app.CanStartRandom(SessionKind.Learn));
+        // On a question's page Ctrl+R reads its solution, as the Solution tile does. It is answered here: the window's key is found before one
+        // on the page, even while it rests.
+        Add(VirtualKey.R, control, () => { if (app.PageReadsSolution) app.AskForPageSolution(); else app.StartRandomInterview(); },
+            () => !RoomOpen() && (app.PageReadsSolution || app.CanStartRandom(SessionKind.Interview)));
+        // Ctrl+Enter there is Practice's. No accelerator: a button with the keyboard would press itself first.
+        PracticeKey.Register(root, app);
         // The Mac's ⇧⌘R. Ctrl+Shift+R is Random learn here (Shift stands for Control), so the run takes Ctrl+Alt+Shift+R.
         Add(VirtualKey.R, control | alt | shift, app.StartAssessmentRun, () => !RoomOpen() && app.CanStartAssessmentRun());
         // View → Show topics: a question page's topics, wherever the keyboard is (the Mac's toggle works in a room too).

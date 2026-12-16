@@ -48,7 +48,7 @@ public sealed partial class BuildRoom : Observable
     public bool HasSolution => ChapterParts.Count > 0;
 
     /// The chapter in the reader's code language among the reference's two (Python when theirs isn't one), read a step at a time as the
-    /// question page's Solutions tab reads it.
+    /// question page's Solution tile opens it.
     public BuildSolution Solution(CodeLanguage language)
     {
         var reference = Reference(language);

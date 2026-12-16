@@ -257,8 +257,8 @@ struct LearnSessionTests {
 
     // MARK: Kinds, roles, history
 
-    @Test func theKindsAreInLearnPracticeInterviewOrderAndOldFilesStillRead() throws {
-        #expect(SessionKind.allCases == [.learn, .practice, .interview])
+    @Test func theKindsAreInPracticeLearnInterviewOrderAndOldFilesStillRead() throws {
+        #expect(SessionKind.allCases == [.practice, .learn, .interview])
         #expect(try JSONDecoder().decode(SessionKind.self, from: Data(#""learn""#.utf8)) == .learn)
         #expect(try JSONDecoder().decode(SessionKind.self, from: Data(#""tutoring""#.utf8)) == .interview)
         #expect(SessionKind.learn.purpose == .learn && SessionKind.practice.purpose == nil)
@@ -311,10 +311,11 @@ struct LearnSessionTests {
         let history = [
             entry("stock", .interview, minutesAgo: 1), entry("coins", .practice, minutesAgo: 2), entry("stock", .learn, minutesAgo: 3),
             entry("rain", .interview, minutesAgo: 4, complete: false), entry("now", .learn, minutesAgo: 5),
+            entry("stock", .practice, minutesAgo: 6),
         ]
         let prior = SessionStore.priorProblems(from: history, excluding: "now", topics: { $0 == "stock" ? ["arrays"] : [] })
         #expect(prior == [
-            PriorProblem(title: "Stock", topics: ["arrays"], how: ["learned", "interviewed"]),
+            PriorProblem(title: "Stock", topics: ["arrays"], how: ["learned", "practiced", "interviewed"]),
             PriorProblem(title: "Coins", topics: [], how: ["practiced"]),
         ])
     }

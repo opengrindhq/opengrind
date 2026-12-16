@@ -64,9 +64,6 @@ public static partial class SystemDesignStoryPage
         return steps;
     }
 
-    /// The steps the Solutions card lists: the question and the steps. The other pages are read in order between them.
-    public static List<ChapterStep> CardSteps(List<ChapterStep> steps) => [.. steps.Where(s => s.Number == 0 || !string.IsNullOrEmpty(s.Badge))];
-
     private static bool HasReference(Code? code) => code is { Reference.Count: > 0 };
 
     /// The page of each section, by its id: where the reader opens to show one (a practice checkpoint's step).
@@ -217,13 +214,6 @@ public static class SystemDesignStoryPageExtensions
             question.Story is { Sections.Count: > 0 } story ? new PageSolution.Kind.Story(story, question)
             : question.Chapter is { } chapter ? new PageSolution.Kind.SystemDesign(chapter, question)
             : null;
-
-        /// The steps the Solutions card lists: a story's question and steps (its other pages are read in order between them), or the
-        /// chapter's question and phases.
-        public List<ChapterStep> SolutionSteps =>
-            question.Story is { Sections.Count: > 0 } story
-                ? SystemDesignStoryPage.CardSteps(SystemDesignStoryPage.Steps(story))
-                : [new ChapterStep(0, "The question", "The question"), .. question.Chapter?.ReaderSteps ?? []];
     }
 }
 #endif

@@ -127,6 +127,7 @@ enum StatementHTML {
     /// Nothing for a figure whose SVG can't be read at all; a figure with problems is drawn as
     /// the sanitiser cleaned it (the invariants keep such figures out of saved dossiers).
     static func figureHTML(_ figure: StatementFigure) -> String {
+        if figure.drawn { return drawnFigureHTML(figure) }
         guard let clean = FigureSanitizer.sanitize(figure.svg).clean else { return "" }
         let label = MarkdownHTML.escape(figure.alt.isEmpty ? figure.caption : figure.alt, attribute: true)
         // The sanitiser writes `<svg xmlns=…`; the figure is an image to assistive technology,
@@ -135,6 +136,45 @@ enum StatementHTML {
         var out = "<figure id=\"figure-\(MarkdownHTML.escape(figure.id, attribute: true))\"><div class=\"frame\">\(svg)</div>"
         if !figure.caption.isEmpty { out += "<figcaption>\(MarkdownHTML.escape(figure.caption))</figcaption>" }
         return out + "</figure>"
+    }
+
+    /// A figure the catalog's build drew in the board's look, as a chapter places one: as wide as its drawing, its stages (a
+    /// run's steps) stepped by the page's script (shared/web/story), opening at the run's start. Its SVG names itself to
+    /// assistive technology (role, aria-label).
+    static func drawnFigureHTML(_ figure: StatementFigure) -> String {
+        let e = { (s: String) in MarkdownHTML.escape(s, attribute: true) }
+        let width = figure.svg.range(of: #"max-width:(\d+)px"#, options: .regularExpression).map { String(figure.svg[$0].dropFirst(10).dropLast(2)) }
+        var attributes = " id=\"figure-\(e(figure.id))\" class=\"sketch drawn\""
+        if let width { attributes += " style=\"--w:\(width)px\"" }
+        if let steps = figure.steps, steps > 1 { attributes += " data-steps=\"\(steps)\"" }
+        if let opens = figure.opens { attributes += " data-opens=\"\(e(opens))\"" }
+        var out = "<figure\(attributes)><div class=\"plate\">\(figure.svg)</div>"
+        if !figure.caption.isEmpty { out += "<figcaption>\(MarkdownHTML.escape(figure.caption))</figcaption>" }
+        return out + "</figure>"
+    }
+
+    /// Markdown with figures placed in it, each on a line of its own as `<figure data-figure="id"></figure>`: the text
+    /// between rendered as Markdown, each figure drawn where it stands. A figure the list lacks is left out.
+    static func renderPlacing(_ markdown: String, figures: [StatementFigure]) -> String {
+        guard !figures.isEmpty, markdown.contains("<figure data-figure=") else { return MarkdownHTML.render(markdown) }
+        var out = ""
+        var text: [Substring] = []
+        func flush() {
+            if !text.isEmpty { out += MarkdownHTML.render(text.joined(separator: "\n")) }
+            text = []
+        }
+        for line in markdown.split(separator: "\n", omittingEmptySubsequences: false) {
+            let trimmed = line.trimmingCharacters(in: .whitespaces)
+            if trimmed.hasPrefix("<figure data-figure=\""), trimmed.hasSuffix("\"></figure>") {
+                let id = String(trimmed.dropFirst("<figure data-figure=\"".count).dropLast("\"></figure>".count))
+                flush()
+                if let figure = figures.first(where: { $0.id == id }) { out += figureHTML(figure) }
+            } else {
+                text.append(line)
+            }
+        }
+        flush()
+        return out
     }
 
     // MARK: - Style
@@ -264,6 +304,10 @@ enum StatementHTML {
         figure svg { display: block; width: 100%; max-width: 460px; height: auto; margin: 0 auto; overflow: visible;
                      color: var(--label2); font: 14px -apple-system, BlinkMacSystemFont, sans-serif; }
         figcaption { font-size: 11.5px; line-height: 1.5; color: var(--label2); margin-top: 8px; }
+        /* A figure the build drew in the board's look: as wide as its drawing, no frame, inverted for the dark page as the board is. */
+        figure.drawn .plate { overflow-x: auto; }
+        figure.drawn svg { width: auto; max-width: min(100%, var(--w, 100%)); margin: 0; }
+        @media (prefers-color-scheme: dark) { figure.drawn svg { filter: invert(93%) hue-rotate(180deg); } }
         /* SQL: tables drawn as tables, and SQL in the editor's colours. */
         .tok-k { color: var(--code-keyword); font-weight: 600; }
         .tok-s, .tok-n { color: var(--code-string); }

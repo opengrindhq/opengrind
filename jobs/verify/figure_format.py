@@ -1271,8 +1271,10 @@ def body_problems(fig, where, room, data=None, context=None):
                 part(cell, f"row.strips[{i}].cells[{j}]", "cell")
     elif form == "grid":
         listed(body, ["cells"], "grid", "grid")
-        if len(groups) >= 2:
-            used.add(groups[1])   # a grid's rows, which can name no group, are its second (figure.json reveal.order)
+        if len(groups) >= 2 and ("columns" in body or "from" in body or body.get("index")):
+            # A grid's rows, which can name no group, are its second under column headings (a from may make them) or an
+            # index, and else its first (figure.json reveal.order).
+            used.add(groups[1])
         cells = body.get("cells", [])
         if len({len(r) for r in cells}) > 1:
             bad("bad-body", "grid.cells", "every row needs the same number of cells")
@@ -2356,10 +2358,21 @@ def replay(trace, run):
     else:
         starts = []
     last = len(frames) - 1
-    ends = {min(nxt - 1, ends_at.get(runs_in[at], last)) for at, nxt in zip(starts, starts[1:])} | ({last} if starts else set())
+
+    def outer(at, upto):
+        """A pass of one loop also ends before the next pass of a loop written before it in the same call."""
+        if kind != "loop" or run.get("loop") is None:
+            return upto
+        for j in range(at + 1, upto + 1):
+            if "loop" in frames[j] and runs_in[j] == runs_in[at] and frames[j].get("of", 0) < frames[at].get("of", 0):
+                return j - 1
+        return upto
+
+    ends = {outer(at, min(nxt - 1, ends_at.get(runs_in[at], last))) for at, nxt in zip(starts, starts[1:])} | ({last} if starts else set())
     if kind == "line":
         ends = set(range(len(frames)))
-    opens = (starts[0] if starts else len(frames)) if kind in ("loop", "call") else 0
+    # By line the walk opens on the first frame; by change at its first watched write, so the start shows every frame before it.
+    opens = (starts[0] if starts else len(frames)) if kind in ("loop", "call") else -1 if kind == "change" else 0
     state = {"stack": [], "heap": {}, "calls": [], "leaving": 0, "written": set(), "wrote": set(), "read": set(), "frames": 0}
     steps = []
 
@@ -2368,10 +2381,15 @@ def replay(trace, run):
         state["wrote"], state["read"], state["frames"] = set(), set(), 0
 
     for i, frame in enumerate(frames):
+        body = frame
         if i == opens:
+            if kind == "loop" and "enter" in frame:   # the start shows the call's arguments, not an empty board
+                apply_frame(state, {k: v for k, v in frame.items() if k in ("line", "enter", "new")})
+                body = {k: v for k, v in frame.items() if k not in ("enter", "new")}
             keep()
         before = reach(state, run["watch"]) if kind == "change" else set()
-        apply_frame(state, frame)
+        was = copy.deepcopy(state) if kind == "change" and not steps else None
+        apply_frame(state, body)
         state["frames"] += 1
         places = list(frame.get("set", {}))
         state["wrote"] |= set(places)
@@ -2379,10 +2397,13 @@ def replay(trace, run):
         if kind == "change":
             inside = before | reach(state, run["watch"])
             if any(p in run["watch"] or place_parts(p)[0] in inside for p in places):
+                if was is not None:
+                    steps.append(was)
+                    state["wrote"], state["read"], state["frames"] = set(places), set(frame.get("read", [])), 1
                 keep()
         elif i in ends and i >= opens:
             keep()
-    if opens == len(frames):
+    if opens == len(frames) or not steps:
         keep()
     for k, step in enumerate(steps):   # what a placeholder needs beyond the state: the run, the step's number, the step before
         step.update(run=run, step=k, was=steps[k - 1] if k else None)

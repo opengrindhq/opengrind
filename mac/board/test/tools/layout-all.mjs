@@ -152,7 +152,7 @@ async function groupWalk(dirs) {
       if (!b || !Array.isArray(b.figures) || !b.figures.length) continue;
       const host = fakeHost();
       const live = createBoard({ layout, placeMarks, check, host });
-      live.open({ room: "lesson", facts: b.facts ?? {}, figures: b.figures, values: b.values ?? {} });
+      live.open({ room: "lesson", facts: b.facts ?? {}, figures: b.figures, values: b.values ?? {}, runs: b.runs ?? [] });
       for (const figure of b.figures) {
         const groups = [...new Set((Array.isArray(figure.figures) ? figure.figures : [figure]).flatMap((f) => (f.reveal ?? []).map((g) => g.id)))];
         for (const upto of groups) {

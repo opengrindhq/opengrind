@@ -17,18 +17,17 @@ public static class ApproachSteps
         public sealed record Mistakes : Kind;
     }
 
-    /// `Detail` is under the title in the reader's list ("3 hints", "O(n) time · best", "4 languages"); `CardTitle` is what the Solutions
-    /// tab's card calls it, the approach's name left out ("First approach", "Better approach").
-    public sealed record Step(int Number, Kind KindValue, string Title, string? Detail, string CardTitle);
+    /// `Detail` is under the title in the reader's list ("3 hints", "O(n) time · best", "4 languages").
+    public sealed record Step(int Number, Kind KindValue, string Title, string? Detail);
 
     /// The steps in order, the question first (step 0) when there is one to show.
     public static List<Step> Steps(ApproachSolution solution, int hints, bool hasQuestion = true)
     {
         var steps = new List<Step>();
-        void Add(Kind kind, string title, string? detail = null, string? card = null)
+        void Add(Kind kind, string title, string? detail = null)
         {
             var number = steps.Count == 0 && !hasQuestion ? 1 : steps.Count == 0 ? 0 : steps[^1].Number + 1;
-            steps.Add(new Step(number, kind, title, detail, card ?? title));
+            steps.Add(new Step(number, kind, title, detail));
         }
         if (hasQuestion) Add(new Kind.Question(), "The question");
         if (hints > 0) Add(new Kind.Hints(), "Hints", hints == 1 ? "1 hint" : $"{hints} hints");
@@ -38,7 +37,7 @@ public static class ApproachSteps
             var approach = solution.Approaches[index];
             var detail = approach.Time.Length == 0 ? null : $"{Time(approach.Time)} time";
             if (index == best && solution.Approaches.Count > 1) detail = detail is null ? "best" : $"{detail} · best";
-            Add(new Kind.Approach(index), approach.Name, detail, CardName(index, best, solution.Approaches.Count));
+            Add(new Kind.Approach(index), approach.Name, detail);
         }
         if (solution.Approaches.Count == 0 && solution.Editorial is not null) Add(new Kind.WriteUp(), "The solution");
         if (best is { } b && ApproachSolution.Languages(solution.Approaches[b]) is { Count: > 0 } languages)
@@ -54,15 +53,6 @@ public static class ApproachSteps
     {
         var optimal = solution.Approaches.FindIndex(a => a.Optimal);
         return optimal >= 0 ? optimal : solution.Approaches.Count == 0 ? null : solution.Approaches.Count - 1;
-    }
-
-    /// The card's name for an approach, which doesn't give it away.
-    public static string CardName(int index, int? best, int count)
-    {
-        if (count == 1) return "The approach";
-        if (index == 0) return "First approach";
-        if (index == best) return "Better approach";
-        return $"Approach {index + 1}";
     }
 
     /// "O(n^2)" as "O(n²)".

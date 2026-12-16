@@ -45,18 +45,19 @@ const transparent = (c) => !c || c === "transparent" || c === "none";
  *   way it reads best when that is wider than the text's column
  * @returns {{svg?: string, width?: number, height?: number, stages?: string[], problems: string[]}}
  */
-export function sketch(figure, { id, label, at, values, figures = [], wide = false }) {
-  return drawLaid(lay(figure, { values, figures, wide }), { id, label, at });
+export function sketch(figure, { id, label, at, values, figures = [], wide = false, facts = null }) {
+  return drawLaid(lay(figure, { values, figures, wide, facts }), { id, label, at });
 }
 
 /**
  * The slow half of `sketch`: the figure laid out and inked at every stage. It doesn't depend on `at`, so a caller that draws one
  * figure at each of its stages lays it out once and calls drawLaid for each (page/serve.mjs).
  */
-export function lay(figure, { values, figures = [], wide = false } = {}) {
+export function lay(figure, { values, figures = [], wide = false, facts = null } = {}) {
   // values: the question's estimates by id, and their words as the page writes them (estimateTexts); figures: the question's
-  // other figures, which a part's of names (a sequence's actor that is a node of the system).
-  const session = { room: "page", facts: null, values: values ?? { estimates: {} }, figures: [figure, ...figures] };
+  // other figures, which a part's of names (a sequence's actor that is a node of the system); facts: a coding question's sheet
+  // facts, whose example in. and out read.
+  const session = { room: "page", facts, values: values ?? { estimates: {} }, figures: [figure, ...figures] };
   const staged = stagedResolve(figure, session);
   if (staged.refuse) return { problems: [`the board can't draw it: ${staged.refuse.code}${staged.refuse.hint ? ` (${staged.refuse.hint})` : ""}`] };
   const { list, stateOf, leaves } = staged;

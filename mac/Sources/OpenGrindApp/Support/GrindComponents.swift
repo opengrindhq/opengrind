@@ -45,21 +45,23 @@ struct StatusGlyph: View {
 }
 
 /// "With AI": a Codebase format, or a question offering one, where an assistant is in the room. Violet, with the
-/// sparkles, on the question page's formats and on list rows.
+/// sparkles, on the question page's formats and on list rows. `short` says just "AI", beside the name of a session an AI runs.
 struct WithAIMark: View {
     var compact = false
+    var short = false
+    var help = "An AI assistant is in the room, as in the AI-assisted rounds"
 
     var body: some View {
         HStack(spacing: 3) {
             Image(systemName: "sparkles").font(.ui(compact ? 8.5 : 9.5, .semibold))
-            if !compact { Text("With AI").font(.ui(10.5, .semibold)) }
+            if !compact { Text(short ? "AI" : "With AI").font(.ui(10.5, .semibold)) }
         }
         .foregroundStyle(Palette.violet)
         .padding(.horizontal, compact ? 4 : 6)
         .frame(height: 18)
         .background(Palette.violetFill, in: RoundedRectangle(cornerRadius: 4, style: .continuous))
         .fixedSize()
-        .help("An AI assistant is in the room, as in the AI-assisted rounds")
+        .help(help)
         .accessibilityLabel("With AI")
     }
 }

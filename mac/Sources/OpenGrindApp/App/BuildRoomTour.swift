@@ -35,17 +35,11 @@ enum BuildRoomTour {
         if listTheQuestion(app) {
             app.open(.question(question))
             await snap("build-question-page", wait: 2)
-            // The Solutions tab: the chapter of the format the page has picked, or the old text without one.
-            QuestionTabRequest.shared.revealsSolutions = true
-            QuestionTabRequest.current = .solutions
-            await snap("build-question-solutions", wait: 2)
-            // Across the whole window.
-            QuestionTabRequest.shared.opensFullWindow = true
-            await snap("build-question-solutions-window", wait: 2)
-            QuestionTabRequest.shared.opensFullWindow = false
+            // The solution: the chapter of the format the page has picked.
+            QuestionTabRequest.shared.opensSolution = true
+            await snap("build-question-solution", wait: 2)
+            QuestionTabRequest.shared.opensSolution = false
             app.fullSolution = nil
-            QuestionTabRequest.shared.revealsSolutions = false
-            QuestionTabRequest.current = nil
         }
         func open(_ format: BuildFormat) async -> (PracticeModel, BuildRoom)? {
             app.buildFormatChoice[question] = format

@@ -43,6 +43,46 @@ public sealed partial class SystemDesignPageView : Grid
     public Action<string> OnLanguage { get; set; }
     /// Where the page of every step has been scrolled to, said when it changes; only while it has sections to follow (`Follow`).
     public Action<PageScroll> OnScroll { get; set; } = _ => { };
+    /// Takes the keyboard as each page loads, so ↑ and ↓ scroll it without a click first (the solution reader's).
+    public bool TakesFocus { get; set; }
+    /// Esc, ← and → pressed in the page: a focused WebView2 keeps keys from the window's accelerators, so the page hands these on.
+    public Action<string>? OnKey { get; set; }
+    /// The keys the page hands on (`event.key` names); the rest stay the page's own.
+    public string[] HandedKeys { get; set; } = ["Escape", "ArrowLeft", "ArrowRight"];
+    /// What had the keyboard before the page took it (a practice room's editor under the reader), given it back as the page goes.
+    private WeakReference<Control>? before;
+    private bool tookFocus;
+
+    /// Puts the keyboard in the page's own scroller: `#doc` scrolls, not the document, so a page whose body has the focus moves only
+    /// once a click has picked the scroller. Left alone when something in the page already has it.
+    public const string FocusScript = """
+        (() => {
+          const doc = document.getElementById('doc');
+          if (!doc) { return; }
+          if (!doc.hasAttribute('tabindex')) {
+            doc.setAttribute('tabindex', '-1');
+            doc.style.outline = 'none';
+          }
+          const now = document.activeElement;
+          if (!now || now === document.body || now === document.documentElement) { doc.focus({ preventScroll: true }); }
+        })();
+        """;
+
+    /// Hands the keys named in `ogHanded` (no modifier) to the app, once per page.
+    public const string KeyScript = """
+        (() => {
+          if (window.ogKeys) { return; }
+          window.ogKeys = true;
+          document.addEventListener('keydown', (event) => {
+            if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || event.isComposing) { return; }
+            if (!(window.ogHanded || []).includes(event.key)) { return; }
+            const target = event.target;
+            if (target && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName))) { return; }
+            event.preventDefault();
+            window.webkit.messageHandlers.pageKey.postMessage(event.key);
+          }, true);
+        })();
+        """;
     private List<PageSection> sections = [];
 
     /// Follows the scroll of a page of every step: how far down it is and which step's section is at the top, said only when either
@@ -130,14 +170,22 @@ public sealed partial class SystemDesignPageView : Grid
         document.querySelectorAll('figure').forEach((figure) => {
           const svg = figure.querySelector('svg.sd');
           if (!svg) { return; }
+          const caption = figure.querySelector('figcaption'), words = caption ? caption.textContent : '';
           const button = document.createElement('button');
           button.className = 'expand';
           button.textContent = 'Expand';
+          // The drawing as it is now: a stepped picture at the step it shows (story.js keeps it on the drawing, data-at).
           button.addEventListener('click', () => {
-            const caption = figure.querySelector('figcaption');
-            window.webkit.messageHandlers.expandFigure.postMessage({ svg: svg.outerHTML, caption: caption ? caption.textContent : '' });
+            // An id Expand's page sends back with each step taken there, so this drawing follows (story.js, ogFigureStep).
+            if (!svg.hasAttribute('data-expanded')) { svg.setAttribute('data-expanded', 'f' + Math.random().toString(36).slice(2, 10)); }
+            window.webkit.messageHandlers.expandFigure.postMessage({ svg: svg.outerHTML, caption: words });
           });
-          figure.appendChild(button);
+          // Off the drawing: at the end of its caption, or on a line of its own under it.
+          if (caption) { caption.appendChild(button); return; }
+          const row = document.createElement('div');
+          row.className = 'expand-row';
+          row.appendChild(button);
+          figure.appendChild(row);
         });
         """;
 
@@ -155,7 +203,11 @@ public sealed partial class SystemDesignPageView : Grid
         };
         Unloaded += (_, _) =>
         {
+            if (before is not null && before.TryGetTarget(out var earlier) && earlier.IsLoaded) earlier.Focus(FocusState.Programmatic);
+            before = null;
+            tookFocus = false;
             Palette.Changed -= Restyle;
+            FigureStepped -= FollowStep;
             Done();
             // The page's own web view is closed once the view has stayed out of the tree (a page or room closing), and made again if it returns.
             leaving.Begin(this, () => starting, () =>
@@ -165,10 +217,21 @@ public sealed partial class SystemDesignPageView : Grid
         };
     }
 
+    /// A step taken in an expanded figure, by the drawing's id (data-expanded) and the step: every page hears it, and only the page
+    /// whose drawing it is moves it (story.js, ogFigureStep).
+    public static event Action<string, int>? FigureStepped;
+
+    [System.Text.RegularExpressions.GeneratedRegex("^f[a-z0-9]{1,16}$")]
+    private static partial System.Text.RegularExpressions.Regex FigureId();
+
+    private void FollowStep(string id, int at) => _ = Run($"ogFigureStep('{id}', {at.ToString(System.Globalization.CultureInfo.InvariantCulture)})");
+
     private async Task Start()
     {
         Palette.Changed -= Restyle;
         Palette.Changed += Restyle;
+        FigureStepped -= FollowStep;
+        FigureStepped += FollowStep;
         if (core is not null || starting) return;
         Begin();
         var shown = web;
@@ -192,6 +255,8 @@ public sealed partial class SystemDesignPageView : Grid
                 await page.ExecuteScriptAsync(SystemDesignStoryPage.Script);
                 await page.ExecuteScriptAsync(FollowCall());
                 if (zoom is { } z) await ApplyZoom(z);
+                if (OnKey is not null) await page.ExecuteScriptAsync($"window.ogHanded = [{string.Join(",", HandedKeys.Select(k => $"\"{JsonEncodedText.Encode(k)}\""))}];" + KeyScript);
+                if (TakesFocus) await TakeFocus();
             }
             catch (Exception e) { Log.Error($"System Design page's scripts: {e.Message}"); }
             follower.Sync(shown, SystemDesignChapter.ThemeCSS);
@@ -276,6 +341,16 @@ public sealed partial class SystemDesignPageView : Grid
     }
 
     /// Scrolls to a step's section.
+    /// The keyboard to the page and, in it, to its scroller.
+    public async Task TakeFocus()
+    {
+        if (WebPage.IsGone(core)) return;
+        if (!tookFocus && XamlRoot is { } root && FocusManager.GetFocusedElement(root) is Control now && !ReferenceEquals(now, web)) before = new WeakReference<Control>(now);
+        tookFocus = true;
+        web.Focus(FocusState.Programmatic);
+        try { await core.ExecuteScriptAsync(FocusScript); } catch { }
+    }
+
     public void Go(int section) => _ = Run($"ogGo({section.ToString(System.Globalization.CultureInfo.InvariantCulture)})");
 
     /// Gives the page its sections, and a tour's page of every step its place part way down.
@@ -342,6 +417,15 @@ public sealed partial class SystemDesignPageView : Grid
                 if (body.ValueKind != JsonValueKind.Object || !body.TryGetProperty("fraction", out var fraction) || !body.TryGetProperty("section", out var section)) return;
                 OnScroll(new PageScroll(fraction.GetDouble(), section.GetInt32()));
                 break;
+            case "pageKey":
+                if (body.ValueKind == JsonValueKind.String && body.GetString() is { } key) OnKey?.Invoke(key);
+                break;
+            case "figureStep":
+                // Only an id ExpandScript made goes into the pages' script.
+                if (body.ValueKind != JsonValueKind.Object || !body.TryGetProperty("id", out var id) || id.GetString() is not { } figure
+                    || !body.TryGetProperty("at", out var at) || !at.TryGetInt32(out var step) || !FigureId().IsMatch(figure)) return;
+                FigureStepped?.Invoke(figure, step);
+                break;
             case "copyCode":
                 if (body.ValueKind != JsonValueKind.String) return;
                 var package = new DataPackage();
@@ -406,6 +490,10 @@ public sealed partial class ExpandedFigureView : Grid
         SetColumn(tools, 1);
         head.Children.Add(tools);
         page = new SystemDesignPageView(SystemDesignChapter.FigurePage(figure.Svg), zoom: 1);
+        // Esc once the figure's page has been clicked, which takes the keyboard from the accelerators below.
+        // ← → and Space stay the page's, for a picture's stepper.
+        page.HandedKeys = ["Escape"];
+        page.OnKey = key => { if (key == "Escape") close(); };
         var body = new Grid();
         body.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         body.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });

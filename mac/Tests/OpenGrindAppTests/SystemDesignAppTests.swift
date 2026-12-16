@@ -65,13 +65,15 @@ struct SystemDesignAppTests {
         let place = SolutionPlace(app: app)
         #expect(place.step == nil && !place.showsAll)
         place.step = 3
-        place.keep(in: app)
+        let steps = [ChapterStep(number: 0, title: "The question", help: "The question")] + chapter.readerSteps
+        place.keep(in: app, steps: steps)
         app.fullSolution = PageSolution(title: q.title, category: "System design", kind: .systemDesign(chapter, question: q), place: place)
         #expect(app.canGoBackCommand)
         app.goBackCommand()
         #expect(app.fullSolution == nil)
         #expect(app.path == [.systemDesignQuestion(id)], "Back closes the reader, not the page")
         #expect(SolutionPlace(app: app).step == 3, "the page keeps the step it was read on")
+        #expect(SolutionPlace(app: app).resumesAt == "3", "and its Solution tile offers to continue there")
     }
 
     @Test("A question with fewer ways in says so under its title, and one with all of them says nothing")

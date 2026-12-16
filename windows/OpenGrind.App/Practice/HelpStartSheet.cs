@@ -14,12 +14,14 @@ public sealed partial class HelpStartSheet : UserControl, ISheetView
     private readonly SetupModel model;
     private readonly AppModel app;
     private readonly ContentPresenter body = new() { HorizontalContentAlignment = HorizontalAlignment.Stretch };
+    private readonly SheetKeyboard keyboard;
     private SessionReadiness? readiness;
 
     public HelpStartSheet(SetupModel model, AppModel app)
     {
         this.model = model;
         this.app = app;
+        keyboard = new SheetKeyboard(this);
         IsTabStop = false;
         Show();
         model.PropertyChanged += Changed;
@@ -55,7 +57,9 @@ public sealed partial class HelpStartSheet : UserControl, ISheetView
         if (e.PropertyName is nameof(AppModel.Settings) or nameof(AppModel.Plan) or nameof(AppModel.Microphone) or nameof(AppModel.SpeechDownloads)) Show();
     }
 
-    private void Show()
+    private void Show() => keyboard.Redraw(Draw);
+
+    private void Draw()
     {
         // Read here so every key, download and setting it depends on is seen again on each change.
         var now = app.SessionReadiness(SessionKind.Help, mode: model.Mode, voice: model.Voice, speaksWithTeacher: true);

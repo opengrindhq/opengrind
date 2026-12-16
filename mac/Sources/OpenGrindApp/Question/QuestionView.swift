@@ -3,9 +3,8 @@ import OpenGrindDossier
 import OpenGrindSession
 import SwiftUI
 
-/// A question's page: what it is and the three ways into it, then its tabs (the statement, who
-/// asked it and when, the solutions behind a reveal, your attempts), and beside them your status,
-/// its lists, the variants asked and related questions.
+/// A question's page: what it is and the ways into it, its solution among them, then its tabs (the statement, who
+/// asked it and when, your attempts), and beside them your status, its lists, the variants asked and related questions.
 ///
 /// The header and the tabs stay put; each tab and the side panel scroll on their own, so the
 /// rule between them runs the panel's full height.
@@ -13,51 +12,51 @@ struct QuestionView: View {
     @Bindable var app: AppModel
     let id: String
     @State private var tab: QuestionTabRequest.Tab
+    /// The tabs shown since the page opened: their scroll views are kept, each where it was left.
+    @State private var shownTabs: Set<QuestionTabRequest.Tab> = []
     @AppStorage(QuestionAskedAtTab.windowKey) private var evidenceWindow = EvidenceWindow.months12
     @State private var page = QuestionPageData()
     @State private var isTapPresented = false
     @State private var tapDraft = TapDraft()
-    /// Solutions once shown stay shown for this question: leaving the tab, or the page and coming Back, doesn't hide them.
-    @State private var solutionsRevealed: Bool
-    /// Where the solution is being read, across the window: the Solutions tab's card offers to continue there.
-    @State private var solutionPlace: SolutionPlace
+    /// Opens the solution across the window, at the place it was left: the Solution tile offers to continue there.
+    @State private var opener: SolutionOpener
 
     init(app: AppModel, id: String) {
         self.app = app
         self.id = id
-        _tab = State(initialValue: app.memo("tab").flatMap(QuestionTabRequest.Tab.init(rawValue:)) ?? .problem)
-        _solutionsRevealed = State(initialValue: app.memo("revealed") == "1")
-        _solutionPlace = State(initialValue: SolutionPlace(app: app))
+        let first = app.memo("tab").flatMap(QuestionTabRequest.Tab.init(rawValue:)) ?? .problem
+        _tab = State(initialValue: first)
+        _shownTabs = State(initialValue: [first])
+        _opener = State(initialValue: SolutionOpener(place: SolutionPlace(app: app)))
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             PageHeader(app: app) { DeckBar(app: app, id: id) }
             if let entry = app.entry(id) {
-                QuestionHeader(app: app, entry: entry)
+                QuestionHeader(app: app, entry: entry, solution: solutionTile(entry), hintsFirst: !entry.isBuild && !entry.isCodebase,
+                               resumesAt: opener.place.resumesAt == nil ? nil : opener.place.resumes(in: app.solutionFormat(of: entry)))
                     .padding(.horizontal, 26)
                     .padding(.top, 6)
                     .padding(.bottom, 16)
                 QuestionTabBar(tab: $tab, counts: counts)
-                // The solutions are read on their own: status and lists beside them are noise there.
-                ResizableSplit(width: .questionSide, showsSide: tab != .solutions, name: "the side panel") {
-                    if tab == .solutions, entry.isCodebase {
-                        // Its chapter is held back with the room's answers, and loaded only once Read is pressed.
-                        CodebaseSolutionsTab(app: app, entry: entry, place: solutionPlace, revealed: $solutionsRevealed)
-                    } else if tab == .solutions, let question = page.question, let chapter = question.chapter, !chapter.offered.isEmpty {
-                        BuildSolutionsTab(app: app, entry: entry, question: question, chapter: chapter,
-                                          place: solutionPlace, revealed: $solutionsRevealed)
-                    } else if tab == .solutions {
-                        QuestionSolutionsTab(app: app, entry: entry, page: page, place: solutionPlace, retry: retry, revealed: $solutionsRevealed)
-                    } else {
-                        ScrollView {
-                            content(entry)
-                                .padding(.horizontal, 26)
-                                .padding(.top, 22)
-                                .padding(.bottom, 32)
-                                .frame(maxWidth: .infinity, alignment: .topLeading)
+                ResizableSplit(width: .questionSide, name: "the side panel") {
+                    // Each tab has its own scroll view, kept once it has been shown, so it stays where it was left.
+                    ZStack(alignment: .topLeading) {
+                        ForEach(kept, id: \.self) { item in
+                            let shown = item == tab
+                            ScrollView {
+                                content(entry, item)
+                                    .padding(.horizontal, 26)
+                                    .padding(.top, 22)
+                                    .padding(.bottom, 32)
+                                    .frame(maxWidth: .infinity, alignment: .topLeading)
+                            }
+                            .scrollEdgeEffectStyle(.soft, for: .top)
+                            .opacity(shown ? 1 : 0)
+                            .allowsHitTesting(shown)
+                            .accessibilityHidden(!shown)
                         }
-                        .scrollEdgeEffectStyle(.soft, for: .top)
                     }
                 } side: {
                     ScrollView {
@@ -75,12 +74,17 @@ struct QuestionView: View {
             }
         }
         .task(id: id) { await page.load(app: app, id: id) }
+        .modifier(SolutionRequests(app: app, opener: opener) { if let entry = app.entry(id) { readSolution(entry) } })
+        // Asked for before the question was read: it opens now.
+        .onChange(of: page.reads) { if let entry = app.entry(id) { opener.proceed(source(entry), in: app) } }
         // The brief names files and methods, so it follows the language the room would open in.
         .onChange(of: app.settings.interview.codebaseLanguage) {
             page.codebaseLanguage = page.codebase.map(app.codebaseLanguage(for:))
         }
-        .onChange(of: tab) { app.setMemo("tab", tab.rawValue) }
-        .onChange(of: solutionsRevealed) { app.setMemo("revealed", solutionsRevealed ? "1" : nil) }
+        .onChange(of: tab) {
+            app.setMemo("tab", tab.rawValue)
+            shownTabs.insert(tab)
+        }
         // The screens tour picks a tab; otherwise the page keeps the one you chose.
         .onChange(of: QuestionTabRequest.shared.tab, initial: true) { _, requested in
             if let requested { tab = requested }
@@ -94,14 +98,47 @@ struct QuestionView: View {
     }
 
     private func retry() {
+        page.startAgain()
+        // Asked for before it failed: its tile turns the spinner again.
+        opener.proceed(.reading, in: app)
         Task { await page.load(app: app, id: id) }
+    }
+
+    private func readSolution(_ entry: CatalogEntry) {
+        // A question that didn't open is tried again: the tile is how it is asked for.
+        if case .failed = source(entry), !app.isPageCovered { retry() }
+        opener.place.startAgain(in: app.solutionFormat(of: entry))
+        opener.open(source(entry), in: app)
+    }
+
+    private func source(_ entry: CatalogEntry) -> SolutionOpener.Source {
+        QuestionSolutions.source(app: app, entry: entry, page: page, place: opener.place)
+    }
+
+    /// The strip's Solution tile; nil where there is nothing to read.
+    private func solutionTile(_ entry: CatalogEntry) -> SolutionTile? {
+        guard entry.listsSolution else { return nil }
+        var tile = SolutionTile(isOpening: opener.isOpening, failure: opener.failure) { readSolution(entry) }
+        switch source(entry) {
+        case .none: return nil
+        // Already asked for, it shows its spinner.
+        case .reading: tile.isReading = !opener.isOpening
+        // One that didn't open can be asked for again, and ⌘R is the tile's.
+        case .ready, .heldBack, .failed: break
+        }
+        return tile
     }
 
     private var counts: [QuestionTabRequest.Tab: Int] {
         [.askedAt: QuestionAskedAtTab.tabCount(app.questionEvidence(id), stored: evidenceWindow), .attempts: QuestionAttempts.rows(app.history, question: id).count]
     }
 
-    @ViewBuilder private func content(_ entry: CatalogEntry) -> some View {
+    /// The tab on screen and those shown before it, in the tab bar's order.
+    private var kept: [QuestionTabRequest.Tab] {
+        QuestionTabRequest.Tab.allCases.filter { $0 == tab || shownTabs.contains($0) }
+    }
+
+    @ViewBuilder private func content(_ entry: CatalogEntry, _ tab: QuestionTabRequest.Tab) -> some View {
         switch tab {
         case .problem:
             ProblemAndAskedAt {
@@ -111,9 +148,6 @@ struct QuestionView: View {
             }
         case .askedAt:
             QuestionAskedAtTab(app: app, id: id, sightings: page.sightings) { isTapPresented = true }
-        case .solutions:
-            // Drawn above, as a page that scrolls itself.
-            EmptyView()
         case .attempts:
             QuestionAttemptsTab(app: app, entry: entry)
         }
@@ -134,6 +168,14 @@ final class QuestionPageData {
         init(_ error: Error) {
             if case ProblemLibraryError.notDownloaded = error { self = .notDownloaded } else { self = .other(error.localizedDescription) }
         }
+
+        /// What went wrong, or what to do about it, in a sentence.
+        var message: String {
+            switch self {
+            case .notDownloaded: "Connect to the internet to open it."
+            case .other(let message): message
+            }
+        }
     }
 
     var sightings: [Sighting]?
@@ -145,16 +187,15 @@ final class QuestionPageData {
     var codebaseLanguage: CodeLanguage?
     var failure: Failure?
     var isLoading = true
+    /// How many times it has been read, so the page knows when an answer came.
+    private(set) var reads = 0
     /// When the page last began to load: its statement's skeleton keeps the one wait before it shows, through both steps.
     private var loadStarted = Date()
 
     func load(app: AppModel, id: String) async {
         loadStarted = Date()
         // The page opens loading: only a retry has anything to put back.
-        if !isLoading || failure != nil {
-            isLoading = true
-            failure = nil
-        }
+        if !isLoading || failure != nil { startAgain() }
         // A tour's picture of the page as a slow machine shows it.
         if app.loadingHold == .content { return }
         let isListed = app.entry(id) != nil
@@ -187,6 +228,13 @@ final class QuestionPageData {
             codebase = nil
         }
         isLoading = false
+        reads += 1
+    }
+
+    /// Reading once more, after it failed.
+    func startAgain() {
+        isLoading = true
+        failure = nil
     }
 
     /// How long the statement's skeleton still waits before it shows (`LoadingTiming.appearsAfter`, counted from the load's start), so a page
@@ -239,11 +287,14 @@ struct QuestionOverview: View {
     }
 }
 
-/// Difficulty, catalog status and (on request) topics; the title and the Overview (or the summary); Learn,
-/// Practice and Interview as a strip of tiles.
+/// Difficulty, catalog status and (on request) topics; the title and the Overview (or the summary); Practice, Solution, Learn and
+/// Interview as a strip of tiles.
 private struct QuestionHeader: View {
     @Bindable var app: AppModel
     let entry: CatalogEntry
+    let solution: SolutionTile?
+    let hintsFirst: Bool
+    let resumesAt: String?
     @AppStorage(LibraryDefaults.showTopicsKey) private var showTopics = false
 
     var body: some View {
@@ -324,22 +375,22 @@ private struct QuestionHeader: View {
         return "Continue"
     }
 
-    /// Learn, Practice, Interview. Practice is always there, greyed with its reason when the question isn't written up. Each opens
-    /// the start sheet with that session chosen.
+    /// Practice, Solution, Learn, Interview. Practice is always there, greyed with its reason when the question isn't written up. A
+    /// session's tile opens the start sheet with that session chosen; Solution opens the reader.
     private var startStrip: some View {
         let kinds = SessionKind.allCases.filter { kind in kind == .practice || kind != .help && entry.supports(kind) }
         let rows = QuestionAttempts.rows(app.history, question: entry.id).map(\.kind)
         let nudge = entry.isPlayable ? StartNudge.next(status: app.status(of: entry.id), rows: rows, supports: entry.supports) : nil
         return SessionStartStrip(
-            kinds: kinds, interviewer: app.settings.interview.interviewerName, practiceTitle: practiceTitle,
-            practiceDetail: entry.isCodebase ? (entry.offersAI ? "With an AI assistant, or on your own" : "Just you and the tests, no AI") : nil,
-            practiceIsOpening: app.practiceOpening == entry.id, nudge: nudge,
+            kinds: kinds,
+            facts: StartTile.Facts(interviewer: app.settings.interview.interviewerName, offersAI: entry.offersAI, hintsFirst: hintsFirst, resumesAt: resumesAt),
+            solution: solution, practiceTitle: practiceTitle, practiceIsOpening: app.practiceOpening == entry.id,
+            canStart: entry.isPlayable && app.canStartSomethingNew && app.practiceOpening == nil, nudge: nudge,
             help: { _ in
                 !entry.isPlayable ? "Not written up yet, so it can't be practiced"
                 : !app.canStartSomethingNew ? "Finish the session that's open first" : nil
             }
         ) { app.startSession(on: entry.id, kind: $0) }
-        .disabled(!entry.isPlayable || !app.canStartSomethingNew || app.practiceOpening != nil)
     }
 }
 
@@ -371,7 +422,6 @@ extension QuestionTabRequest.Tab {
         switch self {
         case .problem: "Problem"
         case .askedAt: "Asked at"
-        case .solutions: "Solutions"
         case .attempts: "Attempts"
         }
     }
@@ -460,9 +510,9 @@ struct QuestionUnavailableNote: View {
         case .notDownloaded:
             // ProblemLibraryError.notDownloaded's sentence, split into a title and a line.
             EmptyNote(systemImage: "arrow.down.circle", title: "This question hasn't been downloaded yet",
-                      message: "Connect to the internet to open it.") { tryAgain }
-        case .other(let message):
-            EmptyNote(systemImage: "exclamationmark.triangle", title: "Couldn't open this question", message: message) { tryAgain }
+                      message: failure.message) { tryAgain }
+        case .other:
+            EmptyNote(systemImage: "exclamationmark.triangle", title: "Couldn't open this question", message: failure.message) { tryAgain }
         }
     }
 

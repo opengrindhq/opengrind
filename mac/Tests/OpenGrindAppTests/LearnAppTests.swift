@@ -16,7 +16,7 @@ struct LearnAppTests {
     }
 
     @Test func historyFiltersByKindInTheKindsOrder() {
-        #expect(HistoryFilter.allCases.map(\.title) == ["All", "Learn", "Practice", "Interview"])
+        #expect(HistoryFilter.allCases.map(\.title) == ["All", "Practice", "Learn", "Interview"])
     }
 
     @Test(.timeLimit(.minutes(10)))

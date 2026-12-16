@@ -85,6 +85,10 @@ A figure the app can't read at a readable size is left out, never drawn small: a
 
 Figures show the input and the answer, never the technique.
 
+### A coding question's figures
+
+A DSA question may keep its `figures.yaml` in the figure format instead, as a design question does (`format: 1`, `given`, `figures`): `jobs/verify/question_figures.py` tells the two apart. Its figures may bind a test (`data.test`) and a run of one of its solutions (`data.run`), which the build records. A figure shows only where its text places it: `<figure data-figure="id"></figure>` on a line of its own in `statement.md` (shown with the question) or `solutions/editorial.md` (shown in the solution). The build draws each placed figure in the board's own engine (`jobs/verify/sketch.mjs`), a run's figure at every step of the run, and ships it in the question's `figures` as kind `drawn`, with `at` (statement or solution), `steps` and `opens`. Learn's board gets every figure of the file and steps a run's figure on the run. [writing-coding.md](writing-coding.md) says how to write them.
+
 ## The figure format
 
 One format will hold every picture: the figures above, a system design or Build solution's figures, and what the board draws in a session. It is fixed in `formats/figure.schema.json` and `formats/figure.json`, with worked examples in `formats/examples/figures.yaml`. Figures are still written as this file describes, and the build still draws them for pages as it does today.
@@ -148,10 +152,10 @@ Kept short on purpose: long scripted teaching notes slow the mentor down.
 
 ## solutions/
 
-- **solutions.yaml** lists the `approaches`, slowest first. Each has a name, idea, time, space, key insight, common bugs and its code files. `tooSlowFor` lists the tests where it exceeds the time limit; the verifier measures this with `--fill` where the question is written, nobody guesses it. At least one optimal approach has code in all four languages, and that one is shown in each language.
+- **solutions.yaml** lists the `approaches`, slowest first. Each has a name, idea, time, space, key insight, common bugs and its code files. `tooSlowFor` lists the tests where it exceeds the time limit; the verifier measures this with `--fill` where the question is written, nobody guesses it. At least one optimal approach has code in all four languages. Every approach should: the reader picks a language once, and an approach without it shows in Python with a note. A question told on pictures (its editorial places `<figure data-figure>` lines) must have every approach in all four, and new or rewritten questions are written that way.
 - **wrongApproaches** each have the idea, why it fails, the hidden test it fails (`counterexample`), how to say that test out loud (`say`), a question that leads the candidate to see it (`probe`), and code in `wrong/`.
 - No approach or wrong idea is called `yours` or `given`: on the board those name the learner's own code and values said in a session.
-- **editorial.md** is what users read in the Solutions tab: each approach explained, with a walkthrough of one example.
+- **editorial.md** is what users read from Solution on the question's page: each approach explained, with a walkthrough of one example.
 
 ## Types
 
@@ -260,7 +264,7 @@ Questions were once stored as one dossier file, schema 1. The app still reads a 
 
 1. Every file matches its schema; topic and related ids exist.
 2. The four-language approach passes every test in every language, within `limits`.
-3. Every other approach gives the same answers on every test it isn't excused from, and raises no error on any of them. Being slower than `tooSlowFor` says is only a note: CI's machines are slower than the ones the times were measured on.
+3. Every other approach gives the same answers on every test it isn't excused from, in every language it has, and raises no error on any of them; a question told on pictures has every approach in all four languages. Being slower than `tooSlowFor` says is only a note: CI's machines are slower than the ones the times were measured on.
 4. Every wrong approach fails its counterexample.
 5. Hidden tests include every `requiredCovers` label.
 6. The statement contains no `neverReveal` phrase and has its constraints, and does not say "whole number" of values its constraints let go below zero; `learn.md`, when there is one, has its headings and its traps name real tests. The title has no stray spaces, and no text file uses math markup (`$x$`, `\le`, `\text{}`): write numbers and variables in backticks, because the app shows the text as written.
@@ -478,7 +482,7 @@ questions/system-design/lld/<id>/
 | `requirements` | What must be true, the question that reveals it and the answer to that question | rooms |
 | `stages` | The order the work comes in | rooms, CI |
 | `twists` | What changes afterwards, and what a strong answer touches; one may name a stage that builds it | rooms |
-| `design` | `overview`: the reference design in one paragraph, and nothing else. The solution is the chapter; a question without one has no solution yet | Solutions, report |
+| `design` | `overview`: the reference design in one paragraph, and nothing else. The solution is the chapter; a question without one has no solution yet | Solution, report |
 | `hints` | A ladder, like a DSA question's, about the approach or the first stage only: a hint isn't tied to a stage, so a later stage's content would give it away | Practice |
 
 **Why tests are in folders per stage:** a stage's tests are what make it a stage. They have the same two files as a DSA question, and the build joins them into one list with each test naming its stage, so hidden tests are served the way every other question's are.

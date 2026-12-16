@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using System.Text;
 using OpenGrind.Core;
 
@@ -124,6 +125,7 @@ public static class StatementHTML
     /// keep such figures out of saved dossiers).
     public static string FigureHTML(StatementFigure figure)
     {
+        if (figure.Drawn) return DrawnFigureHTML(figure);
         if (FigureSanitizer.Sanitize(figure.Svg).Clean is not { } clean) return "";
         var label = MarkdownHTML.Escape(figure.Alt.Length == 0 ? figure.Caption : figure.Alt, attribute: true);
         // The sanitiser writes `<svg xmlns=…`; the figure is an image to assistive technology, described by its alt text, rather than a
@@ -133,6 +135,52 @@ public static class StatementHTML
         var out_ = $"<figure id=\"figure-{MarkdownHTML.Escape(figure.Id, attribute: true)}\"><div class=\"frame\">{svg}</div>";
         if (figure.Caption.Length > 0) out_ += $"<figcaption>{MarkdownHTML.Escape(figure.Caption)}</figcaption>";
         return out_ + "</figure>";
+    }
+
+    /// A figure the catalog's build drew in the board's look, as a chapter places one: as wide as its drawing, its stages (a run's
+    /// steps) stepped by the page's script (shared/web/story), opening at the run's start. Its SVG names itself to assistive
+    /// technology (role, aria-label).
+    public static string DrawnFigureHTML(StatementFigure figure)
+    {
+        var width = Regex.Match(figure.Svg, @"max-width:(\d+)px");
+        var attributes = $" id=\"figure-{MarkdownHTML.Escape(figure.Id, attribute: true)}\" class=\"sketch drawn\"";
+        if (width.Success) attributes += $" style=\"--w:{width.Groups[1].Value}px\"";
+        if (figure.Steps is > 1) attributes += $" data-steps=\"{figure.Steps}\"";
+        if (figure.Opens is { } opens) attributes += $" data-opens=\"{MarkdownHTML.Escape(opens, attribute: true)}\"";
+        var out_ = $"<figure{attributes}><div class=\"plate\">{figure.Svg}</div>";
+        if (figure.Caption.Length > 0) out_ += $"<figcaption>{MarkdownHTML.Escape(figure.Caption)}</figcaption>";
+        return out_ + "</figure>";
+    }
+
+    /// Markdown with figures placed in it, each on a line of its own as `<figure data-figure="id"></figure>`: the text between
+    /// rendered as Markdown, each figure drawn where it stands. A figure the list lacks is left out.
+    public static string RenderPlacing(string markdown, IReadOnlyList<StatementFigure> figures)
+    {
+        if (figures.Count == 0 || !markdown.Contains("<figure data-figure=", StringComparison.Ordinal)) return MarkdownHTML.Render(markdown);
+        const string head = "<figure data-figure=\"", tail = "\"></figure>";
+        var out_ = new StringBuilder();
+        var text = new List<string>();
+        void Flush()
+        {
+            if (text.Count > 0) out_.Append(MarkdownHTML.Render(string.Join("\n", text)));
+            text.Clear();
+        }
+        foreach (var line in markdown.Split('\n'))
+        {
+            var trimmed = line.Trim(' ', '\t');
+            if (trimmed.StartsWith(head, StringComparison.Ordinal) && trimmed.EndsWith(tail, StringComparison.Ordinal))
+            {
+                var id = trimmed[head.Length..^tail.Length];
+                Flush();
+                if (figures.FirstOrDefault(f => f.Id == id) is { } figure) out_.Append(FigureHTML(figure));
+            }
+            else
+            {
+                text.Add(line);
+            }
+        }
+        Flush();
+        return out_.ToString();
     }
 
     // Style
@@ -257,6 +305,10 @@ public static class StatementHTML
         figure svg { display: block; width: 100%; max-width: 460px; height: auto; margin: 0 auto; overflow: visible;
                      color: var(--label2); font: 14px {{WebFonts.Ui}}; }
         figcaption { font-size: 11.5px; line-height: 1.5; color: var(--label2); margin-top: 8px; }
+        /* A figure the build drew in the board's look: as wide as its drawing, no frame, inverted for the dark page as the board is. */
+        figure.drawn .plate { overflow-x: auto; }
+        figure.drawn svg { width: auto; max-width: min(100%, var(--w, 100%)); margin: 0; }
+        @media (prefers-color-scheme: dark) { figure.drawn svg { filter: invert(93%) hue-rotate(180deg); } }
         /* SQL: tables drawn as tables, and SQL in the editor's colours. */
         .tok-k { color: var(--code-keyword); font-weight: 600; }
         .tok-s, .tok-n { color: var(--code-string); }
