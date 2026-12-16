@@ -7,11 +7,12 @@ public:
     bool isPalindrome(string s) {
         int left = 0, right = (int)s.size() - 1;
         while (left < right) {
-            if (!isalnum((unsigned char)s[left])) {
-                left++;
-            } else if (!isalnum((unsigned char)s[right])) {
+            int first = tolower((unsigned char)s[left]), last = tolower((unsigned char)s[right]);
+            if (!isalnum(first)) {
+                left++; // only this end moves: the other hasn't met its partner yet
+            } else if (!isalnum(last)) {
                 right--;
-            } else if (tolower((unsigned char)s[left]) != tolower((unsigned char)s[right])) {
+            } else if (first != last) {
                 return false;
             } else {
                 left++;
