@@ -14,7 +14,7 @@ The first level is the easy one. Which rows have `reports_to = 1`?
 
 <figure data-figure="direct"></figure>
 
-Three rows match. Tomas and Ruth are real reports. Maya matches too, because Maya's row reports to staff 1. Maya is the head, not someone under the head, so we add `staff_id <> 1`. That leaves Tomas and Ruth, and they are where the walk starts.
+Maya's own row matches, but Maya is the head, not someone under the head. So the base case adds `staff_id <> 1`, and the walk starts below the head.
 
 ### One join a level
 
@@ -22,7 +22,7 @@ To reach the next level, join the table to itself. Match each member found with 
 
 <figure data-figure="fixed-joins"></figure>
 
-One join reaches two levels, and Ken is missing. Ken reports to Ivo, so Ken sits three levels down. Each extra level needs another join, and no one can say how deep a clinic goes. Ten joins still miss an eleventh level.
+Each extra level needs another join, and no one can say how deep a clinic goes. Ten joins still miss an eleventh level.
 
 ### Repeat until nothing is new
 
@@ -43,19 +43,19 @@ The `depth` column counts the rounds, so we can see them. Round n finds level n.
 
 <figure data-figure="rounds"></figure>
 
-Round one is the base case, Tomas and Ruth. Round two looks for rows whose `reports_to` is 2 or 6, and finds Ivo and Nadia. Round three looks for 3 or 4 and finds Ken. Round four looks for 5, finds nobody, and the walk stops.
+Each round joins the table to the people the last round found. Nobody new means no next round.
 
 ### Keep the head out of the base case
 
-Why does the base case say `staff_id <> 1`? Suppose it keeps Maya. Round two then finds everyone who reports to a round-one member. Maya's row reports to staff 1, so Maya comes back, and Tomas and Ruth come back again with Maya.
+Why does the base case say `staff_id <> 1`? Suppose it keeps Maya.
 
 <figure data-figure="going-round"></figure>
 
-Every round repeats them. With `UNION ALL` the walk never ends. With `UNION` and no depth column it ends, but staff 1 is in the answer. Both are wrong, so the walk starts below the head.
+With `UNION ALL` the walk never ends. With `UNION` it ends, but staff 1 is in the answer. Both are wrong, so the walk starts below the head.
 
 ### Put the names back, in order
 
-The walk finds ids, in round order: 2, 6, 3, 4, 5. The last step joins them to `clinic_staff` for the names and sorts by `staff_id`, as the statement asks.
+The last step joins the found ids to `clinic_staff` for the names and sorts by `staff_id`, as the statement asks.
 
 <figure data-figure="outcome"></figure>
 
@@ -65,7 +65,7 @@ Another tempting query returns everyone with a manager on record, except those w
 
 <figure data-figure="stranger"></figure>
 
-It returns Pia. Pia's manager is Omar, and Omar has no manager on record. Pia's chain ends at NULL and never reaches Maya. Having a manager is not the same as being under the head. The walk down never visits Omar or Pia, because nobody it found reports to Omar.
+Having a manager is not the same as being under the head. The walk down never visits Omar or Pia, because nobody it found reports to Omar.
 
 ### The whole query
 
@@ -110,8 +110,6 @@ A mid-level candidate gets the repeated step working and leaves the head out. A 
 This approach starts from a member and climbs. Ask for the member's manager, then that manager's manager, until the climb reaches staff 1 or runs out of managers.
 
 <figure data-figure="climb"></figure>
-
-Ken climbs through Ivo and Tomas and arrives at Maya, so Ken is kept. Pia climbs to Omar, then to NULL, so Pia is dropped.
 
 ```sql
 WITH RECURSIVE chain(start_id, cur_id) AS (
