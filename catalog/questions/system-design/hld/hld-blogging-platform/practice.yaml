@@ -1,0 +1,194 @@
+# Practice on your own: the plan, and the checkpoints a design must pass, three hints each.
+brief: Design a blogging platform. Writers publish posts with photos, readers subscribe to authors and
+  comment, and each post has a lasting address search engines can read. There are {{posts_per_day}} and
+  {{daily_reads}}, and one post at its busiest draws {{viral_reads}}. A publish, an edit or a removal
+  must show everywhere within seconds.
+plan:
+- part: 'Scope: reads, what immediately means, edits'
+  minutes: 5
+- part: Drafts, versions and the address
+  minutes: 8
+- part: Photos, saved pages, copies near readers
+  minutes: 12
+- part: Edits that reach every copy, even after a crash
+  minutes: 12
+- part: Subscribers, comments and removal
+  minutes: 8
+checkpoints:
+- id: half-typed
+  case: Noor is mid-sentence, editing her live post, when Theo reloads. What does he see?
+  passes: The last published version. Autosave writes the draft body, and readers read the published body.
+  steps:
+  - first-post
+  hints:
+  - Where does autosave write?
+  - Readers and the editor needn't read the same text.
+  - Keep a draft body and a published body, and copy one to the other on publish.
+- id: phone-save
+  case: Noor's phone saves a minute after her laptop, from version 7. What happens to the laptop's paragraph?
+  passes: It survives. The phone's save names version 7, the row is at 8, so no row changes, and Noor
+    is shown both copies.
+  steps:
+  - two-tabs
+  hints:
+  - What version was the phone's copy based on?
+  - The write should only happen if nothing changed since the phone loaded.
+  - Update where the id and the version match, and add one to the version in the same statement.
+- id: same-title
+  case: Noor publishes a second post with the same title. What address does it get, and can two publishes
+    at once both take the first?
+  passes: A slug with a suffix. A unique index on author and slug refuses the second insert, so only one
+    wins.
+  steps:
+  - post-address
+  hints:
+  - What makes the address unique?
+  - Checking first and then inserting leaves a gap.
+  - A unique index on author and slug; on a refusal, add a suffix and try again.
+- id: rename
+  case: Noor renames her post. What happens to links already shared?
+  passes: Nothing. The slug is fixed at first publish. If she changes the slug itself, the old address
+    answers with a 301 to the new one.
+  steps:
+  - post-address
+  hints:
+  - Is the address made from the title each time?
+  - Shared links and search results point at the old address.
+  - Fix the slug at first publish, and keep old slugs as permanent redirects.
+- id: photo-bytes
+  case: A year of photos is {{image_year_bytes}}. Where are they kept, and does each upload cross your
+    servers?
+  passes: In object storage. The browser uploads straight there with a signed upload address, and a worker
+    resizes and names each photo.
+  steps:
+  - images
+  hints:
+  - How much does one database hold comfortably?
+  - Our server only needs to say where the photo may go.
+  - Object storage, with a signed upload address and a resize worker.
+- id: busy-post
+  case: Noor's post gets {{viral_reads}}. How many times is the page rendered for those reads?
+  passes: Once, at publish. Reads fetch a saved file.
+  steps:
+  - render-once
+  hints:
+  - How many servers would rendering every read take?
+  - Every reader gets the same page.
+  - Render at publish, and save the HTML as a file.
+- id: far-reader
+  case: Theo is on another continent. How many trips cross the ocean when he loads the page?
+  passes: None when the nearest edge has it. On a miss, the edge fetches the file once.
+  steps:
+  - cdn
+  hints:
+  - How long is one round trip to another continent?
+  - The page could already be in Theo's city.
+  - Put caches in many cities in front of the page files and photos.
+- id: storage-load
+  case: In Noor's busiest hour, how many reads reach your storage?
+  passes: About {{storage_fetches}}, one per edge, not {{viral_hour_reads}}.
+  steps:
+  - cdn
+  hints:
+  - Who asks storage for the page?
+  - Each edge keeps the page for {{edge_max_age}}.
+  - One fetch per edge per {{edge_max_age}}, and readers who miss together share it.
+- id: salt-fix
+  case: Noor fixes the salt at 9:05. Theo reloads at 9:06. What does he see, and why?
+  passes: Teaspoons. The edit writes the new file, then drops every edge's copy within {{purge_s}}, and
+    his browser checks with the edge on each load.
+  steps:
+  - purge-on-edit
+  hints:
+  - What do the edges hold at 9:05?
+  - Something must tell the edges to drop their copies, and the browser too.
+  - Write the file, then purge the address; tell browsers to check back on every load.
+- id: fetch-between
+  case: An edge fetches Noor's page at 9:05:01, during her edit. Could it keep cups for an hour?
+  passes: No. The new file is written before any purge, and a second purge {{repurge_s}} later catches
+    a fetch that was already on its way.
+  steps:
+  - purge-on-edit
+  hints:
+  - What does the edge find in storage at that moment?
+  - 'Try both orders: write then purge, and purge then write.'
+  - Write first, purge, and purge again a few seconds later.
+- id: crash
+  case: The server dies right after saving Noor's fix. Does the page ever change?
+  passes: Yes. A page job was saved in the same transaction, and the job worker runs it within {{sweep_s}}.
+  steps:
+  - page-jobs
+  hints:
+  - What remembers that the page is owed?
+  - It has to be saved exactly when the fix is.
+  - Save a page job in the same transaction, and let a worker run undone jobs.
+- id: big-author
+  case: Ines publishes to {{big_author_subs}}. How long does she wait, and when does the last email go?
+  passes: She waits for one transaction. Workers send in batches, and the last email goes after about
+    {{send_parallel_minutes}}.
+  steps:
+  - subscribers
+  hints:
+  - How long would one sender take?
+  - Ines only needs to know the emails will go.
+  - Save an email job with the post, and let workers send batches from a queue.
+- id: own-comment
+  case: Theo posts a comment and reloads at once. Does he see it?
+  passes: Yes. His browser saves it in local storage and shows it until the API returns it. Others see
+    it within {{comment_ttl}}.
+  steps:
+  - comments
+  hints:
+  - The edge may still hold the older list.
+  - Theo's browser knows what he just wrote.
+  - Save the new comment in the browser's local storage, and show it until the API returns it.
+- id: comment-load
+  case: How many comment reads a second reach your database on Tuesday morning?
+  passes: 'About {{comment_db_reads}}: one per edge every {{comment_ttl}}.'
+  steps:
+  - comments
+  hints:
+  - Where do comments come from, if not the page file?
+  - Could the edge keep the comments answer for a moment?
+  - A comments API, kept {{comment_ttl}} at each edge.
+- id: removed
+  case: Noor removes the post. What do an old email's link and a photo held at an edge show?
+  passes: The link reaches a gone page answered with 410. The photo was hidden and purged at every edge,
+    normally within {{purge_s}}. The slug stays taken for good.
+  steps:
+  - remove-post
+  hints:
+  - List every copy of the post.
+  - Edges keep photos for good.
+  - Mark the row removed, write a gone page, hide the photos, and purge the page, her own page and every
+    photo.
+self_check:
+  mid:
+  - I asked how busy one post gets and what immediately means.
+  - I autosaved drafts and gave each post an author-and-slug address.
+  - I put photos in object storage.
+  - I served pages from copies near readers.
+  senior:
+  - I kept the draft apart from the published body.
+  - I stopped two devices overwriting a draft with a version check in one statement.
+  - I rendered pages once at publish and saved them as files.
+  - I wrote the new file before dropping the old copies, and said why.
+  - I sent emails from a queue, not inside publish.
+  staff:
+  - I saved each change's work in the same transaction, so a crash can't lose a page or an email.
+  - I closed the in-flight fetch and the browser's copy.
+  - I removed a post everywhere and kept its address taken.
+  - I covered failures, two edits out of order, and a template change.
+variants:
+- id: paid-posts
+  title: Paid posts
+  change: Some posts are for paying subscribers only. The same address must show the full post to them
+    and a preview to everyone else. What happens to the saved files and the copies near readers?
+- id: custom-domains
+  title: Custom domains
+  change: Authors may put their blog on their own domain. What changes in the address, the copies near
+    readers and the sitemap?
+- id: team-blogs
+  title: Team blogs with editors
+  change: A publication has several writers and an editor who must approve each post. What changes in
+    drafts and publishing?
