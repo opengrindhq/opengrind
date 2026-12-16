@@ -15,7 +15,10 @@ def coin_change(coins: List[int], amount: int) -> int:
         best = unreachable
         for coin in coins:
             if coin <= rest:
-                best = min(best, fewest(rest - coin) + 1)
+                left = rest - coin
+                after = fewest(left)  # coins still needed after this one
+                count = after + 1
+                best = min(best, count)
         # Cache unreachable remainders too, or they are explored again and again.
         memo[rest] = best
         return best

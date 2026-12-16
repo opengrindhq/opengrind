@@ -5,6 +5,7 @@ using Microsoft.UI.Text;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Documents;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
@@ -193,6 +194,11 @@ public sealed partial class CardPanelSplit : UserControl
     private readonly AppModel app;
     private readonly ResizableSplit split;
     private readonly Border side = new() { Background = Palette.Panel };
+    /// Holds the open card. One for as long as the page is, so the keyboard has somewhere to stay while the card's controls are made anew.
+    private readonly UserControl place = new() { IsTabStop = false };
+    private readonly SheetKeyboard keyboard;
+    /// What the list shows a card by, which has the keyboard once the card is closed.
+    private readonly Func<string, Control?>? rowOf;
     private readonly CardPanelModel panel = new();
     private readonly bool ruleAboveCard;
     private readonly CardEyebrow eyebrow;
@@ -216,9 +222,9 @@ public sealed partial class CardPanelSplit : UserControl
 
     /// `keysEnabled` is off while a field on the page has the keyboard: the bare keys are for typing. `ruleAboveCard` is a rule across the top of the
     /// card; off where the panel starts at the page's own top, with nothing above it to rule off. `changed` is told which card is open, when the page
-    /// comes up and whenever that changes.
+    /// comes up and whenever that changes. `rowOf` is what the list shows a card by: its row, or a table that is one control.
     public CardPanelSplit(AppModel app, UIElement main, bool keysEnabled = true, bool ruleAboveCard = true, CardEyebrow eyebrow = CardEyebrow.Topic,
-        Func<CardSetNaming>? cardSet = null, Action<string?>? changed = null)
+        Func<CardSetNaming>? cardSet = null, Action<string?>? changed = null, Func<string, Control?>? rowOf = null)
     {
         this.app = app;
         this.keysEnabled = keysEnabled;
@@ -226,6 +232,9 @@ public sealed partial class CardPanelSplit : UserControl
         this.eyebrow = eyebrow;
         this.cardSet = cardSet ?? (() => new CardSetNaming());
         this.changed = changed;
+        this.rowOf = rowOf;
+        keyboard = new SheetKeyboard(place, rests: true);
+        side.Child = place;
         split = new ResizableSplit(SidePanelWidth.CardPanel, main, side, () => app.Defaults.CardPanelWidth, width =>
         {
             app.Defaults.CardPanelWidth = width;
@@ -234,6 +243,8 @@ public sealed partial class CardPanelSplit : UserControl
         split.ShowsSide = false;
         Content = split;
         IsTabStop = false;
+        // It is one only while the page itself has the keyboard (`GiveToList`).
+        LostFocus += (_, _) => { if (!ReferenceEquals(Focused, this)) IsTabStop = false; };
         KeyboardAcceleratorPlacementMode = KeyboardAcceleratorPlacementMode.Hidden;
         SizeChanged += (_, e) =>
         {
@@ -293,27 +304,50 @@ public sealed partial class CardPanelSplit : UserControl
         built = true;
         var was = shown;
         shown = open;
-        split.ShowsSide = open is not null;
         if (open is null)
         {
-            side.Child = null;
+            // Before the card goes: with it the keyboard would go to the first control of the page, Explore's search field.
+            if (was is not null && keyboard.HasIt) GiveToList(was);
+            place.Content = null;
+            split.ShowsSide = false;
         }
         else
         {
+            split.ShowsSide = true;
             if (was is null || was != open) panel.Show(open, app.Rooms);
             var column = new Grid();
             column.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             column.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
             if (ruleAboveCard) column.Children.Add(Hairline.Make());
             var card = new CardPanel(app, open, panel, eyebrow, ruleAboveCard, up => { flagSheetUp = up; UpdateKeys(); },
-                mark => app.MarkCard(mark, panel, cardSet(), pointer: true), NextSet);
+                mark => app.MarkCard(mark, panel, cardSet(), pointer: true), NextSet, keyboard.Redraw);
             Grid.SetRow(card, 1);
             column.Children.Add(card);
-            side.Child = column;
+            keyboard.Redraw(() => place.Content = column);
+            AutomationProperties.SetName(place, app.Entry(open)?.Title ?? "Card");
+            // A row or Random, just pressed, would answer Space and Enter itself: the card's keys are the panel's.
+            if (!keyboard.HasIt && ButtonOfPageHasIt()) keyboard.Take();
         }
         UpdateKeys();
         Beside?.Invoke();
         changed?.Invoke(open);
+    }
+
+    private DependencyObject? Focused => XamlRoot is { } root ? FocusManager.GetFocusedElement(root) as DependencyObject : null;
+
+    private bool ButtonOfPageHasIt()
+    {
+        if (Focused is not ButtonBase button) return false;
+        for (DependencyObject? at = button; at is not null; at = VisualTreeHelper.GetParent(at)) if (ReferenceEquals(at, this)) return true;
+        return false;
+    }
+
+    /// The closed card's row has the keyboard, or with no row on screen the page itself, where a key does nothing.
+    private void GiveToList(string card)
+    {
+        if (rowOf?.Invoke(card) is { IsLoaded: true } row && row.Focus(FocusState.Programmatic)) return;
+        IsTabStop = true;
+        Focus(FocusState.Programmatic);
     }
 
     /// The set's card's Next set: a new pass, on the next set's first card not yet known.
@@ -379,13 +413,18 @@ public sealed partial class CardPanel : UserControl
     private readonly Action<CardMark> mark;
     /// The set's card's Next set.
     private readonly Action nextSet;
+    /// Draws the card again with the keyboard kept in the panel.
+    private readonly Action<Action> redraw;
+    private KnewStripView? shownStrip;
+    private SolveGlow? shownGlow;
     private readonly Grid layout = new();
     private Border askedHost = new();
     private AskedAtRead? askedAt;
     private int foldingStrip;
     private int animatedStrip;
 
-    public CardPanel(AppModel app, string id, CardPanelModel model, CardEyebrow eyebrow, bool ruleAboveCard, Action<bool> flagSheet, Action<CardMark> mark, Action nextSet)
+    public CardPanel(AppModel app, string id, CardPanelModel model, CardEyebrow eyebrow, bool ruleAboveCard, Action<bool> flagSheet, Action<CardMark> mark, Action nextSet,
+        Action<Action> redraw)
     {
         this.app = app;
         this.id = id;
@@ -394,6 +433,7 @@ public sealed partial class CardPanel : UserControl
         this.flagSheet = flagSheet;
         this.mark = mark;
         this.nextSet = nextSet;
+        this.redraw = redraw;
         IsTabStop = false;
         Content = layout;
         Build();
@@ -419,7 +459,14 @@ public sealed partial class CardPanel : UserControl
     {
         if (e.PropertyName is not (nameof(CardPanelModel.IsRevealed) or nameof(CardPanelModel.KnewStrip) or nameof(CardPanelModel.Ending)
             or nameof(RoomsModel.Marks) or nameof(RoomsModel.Problem))) return;
-        try { Build(); }
+        // The strip folding away leaves the rest as it is: an answer may be being typed under it.
+        if (e.PropertyName == nameof(CardPanelModel.KnewStrip) && model.KnewStrip is null)
+        {
+            if (shownStrip is { } strip) strip.Visibility = Visibility.Collapsed;
+            if (shownGlow is { } glow) glow.Visibility = Visibility.Collapsed;
+            return;
+        }
+        try { redraw(Build); }
         catch (Exception error) { Log.Error($"card panel: {error}"); throw; }
     }
 
@@ -427,6 +474,8 @@ public sealed partial class CardPanel : UserControl
     {
         layout.Children.Clear();
         layout.RowDefinitions.Clear();
+        shownStrip = null;
+        shownGlow = null;
         var entry = app.Entry(id);
         var subject = app.FlagSubject(id);
         var rows = 0;
@@ -437,7 +486,11 @@ public sealed partial class CardPanel : UserControl
             layout.Children.Add(element);
         }
         var top = new Grid();
-        if (Glow() is { } glow) top.Children.Add(glow);
+        if (Glow() is { } glow)
+        {
+            top.Children.Add(glow);
+            if (model.KnewStrip is not null) shownGlow = glow;
+        }
         top.Children.Add(new CardPanelTopRow(app, id, subject, flagSheet));
         Row(top);
         Row(Hairline.Make());
@@ -460,7 +513,8 @@ public sealed partial class CardPanel : UserControl
         {
             if (model.KnewStrip is { } strip)
             {
-                Row(new KnewStripView(strip.Count, Motion.Enabled && animatedStrip != strip.Id));
+                shownStrip = new KnewStripView(strip.Count, Motion.Enabled && animatedStrip != strip.Id);
+                Row(shownStrip);
                 animatedStrip = strip.Id;
                 FoldLater(strip.Id);
             }

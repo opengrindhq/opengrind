@@ -1,0 +1,642 @@
+# Pub/Sub System: the story's spine, written before any other file, from the question alone.
+# Every other file of the question names these step ids. A picture is an id in figures.yaml;
+# map:<step> is the class map (the figure `classes`) as it stands at that step, and
+# <figure>:<group> is a staged figure shown up to that group.
+# `stage` and `twist` name build.yaml's. A "code:" comment says which of the reference's
+# methods the step puts in, with {{code: Class.method}}; each appears once.
+# Every return value, mailbox and count here was printed by running the Python reference, PubSub(3).
+# In the code the names are lower case: ben, ann, cara, dana, match, news, score.
+# The whole run, in order (the mailbox shown is Ben's, oldest first):
+#   ben, ann follow match. kick-off, corner, goal: each returns 2, Ann polls each. Ben: kick-off, corner, goal
+#   penalty -> 2. Ben: corner, goal, penalty (kick-off thrown away). Ann polls it. Ben polls: match:corner
+#   ben follows news. news "new coach" -> 1. Ben: goal, penalty, news:new coach
+#   ann follows match again -> false. cara follows match -> true
+#   half-time -> 3. Ben: penalty, news:new coach, half-time (goal thrown away). Cara: half-time only
+#   dana polls -> "", pending 0. publish to weather -> 0
+#   ben leaves match -> true. Ben: news:new coach. "second half" -> 2. dropped(ben) -> 2
+#   ben follows score, latest only. score "1-0" -> 1, news "late trains" -> 1. Ben: new coach, 1-0, late trains
+#   score "2-0" -> 1. Ben: new coach, late trains, 2-0. dropped(ben) is still 2
+outline: 1
+question: lld-pub-sub-system
+
+hard: >-
+  Not the sending: a topic keeps a list and goes down it. What's hard is who waits for whom.
+  One slow subscriber can hold up the publisher, and through the publisher everybody else.
+  Once each subscriber has a queue of its own, the hard part moves there: what a full queue
+  does, what leaving means for messages already waiting, and what happens when somebody
+  leaves while a message is on its way.
+
+way_in:
+  main: two-people-one-thing
+  also: [grow-by-requirement, follow-one-thing]
+  why: >-
+    Put a fast subscriber and a slow one on the same topic, and the whole question shows itself.
+    Ann's phone is quick, Ben's is on a train, and both follow one football match. In the plainest
+    design Ben's slowness makes Ann wait. Every step then asks what Ben's trouble does to
+    somebody else, or to Ben: he delays Ann, he fills memory, he loses track of order, he
+    leaves, he wants to know what he missed. Each answer adds one class or one rule, so the class
+    map grows with it. A reader can check every step by looking into one mailbox of three places.
+    The opening also plants the question's own hard case, Ben leaving while a message is on its
+    way to him. The popular fix, copying the list of followers, stops the crash and still lets
+    that message through. It's paid off last, when the reader knows both halves: how a message
+    goes out, and what leaving promises.
+
+example:
+  story: >-
+    A football app runs as one program. Omar, the commentator, publishes short messages to a
+    topic called match. Ben follows it, and so does Ann. Ann's phone is fast: the part of the
+    program that serves her takes each message at once. Ben is on a train, and the part that
+    serves him is stuck for seconds at a time. Each may have three messages waiting. Omar sends
+    kick-off, corner, goal and penalty. Later Ben follows news too, Cara joins just before
+    half-time, and Ben has had enough of the match and leaves it.
+  small: >-
+    The problem to keep in mind. Omar publishes "second half" to Ben, Ann and Cara. The program has
+    picked Ben's name from the list, and hasn't given him his copy yet. At that moment Ben leaves
+    match, and is told it's done. Then the copy arrives. What does Ben read next, and do Ann and
+    Cara get theirs? Step 10 answers it: Ben reads a message of a topic he has left, the publish
+    throws, and Ann and Cara get nothing, since Ben is first on the list. One lock, held for the whole call, stops both.
+  values:
+    places_in_a_mailbox: 3
+    ben_before_penalty: 'match:kick-off, match:corner, match:goal'
+    ben_after_penalty: 'match:corner, match:goal, match:penalty; one thrown away'
+    ben_polls_once: 'match:corner'
+    ben_after_news: 'match:goal, match:penalty, news:new coach'
+    ben_after_half_time: 'match:penalty, news:new coach, match:half-time; two thrown away in all'
+    half_time_returns: '3: Ben, Ann and Cara'
+    ben_after_leaving: 'news:new coach'
+    ben_with_score: 'news:new coach, score:1-0, news:late trains'
+    ben_after_second_score: 'news:new coach, news:late trains, score:2-0; still two thrown away'
+    race_with_no_lock: 'Ben left, then holds news:new coach, match:second half; publish throws; Ann and Cara hold only half-time'
+    race_with_a_copied_list: 'publish returns 3, Ann and Cara get it, and Ben still holds match:second half after leaving'
+
+scope:
+  asks:
+    - you: Do topics and subscribers have to be created before they're used?
+      them: No, a name is enough. Following the same topic twice is refused, so nobody gets a message twice.
+    - you: Does somebody who joins late see what was published before?
+      them: No, only what is published after they joined. A message to a topic nobody follows is lost.
+    - you: Does a subscriber get called, or does it come and ask?
+      them: 'It asks. poll hands out the oldest waiting message at once, as match:goal, or the empty string.'
+    - you: Somebody follows two topics. In what order do their messages come?
+      them: In the order they were published, across all their topics.
+    - you: What if a subscriber is slow, and messages pile up?
+      them: Each may have a fixed number waiting. When that's full, the oldest is thrown away. The publisher never waits.
+    - you: Somebody leaves a topic. What about its messages still waiting for them?
+      them: They go too. After leaving, nothing of that topic reaches them.
+    - you: Will every subscriber want every message?
+      them: Not always. Expect one who wants only the newest of a topic.
+    - you: Can two calls arrive at once?
+      them: The tests make one call at a time. Be ready to say what breaks with two.
+  must:
+    - Follow and leave a topic by name.
+    - Give every follower of a topic its own copy of each new message.
+    - Let a subscriber take its messages when it's ready, oldest first.
+    - Say how many of its messages were thrown away.
+    - Let a subscriber keep only the newest message of a topic.
+  well:
+    - A slow subscriber never holds up a publisher or another subscriber.
+    - A late joiner gets nothing old, and somebody who has left gets nothing more.
+    - Nothing throws. A name nobody has used gets an empty answer.
+  not_now:
+    - Messages kept on disk. Everything is in memory, so a restart loses followers and messages alike.
+    - More than one process or machine.
+    - Making sure a message was dealt with after it was taken.
+    - Topic names with patterns in them.
+
+steps:
+  # code: none yet. Say the first design in words: a topic has a list of followers, and calls each one's code in turn.
+  - id: one-topic
+    stage: publish-and-poll
+    title: Let a topic keep the list
+    reason:
+      kind: requirement
+      says: 'Omar types "kick-off", and Ben and Ann both want it. Nothing yet knows that they do, and Omar shouldn''t have to know who they are.'
+    idea: >-
+      Put something between the two sides that knows who wants what: a topic. It has a name and a
+      list of followers. Omar hands it a message, and the topic goes down its list and gives each
+      follower a copy. For now a follower is a piece of code to call, the part of the program that sends to one
+      phone. So the first class is Topic. Omar gets no class: a publisher is whoever calls publish,
+      and has nothing to remember. Ben and Ann get none either. Each is a name on a list.
+    moves: [simplest-design, wrong-answer-failing]
+    cost: The topic runs each follower's own code, one after another, before publish returns.
+    leaves_open: Ben is first on the list, and his train has just gone into a tunnel.
+    numbers: []
+    term: null
+    pictures: [map:one-topic, nouns]
+    ask: 'Publisher, subscriber, topic, message. Which one needs a class first, and what does it remember?'
+    wrong:
+      - says: 'Omar''s code keeps the list of people to tell'
+        works_at_a_cost: 'it runs, but whoever publishes must know every follower, and a second commentator needs a copy of the same list'
+      - says: 'A Publisher class and a Subscriber class, then the topic'
+        works_at_a_cost: 'neither has anything to do yet: one only makes a call, and the other is a name'
+    exit: Why does the topic keep the list, and not the publisher?
+
+  # code: Mailbox.take. The publish of this step is a sentence: for each follower, add to its mailbox.
+  - id: own-mailbox
+    stage: publish-and-poll
+    title: Give each follower a mailbox
+    reason:
+      kind: example
+      says: >-
+        Ann's phone is fast, and she still waits for Ben. Sending to his phone takes ten seconds in the tunnel. The topic calls Ben's
+        code first, so for ten seconds Ann has no kick-off, and Omar's publish hasn't returned.
+    idea: >-
+      The trouble is that publishing runs Ben's code. So split the work in two: publish only puts a
+      copy somewhere, and the follower takes it when ready. That somewhere is a queue, a line where the
+      oldest comes out first. Each follower gets its own, a Mailbox. Publish adds one copy to each
+      mailbox and returns. Poll takes the oldest from one mailbox, or says at once that it's empty. Ben's slowness now
+      stays with Ben: he's slow after poll has handed him the message, and nobody is waiting on him then.
+    moves: [wrong-answer-failing, options-with-verdicts]
+    options:
+      - try: 'One queue for the topic, and everybody takes from it'
+        verdict: breaks
+        why: 'a message taken by Ann is gone, so Ben never sees it; that shares work out, it doesn''t copy news'
+      - try: 'One queue for the topic, and a bookmark for each follower'
+        verdict: 'works at a cost'
+        why: 'nothing can be thrown away until the slowest bookmark has passed it, so Ben''s tunnel decides how much is kept'
+      - try: 'A queue for each follower'
+        verdict: 'our pick'
+    cost: >-
+      Each follower has its own line of waiting messages. And a message no longer arrives by itself: the follower must come and ask.
+    leaves_open: Ben's tunnel is long. He doesn't poll, and his mailbox keeps growing.
+    numbers: []
+    term: null
+    pictures: [map:own-mailbox, waiting]
+    ask: 'Sending to Ben takes ten seconds. How can publish return, and Ann get her copy, without waiting for him?'
+    wrong:
+      - says: 'Put the fast followers first in the list'
+        breaks: 'no: Omar''s call still doesn''t return until Ben is done, and with two slow phones one of them waits for the other'
+      - says: 'Start a thread for each message to each follower'
+        works_at_a_cost: 'Omar is free, but a hundred messages into the tunnel are a hundred stuck threads, and they may finish in any order'
+    exit: Ben takes ten seconds over a message. Who waits for him now, and why?
+
+  # code: Mailbox.offer. It also counts what it throws away; say in one line that step 8 is about that count.
+  - id: full-mailbox
+    stage: publish-and-poll
+    title: Decide what a full mailbox does
+    reason:
+      kind: example
+      says: >-
+        Ben never polls, so his mailbox grows without limit, until the program runs out of memory. One match won't do that, but enough quiet
+        followers, over enough matches, stop the app for everybody.
+    idea: >-
+      Give a mailbox a fixed number of places; three in our story. Now "full" needs a rule, and there are only
+      a few. The one we were given: throw away the oldest waiting message, and queue the new one. Ben has kick-off, corner and goal
+      when penalty arrives, so kick-off goes. He missed the start, but what he reads is recent. The rule lives
+      inside the mailbox, so publish looks the same whether a mailbox is full or not. This is a bounded
+      queue. Asked for fewer than one place, we give it one.
+    moves: [options-with-verdicts, tiny-example]
+    options:
+      - try: 'Let it grow'
+        verdict: breaks
+        why: 'a follower who never polls keeps every message, until the program runs out of memory'
+      - try: 'Make the publisher wait for a free place'
+        verdict: breaks
+        why: 'Omar waits for Ben again, and Ann waits behind Omar'
+      - try: 'Refuse the new message'
+        verdict: 'works at a cost'
+        why: 'nobody waits, but Ben reads kick-off in the second half and never hears of the penalty'
+      - try: 'Throw away the oldest'
+        verdict: 'our pick'
+    worked: >-
+      Three places. Ben holds kick-off, corner, goal. Omar publishes penalty, and it returns 2: Ben and
+      Ann both count. Ben now holds corner, goal, penalty. Ann's mailbox had room, and she sees no difference.
+    cost: >-
+      Messages are lost, on purpose. That suits commentary. It would be wrong for payments, where the publisher should be told no instead.
+    leaves_open: So far Ben follows one topic. He's about to follow a second.
+    numbers: []
+    term: bounded-queue
+    pictures: [map:full-mailbox, full]
+    ask: 'Ben''s mailbox is full and "penalty" arrives. What should happen, and to whom?'
+    wrong:
+      - says: 'publish should return 1, since Ben lost a message'
+        breaks: 'no: publish counts the followers it queued the message for, and penalty is in Ben''s mailbox; it was kick-off that went'
+    exit: Ben's mailbox is full. What does Omar notice when he publishes, and what does Ben lose?
+
+  # code: Message (whole class). The broker's two maps are said in words and drawn; Broker.subscribe comes in step 9.
+  - id: one-mailbox
+    stage: publish-and-poll
+    title: One mailbox for all his topics
+    reason:
+      kind: example
+      says: >-
+        Ben reads "new coach" before the goal, though the goal came first. He now follows news as well, and each topic made him a mailbox of
+        his own. When he polls, nothing says which of the two holds the older message.
+    idea: >-
+      Order across topics needs one line, so a mailbox belongs to a subscriber and not to a topic. Then somebody above the topics must own
+      the mailboxes. Add Broker, the class in the middle. It has two maps: topic name to Topic, and subscriber name to Mailbox. When Ben
+      follows news, the broker finds the mailbox he already has and hands that one to the topic. Now one mailbox mixes topics,
+      so a message must say where it came from. That makes it a small class, Message, with its topic and its body, which writes itself as match:goal.
+      It never changes once made, so all the followers can share one.
+    moves: [wrong-answer-failing, tiny-example]
+    worked: >-
+      Ben polls once and gets match:corner, which leaves goal and penalty. News publishes "new coach", and it returns 1. Ben's
+      mailbox is match:goal, match:penalty, news:new coach, in the order they were published.
+    cost: >-
+      The three places are shared too. A busy topic can push out the only message of a quiet one.
+    leaves_open: The broker knows every name. We haven't said exactly when a name gets on a topic's list, or how often.
+    numbers: []
+    term: broker
+    pictures: [map:one-mailbox, two-topics]
+    ask: 'Ben follows match and news, and wants everything in the order it was published. How many mailboxes does he need, and who keeps them?'
+    wrong:
+      - says: 'Keep one mailbox per topic, and stamp each message with a number so poll can take the lowest'
+        works_at_a_cost: 'the order comes out right, but poll looks through every topic Ben follows, and the three places become three for each topic'
+    exit: Why does a mailbox belong to a subscriber and not to a topic, and what must a message carry because of it?
+
+  # code: Topic.publish, Broker.publish. subscription.deliver reads as "put it in that follower's mailbox"; step 9 opens it up.
+  - id: who-gets-it
+    stage: publish-and-poll
+    title: Let the list decide who gets it
+    reason:
+      kind: example
+      says: >-
+        Ann taps Follow a second time, and half-time reaches her twice: a plain list now holds her twice. And Cara, who
+        joins just before half-time, was promised nothing old. Both depend on one thing, who is on the list.
+    idea: >-
+      Key the topic's list by the subscriber's name, so a name is on it once or not at all. What the name leads to is
+      a Subscription: one subscriber following one topic, with the mailbox its copies go to. A second follow finds the name, changes nothing and returns
+      false. Then one rule covers everybody: a message goes to the subscriptions on the list when it's published,
+      and to no one else. Cara wasn't there for the goal, so nothing has to be held back from her. The topic keeps followers and
+      never messages. Publish returns how many were on the list.
+    moves: [wrong-answer-failing, tiny-example]
+    worked: >-
+      Ann follows match again: false. Cara follows match: true, and nothing is waiting for her. Omar publishes half-time, and it returns 3.
+      Cara holds half-time and nothing else. Ben was full, so goal goes: he holds match:penalty, news:new coach, match:half-time.
+    cost: >-
+      A message is gone once it's handed out. Publish to a topic with no followers, and it returns 0 and is lost.
+    leaves_open: All of these names had been used before. Dana polls, and nobody has ever heard of Dana.
+    numbers: []
+    term: null
+    pictures: [map:who-gets-it, late]
+    ask: 'Cara joins just before half-time and must get nothing old. What does the topic have to remember to make sure of that?'
+    wrong:
+      - says: 'Keep every message with its time, and send Cara those after she joined'
+        works_at_a_cost: 'she gets the right ones, but the topic stores a whole match of messages that nobody will ask for'
+      - says: 'Check inside publish whether Ann already has this message'
+        breaks: 'no: Omar may really send "corner" twice, and Ann should get both; it''s the second follow that''s wrong, not the second message'
+    exit: Cara joins just before half-time. Why is there nothing old to hide from her?
+
+  # code: Broker.poll, PubSub.poll. pending has the same shape, so a sentence does.
+  - id: unknown-names
+    stage: publish-and-poll
+    title: Answer for a name nobody has used
+    reason:
+      kind: example
+      says: >-
+        Dana's phone polls before Dana has followed anything, and the call throws: there's no mailbox under that name. We were told nothing throws.
+    idea: >-
+      Let "nothing" be a normal answer. The broker looks the name up, and if there's no mailbox it hands back nothing, the same as for an
+      empty one. Callers meet a thin class in front, PubSub, with the methods we were asked for. It turns nothing into each method's own
+      answer: the empty string for poll. A count is simply 0. Only subscribe makes a topic or a mailbox. Asking about a name
+      makes nothing, and neither does publishing to one. So subscribe is also where empty names are refused, before anything is made.
+    moves: [tiny-example]
+    worked: >-
+      Dana polls: the empty string. Pending for Dana: 0. Publish rain to weather, which nobody follows: 0. An empty body is
+      different: published to match, it comes out as "match:", so it can't be mistaken for nothing waiting.
+    cost: >-
+      A misspelt name looks just like a quiet one. The caller gets the empty string both ways.
+    leaves_open: Everybody can join. Ben has had enough of the match, and nobody can leave.
+    numbers: []
+    term: null
+    pictures: [map:unknown-names, front]
+    ask: 'Dana has never followed anything, and polls. What comes back, and should Dana have a mailbox afterwards?'
+    wrong:
+      - says: 'Make a mailbox for Dana on the spot, then poll it'
+        works_at_a_cost: 'the answer is right, but every misspelt name leaves an empty mailbox behind for good'
+      - says: 'Let the broker return the empty string itself'
+        works_at_a_cost: 'it works, but how the answer is written for callers then sits next to the routing, in every method'
+    exit: Which call may create a mailbox, and where does "nothing" become the empty string?
+
+  # code: Topic.remove, Mailbox.removeTopic
+  - id: leave
+    stage: unsubscribe
+    title: Leave, and take the waiting ones too
+    reason:
+      kind: example
+      says: >-
+        Ben leaves match, and his next poll still says match:penalty. We took his name off the list, but two match messages were already
+        waiting in his mailbox.
+    idea: >-
+      Leaving makes a promise: once it returns, no poll gives Ben a message of that topic. The name on the list only governs messages still to
+      come. The ones already waiting sit in his mailbox. So leaving does two things: take the subscription off the list, then take
+      that topic's messages out of its mailbox. The others keep their order. Only the topic knows the subscription, and only the mailbox
+      touches what's waiting, so the topic asks the mailbox to do it. Leaving a topic he doesn't follow returns false and changes nothing.
+    moves: [wrong-answer-failing, tiny-example]
+    worked: >-
+      Ben holds match:penalty, news:new coach, match:half-time. He leaves match: true. He holds news:new coach. Omar publishes
+      "second half", and it returns 2, for Ann and Cara. If Ben comes back later, he gets only what's published after that.
+    cost: >-
+      Leaving looks at every message waiting for Ben, at most three here. A message he had already polled is his: leaving can't take it back.
+      And his empty topics and his mailbox stay in the broker's maps for as long as the program runs.
+    leaves_open: Ben is out of the tunnel. He can tell that he missed something, but not how much.
+    numbers: []
+    term: null
+    pictures: [map:leave, leaving]
+    ask: 'Ben leaves match while two of its messages wait in his mailbox. What has to change, and in which classes?'
+    wrong:
+      - says: 'Leave them there, and have poll skip topics he no longer follows'
+        breaks: 'no: if he follows match again before polling, the old messages come back to life; until then they also fill places that new messages need'
+      - says: 'Empty his whole mailbox'
+        breaks: 'no: "new coach" came from news, which he still follows'
+    exit: What two things does leaving do, and which of them stops the messages already waiting?
+
+  # code: Broker.dropped. The counting line is in Mailbox.offer, shown in step 3: point back to it.
+  - id: lost-count
+    stage: unsubscribe
+    title: Count what was thrown away
+    reason:
+      kind: requirement
+      says: >-
+        Ben asks how many messages he lost in the tunnel, and we can't say. We threw messages away on purpose, so we owe him a number.
+    idea: >-
+      A message leaves a mailbox in three ways. Ben polled it, the mailbox threw it away to make room, or he left its topic. Only the
+      second is a loss: the first he has read, and the third he asked for. So the count belongs at the one line that throws away
+      for room, inside the mailbox, and nothing else adds to it. It's kept in the mailbox, not in the subscription, so leaving a topic
+      doesn't wipe it. Ben's count is for all his topics together.
+    moves: [tiny-example]
+    worked: >-
+      Ben lost kick-off when penalty came, and goal when half-time came. Leaving match took out penalty and half-time. dropped says 2, not 4.
+    cost: >-
+      One number for all topics. It says how many he lost, and not which, or from where.
+    leaves_open: Ben knows he lost two. He's about to follow a topic where he'd rather lose most of them.
+    numbers: []
+    term: null
+    pictures: [map:lost-count, ways-out]
+    ask: 'Four of Ben''s messages left his mailbox without being read. Which of them should count as lost?'
+    wrong:
+      - says: 'Count everything he didn''t read: published minus polled'
+        breaks: 'no: six went into his mailbox and he polled one, so that says five; it counts the two he gave up by leaving, and "new coach", which is still waiting'
+      - says: 'Keep the count in his subscription to match'
+        breaks: 'no: leaving removes the subscription, and the count goes with it; and a news message can push out a match one'
+    exit: In what three ways does a message leave a mailbox, and which one is a loss?
+
+  # code: DeliveryMode, LatestOnly, Mailbox.replace, Subscription, Topic.add. Broker.subscribe if there is room; PubSub's
+  # subscribeLatest is a sentence. Python has no DeliveryMode: {{code: LatestOnly}} shows the same deliver method.
+  - id: newest-only
+    stage: latest-only
+    twist: latest-only
+    title: Keep only the newest score
+    reason:
+      kind: example
+      says: >-
+        Ben follows score, and a stale score pushes out real news. His mailbox holds "new coach", 1-0 and "late trains". Then 2-0 arrives, and
+        "new coach" is thrown away while 1-0, which is no longer true, stays.
+    idea: >-
+      For score, a new message should take the place of the one still waiting: take the old one out, and put the new one at the back. Nothing is
+      thrown away for room, so nothing is counted. With no score waiting, it's queued as usual. Now a message can enter a mailbox in two ways, and
+      the subscription is what knows which: Ben wants every news item and only the last score. So give each way a small class with one method, deliver, behind an
+      interface, DeliveryMode: EveryMessage and LatestOnly. A subscription holds a mailbox and a mode. Topic.publish stays as it was: it tells each
+      subscription to deliver, and doesn't know how. That's the Strategy pattern.
+    moves: [wrong-answer-failing, options-with-verdicts, tiny-example]
+    options:
+      - try: 'A flag on the subscription, and an if in publish'
+        verdict: 'works at a cost'
+        why: 'fine for two ways; each further one opens the method every message goes through'
+      - try: 'A second kind of mailbox that keeps only the newest'
+        verdict: breaks
+        why: 'Ben has one mailbox for all his topics, and he wants every news item in it'
+      - try: 'A way to deliver, held by each subscription'
+        verdict: 'our pick'
+    worked: >-
+      Ben holds news:new coach, score:1-0, news:late trains, which is full. Score publishes 2-0, and it returns 1. He holds
+      news:new coach, news:late trains, score:2-0. dropped still says 2.
+    cost: >-
+      Replacing looks through the waiting messages for one of the same topic, at most three here. To make room for the idea, following a topic now
+      takes a mode, in Broker, Topic and Subscription. A third way of the same shape needs a new class and one more method in PubSub, plus one in Mailbox if it
+      handles waiting messages in a new way.
+    leaves_open: Every call so far has waited for the one before it to finish. Ben won't always.
+    numbers: []
+    term: strategy-pattern
+    pictures: [map:newest-only, scores, twist-latest-only]
+    ask: 'On score, Ben wants only the newest, and on news he wants everything. Where do you put that difference?'
+    wrong:
+      - says: 'Add 2-0 as usual, then remove 1-0'
+        breaks: 'no: the mailbox is full when 2-0 arrives, so "new coach" is thrown away first, though there was never a need for room'
+      - says: 'Write 2-0 over 1-0, in the same place in the line'
+        breaks: 'no: messages come in the order they were published, and in the old place Ben would read 2-0 before "late trains", which was published earlier'
+    exit: Which object knows that Ben wants only the newest score, and why does publish not need to?
+
+  # code: none from the reference, which has no lock. Two fenced blocks, java then python: Broker.publish and Broker.unsubscribe.
+  #   Java: `synchronized` on both. Python: `with self.lock:` around each body, the lock made in __init__.
+  # No stage: the tests make one call at a time. The state is the one at the end of step 5; step 7 told the same moment with no overlap.
+  - id: halfway-out
+    title: Leave while a message is on its way
+    reason:
+      kind: example
+      says: >-
+        The problem from the start. Omar's "second half" is halfway out: publish has picked Ben's subscription, and hasn't put his copy in. Ben leaves match now, and is told it's done.
+        Then his copy goes in. He reads a topic he has left.
+    idea: >-
+      Omar's call runs on one thread and Ben's on another: two callers running at the same time. Leaving did both its jobs, off the list and out of the mailbox, and the
+      copy still came after. And publish, back at its list, finds that it changed underneath, and throws. Ben is first on this list, so here Ann and Cara get nothing. This is a race
+      condition: the result depends on which caller gets there first. So let one in at a time. Put one lock in the broker, and hold
+      it for the whole of every public method. Does Ben's slowness come back with it? No: every call under the lock is a few steps in memory. Ben takes his
+      message, lets go, and is slow afterwards.
+    moves: [wrong-answer-failing, options-with-verdicts]
+    options:
+      - try: 'Copy the list of followers, then publish to the copy'
+        verdict: breaks
+        why: 'publish no longer throws and Ann and Cara get theirs, but Ben is still on the copy, so he still reads "second half" after leaving'
+      - try: 'A lock on each mailbox, and nothing else'
+        verdict: breaks
+        why: 'clearing Ben''s mailbox and adding to it are each safe, and the adding still comes second; the list is still changed under publish'
+      - try: 'One lock in the broker, held for the whole call'
+        verdict: 'our pick'
+    worked: >-
+      The same two calls with the lock. If publish is first, Ben's copy goes in, pushing out penalty, and publish returns 3. Then Ben leaves, and both match messages go. If Ben's leave gets the
+      lock first, publish finds two names and returns 2. Either way Ben holds only news:new coach, and Ann and Cara have "second half".
+    cost: >-
+      All calls take turns, even on topics that have nothing to do with each other. A topic with very many followers holds everybody up while its list is walked; Go deeper
+      says what to do then. The reference has no lock on purpose: the tests make one call at a time.
+    leaves_open: Nothing. This is the final design.
+    numbers: []
+    term: race-condition
+    pictures: [map:halfway-out, ghost, ghost-locked]
+    ask: 'publish has picked Ben''s subscription, and then Ben leaves. What can go wrong, and for whom?'
+    wrong:
+      - says: 'A lock means a slow Ben holds up Omar again'
+        breaks: 'no: Ben holds it only while poll takes one message out; his ten seconds come after poll has returned'
+      - says: 'Lock only publish, since it''s the one that walks the list'
+        breaks: 'no: a lock works only if both sides take it; Ben would still leave in the middle of the walk'
+    exit: Why does copying the list of followers stop the crash, but not the message that reaches Ben after he left?
+
+final:
+  picture: map
+  flows:
+    - id: one-message
+      title: One message, from Omar to Ann
+      lines:
+        - Omar publishes "kick-off" to match. PubSub passes the call to the broker.
+        - The broker takes its lock, and finds the topic by its name.
+        - The topic makes one message, and goes down its list. Ben is first.
+        - Ben's subscription asks its mode to deliver, and the mode adds the message to his mailbox.
+        - Ann is next, and the same message goes into hers.
+        - The broker lets go of the lock, and Omar gets 2.
+        - Ann polls. The broker takes the lock, finds her mailbox, takes the oldest message and lets go.
+        - PubSub writes it out as match:kick-off. Ben's copy waits until he asks.
+
+recap:
+  picture: map
+  check_yourself: from-exits      # one question per step, from each step's exit; the recap itself is one line a step
+
+go_deeper:
+  - id: own-thread
+    twist: real-threads
+    title: 'A thread for each subscriber'
+    covers: >-
+      New: a worker thread per subscriber. Change: Mailbox (its own lock; take waits on a condition), Broker, PubSub.
+      Same: Topic, Message, modes. The callback runs with no lock held. Leaving the last topic ends the worker; a message already taken may still be handled.
+      Coming back: the broker copies the old count into a new mailbox, and the new worker waits for the old one, or two callbacks overlap.
+    pictures: [twist-real-threads]
+  - id: more-locks
+    title: 'When one lock is too slow'
+    covers: >-
+      A lock per topic, held for the whole walk, then each mailbox's lock, always in that order, so two calls can't wait for each other. Poll takes only its mailbox's. Leaving takes both, so
+      nothing arrives late. The broker's maps need a safe "find or make". What's given up: two messages on two topics may reach Ben and Ann in different orders.
+    pictures: [lock-order]
+  - id: last-message
+    twist: retained
+    title: 'Give a new follower the last message'
+    covers: >-
+      Change: Topic (keeps one last message), Broker (publish now makes a missing topic; a follow that asks for the last one), PubSub (one more call). Same: Mailbox, Message, modes. It goes in
+      through the follower's mode, like any other, so a full mailbox still throws away its oldest. Plain subscribe still gives nothing old. Price: any published name now leaves a topic behind.
+    pictures: [twist-retained]
+  - id: say-done
+    twist: acknowledgements
+    title: 'Keep a message until it is done'
+    covers: >-
+      Change: Mailbox (taken messages move to an in-flight set, with an id and a due time), Broker and PubSub (poll gives the id; acknowledge; time as an argument). Same: Topic, Subscription,
+      modes. Not acknowledged in time: back to the front, so it may be seen twice. Still lost: one thrown away from a full mailbox, and everything in a restart. Say what leaving does in flight.
+    pictures: [twist-acknowledgements]
+  - id: many-topics
+    twist: wildcards
+    title: 'Follow every topic under sport'
+    covers: >-
+      New: a matcher, "does this pattern cover this topic?". Change: Broker (following a pattern adds the follower to every topic there that it
+      covers; a new topic adds everyone whose pattern covers it). Same: every other class. Two that both match give one copy. Leaving either the pattern or the
+      direct follow keeps what the other covers. Many patterns: a tree of name parts.
+    pictures: [twist-wildcards]
+  - id: coding-round
+    formats: [machine-coding]
+    title: 'In a machine coding round'
+    covers: >-
+      A file for each job, in Java and Python, and the time plan. One mailbox right before any topic, then publish and poll, then leaving, modes last. The demo runs the match and prints Ben's
+      mailbox after every call. What the reviewer asks: why no Publisher class, where a new way to deliver goes, how to test a full mailbox alone, where the lock goes; each with its step.
+  - id: stage-by-stage
+    formats: [implementation]
+    title: 'In an implementation round'
+    covers: >-
+      Publish and poll (steps 1 to 6), leaving and lost messages (7, 8), only the latest (9): what each adds, what each call costs, and tests that catch people: capacity 0, an empty body, a drop across
+      topics, following twice; leaving and coming back, removed isn't dropped; a replacement in a full mailbox, nothing to replace in one, a mailbox of one place.
+
+pictures:
+  - id: map
+    shows: 'The classes, a step at a time; the last is the whole design, with fields and methods'
+    kind: 'class diagram, the growing map'
+    look: sketch
+    where: ['every step', final, recap]
+    stages: [one-topic, own-mailbox, full-mailbox, one-mailbox, who-gets-it, unknown-names, leave, lost-count, newest-only, halfway-out]
+    note: >-
+      New classes: Topic; Mailbox; Broker and Message; Subscription; PubSub; then DeliveryMode, EveryMessage and LatestOnly. full-mailbox, leave,
+      lost-count and halfway-out add no class: give Mailbox, Topic, Mailbox and Broker a new note there.
+  - id: match-day
+    shows: 'Omar, the topic match, and two followers: Ann on a fast phone, Ben on a train'
+    kind: 'question picture'
+    look: sketch
+    where: question
+  - id: half-left
+    shows: 'Omar''s message halfway down the list as Ben leaves: his copy in the air, his name crossed out'
+    kind: 'hand-made drawing'
+    look: sketch
+    where: question
+  - id: nouns
+    shows: 'The nouns in the prompt, and what each one becomes'
+    kind: 'hand-made drawing, two stages'
+    look: sketch
+    where: one-topic
+  - id: waiting
+    shows: 'Ten seconds of Ben''s tunnel on a time line: who waits when publish runs his code, and when it only fills mailboxes'
+    kind: 'bands on a time line, two stages'
+    look: sketch
+    where: own-mailbox
+  - id: full
+    shows: 'Penalty arriving at Ben''s three full places, and the same mailbox after it'
+    kind: 'hand-made drawing, two stages'
+    look: sketch
+    where: full-mailbox
+  - id: two-topics
+    shows: 'Goal, penalty and new coach: in a mailbox for each topic, then in one mailbox for Ben'
+    kind: 'hand-made drawing, two stages'
+    look: sketch
+    where: one-mailbox
+  - id: late
+    shows: 'Who is on the list at goal and at half-time, and who gets each; Cara joins in between'
+    kind: 'hand-made drawing along the match, two stages'
+    look: sketch
+    where: who-gets-it
+  - id: front
+    shows: 'Dana''s poll on its way through PubSub and the broker, and what comes back'
+    kind: 'hand-made drawing, two stages'
+    look: sketch
+    where: unknown-names
+  - id: leaving
+    shows: 'Ben''s name and Ben''s mailbox as he leaves match: before, off the list, and cleared'
+    kind: 'hand-made drawing, a frame at a time'
+    look: sketch
+    where: leave
+  - id: ways-out
+    shows: 'The ways a message left Ben''s mailbox, message by message, and which one adds to the count'
+    kind: 'hand-made drawing, two stages'
+    look: sketch
+    where: lost-count
+  - id: scores
+    shows: 'A second score arriving at Ben''s full mailbox: queued as usual, and replacing the first'
+    kind: 'side-by-side drawing, two stages'
+    look: sketch
+    where: newest-only
+  - id: twist-latest-only
+    shows: 'Keeping only the newest: the classes that change, the new ones, and the ones that stay'
+    kind: 'hand-made map, two stages'
+    look: sketch
+    where: newest-only
+  - id: ghost
+    shows: 'Ben leaving in the middle of Omar''s publish, with no lock: the late copy, and the call that throws'
+    kind: sequence
+    look: sketch
+    where: halfway-out
+  - id: ghost-locked
+    shows: 'The same two calls with one lock: Ben''s leaving waits for the publish, then clears his mailbox'
+    kind: sequence
+    look: sketch
+    where: halfway-out
+  - id: one-message
+    shows: 'One message from Omar to Ann, through every class'
+    kind: 'numbered sequence'
+    look: sketch
+    where: final
+  - id: twist-real-threads
+    shows: 'A thread for each subscriber: the classes that change and the ones that stay'
+    kind: 'hand-made map, two stages'
+    look: sketch
+    where: 'go deeper'
+  - id: lock-order
+    shows: 'A publish, a leave and a poll, and the locks each one takes, in order'
+    kind: 'bands on a time line'
+    look: sketch
+    where: 'go deeper'
+  - id: twist-retained
+    shows: 'The last message for a new follower: the classes that change and the ones that stay'
+    kind: 'hand-made map, two stages'
+    look: sketch
+    where: 'go deeper'
+  - id: twist-acknowledgements
+    shows: 'A message kept until it is done: the classes that change and the ones that stay'
+    kind: 'hand-made map, two stages'
+    look: sketch
+    where: 'go deeper'
+  - id: twist-wildcards
+    shows: 'Following every topic under sport: the classes that change and the ones that stay'
+    kind: 'hand-made map, two stages'
+    look: sketch
+    where: 'go deeper'

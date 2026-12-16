@@ -53,7 +53,7 @@ function* ink(node) {
   for (const [key, value] of Object.entries(node)) {
     if ((["from", "to"].includes(key) && typeof value === "string") || ["at", "id", "stage", "file", "said", "pick"].includes(key)) continue;
     if (key === "from" && value && typeof value === "object") {
-      for (const text of [value.label, value.value, ...(value.links ?? []).map((l) => l?.label)]) if (text) yield text;
+      for (const text of [value.label, value.value, value.edge, ...(value.links ?? []).map((l) => l?.label)]) if (text) yield text;
     } else if (typeof value === "string") {
       if (INK.has(key)) yield value;
     } else if (["rows", "columns", "cells"].includes(key) && Array.isArray(value)) {

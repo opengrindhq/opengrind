@@ -3,8 +3,8 @@ import OpenGrindCore
 import SwiftUI
 
 /// ⌘K: a box at the top centre over the library, finding questions, companies, lists and your stories. Return opens the row,
-/// ⌘Return starts Practice. A key monitor reads the moving keys, so they reach the box before the page's own shortcuts (a
-/// question's ⌘Return is its Practice button).
+/// ⌘Return starts Practice. A row names no keys, so the lit row keeps its category and difficulty. A key monitor reads the
+/// moving keys, so they reach the box before the page's own shortcuts (a question's ⌘Return is its Practice button).
 struct SearchBox: View {
     let app: AppModel
     @Bindable var model: SearchBoxModel
@@ -188,23 +188,19 @@ private struct SearchRow: View {
                 }
                 .layoutPriority(1)
                 Spacer(minLength: 8)
-                if isSelected {
-                    keys
-                } else {
-                    if let detail = hit.detail {
-                        Text(detail)
-                            .font(.ui(12))
-                            .foregroundStyle(Palette.label3)
-                            .lineLimit(1)
-                    }
-                    if hit.kind == .question {
-                        // A slot of one width, with or without a pill, so the category words hold a column.
-                        Color.clear
-                            .frame(width: Metrics.difficultyColumn, height: 20)
-                            .overlay(alignment: .leading) {
-                                if let difficulty = hit.difficulty { DifficultyPill(difficulty: difficulty) }
-                            }
-                    }
+                if let detail = hit.detail {
+                    Text(detail)
+                        .font(.ui(12))
+                        .foregroundStyle(Palette.label3)
+                        .lineLimit(1)
+                }
+                if hit.kind == .question {
+                    // A slot of one width, with or without a pill, so the category words hold a column.
+                    Color.clear
+                        .frame(width: Metrics.difficultyColumn, height: 20)
+                        .overlay(alignment: .leading) {
+                            if let difficulty = hit.difficulty { DifficultyPill(difficulty: difficulty) }
+                        }
                 }
             }
             .padding(.horizontal, 12)
@@ -218,18 +214,6 @@ private struct SearchRow: View {
             if case .active = phase { pointerMoved() }
         }
         .accessibilityLabel(accessibilityName)
-    }
-
-    private var keys: some View {
-        HStack(spacing: 6) {
-            Text(hit.kind == .more ? "Show" : "Open").font(.ui(12)).foregroundStyle(Palette.label3)
-            KeyHint("↩")
-            if hit.canPractice {
-                Text("Practice").font(.ui(12)).foregroundStyle(Palette.label3).padding(.leading, 6)
-                KeyHint("⌘↩")
-            }
-        }
-        .fixedSize()
     }
 
     private var accessibilityName: String {

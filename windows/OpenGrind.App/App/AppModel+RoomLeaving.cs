@@ -87,23 +87,18 @@ public sealed partial class AppModel
     public bool HoldsRoomActions => RoomLeave is not null || IsLeavingRoom || HelpStart is not null || IsTurningOffHelp || Practice?.CodebaseHelpEnding is not null;
 
     /// Where Back in a room goes, for its link: the page the room was opened from.
-    public string RoomBackTitle
-    {
-        get
-        {
-            var id = Interview is { } room ? (room.Setup.IsRandom ? null : room.Setup.Problem.Id)
-                : Practice is { } practice && !practice.IsRandom ? practice.Problem.Id : null;
-            return id is not null && Entry(id) is { } entry ? entry.Title : BackTitle;
-        }
-    }
+    public string RoomBackTitle => Title(trail.UnderRoom(RoomStartedFrom, Place));
+
+    /// The page a room was started from when starting it put the question's page on top (a list, a company, Explore), while that page is still
+    /// Back's step. Null when the room was opened on the page under it, which is then where Back goes.
+    public LibraryPlace? RoomOrigin => trail.RoomOrigin(RoomStartedFrom, Place);
 
     /// After a room has gone: back to the page it was started from, with its scroll and choices, when the question's page was only put there to
     /// start it. A room that left elsewhere (a finished interview's report) stays where it went.
     private void ReturnFromRoom(LibraryPlace? origin, LibraryPlace under)
     {
-        var started = RoomStartedFrom;
         RoomStartedFrom = null;
-        if (started is null || origin is null || LeavableRoom is not null || !Place.IsSame(under)) return;
+        if (origin is null || LeavableRoom is not null || !Place.IsSame(under)) return;
         Back();
     }
 
@@ -123,7 +118,7 @@ public sealed partial class AppModel
     {
         if (!CanGoBackFromRoom || LeavableRoom is not { } room) return;
         IsLeavingRoom = true;
-        var origin = RoomStartedFrom;
+        var origin = RoomOrigin;
         var under = Place;
         var request = await room.LeaveRequest();
         if (!ReferenceEquals(LeavableRoom, room))
@@ -157,7 +152,7 @@ public sealed partial class AppModel
             return;
         }
         IsLeavingRoom = true;
-        var origin = RoomStartedFrom;
+        var origin = RoomOrigin;
         var under = Place;
         var gone = await room.Leave(this, asked: true);
         if (gone) ReturnFromRoom(origin, under); else Interview?.RoomCoverChanged(RoomCover.Leave, open: false);

@@ -20,6 +20,12 @@ public readonly record struct SheetControl(string Part, string Name)
         for (var i = 0; i < now.Count; i++) if (now[i] == held) return i;
         return now.Count > 0 ? 0 : null;
     }
+
+    /// The same in a panel with keys of its own (`SheetKeyboard.Rests`): back to the control it was on when that was reached with the keyboard
+    /// or is being typed in, and otherwise to none, so the panel itself has the keyboard. A button clicked with the mouse would answer the next
+    /// Space itself, and the panel would never hear it.
+    public static int? Stays(SheetControl held, bool typingOrTabbed, IReadOnlyList<SheetControl> now) =>
+        typingOrTabbed && now.Contains(held) ? Place(held, now) : null;
 }
 
 #if !OG_PURE
@@ -29,10 +35,34 @@ internal sealed record SheetPart(string Name);
 /// Keeps the keyboard in a sheet that draws itself by making its controls anew. WinUI gives the focus of a control that goes to the next one
 /// it can find, and with the whole sheet just replaced that is in the window behind, where the sheet hears neither Esc nor Enter. So the
 /// sheet itself takes the keyboard while it is drawn, then the same control as before has it.
-internal sealed class SheetKeyboard(UserControl sheet)
+///
+/// `Rests` is for a panel beside a page, whose own keys act wherever the keyboard is in it: with no control to go back to, it keeps the keyboard
+/// itself (`SheetControl.Stays`) until the person goes elsewhere.
+internal sealed class SheetKeyboard
 {
-    private (SheetControl Control, FocusState State)? held;
+    private readonly UserControl sheet;
+    private (SheetControl Control, FocusState State, bool Typing)? held;
     private bool waiting;
+
+    public bool Rests { get; }
+
+    public SheetKeyboard(UserControl sheet, bool rests = false)
+    {
+        this.sheet = sheet;
+        Rests = rests;
+        // Tab doesn't stop on the panel itself once the keyboard has left it.
+        if (rests) sheet.LostFocus += (_, _) => { if (!ReferenceEquals(Focused, sheet)) sheet.IsTabStop = false; };
+    }
+
+    /// Whether the keyboard is in the sheet, on a control or on the sheet itself.
+    public bool HasIt => Focused is { } focused && Contains(focused);
+
+    /// The sheet itself takes the keyboard.
+    public void Take()
+    {
+        sheet.IsTabStop = true;
+        sheet.Focus(FocusState.Programmatic);
+    }
 
     /// Runs `draw`, which replaces the sheet's controls. Elsewhere, as in a sheet open over this one, the keyboard is left alone.
     public void Redraw(Action draw)
@@ -48,9 +78,8 @@ internal sealed class SheetKeyboard(UserControl sheet)
     private void Hold()
     {
         if (Focused is not { } focused || ReferenceEquals(focused, sheet) || !Contains(focused)) return;
-        held = (Describe(focused), focused.FocusState == FocusState.Unfocused ? FocusState.Programmatic : focused.FocusState);
-        sheet.IsTabStop = true;
-        sheet.Focus(FocusState.Programmatic);
+        held = (Describe(focused), focused.FocusState == FocusState.Unfocused ? FocusState.Programmatic : focused.FocusState, focused is TextBox);
+        Take();
     }
 
     private void GiveBack()
@@ -66,8 +95,11 @@ internal sealed class SheetKeyboard(UserControl sheet)
         sheet.UpdateLayout();
         var controls = new List<Control>();
         Collect(sheet, controls);
+        List<SheetControl> now = [.. controls.Select(Describe)];
         // With nothing to be on, while a room opens, the sheet keeps the keyboard, and Esc with it, until it is drawn again.
-        if (SheetControl.Place(was.Control, [.. controls.Select(Describe)]) is { } place && controls[place].Focus(was.State)) Release();
+        var to = Rests ? SheetControl.Stays(was.Control, was.Typing || was.State == FocusState.Keyboard, now) : SheetControl.Place(was.Control, now);
+        if (to is { } place && controls[place].Focus(was.State)) Release();
+        else if (Rests) held = null;
     }
 
     private void Release()
