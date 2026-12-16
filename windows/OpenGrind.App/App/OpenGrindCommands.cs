@@ -55,6 +55,8 @@ public static class OpenGrindCommands
         // on the page, even while it rests.
         Add(VirtualKey.R, control, () => { if (app.PageReadsSolution) app.AskForPageSolution(); else app.StartRandomInterview(); },
             () => !RoomOpen() && (app.PageReadsSolution || app.CanStartRandom(SessionKind.Interview)));
+        // Ctrl+Enter there is Practice's. No accelerator: a button with the keyboard would press itself first.
+        PracticeKey.Register(root, app);
         // The Mac's ⇧⌘R. Ctrl+Shift+R is Random learn here (Shift stands for Control), so the run takes Ctrl+Alt+Shift+R.
         Add(VirtualKey.R, control | alt | shift, app.StartAssessmentRun, () => !RoomOpen() && app.CanStartAssessmentRun());
         // View → Show topics: a question page's topics, wherever the keyboard is (the Mac's toggle works in a room too).
