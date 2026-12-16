@@ -110,6 +110,19 @@ claude -p --model haiku --allowedTools Read "Read every PNG in /tmp/sheets. They
 
 It must name the key idea and why it is right, in its own words. If it can't, or a step confuses it, redo the picture, not the text.
 
+## Writing it with agents
+
+One writer per question, in one session, then readers that never saw the writer's notes. Each stage saves its output, so a run cut off by a usage limit resumes where it stopped.
+
+| | Stage | Model | What it does |
+|---|---|---|---|
+| 1 | The writer | Sonnet, high effort | Reads this page, "Words" and an example's folder (`sql-confirmation-rate`). Writes `figures.yaml` to "Make every step teach", the editorial, `learn.md`, `interview.yaml` and the hints, adding a hidden dataset only where a picture needs a case none holds. Then draws the sheets and reads every stage itself |
+| 2 | First reader | Haiku, at most three rounds | Sees only the sheets, renamed `01.png`, `02.png` in the editorial's order so no name gives the answer away. A miss goes back to the writer's session, which redraws the picture |
+| 3 | Stage reviewer | Sonnet, medium effort | Reads every sheet against the queries: is each sentence true at its stage, does each stage change something, does each wrong turn fail on the row its sentence names. The writer's session fixes what it lists |
+| 4 | Checks | a script | `jobs/local/local.sh check <id>` |
+
+The fixes go back to the writer's own session: it already knows the question, so a fix costs a fraction of a fresh writer. A question isn't done until both readers pass it.
+
 ## solutions/editorial.md
 
 The solution people read. The app cuts it at its `##` headings and reads each part with its approach, so it has **one `##` part per approach of `solutions.yaml`, with the approach's name, in the same order**, and the text before the first heading is the lead. Use `###` inside a part.
