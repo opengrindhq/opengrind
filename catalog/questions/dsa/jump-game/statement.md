@@ -2,6 +2,8 @@ You have a list of whole numbers, `nums`. You start at the first position. The v
 
 Return whether some sequence of jumps takes you to the last position.
 
+<figure data-figure="question"></figure>
+
 ## Constraints
 
 - `1 <= nums.length <= 10^4`
