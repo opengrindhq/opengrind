@@ -2,6 +2,8 @@ A binary tree is given as a list of its values, written one level at a time from
 
 Return the depth of the tree: the number of nodes on the longest chain that starts at the root and ends at a node with no children. An empty tree has depth `0`.
 
+<figure data-figure="question"></figure>
+
 ## Constraints
 
 - The tree has between `0` and `10^4` nodes.

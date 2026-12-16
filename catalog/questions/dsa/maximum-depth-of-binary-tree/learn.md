@@ -8,11 +8,11 @@ The depth is the number of levels that contain at least one node. Walking the tr
 
 ## Questions that lead there
 
-1. Pick a tree where the root has only a right child. What does following only the left side report?
-2. In the tree `1, 2, 3, 4, 5, 6, 7`, how many nodes are there, and how many levels?
+1. Put up `question`. Pick a tree where the root has only a right child. What does following only the left side report?
+2. Put up `question`. In the tree `1, 2, 3, 4, 5, 6, 7`, how many nodes are there, and how many levels?
 3. If you find a leaf, can you be sure it is the deepest one?
-4. What makes a level exist? What does an empty level tell you?
-5. How would you collect the next level from the current one?
+4. Put up `walk` and step it. What makes a pass start, and what does a pass with no nodes left tell you?
+5. Step `walk` again. Where do the nodes in the second row come from?
 
 ## Traps
 
