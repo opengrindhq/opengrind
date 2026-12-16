@@ -24,15 +24,6 @@ public class ApproachStepsTests
     }
 
     [Fact]
-    public void TheCardKeepsTheApproachesNamesBack()
-    {
-        var steps = ApproachSteps.Steps(TwoSum(), 3);
-        Assert.Equal(["The question", "Hints", "First approach", "Better approach", "The code", "Mistakes to avoid"], steps.Select(s => s.CardTitle));
-        Assert.Equal("Approach 2", ApproachSteps.CardName(1, 2, 3));
-        Assert.Equal("The approach", ApproachSteps.CardName(0, 0, 1));
-    }
-
-    [Fact]
     public void NoHintsNoQuestionNoMistakesLeaveTheirStepsOut()
     {
         var solution = TwoSum();

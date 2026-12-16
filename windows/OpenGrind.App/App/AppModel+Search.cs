@@ -24,6 +24,9 @@ public sealed partial class AppModel
     /// Over a library page only: never over a room, a System Design board, a setup that is connecting or a sheet.
     public bool CanOpenSearch => Repo is not null && !ShowsRequiredUpdate;
 
+    /// The search box or a sheet is over the page: nothing may open on it.
+    public bool IsPageCovered => SearchBox is not null || IsSheetUp;
+
     /// Whether a menu command may change the page or start something: not under a room or a setup that is connecting, and not under a sheet.
     public bool IsWindowFree => !IsNavigationHeld && !IsSheetUp;
 

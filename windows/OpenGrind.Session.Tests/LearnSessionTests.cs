@@ -263,9 +263,9 @@ public class LearnSessionTests
     // MARK: Kinds, roles, history
 
     [Fact]
-    public void TheKindsAreInLearnPracticeInterviewOrderAndOldFilesStillRead()
+    public void TheKindsAreInPracticeLearnInterviewOrderAndOldFilesStillRead()
     {
-        Assert.Equal([SessionKind.Learn, SessionKind.Practice, SessionKind.Interview], SessionKind.AllCases);
+        Assert.Equal([SessionKind.Practice, SessionKind.Learn, SessionKind.Interview], SessionKind.AllCases);
         Assert.Equal(SessionKind.Learn, JsonSerializer.Deserialize<SessionKind>("\"learn\"", SessionJson.Default.SessionKind));
         Assert.Equal(SessionKind.Interview, JsonSerializer.Deserialize<SessionKind>("\"tutoring\"", SessionJson.Default.SessionKind));
         Assert.True(SessionKind.Learn.Purpose == SessionPurpose.Learn && SessionKind.Practice.Purpose is null);
@@ -324,11 +324,12 @@ public class LearnSessionTests
         {
             Entry("stock", SessionKind.Interview, 1), Entry("coins", SessionKind.Practice, 2), Entry("stock", SessionKind.Learn, 3),
             Entry("rain", SessionKind.Interview, 4, complete: false), Entry("now", SessionKind.Learn, 5),
+            Entry("stock", SessionKind.Practice, 6),
         };
         var prior = SessionStore.PriorProblems(history, "now", topics: p => p == "stock" ? ["arrays"] : []);
         Assert.Equivalent(new List<PriorProblem>
         {
-            new("Stock", ["arrays"], ["learned", "interviewed"]),
+            new("Stock", ["arrays"], ["learned", "practiced", "interviewed"]),
             new("Coins", [], ["practiced"]),
         }, prior, strict: true);
     }

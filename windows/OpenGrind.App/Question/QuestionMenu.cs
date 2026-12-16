@@ -29,14 +29,14 @@ public sealed partial class AppModel
         var work = WorkKindOf(id);
 
         // A card or a story has no room: Practice could only do what Open does, and from a list it would leave the list.
-        List<(string, SessionKind)> sessions = work is WorkKind.Fundamentals or WorkKind.Behavioural ? [] : [("Learn", SessionKind.Learn), ("Practice", SessionKind.Practice), ("Interview", SessionKind.Interview)];
-        var offered = sessions.Where(s => entry.Supports(s.Item2)).ToList();
+        List<SessionKind> sessions = work is WorkKind.Fundamentals or WorkKind.Behavioural ? [] : SessionKind.AllCases;
+        var offered = sessions.Where(entry.Supports).ToList();
         if (offered.Count > 0)
         {
             items.Add(new QuestionMenuItem.Separator());
-            foreach (var (title, kind) in offered)
+            foreach (var kind in offered)
             {
-                items.Add(new QuestionMenuItem.Command(title, () =>
+                items.Add(new QuestionMenuItem.Command(SessionKindTiles.Title(kind), () =>
                 {
                     beforeSession?.Invoke();
                     StartSession(id, kind);

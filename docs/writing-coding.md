@@ -29,6 +29,8 @@ A question's code and tests are never rewritten to fit a picture. Pick the examp
 | `learn.md` | Sam's lesson plan: its headings are checked (Pattern, Key insight, Questions that lead there, Traps, Prerequisites) |
 | `interview.yaml` | Clarifications, follow-ups, the rubric and the interviewer's notes |
 
+Every approach in `solutions.yaml` has code in all four languages (python, cpp, java, javascript); the check fails otherwise.
+
 Say where a picture is in words ("the picture below walks the first example"); a DSA text never writes `{{fig:id}}`.
 
 ## The pictures

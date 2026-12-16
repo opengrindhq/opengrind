@@ -301,9 +301,9 @@ struct PracticeAttemptView: View {
             })
         }
         if entry.record.codebaseFormat == nil {
-            steps.append(.init(title: "Compare with the solution", detail: "Open the question on its solutions.", symbol: "book") {
+            steps.append(.init(title: "Compare with the solution", detail: "Read it a step at a time.", symbol: "book") {
                 app.openQuestion(id)
-                app.setMemo("tab", QuestionTabRequest.Tab.solutions.rawValue)
+                app.setMemo(SolutionOpener.memoKey, "1")
             })
         }
         return steps

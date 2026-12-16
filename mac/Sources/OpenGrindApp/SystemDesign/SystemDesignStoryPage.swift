@@ -53,11 +53,6 @@ enum SystemDesignStoryPage {
         } + (hasReference(code) ? [ChapterStep(number: pages.count + 1, title: "Reference code", help: "Reference code", badge: "")] : [])
     }
 
-    /// The steps the Solutions card lists: the question and the steps. The other pages are read in order between them.
-    static func cardSteps(_ steps: [ChapterStep]) -> [ChapterStep] {
-        steps.filter { $0.number == 0 || $0.badge?.isEmpty == false }
-    }
-
     private static func hasReference(_ code: Code?) -> Bool { code?.reference.isEmpty == false }
 
     /// The page of each section, by its id: where the reader opens to show one (a practice checkpoint's step).
@@ -174,14 +169,5 @@ extension SystemDesignQuestion {
         if let story, !story.sections.isEmpty { return .story(story, question: self) }
         if let chapter { return .systemDesign(chapter, question: self) }
         return nil
-    }
-
-    /// The steps the Solutions card lists: a story's question and steps (its other pages are read in order between them), or the
-    /// chapter's question and phases.
-    var solutionSteps: [ChapterStep] {
-        if let story, !story.sections.isEmpty {
-            return SystemDesignStoryPage.cardSteps(SystemDesignStoryPage.steps(story))
-        }
-        return [ChapterStep(number: 0, title: "The question", help: "The question")] + (chapter?.readerSteps ?? [])
     }
 }

@@ -1271,8 +1271,10 @@ def body_problems(fig, where, room, data=None, context=None):
                 part(cell, f"row.strips[{i}].cells[{j}]", "cell")
     elif form == "grid":
         listed(body, ["cells"], "grid", "grid")
-        if len(groups) >= 2:
-            used.add(groups[1])   # a grid's rows, which can name no group, are its second (figure.json reveal.order)
+        if len(groups) >= 2 and ("columns" in body or "from" in body or body.get("index")):
+            # A grid's rows, which can name no group, are its second under column headings (a from may make them) or an
+            # index, and else its first (figure.json reveal.order).
+            used.add(groups[1])
         cells = body.get("cells", [])
         if len({len(r) for r in cells}) > 1:
             bad("bad-body", "grid.cells", "every row needs the same number of cells")

@@ -128,8 +128,8 @@ public class ReportShareTests
     [Fact]
     public void HistoryFiltersByKindInTheKindsOrder()
     {
-        Assert.Equal(["All", "Learn", "Practice", "Interview"], HistoryFilter.AllCases.Select(f => f.Title));
-        Assert.Equal([null, SessionKind.Learn, SessionKind.Practice, SessionKind.Interview], HistoryFilter.AllCases.Select(f => f.Kind));
+        Assert.Equal(["All", "Practice", "Learn", "Interview"], HistoryFilter.AllCases.Select(f => f.Title));
+        Assert.Equal([null, SessionKind.Practice, SessionKind.Learn, SessionKind.Interview], HistoryFilter.AllCases.Select(f => f.Kind));
         Assert.All(HistoryFilter.AllCases, f => Assert.Equal(f, HistoryFilter.FromRaw(f.Raw)));
         Assert.Null(HistoryFilter.FromRaw("help"));
     }

@@ -28,11 +28,6 @@ enum SystemDesignChapter {
         return page(shown.map { "<section>\($0.html)</section>" }.joined(), attributes: wide ? "class=\"wide\"" : "")
     }
 
-    /// How many figures the solution has.
-    static func figureCount(_ chapter: SystemDesignChapterHTML) -> Int {
-        chapter.steps.reduce(0) { $0 + $1.html.components(separatedBy: "<figure").count - 1 }
-    }
-
     /// One diagram alone, scaled to fill the page.
     static func figurePage(_ svg: String) -> String {
         """

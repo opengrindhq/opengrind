@@ -399,17 +399,18 @@ public static class StatusGlyph
 }
 
 /// "With AI": a Codebase format, or a question offering one, where an assistant is in the room. Violet, with the sparkles, on
-/// the question page's formats and on list rows.
+/// the question page's formats and on list rows. `shortForm` says "AI" alone, beside the name of something an AI runs (the Learn and Interview
+/// tiles), with `help` for what that means there.
 public sealed partial class WithAIMark : UserControl
 {
-    public WithAIMark(bool compact = false)
+    public WithAIMark(bool compact = false, bool shortForm = false, string? help = null)
     {
         var row = Ui.Row(3, Ui.Image("sparkles", compact ? 8.5 : 9.5, Palette.Violet));
-        if (!compact) row.Children.Add(Ui.Text("With AI", 10.5, Palette.Violet, FontWeights.SemiBold));
+        if (!compact) row.Children.Add(Ui.Text(shortForm ? "AI" : "With AI", 10.5, Palette.Violet, FontWeights.SemiBold));
         row.VerticalAlignment = VerticalAlignment.Center;
         Content = new Border { Height = 18, Padding = new Thickness(compact ? 4 : 6, 0, compact ? 4 : 6, 0), CornerRadius = new CornerRadius(4), Background = Palette.VioletFill, Child = row };
         IsTabStop = false;
-        ToolTipService.SetToolTip(this, "An AI assistant is in the room, as in the AI-assisted rounds");
+        ToolTipService.SetToolTip(this, help ?? "An AI assistant is in the room, as in the AI-assisted rounds");
         AutomationProperties.SetName(this, "With AI");
     }
 }

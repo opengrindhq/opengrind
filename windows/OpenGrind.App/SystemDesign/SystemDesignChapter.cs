@@ -28,10 +28,6 @@ public static class SystemDesignChapter
         return Page(string.Concat(shown.Select(s => $"<section>{s.Html}</section>")), attributes: wide ? "class=\"wide\"" : "");
     }
 
-    /// How many figures the solution has.
-    public static int FigureCount(SystemDesignChapterHTML chapter) =>
-        chapter.Steps.Sum(s => s.Html.Split("<figure").Length - 1);
-
     /// One diagram alone, scaled to fill the page.
     public static string FigurePage(string svg) => $"""
         <!doctype html>
