@@ -9,7 +9,7 @@
 
 What each file holds, and the bar each part must meet, are in [catalog-format.md](catalog-format.md). How to write a picture is in [figures.md](figures.md). How an explanation reads, whatever its format, is in writing-stories.md, "The outline" to "Words": a chapter keeps its five steps, which the check requires, and tells the story inside them.
 
-**Examples of the chapter format:** Parking Lot for Build, Video Recommendation for ML, and for HLD's files any GenAI or AI infrastructure question with a `chapter.html` (`ls catalog/questions/system-design/genai/*/chapter.html`). Where this page names one of URL Shortener's figures, it means how that chapter drew it.
+**Examples of the chapter format:** any question with a `chapter.html` (`ls catalog/questions/system-design/*/*/chapter.html`): Vending Machine for Build, Ad Click Prediction for ML, and a GenAI or AI infrastructure question for HLD's files. Where this page names one of URL Shortener's figures, it means how that chapter drew it.
 
 **Rules that hold for every kind.** Written fresh in plain words, never copied. No outside site named or linked. No number, cost or result written by hand: HLD and ML numbers are formulas, a figure's numbers are bound by name, and Build answers come from running the reference. The check enforces what it can count; the rest is a reader's judgement, so every solution gets a second reader ("Review" below).
 
@@ -182,7 +182,7 @@ A Build solution has two halves: the blueprint, which makes the question a Build
 
 ### The class diagram
 
-It is one figure in `figures.yaml`, a `network` of style `classes`, checked against the reference code. Parking Lot's `classes` is the example.
+It is one figure in `figures.yaml`, a `network` of style `classes`, checked against the reference code. Vending Machine's `classes` is the example.
 
 - **A box per class** that teaches. Leave out helpers that don't. `label` is the class's name as the Java reference has it; `layer` sets its column, so ownership reads left to right, with the parts a twist adds below; `kind: interface` for an interface.
 - **Its job,** as `kind` on a class that isn't an interface, picks its fill: `front` for the class the tests call, `logic` for one that runs the rules, `data` for one that only holds values, `rule` for a rule or strategy that can be swapped. Leave it out and the board guesses (an interface or what implements one is a rule, the one class nothing holds is the front, a class with fields and no methods is data, the rest logic); write it where the guess is wrong. A sequence actor with the class's label wears the same fill.
