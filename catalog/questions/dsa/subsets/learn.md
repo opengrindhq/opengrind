@@ -15,7 +15,7 @@ Keep every subset you have, and add a copy of each with the next number in it. T
 5. Show `doubling` and step through it. Before each step, how many boxes will the next column have? Which ones are kept, and which are copies?
 6. In the last column, why can't two boxes hold the same subset, and why is none missing?
 7. Why must the new subsets be copies rather than changes to the old ones?
-8. Does the value of a number change whether it can be skipped or taken? Show `skipped-zero` once they have answered.
+8. Does the value of a number change whether it can be skipped or taken? Once they have answered, show `skipped-zero` and step through it.
 
 ## Traps
 

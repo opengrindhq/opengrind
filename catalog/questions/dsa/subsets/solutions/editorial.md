@@ -28,7 +28,7 @@ Make a copy before adding the number. Changing a subset in place would alter one
 
 Zero is an ordinary number. A shortcut such as `if num` treats it as missing, so no copies are made for it.
 
-The picture below shows what that costs on the same list. Green boxes are built and crossed ones never are. At zero the column should double, but it stays at two. Everything that would have grown from the missing copies goes with them. So half of the answer is gone.
+The picture below runs that version on `[0, 4]`. Green boxes are built and crossed ones never are. At zero the list should double, but it stays at one subset. Everything that would have grown from the missing copy goes with it. So half of the answer is gone.
 
 <figure data-figure="skipped-zero"></figure>
 
