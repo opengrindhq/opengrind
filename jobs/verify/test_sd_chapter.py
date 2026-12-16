@@ -16,7 +16,7 @@ import sd_chapter  # noqa: E402
 import question_figures as qf  # noqa: E402
 import written_figures as written  # noqa: E402
 
-ML = sd.SD / "ml/ml-video-recommendation"
+ML = HERE / "fixtures/ml-chapter"
 
 
 class MlStandard(unittest.TestCase):
@@ -52,7 +52,12 @@ class MlStandard(unittest.TestCase):
             moved = moved.replace(f'data-figure="{fid}"', 'data-figure="gone"')
         fails = self.fails(self.html.replace(two, moved))
         self.assertIn("step 2 needs a schema figure: what one training example holds", fails)
-        self.assertIn("step 2 needs a graph figure: how logs become labels and features, in batch and at request time", fails)
+        self.assertIn("step 2 needs a graph or a picture figure: how logs become labels and features, in batch and at request time", fails)
+
+    def test_a_picture_drawn_by_hand_counts_as_a_deep_dives_diagram(self):
+        dive = 'Why?</h3><figure data-figure="lost"></figure><table class="compare"></table>We choose<p class="talk"></p><ul></ul>'
+        self.assertEqual(sd_chapter._dive_problems([dive], {"lost": {"kind": "picture"}}), [])
+        self.assertEqual(sd_chapter._dive_problems([dive], {"lost": {"kind": "schema"}}), ["deep dive 'Why?' needs a diagram"])
 
     def test_a_deep_dive_needs_its_five_parts(self):
         three = re.search(r'<section step="3">.*?</section>', self.html, re.S).group(0)

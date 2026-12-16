@@ -173,6 +173,8 @@ def api_schema():
             if not in_props and k == "minItems" and isinstance(v, int) and v > 1:
                 removed["minItems above 1"] += 1
                 v = 1
+            if k == "properties" and not in_props:   # a field the drawer isn't told of (drawer false) isn't offered either
+                v = {name: sub for name, sub in v.items() if sub.get("drawer") is not False}
             out[k] = clean(v, in_props=k in ("properties", "$defs"))
         if not in_props and (out.get("type") == "object" or "properties" in out) and out.get("additionalProperties") is not False:
             if "additionalProperties" in out:

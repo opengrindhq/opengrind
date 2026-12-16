@@ -41,3 +41,13 @@ test("a look draws any form in it", () => {
   const svg = sketch(fig, { id: "g", label: "g" }).svg;
   assert.doesNotMatch(svg, /<text/, "words are the sketch font's outlines, not page text");
 });
+
+test("a figure that borrows a part calls it what the other figure ends up calling it", () => {
+  const diagram = { format: 1, id: "diagram", form: "network", made: "writer", title: "All of it", data: { given: { api: "Service" } },
+    reveal: [{ id: "one", role: "answer" }, { id: "two", role: "answer", given: { api: "Two services" } }],
+    network: { style: "system", nodes: [{ id: "client", label: "Browser" }, { id: "api", label: "{{given.api}}" }], edges: [{ from: "client", to: "api" }] } };
+  const flow = { format: 1, id: "flow", form: "sequence", made: "writer", title: "One request", reveal: [{ id: "all", role: "answer" }],
+    sequence: { actors: [{ id: "client", of: "diagram" }, { id: "api", of: "diagram" }], messages: [{ from: "client", to: "api", label: "asks" }] } };
+  const { list } = stagedResolve(flow, { ...session, figures: [diagram, flow] });
+  assert.deepEqual(list[0].figure.sequence.actors.map((a) => a.label), ["Browser", "Two services"]);
+});

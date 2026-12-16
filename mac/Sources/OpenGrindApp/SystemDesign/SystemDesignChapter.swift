@@ -59,7 +59,8 @@ enum SystemDesignChapter {
 
     /// The colour theme on a chapter page (`PageTheme`): its one accent, the wash behind a picked row, and the selection. The
     /// page's own indigo was chosen for it and sits a shade off the app's palette, so the default theme leaves the page
-    /// exactly as it is (nothing to add) and the other themes take their text colour as the accent.
+    /// exactly as it is (nothing to add) and the other themes take their text colour as the accent. `--lit` is the light one in
+    /// both appearances: a drawing is inverted whole in dark mode (story.css).
     static func themeCSS(for theme: ColorTheme) -> String {
         guard theme != .default else { return "" }
         func rules(_ tones: ColorTheme.Tones, paper: String, wash: Double, selection: Double) -> String {
@@ -67,7 +68,7 @@ enum SystemDesignChapter {
             return "--accent: \(accent.css); --accent-soft: \(PageTheme.mixed(tones.accentTint, over: paper, wash)); "
                 + "--select: \(PageTheme.rgba(accent, selection));"
         }
-        return ":root { \(rules(theme.light, paper: "#FFFFFF", wash: 0.1, selection: 0.16)) } "
+        return ":root { \(rules(theme.light, paper: "#FFFFFF", wash: 0.1, selection: 0.16)) --lit: \(theme.light.accentText.css); } "
             + "@media (prefers-color-scheme: dark) { :root { \(rules(theme.dark, paper: "#131419", wash: 0.19, selection: 0.24)) } }"
     }
 

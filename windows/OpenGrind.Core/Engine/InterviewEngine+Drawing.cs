@@ -729,6 +729,7 @@ public sealed partial class InterviewEngine
                 if (!reached) break;
                 Put(placed.Drawing);
                 if (PutsFigureUp(placed.Drawing)) u.PutFigure = true;
+                Walk?.ShownParts.UnionWith(PartsShown(placed.Drawing));
                 u.Drawn.Add(new DrawnTag(placed.Drawing.Tag, k, placed.At));
                 u.Chunks[k].DrawingsShown += 1;
             }

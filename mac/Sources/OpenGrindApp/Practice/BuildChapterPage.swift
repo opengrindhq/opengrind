@@ -187,13 +187,17 @@ enum BuildChapterPage {
         return out + source.substring(from: at)
     }
 
-    /// The files in a stable order: the entry file first, then the files at the top, then the rest, by path.
     static func referenceSection(_ files: [String: String], entry: String? = nil) -> String {
+        "<section class=\"part\" data-part=\"reference\"><h3>The reference code</h3>\(referenceFiles(files, entry: entry))</section>"
+    }
+
+    /// The files in a stable order: the entry file first, then the files at the top, then the rest, by path.
+    static func referenceFiles(_ files: [String: String], entry: String? = nil) -> String {
         let paths = ordered(Array(files.keys), entry: entry)
         let blocks = paths.map { path in
             "<h4><code>\(escape(path))</code></h4><pre class=\"refcode\"><code>\(CodeColours.html((files[path] ?? "").trimmingCharacters(in: .newlines), language: (path as NSString).pathExtension))</code></pre>"
         }
-        return "<section class=\"part\" data-part=\"reference\"><h3>The reference code</h3><p>The project the tests were run on, file by file.</p>\(blocks.joined())</section>"
+        return "<p>The project the tests were run on, file by file.</p>\(blocks.joined())"
     }
 
     /// The entry file first, the one holding the class the tests call; then the files at the top, then the rest, by path.
@@ -221,6 +225,7 @@ enum BuildChapterPage {
             article.build > section[data-part="checks"] + section { margin-top: 24px; padding-top: 0; } }
 
         article.build figure, article.build figure.table { margin: 24px 0 28px; }
+        article.build figure.sketch { margin-left: 50%; margin-right: 0; }
         article.build figcaption { padding: 0; }
         article.build .plate { padding: 16px; }
         @media (min-width: 560px) { article.build .plate > svg.sd { min-width: 0 !important; } }

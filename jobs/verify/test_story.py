@@ -84,6 +84,38 @@ class Story(unittest.TestCase):
         self.edit("solution.md", "The page reads a cache instead.", "The page reads a cache instead of 200K views/s.")
         self.refused("'200K views/s' is typed")
 
+    def list_all_numbers(self):
+        """The fixture with the line, and a how on each sum."""
+        self.edit("solution.md", "At peak, {{peak_views}} arrive.\n", "At peak, {{peak_views}} arrive.\n\n{{all-numbers}}\n")
+        self.edit("numbers.yaml", "formula: peak_views / servers,", "formula: peak_views / servers, how: 'the views, shared out over {{servers}}',")
+        self.edit("numbers.yaml", "formula: servers,", "formula: servers, how: one write from each server, aside: true,")
+
+    def test_all_the_numbers(self):
+        self.list_all_numbers()
+        self.assertEqual(story.problems(self.tmp), [])
+        built, _, _ = story.build(self.tmp, {})
+        numbers = next(s for s in built["sections"] if s["id"] == "numbers")["html"]
+        self.assertTrue(numbers.endswith("</details>"), numbers)
+        self.assertIn('<details class="all-numbers"><summary>All the numbers</summary><h3>What we assume</h3>', numbers)
+        self.assertIn("<tr><td>Web servers</td><td>20 servers</td></tr>", numbers)
+        self.assertIn("<tr><td>Views a second on one server</td><td>the views, shared out over 20 servers</td><td>10,000 views/s</td></tr>", numbers)
+        self.assertIn("<td>one write from each server</td><td>20 writes/s</td>", numbers)   # aside, and listed
+        self.assertNotIn("how", json.dumps(built["numbers"]))
+
+    def test_a_listed_sum_says_how(self):
+        self.list_all_numbers()
+        self.edit("numbers.yaml", ", how: one write from each server", "")
+        self.refused("numbers.yaml sums: batched_writes has no how")
+
+    def test_how_is_a_text(self):
+        self.list_all_numbers()
+        self.edit("numbers.yaml", "{{servers}}", "{{nope}}")
+        self.refused("sums.per_server.how: {{nope}} is no number")
+
+    def test_all_the_numbers_is_the_last_line_of_numbers(self):
+        self.edit("solution.md", "A count per page, a minute behind at most.\n", "A count per page, a minute behind at most.\n\n{{all-numbers}}\n")
+        self.refused("{{all-numbers}} is one line, the last of numbers")
+
     def test_every_outline_picture_is_placed(self):
         self.edit("solution.md", "{{figure: write-load}}\n", "")
         self.refused("write-load is never placed")
@@ -99,6 +131,14 @@ class Story(unittest.TestCase):
     def test_a_held_back_term_stays_out_of_the_interview(self):
         self.edit("interview.yaml", "Design a counter", "Design a batching counter")
         self.refused("says 'batching', which terms.yaml holds back")
+
+    def test_a_story_without_a_room_file_is_refused(self):
+        for name in ("lesson.yaml", "interview.yaml", "practice.yaml"):
+            with self.subTest(name):
+                kept = (self.tmp / name).read_text()
+                (self.tmp / name).unlink()
+                self.refused(f"{name} is missing")
+                (self.tmp / name).write_text(kept)
 
     def test_the_lesson_has_every_step(self):
         self.edit("lesson.yaml", "  - step: read-cache", "  - step: batch")

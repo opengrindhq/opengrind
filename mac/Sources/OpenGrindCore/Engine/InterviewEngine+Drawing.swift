@@ -600,6 +600,7 @@ extension InterviewEngine {
                 guard reached else { break }
                 put(placed.drawing)
                 if Self.putsFigureUp(placed.drawing) { u.putFigure = true }
+                walk?.shownParts.formUnion(Self.partsShown(placed.drawing))
                 u.drawn.append(DrawnTag(tag: placed.drawing.tag, chunk: k, at: placed.at))
                 u.chunks[k].drawingsShown += 1
             }

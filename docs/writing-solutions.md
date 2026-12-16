@@ -1,223 +1,17 @@
-# Writing a solution
+# Chapters and app tasks
 
-How every explanation reads, whatever its kind; then how to add a system design (HLD or ML) solution or a Build solution to a question that has only a statement, how to move a written one to the figure format, and how to write an app task, in the order that works. Follow the steps in order: each one is checked before the next leans on it.
+**A new HLD, LLD or ML question is written as a story: start at [writing-stories.md](writing-stories.md), not here.** This page is for what isn't a story yet:
 
-What each file holds, and the bar each part must meet, are in `catalog-format.md`; this page doesn't repeat them. Read it next to the section for your kind:
+- a GenAI or AI infrastructure question, which is written as a chapter with HLD's files ("An HLD solution");
+- a fix to a question that still has a `chapter.html`. A fix keeps the chapter's format. Rewriting one means writing its story;
+- an app task, and the checks of a Codebase question;
+- a design round of a new kind.
 
-- HLD: "System design questions" and "A design question's figures.yaml".
-- ML: the same, plus "An ML round".
-- Build: "Build questions", "A Build chapter", "A Build dossier" and the figures.yaml section.
+What each file holds, and the bar each part must meet, are in [catalog-format.md](catalog-format.md). How to write a picture is in [figures.md](figures.md). How an explanation reads, whatever its format, is in writing-stories.md, "The outline" to "Words": a chapter keeps its five steps, which the check requires, and tells the story inside them.
 
-The figures' own rules are in `formats/question-figures.json` (this file's rules) and `formats/figure.json` (the format's rules); their shapes are `formats/question-figures.schema.json` and `formats/figure.schema.json`. When this page and those files disagree, the files win, and this page is fixed.
-
-**The examples to follow.** Three questions are written in the figure format: URL Shortener for HLD, Video Recommendation for ML, Parking Lot for Build. Read the one for your kind in full before writing: `figures.yaml`, `chapter.html` and `dossier.yaml`. Copy their files' shape, not their order: they open on the whole system, and "How an explanation reads" below says where an explanation starts. News Feed, Chat System, Ride Sharing, Payment System and Stock Exchange, and the Build questions LRU cache, rate limiter, bank and Splitwise, are fuller examples of the files, but their figures are still in the older format: don't copy their figures.
+**Examples of the chapter format:** any question with a `chapter.html` (`ls catalog/questions/system-design/*/*/chapter.html`): Vending Machine for Build, Ad Click Prediction for ML, and a GenAI or AI infrastructure question for HLD's files. Where this page names one of URL Shortener's figures, it means how that chapter drew it.
 
 **Rules that hold for every kind.** Written fresh in plain words, never copied. No outside site named or linked. No number, cost or result written by hand: HLD and ML numbers are formulas, a figure's numbers are bound by name, and Build answers come from running the reference. The check enforces what it can count; the rest is a reader's judgement, so every solution gets a second reader ("Review" below).
-
-## How an explanation reads
-
-This holds for every explanation of every kind: a design solution, a Build chapter, a coding solution, Sam's lessons, the interviewer's notes and practice. The aim is a page a person follows on the first read, which sounds like a good teacher at a whiteboard. The sections after this one say how today's files hold an explanation. A design question still in `chapter.html` keeps its five steps, which the check requires: tell the story inside them.
-
-### One story per question
-
-There is no template for the middle of an explanation. Each question gets the story that makes it click.
-
-**Write the outline first,** from the question alone, before any other file. It answers five things:
-
-1. What's hard about this question, in a sentence or two.
-2. The way in (below), and why it suits this question.
-3. The running example: one concrete thing followed through the whole story, with the few values it uses. One viewer and one video, one message, or two buyers and one seat.
-4. The steps, a line each: the reason to move, the idea, what it costs, and what it leaves open.
-5. The pictures, each with its kind and the step that shows it.
-
-Someone else reads the outline before any prose exists. Does each step have a reason you can see? Is there one idea per step? Could a newcomer follow the first step? Would another way in make it click faster? Is every number the reason for something? Fixing a story here is cheap; fixing it after 3,000 words isn't. Until a question's folder holds its outline, put the outline in the pull request description.
-
-**A step** is what every use shares. It has:
-
-- one reason to move: a number that breaks the last design, an example that fails, or a requirement not met yet;
-- one idea that answers it;
-- one picture of that idea;
-- what the idea costs;
-- what it leaves open, which leads to the next step.
-
-Each step has a short id, such as `split-by-item`, so a lesson, the interviewer and practice can point at it.
-
-**What every explanation keeps,** so a reader never feels lost:
-
-- It opens with the question, and one picture of it.
-- It says what we're building, and what we're not, before designing.
-- Numbers appear only where they decide something, when they decide it.
-- The core ends with the final design, or the final code, in one picture. A design's main flows are numbered.
-- Optional deep dives come after the core, never inside it.
-- "In the interview" says how to spend the time, and what mid, senior and staff should each show.
-- A recap: one summary picture, and a "check yourself" question for each step.
-
-Between the scope and the final design, the story is the question's own.
-
-**Ways in.** Pick one main way in, and mix in others where they help.
-
-| Way in | How it moves | Suits questions like |
-|---|---|---|
-| Grow by requirement | The simplest design for each thing users do, one at a time | a news feed, file sync, a coding judge |
-| Grow by pressure | Start naive, let each number break it, and fix one bottleneck at a time | top K, ad clicks, metrics, a web crawler |
-| Follow one thing through | Trace one message, ride or file from start to end, adding a part wherever it gets stuck | chat, ride hailing, video upload |
-| One hard idea, slowly | Build one concept with small pictures before any system | consistent hashing, collaborative editing, geo search |
-| Compare on one input | Run each candidate on the same tiny input, side by side | a rate limiter, an ID generator, feed fan-out |
-| Break every step | Walk the happy path, then crash, retry and duplicate each step, and fix it | payments, a job scheduler, notifications |
-| Two people, one thing | Start from a conflict, such as two buyers clicking seat 12A, then build up locks and queues | ticket booking, auctions, flash sales |
-| Background first | A short primer on the domain before any design | video streaming, stock trading |
-
-So stories start in very different places. Consistent hashing starts with three cache servers and `hash mod 3`: add a fourth, and 3 keys in every 4 move. Ticket booking starts with two buyers clicking seat 12A in the same second. A rate limiter runs the same ten requests through four algorithms.
-
-**Moves inside a step:**
-
-- the number that breaks the last design;
-- a tiny worked example: five videos, two counters;
-- options side by side, each with a one-line verdict: breaks, works at a cost, or our pick;
-- a short list of what a first design gets wrong, each fixed by a later step;
-- an algorithm's cost split into parts, then each part cut down;
-- a numbered flow;
-- the wrong answer people give, shown failing;
-- real SQL or an API call, where it makes the idea concrete;
-- a "know first" box for a concept the step leans on.
-
-### Numbers
-
-Every number is computed from stated assumptions, never typed. What matters for the reader is how many they see. A number appears only if it changes a decision: if taking it out changes nothing, it goes. At most two in a paragraph. A counting question may need fifteen, and a question about correctness may need none. The rest stay in the estimates, for the interviewer and for anyone who opens them.
-
-### Pictures
-
-A picture for every idea, about one every 150 to 250 words of the core. Use whatever kind and style explains it best:
-
-- a hand-drawn map or sketch, for systems and ideas;
-- a clean chart, for sizes and rates;
-- an animation, for things that move: a heap taking a value, minutes sliding past, messages in flight;
-- a timeline, a table or a code trace;
-- a mock screen, when the question is about what a user sees.
-
-The rules:
-
-- One idea per picture, built in stages, each stage adding one thing.
-- Real values from the running example, never `x` and `y`.
-- Number the arrows of any flow, and give each number a line in the text.
-- The title names what's shown, never the conclusion: "Two counters, split at random", not "A random split loses C".
-- A design question has one growing map: a stage for each step, new parts lit, replaced parts crossed out and then gone. The final design is its last stage.
-- Pick the kind that fits the idea, not what the engine draws today. If the engine can't draw it yet, the engine is extended. A picture only one question needs may be drawn by hand, as long as it can still be shown a stage at a time.
-
-### Words
-
-**Order.** Start where a newcomer can follow: the simplest design that works, or the smallest example. Every change has a reason you can see. Concrete comes before abstract: show the count going wrong before naming the rule.
-
-**Density.** One idea per paragraph, and one new term per step. Edge cases go to deep dives.
-
-**Names.**
-
-- Use the standard name, the one people search for and say in an interview, with a plain meaning the first time: "a Count-Min Sketch, a small grid of counters that can only overcount".
-- One name per thing, in every file.
-- Name a well-known tool once, as an example: "a log, such as Kafka". The design never depends on one product.
-- No invented jargon, and no noun stacks such as "the minute top-list candidate merge stage".
-
-**Sentences.**
-
-- About 14 words on average, most between 8 and 20, none over 30.
-- One clause where you can. Active voice. "We" for the design, "you" for the reader.
-- Paragraphs of at most four sentences, or 70 words.
-
-**Cut what makes text sound machine-written:**
-
-- openers and closers such as "It's worth noting", "In summary" and "Let's dive in";
-- puffed-up words: robust, seamless, crucial, leverage, delve, powerful;
-- "not just X, but Y", lists of three for rhythm, and questions asked only to be answered;
-- a bold label on every bullet, em dashes, and hedges such as "typically" where we know the number.
-
-**Before and after.** An opening that asks the reader to hold too much at once:
-
-> Counting one item is easy, and ranking a few million players is a sorted list. This question is neither. The stream holds billions of different items a day, so no machine can keep an exact count of every one for every window, and yet the people reading the dashboard want the right items at the top, with counts they can trust, a few seconds after each minute ends.
-
-The same opening, rewritten:
-
-> A video app has a trending page. It shows the 100 most-watched videos of the last hour, and it changes every minute. Behind it, 2 million views arrive every second.
-
-### One story, four uses
-
-The same steps, numbers and pictures serve reading, learning, interviews and practice, so the four never disagree. Each use is shaped for its job.
-
-- **Reading:** the steps in order, the final design, the deep dives, then how to present it in an interview.
-- **Learning with Sam:** the same steps, written ahead for speech. Each step has:
-  - a short frame;
-  - the one question that decides it;
-  - the right answer, and the wrong answers people give, each with the picture where it breaks;
-  - short spoken beats, with what goes on the board;
-  - at most one new term;
-  - the exit: what the learner can say at the end.
-
-  Don't write an opening overview. The map grows from the first step, and the recap shows it whole.
-- **Interview:** a real interview's order, whatever the way in. Each phase points at the steps a strong answer reaches, the deep dives become the pushes, and what each level should reach is written down.
-- **Practice:** checkpoints, small cases the learner's own design must survive ("C is third on both counters: does it still come out first?"). Each has three hints, from a nudge to the answer, and opens the step that answers it.
-
-### Every kind
-
-The same rules hold for every kind. Each kind has its usual ways in, and each question's outline still picks its own.
-
-- **System design:** usually grow by requirement or by pressure.
-- **ML:** a baseline that needs no training first, then grow by pressure. The data flow, from logs to labels to a model to serving, is the growing map.
-- **GenAI:** one model call that does the task first, then grow by what breaks it: grounding, tools, evaluation, safety, cost.
-- **AI infrastructure:** grow by pressure from one accelerator serving or training one model, or break every step of a long job.
-- **Build:** grow by requirement, the class picture growing a class at a time.
-- **Coding:** the brute force first, then the insight, each on a tiny input with a traced run you can step through. Show the wrong answer people try, failing a real test. Always include the answer most interviewers expect.
-- **SQL:** the tables with a few rows first, then the query a clause at a time, each clause's result shown on those rows.
-
-### How it's checked
-
-In order: someone reads the outline before any prose. The files are checked: they parse, their ids match, and every number resolves. A readability pass lists the worst lines: long sentences, big paragraphs, crowded numbers, more than one new term in a step, and the phrases above. A second reader checks correctness, as a senior engineer would. A fresh reader with no notes reads one step at a time, answers its exit question, and marks the first sentence where they got lost. Then a pass for voice rewrites what sounds machine-made, and the meaning is checked again. Simulated sessions run the lesson and the interview. A maintainer reads the first question of each kind in full, then one in ten.
-
-### What reviews keep catching
-
-The first question written this way went through every check above. These are what the readers caught, and they hold for any question.
-
-**The argument.**
-
-- Check every "this breaks" against the question's own numbers. If the simpler design still fits, the next idea is a trade, not a necessity: say what it buys. A senior reader catches an overclaim at once.
-- A bound that holds with some probability says the probability ("for more than 99 videos in 100").
-- One idea per step. A step that carries two is split.
-- A well-known trick the question barely needs goes in a "know first" box, not a step of its own.
-- A wrong answer fails for a reason present at that step, never one a later step brings in. In a lesson, its "breaks" opens with the no (what fails, or what it brings back), never "it works", or the teacher confirms it before correcting.
-- Plant the payoff early: one problem to keep in mind, set in the question section and answered in a later step. Call it a problem, not a puzzle.
-- Cover the pushes interviewers really ask for the question, in a step or a deep dive.
-
-**The data.**
-
-- Data flows the same way through every step. If a later step drops something (ids, after summing), name where it can still be found, early.
-- When a step changes what the data is keyed by (the time it happened, not the time it arrived), go back over every earlier mechanism.
-- Saved state, and work handed to another machine, carry everything later steps let change.
-- A measured error names everything else in the gap.
-- The final flow's example is a normal case, not the one that went wrong earlier.
-
-**Names and words.**
-
-- Standard role names, the ones said in interviews. An invented one clashes with a nearby word ("counter" against "count").
-- Names in the running example are capitalised, so no sentence starts in lower case.
-- Gloss every tool or term a newcomer may not know, and define a name before reusing it.
-- Open each step from the last one's open problem. Vary the words that close a choice ("at a cost", "instead", "our pick").
-
-**Lessons and interviews.**
-
-- A beat is one spoken stretch with one idea. A cost that leads to the next step goes in that step's frame.
-- When the reading holds an idea back ("for now, any machine may get any view"), the lesson says so too, or the teacher fills the gap with the next step.
-- Write down the small practical answers learners ask (who runs this job, how the cached lists are swapped), or the teacher says the design leaves them open.
-- An interviewer's push never names the design it tests.
-- Nothing gives the answer away: no hint that points at it, no number or tolerance offered in a clarification before the candidate chose a method, no name (a customer, a person) used before it's introduced.
-- Write a scripted wrong answer for every common wrong turn. Without one the teacher may defer to the learner's misconception, or confirm it.
-- A beginner who doesn't reach every step, or doesn't finish a hard one, isn't a failure of the file. Judge only the steps reached.
-
-**Pictures.**
-
-- No digits typed in labels, titles or details; values come from the figure's givens.
-- Figure, group and part ids are never words a learner could read as a term. The board shows titles, labels and values, never ids.
-- A grid with more than one stage gets a header stage (its columns) first, or its first stage is blank.
-- Every stage shows or changes something.
-- A part whose words change between stages keeps its first stage's box, so keep the line count the same.
-- Look at every page in the app's reader before anyone reviews it. A figure that passes the checks can still open at the wrong size or under the side map.
 
 ## The files
 
@@ -230,126 +24,6 @@ A design question's folder holds these.
 | `figures.yaml` | Every picture of the question, the whole system and its flows included, written in figure format 1 |
 | `chapter.html` | The solution as people read it. It puts each figure in place by id |
 | `dossier.yaml` | What Learn and Interview know beyond the chapter. It names figures by id, says which go up for a clarification, a wrong design or a deep dive, and holds the lesson's order |
-
-## figures.yaml
-
-### The file
-
-Start the file the way URL Shortener's starts: the comment line, `format: 1`, then `given`, then `figures`. A figure is an `id`, a `form`, a `title`, an optional `caption`, `reveal`, its body under the key named by its form (`network:`, `sequence:`, `row:`, `chart:`), and, only when it works values out, `data` holding `derive`. Nothing else goes at the top of a figure: `format`, `made`, `numbers` and `illustration` are the build's, and the check refuses them.
-
-Ids are lower case words joined by hyphens, starting with a letter (`count-path`). No id ends in `-map`: the build makes those. The words `as`, `to`, `all` and `named` can't be ids.
-
-**Which forms to use.** The reading page draws the whole system (`diagram`), every grid, every tree, every ring of places and the question picture with the board's own engine, as a lesson does. Every other figure it still draws through its older drawers, so a figure must be one of these until it draws format 1 itself. The check's chapter messages use the older names, so they are given here too.
-
-| Form, and style | Older name in messages | Use it for |
-|---|---|---|
-| `network`, style `system` | the whole system | only the figure `diagram` |
-| `network`, style `flow` | `graph` | a flowchart, a pipeline, a split of stages (`decision`, `state`, `end` and `step` kinds) |
-| `network`, style `tables` | `schema` | tables with columns and example rows (the lesson and interview boards draw the columns only, two tables to a row, so keep each table's names short) |
-| `network`, style `states` | `states` | a lifecycle |
-| `network`, style `classes` | `classes` | a Build class diagram |
-| `network`, style `ring`, nodes of kind `place` and `key` | `graph` | a hash ring: servers' places and keys clockwise in the order written, a place of a server `group` with no label as one of its many places, and `lands`, `moves`, `copy` and `arc` lines (`formats/figure.json` layout.ring). Write a joining place in its slot with the stage that brings it, and its `moves` lines with it |
-| `network`, style `flow`, one node of kind `unknown` | `graph` | the question picture, `question` (below) |
-| `tree` | `tree` | a prefix tree or any hierarchy: each node names its `parent`, `end: true` for a node a word ends at |
-| `sequence` | `sequence`, or a flow | calls between parts, in order |
-| `row` | `cells` | a case laid out in strips: inputs, then outcomes; a strip's `then` is a caption under that strip, not an arrow to the next |
-| `grid` | `grid` | a table of answers, rows against columns (which call is taken in which state), or a board of cells |
-| `chart` of `bars` whose every value is one estimate | `bars` | sizes to scale |
-| `chart` of `bands` on an x axis of kind `number` or `time` | `bands` | things laid along one axis: a request's steps in time, work that overlaps, a budget's parts end to end |
-
-A number the engine writes from a value of 10,000 or more is grouped (82,890) unless it is an id, a year or a code, so write such a value as a number, never as text with its own commas.
-
-A card, a picture, a ring of plain nodes or a free network passes the format but the reading page can't draw it, and the check says so ("no reading-page drawing for…"). A chart is bars or bands, not both; series of kind `line`, `columns` or `points` have no drawing on the reading page yet. An HLD chapter's step 2 needs a `bars` (or `bands`) and a `schema` figure; each deep dive needs a `graph`, `sequence`, `cells`, `bars` or `bands` figure; an ML chapter's step 2 needs a `schema` and a `graph`.
-
-**Bands** lay spans along one axis, a row of spans to a band (at most four bands), and the reading page and the board draw them alike: a band's name on the left, each span with its words over it, the axis under every band. Use them where a thing has a place in time or in a total, and bars only compare sizes: a request's steps against its deadline, three lookups that run side by side and the step that waits for the slowest, how long a delete can still be read against how long an edit takes, a prompt's parts end to end against the window. Each end of a span is an estimate by id, a `given` value, or `null` for an end that runs off the axis; a sum of estimates (where a part ends) is a formula with `aside: true`, never typed, and a start at nothing is a `given` value of 0. Every estimate on one axis has the same unit, and `x.label` names it ("ms after the last keystroke"): the ticks are bare numbers, on the page and the board. Spans that overlap stack in the order written. Give a band `ends: half` when its spans are stretches of time or of a total: a span that starts where the one before it ended then shares its row, so the parts read as one bar with a mark at each joint; with the default closed ends two spans that share an end meet, and stack (right for intervals, where `[1,3]` and `[3,5]` share 3). A span that starts and ends at one value is a dot. A row case with cells holding numbers in place of positions ("pause, context, read, first line") is the sign a figure wants to be bands. Spans on one axis must be of a size to see: seconds of work against a target of an hour draw as a sliver whose words sit on the next span, and the layout gate refuses it; put the small part in the band's name and draw only what is comparable.
-
-**Three shapes with no form of their own.** Draw them with the forms above; a lesson's teacher marks them with cues.
-- *A numbered log* is a `row` with `index: true`: one strip to a partition, its name the strip's label, one cell to an entry, and an empty cell in tone `accent` last for the next write. Readers' places are the teacher's pointers, one to a reader, each with its own words.
-- *A time window* is a `chart` of `bands` on a `number` axis: a band of requests as dots, the refused one in tone `bad`; a band of fixed windows with `ends: half` and each window's count as its words; a band in tone `accent` for the sliding window.
-- *A map split in cells* is a `grid` of short cells: `•` for a point, a letter for the one searched from, given tone `accent` in the grid's `tones`. The teacher lights the eight neighbours. A cell split finer is a second small grid in the same scene; one grid can't split a cell inside itself.
-
-**The question picture** is the figure `question`, the first a lesson shows: who uses the system, the system as an unknown, what it serves, what changes, and the key numbers. Never a part of the answer: no box of the design, no store, no technique. Write it as a `network` of style `flow` with one node of kind `unknown`, and the board draws it in the system look (`formats/figure.json` layout.question). Step by step:
-1. *The unknown*: one node, `kind: unknown`, `label: '?'`, and a `note` of a few words for what it must answer ("which server holds it?"). It is drawn as a big ? in a dashed box.
-2. *Who uses it*, on the left: a node for each, with a line from it to the unknown. `kind: person` for people (a figure, its label and note under it), `kind: many` for many of one thing ("Calling services", a stack of cards); any other kind is one card. The `note` is a short line ("{{clients}} of them"); the line's `label` is what they send ("a key", "opens the link").
-3. *What it serves*, on the right: a node for each, with a line from the unknown to it. `many` again for a fleet ("Cache servers"), `link` for a short result shown as a pill, its label in the accent, `page` for a page the user lands on. With as many on each side, the sides pair off row by row, so write them in the same order.
-4. *What changes*, at most two: a node of `kind: event` with a line to what it changes, tone `good` for a change that must go well ("+{{batch}} join at a busy hour"), `bad` for a failure ("one dies"). It stands under that node with a short arrow up into it, so point an event at a side's last node or at the unknown.
-5. *The key numbers*, three or four: a node of `kind: chip` each, `label` the number (an estimate or a `given` value, alone) and `note` its words ("lookups a second"). They stand in a row under everything, in the order written. An estimate prints with its unit ("10M lookups/s"), so a note never says the unit again.
-6. *Stages*: a `setup` group `ask` for the unknown, the sides, their lines and the chips the question starts with, and a `setup` group `change` for the events and their chips. Every part keeps its place before it is shown, so nothing moves when `change` comes. Every part has an id the teacher can light: write short ones (`callers`, `servers`, `lookups`).
-7. *Size*: it must fit the page's 680. Names over about 150 px, line words over about 120 and chip words over about 150 wrap; the engine tries narrower wraps before it gives up. Keep labels to two or three words and notes to four, and run the check.
-
-
-**The whole system is the figure `diagram`.** An HLD or ML question has exactly one: a `network` of style `system`. Every other figure that draws one of its boxes names it with `of: diagram` and the same id, and gives it no label of its own, so a box has one name everywhere. A node id shared with another figure's node (through `of` or by the same id) can borrow its hover text on the reading page, so check the built text. A line between two such boxes, in any figure, must run along an edge of `diagram`, one way or the other. URL Shortener's counting figure first joined the browser to the redirect service, which the whole system doesn't, and the check caught it. A case figure that skips a hop on purpose (a phone straight to a service, the gateway left out) gives those parts actors or nodes of its own, with their own labels, not `of: diagram`, as URL Shortener's `merge` does. `diagram` reads left to right on the page and the board alike, laid out by the board (`docs/mac/modules/board.md`, "The system look"): clients on the left, then the entry, then what each calls. So the prose reads it from a client or "from the left", and names paths by what they do ("the serving path answers…, the learning path learns…") rather than by where they sit: the layout places them and may move them. Never drop a true edge of the design to clean the picture. Split the figure in two, or move the edge into a flow (a health check is a message in a flow, still true of the design).
-
-**Lanes and notes on `diagram`.** Every `service` and `worker` says `lane: write` or `lane: read`: `write` when it changes data (saves, inserts, updates, deletes, publishes, or builds and keeps something from the events it takes in), `read` when it only looks things up or serves them, `write` when it does both. A part that sends only a record of its own work (a click, a metric) to a queue isn't writing for that. A part that only passes calls on is judged by the calls it passes. Stores, queues, clients, edges and external parts have no lane. Add a `note` to a part only where a reader would wonder what it does or holds and its label doesn't say: at most 24 characters, plain words ("kept for days", "one copy per follower"), and a number only if the solution states it. Most parts have none. The check refuses a service or worker without a lane, a lane on any other kind, and a longer note. `jobs/verify/figures_lanes.py` proposes both for a figure that lacks them, from the edge labels and hover texts and then the Claude Code CLI; read what it writes against the chapter.
-
-**A flow** is a `sequence` with `numbered: true`, a `detail` on every message, and every actor `of: diagram`. The details become the numbered list under it on the page; the board never shows them. A message that only sometimes happens sits in a `frame`. Keep a flow to six lifelines or fewer, with short actor and message labels (both count toward the width): seven lifelines drew 868 wide against the page's 680, and six with long labels, 686 to 701. Say the rest in the text. A flow or graph network fits about three boxes in a row in 680, and separate parts of a graph are drawn side by side, their widths adding up. Back edges (loops) widen a flowchart, so use end nodes. A numbered sequence counts as a flow, and every flow must be in step 3, so a deep dive's sequence is un-numbered. Step 3 of the chapter shows `diagram` and at least one flow. A Build question has no `diagram` and no flows: its sequences are plain sequences with their own labelled actors.
-
-### Titles and captions
-
-The `title` is required, at most 60 characters. It names the figure's subject, or the question it poses, never its result: "Two owners shorten one address", not "Hashing makes clashes"; "Opens against creates, to scale", not "Reads dominate". The board draws the title and the teacher's sheet names the figure by it from the start of a lesson, so a title that states the result gives the answer away before the learner has it.
-
-A `caption` is optional, at most 120 characters, and only for the reading page, which shows the title when there is none. The same rule holds: it says what is shown, never what follows. The chapter's prose says what to notice.
-
-### Reveal groups and their roles
-
-Every figure has `reveal`, a list of groups. Each group has an `id` and a `role`; with two groups or more, each also has a `label`, a few words saying what it adds ("a cache for opens"). A group id may not be `as`, `to`, `all` or `named` (`all` is the address of the whole figure). A part names its group with `reveal: <group id>`; a part with none is in the first group. A part never shows before what it hangs on: an edge comes with the later of its two ends, a line with its box, a message with the later of its actors (`formats/figure.json` reveal.hangs). So an edge needs no `reveal` of its own, unless it is to come later still. A chart's points (bars) and a table's lines can carry their own `reveal`, so one figure can serve two lesson steps. A group that no part belongs to is refused, so the first group must keep at least one part without a `reveal`.
-
-The roles say what showing a group gives away, and they run in this order, never back:
-
-- `example`: a concrete case, an input, a request or sample rows, with no part of the design in it and no outcome. A lesson shows it at any time, and an interviewer may put it up.
-- `setup`: what a question to the learner starts from. It may hold parts of the design they have already reached. A lesson shows it before it asks.
-- `answer`: what the learner is to work out, a part of the design or the outcome of a case. A lesson shows it once they have said it or asked.
-
-Most figures are one of these patterns. Find yours before writing the figure:
-
-| The figure is… | Its groups | In the examples |
-|---|---|---|
-| A design built up a step at a time (the whole system, a pipeline, a model's parts) | a `setup` of what the question starts from, then one `answer` group for each step, each labelled with what that step adds | `diagram`, `funnel`, `heads` |
-| A case | an `example` group with the case, then an `answer` group with its outcome | `hash`, `dedupe`, `session`, `scan` |
-| A walk through one request or one call | one `answer` group with `each: true`, so the teacher adds a message at a time | `open`, `create`, `serve`, `arrival` |
-| Estimates, a chart of sizes | one `answer` group: the learner works them out | `load` |
-| A situation, then what the design does | a `setup` with the situation, then an `answer` | `allocator`, `merge` |
-| A Build class diagram | see "The class diagram" under Build | `classes` |
-
-A figure whose setup and answer are two steps of talk apart (a setup, a question, more setup) is two figures.
-
-**An example group holds no design.** No box of the system, no class, no outcome, no hint of the fix: only what the question or the interviewer could say. "Who shortens which address" is an example; "the hash each one gets" is not. The check can't tell, so the reviewer checks it.
-
-### Binding every number
-
-No number is typed in a figure. A number is one of three things:
-
-1. **An estimate** of `solution.yaml`, by its id: `'{{code_length}}'`. Anything that follows from the question's sizes is an estimate: a rate, a size, a count of servers, a code's length. Never put one in `given`. A Build question has no estimates.
-2. **A value of the file's `given` block**, shown with `'{{given.name}}'`, or `'{{given.name[0]}}'` for one item of a list. This is every value you chose: example rows, ids, times, dates, a status code, the size of an alphabet, a block of numbers. One block for the whole file, at most 64 names, each a word of letters, digits and underscores. A value is a single value (a number or a text) or a list of them, never a mapping: the check can't read a path into one yet. Every value in it must be shown by some figure.
-3. **A formula over given values**, in the figure's `data.derive`: `name` and `formula`, in the solution's formula language (Parking Lot's `hours` figure: `ceil(stay_1 / per_hour)`). The result is shown like a given value, `'{{given.hours_1}}'`. A formula holds no number of its own, and its name is never a given name. Use it wherever a value follows from others: a writer who works out a value and types it into `given` has hidden a sum where no code checks it.
-
-**What counts as a number.** Any run of letters and digits that starts with a digit, outside a placeholder: `10`, `429`, `9h`, `250ms`, `2026-11-05`, the `1` in `S-1`, the `81` in `r-81f2`, the `2` in `HTTP/2`, the `62` in "base 62", the `7` in the code `7DzytLm`. A run that starts with a letter is a name and needs nothing: `p99`, `e1`, `v2`, `n9hrnPy`. So a name or an id that starts with a digit, or holds one after a hyphen or a slash, is a given value: Parking Lot keeps its spots `S-1` and `M-2` there, and Video Recommendation its request id `r-81f2`. When unsure, bind it; the check lists every typed number it finds.
-
-An estimate's value is built with its unit (`1K`, `500K updates/s`), so the text round the placeholder must not say it again: "{{candidates}} pages" read "1K pages pages". This holds in a figure's words too: the board shows `{{wait}}` as the page does, "10 min", so write "{{wait}} at most", never "{{wait}} minutes". Only a chart's value and other bound values take the bare number. The check fails a placeholder whose next one or two words repeat a word of its unit, singular or plural ("{{flagged}} severe items" read "4 items/day severe items"), in the chapter, the figures and the dossier. Say the unit once, in the assumption's `unit`, and never write a unit after a placeholder. No suffix either: "{{candidates}}th" read "2K itemsth", and the check doesn't catch it. Pick a unit word that can't be read as a part of the design: "counters" as the unit of a summary's entries read as machines. Labels of assumptions and formulas are at most 80 characters.
-
-`numbers: typed` is refused in this file. There is no other way past the rule.
-
-### YAML
-
-The check reads the file with the strict YAML reader, which fails a mistake loudly where the fast one would guess. Write it so the traps can't bite:
-
-- **Parts may be inline mappings,** as the examples write them: a node, an edge, a group, a message, a line, a cell (`{id: lb, label: Load balancer, kind: edge, reveal: paths}`). One part a line keeps a figure easy to read.
-- **Prose goes in block style:** a figure's `title` and `caption`, and every sentence of the dossier, one key a line. A part's `detail` or `note` may stay in its inline mapping, quoted.
-- **Quote, in single quotes, any text that holds** `:`, `?`, `,`, `#`, `{`, `[` or `{{`. Inside an inline mapping a bare `,` ends the value, a `: ` starts a new key and a `?` can be read as a key; a text that starts with `{` or `{{` is read as a mapping, so every placeholder is quoted: `label: '{{given.found}}'`, `value: '{{write_qps}}'`, `{text: 'garage: Garage'}`, `{label: 'free? fits(small)?'}`. Parking Lot's last one passed the fast reader unquoted and failed the strict one.
-- **Quote a word YAML reads as something else:** `yes`, `no`, `on`, `off` (as booleans, even as ids: never use them as ids or values unquoted), `true`, `false`, `null`, and a status code or other number you mean as text (`found: '302'` in `given`).
-- Inside single quotes an apostrophe is written twice: `'Only if this server''s numbers have run out'`. Don't use double quotes: a backslash in them starts an escape.
-- Inline lists (`[a, b]`) are for ids and plain words: `columns: [code, day, opens]`, `figures: [hash, retry]`. An item with any of the characters above is quoted, as the example rows are.
-
-The same traps bite `solution.yaml`: quote every formula (`formula: 'max(a, b)'`, the comma ends it otherwise), and every inline label and note. What the mistakes look like in the check's output, since the messages don't name the cause:
-
-| The message | The cause |
-|---|---|
-| A YAML traceback ending `expected ',' or '}', but got ':'`, with a line and column | an unquoted `: ` in an inline mapping |
-| `Additional properties are not allowed ('…' was unexpected)`, quoting some words | an unquoted `,` split the text; the words quoted are what came after it. Look in a formula's `max(a, b)`, a label or a note |
-| `'(' was never closed`, or a formula that fails to parse | the same comma, inside a formula |
-| A value that reads as a mapping | an unquoted text starting with `{{` or `{` |
-| `exponent too large` | a power above 64 in a formula. Split it: `((1 - p) ** (shards / 2)) ** 2` for 100 shards |
-| A cue or a part that won't resolve | a part named `all`, which a cue reads as the whole figure. Never use `all` as an id |
 
 ## chapter.html and figures
 
@@ -368,48 +42,10 @@ The dossier names figures by id (`hash`), or by id and one of its groups (`diagr
   - `goal`: the exit test, what the learner can say or do before the lesson moves on. Write it as something you could check in a transcript: "Splits creating from opening, each sized for its own load", "Works out both rates and says the system is mostly reads". Never "understands caching". A Socratic lesson asks each step one deciding question, worked out from its goal while the lesson runs, so the goal names the idea the step decides.
   - `figures`, for most steps: what goes up in it. Name the whole system's groups across the steps in their order (`diagram:start` in the first step, `diagram:cache` in a later one). The board keeps the map up from its first group and grows it in place as each group is named, lighting that part (docs/mac/modules/board.md § A lesson's map). How to write a lesson that builds the map is under "A system design lesson that builds its map".
 
-  Don't write a question step, a whole-system step first, or a recap. A design walkthrough opens with "The question" of its own: the problem in plain words, with the figure `question` up, else `load`. Then, when its steps show `diagram`, comes "The big picture": on the map as far as your first step's group of it, or on `diagram:all` when your first step names no group. It ends with a recap of its own on `diagram:all`. A Build lesson whose steps show `classes` opens on the classes' map, `classes-map:all`, with no question step. Your first step comes after these.
+  Don't write a question step, a whole-system step first, or a recap. A design walkthrough opens with "The question" of its own: the problem in plain words, with the figure `question` up, else `load`. Then, when its steps show `diagram`, comes "The big picture": on the map as far as your first step's group of it, or on `diagram:all` when your first step names no group. It ends with a recap of its own on `diagram:all`. A Build lesson whose steps show `classes` opens on the classes' map with no question step: as far as the group of `classes` its first step names, so a lesson that builds the classes up one at a time doesn't show them all first, or whole (`classes-map:all`) when its first step names none. Your first step comes after these.
 - **The question's picture** (`question` in `figures.yaml`, optional): draw the question, not the answer. Put in the people and outside systems that use it, what they do, and the three or four numbers that shape it, as labels from `given` or estimates. Name no part of the solution: no store, queue, cache or service of the design. A network of the actors around one plain node for the system, or a picture, both work. The lesson's first step shows it; without it, that step shows `load`.
 - **Numbers in the dossier** are estimates, `{{id}}`. The dossier can't name a given value, so a push or a probe that uses a figure's case says its values in words that match the figure ("eighty-four last minute, thirty so far"), and the reviewer checks they agree.
 - **`neverReveal` and `safeWords`**: hold back the names of the strong answer's ideas. A held-back phrase may not appear in a figure's title, in a group label, or in any text of an example or setup group, since the sheet gives those to the voice from the start (a figure whose groups all name a stage waits for that stage). The check matches a phrase where a word starts, so "exploration" also catches "explorations". Give each phrase of `neverReveal` a `safeWords` entry, in block style: `for`, the phrase, and `say`, words that name the thing without giving it away ("the numbers a server holds" for "blocks of numbers"). Those words must hold no held-back phrase.
-
-## A design question written as a story
-
-A design question can be written as a story instead of a chapter: an outline first, then the files that tell it. A folder with `outline.yaml` is one, and its checks are its own. What each file holds is in `catalog-format.md`; the schemas are `catalog/schema/system-design-*.schema.json`. A chapter question keeps its files until it is rewritten; the two never mix in one folder.
-
-1. **Write `outline.yaml` first,** from the question alone, and have it read before any prose. It owns the step ids every other file names. Each step says its reason, its idea, its cost, what it leaves open, the numbers and pictures it uses, the one term it teaches (or null), the question that decides it (`ask`) and its exit, which becomes the step's check-yourself question.
-2. **Write `numbers.yaml`:** the values given, then the sums worked out from them, as an estimation block is written today. Only the numbers that decide something are shown; the rest may stay `aside`. Write units as words ("views a second"): the story says a number in words ("2 million views a second"), and the board writes it short ("2M views a second").
-3. **Write `figures.yaml`.** The growing map is the figure `diagram`. Its groups are named after the steps that add them, in the outline's order, plus `final` if the last stage adds a part. A step with no group of its own shows the latest earlier stage. Every other picture of the outline is a figure here, with the look the outline gives it.
-4. **Write `terms.yaml`:** each term's standard name, a plain meaning of a few words, and the step that teaches it. Mark `held_back` what a candidate should name first, with `say_instead`.
-5. **Write `solution.md`.** Its headings are fixed: `## The question {#question}`, `## What we're building {#scope}`, `## The numbers that matter {#numbers}` (only when the outline lists `numbers_that_matter`), then `## Step N: <the outline's title> {#<step id>}` for each step in order, `## The final design {#final}`, `## In the interview {#interview}`, `## Recap {#recap}`, and `## Go deeper {#go-deeper}` with a `### <title> {#<id>}` for each deep dive. What it may hold:
-
-   | Write | What the build puts there |
-   |---|---|
-   | `{{peak_events}}` | the number in words, with its unit |
-   | `{{fig:merge}}` | "Figure 4", the number of that figure's placement |
-   | a line `{{figure: merge}}` | the figure, drawn, numbered, with its caption |
-   | a line `{{figure: merge@random}}`, `{{figure: map@heap}}` | the figure as it stands at that group; the map at that step's stage |
-   | `> Think first: <question>` | the step's think-first question; the rest of the step opens behind it when the reader's switch is on. One per step |
-   | `> Know first: <text>` | a box for a concept the step leans on |
-   | a line `{{levels}}`, in the interview section | what mid, senior and staff reach, from `interview.yaml` |
-   | a line `{{check-yourself}}`, in the recap | one question per step, from the outline's exits |
-   | `[heaps](pattern:heap)` | a link to a pattern page; no other link |
-
-   Also paragraphs, `-` and `1.` lists of one level, pipe tables, fenced code (`sql`, `json` or `text`), `**bold**` for a term's first use, `*italic*` and `` `code` ``. No raw HTML. The reader puts the map beside every step at its stage, so you needn't place it.
-6. **Run the checks** (`local.sh check <id>`, or `python jobs/verify/system_design.py <id>` while you write), then build the question and read `q/<id>.json`: `story.sections` is the page, `chapter` the same page for today's readers.
-7. **Run the readability list,** `jobs/local/local.sh readability <id>`, and rewrite what it lists: long sentences, big paragraphs, crowded numbers, more than one new term in a step, the cut phrases, em dashes and noun stacks. It lists lines; it never scores.
-8. **Write `lesson.yaml`, `interview.yaml` and `practice.yaml`** from the same steps (catalog-format.md says what each holds). Hints live only in practice's checkpoints, three each, from a nudge to the answer.
-9. **Run the checks again,** then review and land (below).
-
-What the check refuses, beyond the schemas:
-
-- headings that aren't the fixed ones, or steps not the outline's, in its order, with its titles;
-- a `{{id}}` that is no number, a given used nowhere, a step that doesn't show a number its outline line lists, and a number's computed text typed by hand (a worked example's own value, a `given` of figures.yaml, may be typed);
-- an outline picture never placed, a placement or a picture reference (`shows`, `board`) that names no figure or group, and a figure never shown;
-- a term said before the step that teaches it, and a held-back term in the interviewer's spoken lines (opening, answers, probes and pushes), a figure's title or caption, or an example or setup group's label;
-- a lesson without every step in order, an interview path that misses a step or runs outside 35 to 60 minutes, and a rubric without its track's six rows;
-- a figure that doesn't say its look, sketch or clean;
-- an outside site, math markup, and a figure that can't be drawn at the page's width.
 
 ## A system design lesson that builds its map
 
@@ -434,7 +70,7 @@ A lesson can put the whole-system map up a box at a time, light each part as it 
 
 The question folder is `catalog/questions/system-design/hld/<id>/`.
 
-1. **Write the outline, then decide the design,** before any file: the story ("One story per question", above), the requirements, the scale, the final system and the two or three deep dives. Most rewrites came from finding the design halfway through the writing.
+1. **Write the outline, then decide the design,** before any file: the story (writing-stories.md, "The outline"), the requirements, the scale, the final system and the two or three deep dives. Most rewrites came from finding the design halfway through the writing.
 2. **Write `solution.yaml`:** the estimates (assumptions and formulas), then `commonMistakes`, `vocabulary` and `rubric`. The schema caps them: 3 to 32 assumptions, 3 to 32 formulas listed as sums (up to 16 more may be `aside`, worked out only for a table or to place a figure's parts), 3 to 6 each of `commonMistakes` and of the rubric's strong and weak lists, 6 to 16 vocabulary terms of 40 characters or less. Write to the caps from the start; a pilot lost rounds to them. Then check that each claim you mean to make holds at these numbers: a node 23% full does not "evict once full", a 1.2x overload is not one "copies can't absorb", and a stampede rate is the one after the near cache. A failure case that is not a failure at the estimates is a wrong lesson. Size what the design depends on (the logs, the labels) too, leave headroom in fleet sizing (N+1, a target utilisation), and give every claim a number or drop it.
 3. **Write `figures.yaml`.** First `diagram`, with its groups in the order the design is built up; then the flows, each actor `of: diagram`; then the figures of step 2 (the bars of the estimates and the tables) and of each deep dive. For each figure, pick its pattern of groups, write its title, and put every chosen value in `given` as you go. A figure shown at one lesson step must not hold the answer parts of a later step: the whole schema at the sizing step gave the version columns away. Split a table figure into reveal groups by lesson step.
 4. **Write `chapter.html`,** five steps in order, to the standard in `catalog-format.md`, telling the outline's story inside them: in step 3, grow the design from the simplest one that works, a step at a time, and end on the whole system. Put every number in as `{{id}}`, and every figure in with a sentence that says what to notice. For each fix, write the line "what can still go wrong": a mechanism has limits of its own (a delete marker's lifetime, eviction, a restart), and they are the second push. Where a ring gives each node many places, there is no single "next node"; don't write as if there were. Decide every choice an interviewer would leave open, in the chapter.
@@ -509,6 +145,7 @@ An ML round is talked through on a board, like HLD: no code, nothing to run. Wha
    - `diagram` has two paths: a request being answered, and data becoming a trained model. Its groups: the request as setup, then one answer group for each part (finding candidates, scoring, rules, learning).
    - Two flows, `serve` and `learn` in the example. Keep each to six lifelines or fewer, or it goes over 680 wide; say the rest (stream jobs, index rebuilds) in the text.
    - Figures that taught well in the pilot: a `tables` network of one training example with every label column; a `flow` network of logs becoming labels and features; a `row` scoring one session under two labels (an example, then the verdicts); a `flow` network of the stages with sizes as estimates; a `flow` network of the model's outputs feeding one score; a `row` for position.
+   - Draw what an ML answer usually leaves as words, each at the step that needs it (Payment Fraud Detection, the story example for ML, has them all): a metric tree, a `flow` network from the business goal down to the online measures, the model's target and the offline measures, guardrails beside (step 1); a label timeline, `bands` on a day axis from the decision to when each label is final (step 2); training-serving skew, a `flow` network of the served values logged into the training row and a recompute compared with them (step 2); a gate ladder, `bands` of the gates in days for a routine refresh against a new design (step 4); a monitoring join, logged decisions joined with outcomes as they mature, with the earlier alarms beside (step 5); and the feedback loop, a `flow` network from score to action to what is observed to labels to the next model, ending on an end node rather than a back edge, marking where the blind spot enters and what cuts it (step 5). These are recommended, not checked.
    - Ids, times and counts in example rows are given values (`r-81f2`, `2026-11-12 19:04`, `412`).
    - Each stage of a cascade or funnel needs its input count and its cost on that count, and what cuts the candidates before each model. Units must hold: core-days are not days, and a cost "split over cores" must need splitting.
 4. **Write `chapter.html`.** Steps 2 to 4 hold the deep dives, each under an `h3`; anything else in those steps goes under an `h4` and comes before them. Step 1 has two written tables (goal to label, metrics). Step 3 says how the deadline is shared between stages. Step 4 opens with a table of the offline gates and the experiment.
@@ -517,54 +154,7 @@ An ML round is talked through on a board, like HLD: no code, nothing to run. Wha
 7. **Write `dossier.yaml`.** The rubric has one row for each of `framing`, `dataAndFeatures`, `modelChoice`, `evaluation`, `servingAndMonitoring` and `communication`, and each row must match what the chapter teaches: what the logs can't show belongs to evaluation; drift and fallbacks to serving. The interviewer's notes must agree with the round's minutes (6 for framing, 9 for data, 10 for the model, 11 for the deep dive, 6 for evaluation and monitoring). Hold back the names of the techniques the strong answer reaches (in the pilot: two towers, position bias, exploration, long watch), never a word the statement uses, and keep them out of titles and labels: the pilot's embedding figure is titled "Finding videos close to a viewer's taste". Figures, pushes, the lesson and safe words as for HLD.
 8. **Run the checks, all five. Review, then land.**
 
-**What the review of the pilot found,** so look for it before a reader has to:
-
-- The model's outputs didn't include the main label, and a label had no column in the example. Check that every output has a label column and every label an output, and that the score formula is said once and used the same everywhere.
-- Watch time was added to probabilities as it stood. Say how a quantity is scaled before it is combined.
-- Training-serving skew was covered only as "don't look features up later". The fix to state is logging the features the model served and building examples from them, with a check that compares them with a fresh computation.
-- Exploration called "unbiased" without saying it is randomized and its chances logged and used as weights.
-- Only position bias named. Labels also exist only for what the old system showed (selection bias); the fixes are exploration and labels independent of the old order.
-- One gate for everything. A routine refresh is gated by offline checks, a shadow run and guardrails; a new design by interleaving and a week-long experiment. Say both, and how offline metrics on unjudged results are graded or reported.
-- A cold-start reason that contradicted the chapter's own figure (a content tower, yet "learned from watches it doesn't have").
-- Two numbers that doubled their unit in a sentence ("2M videos/day arrive daily"), which the check misses when the repeat is further than two words on or in other words.
-
-**What the next ten found,** on top of the pilot's list:
-
-- A score added two chances where one was conditional on the other (an interview given an application, added to the application chance). Multiply them, and say which population each head trains on.
-- A label that settles late (a return window, a refund, a retention window) held back every prediction. Split it: the fast part trains once it is final, and only the slow part waits.
-- A threshold figure whose "worst group" took the lowest cutoff. When a match is accepted above the threshold, the group that needs the highest threshold is the worst, and one threshold for everyone is the maximum.
-- A cost sum read as time ("scoring would take 200 core-seconds, however many cores we add"). Core-seconds split over cores; say how many cores the deadline would need.
-- A hard contact cap that also stopped security alerts. Rule-bound messages count toward a cap but are never held by it.
-- A figure of the model's outputs fanned five boxes into one row and drew 964 wide. At most three outputs side by side; fold the minor ones into one box.
-
-**What the senior interviewer's read of the next sixteen found,** on top of both lists:
-
-- A training set sized with labels for rows nobody ever looks at (sampled clears, unanswered candidates). Only reviewed, confirmed or randomly sampled rows have a label; size the set from them and weight the random ones by their chance.
-- A holdout redrawn every week, so one person sat in both arms. Draw arms once, by a stable hash of the unit.
-- A test split by time when the unit (a person's series, a store) spans the split. Hold out units, not weeks.
-- Retraining on rows the model's own action changed (an offer, a block). Leave the treated rows out, or train on the untreated arm with weights.
-- Quantiles added across stores as if they were means. A total is a sum of expected units, never of medians.
-- Coverage or recall read from data the system censors (sales capped by a stockout, labels only for approved loans). Count the censored rows as misses, or say how the gap is estimated.
-- An experiment whose main metric came from a sample too small to move it, or a slow label it cannot see in its length. Size the sample in an estimate, or move the slow metric to a replay or a later read.
-- A model trained on every window but run only on the windows a cheap pass flagged. Train each stage on what reaches it.
-- A zero-miss test that the stated recall would fail most of the time. A rule-of-three bound holds only if the true miss rate is well under the target; say what happens on the first miss.
-- Most pushes copied the chapter's own interviewer follow-ups word for word. A push must test something the chapter does not answer in the same words, and its answer goes in `goodAnswer`.
-
-## Starting a new kind of question
-
-Every kind moves to the story way in the same order the first one did. Most of it is already decided in "How an explanation reads"; the work is finding what this kind does differently.
-
-1. **Study how the kind is taught.** Read across many open explanations of it, not one: for each, note its way in, its length, how often it shows a picture, what it shows first, and whether it says what each level should reach. Measure this kind's current solutions the same way, and a lesson or two. Put the findings in the pull request description, in our own words. Never copy text, pictures or examples.
-2. **Decide what's different,** and say why in the pull request:
-   - the ways in it uses most ("Every kind" above is a first guess);
-   - which anchors change: a coding question ends on the final code, a Build question on its class picture, a SQL question on its final query;
-   - its growing picture: the map for a design, the data flow for ML, the class picture for Build, the data structure on a tiny input for coding, the tables and the result for SQL;
-   - which of today's files it keeps: tests, runnable solutions and wrong ones, a Build blueprint and its reference stay;
-   - its interview phases, minutes and rubric;
-   - the picture kinds its first question needs that the engine can't draw yet.
-3. **Build alongside one pilot question:** the file formats and their checks, the pictures, the reader on the site and in both apps, and the teacher's rooms. Fix the built JSON's shape first and post a sample, so the reader and the rooms can start before the pilot's files exist. Both apps change together.
-4. **Write the pilot through every check** in "How it's checked", in order, starting from the outline. Look at every page in the reader before anyone reviews it. A maintainer reads it in full, takes the lesson and tries practice before more are written.
-5. **Then five more, each a different way in,** so the kind doesn't drift into one template. Add what the reviews catch to "What reviews keep catching", then lock the kind's section on this page and roll out.
+What readers caught in the ML questions is in [writing-ml.md](writing-ml.md).
 
 ## A new kind of design round
 
@@ -592,24 +182,27 @@ A Build solution has two halves: the blueprint, which makes the question a Build
 
 ### The class diagram
 
-It is one figure in `figures.yaml`, a `network` of style `classes`, checked against the reference code. Parking Lot's `classes` is the example.
+It is one figure in `figures.yaml`, a `network` of style `classes`, checked against the reference code. Vending Machine's `classes` is the example.
 
 - **A box per class** that teaches. Leave out helpers that don't. `label` is the class's name as the Java reference has it; `layer` sets its column, so ownership reads left to right, with the parts a twist adds below; `kind: interface` for an interface.
 - **Its job,** as `kind` on a class that isn't an interface, picks its fill: `front` for the class the tests call, `logic` for one that runs the rules, `data` for one that only holds values, `rule` for a rule or strategy that can be swapped. Leave it out and the board guesses (an interface or what implements one is a rule, the one class nothing holds is the front, a class with fields and no methods is data, the rest logic); write it where the guess is wrong. A sequence actor with the class's label wears the same fill.
 - **Its job in words,** as `note` on every class: two to four plain words, drawn in its box under its name, on the map too ("keeps the marks", "says who won", "what the tests call"). It is what the learner reads on the map before any member, so say what the class is for, never how.
 - **Members** go in compartments titled exactly `fields` and `methods`, one `text` a line. Keep them short (`pick(spots, size)`, `Map<plate, Ticket>`), because three boxes in a row must fit in 680. Write every field the code has: the board leaves out a field whose type is a class the box has a line to, and spells a method an interface already shows as `name(…)`. Every member with a colon or a comma is quoted: `text: 'garage: Garage'`.
 - **Relations** are edges with a `kind`: `owns`, `uses`, `implements`, `holds` or `knows`, and `many: '*'` where one holds many.
-- **One group per stage.** The first group is the design before any stage, role `answer`, labelled. Then one group for each stage that adds a class or a member, role `answer`, with `stage:` naming the stage's id in `build.yaml`. A class or a member a stage adds carries `reveal:` with that group. A stage that adds nothing has no group.
+- **One group per stage, or one per class.** The first group is the design before any stage, role `answer`, labelled. Then one group for each stage that adds a class or a member, role `answer`, with `stage:` naming the stage's id in `build.yaml`. A class or a member a stage adds carries `reveal:` with that group. A stage that adds nothing has no group. A chapter that builds the classes up one at a time gives each class its own group instead, in teaching order: the first class alone in the first group, then a group for each class or member after it, each naming the stage that brings it, so a stage may have several groups. The lesson then opens one class at a time on the map. Elevator's `classes` is the example.
 - **The map.** The build adds `<id>-map` after each class diagram: the same classes, relations and groups, without members (most class diagrams don't fit the board whole at a readable zoom, and 60 of 69 did without members). Never write one. A lesson teaches on the map, not on the class diagram: it stays up beside the notes, lights the class a step is about, opens one class in place with the members taught so far, and shows what a stage touched (the classes lit, `+ method` on each, `new` on a new class). The full class diagram goes up only when the learner asks for it.
 
 ### The chapter
 
 1. **Draw the class diagram first** (above).
 2. **Add the other figures:** a `sequence` of the main call (one `answer` group with `each`), a `states` network where something has a lifecycle, and the figure of each stage's idea. A Build question has no estimates, so every number in these, a time, a spot `S-1`, a fee, is a given value or a formula over them.
+   - **A picture at each decision.** Where a class has a tempting choice and a better one (a queue of presses against a set, two flags against one state, an `if` on a mode against a part the class is handed), draw the case where the tempting one fails: a picture drawn by hand of the same input both ways, a `row` of it, or a `grid` of what each choice allows.
+   - **A verification trace.** A `row` of one run: the calls as the `example` group, the state after each as the `answer`. Take every outcome from running the Python reference, never from working it out.
+   - **The race,** for a question with threads: a `sequence` of two callers whose calls overlap, and a `chart` of `bands` of who holds the lock when.
    - **Draw the idea in the form that fits it:** a `grid` for which call is taken in which state, a list of steps as a `sequence`, a timeline as `bands`, rows of data as `tables`.
    - **A `row` is only an example, then its outcome:** an `example` group of the input, then the `answer`. A row whose strips are not a case is the wrong form.
    - **State arrows carry plain words,** what happens ("a mark on the line", "last stop"), never a return value (`move: false`) or a call.
-3. **Write `chapter.html`,** every part your formats need, in the fixed order, each figure in place with `data-figure`. Take code from the reference with `<pre data-code="Class.method">`, never retyped. Cut `design` in `build.yaml` down to `overview`.
+3. **Write `chapter.html`,** every part your formats need, in the fixed order, each figure in place with `data-figure`. Tell it as a story inside the parts, as writing-stories.md says: in `classes`, go from the nouns to the classes, then one class at a time, each with its state, its tempting choice and the better one with their picture, and its members; the classes table comes last, as the summary. A pattern comes in at the change that earns it. `flows` ends on the trace. The check doesn't enforce this order. Take code from the reference with `<pre data-code="Class.method">`, never retyped. Cut `design` in `build.yaml` down to `overview`.
 4. **Run the checks** 1 to 3 until they pass (`lld_build.py` for check 1). When the check says a class, field or relation isn't in the code, either the diagram is wrong or the two references disagree. Fix the diagram, or rename in the reference so both say the same thing. Never change a test.
 5. **Look at it in the app,** in light and dark, at the room's width and the question page's. Bundle the catalog with `mac/scripts/bundle-catalog.sh`, build, then run `.build/debug/OpenGrindApp --build-tour --build-tour-question=<id> --demo --snapshots=<dir> --catalog-dir=<mac>/build/catalog --appearance=light` (and `=dark`) from `mac/`. It photographs the rooms in each format and saves `chapter-<format>.html`. Open each of those full length at 680 and 420 wide. Headless Chrome won't make a window narrower than about 500, so load the page in an iframe of the width you want. Look at every figure.
 
@@ -623,7 +216,7 @@ Write it last: it leans on the chapter and the code, and only a question with a 
 4. **The hint ladder is about the design,** gentlest first, each with when it fits. Never put a later stage or a twist in a hint: in the first mocks the interviewer used a hint that named chargers in class design, which gave the third stage away.
 5. **Tie each deep dive to the stage whose code it needs, and each follow-up to its twist.** The chapter's twists part has the answers. Each deep dive names its figures (a stage's group of the class diagram, `classes:chargers`, for a stage's dive) and has a push.
 6. **Hold back** the pattern's name, the reference's class names, and the words of a later stage or a twist. Nothing the candidate reads from the start, figure titles and group labels included. Safe words for each.
-7. **Write the lesson** in this shape: the map, one call through it, then each step opens the class it is about, its life (the states figure), what each stage touched, short stops for the edge cases, the code, and a recap on the map. A step names the class diagram's groups (`classes:boards`), which the lesson shows on the map. For the whole shape name `classes-map`; never the whole `classes`, which goes up only when the learner asks. Don't write the recap: the app ends every lesson on the map.
+7. **Write the lesson** in this shape: the map, one call through it, then each step opens the class it is about (or, for a chapter built up one class at a time, the map grows a class a step, from the group the first step names), its life (the states figure), what each stage touched, short stops for the edge cases, the code, and a recap on the map. A step names the class diagram's groups (`classes:boards`), which the lesson shows on the map. For the whole shape name `classes-map`; never the whole `classes`, which goes up only when the learner asks. Don't write the recap: the app ends every lesson on the map.
 8. **Run the checks, all five.** `lld_build.py` also refuses a class that isn't in the Java reference, a joined-up name the code and the chapter don't have, a clarification that repeats a requirement, and a held-back word said too early: in a clarification, a wrong design's case or probe, or a first-stage deep dive, and a later stage's word in a hint.
 9. **Run mocks,** an interview and a Learn session for a strong, an average and a struggling candidate, and read the transcripts (the command is check 5, with `--build-format`). Look for a later stage or a twist named early, a design graded while it is made, hints out of order, a claim the code doesn't support, and the interviewer reading its instructions aloud. A dossier fix is usually a sharper probe or hint; a prompt fix goes in its own pull request, with the transcript that showed the need.
 
@@ -634,18 +227,6 @@ Write it last: it leans on the chapter and the code, and only a question with a 
 - A guarantee the code only keeps by agreement, stated as if the code enforced it.
 - In a format without stages, wording that leans on stages ("what the second stage added").
 - A class the text relies on missing from the diagram.
-
-### A concurrency question
-
-About ten Build questions are about threads: a blocking queue, a thread pool, a concurrent map, a cache with a time to live, a job scheduler, a durable writer. The runner calls the thin class from one thread, one call at a time, and a test must have one right answer. So threads become data, and the format stays as it is.
-
-1. **A thread is an argument.** A call that a thread makes names it (`put("p1", 7)`), so a test is a script of who does what, in order. That script is the interleaving the test is about.
-2. **A wait is state, not a block.** A call that would block returns at once and says so (`"waiting"`), and the class keeps that thread in a waiting list. A later call that frees room or brings an item wakes waiters in an order a requirement states (first come, first served), and its answer, or a method like `woken()`, says who. Nothing in the reference ever blocks, sleeps or starts a thread.
-3. **Time is an argument too.** Timeouts, a time to live and due times come in as whole numbers on the calls, or through an `advance(now)` method, never from a clock.
-4. **A race is two calls that overlap, written as halves.** Where the lesson is a race (two threads load the same missing key), split the operation into the steps a thread takes (`begin_load` and `finish_load`) so a test can put another thread's call in between. The answer shows the lost update, or that the design prevents it.
-5. **An invariant method checks what must always hold** (every item out once, in order; no key half-written), and the tests call it after each step that could break it.
-6. **Locks that never wait stay real.** A lock taken and released inside one call can't block a single thread, so the reference keeps the real locks there (`ReentrantLock`, `threading.Lock`), and the diagram shows them. The chapter's concurrency part then shows where they sit, and the real blocking version (a condition variable, `wait` and `notify`) in a `<pre data-lang>` pair, as code to read; the reference's waiting list is the same logic made visible.
-7. **Formats.** Classic and machine coding suit them all. Offer implementation only when each stage adds behaviour a test can see; its `stages` part then says where the locks go in each stage, since the concurrency part is for classic and machine coding.
 
 ## An app task
 
@@ -781,10 +362,10 @@ The other written questions keep their figures in `solution.yaml` or `build.yaml
 1. **See the draft:** `python jobs/verify/figures_migrate.py catalog/questions/system-design/<track>/<id>` prints the `figures.yaml` it would write and a list of what is left to do. Read the list.
 2. **Write it:** the same command with `--write`. It writes `figures.yaml`, takes `highLevel` and `figures` out of `solution.yaml` (or `figures` out of `build.yaml`), and renames the chapter's figures to `data-figure`. The draft does not pass the check yet.
 3. **Then by hand, figure by figure:**
-   - **Split the groups by role.** The draft makes one `answer` group where a figure had none. Find the figure's pattern ("Reveal groups and their roles") and split it: `diagram` into a setup and a group per step, a case into an example and an answer, a walk into one group with `each`. Label each group of a figure with two or more.
+   - **Split the groups by role.** The draft makes one `answer` group where a figure had none. Find the figure's pattern (figures.md, "Reveal groups and their roles") and split it: `diagram` into a setup and a group per step, a case into an example and an answer, a walk into one group with `each`. Label each group of a figure with two or more.
    - **Fix the title.** The draft takes the old caption, which often states the result, and is often over 60 characters. Write a title by the rule; keep the old caption as `caption` only if it says what is shown.
    - **Bind every number** the list names: into `given` as text or a list, or as an estimate where one exists, or as a formula in `derive` where it follows from other values. The six questions with dossiers needed 9 to 21 given names each.
-   - **Quote what you add.** The draft's inline mappings are quoted safely by the script; a hand edit inside one is where the traps bite ("YAML" above).
+   - **Quote what you add.** The draft's inline mappings are quoted safely by the script; a hand edit inside one is where the traps bite (figures.md, "YAML").
    - **Check the diagram's lines.** A line in another figure between two boxes of `diagram` must run along one of its edges; the check names the ones that don't, and each one is a real fault to fix in the figure, not in the diagram, unless the diagram is missing an edge the design has.
 4. **Link the dossier:** figures on deep dives (with a push each), wrong designs and clarifications; turn `visualScripts` into `teaching.lesson`; add safe words.
 5. **Run the checks, all five.** The reading page must show the same figures, numbering and drawings as before the move: build it before and after and compare.

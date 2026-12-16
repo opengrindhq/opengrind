@@ -16,11 +16,11 @@ import SwiftUI
 }
 
 extension InterviewModel: StatementSource {
-    /// A Build round's spec follows the stage open now.
+    /// A Build round's spec follows the stage open now, and a written lesson's the stage its step teaches.
     var statementProblem: ProblemPresentation {
         guard let round = setup.problem.buildRound else { return state.problem }
         var problem = state.problem
-        let stage = snapshot.buildStage ?? setup.problem.build?.stages.first?.id
+        let stage = snapshot.lesson?.stage ?? snapshot.buildStage ?? setup.problem.build?.stages.first?.id
         problem.statement = BuildSpec.markdown(problem: setup.problem, format: round.format, stage: stage, language: setup.language)
         problem.examples = BuildSpec.examples(problem: setup.problem, format: round.format, stage: stage)
         return problem

@@ -43,11 +43,13 @@ public struct SystemDesignStory: Decodable, Sendable, Hashable {
         /// The map's stage read beside it; nil before the map has one.
         public var map: String?
         public var figures: [Figure]
+        /// The formats that show it, in a Build question's story; nil for all of them.
+        public var formats: [String]?
 
         public init(id: String, kind: Kind, title: String, number: Int? = nil, html: String, idea: String? = nil, think: String? = nil, exit: String? = nil,
-                    map: String? = nil, figures: [Figure] = []) {
+                    map: String? = nil, figures: [Figure] = [], formats: [String]? = nil) {
             self.id = id; self.kind = kind; self.title = title; self.number = number; self.html = html; self.idea = idea
-            self.think = think; self.exit = exit; self.map = map; self.figures = figures
+            self.think = think; self.exit = exit; self.map = map; self.figures = figures; self.formats = formats
         }
     }
 
@@ -108,4 +110,11 @@ public struct SystemDesignStory: Decodable, Sendable, Hashable {
 
     /// The steps, in order.
     public var steps: [Section] { sections.filter { $0.kind == .step } }
+
+    /// The story as one of a Build question's formats shows it: without the sections other formats keep to themselves.
+    public func shown(in format: String) -> SystemDesignStory {
+        var story = self
+        story.sections = sections.filter { $0.formats?.contains(format) ?? true }
+        return story
+    }
 }

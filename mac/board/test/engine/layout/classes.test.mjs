@@ -101,3 +101,26 @@ describe("layout/classes", () => {
     for (const [id, ours, theirs] of rows) assert.ok(ours <= theirs * 1.2, `${id}: ${ours} against ${theirs}`);
   });
 });
+
+describe("a class diagram's map, and a wide page", () => {
+  const diagram = (id) => ({ format: 1, id, made: "writer", form: "network", title: "The shop's classes", reveal: [{ id: "all", role: "answer" }],
+    network: { style: "classes", nodes: ["Front", "Shop", "Shelf", "Book"].map((label, layer) => ({ id: label.toLowerCase(), label, note: "what it is for", layer })),
+      edges: [["front", "shop"], ["shop", "shelf"], ["shelf", "book"]].map(([from, to]) => ({ from, to, kind: "owns", label: "keeps every one of them" })) } });
+  const lay = (id, more = {}) => {
+    const resolved = resolveWritten(diagram(id));
+    return layout([resolved], { room: "page", plan: planOf(resolved), ...more });
+  };
+  const words = (laid) => laid.items.filter((it) => it.t === "text").map((it) => it.text);
+  const size = (laid) => ["x", "y"].map((k, i) => Math.max(...laid.items.map((it) => (it.pts ? Math.max(...it.pts.map((p) => p[i])) : it[k] + (it[i ? "h" : "w"] ?? 0)))));
+
+  test("the map goes up with no title, the diagram with its own", () => {
+    assert.ok(words(lay("classes")).includes("The shop's classes"));
+    assert.ok(!words(lay("classes-map")).includes("The shop's classes"));
+  });
+
+  test("a wide page keeps the diagram left to right; the text's column turns it down", () => {
+    const [w, h] = size(lay("classes"));
+    const [wide, low] = size(lay("classes", { wide: true }));
+    assert.ok(h > w && wide > low && low < h, `${w} by ${h}, wide ${wide} by ${low}`);
+  });
+});

@@ -131,13 +131,13 @@ extension InterviewEngine {
                 line += "the recap, the last step. "
                     + (w.recapAsked ? Self.recapAskedLine : w.recapHeard ? Self.recapHeardLine
                         : Self.recapLine(code: w.outline.codeStep != nil && !config.dossier.isBuildRound,
-                            map: step.figures.contains("\(DossierRenderer.mapFigure):all")))
+                            map: w.outline.recapWalksTheMap(step)))
             } else if let story = step.story {
                 line += "\"\(story.title)\"."
                 if !step.figures.isEmpty { line += " Its figures: " + step.figures.joined(separator: ", ") + "." }
-                if let part = mapPartShown(at: i) { line += Self.mapPartLine.replacingOccurrences(of: "{part}", with: part) }
+                line += mapPartWords(at: i)
                 line += paceLine(step: i, w)
-                line += lostApplies && lost.teachRequests >= 2 && w.answeredIn != i
+                line += stepQuestionDropped(at: i)
                     ? Self.questionDropped : Self.storyState(story, ask: step.ask, w, step: i)
             } else {
                 line += "\"\(step.ask)\"."
@@ -146,7 +146,7 @@ extension InterviewEngine {
                 if let part = mapPartShown(at: i) { line += Self.mapPartLine.replacingOccurrences(of: "{part}", with: part) }
                 if let material = step.material { line += " It teaches " + material + "." }
                 line += paceLine(step: i, w)
-                line += lostApplies && lost.teachRequests >= 2 && w.answeredIn != i
+                line += stepQuestionDropped(at: i)
                     ? Self.questionDropped : Self.questionState(asked: w.askedIn == i, answered: w.answeredIn == i)
             }
         } else {
@@ -189,7 +189,7 @@ extension InterviewEngine {
         return storyNotAsked.replacingOccurrences(of: "{frame}", with: s.frame).replacingOccurrences(of: "{ask}", with: ask)
     }
 
-    static let storyNotAsked = " Its question: not asked yet. Open the step with its frame, \"{frame}\", with the map's stage up, and end "
+    static let storyNotAsked = " Its question: not asked yet. Open the step with its frame, \"{frame}\", on the board as it stands, and end "
         + "that reply on its question, in your own words: \"{ask}\". Then wait."
     static let storyAsked = " Its question: asked. Their next words are their answer. Right, as the step's right answer says: \"Yes\", its "
         + "point as a note, and leave out the beats it has already said. One of the step's known wrong answers: show its figure "

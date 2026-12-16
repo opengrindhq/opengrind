@@ -58,7 +58,7 @@ class Building {
 
     String directionOf(int carId) {
         Car car = car(carId);
-        return car == null ? "" : car.direction;
+        return car == null ? "" : car.direction.value;
     }
 
     List<Integer> pendingOf(int carId) {

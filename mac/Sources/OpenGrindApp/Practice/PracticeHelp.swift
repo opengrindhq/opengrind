@@ -135,7 +135,7 @@ struct SolutionAsk: View {
 }
 
 /// A room's solution across the whole room window. A DSA or SQL one reads the question first, then the hints, the approaches, the
-/// code and the mistakes, as a question's page reads it; a Build room's reads its chapter. The room waits underneath as it was; Back
+/// code and the mistakes, as a question's page reads it; a Build room's reads its story or its chapter. The room waits underneath as it was; Back
 /// or Esc goes back to the code.
 struct PracticeSolutionWindow: View {
     let model: PracticeModel
@@ -144,19 +144,15 @@ struct PracticeSolutionWindow: View {
     @State private var loaded = false
 
     var body: some View {
-        if let build = model.build {
-            // A Build room's chapter, in the room's format and code language.
-            FullSolutionWindow(app: app, solution: PageSolution(
-                title: model.problem.title, category: "Build", kind: .buildRoom(build, language: model.language),
-                place: build.solutionPlace, back: "Back to your code")) { model.hideSolution() }
-        } else {
-            approaches
-        }
-    }
-
-    private var approaches: some View {
         Group {
-            if loaded {
+            if !loaded {
+                Palette.base.ignoresSafeArea()
+            } else if let build = model.build {
+                // A Build room's story or chapter, in the room's format and code language.
+                FullSolutionWindow(app: app, solution: PageSolution(
+                    title: model.problem.title, category: "Build", kind: .buildRoom(build, language: model.language, story: question?.buildStory),
+                    place: build.solutionPlace, back: "Back to your code")) { model.hideSolution() }
+            } else {
                 let problem = model.statementProblem
                 let title = problem.isIdentityHidden ? "Today's problem" : problem.title
                 FullSolutionWindow(app: app, solution: PageSolution(
@@ -166,8 +162,6 @@ struct PracticeSolutionWindow: View {
                                                                  figures: problem.figures, constraints: problem.constraints, sql: problem.sql),
                                       hints: model.hints.map(\.text)),
                     place: model.solutionPlace, back: "Back to your code")) { model.hideSolution() }
-            } else {
-                Palette.base.ignoresSafeArea()
             }
         }
         .task(id: model.problem.id) {
