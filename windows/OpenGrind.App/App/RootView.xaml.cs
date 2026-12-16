@@ -186,8 +186,9 @@ public sealed partial class RootView : UserControl
     {
         SearchLayer.Content = App.SearchBox is { } box ? new SearchBox(App, box) : null;
         if (App.SearchBox is not null) return;
-        // Closed, the field's focus goes to the first control in the window, the sidebar's Search. A question's page takes it instead: the one
-        // under the box now, and the one its row opens, which comes after the box has gone.
+        // Closed, the field's focus goes to the first control in the window, the sidebar's Search, which would answer Space and Enter itself. A
+        // page with keys of its own takes it instead, a question's or one with a card open: the one under the box now, and the one its row
+        // opens, which comes after the box has gone.
         Screen.GiveKeyboardToPage();
         DispatcherQueue.TryEnqueue(Screen.GiveKeyboardToPage);
     }
@@ -295,12 +296,12 @@ public sealed partial class LibraryScreen : Grid
 
     public void ToggleSidebarFromKeyboard() => ToggleSidebar();
 
-    /// The keyboard to the question's page on screen, when nothing is over it.
+    /// The keyboard to the page on screen, a question's or one with a card open, when nothing is over it.
     public void GiveKeyboardToPage()
     {
-        if (!app.IsOnQuestionPage || app.IsPageCovered || app.FullSolution is not null || !app.CanStartSomethingNew) return;
-        var id = app.Path[^1] switch { AppModel.Route.Question q => q.Id, AppModel.Route.SystemDesignQuestion q => q.Id, _ => "" };
-        keyboard.Take(app.Entry(id)?.Title ?? "Question");
+        if (app.IsPageCovered || app.FullSolution is not null || !app.CanStartSomethingNew) return;
+        var id = app.IsOnQuestionPage ? app.Path[^1] switch { AppModel.Route.Question q => q.Id, AppModel.Route.SystemDesignQuestion q => q.Id, _ => "" } : app.OpenCardID;
+        if (id is not null) keyboard.Take(app.Entry(id)?.Title ?? "Question");
     }
 
     /// The notices that concern the whole app: your progress file, and a newer version.
