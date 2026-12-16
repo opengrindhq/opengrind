@@ -239,7 +239,8 @@ enum WindowSnapshot {
 
     /// Drawn at no opacity, by itself or an ancestor: a question page's tab kept out of sight under the one shown.
     private static func isClear(_ view: NSView) -> Bool {
-        sequence(first: view, next: \.superview).contains { $0.alphaValue == 0 || $0.layer?.opacity == 0 }
+        sequence(first: view, next: \.superview).contains { $0.alphaValue == 0 }
+            || sequence(first: view.layer, next: { $0?.superlayer }).contains { $0?.opacity == 0 }
     }
 
     private static func descendants(of view: NSView) -> [NSView] {
