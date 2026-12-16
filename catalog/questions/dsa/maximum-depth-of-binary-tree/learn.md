@@ -1,27 +1,28 @@
 ## Pattern
 
-A tree's depth is decided by its longest branch, so the question is how to visit every level or every branch without losing the deep ones.
+A tree's depth is set by its longest branch. So the walk has to reach every branch, and it helps to take a whole level at a time.
 
 ## Key insight
 
-The depth is the number of levels that contain at least one node. Walking the tree one level at a time counts exactly those levels, and it never follows a branch past the point where it ends.
+A level exists only if some chain from the root reaches that far. So the depth is the number of levels, and counting them one at a time gives the answer.
 
 ## Questions that lead there
 
-1. Pick a tree where the root has only a right child. What does following only the left side report?
-2. In the tree `1, 2, 3, 4, 5, 6, 7`, how many nodes are there, and how many levels?
-3. If you find a leaf, can you be sure it is the deepest one?
-4. What makes a level exist? What does an empty level tell you?
-5. How would you collect the next level from the current one?
+1. Show `question`. What does the depth count here, and which chain is the longest?
+2. Suppose you walk down one path and stop at the first leaf. Is that leaf the deepest one? Does following only left children do any better?
+3. In the tree `1, 2, 3, 4, 5, 6, 7`, how many nodes are there, and how many levels?
+4. What has to be true for a level to exist? So what could you count?
+5. You hold the nodes of one level. How do you get the next level from them?
+6. Show `levels`, then step through it. What is in the list when the walk stops?
 
 ## Traps
 
+- **Stopping at the first leaf.** Ask whether a leaf on the left must be the deepest. Let them run `left-short-right-deep`.
 - **Following one side only.** Ask where the deepest node could be. Let them run `right-chain`.
 - **Counting nodes.** Ask whether a full tree of seven nodes has seven levels. Let them run `balanced-seven`.
-- **Stopping at the first leaf.** Ask whether a leaf on the left must be the deepest. Let them run `left-short-right-deep`.
 - **Empty trees.** Ask what the answer is for no nodes. Let them run `empty-tree`.
 
 ## Prerequisites
 
 - Binary trees: a node, its left and right children, and a leaf.
-- Queues or lists used as a walk through a structure.
+- A list used as a queue, so one level can be replaced by the next.
