@@ -1,0 +1,286 @@
+# The interviewer's notes for Pub/Sub System, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: Let's design a publish-subscribe system that runs inside one program. Think of a football app. Omar, the commentator, publishes
+  short messages to a topic called match. Ben and Ann follow it, and each gets a copy. Ann's phone is fast, and Ben is on a train with a bad
+  connection. Which classes would you start with?
+clarifications:
+- ask: Is this one program, or many machines?
+  answer: One program. Everything is in memory.
+- ask: What happens to messages after a restart?
+  answer: They're gone, and so are the followers. That's fine for now.
+- ask: How many messages may wait for one subscriber?
+  answer: A number we're given at the start. Use three in your examples. A number below one counts as one.
+- ask: Can a message be empty?
+  answer: Yes, and it's still a message. It comes out as the topic's name and a colon.
+- ask: Does publish tell the publisher anything?
+  answer: Yes, how many subscribers the message was queued for.
+- ask: Do we need to know that a subscriber dealt with a message?
+  answer: Not now. Once it's taken, it's theirs.
+- ask: Can topic names have patterns, like everything under sport?
+  answer: Not now. A topic is one exact name.
+- ask: Do two calls ever run at the same time?
+  answer: Start with one at a time. We'll talk about two at the end.
+- ask: Who are we sending to?
+  answer: People following a match. Omar publishes, and Ben and Ann read.
+  shows: match-day
+entities:
+- class: Topic
+  responsibility: Knows who follows it now, each name once, and hands a new message to each of them.
+- class: Mailbox
+  responsibility: Holds one subscriber's waiting messages, oldest first. Decides what goes when it's full, and counts that.
+- class: Broker
+  responsibility: Finds a topic or a mailbox by its name, and makes them when somebody follows.
+- class: Subscription
+  responsibility: One subscriber following one topic, with the mailbox their copies go to and the way they go in.
+- class: Message
+  responsibility: One topic and one body. Never changes.
+- class: DeliveryMode
+  responsibility: What every way of delivering has in common, one deliver method.
+- class: EveryMessage
+  responsibility: Queues each message.
+- class: LatestOnly
+  responsibility: Replaces the waiting message of the same topic.
+- class: PubSub
+  responsibility: The thin class callers use. Turns "nothing" into each method's answer.
+  optional: true
+path:
+- phase: 'Scope: who waits for whom, late joiners, slow subscribers'
+  minutes: 5
+  steps: []
+- phase: A topic, and where messages wait
+  minutes: 11
+  steps: [one-topic, own-mailbox, full-mailbox]
+- phase: Many topics, late joiners, unknown names
+  minutes: 8
+  steps: [one-mailbox, who-gets-it, unknown-names]
+- phase: Leaving, and lost messages
+  minutes: 6
+  steps: [leave, lost-count]
+- phase: If time allows, only the newest, and another change
+  minutes: 6
+  steps: [newest-only]
+- phase: Leaving while a message is on its way
+  minutes: 9
+  steps: [halfway-out]
+probes:
+- step: one-topic
+  first: Omar publishes "kick-off". Walk me from his call to Ben and Ann. Who knows that they want it?
+  push:
+  - A second commentator starts publishing to match. What does she need to know?
+  - What would an object for Omar remember?
+  good: The topic keeps its followers and goes down the list. A publisher is whoever calls publish, with nothing to remember. A second one needs
+    only the topic's name.
+- step: own-mailbox
+  first: Sending to Ben's phone takes ten seconds. What do Ann and Omar see during that time?
+  push:
+  - A hundred messages are published while Ben is stuck. What's piling up in your design, and where?
+  - In which of your calls can Ben still be slow?
+  good: Nothing. Publish only adds a copy to each follower's own queue and returns. Ben takes his copy later and is slow after poll has
+    returned. One queue shared by all would lose messages for whoever comes second.
+- step: full-mailbox
+  first: Each subscriber may have three messages waiting. Ben has three, and a fourth is published. What happens?
+  push:
+  - What does publish return for that call?
+  - Where in your code does that decision live?
+  - The messages are payments, not commentary. Would you decide the same?
+  good: The oldest waiting message goes and the new one joins at the back. Publish still counts Ben, and nobody waits. The rule sits in the queue's
+    own class. For payments, refuse the new one and tell the publisher.
+- step: one-mailbox
+  first: Ben follows match and news. A goal is published, then "new coach". What does he read first, and how does your design know?
+  push:
+  - Who creates the place where his messages wait, and when?
+  - A very busy topic and a quiet one share Ben's three places. What can happen?
+  good: The goal. One queue for each subscriber across topics keeps the order, so something above the topics owns it. Each message carries its topic.
+    A busy topic can push out a quiet one's message.
+- step: who-gets-it
+  first: Cara starts following match just before half-time. The goal was before that. What does she get, and how does your code make sure?
+  push:
+  - Ann follows match twice. How many copies of the next message does she get?
+  - A message goes to a topic nobody follows. What does publish return, and where is the message afterwards?
+  good: Only what's published after she follows. The topic keeps followers and no messages, so nothing has to be filtered. A second follow returns false
+    and changes nothing. With no followers, publish returns 0 and the message is gone.
+- step: unknown-names
+  first: Dana has never followed anything, and polls. What happens in your code?
+  push:
+  - After that call, what does your program hold that it didn't hold before?
+  - How does a caller tell an empty message from no message?
+  good: The empty string, and nothing is created. Only following creates a topic or a queue. An empty message comes out as the topic and a colon, so the
+    two can't be confused.
+- step: leave
+  stage: unsubscribe
+  first: Ben has penalty, new coach and half-time waiting, and he leaves match. What does his next poll give him?
+  push:
+  - He follows match again a moment later. What does he get then?
+  - Which of your classes does each part of leaving, and why there?
+  good: New coach, then nothing. Leaving takes him off the topic's followers and takes that topic's messages out of his queue, keeping the others in
+    order. Coming back brings only new messages. Skipping at poll time would bring old ones back.
+- step: lost-count
+  stage: unsubscribe
+  first: Ben wants to know how many messages he lost. Two were thrown away when his mailbox was full, and two more went when he left match. What do you tell
+    him?
+  push:
+  - He leaves every topic, then asks again. What's the answer now?
+  - Where is that number kept, and what else would reset it there?
+  good: Two. Only messages thrown away for room count. The count lives with the queue, at the line that throws one away, so leaving a topic
+    doesn't reset it.
+- step: newest-only
+  stage: latest-only
+  twist: latest-only
+  first: On a topic called score, Ben wants only the newest message, not every one. On news he still wants them all. What changes?
+  push:
+  - His places are full, and one of them holds the old score. Say what happens, in order, when a new score comes.
+  - Next month somebody wants a third way to receive messages. Which files do you open?
+  - And if no score is waiting when one comes?
+  good: How a message goes in is chosen for each subscription, so publish doesn't change. The old score comes out first and the new one goes to the back,
+    so nothing is thrown away or counted. With none waiting it's queued as usual, and a full queue loses its oldest. A third way is a new class, one more call in the
+    front class, and perhaps one more method on the queue.
+- step: halfway-out
+  first: Two threads now. Publish has picked Ben and is about to hand him his copy. Right then Ben leaves match, and his call returns. What happens next?
+  push:
+  - After your fix, what can Ben still read from match once his call has returned?
+  - Ben's phone is slow. Who waits while he holds whatever he's holding?
+  - You run each subscriber's own code from inside publish. What does your fix do to everybody else?
+  good: 'His copy still goes in, so he reads a topic he has left, and publish throws because its followers changed under it. Ben was first, so in this
+    example Ann and Cara get nothing. One lock held for the whole of each call stops both: afterwards nothing of match is waiting or arrives later, though
+    a message he already polled is his. Under the lock there is only an add or a take, so his slowness stays outside. Subscribers'' own code must run with no lock
+    held.'
+- step: own-thread
+  twist: real-threads
+  first: Now each subscriber runs on its own thread and is called back with each message. How do you keep delivery apart?
+  push:
+  - What does that thread do while nothing is waiting?
+  - Ann's code throws on one message. What happens to her next one, and to Ben?
+  - Ben leaves his last topic, and comes back while his old code is still busy with a message. What happens to his thread, and to his lost count?
+  good: One thread a subscriber takes from its own queue, and sleeps on a condition while that's empty. Publish holds the queue's lock only to add.
+    The subscriber's code runs with no lock held, and a throw is caught, so the thread goes on. Leaving the last topic marks the queue closed and wakes the
+    thread, which ends. A message already taken may still be handled. If he comes back meanwhile, a new thread can run his code beside
+    the old one, unless it first waits for the old one to end. His count survives only if it's copied into the new queue.
+- step: more-locks
+  first: One topic has a hundred thousand followers, and other topics wait while its messages go out. What would you change?
+  push:
+  - A publish and a leave of the same topic run at once. How do you know neither waits for ever?
+  - What can two subscribers now see that they couldn't before?
+  good: A lock for each topic, held for the whole walk, and one for each queue, always taken in that order. Poll takes only its queue's lock.
+    Making a new topic or queue is one step. Two messages on two topics may reach two subscribers in different orders.
+- step: last-message
+  twist: retained
+  first: A subscriber that joins should get the topic's last message straight away, if there was one. Where does that go?
+  push:
+  - The last message went out when nobody followed the topic. Does the new one get it?
+  - The subscriber's places are already full when it joins. What happens?
+  good: The topic keeps its last message, and a publish makes the topic if it has to. It's a separate call, so plain following still gives nothing old.
+    It goes in the way any message does, so a full queue loses its oldest.
+- step: say-done
+  twist: acknowledgements
+  first: A message must not be lost if a subscriber crashes after taking it. What changes?
+  push:
+  - The subscriber was only slow, and says it's done after you've handed the message out again. What happens?
+  - Which messages can still be lost?
+  good: Taking moves a message to an in-flight set with an id and a due time, and an acknowledgement removes it. Past the time, it goes back to the front, so it
+    may be seen twice. A new hand-out has a new id, so the late one finds nothing. A full queue and a restart still lose messages.
+- step: many-topics
+  twist: wildcards
+  first: Subscribers want to follow every topic under sport, like sport.anything. How would you add that?
+  push:
+  - Ben follows everything under sport, and also sport.football. How many copies of a goal does he get?
+  - Then he leaves one of the two. What does he still get?
+  - People publish to sport.golf all morning. At noon Cara asks for everything under sport. Does she get the next golf message, and why?
+  good: Something matches patterns against names. A new topic adds everyone whose pattern covers it, and following a pattern adds the follower
+    to every topic already there that it covers. With only the first, Cara misses golf. Ben gets one copy, since he's on a topic's list once. Leaving
+    either one keeps football, as the other still covers it. Many patterns want a tree of name parts.
+wrong_roads:
+- says: Publish calls each subscriber's own code, one after another
+  exposes: One slow subscriber holds up the publisher and everybody after him.
+  case: Ben is first on the list, and his phone takes ten seconds.
+  ask: Ann is second. When does she get kick-off?
+  shows: waiting@inside
+- says: One queue for the topic, and the subscribers take from it
+  exposes: Each message reaches one subscriber, not all of them.
+  case: Ann polls first and takes kick-off. Then Ben polls.
+  ask: What does Ben get?
+- says: A queue for each subscriber that can grow without end
+  exposes: The messages of one who never polls pile up until the whole program runs out of memory.
+  case: Ben stays in the tunnel for the whole match.
+  ask: How many messages are waiting for him at the final whistle?
+- says: A queue for each subscriber and each topic
+  exposes: Nothing says which queue holds the older message.
+  case: A goal, then "new coach", and Ben polls once.
+  ask: Which of his two queues do you look in first, and why?
+  shows: two-topics@apart
+- says: Leaving a topic only takes the name off the list
+  exposes: Messages of that topic are still waiting, and the next poll hands one out.
+  case: Ben leaves match with penalty and half-time waiting.
+  ask: He has left. What does his next poll say?
+  shows: leaving@before
+- says: Copy the list of followers before walking it, so nobody can change it
+  exposes: The throw is gone, but a subscriber on the copy still gets the message after leaving.
+  case: Publish has made its copy and not yet reached Ben. Ben leaves, and his call returns.
+  ask: Is Ben on the copy?
+- says: A lock on each subscriber's queue makes it safe
+  exposes: Clearing the queue and adding to it are each safe, but the add can still come after the clear. The topic's list is still shared, too.
+  case: Ben's queue is cleared as he leaves, and publish then adds the copy it had already picked for him.
+  ask: Both of those took the lock. What's in his queue now?
+levels:
+  mid: Finds the topic and a queue for each subscriber, says what a full one does, and removes waiting messages on leaving, with a hint. Traces a
+    simple match.
+  senior: Also keeps one queue across topics, shows why a late joiner needs no filter, and counts only what was thrown away. Puts the way to deliver in the
+    subscription, and sees that a leave inside a publish goes wrong.
+  staff: Gets there early and spends the time on the leave inside a publish. Shows why a copied list isn't enough, says exactly what leaving promises, and
+    what one lock costs.
+rubric:
+- dimension: modelling
+  strong: A topic holds its followers. One queue for each subscriber, owned above the topics. No class for the publisher.
+  weak: A Publisher and a Subscriber class with nothing to do, or a topic that stores every message.
+  level:
+    mid: Reaches a topic and a queue for each subscriber.
+    senior: Has one queue across topics, and an object for one subscriber following one topic.
+    staff: Says who owns each fact, and why, without being asked.
+- dimension: extensibility
+  strong: A new way to deliver is a new class chosen for each subscription. Names what changes and what doesn't for each change asked.
+  weak: Adds a branch to publish for each kind of subscriber.
+  level:
+    mid: Adds the second way once shown where the choice belongs.
+    senior: Leaves publish untouched, and says what following must now pass along.
+    staff: Says which change reaches furthest, and what it costs.
+- dimension: correctness
+  strong: Order holds across topics. Nothing old for a late joiner, nothing at all after leaving. Only messages thrown away for room are counted.
+  weak: Waiting messages survive a leave, a second follow doubles messages, or an unknown name throws.
+  level:
+    mid: Handles a full queue and a second follow.
+    senior: Clears waiting messages on leaving, and gets the count right.
+    staff: Finds the message that lands after a leave, without a hint.
+- dimension: codeQuality
+  strong: Short methods, one rule in one place. The rule for a full queue is inside the queue.
+  weak: Publish checks sizes, counts losses and knows every mode.
+  level:
+    mid: Readable methods with sensible names.
+    senior: No fact is kept twice, and asking creates nothing.
+    staff: Says what each class hides, and what it trusts its caller for.
+- dimension: testing
+  strong: Traces one subscriber's queue aloud after each call, and picks cases that break things.
+  weak: Says it works, or tests one publish and one poll.
+  level:
+    mid: Traces a full queue when asked.
+    senior: Picks leaving and coming back, and a replacement in a full queue, unasked.
+    staff: Says how to force a leave into the middle of a publish in a test.
+- dimension: communication
+  strong: Follows Ben and Ann, says what breaks before each change, and keeps to the time.
+  weak: Draws the final picture first, and can't say what each part is for.
+  level:
+    mid: Explains a class when asked.
+    senior: Leads with the case that fails.
+    staff: Chooses what to leave out, and says so.
+notes: "Never hand over a fix. When a candidate is stuck, ask what Ben reads next, and let them go through his waiting messages one by one.
+
+  Asked what happens when too many messages wait, let the candidate propose first, then give the rule: the oldest goes and the publisher never waits. Asked what
+  happens to waiting messages on a leave, say that nothing of the topic may reach him afterwards, and stop.
+
+  Two things look alike and are not. A message thrown away for room is lost and counted. One removed because its topic was left isn't. And a
+  message already polled belongs to the subscriber: no design can take it back.
+
+  Settled comparisons: copying the followers stops the throw, not the late message. A lock on each queue alone stops neither. That Ann and Cara get nothing is
+  due to Ben being first on the list; with another order some would have their copy. With a plain Python lock, one public method that calls another would wait
+  for itself, so ask if they do that.
+
+  A lock for each topic, then for each queue, is a fair first answer if leaving takes both. Judge by what they reached alone; a step reached after a nudge
+  counts a level lower."
