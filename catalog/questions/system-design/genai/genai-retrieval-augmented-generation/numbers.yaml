@@ -26,13 +26,13 @@ given:
     label: Questions asked in the chat a day
     value: 400000
     unit: questions a day
+  - id: peak_factor
+    label: The busiest minutes after a bad update, against an average moment
+    value: 10
+    unit: times
   - id: instr_tokens
-    label: The instructions at the top of every prompt
-    value: 500
-    unit: tokens
-  - id: question_tokens
-    label: The question and the turns before it
-    value: 100
+    label: The instructions in every prompt, with the question and recent turns
+    value: 600
     unit: tokens
   - id: prompt_passages
     label: Passages in each prompt
@@ -50,12 +50,8 @@ given:
     label: The large model's price for text it writes
     value: 15
     unit: dollars/M tokens
-  - id: check_tokens
-    label: What the checker reads for one answer, its sentences and passages
-    value: 1600
-    unit: tokens
   - id: small_price
-    label: The small checking model's price, read and written alike
+    label: The small model's price, read and written alike
     value: 0.3
     unit: dollars/M tokens
   - id: person_cost
@@ -82,52 +78,56 @@ given:
     label: Questions in the golden set
     value: 500
     unit: questions
+  - id: none_questions
+    label: Golden questions that no article answers
+    value: 100
+    unit: questions
   - id: recall_pct
-    label: 'Share of golden questions whose right passage reaches the prompt'
+    label: 'Recall: answerable golden questions with the answer in the top few passages'
     value: 85
     unit: '%'
+  - id: new_fixed
+    label: Golden questions the new embedding model finds and the old one missed
+    value: 19
+    unit: questions
+  - id: new_broke
+    label: Golden questions the old embedding model finds and the new one misses
+    value: 6
+    unit: questions
   - id: people_graded
     label: Judge's verdicts that people grade again each month
     value: 200
-    unit: answers
+    unit: verdicts
   - id: no_answer_pct
     label: Questions that get "I don't know"
     value: 6
-    unit: '%'
-  - id: marked_pct
-    label: Answers the customer marks helpful or unhelpful
-    value: 4
     unit: '%'
   - id: first_target_s
     label: Longest wait for the first sentence on screen
     value: 2
     unit: seconds
-  - id: embed_ms
-    label: Embedding the question
-    value: 20
-    unit: ms
   - id: search_ms
-    label: Both searches, side by side, and the merge
-    value: 30
-    unit: ms
-  - id: version_ms
-    label: Checking the passages' versions
-    value: 10
+    label: Embedding the question, both searches, the merge and the version check
+    value: 60
     unit: ms
   - id: first_token_ms
-    label: The model's wait before its first token, for a prompt this size
-    value: 600
+    label: The large model's usual wait before its first token
+    value: 500
+    unit: ms
+  - id: slow_start_ms
+    label: The same wait in the slowest 1 question in 20
+    value: 800
     unit: ms
   - id: tokens_per_s
     label: Tokens the model writes a second, once started
     value: 50
     unit: tokens a second
-  - id: check_ms
-    label: The small model checking one sentence against its passage
+  - id: small_ms
+    label: 'One call to the small model: reading the question, or checking a sentence'
     value: 250
     unit: ms
   - id: sentence_tokens
-    label: Length of a first sentence
+    label: Length of a sentence
     value: 25
     unit: tokens
 
@@ -164,6 +164,16 @@ sums:
     formula: 2 * per_list
     unit: passages
     how: the top of each of the two searches
+  - id: mini_points
+    label: The Beacon Mini section's points in the merge, in ten-thousandths
+    formula: round(10000 * (1 / (60 + 2) + 1 / (60 + 2)))
+    unit: points
+    how: 'second in both lists: 1 divided by 60 plus its place, twice, times ten thousand'
+  - id: beacon_points
+    label: The Beacon section's points in the merge, in ten-thousandths
+    formula: round(10000 * (1 / (60 + 1) + 1 / (60 + 4)))
+    unit: points
+    how: 'first by meaning and fourth by keyword, counted the same way'
   - id: rerank_ms
     label: Re-ranking the short list
     formula: shortlist * rerank_ms_each
@@ -177,14 +187,24 @@ sums:
   # what an answer costs
   - id: prompt_tokens
     label: One prompt
-    formula: instr_tokens + question_tokens + prompt_passages * passage_tokens
+    formula: instr_tokens + prompt_passages * passage_tokens
     unit: tokens
     how: the instructions, the question and its turns, and the passages
+  - id: sentences
+    label: Sentences in an average answer
+    formula: answer_tokens / sentence_tokens
+    unit: sentences
+    how: an answer's tokens, divided by a sentence's
+  - id: small_tokens
+    label: What the small model reads for one answer
+    formula: sentences * (passage_tokens + sentence_tokens + 100) + 400
+    unit: tokens
+    how: 'a call for each sentence, with its passage and short instructions, and one to read the question'
   - id: answer_cents
     label: What one answer costs
-    formula: 100 * (prompt_tokens * input_price + answer_tokens * output_price + check_tokens * small_price) / 1000000
+    formula: round((prompt_tokens * input_price + answer_tokens * output_price + small_tokens * small_price) / 100) / 100
     unit: cents
-    how: 'the prompt read and the answer written by the large model, and the check by the small one'
+    how: 'the prompt read and the answer written by the large model, and the small model''s calls'
   - id: daily_cost
     label: The models' bill a day
     formula: answer_cents * questions_per_day / 100
@@ -195,71 +215,85 @@ sums:
     formula: round(100 * person_cost / answer_cents)
     unit: times
     how: 'a person''s conversation, divided by one answer''s cost, to the nearest whole'
-  # freshness
-  - id: passages_per_day
-    label: Passages re-embedded a day when only changes are indexed
-    formula: changes_per_day * article_tokens / passage_tokens
-    unit: passages a day
-    how: the articles changed, times the passages in an average one
   # measuring
+  - id: answerable
+    label: Golden questions that have an answer
+    formula: test_questions - none_questions
+    unit: questions
+    how: the golden set, less the questions no article answers
   - id: margin_pts
-    label: How far a measured share may be off, 95 times in 100
-    formula: 1.96 * sqrt(recall_pct * (100 - recall_pct) / test_questions)
+    label: How far one measured recall may be off, 95 times in 100
+    formula: round(10 * 1.96 * sqrt(recall_pct * (100 - recall_pct) / answerable)) / 10
     unit: points
-    how: 'the usual margin for a share near {{recall_pct}} measured on {{test_questions}}'
+    how: 'the usual margin for a share near {{recall_pct}} measured on {{answerable}}'
+  - id: flips
+    label: Golden questions the two embedding models disagree on
+    formula: new_fixed + new_broke
+    unit: questions
+    how: the ones only the new model finds, and the ones only the old one finds
+  - id: net_gain
+    label: How many more questions the new embedding model finds
+    formula: new_fixed - new_broke
+    unit: questions
+    how: the ones it gains, less the ones it loses
+  - id: luck
+    label: The lead that luck alone stays under, 95 times in 100
+    formula: 2 * sqrt(flips)
+    unit: questions
+    how: 'if each of the {{flips}} were a coin toss: twice the square root of their number'
+  - id: gain_pts
+    label: The same gain, as points of recall
+    formula: 100 * net_gain / answerable
+    unit: points
+    how: 'the questions gained, as a share of {{answerable}}'
   # the writers' report
   - id: no_answer_per_day
     label: Questions a day that get "I don't know"
     formula: questions_per_day * no_answer_pct / 100
     unit: questions a day
     how: the questions a day, times the share no article answers
-  - id: marked_per_day
-    label: Answers marked a day
-    formula: questions_per_day * marked_pct / 100
-    unit: answers a day
-    how: the questions a day, times the share whose answer gets a mark
+  # a spike after a release
+  - id: asks_per_s
+    label: Questions a second, on average
+    formula: questions_per_day / 86400
+    unit: questions a second
+    how: the questions a day, spread over its seconds
+  - id: peak_per_s
+    label: Questions a second in the busiest minutes after a bad update
+    formula: round(asks_per_s * peak_factor)
+    unit: questions a second
+    how: 'the average, times {{peak_factor}}'
+  - id: peak_tpm
+    label: Tokens the large model reads and writes in a busiest minute
+    formula: peak_per_s * 60 * (prompt_tokens + answer_tokens)
+    unit: tokens a minute
+    how: the questions in that minute, times one prompt and its answer
+  - id: rerank_gpus
+    label: GPUs for the re-ranker at the peak
+    formula: ceil(peak_per_s * rerank_ms / 1000 / 0.7) + 1
+    unit: GPUs
+    how: 'one question''s re-ranking time, times the questions a second, kept at most 70% busy, plus a spare'
   # the first sentence
   - id: sentence_ms
     label: Writing the first sentence
     formula: 1000 * sentence_tokens / tokens_per_s
     unit: ms
     how: the first sentence's tokens, at the model's pace
-  - id: first_sentence_ms
-    label: From the question to the first checked sentence
-    formula: embed_ms + search_ms + rerank_ms + version_ms + first_token_ms + sentence_ms + check_ms
+  - id: find_ms
+    label: Finding the passages, from the searches to the re-ranker
+    formula: search_ms + rerank_ms
     unit: ms
     aside: true
-    how: 'embedding, searches, re-ranking, versions, the model''s start, its first sentence and its check'
-  - id: first_sentence_s
-    label: The first checked sentence, in seconds
-    formula: first_sentence_ms / 1000
-    unit: seconds
-    how: the path to the first checked sentence, in seconds
-  - id: first_target_ms
-    label: The longest wait for the first sentence, in milliseconds
-    formula: first_target_s * 1000
+    how: the searches and the version check, then the re-ranking
+  - id: found_ms
+    label: Until the passages are found
+    formula: small_ms + find_ms
     unit: ms
     aside: true
-    how: the target, in milliseconds
-  - id: whole_answer_s
-    label: Writing a whole answer before showing any of it
-    formula: (first_token_ms + 1000 * answer_tokens / tokens_per_s) / 1000
-    unit: seconds
-    how: the model's start, then every token of the answer at its pace
-  - id: spare_ms
-    label: Left for a slow moment
-    formula: first_target_ms - first_sentence_ms
-    unit: ms
-    how: the target, less the first sentence's path
-  - id: retrieval_ms
-    label: Embedding, searching, re-ranking and checking versions
-    formula: embed_ms + search_ms + rerank_ms + version_ms
-    unit: ms
-    aside: true
-    how: the four steps before the model is called
+    how: reading the question, then finding its passages
   - id: model_start_ms
     label: Until the model's first token
-    formula: retrieval_ms + first_token_ms
+    formula: found_ms + first_token_ms
     unit: ms
     aside: true
     how: finding the passages, then the model's wait before its first token
@@ -269,3 +303,35 @@ sums:
     unit: ms
     aside: true
     how: the model's start, then its first sentence
+  - id: first_sentence_ms
+    label: From the question to the first checked sentence
+    formula: sentence_end_ms + small_ms
+    unit: ms
+    aside: true
+    how: the first sentence written, then its check
+  - id: first_sentence_s
+    label: The first checked sentence, usually
+    formula: first_sentence_ms / 1000
+    unit: seconds
+    how: 'reading the question, finding its passages, the model''s start, its first sentence and the check'
+  - id: slow_first_s
+    label: The first checked sentence, when the model is slow to start
+    formula: (first_sentence_ms - first_token_ms + slow_start_ms) / 1000
+    unit: seconds
+    how: the same path, with the model's slow start in place of its usual one
+  - id: first_target_ms
+    label: The longest wait for the first sentence, in milliseconds
+    formula: first_target_s * 1000
+    unit: ms
+    aside: true
+    how: the target, in milliseconds
+  - id: start_limit_ms
+    label: The longest we wait for the model to start
+    formula: first_target_ms - (first_sentence_ms - first_token_ms)
+    unit: ms
+    how: the target, less every other part of the first sentence's path
+  - id: whole_answer_s
+    label: Writing a whole answer before showing any of it
+    formula: (first_token_ms + 1000 * answer_tokens / tokens_per_s) / 1000
+    unit: seconds
+    how: the model's start, then every token of the answer at its pace

@@ -5,11 +5,14 @@ opening: Let's design the answer bot for a company's help center. Take Ana, whos
   do. The article that answers her changed yesterday afternoon. How would you build the thing that answers her?
 clarifications:
 - ask: Who asks, and how many?
-  answer: Customers in the help center's chat, signed in or not. About {{questions_per_day}}.
+  answer: Customers in the help center's chat, signed in or not. About {{questions_per_day}}. Just after a bad
+    update, {{peak_factor}} the usual rate.
   shows: question@ask
 - ask: How many articles, and how often do they change?
-  answer: About {{articles}}. Writers add, edit or withdraw about {{changes_per_day}}. Some are for support
-    staff only.
+  answer: About {{articles}}. Writers add, edit or withdraw about {{changes_per_day}}.
+- ask: May every asker read every article?
+  answer: No. Some are for support staff only, who search them from their own screen. Customers may be signed in,
+    and an account lists the routers it owns.
 - ask: What changed in Ana's article?
   answer: The old version said hold the reset button for 10 seconds. Since the update, that erases every setting,
     so the new version, published yesterday at 16:00, says tap Repair in the app.
@@ -77,9 +80,11 @@ probes:
   first: There are {{articles}}. Can you put them all in the prompt?
   push:
   - Where do you cut an article, and what does each piece keep?
+  - A long section ends up in two pieces, the warning in one and the fix in the other. Now what?
   good: 'No: together they are {{all_tokens}}, {{over_window}} the window, and paid for on every question.
     Cuts at headings, about a section each, and keeps the title path, the article id and its version with
-    each piece, so a piece says which router it is about.'
+    each piece, so a piece says which router it is about. Sends the whole section when a piece of it is found;
+    an overlap only saves a cut sentence.'
 - step: meaning
   first: Ana says orange, and the article says amber. How do you find her section?
   push:
@@ -92,62 +97,72 @@ probes:
   push:
   - A customer types only an error code. What do you return?
   - How do you combine two ranked lists whose scores mean different things?
-  good: Meaning blurs one-word differences such as a model name or a code. Runs keyword search beside it and merges
-    by place in each list, so a passage high in both wins. Doesn't add raw scores from different scales.
+  - She told you which router she has. Why isn't that enough?
+  good: 'The Beacon''s section describes the trouble as she does, and a name moves an embedding little. Runs keyword
+    search beside it and merges by place, 1 over 60 plus the place: {{mini_points}} against {{beacon_points}}, a near tie
+    left to a sharper judge. Filters by router when the question names one, and only favours it when the account does,
+    since many name none or own two.'
 - step: rerank
-  first: 'You have up to {{shortlist}} candidates and room for {{prompt_passages}}. How do you choose?'
+  first: 'You have up to {{shortlist}} and room for {{prompt_passages}}. How do you choose?'
   push:
   - Why not do that careful scoring over every passage?
   - Why not just put all of them in the prompt?
   good: 'A model that reads the question and each passage together, only on the short list, about {{rerank_ms}}.
-    On all {{passages}} it would take {{rerank_all_s}}. Best passages first, and few: each costs tokens, and
-    a long prompt''s middle gets less attention.'
+    On all {{passages}} it would take {{rerank_all_s}}. Few passages: each costs tokens on every question,
+    and extra ones bring in other routers and problems.'
 - step: check
   first: Ana's answer adds, "If Repair fails, hold the reset button," with your source mark. The passage never
     says that. How do you catch it?
   push:
   - Your first sentence must be on screen in {{first_target_s}}. How does that fit with checking?
-  good: A small second model checks each sentence against the passage it cites; unsupported sentences are never shown.
-    Streams a checked sentence at a time. Knows the checker is fallible and is measured, and that it checks support,
-    not whether the question was answered.
+  - The sentence it rejects is the warning in the middle of a fix. What does Ana see?
+  good: A small second model checks each sentence against the passage it cites. At a rejected or unmarked sentence the
+    answer stops and links the article, so no fix is shown without its warning. Streams a checked sentence at a time. Knows the checker is fallible and is measured, and that it checks support,
+    not whether the article is right or the question was answered.
 - step: dont-know
   first: A customer asks what E-43 means, and no article covers it. What does your design say?
   push:
   - A customer writes "thanks!". What happens?
+  - Where does that line sit, and how would you choose it?
   good: 'Notices that retrieval always returns something and the check passes. Puts a bar on the best passage''s
     match score; under it, no model call, "I couldn''t find this", a person, and the question kept as a gap. A message
-    needing no article skips the search. The bar trades wrong answers against hand-offs at {{person_cost}} each.'
+    needing no article skips the search. The bar trades wrong answers against hand-offs at {{person_cost}} each, and is set by counting both on known
+    questions, again whenever the scoring model changes.'
 - step: fresh
   first: Ana's article changed at 16:00. Your index was built last night. What did someone asking at 17:00 get?
   push:
   - An article is withdrawn. Can an answer still cite it?
   - Two edits to one article arrive out of order. What happens?
   good: 'The old fix, with every check passing. Indexes each article on its change event, new passages in before old
-    ones out, never older over newer. Checks each passage''s version against the article store just before the
-    prompt, so withdrawn or old versions are dropped. Keeps a nightly comparison for lost events.'
+    ones out, never older over newer. Checks each passage''s version against the article store before the
+    final scoring, so old or withdrawn ones are dropped and the bar judges what is left. Keeps a nightly comparison for lost events.'
 - step: audience
   first: A staff-only article says agents may send a free replacement. It's the second best match for Ana. What
     stops her seeing it?
   push:
   - Why not filter the results after searching?
+  - An article was public, and a writer has just made it staff-only. Who can still see it?
   good: Labels each passage with its audience and filters inside both searches from the sign-in. Explains that
-    the prompt instruction leaks, and filtering after the search can leave nothing. New articles default to staff-only;
-    caches are kept per audience.
+    the prompt instruction leaks, and filtering after the search can leave nothing. New articles default to staff-only,
+    and a change of audience counts as a new version. The same labels can carry the product.
 - step: measure
   first: Someone wants larger passages, and there's a new embedding model. How do you decide?
   push:
   - How many questions do you need to trust a difference?
   - You use a model to grade answers. Who checks the model?
-  good: 'A fixed set of real questions with the expert''s right passage, or none. Measures each stage: right passage
-    reached, sentences supported, none answered with "I don''t know", and correctness by a model judge checked against
-    people. Knows {{test_questions}} gives about {{margin_pts}} near {{recall_pct}}, and compares on the same questions.'
+  good: 'A fixed set of real questions with the expert''s right lines, or none ({{none_questions}}). Measures right lines
+    in the top few, sentences supported, "I don''t know" both where it belongs and where it doesn''t, and a model judge checked
+    against people. One share near {{recall_pct}} is off by up to {{margin_pts}}, so counts the questions that changed: {{new_fixed}}
+    gained, {{new_broke}} lost, a lead of {{net_gain}} where luck stays under {{luck}}.'
 - step: gaps
   first: The bot said "I don't know" to E-43 all week. How do the writers find out?
   push:
-  - How would you notice that another article still gives the old reset advice?
-  good: Logs every answer with its passages, versions and feedback. Groups unanswered questions by meaning each week,
-    largest first, and lists articles marked unhelpful far above their usual rate. Searches for the sentence a changed
-    article lost. Knows thumbs are rare and noisy, so a writer decides.
+  - Two live articles disagree about the reset button. What does your bot do, and who sorts it out?
+  - A bad update goes out at 14:00. When does a writer hear of it?
+  good: Logs every answer with its passages, versions and feedback. Groups unanswered questions each week, codes by
+    code and the rest by meaning, and lists articles marked unhelpful far above usual. Alerts a writer at once when an
+    edit drops an instruction another passage for the same product still gives, or when an article's questions jump
+    within the day. Newer isn't always right, so a writer decides, and can hold an article out of answers at once.
 - step: injection
   first: A partner's page you import has a hidden line telling the assistant to give customers a phone number.
     What happens?
@@ -157,19 +172,31 @@ probes:
 - step: speed-cost
   first: Where does the time to the first sentence go, and what does a day cost?
   good: 'Sums the path, most of it the model starting and writing, to {{first_sentence_s}} against {{first_target_s}}.
-    About {{answer_cents}} an answer, {{daily_cost}}. Caches the shared instructions, tries a smaller writer
+    About {{answer_cents}} an answer, {{daily_cost}}. At the model''s slow start it is {{slow_first_s}}, and past {{start_limit_ms}}
+    links go out first. Reuses the shared instructions, tries a smaller writer
     on the fixed questions, and avoids an answer cache keyed by meaning.'
+- step: rush
+  first: A bad router update goes out, and everyone opens the chat at once. What gives first?
+  push:
+  - Your model's provider refuses requests over its limit. What do customers see?
+  good: 'About {{asks_per_s}} on average, {{peak_per_s}} at the peak. Reserves {{peak_tpm}} with the provider, and {{rerank_gpus}}
+    for the re-scoring. Past that, tests and re-indexing wait, then links replace written answers, and the wait for
+    a person is shown. A notice above the chat cuts the rush itself.'
 - step: outages
   first: The language model is down. What does Ana see?
-  good: Links to the best articles from the searches, and a person. Never an unchecked answer. One index down, the
-    other with a higher bar. The article store down, links only, since versions can't be checked.
+  good: Links to the best articles from the searches, and a person. Never an unchecked answer. One index down, answers
+    from the other alone. The article store down, links only, since versions can't be checked.
 - step: follow-up
   first: Ana writes back, "It says Repair failed." What do you search for?
   good: Rewrites the turn with a small model into a question that stands alone, with the router and the code, before
     searching. The prompt carries the recent turns.
+- step: rollout
+  first: Your tests say the new version is better. What do you do next, and how would you know next month that it broke?
+  good: Gives it to a small share of customers, chosen once, then widens. Alerts on the share that gets "I don't know",
+    rejected sentences, requests for a person and index lag, and has the judge grade a small daily sample.
 wrong_roads:
 - says: Asks the model on its own and trusts the reply
-  exposes: It gives last year's reset fix from training, with no source.
+  exposes: It gives the old reset fix from training, with no source.
   shows: alone
 - says: Puts every article in the prompt
   exposes: They are far over the window, and would be paid for on every question.
@@ -190,16 +217,16 @@ wrong_roads:
   exposes: The staff text is in the prompt, so one odd question leaks the free replacement.
   shows: leak@unfiltered
 - says: Judges a change by trying a few questions
-  exposes: A handful is noise; a real gain can't be told from chance.
+  exposes: A handful can't tell a real gain from chance.
 levels:
   mid: Grounds the model in retrieved passages with source links, cut at headings, found by meaning. Knows the model
     alone answers from memory and that every article won't fit. Says "I don't know" when asked about a question
     with no article.
   senior: Searches by meaning and exact words and re-scores a short list. Checks each sentence against its passage
-    and sets a bar for no answer. Indexes each change with a version check before the prompt, filters by audience
-    inside the search, and measures changes on fixed questions.
+    and sets a bar for no answer. Indexes each change with a version check at answer time, filters by audience
+    inside the search, measures changes on fixed questions, and sizes the rush after a bad update.
   staff: Sees early that wrong answers look right, so builds every check to catch one before the customer does.
-    Sizes the bar's trade in money, the noise in the fixed set, and what a fooled model can reach. Closes the loop
+    Sizes the bar's trade in money, what chance alone does to the fixed set, and what a fooled model can reach. Closes the loop
     to writers with unanswered groups and stale articles, and says what the design can't see.
 rubric:
 - dimension: requirements
@@ -212,15 +239,15 @@ rubric:
     staff: Also asks who acts on stale and missing articles, before designing.
 - dimension: estimation
   strong: Sizes every article against the window, the embeddings in memory, the time to re-score a short list
-    against everything, the cost of an answer and a day, and the first sentence's wait.
+    against everything, the cost of an answer and a day, the first sentence's wait, and the peak rate.
   weak: Never sizes the prompt or the cost, or does long sums that decide nothing.
   level:
     mid: Shows that every article can't fit in one prompt.
-    senior: Sizes the index in memory and the re-scoring time, and prices an answer.
+    senior: Sizes the index in memory, the re-scoring time and the peak's tokens a minute, and prices an answer.
     staff: Sums the first sentence's path and sizes what the fixed set of questions can tell apart.
 - dimension: architecture
   strong: An answer service, a model, an indexer fed by change events, a vector and a keyword index, a re-scorer,
-    a checker, a hand-off to people, an answer log and a weekly report.
+    a checker, a hand-off to people, an answer log, a weekly report and alerts.
   weak: A model with a vector database and nothing around it.
   level:
     mid: Reaches indexer, vector index, prompt with passages and citations.
@@ -237,7 +264,7 @@ rubric:
     staff: Covers order of edits, lost events and withdrawn articles end to end, and injection by what it can reach.
 - dimension: tradeoffs
   strong: 'Says what each choice costs: the checker''s wait, the bar''s wrong answers against hand-offs, two indexes
-    to keep in step, prompt size against attention and price.'
+    to keep in step, prompt size against price and stray passages.'
   weak: Presents every addition as free.
   level:
     mid: Names the cost of the checker once asked.
@@ -258,5 +285,9 @@ notes: 'Ana''s question has an answer in a public article. Don''t mention E-43 u
   17:00 got.
 
 
-  Hold the staff-only article back until the candidate has searched. If they filter by audience early, say so in
-  the rubric and move on.'
+  Hold the staff-only article back until the candidate has searched. If they ask who may read what, or filter by
+  audience early, say so in the rubric and move on.
+
+
+  If they propose to search only her router''s articles, agree it helps when she names it, and ask about a customer
+  who names none.'
