@@ -439,7 +439,10 @@ import Testing
             // 3 Dec: the numbers rule says to write a big number short (67 characters): 15,126 (limit 15,140).
             // 5 Dec: a point's soft mark in point's teach words and "the first #1" for messages (24 characters): 15,157 (limit
             // 15,160); the interview's largest sheet 7,153 (limit 7,160).
-            (.lesson, "cues-lesson", 2830, 15160), (.interview, "cues-interview", 1960, 7160),
+            // 17 Dec: the conformance sheets were written again from the catalog, where design questions are told as stories now, so
+            // three sheets list more figures, assumptions and formulas: with a sheet 19,422 (limit 19,430). The lesson's part is
+            // unchanged (2,820 alone), and so is the interview's limit.
+            (.lesson, "cues-lesson", 2830, 19430), (.interview, "cues-interview", 1960, 7160),
         ]
         // How to walk a run (board-runs.md) joins a lesson's part only when its sheet lists runs, so a question
         // without runs pays nothing. Its sheet then has the runs line where the solutions and wrong-ideas lines stood. With four
@@ -461,7 +464,8 @@ import Testing
         // 3 Dec: the notes column and the map, 15,094 with runs (limit 15,100).
         // 3 Dec, board2: drawing anything and the numbers rule, 15,720 with runs (limit 15,730).
         // 3 Dec: big numbers written short (27B, not all its digits), 15,764 with runs (limit 15,780).
-        let runsAlone = 880, withRuns = 15930
+        // 17 Dec: the story questions' sheets, 19,623 with runs (limit 19,630).
+        let runsAlone = 880, withRuns = 19630
         #expect(try PromptLibrary.template(named: "board-runs").unicodeScalars.count <= runsAlone)
         // A lesson that records the learner's runs adds the rules for theirs (board-runs-yours.md), and its sheet
         // lists try, and run and step with no stored runs. Measured 15 Nov with try among the client's verbs, after simulated
@@ -484,7 +488,8 @@ import Testing
         // 5 Dec: the LLD lessons' content pass (every class's job, the lesson on the map): 15,898 with runs (limit 15,900), 16,674
         // recording (limit 16,680); the interview's largest sheet 7,135 (limit 7,140).
         // 5 Dec: a point's soft mark: 15,929 with runs (limit 15,930), 16,705 recording (limit 16,710).
-        let yoursAlone = 630, recording = 16710
+        // 17 Dec: the story questions' sheets, 20,399 recording (limit 20,400).
+        let yoursAlone = 630, recording = 20400
         #expect(try PromptLibrary.template(named: "board-runs-yours").unicodeScalars.count <= yoursAlone)
         let long: [JSONValue] = (0..<4).map { i in
             ["solution": "one-pass-lowest-price", "test": "example-2", "steps": 12, "by": "call", "fn": "walk-the-grid",
