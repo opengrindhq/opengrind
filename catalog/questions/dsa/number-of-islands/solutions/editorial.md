@@ -20,7 +20,7 @@ To mark a whole island, keep a stack of cells still to visit. Take one cell off.
 
 The picture below follows the stack on the first example, one cell taken off at each step. A cell is written as row then column, counting from zero.
 
-Watch the first step: the top left cell comes off, and its neighbour goes on. When an island runs out, the scan moves on. The next island's first cell is then already waiting.
+Watch the first step: the top left cell comes off, and its neighbour goes on. When the stack is empty, that island is done. The stack stays empty until the scan finds the next island's first cell and puts it on.
 
 <figure data-figure="spread"></figure>
 
