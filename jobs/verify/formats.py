@@ -1418,6 +1418,8 @@ def check_figures():
     read = lambda step, ref: figure_format.ever_at(inner[step], ref, None)
     if len(inner) != 7 or [read(5, r) for r in ("run.$loop[0]", "run.$loop[1]", "run.$loop", "run.b")] != [[1], [1], [1], [3]] or read(1, "run.$loop[0]") != [0]:
         fail("a step by the inner loop does not read the pass of each loop")
+    if read(3, "run.a") != [6] or read(3, "run.$loop[0]") != [0]:
+        fail("the last inner pass of an outer pass ended on the outer loop's next pass: the outer loop moving on belongs to the next step")
     outer = figure_format.replay(nested, passes["data"]["run"] | {"loop": 0})
     every = figure_format.replay(nested, {k: v for k, v in passes["data"]["run"].items() if k != "loop"})
     if len(outer) != 3 or len(every) != 9 or figure_format.ever_at(every[5], "run.$loop[1]", None) or figure_format.ever_at(every[5], "run.$loop[0]", None) != [1]:

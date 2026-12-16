@@ -117,7 +117,16 @@ export function replay(trace, walk) {
   if (kind === "loop") starts = frames.map((f, i) => i).filter((i) => Object.hasOwn(frames[i], "loop") && follows[i] && (walk.loop ?? frames[i].of ?? 0) === (frames[i].of ?? 0));
   else if (kind === "call") starts = frames.map((f, i) => i).filter((i) => frames[i].enter && follows[i]);
   const last = frames.length - 1;
-  const ends = new Set(starts.slice(0, -1).map((at, n) => Math.min(starts[n + 1] - 1, endsAt.get(runsIn[at]) ?? last)));
+  // A pass of one loop also ends before the next pass of a loop written before it in the same call: the loop round it moving
+  // on belongs to the next step, so an inner pass never ends on the outer loop's next row.
+  const outer = (at, upto) => {
+    if (kind !== "loop" || walk.loop == null) return upto;
+    for (let j = at + 1; j <= upto; j += 1) {
+      if (Object.hasOwn(frames[j], "loop") && runsIn[j] === runsIn[at] && (frames[j].of ?? 0) < (frames[at].of ?? 0)) return j - 1;
+    }
+    return upto;
+  };
+  const ends = new Set(starts.slice(0, -1).map((at, n) => outer(at, Math.min(starts[n + 1] - 1, endsAt.get(runsIn[at]) ?? last))));
   if (starts.length) ends.add(last);
   if (kind === "line") frames.forEach((_, i) => ends.add(i));
   // A walk by change or by line opens on the first frame (figure.json steps.start).

@@ -2358,7 +2358,17 @@ def replay(trace, run):
     else:
         starts = []
     last = len(frames) - 1
-    ends = {min(nxt - 1, ends_at.get(runs_in[at], last)) for at, nxt in zip(starts, starts[1:])} | ({last} if starts else set())
+
+    def outer(at, upto):
+        """A pass of one loop also ends before the next pass of a loop written before it in the same call."""
+        if kind != "loop" or run.get("loop") is None:
+            return upto
+        for j in range(at + 1, upto + 1):
+            if "loop" in frames[j] and runs_in[j] == runs_in[at] and frames[j].get("of", 0) < frames[at].get("of", 0):
+                return j - 1
+        return upto
+
+    ends = {outer(at, min(nxt - 1, ends_at.get(runs_in[at], last))) for at, nxt in zip(starts, starts[1:])} | ({last} if starts else set())
     if kind == "line":
         ends = set(range(len(frames)))
     opens = (starts[0] if starts else len(frames)) if kind in ("loop", "call") else 0
