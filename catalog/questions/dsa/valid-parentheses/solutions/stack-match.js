@@ -7,7 +7,8 @@ function isValid(s) {
     const pile = [];
     for (const c of s) {
         if (c in closerToOpener) {
-            if (pile.length === 0 || pile[pile.length - 1] !== closerToOpener[c]) {
+            const opener = closerToOpener[c];
+            if (pile.length === 0 || pile[pile.length - 1] !== opener) {
                 return false;
             }
             pile.pop();
