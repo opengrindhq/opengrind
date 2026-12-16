@@ -1,26 +1,32 @@
 ## Pattern
 
-Grow outward from the middle. Each candidate is a centre, and the piece grows while both sides keep matching.
+Expand around each centre. Start at every middle and grow outward, one pair of letters at a time, while the two letters match.
 
 ## Key insight
 
-A palindrome is fixed by its centre. That centre is either a letter or the gap between two letters, so there are 2n - 1 places to start. Spreading from each one as far as the letters match finds every palindrome.
+A palindrome stays one when you take off both end letters. So one comparison settles each step outward, and the first pair that differs rules out every longer piece with the same middle. A middle is a letter or the gap between two letters.
 
 ## Questions that lead there
 
-1. Write the brute force over every piece. How many pieces are there for a long string?
-2. Take abba. Is its centre a single letter?
-3. From a centre, what do you do when the two sides match? When they stop matching?
-4. How many centres does a string of n letters have?
-5. Why can you stop spreading from a centre as soon as one pair fails?
+1. Show `question`. Find a piece that reads the same both ways. How did you check it?
+2. How would you find the longest with no cleverness at all? Show `pieces`, then step through it.
+3. About how many pieces does a string of 1,000 letters have, and what does reading one cost?
+4. You know `bb` is a palindrome. How much work is it to check `abba`? Show `grow`, then step to where a pair matches.
+5. The two letters just outside a piece differ. What does that say about every longer piece with the same middle? Step on to a red pair.
+6. What is the middle of `bab`? What is the middle of `abba`?
+7. So how many middles does a string of n letters have? Show `centres`, then step through it.
+8. On which slanted line does a piece lie, and can it lie on two? So can the longest be missed?
+9. When the loop stops, where are `left` and `right`? Where does the piece start, and how long is it?
 
 ## Traps
 
-- **Odd lengths only.** Ask: "What is the centre of abba?" Let them run `even-center-trap`.
+- **Letters only.** Ask: "What is the middle of abba?" Let them run `letter-then-gap`, then `even-center-trap`. Show the letters-only picture and step to the end.
 - **Only the start of the string.** Ask: "Must the longest palindrome begin at the first letter?" Let them run `best-inside-trap`.
-- **Ties.** Ask whether your answer changes when two pieces have the same length. Let them run `ties-doubles`.
+- **Off by one at the end.** The loop stops on the pair that failed, so both positions are one step too far out. Let them run `digits-inside`.
+- **Worrying about ties.** Ask whether either piece is a right answer. Let them run `ties-doubles`.
 
 ## Prerequisites
 
-- Comparing characters at two positions.
-- Strings as sequences, and taking a slice of one.
+- Comparing the characters at two positions of a string.
+- Two nested loops and what they cost.
+- Taking a slice of a string from a start and a length.
