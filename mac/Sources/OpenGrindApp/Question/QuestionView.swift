@@ -24,7 +24,9 @@ struct QuestionView: View {
     init(app: AppModel, id: String) {
         self.app = app
         self.id = id
-        _tab = State(initialValue: app.memo("tab").flatMap(QuestionTabRequest.Tab.init(rawValue:)) ?? .problem)
+        let first = app.memo("tab").flatMap(QuestionTabRequest.Tab.init(rawValue:)) ?? .problem
+        _tab = State(initialValue: first)
+        _shownTabs = State(initialValue: [first])
         _opener = State(initialValue: SolutionOpener(place: SolutionPlace(app: app)))
     }
 
@@ -81,7 +83,7 @@ struct QuestionView: View {
         }
         .onChange(of: tab) {
             app.setMemo("tab", tab.rawValue)
-            if !shownTabs.contains(tab) { shownTabs.insert(tab) }
+            shownTabs.insert(tab)
         }
         // The screens tour picks a tab; otherwise the page keeps the one you chose.
         .onChange(of: QuestionTabRequest.shared.tab, initial: true) { _, requested in
