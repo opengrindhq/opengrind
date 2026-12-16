@@ -1,18 +1,19 @@
 ## Pattern
 
-Every answer is a yes-or-no choice for each item, so the answers can be built up one item at a time.
+Every answer is a yes-or-no choice for each number, so build the answers one number at a time.
 
 ## Key insight
 
-Each new number doubles the count: every subset found so far is kept, and one new subset is made from each of them by adding the number. Copying first keeps the old subsets intact.
+Each new number doubles the count. Every subset found so far is kept, and a copy with the number added is made from each. Copying first keeps the old subsets intact.
 
 ## Questions that lead there
 
 1. How many subsets does a list of three numbers have, and why?
-2. If you know every subset of the first n numbers, what does one more number add?
-3. Why must the new subsets be copies rather than changes to the old ones?
-4. Which subset is easiest to forget, and where does it come from?
-5. Does the value of a number change whether it can be kept or dropped?
+2. Once you know every subset of the first numbers, what does one more number add?
+3. Show the `doubling` picture. Which subsets are new after the last number, and where did each one come from?
+4. Why must the new subsets be copies rather than changes to the old ones?
+5. Which subset is easiest to forget, and where does it come from?
+6. Does a number's value change whether it can be kept or dropped?
 
 ## Traps
 

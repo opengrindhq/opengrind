@@ -1,14 +1,11 @@
 ## Double the list one number at a time
 
-Begin with one subset, the empty one. Take the first number. Each existing subset can stay as it is, or it can take the number. So for each subset found so far, make a copy with the number added, and keep both. After the first number there are two subsets; after the second there are four; and so on.
+Every subset is a choice: keep each number or drop it. So build the answer one number at a time. Start with the empty subset, which is already one answer. For each number, copy every subset found so far and add the number to each copy. Keep the copies beside the originals.
 
-Walk through `nums = [4, 7]`:
+The picture below runs the first example, one number per step. Watch the row of subsets: each number adds a copy of every subset, and the new copies light up.
 
-| Number | Subsets before | Copies with the number | Subsets after |
-|---|---|---|---|
-| 4 | `[]` | `[4]` | `[]`, `[4]` |
-| 7 | `[]`, `[4]` | `[7]`, `[4, 7]` | `[]`, `[4]`, `[7]`, `[4, 7]` |
+<figure data-figure="doubling"></figure>
 
-Each round makes a copy of every subset that already exists, so the work in a round is the size of the list at that point. The last round is the largest, and the whole run produces 2^n subsets, each with at most n numbers. That gives O(n × 2^n) time and O(n × 2^n) space, and since the answer itself has that many numbers in it, nothing faster is possible.
+Each number doubles the count. One number gives two subsets, two numbers give four, and so on. The copies are made first, so the subsets already kept never change.
 
-The copies matter. Adding the number to a subset in place would change an answer that is already in the list.
+The time is O(n × 2^n), and the space is O(n × 2^n). The answer has 2^n subsets, each with up to n numbers, so writing it out takes that much work. No method can do better than the size of the answer.
