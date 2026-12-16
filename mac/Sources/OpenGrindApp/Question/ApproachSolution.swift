@@ -42,7 +42,7 @@ struct ApproachSolution: Equatable {
 
     /// The published solution, or a dossier's own ladder (your questions) with its Python.
     init(question: CatalogQuestion?, dossier: ProblemDossier?) {
-        let text = question?.editorial?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let text = question?.solutionText?.trimmingCharacters(in: .whitespacesAndNewlines)
         editorial = text?.isEmpty == false ? text : nil
         figures = question?.solutionFigures ?? []
         if let published = question?.solutions?.approaches, !published.isEmpty {

@@ -5,6 +5,8 @@ How to write a design question from nothing to a pull request: its solution, Sam
 - [System design (HLD)](writing-hld.md)
 - [Low-level design (LLD, the app's Build)](writing-lld.md)
 - [ML design](writing-ml.md)
+- [GenAI design](writing-genai.md)
+- [AI infrastructure](writing-aiinfra.md)
 - [Coding (DSA)](writing-coding.md)
 
 Keep two more open while you write: [catalog-format.md](catalog-format.md), "System design questions", for what each file holds, and [figures.md](figures.md) for how to write a picture. The voice rules here ("Words") hold for every explanation of every kind, coding and SQL included.
@@ -213,10 +215,24 @@ Both may be models. Give them the files and "What reviews keep catching", and as
 
 A practice run of the lesson and the interview (`opengrind simulate`, in [writing-solutions.md](writing-solutions.md), "The checks") is for a new kind of question or a change to the app, not for each question. A beginner who doesn't reach every step isn't a failure of the file.
 
+## Writing it with agents
+
+Most stories are written by coding agents and read by people. This is the run that holds the bar at the lowest cost. Each stage is a fresh session that reads only what the table says, and saves its output to a file, so a run cut off by a usage limit resumes at the stage it stopped in.
+
+| | Stage | Model | Reads | Writes |
+|---|---|---|---|---|
+| 1 | Outline | Opus, high effort | this page, your kind's page, the example's `outline.yaml`, the question's old files | `outline.yaml` |
+| 2 | Outline review | Sonnet | "The outline", your kind's "What senior readers caught", the outline | a short list of fixes, each marked blocking or not |
+| 3 | The story | Opus, high effort, one session | this page, your kind's page, the review, the example's folder | every other file, pages first, then the three rooms while the story is fresh; then `check` and `readability` |
+| 4 | Two readers | Sonnet for the senior reader; Haiku for the newcomer (Sonnet for LLD and ML) | the files and "What reviews keep catching", never the writer's notes | two short lists, as "Review" asks |
+| 5 | Fixes | Opus, high effort | the two lists, "Words" | the blocking fixes; `check` passes again |
+
+Write in the voice from the start: there is no separate pass for it. Don't give a stage more than it needs to read: a long page read by every stage is most of a run's cost. Stop and look when a stage returns nothing, or when stage 5's fixes touch more than a third of the story.
+
 ## Landing
 
 1. `jobs/local/local.sh check <id>` passes. Never run it without ids.
-2. Open a pull request with the question's folder and nothing else. Say what the story's way in is and why.
+2. Open a pull request with the question's folder and nothing else, and link the issue that claimed it ([CONTRIBUTING](../.github/CONTRIBUTING.md)). Say what the story's way in is and why.
 3. A merged question reaches the apps with the next publish; a maintainer does that.
 
 ## A new kind of question

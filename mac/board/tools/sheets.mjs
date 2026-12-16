@@ -63,7 +63,7 @@ try {
   }
 }
 const browser = chromium ? await chromium.launch() : null;
-for (const f of q.figures ?? []) {
+for (const f of [...(q.figures ?? []), ...(q.placedFigures ?? [])]) {
   if (f.kind !== "drawn" || (only && f.id !== only)) continue;
   const base = path.join(out, `${q.id}--${f.id}`);
   const html = page(f);

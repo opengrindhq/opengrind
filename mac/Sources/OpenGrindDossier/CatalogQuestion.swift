@@ -28,6 +28,10 @@ public struct CatalogQuestion: Decodable, Sendable, Hashable {
     public var interview: Interview?
     public var solutions: Solutions?
     public var editorial: String?
+    /// The solution's text with its figure lines, and the pictures they place. Apart from editorial and figures, which an
+    /// app released before them reads, so that app never shows the tags or the pictures (docs/catalog-format.md).
+    public var editorialPlaced: String?
+    public var placedFigures: [Figure]?
     public var tests: Tests?
     public var stub: Bool?
     /// A SQL question: the tables the candidate sees and how a result is judged. Such a question has
@@ -127,9 +131,12 @@ public struct CatalogQuestion: Decodable, Sendable, Hashable {
     /// The figures shown with the statement: all but those the solution's text places.
     public var statementFigures: [Figure] { (figures ?? []).filter { $0.at != "solution" } }
 
+    /// The solution's text as its pages read it: with the lines that place its figures, when it has any.
+    public var solutionText: String? { editorialPlaced ?? editorial }
+
     /// The figures the solution's text places, drawn by the build, as its pages show them.
     public var solutionFigures: [StatementFigure] {
-        (figures ?? []).filter { $0.at == "solution" && $0.kind == "drawn" }.compactMap { f in
+        ((figures ?? []) + (placedFigures ?? [])).filter { $0.at == "solution" && $0.kind == "drawn" }.compactMap { f in
             f.svg.map { StatementFigure(id: f.id, svg: $0, caption: f.caption, alt: f.alt, drawn: true, steps: f.steps, opens: f.opens) }
         }
     }

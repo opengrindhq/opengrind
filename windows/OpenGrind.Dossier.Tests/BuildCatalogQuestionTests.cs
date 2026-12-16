@@ -26,6 +26,24 @@ public class BuildCatalogQuestionTests
             "files": {"python": {"solution.py": "class Shelf: pass\n", "books.py": "x = 1\n"}}}], "wrongApproaches": []}, "editorial": null}
         """;
 
+    /// A coding page keeps its solution's pictures and the text that places them apart from figures and editorial, which an
+    /// app released before them reads; this app reads them back together.
+    [Fact]
+    public void PlacedFiguresAndTextAreReadBackTogether()
+    {
+        const string page = """
+            {"id": "q", "title": "Q", "summary": "S.", "difficulty": "easy", "topics": {"primary": "dsa/arrays"}, "statement": "S.",
+             "figures": [{"id": "s", "kind": "drawn", "caption": "", "alt": "", "svg": "<svg/>", "at": "statement"}],
+             "placedFigures": [{"id": "walk", "kind": "drawn", "caption": "", "alt": "", "svg": "<svg/>", "at": "solution", "steps": 3}],
+             "editorial": "Idea.", "editorialPlaced": "Idea.\n\n<figure data-figure=\"walk\"></figure>"}
+            """;
+        var q = CatalogQuestion.Decode(Encoding.UTF8.GetBytes(page));
+        Assert.Equal("Idea.\n\n<figure data-figure=\"walk\"></figure>", q.SolutionText);
+        Assert.Equal(["walk"], q.SolutionFigures.Select(f => f.Id).ToList());
+        Assert.Equal(["s"], q.StatementFigures.Select(f => f.Id).ToList());
+        Assert.Equal("Idea.", q.Editorial);  // the text without figure tags, which Sam reads
+    }
+
     [Fact]
     public void APageBecomesARoomsDossierWithItsBlueprint()
     {

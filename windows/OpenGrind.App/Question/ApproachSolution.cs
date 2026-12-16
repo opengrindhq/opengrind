@@ -44,7 +44,7 @@ public sealed record ApproachSolution
     /// The published solution, or a dossier's own ladder with its Python.
     public ApproachSolution(CatalogQuestion? question, ProblemDossier? dossier)
     {
-        var text = question?.Editorial?.Trim();
+        var text = question?.SolutionText?.Trim();
         Editorial = text is { Length: > 0 } ? text : null;
         Figures = question?.SolutionFigures ?? [];
         if (question?.Solutions?.Approaches is { Count: > 0 } published)
