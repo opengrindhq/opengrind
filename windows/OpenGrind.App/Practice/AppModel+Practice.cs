@@ -106,8 +106,8 @@ public sealed partial class AppModel
     public List<SessionHistoryEntry> History { get; private set; } = [];
     private int historyRevision;
 
-    /// Reads History again, off the window's thread: at launch, and after a room saved something.
-    public async void ReloadHistory()
+    /// Reads History again, off the window's thread: at launch, after a room saved something, and when the catalog changed.
+    public async Task ReloadHistory()
     {
         var sessions = Store;
         var read = await Task.Run(() =>
@@ -115,13 +115,22 @@ public sealed partial class AppModel
             try { return sessions.History(); }
             catch (Exception e) { Log.Error($"History couldn't be read: {e.Message}"); return []; }
         });
+        // A session of a question that was merged into another shows under the question that stayed.
+        var former = OpenGrind.Data.UserStore.Resolve(Repo?.FormerIDs() ?? []);
+        foreach (var entry in read)
+        {
+            if (former.TryGetValue(entry.Record.Problem.Id, out var kept)) entry.Record.Problem.Id = kept;
+        }
         History = read;
-        HistoryRead = true;
         historyRevision += 1;
+        // user.db keeps an index of attempts and each question's status, so Explore can join on them and a Build question's page can start on
+        // the format used last. Marks are read here, now, not before the History scan began.
+        ProgressStore?.IndexAttempts(read, former);
+        ProgressStore?.RefreshStatuses(read, progress.Marks, former: former);
+        StatusRevision += 1;
+        HistoryRead = true;
         Changed(nameof(History));
         Changed(nameof(Progress));
-        // user.db keeps an index of attempts, so a Build question's page can start on the format used last.
-        ProgressStore?.IndexAttempts(read, OpenGrind.Data.UserStore.Resolve(Repo?.FormerIDs() ?? []));
     }
 
     /// Puts a practice room on screen, in place of the start sheet.
@@ -216,7 +225,7 @@ public sealed partial class AppModel
         if (Interview is not { } room) return;
         room.Close();
         Interview = null;
-        ReloadHistory();
+        _ = ReloadHistory();
     }
 
     /// Takes a closed interview room off screen, leaving the page under it as it was (Back in a room).
@@ -239,7 +248,7 @@ public sealed partial class AppModel
     public void ShowAfterRoom(string? sessionID, Action otherwise)
     {
         if (sessionID is not null) OpenReport(sessionID); else otherwise();
-        ReloadHistory();
+        _ = ReloadHistory();
     }
 
     /// The entry point for "Continue without the interviewer": turns the interview in progress into practice on the same problem, with the same
@@ -258,7 +267,7 @@ public sealed partial class AppModel
         Log.Notice($"Continuing {handover.Problem.Id} as practice at {Format.Clock(handover.Elapsed)}; stopping the interviewer");
         ShowPractice(model);
         await room.StopInterviewerForPractice();
-        ReloadHistory();
+        _ = ReloadHistory();
         return model;
     }
 
@@ -352,7 +361,7 @@ public sealed partial class AppModel
         if (deck.Ids.Count <= 1 || deck.Title is null) return;
         await model.Finish();
         if (Practice != model || model.SavedSessionID is null) return;
-        ReloadHistory();
+        _ = ReloadHistory();
         PracticeStep = PracticeStepAfter(model.Problem.Id, deck, model.Presentation.Title);
     }
 
@@ -487,7 +496,7 @@ public sealed partial class AppModel
         // A Codebase project whose Finish passed every task stays for its card, saved; the card's own buttons leave.
         if (!wasFinished && id is not null && model.Codebase is not null && SolveCard(model) is not null)
         {
-            ReloadHistory();
+            _ = ReloadHistory();
             PracticeStep = DeckStep(model);
             return;
         }
