@@ -91,10 +91,22 @@ enum SystemDesignChapter {
         body.stage { box-sizing: border-box; height: 100vh; padding: 28px; overflow: auto; }
         body.stage svg.sd { width: 100%; height: 100%; max-width: none !important; min-width: 0 !important; }
         body.stage .tag { fill: var(--paper); }
+        body.stage svg g[data-in], body.stage svg g[data-out] { transition: opacity .25s ease; }
+        @media (prefers-reduced-motion: reduce) { body.stage svg g[data-in], body.stage svg g[data-out] { transition: none; } }
+        /* A stepped picture opened large: its stepper under it (story.js). */
+        body.stage.stepped { display: flex; flex-direction: column; }
+        body.stage.stepped svg.sd { flex: 1 1 0; min-height: 0; height: auto; }
+        body.stage .stepper { flex: none; display: flex; align-items: center; justify-content: center; gap: 6px; padding-top: 14px; }
+        body.stage .stepper button { width: 32px; height: 30px; border-radius: 7px; border: 1px solid var(--rule2); background: var(--paper);
+                                     color: var(--ink); font-size: 14px; line-height: 1; cursor: default; }
+        body.stage .stepper button:disabled { opacity: .35; }
+        body.stage .stepper .of { font-size: 13px; color: var(--ink2); min-width: 92px; text-align: center; font-feature-settings: "tnum"; }
         figure { position: relative; }
-        .expand { position: absolute; top: 9px; right: 9px; font: 500 11.5px -apple-system, sans-serif; color: var(--ink2); background: var(--paper);
-                  border: 1px solid var(--rule2); border-radius: 6px; padding: 3px 9px; cursor: default; opacity: 0.8; }
-        figure:hover .expand { opacity: 1; color: var(--ink); }
+        /* Expand sits off the drawing: at the end of the caption, or on a line under a picture with none. */
+        .expand { font: 500 11.5px -apple-system, sans-serif; color: var(--ink2); background: var(--paper); border: 1px solid var(--rule2);
+                  border-radius: 6px; margin-left: 8px; padding: 1px 7px; vertical-align: 1px; cursor: default; }
+        .expand:hover { color: var(--ink); }
+        .expand-row { text-align: right; margin-top: 6px; }
         body.bare #doc { scrollbar-gutter: auto; }
         body.bare article { margin: 0; max-width: \(Int(Metrics.readingWidth) + 2 * Int(Metrics.pageMargin))px; padding: 14px \(Int(Metrics.pageMargin))px 72px; font-size: 15.5px; line-height: 1.68; }
         section + section { margin-top: 72px; padding-top: 48px; border-top: 1px solid var(--rule); }
