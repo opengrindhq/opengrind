@@ -63,7 +63,7 @@ public class CatalogQuestionTests
         Assert.Equal([TestCase.CategoryType.Basic, TestCase.CategoryType.Edge], dossier.Tests.Select(t => t.Category));
 
         var coinChange = BuiltCatalog.Load("coin-change");
-        Assert.Equal<JSONValue>([new List<JSONValue> { 2, 5, 10 }, 27], coinChange.Tests[0].Args);
+        Assert.Equal<JSONValue>([new List<JSONValue> { 2, 5 }, 9], coinChange.Tests[0].Args);
         if (coinChange.Signature is not Signature.Function { Value: var function }) { Assert.Fail("not a function"); return; }
         Assert.Equal(["coins", "amount"], function.Params.Select(p => p.Name));
         Assert.Equal<CoreValueType>([new CoreValueType.List(new CoreValueType.Int()), new CoreValueType.Int()], function.Params.Select(p => p.Type));
@@ -119,8 +119,8 @@ public class CatalogQuestionTests
     public void ExampleText()
     {
         var dossier = BuiltCatalog.Load("coin-change");
-        Assert.Equal("coins = [2, 5, 10], amount = 27", dossier.Examples[0].Input);
-        Assert.Equal("4", dossier.Examples[0].Output);
+        Assert.Equal("coins = [2, 5], amount = 9", dossier.Examples[0].Input);
+        Assert.Equal("3", dossier.Examples[0].Output);
         Assert.False(string.IsNullOrEmpty(dossier.Examples[0].Explanation));
 
         Assert.Equal("""[1, 2.5, "x", null, true, []]""", CatalogQuestion.Render(new List<JSONValue> { 1, 2.5, "x", JSONValue.NullValue, true, new List<JSONValue>() }));

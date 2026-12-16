@@ -1,28 +1,31 @@
 ## Pattern
 
-Fewest steps to a target: a table over amounts, or a breadth-first search where each coin is one step.
+Fewest steps to a target. Solve each smaller amount once, or search outward where each coin is one step.
 
 ## Key insight
 
-The best way to pay an amount is one coin plus the best way to pay what's left, and that best way doesn't depend on how you got there. So each amount only needs solving once, and every amount depends only on smaller ones.
+The fewest coins for an amount is one plus the fewest for what's left after one coin. It doesn't matter how you got to what's left, so each amount needs solving only once.
 
 ## Questions that lead there
 
 1. Does taking the biggest coin first always work? Can you find coins where it doesn't?
-2. If you can't trust one choice, what do you have to try for the first coin?
-3. After the first coin, what problem is left?
-4. Do different orders of coins reach the same remainder? What does that suggest?
-5. In what order could you fill in answers so each is ready when needed?
+2. If no single coin is safe, what do you have to try for the first coin?
+3. After the first coin, what question is left?
+4. Show `tries`. Which two boxes leave the same amount? What does that suggest?
+5. Show `memo` and step through it. What happens at the second call for the same amount?
+6. Show `order`. Which earlier boxes does an amount read, and in what order should we fill them?
+7. Show `levels`. Why is the first time we reach nothing left already the fewest coins?
 
 ## Traps
 
 - **Biggest coin first.** Let them run `greedy-trap`.
-- **Biggest-first search that stops at the first payment.** The first one found isn't the shortest. Let them run `backtracking-trap`.
+- **Biggest-first search that stops at the first payment.** The first one found isn't the fewest. Let them run `backtracking-trap`.
 - **Storing -1 for unreachable amounts.** -1 wins every minimum. Let them run `minus-one-trap`.
 - **Calling an amount of 0 impossible.** It takes no coins. Let them run `zero-amount`.
-- **Overflow.** With a coin of 2^31 - 1, `amount + coin` overflows 32 bits. Ask how they compare before adding.
+- **Overflow.** With a coin of 2^31 - 1, `total + coin` overflows 32 bits. Let them run `limits-coin-and-amount` and ask how they compare before adding.
 
 ## Prerequisites
 
-- Recursion with a memo, and turning it into a table.
-- Breadth-first search, for the shortest-path view.
+- Recursion, and remembering answers in a memo.
+- Filling a list from left to right using earlier entries.
+- Breadth-first search, for the level-by-level view.

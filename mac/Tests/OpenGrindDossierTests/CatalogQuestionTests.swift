@@ -39,7 +39,7 @@ struct CatalogQuestionTests {
         #expect(dossier.tests.map(\.category) == [.basic, .edge])
 
         let coinChange = try Self.bundled.load(id: "coin-change")
-        #expect(coinChange.tests[0].args == [[2, 5, 10], 27])
+        #expect(coinChange.tests[0].args == [[2, 5], 9])
         guard case .function(let function) = coinChange.signature else { Issue.record("not a function"); return }
         #expect(function.params.map(\.name) == ["coins", "amount"])
         #expect(function.params.map(\.type) == [.list(.int), .int])
@@ -102,8 +102,8 @@ struct CatalogQuestionTests {
     @Test("examples render the way people write them", .enabled(if: BuiltCatalog.exists, "run mac/scripts/bundle-catalog.sh first"))
     func exampleText() throws {
         let dossier = try Self.bundled.load(id: "coin-change")
-        #expect(dossier.examples[0].input == "coins = [2, 5, 10], amount = 27")
-        #expect(dossier.examples[0].output == "4")
+        #expect(dossier.examples[0].input == "coins = [2, 5], amount = 9")
+        #expect(dossier.examples[0].output == "3")
         #expect(dossier.examples[0].explanation?.isEmpty == false)
 
         #expect(CatalogQuestion.render([1, 2.5, "x", nil, true, [] as JSONValue]) == #"[1, 2.5, "x", null, true, []]"#)
