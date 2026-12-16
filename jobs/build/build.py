@@ -139,7 +139,8 @@ def facts_for(q_dir, facts, test):
     """The sheet's facts with the test a figure names as the example in view, so its in. and out read that test."""
     if not test or (facts.get("example") or {}).get("id") == test:
         return facts
-    for t in json.loads((q_dir / "tests/examples.json").read_text()):
+    examples = q_dir / "tests/examples.json"
+    for t in json.loads(examples.read_text()) if examples.exists() else []:
         if t.get("id") == test:
             return {**facts, "example": {"id": test, "args": t.get("args") or t.get("input"), "out": t.get("expected")}}
     return facts
@@ -486,10 +487,18 @@ def build_sql(q_dir):
         if d["kind"] == "example":
             t["tables"] = example_tables(schema, d["sql"])
         tests["examples" if d["kind"] == "example" else "hidden"].append(t)
+    board = board_of(q_dir)
+    statement = (q_dir / "statement.md").read_text()
+    figures = None
+    if fc.qf.written(q_dir):
+        # As for DSA: the pictures its text places, drawn by the board's own engine.
+        figures = drawn_figures(q_dir, board, statement, text(q_dir / "solutions/editorial.md"))
+        statement = PLACED.sub("", statement).strip() + "\n"
     full = {
         **q,
         "status": "reviewed" if q.get("provenance", {}).get("reviewer") else "verified",
-        "statement": (q_dir / "statement.md").read_text(),
+        "statement": statement,
+        **({"figures": figures} if figures is not None else {}),
         "sql": {"schema": schema, "tables": schema_tables(schema), "columns": out["output"]["columns"], "ordered": out["output"]["ordered"],
                 "tolerance": out.get("compare", {}).get("tolerance", 1e-9)},
         "tests": tests,
@@ -498,7 +507,7 @@ def build_sql(q_dir):
         "learn": text(q_dir / "learn.md"),
         "interview": yaml.safe_load(text(q_dir / "interview.yaml") or "null"),
     }
-    full["board"] = board_of(q_dir)
+    full["board"] = board
     listing = {k: full.get(k) for k in ("id", "title", "summary", "knownAs", "domain", "difficulty", "topics", "status", "related")}
     # The rooms follow from the files, as for DSA: Practice always, Learn and Interview with their content.
     listing["modes"] = ["practice"] + [m for m, content in (("learn", full["learn"]), ("interview", full["interview"])) if content]
