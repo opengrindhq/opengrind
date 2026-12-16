@@ -118,7 +118,7 @@ internal sealed partial class HistoryListPage : UserControl
         Build();
         app.PropertyChanged += Changed;
         Unloaded += (_, _) => app.PropertyChanged -= Changed;
-        Loaded += (_, _) => app.ReloadHistory();
+        Loaded += (_, _) => _ = app.ReloadHistory();
     }
 
     private void Changed(object? sender, PropertyChangedEventArgs e)
@@ -568,7 +568,7 @@ public sealed partial class HistoryDetailView : UserControl
         {
             await app.WriteReport(sessionID);
             await Load();
-            app.ReloadHistory();
+            _ = app.ReloadHistory();
         }
         catch (Exception error)
         {

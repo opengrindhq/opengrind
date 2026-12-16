@@ -240,7 +240,7 @@ public static partial class SharedTour
         if (samples is not null) return;
         var store = app.Store;
         samples = await Task.Run(() => ReportLookTour.SaveAllSamples(store));
-        app.ReloadHistory();
+        _ = app.ReloadHistory();
         var last = samples.GetValueOrDefault("learn-short") ?? "";
         for (var i = 0; i < 80 && !app.History.Any(e => e.Id == last); i++) await Task.Delay(250);
     }
@@ -622,7 +622,7 @@ public static partial class SharedTour
         }
         practice.Close();
         app.ClearPractice();
-        app.ReloadHistory();
+        _ = app.ReloadHistory();
         if (await app.KeptCodebase(id) is not { } kept) return false;
         if (screen == "codebase-resume-start")
         {

@@ -77,8 +77,8 @@ public sealed partial class Dropdown : UserControl
 
     /// Rows made as the list opens, and again on `Refresh` while it stays open; `onOpen` runs as it opens (a server's models are asked for then).
     public Dropdown(string title, Func<IReadOnlyList<DropdownItem>> items, object? selection, Action<object?> onChoose, Action? onOpen, string placeholder = "Choose…",
-        double? listWidth = null, bool? filterable = null, FrameworkElement? face = null)
-        : this(title, items, selection, onChoose, placeholder, listWidth, filterable, false, face, true, FlyoutPlacementMode.BottomEdgeAlignedLeft, onOpen) { }
+        double? listWidth = null, bool? filterable = null, FrameworkElement? face = null, bool chrome = true)
+        : this(title, items, selection, onChoose, placeholder, listWidth, filterable, false, face, chrome, FlyoutPlacementMode.BottomEdgeAlignedLeft, onOpen) { }
 
     /// Draws the open list again from the rows' function: what arrived while it was open.
     public void Refresh() => refill?.Invoke();

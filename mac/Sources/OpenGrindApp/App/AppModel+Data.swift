@@ -130,8 +130,10 @@ extension AppModel {
         guard !former.isEmpty else { return }
         let moved = (try? userStore.repoint(former: former)) ?? 0
         guard moved > 0, let progressStore else { return }
-        progress = progressStore.load()
-        lastSavedProgress = progress
+        // What was just read is what is saved: there is nothing to write back.
+        let loaded = progressStore.load()
+        lastSavedProgress = loaded
+        progress = loaded
         statusRevision += 1
         exploreModel?.refreshIfNeeded()
     }
@@ -180,6 +182,8 @@ extension AppModel {
         await systemDesign.load(from: repo)
         await repointFormerIDs()
         await reloadHistory()
+        // The sessions that moved change no count Explore watches.
+        exploreModel?.refreshIfNeeded()
     }
 
     /// Where the API is: the signed pointer's `apiBase`, else the host in server.json.

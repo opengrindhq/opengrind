@@ -1,5 +1,5 @@
 // Ported in part: opening the catalog from the bundled shards and user.db, a sync, the categories, companies, lists, entries and the feed the
-// screens read, and what a question's page reads: its topics, evidence, sightings, page and dossier. Missing: former ids, Explore's memo,
+// screens read, and what a question's page reads: its topics, evidence, sightings, page and dossier. Missing: Explore's memo,
 // the outbox, your posts and the rest of AppModel+Data.swift.
 using OpenGrind.Core;
 using OpenGrind.Data;
@@ -81,6 +81,7 @@ public sealed partial class AppModel
             Repo = new CatalogRepository(file, userFile);
             SyncClient = new SyncClient(file, new URLSessionFetcher(ClientVersion.Header), ClientVersion.Current);
             TestsCache = new TestsCache(System.IO.Path.Combine(Options.DataRoot, "tests"), new URLSessionFetcher(ClientVersion.Header));
+            RepointFormerIDs();
             RefreshUpdateStatus();
             RefreshPlanBase();
             await CatalogChanged();
@@ -106,8 +107,7 @@ public sealed partial class AppModel
             _ = AfterFill();
             async Task AfterFill()
             {
-                if (!await fill) return;
-                await CatalogChanged();
+                if (await fill) await AfterCatalogChanged();
             }
         }
         finally
@@ -134,6 +134,22 @@ public sealed partial class AppModel
     public async Task PagesReady()
     {
         if (PagesFill is { } fill) await fill;
+    }
+
+    /// Progress under an id a merged question used to have moves to the question that stayed, now and after every sync.
+    private void RepointFormerIDs()
+    {
+        if (Repo is not { } repo || UserStore is not { CanWrite: true } user || ProgressStore is not { } store) return;
+        var former = repo.FormerIDs();
+        if (former.Count == 0) return;
+        var moved = 0;
+        try { moved = user.Repoint(former); } catch (Exception e) { Log.Error($"user.db: {e.Message}"); }
+        if (moved == 0) return;
+        // What was just read is what is saved: there is nothing to write back.
+        var loaded = store.Load();
+        lastSavedProgress = loaded;
+        Progress = loaded;
+        StatusRevision += 1;
     }
 
     private static byte[] ReadAll(Stream stream)
@@ -171,10 +187,14 @@ public sealed partial class AppModel
         RefreshUpdateStatus();
         // The account's answer changes by itself only while a post or flag waits for the server (AccountCheck).
         if (Account is not null && AccountCheck.IsDue(LastAccountCheck, AccountIsWaiting, DateTimeOffset.Now)) _ = RefreshAccount();
-        if (outcome is SyncOutcome.Updated or SyncOutcome.Rebuilt)
-        {
-            await CatalogChanged();
-        }
+        if (outcome is SyncOutcome.Updated or SyncOutcome.Rebuilt) await AfterCatalogChanged();
+    }
+
+    private async Task AfterCatalogChanged()
+    {
+        await CatalogChanged();
+        RepointFormerIDs();
+        await ReloadHistory();
     }
 
     /// Screens read the catalog again, then the system design list. A screen that fails to redraw is logged and doesn't keep the list
