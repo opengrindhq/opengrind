@@ -146,3 +146,36 @@ test("a figure laid out once draws each of its stages as a fresh layout does", (
   }
   assert.ok(drawLaid(laid, { id: "f1", label: "x", at: "read" }).svg);
 });
+
+test("two members of a scene may name a mark alike, and each shows from its own member's stage", () => {
+  const member = (id, title, group, from, to) => ({
+    id, form: "row", title, reveal: [{ id: group, role: "answer" }],
+    row: { strips: [{ id: "s", cells: ["d", "v", "w", "f"].map((t, i) => ({ id: `c${i}`, text: t })) }] },
+    marks: [{ id: "span", kind: "bracket", at: [`c${from}`], to: `c${to}`, text: "walk" }],
+  });
+  const scene = { format: 1, id: "walks", look: "sketch", figures: [member("first", "first start", "one", 0, 1), member("second", "second start", "two", 1, 3)], rows: [["first"], ["second"]] };
+  const laid = lay(scene);
+  assert.deepEqual(laid.problems, []);
+  const words = (stage) => laid.drawn[stage].filter((el) => el.type === "text" && el.text === "walk").length;
+  assert.equal(words(0), 1, "the first member's walk shows at the first stage");
+  assert.equal(words(1), 2, "both walks show at the second");
+});
+
+test("a highlight on a table's row tints every cell of it, over each cell's own fill", () => {
+  const table = {
+    format: 1, id: "pay", form: "grid", look: "sketch", title: "pay", data: { given: { rows: [["Ann", "5"], ["Bo", "4"]] } },
+    reveal: [{ id: "rows", role: "example" }],
+    grid: { style: "table", columns: ["name", "pay"], from: { each: "{{given.rows}}", pick: ["[0]", "[1]"], tone: "{{.[0]}}" } },
+    marks: [{ id: "out", kind: "highlight", at: ["1/*"], tone: "bad" }],
+  };
+  const laid = lay(table);
+  assert.deepEqual(laid.problems, []);
+  const els = laid.drawn.at(-1);
+  const tints = els.filter((el) => el.customData?.engine?.part === "mark:out");
+  assert.equal(tints.length, 2, "one tint for each cell of the row");
+  // Each tint is drawn after the body of the cell it covers.
+  for (const tint of tints) {
+    const cell = els.findIndex((el) => el.type === "rectangle" && !String(el.customData?.engine?.part).startsWith("mark") && Math.abs(el.x - tint.x) < 1 && Math.abs(el.y - tint.y) < 1);
+    assert.ok(cell >= 0 && cell < els.indexOf(tint), "the tint is over its cell");
+  }
+});
