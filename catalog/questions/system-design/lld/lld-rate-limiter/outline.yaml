@@ -1,0 +1,656 @@
+# Rate Limiter (LLD): the story's spine, written before any other file, from the question alone.
+# Every other file of the question names these step ids. A picture is an id in figures.yaml;
+# map:<step> is the class map (the figure `classes`) as it stands at that step, and
+# <figure>:<group> is a staged figure shown up to that group.
+# `stage` and `twist` name build.yaml's. A "code:" comment says which of the reference's
+# methods the step puts in, with {{code: Class.method}}; each appears once, in the step that finishes it.
+# Every answer, count, wait and list here was printed by running the Python reference. The designs that fail were run
+# beside it: the first-request slots, the race, the token bucket and the two-count estimate are small scripts, not the reference.
+# Words: "slot" is a fixed stretch, 0 to 9 then 10 to 19. "Look-back" is the stretch that ends at the request. Before step 8, say
+# "the new way of counting", never "sliding window". Before step 5, don't say "interface".
+outline: 1
+question: lld-rate-limiter
+
+hard: >-
+  Not the counting: one number and one comparison do that. What's hard is what to remember. The way requests are
+  counted will change while callers are in the middle of sending, and a single count has already thrown away what
+  the next way needs. So the choice of what to store comes first, and the classes follow from it. Then the limit
+  can change under a caller too, and two requests can arrive in the same moment.
+
+way_in:
+  main: compare-on-one-input
+  also: [grow-by-requirement, two-people-one-thing]
+  why: >-
+    Two ways of counting sound alike until the same requests go through both. So one caller, Kite, sends the same eight
+    requests all through the story, small enough to check with a finger on a time line. By fixed slots, six get through, and five
+    of those fall within five seconds on a limit of three. By looking back from each request, four do. The question shows only the eight
+    requests and asks which get through. Step 2 answers with slots, and step 8 puts the other answers in the row below,
+    where they differ at 10, 11 and 12. The compared pair also decides the design: both can be answered
+    from one list of times, and only one of them from a count. Growing by requirement alone would hide that, since a plain
+    count passes every early request. The problem planted in the question, a switch from one way to the other at second 10,
+    is paid off near the end, when the reader has both the list and the rule. And the two requests Kite sends
+    in second 9 are ready for the last step, where they arrive at once.
+
+example:
+  story: >-
+    Our service tells phone apps when the next bus comes. Kite is a small app that uses it. Every app may make 3 requests in
+    10 seconds. Kite sends eight: at second 2, at 8, two at 9, then one each at 10, 11, 12 and 13. Which of them
+    get through? Counted in slots, 0 to 9 and then 10 to 19, the answers are yes, yes, yes, no, yes, yes, yes, no. Wren is the
+    city's own app, and it's given a higher limit. Mia runs the service, and she's the one who changes limits and rules.
+  small: >-
+    The problem to keep in mind. Kite got through at 2, 8 and 9. A new slot starts at second 10, so its count is back to nothing.
+    At that same second, before Kite's next request, Mia switches the way of counting: from now on, look at the 10 seconds just before each request. Kite
+    asks at 10. Should it get through, and how can our code know what happened before the slot began? Step 10 answers it: no, and it must
+    wait 2 seconds. We know because we kept the times of its requests, not only how many there were.
+  values:
+    limit: 3
+    window: 10
+    kite_asks_at: '2, 8, 9, 9, 10, 11, 12, 13'
+    by_slots: 'yes, yes, yes, no, yes, yes, yes, no'
+    by_look_back: 'yes, yes, yes, no, no, no, yes, no'
+    wait_by_slots: 'at 9: 1; at 13: 7'
+    wait_by_look_back: 'at 9: 3; at 10: 2; at 11: 1; at 13: 5'
+    switch_at_10: 'refused, 0 left, wait 2; the list is 2, 8, 9'
+    trial_limit: 2
+    trial_wait_at_10: '8, since 2 and 8 must both leave'
+    wren_asks_at: '2, 8, 9'
+    partner_limit: 5
+    partner_limit_raised: 6
+
+scope:
+  asks:
+    - you: What exactly is the stretch of time a limit covers?
+      them: 'Slots of a set length that start at 0. With a length of 10 they are 0 to 9, 10 to 19, and so on. The count starts again in each slot.'
+    - you: Does a refused request count?
+      them: No. Only a request that was allowed counts. Asking what's left doesn't count either.
+    - you: Will the way of counting change?
+      them: 'Yes. A second way, called "sliding", looks at the stretch just before each request. It can be switched on while we run, and nothing already allowed is forgotten. An unknown name changes nothing.'
+    - you: How are callers told apart, and do they all get the same limit?
+      them: By a text key. A caller can be put in a tier, a named group with its own limit. Everyone else gets the default.
+    - you: What if a caller's limit changes while it's sending?
+      them: The new limit applies from its next call, and what it has used stays used. A tier that was never defined can't be given to anyone.
+    - you: What should a refused caller be told?
+      them: How many seconds until a request would be allowed. If its limit is 0 or less, -1, because waiting never helps.
+    - you: Where does the time come from?
+      them: It comes in with each call, in whole seconds, and never goes backwards.
+    - you: Can two requests arrive at once?
+      them: Design for one call at a time. Then be ready to say what breaks with two.
+  must:
+    - Allow or refuse each request, and count only the ones allowed.
+    - Say how many requests a caller has left, without using one.
+    - Give a tier its own limit, and let that limit change at any time.
+    - Tell a refused caller how many seconds to wait.
+    - Switch the way of counting while callers are sending, and forget nothing.
+  well:
+    - No caller ever gets more than the rule in use allows, even when two requests arrive at once.
+    - The same calls always get the same answers, because the time comes in with the call.
+    - What we keep for a caller who keeps calling stops growing.
+  not_now:
+    - The web service's reply to a refused caller, and checking who the caller is.
+    - Queueing a refused request to run later.
+    - A limit for each part of the service, and other ways of counting. They come back in Go deeper.
+    - One limit shared by many machines. It comes back in Go deeper too.
+
+steps:
+  # code: none. RateLimiter, the thin class the service calls, is named here in one sentence and shown whole only on the last page.
+  - id: one-count
+    stage: fixed-window
+    title: Count what you let through
+    reason:
+      kind: requirement
+      says: 'Kite''s app has a bug and asks again and again. Every request gets a yes, because no code remembers that Kite has asked before.'
+    idea: >-
+      The question is full of nouns: caller, key, limit, request, decision. Give a class only to a noun that does something. A key
+      is text, and a decision is yes or no. The thing that does something is the limiter: it remembers, and it decides. So
+      start with one class, Limiter, holding a map from each caller's key to a count. For each request, check first: is the count
+      under 3? If so, add one and say yes. If not, say no and write nothing. Kite gets through at 2, 8 and 9, and its second
+      request at 9 is refused. A thin class, RateLimiter, stands in front and only passes calls along.
+    moves: [simplest-design, wrong-answer-failing]
+    worked: 'At 2 the count goes to 1, at 8 to 2, at 9 to 3. The second request at 9 finds 3, is refused, and the count stays 3.'
+    cost: One number for each caller we've ever seen.
+    leaves_open: The count only goes up. Kite is refused at 10, at 11, and for ever.
+    numbers: []
+    term: null
+    pictures: [map:one-count, tally]
+    ask: 'The limit is 3, and Kite asks for the fourth time. In what order do you count and compare, and what has changed afterwards?'
+    wrong:
+      - says: 'Add one first, then compare with the limit'
+        breaks: 'no: a refused request has been counted. After Kite''s fourth request the count says 4, with only 3 let through'
+      - says: 'Make a class each for Key, Window, Request and Decision'
+        works_at_a_cost: 'each wraps one value and does nothing; ask what a Decision does that a true or false can''t'
+    exit: What does a refused request change, and why is the check before the count?
+
+  # code: none. The slot sum, at - at % window, is shown as one worked line; the method that holds it comes in counting-rule.
+  - id: slots
+    stage: fixed-window
+    title: Start again in each slot
+    reason:
+      kind: example
+      says: 'At second 10 Kite is still refused, though a new slot has begun. Our count never goes back to nothing.'
+    idea: >-
+      Cut time into slots of 10 seconds: 0 to 9, 10 to 19. Beside each count, keep the start of the slot it belongs to. When a
+      request comes in a later slot, the count starts again from nothing. Where a slot starts comes from the time
+      alone: take the time, and take away what's left over when you divide it by 10. Second 13 is in the slot that starts at 10. This is the
+      fixed window: a limit counted in slots that start at set times, whoever is asking. All eight of Kite's requests now have the answers we were promised.
+    moves: [tiny-example, wrong-answer-failing]
+    worked: 'Slots from 0: yes, yes, yes, no, yes, yes, yes, no. Slots from Kite''s first request, 2 to 11: refused at 10 and 11, then yes at 12 and 13.'
+    cost: 'Two numbers for each caller. And the count forgets everything at once, at the moment a slot ends.'
+    leaves_open: It's right for the rule we have. But we were told a second way of counting is coming, and that a switch must forget nothing.
+    numbers: []
+    term: fixed-window
+    pictures: [map:slots, 'asks:by-slot', fresh-start]
+    ask: 'Kite''s first request came at second 2. When should its count start again, and how do you work that out?'
+    wrong:
+      - says: 'Ten seconds after the caller''s first request'
+        breaks: 'no: Kite would be refused at 10 and 11, in a slot where it has used nothing. Slots start at 0, 10, 20'
+      - says: 'Run a timer that sets every count to 0 every ten seconds'
+        works_at_a_cost: 'it wakes up for callers who are gone, and a request can arrive just before the timer does; the time of the request already says which slot it''s in'
+    exit: How do you find the slot that second 25 is in, and whose first request does it depend on?
+
+  # code: none. The list is seen whole in the next step.
+  - id: keep-times
+    stage: fixed-window
+    title: Keep the times, not the count
+    reason:
+      kind: requirement
+      says: 'The second way looks at the 10 seconds just before a request. At second 10, our count says only that 3 got through in the last slot. It can''t say when.'
+    idea: >-
+      Two callers can have the same count and different pasts. One sent 3 requests at second 0. Kite sent its 3 at 2, 8 and 9. At second
+      10, all of the first caller's are a full 10 seconds old, so under the new way it may go on. Kite's three are younger than
+      that, so it must wait. Both counts say 3. So keep the time of each request we allowed, oldest first, in place of the
+      count. The slot rule still works: its count is the times at or after the slot's start. At second 10 that's none of Kite's,
+      and the three times are still there for whoever asks another question.
+    moves: [wrong-answer-failing, tiny-example]
+    cost: >-
+      A list where two numbers would do. For the fixed window alone, the count is the better design. The list buys the switch, so say
+      that's why you chose it.
+    leaves_open: The list only grows. A caller that uses its whole limit all day adds three times every slot.
+    numbers: []
+    term: null
+    pictures: [map:keep-times, same-three, time-list]
+    ask: 'Two callers each have a count of 3. At second 10, the new way of counting lets one through and not the other. What must you have stored?'
+    wrong:
+      - says: 'Start storing times on the day the second way is switched on'
+        breaks: 'no: at the switch there are no times yet, so a caller who has just used its limit gets all of it again'
+      - says: 'Keep the count and the time of the last request'
+        breaks: 'no: 3 requests, the last at 9, doesn''t say when the first one leaves; at second 12 it could be refused or allowed'
+    exit: Which question can a list of times answer that a count can't, and when would a count be enough?
+
+  # code: Limiter.timesOf (Python's is _times_of). In Java the front of the list is cleared in one go; Python's is a deque.
+  - id: trim
+    stage: fixed-window
+    title: Drop the times that can't count again
+    reason:
+      kind: example
+      says: 'Kite''s list at second 12 is 2, 8, 9, 10, 11. Leave it alone and it holds every request Kite ever made, and each check reads them all.'
+    idea: >-
+      Which times are safe to drop? Calls come in time order, so a time that is 10 seconds old or more can never count again, under
+      either way of counting. At second 12, that's 2. The fixed window no longer needs 8 and 9 either, but the new way would
+      still count them, so they stay. Do this at the start of each call, for that caller only. The list is oldest first, so drop from the
+      front and stop at the first time that's young enough. A new caller starts with an empty list. Nothing
+      the trim drops can change an answer, so even a call that only looks may trim.
+    moves: [wrong-answer-failing, tiny-example]
+    worked: 'At second 12, one window back is 2. Drop 2, keep 8, 9, 10, 11. If Kite is allowed, 12 is added.'
+    cost: >-
+      A caller's list now stops growing: with a limit that stays the same, it holds at most twice that limit, the end of one slot and the start of the next. But
+      only a call trims, so a caller who goes away leaves its last times behind. Go deeper clears those out.
+    leaves_open: The slot sum is written inside allow, and again in the method that says what's left. A second way of counting would double both.
+    numbers: []
+    term: null
+    pictures: [map:trim, drop-line]
+    ask: 'It''s second 12, and Kite''s list is 2, 8, 9, 10, 11. Which times can you throw away for good?'
+    wrong:
+      - says: 'Everything before this slot: 2, 8 and 9'
+        breaks: 'no: if the new way is switched on now, it must still see 8 and 9; they are 4 and 3 seconds old'
+      - says: 'Keep only the last 3, since the limit is 3'
+        works_at_a_cost: 'it holds only while the limit never changes, and ours can. Once Kite is allowed at 12, five of its times are less than 10 seconds old. Keep only 10, 11 and 12 and raise the limit to 5. Switch to the new way: it sees 3 used, where there were 5, and lets 2 too many through'
+    exit: Why is it safe to drop a time that's one whole window old, and why not one from the last slot?
+
+  # code: FixedWindow.used only. WindowRule is shown whole in `wait`, once it has both methods; here say it in words.
+  - id: counting-rule
+    stage: fixed-window
+    title: Let a rule do the counting
+    reason:
+      kind: requirement
+      says: 'The same sum sits in two methods, and a second way of counting is coming. Each method would need an "if" on the name of the way in use.'
+    idea: >-
+      Split the work in two. The limiter remembers: it keeps the lists, compares with the limit, and writes. A rule counts: it's
+      handed one caller's times, the time now and the window, and answers with a number. FixedWindow is the first. It keeps nothing of its
+      own, so one rule object serves every caller, and swapping it loses nothing. The limiter holds it as a WindowRule, an
+      interface: a type that names the methods a class must have, and says nothing of how they work. Now a request is: trim, ask the rule, compare, and write only
+      on a yes. Saying what's left is the same path, with no write.
+    moves: [options-with-verdicts, numbered-flow]
+    options:
+      - try: 'An "if" on the name of the way, in each method'
+        verdict: 'works at a cost'
+        why: 'each new way opens every method, and one of them gets missed'
+      - try: 'A rule that keeps each caller''s times itself'
+        verdict: breaks
+        why: 'the new rule starts with empty lists at the switch, so a caller who has just used its limit gets all of it again'
+      - try: 'A rule that is handed the times and only counts'
+        verdict: 'our pick'
+    worked: 'The first of Kite''s two requests at 9: the list is 2 and 8, the rule says 2, 2 is under 3, so 9 is added. The other finds 3, and nothing is written.'
+    cost: One more class, and in Java an interface with one class behind it until the second rule arrives.
+    leaves_open: Every caller is compared with the same number, 3. Wren needs more.
+    numbers: []
+    term: interface
+    pictures: [map:counting-rule, who-counts]
+    ask: 'Two methods need the count, and a second way to count is coming. Who should count, and who should keep the times?'
+    wrong:
+      - says: 'The rule should add the new time too, since it knows there''s room'
+        works_at_a_cost: 'then you can''t ask what''s left without using a request, and every new rule must remember not to write on a refusal'
+    exit: What is a rule handed, what does it answer, and what does it keep?
+
+  # code: Tiers (whole class), Limiter.allow, Limiter.remaining
+  - id: tiers
+    stage: tiers
+    title: Look the limit up on every call
+    reason:
+      kind: example
+      says: 'Wren has used its 3 requests by second 9, so its next one is refused. It''s the city''s own app, and it was promised 5.'
+    idea: >-
+      A limit belongs to a kind of caller, not to one caller. Add a class, Tiers, with two maps: tier name to limit, and caller to tier
+      name. It answers one question: what's this caller's limit now? A caller in no tier gets the default. Giving someone a tier that doesn't exist is
+      refused. The limiter asks on every call and stores the answer nowhere, so a change reaches everyone in the tier at
+      their next request. The times know nothing about limits. So moving Wren at second 9 leaves its 3 requests used and gives it 2 more. A limit of 0 or less
+      refuses everything.
+    moves: [wrong-answer-failing, tiny-example]
+    worked: >-
+      Wren sent at 2, 8 and 9: 0 left. Mia puts it in the partner tier, with 5: 2 left. It sends one more at 9: 1 left. She raises the tier to 6: 2 left.
+      She lowers it to 2: 0 left, not minus 2, and refused until the next slot.
+    cost: Two look-ups on every request, for a limit that rarely changes.
+    leaves_open: Wren and Kite are refused politely, and told nothing about when to come back.
+    numbers: []
+    term: null
+    pictures: [map:tiers, partner-tier]
+    ask: 'Wren is in the partner tier, and Mia raises that tier from 5 to 6. Where must the limit live for Wren''s next request to see 6?'
+    wrong:
+      - says: 'Copy the tier''s limit onto the caller when it joins'
+        breaks: 'no: Mia raises the tier to 6 and Wren''s copy still says 5, until somebody finds every copy'
+      - says: 'Start a fresh list when a caller changes tier'
+        breaks: 'no: we were told that what''s used stays used; a fresh list gives a caller its whole limit again each time it moves'
+    exit: A caller's limit changes in the middle of a slot. What happens to its count, and when does the new limit apply?
+
+  # code: WindowRule (whole, now it has both methods), Limiter.retryAfter, FixedWindow.wait
+  - id: wait
+    stage: retry
+    title: Say how long to wait
+    reason:
+      kind: example
+      says: 'Kite is refused at 9 and has no idea why, so it tries again at once, and again. Each try costs us a check, and one second of patience would have been enough.'
+    idea: >-
+      Add one question: how many seconds until a request would be allowed? There are three kinds of answer. With a limit of 0 or less,
+      it's -1, since waiting never helps. With room left, it's 0. Otherwise it's the time until enough old requests stop counting, and
+      only the rule knows when that is. So the limiter settles the first two itself, and the rule gets a second method, wait, that is called only for a
+      caller who is full. For slots, the answer doesn't depend on the times at all: it's the seconds until the next slot starts.
+    moves: [tiny-example]
+    worked: 'At 9 the next slot starts at 10, so Kite waits 1. At 13 it starts at 20, so it waits 7.'
+    cost: >-
+      Every rule now has two methods to write. And the answer isn't a booking. If another request from the same caller gets in first, or Mia lowers the limit, the one who waited can be
+      refused again.
+    leaves_open: Every promise is kept. Yet Kite has just had five requests through between second 8 and second 12.
+    numbers: []
+    term: null
+    pictures: [map:wait, wait-answers]
+    ask: A refused caller asks how long to wait. What are the possible answers, and which of them needs the rule?
+    wrong:
+      - says: 'Let the rule handle a limit of 0 as well'
+        works_at_a_cost: 'it''s the same answer under every rule, so each new rule would have to repeat it and one will forget'
+      - says: 'Always answer one whole window, 10 seconds'
+        breaks: 'no: at 9 Kite would wait 10 seconds when 1 is enough'
+    exit: Which two answers does the limiter give by itself, and what may the rule take for granted when it's asked?
+
+  # code: SlidingWindow.used. In Java it calls a small helper, inside, which collects the times that count; Python does it in one line. Say so.
+  - id: look-back
+    stage: sliding
+    twist: sliding-window
+    title: Look back from each request
+    reason:
+      kind: example
+      says: 'Kite''s limit is 3 in 10 seconds. It got through at 8, 9, 10, 11 and 12: five requests in five seconds, because the count began again at 10.'
+    idea: >-
+      The slot's edge is the trouble, so have no edge. For each request, count the ones allowed in the 10 seconds just before it. This is the
+      sliding window: a stretch that ends at the request and moves with it. It's one new class, SlidingWindow, with the same
+      counting method, `used`. It counts each time that's less than 10 seconds old. Send Kite's eight requests through it. At 10 and 11, the times 2, 8 and 9 still count, so
+      it's refused. At 12, the one from second 2 is exactly 10 seconds old and has left, so it gets through. With this rule in use from the first request and a limit that stays at 3, no 10 seconds in a row hold
+      more than 3. The list, the trim, the tiers and the fixed window don't change.
+    moves: [tiny-example, wrong-answer-failing]
+    worked: 'The same eight: yes, yes, yes, no, no, no, yes, no. Four get through, where slots let six.'
+    cost: >-
+      Kite is refused at 10 and 11, where slots would have said yes. And this rule can't do without the list: a caller with a limit of
+      a thousand keeps up to a thousand times. Go deeper has two ways that keep less.
+    leaves_open: The new rule can count. It can't yet say how long to wait, and there's no slot to wait for.
+    numbers: []
+    term: sliding-window
+    pictures: [map:look-back, 'asks:by-span', span, second-rule]
+    ask: 'Five requests got through between second 8 and second 12, on a limit of 3. What would you count instead, at each request?'
+    wrong:
+      - says: 'Use shorter slots, such as 1 in every 3 seconds'
+        breaks: 'no: a caller who sends 2 requests in one second, and nothing else all day, is refused the second, though it was promised 3 in 10'
+      - says: 'Remember refused requests as well, to slow down a caller who keeps trying'
+        breaks: 'no: a refused request must use nothing up. A caller who asks every second would fill its own last 10 seconds with refusals and never get back in'
+    exit: 'Why does second 12 get through when 10 and 11 don''t, and which classes did this step leave alone?'
+
+  # code: SlidingWindow.wait
+  # A side branch: the trial tier is only here. Say "suppose", since step 10 has Kite back in no tier, with a limit of 3.
+  - id: which-leaves
+    stage: sliding
+    title: Find the request that has to leave
+    reason:
+      kind: example
+      says: >-
+        Suppose the new rule is in use at second 10, and Mia moves Kite to a trial tier with a limit of 2. A wait that looks only
+        at the oldest request says 2 seconds. Kite comes back at 12 and is refused again.
+    idea: >-
+      Waiting for the oldest request is right only when the caller is exactly at its limit. Kite holds 2, 8 and 9 with a limit of 2, so one more fits
+      only when the count is down to 1. Two must leave, and the second of them is 8. Times leave oldest first. So count how many times are
+      in the look-back, take away the limit, and that's the position, from 0, of the one that decides. With 3 times and a limit of 3, it's position 0, the oldest. With a limit of 2,
+      it's position 1. That time leaves 10 seconds after it was made.
+    moves: [wrong-answer-failing, tiny-example]
+    worked: 'At 10, the list is 2, 8, 9. Limit 3: position 0 is 2, which leaves at 12, so wait 2. Limit 2: position 1 is 8, which leaves at 18, so wait 8.'
+    cost: The sum is one line and looks wrong at first sight. It earns a comment in the code and a test with a lowered limit.
+    leaves_open: Both rules are ready. Nothing yet lets Mia change from one to the other.
+    numbers: []
+    term: null
+    pictures: [map:which-leaves, must-leave]
+    ask: 'It''s second 10, the list is 2, 8, 9, and the limit has just become 2. How many requests must leave before one more fits, and when does the last of those go?'
+    wrong:
+      - says: 'Until the oldest leaves: 2 seconds'
+        breaks: 'no: at 12 the list still holds 8 and 9, and the limit is 2, so Kite is refused again'
+      - says: 'Until they have all left: 9 seconds'
+        breaks: 'no: at 18 only 9 is left, and one more fits under 2; Kite would wait a second too long'
+    exit: 'The look-back holds five times and the limit is 3. Which one decides the wait, and why not the oldest?'
+
+  # code: Limiter.setAlgorithm. The trace is the main thing here.
+  - id: switch
+    stage: sliding
+    title: Switch the rule at second 10
+    reason:
+      kind: requirement
+      says: 'The problem from the start. Kite got through at 2, 8 and 9. The slot has just ended, and at second 10 Mia switches to the sliding window. Then Kite asks.'
+    idea: >-
+      The limiter keeps its rules in a map from name to rule, and one of them is the rule in use. Switching looks the name up and changes
+      that one field. A name that isn't there answers false, and the old rule stays. Nothing is converted, because the rules hold nothing. Run it by
+      hand. The trim drops nothing, since 2 is only 8 seconds old. The sliding window counts 3. So Kite is refused, has 0 left, and waits 2. That's the list from step 3 paying for
+      itself. Two classes with the same methods, swapped behind an interface, are the Strategy pattern. Say the name now that there are two.
+    moves: [tiny-example, numbered-flow]
+    worked: >-
+      No switch: at 10 Kite is allowed, with 2 left. With the switch: refused, 0 left, wait 2. Now switch later, at 13 instead, when slots have already let five
+      through: the list is 8, 9, 10, 11, 12, so 0 are left. Two over the limit, so position 2 decides: 10 leaves at 20, and the wait is 7.
+    cost: >-
+      A caller told "1 second" at 9 by the old rule is refused at 10 by the new one. A switch changes what's allowed next, and can't take back an answer.
+    leaves_open: Every call so far has finished before the next began. Kite's two requests at second 9 might not wait their turn.
+    numbers: []
+    term: strategy-pattern
+    pictures: [map:switch, handover]
+    ask: 'Mia switches at second 10, and then Kite asks. What does the new rule see, and what does it answer?'
+    wrong:
+      - says: 'Clear the lists at a switch, so everyone starts fairly'
+        breaks: 'no: we were told a switch forgets nothing; Kite would get 3 more from second 10, and the five in five seconds are back'
+      - says: 'Let each caller finish its slot under the old rule'
+        works_at_a_cost: 'two rules are in use at once, and each caller must remember which is its own; we were told a switch applies from the next call'
+    exit: What does a switch change, what does it leave alone, and why is there nothing to convert?
+
+  # code: none from the reference, which has no lock. Two fenced blocks, java then python: Limiter's allow with the lock.
+  #   Java: `synchronized` on every public method of Limiter. Python: `with self.lock:` round each body, threading.Lock() made in __init__.
+  #   timesOf / _times_of is called inside the lock and must not take it again (Python's Lock would wait for itself).
+  # No stage: the tests make one call at a time. An implementation round may skip this step.
+  - id: same-second
+    twist: threads
+    title: Two requests in the same moment
+    reason:
+      kind: example
+      says: >-
+        Go back to second 9. Kite has used 2 of its 3, and it sends two requests at once. The service handles each on its own thread. Both get
+        through, so Kite has had 4.
+    idea: >-
+      A thread is one line of work, and two can run at the same time. Both requests read Kite's list, 2 and 8. Both hear "2 used". Both see room for one, and
+      both add a 9. That's a race condition: the result depends on which of two callers gets there first. Checking and
+      adding must be one step that nothing can come between. So put a lock on the limiter, something only one thread can hold
+      while others wait. Take it in every public method, for the whole call. The methods that only look take it too: they trim the same lists. So do the calls that change a tier or the rule. The
+      rules hold nothing, so they need no lock, and Tiers is reached only through the limiter.
+    moves: [wrong-answer-failing, options-with-verdicts]
+    options:
+      - try: 'Use a map and lists that are safe for many threads'
+        verdict: breaks
+        why: 'each look and each add is safe alone, and the other request still fits in between them'
+      - try: 'One lock on the limiter, held for the whole call'
+        verdict: 'our pick'
+        why: 'a few steps in memory, and one thing to get right'
+      - try: 'A lock for each caller'
+        verdict: 'works at a cost'
+        why: 'Kite and Wren stop waiting for each other, but the map of callers, the tiers and the rule in use are still shared and need care of their own'
+    worked: 'With the lock, one request goes first: 2 used, allowed, the list is 2, 8, 9. The other waits, then finds 3 used, and is refused.'
+    cost: >-
+      Calls go one at a time, for all callers. And the library relies on calls that arrive in time order, since the time is an
+      argument. With threads, a request from second 10 can get in before one from 9, and the list is no longer oldest first. So
+      the service must take the time while it holds the lock. The reference has no lock on purpose: the tests make one call at a time.
+    leaves_open: Nothing. This is the final design.
+    numbers: []
+    term: race-condition
+    pictures: [map:same-second, both-yes, one-waits]
+    ask: 'Kite has used 2 of 3, and two of its requests arrive at the same moment. What does our code do, and what would you change?'
+    wrong:
+      - says: 'Lock only the line that adds the time'
+        breaks: 'no: both requests have already read "2 used" by then; they add one after the other, and 4 still get through'
+      - says: 'Python runs one thread at a time, so it can''t happen'
+        breaks: 'no: it can switch threads between the count and the add, and that gap is all it takes'
+    exit: Why must one lock cover both the count and the add, and why do the methods that only look need it too?
+
+final:
+  picture: map
+  flows:
+    - id: one-request
+      title: Kite's request at second 12
+      lines:
+        - The sliding window is in use. Kite's list is 2, 8, 9, and it asks at second 12.
+        - RateLimiter passes the call to the limiter, which takes its lock.
+        - The limiter asks Tiers for Kite's limit. Kite is in no tier, so it's the default, 3.
+        - It trims Kite's list. The request from second 2 is 10 seconds old, so it goes.
+        - It hands 8 and 9, the time and the window to the rule in use.
+        - SlidingWindow counts both and answers 2. It writes nothing.
+        - 2 is under 3, so the limiter adds 12 to the list.
+        - Yes goes back to Kite, and the lock is let go.
+
+recap:
+  picture: map
+  check_yourself: from-exits      # one question per step, from each step's exit; the recap itself is one line a step
+
+go_deeper:
+  - id: bucket
+    twist: token-bucket
+    title: 'A bucket that refills steadily'
+    covers: >-
+      Token bucket: 3 tokens, refilled at 3 in 10 seconds. The same eight: yes ×4, no, no, yes, no. New: TokenBucket, and a record for each caller with
+      its level and last refill, kept by the limiter. So WindowRule changes too: it's handed the record, and told of each yes. "Just add a class" is
+      false here. Count in parts of a token, one per second of window. What a switch starts it at.
+    pictures: [third-rule, eight-looks]
+  - id: two-counts
+    title: 'A sliding answer from two counts'
+    covers: >-
+      When a limit is in the thousands, a list is long. Keep this slot's count and the last one's, and weigh the last by how much of it the look-back
+      still covers. A guess: it assumes the last slot was even. Kite at 11, refused at 10 so this slot's count is 0: 3 at nine tenths is 2.7, so yes, where the list says no; at 12, 3.4, no, where the list says yes.
+      What a switch to it can and can't keep.
+    pictures: [last-slot]
+  - id: per-endpoint
+    twist: per-endpoint
+    title: 'A limit for each part of the service'
+    covers: >-
+      Change: RateLimiter and Limiter (take the endpoint, key the lists by caller and endpoint as a pair), Tiers (a limit for each tier and endpoint, as
+      data). Same: both rules. The trap: join the two into one key, and Tiers finds no tier, so everyone silently gets the default. The other way:
+      a limiter for each endpoint, and every tier change sent to all.
+    pictures: [two-parts]
+  - id: many-servers
+    twist: many-servers
+    title: 'One limit across many machines'
+    covers: >-
+      Each machine alone lets 3 through. Move the lists and the tiers to a store they share. Trim, count and add must be one step there, so each
+      rule is written again as a script the store runs. Same: RateLimiter. Two prices: a round trip on each request, and a choice when the store is
+      down, let all in or refuse all. A share for each machine is cheaper and less exact.
+    pictures: [three-machines]
+  - id: lock-per-caller
+    title: 'A lock for each caller'
+    covers: >-
+      When one lock is too few. Lock Kite's own list; Wren never waits. Then three shared things need care: the map of callers, the tiers, the rule in
+      use. Why retry_after reads the rule once: a switch in between gives "full" from sliding and 9 seconds from slots at 11, when 1 is right. Clearing
+      out a caller while another thread holds its list.
+    pictures: [caller-locks]
+  - id: gone-callers
+    title: 'Callers who never come back'
+    covers: >-
+      Only a call trims, so a caller who leaves keeps its last times, and a key that was only asked about keeps an empty list. Anyone can send made-up keys.
+      A sweep drops each caller whose newest time is a window old; it changes no answer. Who runs it and how often, under the lock, a part at a time. A
+      restart forgets every list: each caller gets its limit again.
+    pictures: [sweep]
+  - id: coding-round
+    formats: [machine-coding]
+    title: 'In a machine coding round'
+    covers: >-
+      A file for each job, in Java and Python. The time plan: slots, the list and the rule as its own class first, then tiers, the wait, the second
+      rule last. The demo sends Kite's eight requests under both rules and prints two rows. What the reviewer asks: where a new rule goes, why a list and
+      not a count, how to test a rule alone, what stops memory growing.
+  - id: stage-by-stage
+    formats: [implementation]
+    title: 'In an implementation round'
+    covers: >-
+      Slots (steps 1 to 5), tiers (6), the wait (7), sliding (8 to 10): what each adds and costs. Tests that catch people: a refusal counted, slots from
+      the first request, limit 0 and below, a 1-second window, an empty key, times past 32 bits, an unknown tier, a limit changed mid-slot, exactly one
+      window later, a wait after the limit was lowered, switching back.
+
+pictures:
+  - id: map
+    shows: 'The classes, a step at a time; the last is the whole design, with fields and methods'
+    kind: 'class diagram, the growing map'
+    look: sketch
+    where: ['every step', final, recap]
+    stages: [one-count, slots, keep-times, trim, counting-rule, tiers, wait, look-back, which-leaves, switch, same-second]
+    note: 'slots, keep-times, trim, wait, which-leaves, switch and same-second add only members, so each changes a note on Limiter or a rule through given.'
+  - id: service
+    shows: 'Two phone apps, the bus-times service, and the limiter it asks before it answers'
+    kind: 'question picture'
+    look: sketch
+    where: question
+  - id: asks
+    shows: 'Kite''s eight requests on one time line; then which get through counted by slots; then by looking back'
+    kind: 'hand-made time line, a row at a time'
+    look: sketch
+    where: [question, slots, look-back]
+    stages: [sent, by-slot, by-span]
+    note: 'The story''s one comparison. The question shows `sent` only: no answers given away. The 10-second marks come with `by-slot`.'
+  - id: second-ten
+    shows: 'Second 10: three requests behind Kite, a new slot starting, and Mia''s hand on the switch'
+    kind: 'hand-made drawing'
+    look: sketch
+    where: question
+  - id: tally
+    shows: 'Four requests and one count: adding first, and checking first'
+    kind: 'hand-made drawing, two stages'
+    look: sketch
+    where: one-count
+  - id: fresh-start
+    shows: 'Where Kite''s count starts again: ten seconds after its first request, and at the slot''s own edge'
+    kind: 'hand-made time line, two stages'
+    look: sketch
+    where: slots
+  - id: same-three
+    shows: 'Two callers with a count of 3 and different pasts, at second 10'
+    kind: 'side-by-side drawing, two stages'
+    look: sketch
+    where: keep-times
+  - id: time-list
+    shows: 'Kite''s list of times at second 10, and which of them the slot that starts at 10 counts'
+    kind: 'hand-made drawing'
+    look: sketch
+    where: keep-times
+  - id: drop-line
+    shows: 'Kite''s list at second 12: cut at the start of the slot, and cut one window back'
+    kind: 'hand-made drawing, two stages'
+    look: sketch
+    where: trim
+  - id: who-counts
+    shows: 'The first of Kite''s two requests at second 9: the limiter trims, the rule counts, the limiter compares and writes'
+    kind: sequence
+    look: sketch
+    where: counting-rule
+  - id: partner-tier
+    shows: 'The partner tier goes from 5 to 6: a copy on Wren, and a look-up at each call'
+    kind: 'side-by-side drawing, two stages'
+    look: sketch
+    where: tiers
+  - id: wait-answers
+    shows: 'How long to wait: the two answers the limiter gives itself, and the one the rule gives'
+    kind: 'hand-made decision drawing'
+    look: sketch
+    where: wait
+  - id: span
+    shows: 'The ten seconds before a request, at 10, 11 and 12, and which of Kite''s times are inside'
+    kind: 'hand-made time line, a frame at a time'
+    look: sketch
+    where: look-back
+  - id: second-rule
+    shows: 'Adding the second rule: the new class, the ones that change, and the ones that stay'
+    kind: 'hand-made map, two stages'
+    look: sketch
+    where: look-back
+    note: 'Limiter changes (a map of rules and a way to switch) and so does RateLimiter (one more call). Step 10 finishes both.'
+  - id: must-leave
+    shows: 'Second 10, the times 2, 8 and 9: who must leave for a limit of 3, and for a limit of 2'
+    kind: 'hand-made time line, two stages'
+    look: sketch
+    where: which-leaves
+  - id: handover
+    shows: 'The switch at second 10, line by line: the list, the rule in use, the count, the answer and the wait'
+    kind: 'hand-made trace, a frame at a time'
+    look: sketch
+    where: switch
+  - id: both-yes
+    shows: 'Two requests at second 9 with no lock: both read 2 used, both add a time'
+    kind: sequence
+    look: sketch
+    where: same-second
+  - id: one-waits
+    shows: 'The same two requests with one lock: the second waits, then finds 3 used'
+    kind: sequence
+    look: sketch
+    where: same-second
+  - id: one-request
+    shows: 'Kite''s request at second 12, through every class'
+    kind: 'numbered sequence'
+    look: sketch
+    where: final
+  - id: third-rule
+    shows: 'A bucket that refills: the new class, the ones that change, and the ones that stay'
+    kind: 'hand-made map, two stages'
+    look: sketch
+    where: 'go deeper'
+  - id: eight-looks
+    shows: 'The level of Kite''s bucket at each of its eight requests, and which get through'
+    kind: 'hand-made drawing'
+    look: sketch
+    where: 'go deeper'
+    note: 'Level before each request, in tenths of a token: 30, 30, 23, 13, 6, 9, 12, 5. A request needs 10.'
+  - id: last-slot
+    shows: 'Second 11: the last slot''s count, weighed by the part of it the look-back still covers'
+    kind: 'hand-made time line'
+    look: sketch
+    where: 'go deeper'
+  - id: two-parts
+    shows: 'A limit for each endpoint: the classes that change and the ones that stay'
+    kind: 'hand-made map, two stages'
+    look: sketch
+    where: 'go deeper'
+  - id: three-machines
+    shows: 'Many machines and one store: the classes that change and the one that stays'
+    kind: 'hand-made map, two stages'
+    look: sketch
+    where: 'go deeper'
+  - id: caller-locks
+    shows: 'Two callers, each with a lock on its own list, and the three things they still share'
+    kind: 'hand-made drawing'
+    look: sketch
+    where: 'go deeper'
+  - id: sweep
+    shows: 'A map of callers: one active, one long gone, one that only asked; what a sweep clears out'
+    kind: 'hand-made drawing, two stages'
+    look: sketch
+    where: 'go deeper'
