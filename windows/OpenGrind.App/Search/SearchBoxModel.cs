@@ -93,6 +93,7 @@ public sealed record RecentPlaces
     }
 }
 
+#if !OG_PURE
 public sealed partial class AppModel
 {
     /// The place a page is, for the search box's recent places.
@@ -106,6 +107,8 @@ public sealed partial class AppModel
         _ => null,
     };
 }
+
+#endif
 
 /// What a key does while the search box is open.
 public abstract record SearchKey
@@ -131,6 +134,9 @@ public abstract record SearchKey
             case "Escape": return new Close();
             // Ctrl+Left, Ctrl+Right, Ctrl+Backspace, Ctrl+Delete move or clear within the line: the field's.
             case "Left": case "Right": case "Back": case "Delete": return new Nothing();
+            // Windows reports a modifier as a key of its own: Ctrl on its way to Ctrl+Enter is no command yet.
+            case "Control": case "LeftControl": case "RightControl": case "Shift": case "LeftShift": case "RightShift":
+            case "Menu": case "LeftMenu": case "RightMenu": case "LeftWindows": case "RightWindows": return new Nothing();
             default:
                 if (!control) return new Nothing();
                 // Ctrl+K is the box's own; the others are the field's editing keys.
@@ -139,6 +145,7 @@ public abstract record SearchKey
     }
 }
 
+#if !OG_PURE
 /// The search box's text and results. Every keystroke asks the catalog off the UI thread, the newest question wins, and the rows on screen
 /// stay until its answer is in, so typing is never held up and the list doesn't flicker.
 public sealed class SearchBoxModel : Observable
@@ -318,9 +325,9 @@ public sealed class SearchBoxModel : Observable
             Detail: row.Questions > 0 ? Format.Count(row.Questions, "question") : null);
 
     /// The catalog's lists. (Yours come first on the Mac; yours aren't read on Windows yet.)
-    private static List<SearchHit> ListHits(List<CatalogRepository.QuickSearch.ListHit> catalog) =>
+    private List<SearchHit> ListHits(List<CatalogRepository.QuickSearch.ListHit> catalog) =>
         [.. catalog.Select(list => new SearchHit($"list-{list.Id}", SearchHit.KindType.List, new SearchHit.TargetType.List(list.Id), list.Name,
-            Detail: Format.Count(list.Questions, "question"), CanPractice: true))];
+            Detail: Format.Count(list.Questions, "question"), CanPractice: list.Id != app?.Progress.Goal?.List))];
 
     private SearchHit Question(CatalogRepository.QuickSearch.Question found, string query)
     {
@@ -395,3 +402,4 @@ public sealed class SearchBoxModel : Observable
         return (folded.ToString(), origin);
     }
 }
+#endif

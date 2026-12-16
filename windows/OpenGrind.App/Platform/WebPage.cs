@@ -104,6 +104,9 @@ public static class WebPage
     /// Posted by the host's script once the page has put two frames on screen (`DrawnScript`): the view is shown from then on.
     private const string DrawnMessage = "opengrindPageDrawn";
 
+    /// Ctrl+Enter in a page the app draws (`PracticeKey`).
+    public static Action? PracticeKeyPressed { get; set; }
+
     /// Two animation frames after the page's load, so the first has reached the screen.
     private const string DrawnScript = """
         requestAnimationFrame(() => requestAnimationFrame(() => window.chrome.webview.postMessage({ name: 'opengrindPageDrawn' })));
@@ -173,6 +176,16 @@ public static class WebPage
             try { await core.ExecuteScriptAsync(DrawnScript); }
             catch (Exception) { Shown(); }
         };
+        // The editor and the board, which have files of their own, are a room's: Ctrl+Enter there is the room's.
+        if (origin is null)
+        {
+            core.NavigationCompleted += async (_, _) =>
+            {
+                if (IsGone(core)) return;
+                try { await core.ExecuteScriptAsync(PracticeKey.PageScript); }
+                catch (Exception e) { Log.Error($"A page's keys weren't handed on: {e.Message}"); }
+            };
+        }
         var browser = environment;
         // Once the browser process has exited nothing made from it works again: the core is marked, and the next page starts a new browser.
         core.ProcessFailed += (_, e) =>
@@ -221,6 +234,11 @@ public static class WebPage
                 if (name.GetString() == DrawnMessage)
                 {
                     Shown();
+                    return;
+                }
+                if (name.GetString() == PracticeKey.Message)
+                {
+                    PracticeKeyPressed?.Invoke();
                     return;
                 }
                 if (received is null) return;
