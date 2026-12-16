@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { sketch } from "../../page/sketch.js";
+import { drawLaid, lay, sketch } from "../../page/sketch.js";
 
 const figure = {
   format: 1,
@@ -135,4 +135,14 @@ test("a class that owns another wears a filled diamond, one that holds another a
   assert.notEqual(owns, holds);
   assert.match(holds, /fill="#ffffff"/i, "hollow, so the line does not show through");
   assert.ok((owns.match(/<path/g) ?? []).length > 0 && owns !== knows);
+});
+
+test("a figure laid out once draws each of its stages as a fresh layout does", () => {
+  const staged = { ...figure, reveal: [{ id: "take", show: ["app", "gw", "orders", "db"] }, { id: "read", show: ["reads"] }, { id: "tell", show: ["q"] }] };
+  const laid = lay(staged);
+  for (const at of ["take", "read", "tell", undefined, "take", "nowhere"]) {
+    const options = { id: "f1", label: "The whole system", ...(at ? { at } : {}) };
+    assert.deepEqual(drawLaid(laid, options), sketch(staged, options), String(at));
+  }
+  assert.ok(drawLaid(laid, { id: "f1", label: "x", at: "read" }).svg);
 });

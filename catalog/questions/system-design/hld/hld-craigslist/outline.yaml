@@ -1,0 +1,697 @@
+# Classifieds board: the story's spine, written before any other file, from the question alone.
+# Every other file of the question names these step ids. A number is an id in
+# numbers.yaml; a picture is an id in figures.yaml (map:<step> is the growing map's
+# stage for that step; <figure>:<group> is a staged figure shown up to that group).
+# The catalog gives no scale, so every given below is an assumption stated in scope.
+# Example values (Rosa's times, the spammer's counts, Ben's pages) are figure givens.
+outline: 1
+question: hld-craigslist
+
+hard: >-
+  Three things. Every listing lives in several copies, the table, cached pages
+  and a search index, and when it ends it must leave all of them on time,
+  though an ending by the clock changes nothing anyone could send. Searches must
+  return the newest matches fast, even for a word thousands of listings share.
+  And spam arrives in floods aimed at one city, from many accounts at once.
+
+way_in:
+  main: grow-by-requirement
+  also: [follow-one-thing, grow-by-pressure]
+  why: >-
+    The question names four things: post and show by city and category, search,
+    expire, and stop spam. So it starts from one table and one query, which a
+    newcomer can follow in the first minute, and meets each need in turn. We
+    follow one listing, Rosa's bike, through its life: posted, browsed, found by
+    search, ended. The readers' numbers then press on the read path, one fix at
+    a time. Most of the data fits on one machine, so splitting is a trade we
+    make for searches, not for size. A problem in the question (Rosa's ended
+    listing found two days later) is paid off once every copy exists. Spam comes
+    last, first from one poster, then from a crowd aimed at one city.
+
+example:
+  story: >-
+    Rosa lives in Austin. She posts her blue road bike under "for sale, bikes",
+    in the Eastside area. Ben, also in Austin, browses bikes and later searches
+    "road bike". Nobody buys the bike, so the listing ends on a Tuesday at 9:00.
+    Later a spammer floods Austin's "for sale" with a fake phone deal.
+  small: >-
+    The question shows the problem to keep in mind: Rosa's listing ended on
+    Tuesday at 9:00. On Thursday Ben searches "road bike" in Austin, and her bike
+    is still in the results. Where was it still living, and why did nothing
+    remove it? Step ended-copies answers it. For paging, Ben reads the first page
+    of "bike" in Austin, three new bikes are posted, and he taps page two. For
+    spam, one account posts the same ad 300 times in an hour, changing a word
+    each time a copy is refused; then 400 new accounts post 3 ads each.
+  values:
+    poster: Rosa
+    reader: Ben
+    city: Austin
+    area: Eastside
+    category: 'for sale, bikes'
+    title: 'Blue road bike'
+    ends: 'Tuesday 9:00'
+    found_again: 'Thursday'
+    other_city: Denver
+
+scope:
+  asks:
+    - you: How big is it?
+      them: About {{cities}}, {{new_per_day}}, and {{views_per_day}}. Most visitors only read.
+    - you: How long does a listing last?
+      them: '{{listing_days}}. The poster can end it sooner, say when it sells, and we can remove it for spam.'
+    - you: How soon must an ended listing disappear?
+      them: Within a minute, from every page and every search. A new listing should show within a minute too.
+    - you: What does search cover?
+      them: Words in the title and text, within one city, with category and area as filters. Newest first.
+    - you: Can someone search several cities at once?
+      them: Not now. One city at a time.
+    - you: Who can post?
+      them: Anyone with an account and a checked phone number. Spam floods usually hit one city at a time.
+  must:
+    - Post a listing in one city, category and area. It ends after {{listing_days}}, or sooner.
+    - Show a city's listings by category and area, newest first.
+    - Search a city's listings by words, newest first.
+    - Remove an ended listing from every page and search within a minute.
+    - Keep spam from flooding a city.
+  well:
+    - '{{peak_reads}} at peak; {{new_per_day}}.'
+    - A search answers in a fraction of a second, even for a common word.
+    - A new listing shows in its city's pages and search within a minute.
+  not_now:
+    - Searching several cities at once. It comes back as a variant for practice.
+    - Payments, and messages between buyer and seller. Replying without showing an email is in Go deeper.
+    - Renewing a listing to move it back to the top. It is in Go deeper.
+
+steps:
+  - id: first-listing
+    title: Post a listing and show it by city and category
+    reason:
+      kind: requirement
+      says: 'Rosa posts her bike in Austin, under bikes, in Eastside. Ben opens Austin''s bikes and sees the newest listings first.'
+    idea: >-
+      One server and one table, with a row per listing: id, city, category,
+      area, title, text, price, and the time it was posted. The database hands
+      out ids in order, so a newer listing always has a higher id. Ben's page is
+      one query: Austin's bikes, highest id first, the first 100. An index on
+      city, category and id keeps the rows in that order already, so the query
+      reads 100 rows and stops. An area is one more filter, with an index of its
+      own that adds the area.
+    moves: [simplest-design, real-sql]
+    cost: Each page load is a query on one database. Fine for now.
+    leaves_open: A listing never ends. Rosa's bike would sit in Austin's page for years.
+    numbers: []
+    term: composite-index
+    pictures: [map:first-listing, listing-table, city-page]
+    ask: What's the least we need to post Rosa's bike and show Austin's bikes, newest first?
+    wrong:
+      - says: 'One table per city'
+        works_at_a_cost: 'hundreds of tables that all look the same, for a filter an index already gives'
+      - says: 'Read every Austin row and sort them on each load'
+        breaks: 'the sort repeats on every page load; the index keeps them in order already'
+    exit: Why does the index list city and category before the id?
+
+  - id: listing-ends
+    title: End each listing on time
+    reason:
+      kind: requirement
+      says: 'A listing lasts {{listing_days}}. Rosa may end hers sooner, the moment the bike sells.'
+    idea: >-
+      Each row holds the time it ends. Posting sets it to {{listing_days}} after
+      the post, read from the database's own clock. Ending early just sets it to
+      now. Every query keeps only rows whose end is still ahead, so a listing
+      leaves every page the moment it ends, with no job at all. A sweeper runs
+      every hour and deletes rows that ended over a day ago, to keep the table
+      small, finding them by an index on the end time. It cleans up; it never
+      decides what shows.
+    moves: [wrong-answer-failing, real-sql]
+    options:
+      - try: 'A nightly job deletes ended rows'
+        verdict: breaks
+        why: 'a listing shows up to a day after it ends'
+      - try: 'A timer per listing that fires at its end'
+        verdict: 'works at a cost'
+        why: 'millions of timers to keep alive through restarts, for what one filter does'
+      - try: 'Store the end time and filter on every read'
+        verdict: 'our pick'
+    cost: Ended rows wait up to a day for the sweeper. They take space but never show.
+    leaves_open: Every page load is still a query on one database, and readers far outnumber posters.
+    numbers: [listing_days]
+    term: ttl
+    pictures: [map:listing-ends, listing-life]
+    ask: Rosa's listing must vanish the moment its time is up. Do we need anything to run at that moment?
+    wrong:
+      - says: 'A nightly job that deletes ended rows'
+        breaks: 'Rosa''s bike shows for up to a day after it ends'
+      - says: 'A timer for each listing'
+        works_at_a_cost: 'millions of timers that must survive restarts, for what a filter on each read does'
+    exit: Why does nothing need to run at the moment a listing ends?
+
+  - id: many-readers
+    title: Serve a city's pages to many readers
+    reason:
+      kind: number
+      n: page_reads
+      against: db_budget
+      says: 'Page loads at peak are several times what one database answers at half load, though every live listing fits on it.'
+    idea: >-
+      Most readers of Austin's bikes see the same first page. So we keep each
+      page, once built, in a cache, a fast store in memory such as Redis, keyed
+      by city, category, area and where the page starts. An entry is fresh for
+      {{page_ttl}}. After that, the first reader to ask rebuilds it, and the
+      others get the old copy meanwhile, never for more than another
+      {{page_ttl}}. The rebuilder is whoever sets a lock key in the cache,
+      set only if absent, with a few seconds' expiry. A listing's own page is cached the same way, by its id. Most
+      listings are seen rarely, so only {{item_hit}} of those loads find it; a
+      miss is one read of one row by its id. The database now sees {{db_after}},
+      just inside its budget; that rests on the hit-rate guess, and read copies
+      can take the reads by id if it's lower.
+    moves: [breaking-number, options-with-verdicts]
+    options:
+      - try: 'Split the table over many databases'
+        verdict: 'works at a cost'
+        why: 'every live listing fits on one, {{live_bytes}}; the load is reads, not size'
+      - try: 'Add read copies of the database'
+        verdict: 'works at a cost'
+        why: 'a few copies would carry it, each running the same query for every reader of the same page'
+      - try: 'Keep each built page in a cache for a short time'
+        verdict: 'our pick'
+    cost: >-
+      A page can be up to {{page_worst}} old. A new listing shows that late, and
+      an ended one stays that long, which is what was agreed.
+    leaves_open: Ben wants to search for "road bike". The table finds rows by city and category, not by words.
+    numbers: [page_reads, db_reads, db_budget, live_bytes, page_ttl, item_hit, db_after, page_worst]
+    term: cache
+    pictures: [map:many-readers, read-load, page-load]
+    ask: Thousands of people load Austin's bikes each minute, and they all see the same page. Must each load reach the database?
+    wrong:
+      - says: 'Split the table over many databases'
+        works_at_a_cost: 'all {{live_bytes}} fit on one; the load is the same pages read again and again'
+      - says: 'Cache pages until the next post in that city'
+        breaks: 'a listing reaching its end posts nothing, so the cached page keeps showing it'
+    exit: What does the cache's lifetime cost, and why is it fine here?
+
+  - id: word-search
+    title: Search a city's listings by words
+    reason:
+      kind: requirement
+      says: 'Ben types "road bike" in Austin. The table can find rows by city and category, but not by the words inside them.'
+    idea: >-
+      A search index: for each word, the list of listing ids that contain it.
+      "road" and "bike" each have a list; the listings in both match. Beside
+      the words, the index keeps what a result shows and filters on: city,
+      category, area, title, price and posted time. So a result is built from
+      the index alone. An indexer fills it from the table. Each row carries the
+      time it last changed, from the database's clock, with an index on it.
+      Every {{poll_s}}, the indexer reads rows changed since its last mark, less
+      {{overlap_s}}. The database ends any transaction past {{txn_timeout_s}},
+      so a write that was slow to commit is still caught. It writes each row into the
+      index by id, so reading one twice does no harm. We run it on a search
+      engine, such as Elasticsearch.
+    moves: [options-with-verdicts, tiny-example]
+    options:
+      - try: 'A text match in the query, with LIKE'
+        verdict: breaks
+        why: 'it reads every Austin listing for each search, {{big_city_listings}} in the biggest city'
+      - try: 'The web server writes the table, then the index'
+        verdict: 'works at a cost'
+        why: 'if the second write fails, the two disagree, and nothing notices'
+      - try: 'An index of words, copied from the table each second'
+        verdict: 'our pick'
+    worked: >-
+      Three Austin listings: 41 "blue road bike", 42 "road atlas", 43 "kids
+      bike". "road" lists 41 and 42; "bike" lists 41 and 43. Both lists hold
+      only 41, so "road bike" finds Rosa's listing.
+    cost: A new listing reaches search about {{poll_s}} after it's posted. The index is a second copy to keep right.
+    leaves_open: '"bike" alone matches {{common_matches}} in the biggest city, and Ben wants the newest few.'
+    numbers: [big_city_listings, poll_s, overlap_s, txn_timeout_s, common_matches]
+    term: inverted-index
+    pictures: [map:word-search, 'word-lists:query', changed-rows]
+    ask: How do we find every Austin listing with "road" and "bike" in it, without reading them all?
+    wrong:
+      - says: 'A LIKE match in SQL'
+        breaks: 'it reads every listing in the city for each search'
+      - says: 'Write the table and the index from the web server'
+        works_at_a_cost: 'one write can fail and leave the two disagreeing, with nothing to notice'
+    exit: Why does the indexer read changed rows from the table rather than take writes from the web server?
+
+  - id: common-words
+    title: Show the newest matches first, a page at a time
+    reason:
+      kind: number
+      n: common_matches
+      against: page_size
+      says: 'A search for "bike" matches thousands; Ben sees {{page_size}} of them, the newest.'
+    idea: >-
+      Listing ids grow with time, and we set the index to keep its entries
+      sorted by listing id, so each word's list runs in id order. A search walks its lists from the newest end and stops once it has
+      a page. Page two doesn't skip the first 100 matches; it asks for matches
+      older than the last id Ben saw. New posts at the top don't move it.
+      Browse pages page the same way, so the cache's key holds that last id too.
+    moves: [tiny-example, wrong-answer-failing]
+    worked: >-
+      Ben reads page one of "bike": ids 900 down to 801. Three new bikes, 901 to
+      903, are posted. Skipping the first 100 now starts at 803, so Ben sees 803,
+      802 and 801 again. Asking for "older than 801" starts at 800.
+    options:
+      - try: 'Gather every match, sort by time, return the top'
+        verdict: 'works at a cost'
+        why: 'thousands sorted for each search to show a hundred'
+      - try: 'Page two skips the first hundred matches'
+        verdict: breaks
+        why: 'new posts push old ones down, so Ben sees repeats'
+      - try: 'Walk from the newest end; page two starts below the last id shown'
+        verdict: 'our pick'
+    cost: Ben can go to the next page, not jump to page 40. Nobody asked for that.
+    leaves_open: One index for every city answers {{peak_searches}}, far more than one machine does.
+    numbers: [common_matches, page_size, peak_searches]
+    term: cursor
+    pictures: [map:common-words, 'bike-pages:skip', 'bike-pages:older']
+    ask: '"bike" matches thousands of Austin listings. How much of that must a search read to show the newest page?'
+    wrong:
+      - says: 'Collect every match and sort by time'
+        works_at_a_cost: 'thousands sorted per search, to show a hundred'
+      - says: 'Page two is "skip 100"'
+        breaks: 'three new posts push Ben''s last three onto page two again'
+    exit: Why does page two ask for "older than this id" rather than "skip the first hundred"?
+
+  - id: many-searches
+    title: Spread the searches over many machines
+    reason:
+      kind: number
+      n: peak_searches
+      against: index_node_searches
+      says: 'That''s many times what one index machine answers.'
+    idea: >-
+      The whole index fits on one machine, so copies of it on {{index_machines}}
+      would carry the load. We split it by city instead, as a trade. All of
+      Austin's listings sit on one shard, a piece of the index on its own
+      machines, so a search in Austin asks one shard and no other. A word's list
+      there holds only that city's listings; on a whole-country copy, the engine
+      intersects "bike" with the city's list, both country-long. And a busy
+      city's load stays on its own machines. The split uses the same
+      {{index_machines}}, as {{index_shards}} of two machines each that share
+      the shard's load. The biggest city holds {{big_city_listings}}, and its
+      {{big_city_searches}} fit one machine run at half, so one machine can
+      carry it if its partner fails. Small cities share a shard; a city never
+      spans two.
+    moves: [breaking-number, options-with-verdicts]
+    options:
+      - try: 'Copies of the whole index on many machines'
+        verdict: 'works at a cost'
+        why: 'the same machines, but a word''s list spans the whole country though Ben wants Austin'
+      - try: 'Split by listing id'
+        verdict: 'works at a cost'
+        why: 'every search asks every shard and waits for the slowest'
+      - try: 'Split by city'
+        verdict: 'our pick'
+    cost: >-
+      A city's shard is sized for its own load, so the biggest city needs its own
+      machines. A city that outgrows one shard would split by category, the next
+      key in its searches.
+    leaves_open: Remember the problem from the start. Rosa's listing ended on Tuesday, and Ben found it on Thursday.
+    numbers: [peak_searches, index_node_searches, index_machines, index_shards, big_city_listings, big_city_searches]
+    term: partition-key
+    pictures: [map:many-searches, search-load, 'austin-search:by-city']
+    ask: One index machine answers {{index_node_searches}}. How do we spread {{peak_searches}} so each search stays cheap?
+    wrong:
+      - says: 'Split by listing id'
+        works_at_a_cost: 'every search asks every shard and waits for the slowest'
+      - says: 'Give each city its own machines'
+        works_at_a_cost: 'hundreds of nearly idle machines for small cities'
+    exit: Why is the city a good key to split the index by, and when would it stop being enough?
+
+  - id: ended-copies
+    title: Remove an ended listing everywhere
+    reason:
+      kind: example
+      says: >-
+        The problem: Rosa's listing ended on Tuesday at 9:00. Nothing in its row
+        changed then, so the indexer copied nothing. On Wednesday the sweeper
+        deleted the row, and a deleted row is no changed row. The index kept
+        her bike, and on Thursday Ben's search still finds it.
+    idea: >-
+      Rosa's listing lives in three places: the table, cached pages, and
+      Austin's shard. The table's queries filter on the end time. A cached page
+      checks nothing; it simply expires, {{page_worst}} at most. The index now
+      holds the end time too, and every search filters on it, so an ending by
+      the clock needs no message. An early end is a write to the row, so the
+      indexer copies it within {{poll_s}}. Rows are never deleted while copies
+      may hold them: the hourly sweeper removes ended listings from the index
+      first, then from the table. Adding the end time to the index means
+      rebuilding the index once from the table's live rows, which drops Rosa's
+      bike too.
+    moves: [wrong-answer-failing, numbered-flow]
+    options:
+      - try: 'Send a message to the index when a listing ends'
+        verdict: 'works at a cost'
+        why: 'an ending by the clock has no write to send it from; something must watch every end time'
+      - try: 'Every copy holds the end time and checks it'
+        verdict: 'our pick'
+    cost: A cached page may show an ended listing for up to {{page_worst}}, within what was agreed.
+    leaves_open: Anyone with an account can post anything, as often as they like.
+    numbers: [page_ttl, page_worst, poll_s]
+    term: null
+    pictures: ['rosa-week:copies', 'listing-copies:checks', map:ended-copies]
+    ask: Rosa's listing ended on Tuesday, and Ben found it on Thursday. Where was it still living, and why did nothing remove it?
+    wrong:
+      - says: 'Delete the row when it ends'
+        breaks: 'the indexer reads changed rows; a deleted row is gone, so the index never hears of it'
+      - says: 'The nightly sweep removes it from the index'
+        breaks: 'it still shows for up to a day'
+    exit: Which copies of a listing hear about an early end, and which ones notice an ending by the clock on their own?
+
+  - id: one-spammer
+    title: Limit what one poster can post
+    reason:
+      kind: example
+      says: 'One account posts the same fake phone deal again and again in Austin, 300 times in an hour. Ben''s first page of "for sale" is all copies of it.'
+    idea: >-
+      One idea: limit what one poster can repeat. Before a post is saved, the
+      web server runs one script on a shared store, such as Redis, in one
+      atomic step. It checks the text's fingerprint, a hash of the cleaned-up
+      text: the same text already live in the same city is refused. And it adds
+      one to this account's count of posts in this city today, a key that
+      expires a day later: past {{post_limit}}, the post is refused. Both keep
+      the post's request id, so a retry of the same post passes. Fingerprints
+      expire with their listings, and an early end deletes one. The row keeps
+      the request id too, in a column that allows no repeats, so a retry after a
+      lost reply returns the row already saved. A fingerprint also refuses an
+      honest seller who wrote the same words as another; that's rare.
+    moves: [options-with-verdicts, numbered-flow]
+    options:
+      - try: 'Review every post by hand'
+        verdict: breaks
+        why: '{{new_per_day}} is far more than people can read'
+      - try: 'Refuse a repeated fingerprint, and nothing else'
+        verdict: breaks
+        why: 'the spammer changes one word, and the fingerprint is new'
+      - try: 'Read the count, then write the new count'
+        verdict: breaks
+        why: 'two posts at once both read four and both pass'
+      - try: 'One atomic script: a fingerprint and a count per account'
+        verdict: 'our pick'
+    cost: >-
+      A shop with many real items hits the limit; it gets a business account with
+      a higher one. If the shared store is down, new accounts see "try again
+      later", and older accounts post without the checks until it's back.
+    leaves_open: A spammer with many accounts and shuffled words passes every check.
+    numbers: [post_limit, new_per_day, new_account_days]
+    term: rate-limit
+    pictures: [map:one-spammer, post-checks]
+    ask: One account posts the same ad 300 times in an hour, and changes a word whenever a copy is refused. What stops it, and where does that check run?
+    wrong:
+      - says: 'Review every post by hand'
+        breaks: 'far more posts a day than people can read'
+      - says: 'Read the account''s count, then write it back'
+        breaks: 'two posts at the same moment both read the old count and both pass'
+    exit: Why must the count be added and checked in one step on the shared store?
+
+  - id: city-flood
+    title: Keep a flood from burying one city
+    reason:
+      kind: example
+      says: '400 new accounts post 3 ads each in Austin within an hour, the words shuffled each time. Every per-account check passes.'
+    idea: >-
+      Watch each city on its own. The shared store counts posts from new
+      accounts, younger than {{new_account_days}}, per city and category in
+      each {{watch_minutes}}. When Austin's "for sale" passes {{flood_factor}}
+      its usual, and at least {{flood_min}}, new accounts' posts there are held.
+      Held posts still count, so a hold can't lift itself mid-flood.
+      A held post is saved with status "held", shows nowhere, and goes to a
+      moderation queue, where moderators check it. A release sets it live with a
+      fresh {{listing_days}} and extends its fingerprint; it keeps its id, so it
+      sits below posts made while it waited. The trip also sends the window's earlier posts
+      from new accounts to the queue, and spam among them ends like any early
+      end. Holding stops after one whole window back under the line. Older
+      accounts, other categories and every other city post as usual. A
+      spammer just under the line is a nuisance, not a flood, for flags and
+      near-copy matching.
+    moves: [options-with-verdicts, tiny-example]
+    options:
+      - try: 'Lower every account''s limit'
+        verdict: breaks
+        why: 'four hundred accounts at three posts each still pass'
+      - try: 'Hold every new account''s posts everywhere'
+        verdict: 'works at a cost'
+        why: 'every honest newcomer waits, in cities with no flood'
+      - try: 'Watch each city, and hold new accounts only where a flood is'
+        verdict: 'our pick'
+    cost: >-
+      During a flood, an honest new user in Austin waits for the check, and sees
+      "your listing is being checked". The first posts of a flood show until the
+      moderators reach them. Denver, with no flood, sees nothing change.
+    leaves_open: Nothing. This is the final design.
+    numbers: [new_account_days, watch_minutes, flood_factor, flood_min, austin_usual]
+    term: moderation-queue
+    pictures: ['flood-chart:hold', flood-post, map:city-flood]
+    ask: Four hundred new accounts each post three ads in Austin, and every per-account check passes. What protects Austin?
+    wrong:
+      - says: 'Lower each account''s daily limit'
+        breaks: 'many accounts at a few posts each still flood the city'
+      - says: 'Hold every new account''s posts, everywhere'
+        works_at_a_cost: 'honest newcomers wait in every city, though only Austin is flooded'
+    exit: Why is the flood watched per city, and what does an honest poster in Austin see during one?
+
+final:
+  picture: map:final
+  flows:
+    - id: flow-post
+      title: Rosa posts her bike
+      lines:
+        - Rosa's phone sends her listing to a web server, with a request id.
+        - The web server checks the text's fingerprint and adds one to her count for Austin today, in one atomic script on the shared store.
+        - It checks Austin's flood watch. There is no flood, and her account is years old, so the listing goes live.
+        - The database saves the row, with its end time {{listing_days}} away by its own clock.
+        - Within {{poll_s}}, the indexer copies the row to Austin's shard.
+        - Within {{page_worst}}, Austin's cached bike pages expire, and the next rebuild includes her bike. Her own "my listings" page reads the table, so she sees it at once.
+    - id: flow-search
+      title: Ben searches "road bike"
+      lines:
+        - Ben's phone sends his search to a web server.
+        - The web server sends it to Austin's shard, and to no other.
+        - The shard walks both word lists from the newest end, keeps listings that are live and not yet ended, and stops at a page.
+        - The web server returns the page, built from the index alone, with the last id shown for page two.
+    - id: flow-end
+      title: Rosa sells her bike
+      lines:
+        - Rosa ends her listing. The web server sets its end time to now in the database.
+        - It deletes the listing's fingerprint, so an honest repost isn't refused.
+        - Within {{poll_s}}, the indexer copies the change, and searches stop finding it.
+        - Within {{page_worst}}, every cached page that showed it has expired, and rebuilds leave it out.
+        - A day later, the sweeper removes it from Austin's shard.
+        - Then it deletes the row from the table.
+  stored: stores
+
+recap:
+  picture: map:final
+  check_yourself: from-exits      # one question per step, from each step's exit
+
+go_deeper:
+  - id: sizing
+    title: 'Sizing it'
+    covers: 'the database, the cache and the index shards at peak, and why posting is never the load'
+    pictures: [sizes]
+  - id: photos
+    title: 'Photos'
+    covers: 'uploading straight to object storage, small copies for list pages, a CDN in front, and removing them when a listing ends'
+    pictures: [photo-path]
+  - id: failover
+    title: 'When a part fails'
+    covers: 'the database waits for its standby to confirm each write, so failover loses nothing; what readers see during the switch; the cache fails and rebuilds are limited; the indexer stalls or a shard is lost and is rebuilt from the table'
+    pictures: [failover]
+  - id: changed-words
+    title: 'Spam that changes its words'
+    covers: 'near copies found by looking up kept hashes in a per-city set, account age and phone checks, readers flagging a listing, and a rival flagging an honest one'
+  - id: renew
+    title: 'Renewing a listing'
+    covers: 'moving a listing back to the top means a new place in every word list, so a renewal is posted as a new id'
+  - id: day-pieces
+    title: 'Index pieces by day'
+    covers: 'keeping each day''s listings in its own piece, so a search starts in the newest and an old day is dropped whole'
+    pictures: [day-pieces]
+  - id: replies
+    title: 'Replying without showing an email'
+    covers: 'a relay address per listing, which forwards to the poster and stops when the listing ends'
+  - id: other-ways
+    title: 'Other ways'
+    covers: 'the database''s own text search, searching nearby cities at once with one cursor for every shard, and ranking by match instead of by time'
+
+pictures:
+  - id: question
+    shows: 'The board: posters in, city pages and search out'
+    kind: 'question picture'
+    look: sketch
+    where: question
+  - id: rosa-week
+    shows: 'Rosa''s listing ends on Tuesday; Ben finds it on Thursday; then where it was still living'
+    kind: 'days in a row, two stages'
+    look: clean
+    where: [question, ended-copies]
+    stages: [week, copies]
+  - id: map
+    shows: 'The system, a stage per step'
+    kind: 'growing system map'
+    look: sketch
+    where: 'every step'
+    stages: [first-listing, listing-ends, many-readers, word-search, common-words, many-searches, ended-copies, one-spammer, city-flood]
+    note: 'common-words changes the search arrow to a page from the newest end; ended-copies adds the sweeper''s arrow to the index; the shared store comes at one-spammer'
+  - id: listing-table
+    shows: 'The listings table, its index and Ben''s page query'
+    kind: 'table and SQL'
+    look: clean
+    where: first-listing
+  - id: city-page
+    shows: 'Austin''s bikes page as Ben sees it, newest first'
+    kind: 'mock screen'
+    look: sketch
+    where: first-listing
+  - id: listing-life
+    shows: 'Rosa''s listing: posted, live, ended, swept a day later'
+    kind: 'bands on a day axis'
+    look: clean
+    where: listing-ends
+  - id: read-load
+    shows: 'Page loads a second at peak against one database, to scale'
+    kind: 'bar chart to scale'
+    look: clean
+    where: many-readers
+  - id: page-load
+    shows: 'Half a minute of loads of Austin''s bikes: one build, then hits, then one rebuild'
+    kind: 'timeline, step-through'
+    look: clean
+    where: many-readers
+  - id: word-lists
+    shows: 'Three listings, their words, and "road bike" found in both lists'
+    kind: 'rows of cells, three stages'
+    look: sketch
+    where: word-search
+    stages: [listings, words, query]
+  - id: changed-rows
+    shows: 'The indexer reading changed rows into the index, and a slow write it still catches'
+    kind: 'sequence, two stages'
+    look: sketch
+    where: word-search
+  - id: bike-pages
+    shows: 'Ben''s pages of "bike", as three new bikes are posted'
+    kind: 'rows of cells, step-through'
+    look: sketch
+    where: common-words
+    stages: [page-one, new-bikes, skip, older]
+  - id: search-load
+    shows: 'Searches a second, and the biggest city''s, against one index machine'
+    kind: 'bar chart to scale'
+    look: clean
+    where: many-searches
+  - id: austin-search
+    shows: 'One Austin search against three ways of splitting the index'
+    kind: 'side by side, three stages'
+    look: sketch
+    where: many-searches
+    stages: [copies, by-id, by-city]
+  - id: listing-copies
+    shows: 'Rosa''s listing in the table, the cache and Austin''s shard, and what each checks'
+    kind: 'hand-made drawing, two stages'
+    look: sketch
+    where: ended-copies
+    stages: [places, checks]
+  - id: post-checks
+    shows: 'Posts passing the script, then a copy and a sixth post refused'
+    kind: 'numbered flow, step-through'
+    look: sketch
+    where: one-spammer
+  - id: flood-chart
+    shows: 'New accounts'' posts in Austin against its usual, and the hold line'
+    kind: 'chart over time, two stages'
+    look: clean
+    where: city-flood
+    stages: [flood, hold]
+  - id: flood-post
+    shows: 'New and older accounts'' posts in Austin during a flood, and one in Denver'
+    kind: 'rows of cells'
+    look: sketch
+    where: city-flood
+  - id: flow-post
+    shows: 'Rosa posts her bike'
+    kind: 'numbered flow, animated'
+    look: sketch
+    where: final
+  - id: flow-search
+    shows: 'Ben searches "road bike"'
+    kind: 'numbered flow'
+    look: sketch
+    where: final
+  - id: flow-end
+    shows: 'Rosa sells her bike'
+    kind: 'numbered flow'
+    look: sketch
+    where: final
+  - id: stores
+    shows: 'What''s stored where'
+    kind: tables
+    look: clean
+    where: final
+  - id: sizes
+    shows: 'Work a second at peak by kind, to scale'
+    kind: 'bar chart'
+    look: clean
+    where: 'go deeper'
+  - id: photo-path
+    shows: 'A photo from Rosa''s phone to object storage to Ben''s screen'
+    kind: 'numbered flow'
+    look: sketch
+    where: 'go deeper'
+  - id: failover
+    shows: 'The database copy taking over with every confirmed post, and what readers see meanwhile'
+    kind: timeline
+    look: clean
+    where: 'go deeper'
+  - id: day-pieces
+    shows: 'An index kept as one piece a day, the oldest dropped whole'
+    kind: 'hand-made drawing, two stages'
+    look: sketch
+    where: 'go deeper'
+
+# numbers_draft: every number the story shows, with its formula sketch. Givens first.
+# Computed with python, not by hand; the values in brackets are for review only.
+#   given cities              500 cities
+#   given new_per_day         1 million new listings a day
+#   given listing_days        30 days a listing lasts
+#   given listing_bytes       2,000 bytes of fields and text a listing (photos apart)
+#   given views_per_day       2 billion page loads a day, searches included
+#   given peak_factor         3, peak over average
+#   given db_reads            40,000 simple reads a second one database answers (a row by id, or a page from the index)
+#   given target_util         50%, share of a machine we plan to use
+#   given page_ttl            30 seconds a cached page is fresh
+#   given poll_s              1 second between indexer reads
+#   given overlap_s           10 seconds the indexer reads again
+#   given txn_timeout_s       5 seconds, the longest a transaction may run
+#   given search_share        25% of page loads are searches
+#   given item_share          50% of page loads are one listing's own page
+#   given item_hit            50% of those the cache answers
+#   given list_hit            95% of list pages the cache answers
+#   given big_city_share      5% of all live listings are in the biggest city
+#   given common_word_share   1% of listings match a common word such as "bike"
+#   given page_size           100 listings a page
+#   given index_node_searches 2,000 searches a second one index machine answers
+#   given post_limit          5 posts an account a city a day
+#   given new_account_days    7 days, under which an account counts as new
+#   given watch_minutes       10 minutes, the flood watch's window
+#   given flood_factor        5 times a city's usual new-account posts
+#   given flood_min           20 posts, the least count that can trip a watch
+#   given austin_usual        8 new-account posts in a window, Austin's bikes (example)
+#   live_listings     = new_per_day * listing_days                      (30 million)
+#   live_bytes        = live_listings * listing_bytes                   (60 GB: fits one database)
+#   peak_reads        = views_per_day / DAY * peak_factor               (69,444 a second)
+#   page_reads        = peak_reads * (1 - search_share)                 (52,083: pages that reach the database without a cache)
+#   db_budget         = db_reads * target_util                          (20,000)
+#   db_after          = item misses + list misses                       (18,229: inside the budget)
+#   page_worst        = 2 * page_ttl                                    (60 seconds)
+#   big_city_listings = live_listings * big_city_share                  (1.5 million)
+#   common_matches    = big_city_listings * common_word_share           (15,000)
+#   peak_searches     = peak_reads * search_share                       (17,361 a second)
+#   index_machines    = ceil(peak_searches / (index_node_searches * target_util))   (18)
+#   index_shards      = ceil(index_machines / 2)                        (9: two machines each)
+#   big_city_searches = peak_searches * big_city_share                  (868 a second, under one machine at half: 1,000)
+#   posts_per_second  = new_per_day / DAY                               (aside: 12 a second, why posting is never the load)
+# Figure givens, not typed in prose: Rosa's times, ids 41 to 43 and 798 to 903, the
+# spammer's 300 posts and 400 accounts of 3, Austin's flood counts.

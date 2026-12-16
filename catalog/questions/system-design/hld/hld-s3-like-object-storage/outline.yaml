@@ -1,0 +1,805 @@
+# Object storage: the story's spine, written before any other file, from the question alone.
+# Every other file of the question names these step ids. A number is an id in
+# numbers.yaml; a picture is an id in figures.yaml (map:<step> is the growing map's
+# stage for that step; <figure>:<group> is a staged figure shown up to that group).
+outline: 1
+question: hld-s3-like-object-storage
+
+hard: >-
+  Two very different things live side by side. Each object's record is small, read
+  on every request, and must be sorted, current and agreed by every copy. Its bytes
+  are huge and never change. And "never lose it" is arithmetic: with tens of
+  thousands of disks, one dies every day, so what keeps data is where its copies sit
+  and how fast a lost one is rebuilt, as much as how many there are.
+
+way_in:
+  main: follow-one-thing
+  also: [grow-by-pressure, one-hard-idea]
+  why: >-
+    Object storage is easiest to see through one file. We follow Mira's video from
+    her upload to a dead disk, a dark zone, an overwrite and a huge backup, and
+    each of those events asks the next question. A newcomer can follow one server
+    with one disk in the first minute; then the numbers push, one at a time: the
+    bytes need thousands of disks, the records alone outgrow any machine, a disk
+    dies every day. The problem set in the question (is three copies enough, and if
+    not, what would you change?) is paid off in step 7 with real arithmetic. The
+    one hard idea, check pieces that rebuild lost ones, comes in step 8 on a tiny
+    example of two numbers and their sum, and only after copies have been shown to
+    keep the promise at a cost in disk.
+
+example:
+  story: >-
+    Mira works at Larkspur, a small film studio. She uploads a video,
+    rushes/beach/take-a.mov, to the bucket larkspur. We follow it onto disks in
+    three zones. Later a disk holding it dies, then zone C goes dark for an
+    afternoon. Mira overwrites reports/today.csv and reads it straight back. At
+    night Larkspur's backup, backups/archive.tar, the largest object we allow,
+    goes up over a link that drops now and then. The problem to keep in mind: we
+    keep three copies of the video. Is that enough to keep the promise, and if not,
+    what would you change?
+  small: >-
+    Check pieces, on two numbers. Two data pieces hold 5 and 3. One check piece
+    holds their sum, 8. Lose the 5, and 8 minus 3 gives it back. Lose any one of
+    the three, and the other two rebuild it. Step 8 grows this to nine data pieces
+    and six check pieces, where any nine of the fifteen rebuild the rest.
+  values:
+    person: Mira
+    company: Larkspur
+    bucket: larkspur
+    video: rushes/beach/take-a.mov
+    report: reports/today.csv
+    backup: backups/archive.tar
+    zones: ['Zone A', 'Zone B', 'Zone C']
+    pieces: {data: [5, 3], check: 8}
+
+scope:
+  asks:
+    - you: How much is stored, and how big are the objects?
+      them: About {{objects}}, holding {{data_bytes}}, with {{new_bytes_day}} more each day. Most are small; backups and data sets run up to {{max_object_bytes}}.
+    - you: What do companies do with them, and how often?
+      them: Upload, download whole or by range, delete, and list by prefix. At peak about {{peak_gets}}, {{peak_puts}} and {{peak_lists}}.
+    - you: What failures must it survive?
+      them: Disks, machines and racks failing every day, and a whole zone of the region going dark. Wrong bytes count as a loss.
+    - you: What does "durable" mean, as a number?
+      them: '{{target_nines}}: the chance of keeping any one object through a year.'
+    - you: After an upload is confirmed, must the next read and list see it?
+      them: Yes, at once. The same for an overwrite and a delete.
+    - you: How are names used?
+      them: Names look like paths with slashes. A list asks for names starting with a prefix, folded into folders at the next slash, a page at a time.
+    - you: How many zones, and do companies share machines?
+      them: One region with three zones, each with its own buildings, power and network. Companies share the hardware, but none may see another's data.
+    - you: Can an object be changed in place, or appended to?
+      them: No. An object is replaced whole.
+  must:
+    - Store, fetch and delete files of any size by name, up to {{max_object_bytes}}.
+    - List the names under a prefix, folded into folders, a page at a time.
+    - Never lose a confirmed object or serve wrong bytes, through dead disks, racks and a dark zone.
+    - Let the next read and list after a confirmed write, overwrite or delete see it.
+    - Keep each company's data apart from every other company's.
+  well:
+    - '{{target_nines}} of durability for each object.'
+    - '{{peak_gets}}, {{peak_puts}} and {{peak_lists}} at peak.'
+    - The first byte of a small download in tens of milliseconds; large files as fast as the company's network allows.
+  not_now:
+    - Copies in other regions, and colder, cheaper storage. Both come back as variants for practice.
+    - Editing or appending to an object in place.
+    - Billing.
+
+numbers_that_matter:
+  - n: plain_disks
+    decides: 'The bytes need thousands of disks, so names and bytes can''t share one machine.'
+  - n: meta_bytes
+    decides: 'The records alone outgrow any machine, so they are split, sorted so a list stays one run.'
+  - n: copy_failures_day
+    decides: 'A disk dies every day, so rebuilding is routine work, not an emergency.'
+  - n: loss_budget
+    decides: 'The promise, as objects a year, which every protection scheme is held against.'
+  - n: one_stream_h
+    decides: 'The largest file can''t go up as one request.'
+
+steps:
+  - id: one-server
+    title: Store and fetch a file by name
+    reason:
+      kind: requirement
+      says: 'Larkspur uploads a file under a name, and later fetches it, deletes it or lists a folder.'
+    idea: >-
+      One server with one disk. An upload of rushes/beach/take-a.mov writes a file
+      at that path. A download reads it back, a delete removes it, and a list
+      reads the folder. Four calls: put, get, delete, list. A bucket is a company's
+      named space of objects, so larkspur's names never clash with anyone else's.
+    moves: [simplest-design]
+    cost: One disk holds everything, and its death loses everything.
+    leaves_open: The bytes need {{plain_disks}} before a single copy. One server can't hold them.
+    numbers: [data_bytes, plain_disks]
+    term: bucket
+    pictures: [question, map:one-server]
+    ask: What's the simplest thing that stores Mira's video under its name and gives it back?
+    wrong:
+      - says: 'Put it in a database table, bytes and all'
+        works_at_a_cost: 'fine for a few small files; a database isn''t made for terabyte rows, and it still lives on one machine'
+    exit: What are the four calls, and what is a bucket?
+
+  - id: records-apart
+    title: Keep the names apart from the bytes
+    reason:
+      kind: number
+      n: plain_disks
+      says: 'The bytes need thousands of disks. Which machine holds Mira''s video, and how does a get find it?'
+    idea: >-
+      Two stores. Storage nodes, machines full of disks, hold the bytes. A records
+      store holds one small record per object: its name, size and where its bytes
+      are. Front ends, the servers every request reaches first, look up
+      the record, then fetch the bytes. Because the record says where the bytes
+      are, they can go on any node with room, and move later without the name
+      changing. For now, a record names the storage node and the file that hold its
+      bytes, and the front end picks a node with room.
+    moves: [breaking-number, options-with-verdicts]
+    options:
+      - try: 'Hash each name to pick a storage node, and keep the bytes there'
+        verdict: breaks
+        why: 'adding nodes moves bytes already stored, and a huge file lands whole on whichever node its name picks'
+      - try: 'A records store apart from the storage nodes'
+        verdict: 'our pick'
+    cost: Every request reads a record before any byte moves, and an upload now writes two places.
+    leaves_open: The records alone come to {{meta_bytes}}, and every request reads one. One machine can't hold them or serve them.
+    numbers: [plain_disks, record_bytes]
+    term: metadata
+    pictures: [map:records-apart, 'layers:by-hash', 'layers:by-record']
+    ask: The bytes are spread over thousands of disks. How does a get of Mira's video find the disk that holds it?
+    wrong:
+      - says: 'Hash the name to pick a node'
+        breaks: 'adding a node moves bytes already stored, and a huge file can''t be put where there''s room'
+    exit: Why does a record say where the bytes are, instead of a hash of the name?
+
+  - id: sorted-shards
+    title: Split the records in name order
+    reason:
+      kind: number
+      n: meta_bytes
+      against: shard_bytes
+      says: 'The records need {{shards}}, and every request reads one.'
+    idea: >-
+      Keep records sorted by bucket and name, and cut the sorted line into ranges.
+      Each range is a shard, a slice of the records on its own machines, split
+      in two when it reaches {{shard_bytes}}. A small range map, on a few replicas
+      of its own, says where each range starts; front ends keep a copy, and a shard
+      refuses a name outside its range so a front end with an old copy refreshes. Names under one folder sit next to each other, so a list of
+      rushes/beach/ is one short run on one shard, or two at a boundary.
+    worked: >-
+      A list of rushes/ starts at the first name at or after the prefix and stops
+      at the first name past it. Names with a slash after the prefix fold into one
+      folder, rushes/beach/, and the scan jumps past the rest of that folder. A
+      page holds at most {{page_keys}} and returns the last entry it read; the
+      next page starts after every name under it. On average a shard sees {{shard_load}}, against
+      {{shard_ops}} it can take.
+    moves: [breaking-number, options-with-verdicts, tiny-example]
+    options:
+      - try: 'One database for every record'
+        verdict: breaks
+        why: '{{meta_bytes}} and every request of the peak on one machine'
+      - try: 'Shards by a hash of the name'
+        verdict: breaks
+        why: 'a list by prefix asks every shard'
+      - try: 'Shards by ranges of bucket and name'
+        verdict: 'our pick'
+    cost: >-
+      Names written in rising order, such as a log file per second, all land on the
+      last shard of that prefix. Splitting doesn't help, since the new last range
+      takes every write. One shard's {{shard_ops}} is that writer's ceiling; past
+      it, the writer starts each name with a few varied letters, so its writes
+      spread over many shards.
+    leaves_open: Each shard and each disk is still one copy. A disk dies, and its objects are gone.
+    numbers: [meta_bytes, shards, shard_bytes, shard_load, shard_ops, page_keys]
+    term: range-partitioning
+    pictures: [map:sorted-shards, 'name-order:hashed', 'name-order:ranges', listing]
+    ask: The records need thousands of shards. How do we split them so a list of one folder stays cheap?
+    wrong:
+      - says: 'Hash the name to pick a shard'
+        breaks: 'a list of rushes/beach/ asks every shard, since its names hash all over'
+      - says: 'One shard per bucket'
+        breaks: 'the biggest bucket holds {{big_bucket}}, far more than one shard'
+    exit: Why does a list by prefix reach only one or two shards?
+
+  - id: three-copies
+    title: Keep every file through a dead disk or a dark zone
+    reason:
+      kind: number
+      n: copy_failures_day
+      says: 'About {{copy_failures_day}} die, and a whole zone may go dark for an afternoon.'
+    idea: >-
+      Keep three copies of every object's bytes, one in each zone, each on a
+      different rack. A placement service, a small replicated service that knows
+      every disk's zone, rack and free space, picks the three. Keep three replicas
+      of every shard too, one in each zone. One replica of a shard leads: it puts
+      each change in order, and a change counts once two of the three have it. A
+      dark zone leaves two copies of the bytes and two replicas of each shard, so
+      everything still reads and writes; new uploads put their third copy on
+      another rack in a lit zone until zone C returns. For now, any replica of a
+      shard may answer a read.
+    worked: >-
+      Know first, a majority. Three replicas agree on one order of changes through
+      a leader. The leader sends each change to the other two and counts it done
+      once two of three hold it. Any two majorities share a replica, and only a
+      replica holding every done change can be elected, so a new leader never loses
+      one. A dead replica is rebuilt from the other two.
+    moves: [breaking-number, options-with-verdicts, know-first]
+    options:
+      - try: 'Two copies, in two zones'
+        verdict: breaks
+        why: 'while zone C is dark, one dead disk in zone A leaves objects with no copy to read: unreadable until C returns, gone if it never does'
+      - try: 'Three copies in one zone'
+        verdict: breaks
+        why: 'a dark zone makes all three unreadable, and a lost zone loses them'
+      - try: 'Three copies, one in each zone'
+        verdict: 'our pick'
+    cost: Three times the disk, {{raw_copies}} on {{copy_disks}}. And copies on disks that die must be rebuilt somewhere.
+    leaves_open: In what order do the bytes and the record get written, and when do we tell Mira her upload is done?
+    numbers: [copy_failures_day, raw_copies, copy_disks]
+    term: failure-domain
+    pictures: [map:three-copies, 'zones:copies', 'zones:dark']
+    ask: A disk dies every day, and zone C may go dark. How many copies, and where?
+    wrong:
+      - says: 'Two copies is plenty'
+        breaks: 'while zone C is dark, one more dead disk leaves objects unreadable, and gone if C never returns'
+      - says: 'Back up to tape each night'
+        breaks: 'a file uploaded at noon is lost if its disk dies at three'
+    exit: Why one copy in each zone rather than three in one?
+
+  - id: bytes-first
+    title: Confirm an upload only once it's safe
+    reason:
+      kind: example
+      says: 'Mira''s connection drops halfway through take-a.mov. What does someone reading that name get?'
+    idea: >-
+      Bytes first, record last. The front end streams the bytes to three storage
+      nodes, one a zone, cut into small blocks, each with its own checksum. Each
+      node checks every block, writes it and syncs. The front end computes the
+      whole file's checksum as the bytes stream through and compares it with the
+      one Mira's app sent. Only if they match does it write the
+      record, and the shard commits it on two of three replicas. That commit is the
+      moment the object exists; then Mira hears "done". If a node fails mid-way,
+      the upload is written again on healthy nodes, as the next step shows, so
+      Mira sees a slower upload, not an error. An overwrite is a new record pointing
+      at new bytes, and a delete swaps the record for a delete marker the shard
+      tidies away later. Two uploads to one name both land;
+      the later commit wins.
+    moves: [wrong-answer-failing, numbered-flow]
+    worked: >-
+      A get reads the record, then the bytes from the nearest copy. The node checks
+      each block's checksum as it reads, and the front end checks it again before
+      passing it on. A bad block is read from another copy, and the bad one is
+      flagged for repair. Wrong bytes are never served. The whole file's checksum
+      goes back with the bytes, for the app to check at the end. A put can carry a
+      condition, "only if the version is still this one", which the shard's
+      leader checks as it commits.
+    options:
+      - try: 'Write the record first, to reserve the name, then the bytes'
+        verdict: breaks
+        why: 'a reader finds the name while its bytes are missing or half there'
+      - try: 'Answer "done" once one copy is on disk'
+        verdict: breaks
+        why: 'that disk can die before the other two copies land, and a confirmed file is lost'
+      - try: 'Bytes on three synced copies, checked, then the record'
+        verdict: 'our pick'
+    cost: >-
+      An upload waits for three syncs in three zones and one commit, a few
+      milliseconds more. A failed upload leaves bytes no record points at; a
+      cleaner frees them later.
+    leaves_open: Each record names the disks that hold its copies. A disk dies every day.
+    numbers: []
+    term: checksum
+    pictures: [map:bytes-first, 'put:record-first', 'put:bytes-first']
+    ask: At what moment does Mira's video exist, and when can we tell her it's done?
+    wrong:
+      - says: 'Write the record first, then stream the bytes'
+        breaks: 'a reader can find the name before its bytes are there'
+      - says: 'Say done when the bytes reach the front end'
+        breaks: 'a front end that dies then loses a file we called safe'
+    exit: Why is the record's commit the moment an upload exists?
+
+  - id: extent-map
+    title: Rebuild a dead disk without touching the records
+    reason:
+      kind: number
+      n: objects_per_disk
+      says: 'A full disk holds bytes of {{objects_per_disk}}. When it dies, which records name it? The records are sorted by name, not by disk.'
+    idea: >-
+      Storage nodes append objects into big shared files called extents, and close
+      each at {{extent_bytes}}. One of an extent's three copies hands out each
+      offset, and the front end streams the bytes to all three. If a copy fails
+      while the extent is open, the extent is closed at the last byte all three
+      hold, uploads in flight go again into a fresh extent, and the old one is
+      repaired. A record says only extent, offset and length, or a short list of
+      those for a file that spans extents. A second map, one row per extent,
+      {{extent_count}} in all, says which disks hold each extent; the placement
+      service keeps it, and notices dead disks. When a disk dies, its {{extents_per_disk}} are rebuilt
+      elsewhere, and only their rows in the extent map change. No record is written.
+      Bytes at an extent and offset never change, so front ends cache popular bytes
+      by extent and offset, and that cache answers {{cache_hit}} of downloads.
+    moves: [breaking-number, options-with-verdicts]
+    options:
+      - try: 'Records name the disks; rewrite them when a disk dies'
+        verdict: 'works at a cost'
+        why: 'the writes are few, about {{record_rewrites}}, but finding them means reading every record or keeping a second index by disk, and each write races uploads to the same name'
+      - try: 'Records name an extent, and an extent map names its disks'
+        verdict: 'our pick'
+    cost: >-
+      A get makes one more lookup. Front ends cache the map rows they use and
+      refresh one when a node no longer holds that extent. Losing the map would
+      lose every object, so it is kept like the records, in shards with three
+      replicas each, and backed up. A deleted object leaves a hole in its extent until a cleaner copies the live
+      bytes out.
+    leaves_open: Until a dead disk's extents are rebuilt, they are a copy short. How long does that take?
+    numbers: [objects_per_disk, record_rewrites, extent_bytes, extent_count, extents_per_disk, cache_hit]
+    term: extent
+    pictures: [map:extent-map, 'dead-disk:by-disk', 'dead-disk:by-extent', extent]
+    ask: A disk holding millions of objects dies, and its bytes are rebuilt on other disks. What should have to change?
+    wrong:
+      - says: 'Update each record to the new disk'
+        works_at_a_cost: 'the writes are few, but finding the records for one disk means reading all of them, or a second index kept in step'
+    exit: When a disk dies, which store changes, and which doesn't?
+
+  - id: fast-repair
+    title: Shorten the time a file is a copy short
+    reason:
+      kind: number
+      n: lost_slow
+      against: loss_budget
+      says: >-
+        Copying a dead disk onto one spare takes {{window_slow_h}}. With three
+        copies, that loses about {{lost_slow}}, against {{loss_budget}} allowed.
+    idea: >-
+      Data is lost only if the other copies die before the first is rebuilt. So
+      don't pair disks: the placement service puts each extent's copies on disks
+      chosen apart, so one disk's extents have their copies all over the fleet.
+      When a disk dies, thousands of disks each rebuild about one of its extents at
+      once, each in {{extent_rebuild_s}}. The window shrinks to {{window_copy_min}},
+      most of it the wait to call the disk dead. Loss falls to {{lost_fast}}.
+      Extents with fewest copies left go first. A whole rack or zone that goes
+      silent at once isn't called dead right away: repair waits up to
+      {{domain_wait_h}}, and rebuilds only extents that lose another copy
+      meanwhile. Repair at that speed moves about {{repair_rate}} between zones, so
+      it is capped at what the links can spare; ten times slower adds minutes.
+    worked: >-
+      Loss grows with the window raised to the copies left: a window cut to a
+      small share of its length cuts loss by that share squared. That answers the
+      problem from the start. A fourth copy would also meet the promise, losing
+      {{four_copy_lost}}, but costs another full copy of disk. Faster repair
+      costs no extra disk.
+    moves: [breaking-number, deciding-number, options-with-verdicts]
+    options:
+      - try: 'A fourth copy'
+        verdict: 'works at a cost'
+        why: 'meets the promise, for another full copy of disk'
+      - try: 'Rebuild onto one spare, faster disks'
+        verdict: breaks
+        why: 'one disk writes only so fast, so the window stays most of a day'
+      - try: 'Every disk rebuilds a little at once'
+        verdict: 'our pick'
+    cost: >-
+      Repair traffic crosses zones and shares every disk with tenants. This
+      arithmetic assumes disks fail apart; failures that come together are why
+      copies sit in different racks and zones.
+    leaves_open: Three copies keep the promise, at three times the disk, {{copy_disks}}.
+    numbers: [window_slow_h, lost_slow, loss_budget, extent_rebuild_s, window_copy_min, lost_fast, four_copy_lost, repair_rate]
+    term: repair-window
+    pictures: [map:fast-repair, 'rebuild:spare', 'rebuild:spread', 'loss:spare', 'loss:spread']
+    ask: A full disk dies. How long are its extents a copy short, and what decides that?
+    wrong:
+      - says: 'Add a fourth copy'
+        works_at_a_cost: 'it meets the promise, but for another full copy of disk; repairing faster gets there with no extra disk'
+      - says: 'Wait a few hours before calling a disk dead, in case it comes back'
+        works_at_a_cost: 'the window grows to {{late_detect_h}}, and loss with its square, to {{lost_late}}: still inside the promise, but half of it spent'
+    exit: Why does halving the repair window cut losses by about four?
+
+  - id: coded-pieces
+    title: Keep the same safety on less disk
+    reason:
+      kind: number
+      n: copy_disks
+      against: disks
+      says: 'Copies already keep the promise. But they need {{copy_disks}}. Can we keep a dark zone and a dead disk safe on fewer?'
+    idea: >-
+      Once an extent closes, cut it into nine data pieces and compute six check
+      pieces from them. Any nine of the fifteen rebuild the rest. Put five in each
+      zone, each on its own rack. A dark zone leaves ten, and one more dead disk
+      leaves nine: still whole. The data pieces stay plain bytes, so a healthy
+      read is one disk. Open extents stay three copies until they close, and the
+      copies are freed only after the pieces are read back.
+    worked: >-
+      Two data pieces, 5 and 3. One check piece, their sum, 8. Lose the 5: 8 minus
+      3 gives it back. Real codes do the same with more pieces and cleverer sums,
+      so any nine of fifteen are enough.
+    moves: [one-hard-idea, tiny-example, options-with-verdicts]
+    options:
+      - try: 'Ten data and four check pieces, all in one zone'
+        verdict: breaks
+        why: 'a dark zone makes every piece unreadable, and a lost zone loses them'
+      - try: 'Six data and three check pieces over three zones'
+        verdict: breaks
+        why: 'a dark zone leaves exactly six, so one more dead disk makes the extent unreadable until the zone returns'
+      - try: 'Nine data and six check pieces, five a zone'
+        verdict: 'our pick'
+    cost: >-
+      Mostly this buys disk: {{disks}} instead of {{copy_disks}}. Repair costs more:
+      rebuilding one piece reads nine, most of them from other zones. While a zone
+      is dark, a read of a piece there is rebuilt from nine others, {{degraded_amp}}
+      on average. With the byte cache taking its share first, each lit disk runs at
+      {{outage_share}} of what it can.
+    leaves_open: The bytes are settled. But the records have three replicas, and so far any of them may answer a read.
+    numbers: [copy_disks, disks, raw_coded, degraded_amp, outage_share, failures_day, two_copy_lost]
+    term: erasure-coding
+    pictures: [map:coded-pieces, check-piece, 'coding:pieces', 'coding:dark', disk-count]
+    ask: Copies keep the promise, at three times the disk. Is there a cheaper way to survive a dark zone and one more disk?
+    wrong:
+      - says: 'Code each extent inside one zone'
+        breaks: 'a dark zone makes the whole extent unreadable'
+      - says: 'Two copies, now that repair is fast'
+        breaks: 'two copies lose about {{two_copy_lost}} even with fast repair, and a dark zone leaves one copy'
+    exit: Why nine and six, five a zone, and what does a dark zone cost?
+
+  - id: leader-reads
+    title: Read back what was just written
+    reason:
+      kind: example
+      says: >-
+        Mira overwrites reports/today.csv and reads it straight back. Her read
+        reaches a replica that hasn't applied the new record yet. She gets
+        yesterday's numbers.
+    idea: >-
+      Every read of a record goes to its shard's leader, which has every committed
+      change. But a leader cut off from the others may not know it has been
+      replaced. So a leader holds a lease, {{lease_s}} long, renewed by the
+      others, and no new leader may be chosen before it runs out. A leader answers
+      only while its lease holds. Lists read the same records, so a new name or a
+      delete shows at once. The byte cache is keyed by extent and offset, never by
+      name, so it can't serve the old file.
+    moves: [wrong-answer-failing, options-with-verdicts]
+    options:
+      - try: 'Read from the nearest replica'
+        verdict: breaks
+        why: 'it may lag, so Mira gets the old report'
+      - try: 'Cache records by name in front ends'
+        verdict: breaks
+        why: 'the cache holds the old version after the overwrite'
+      - try: 'Ask a majority on every read'
+        verdict: 'works at a cost'
+        why: 'right, but a round trip across zones on every read'
+      - try: 'Read from the leader, which answers only while its lease holds'
+        verdict: 'our pick'
+    cost: >-
+      When a leader dies, its shard pauses until the lease runs out, up to
+      {{lease_s}}; reads and writes to that shard wait, then go on. A very busy
+      shard can let replicas answer once they've asked the leader how far it has
+      committed; one ask covers all the reads waiting.
+    leaves_open: Every upload so far is one request. Larkspur's nightly backup is {{max_object_bytes}}.
+    numbers: [lease_s]
+    term: leader-lease
+    pictures: [map:leader-reads, 'overwrite:lag', 'overwrite:leader', lease]
+    ask: Mira overwrites a file and reads it straight back. Which replica must answer, and how does it know it's right?
+    wrong:
+      - says: 'Read any replica, they''re all copies'
+        breaks: 'one that hasn''t applied the overwrite returns the old file'
+      - says: 'Cache records by name for speed'
+        breaks: 'the cache serves the old version after an overwrite'
+    exit: How does a leader know it's still the leader when it answers?
+
+  - id: parts
+    title: Upload a huge backup in parts
+    reason:
+      kind: number
+      n: one_stream_h
+      says: 'One connection takes {{one_stream_h}} for the backup, and a drop starts it again from the beginning.'
+    idea: >-
+      Start an upload and get its id; nothing is visible yet. Send numbered parts,
+      {{parallel_parts}} at once, through any front end. Each part has its own
+      checksum and is stored like a small upload, with a row of its own, so a
+      failed part is sent again alone. To finish, Mira's app sends the list of
+      parts and their checksums. The shard checks each, then writes one record
+      whose bytes are the parts' bytes in order. No byte is copied.
+    worked: >-
+      The backup in parts takes {{parallel_h}}. At most {{max_parts}} parts, so
+      the largest file needs parts of {{min_part_bytes}}. That many parts is too
+      long a list for one record, so the list sits in rows of their own beside the
+      name, on the same shard; a shard is never split between a name and its rows.
+      So the finish is one write on one shard.
+    moves: [breaking-number, options-with-verdicts]
+    options:
+      - try: 'One long request'
+        verdict: breaks
+        why: 'any drop starts it again'
+      - try: 'One stream that resumes from where it stopped'
+        verdict: 'works at a cost'
+        why: 'a drop costs little, but one connection still takes {{one_stream_h}}'
+      - try: 'Numbered parts sent at once, finished by one record'
+        verdict: 'our pick'
+    cost: >-
+      Forgotten uploads hold disk, so an upload not finished within a set time is
+      abandoned and its parts freed.
+    leaves_open: Larkspur's backup sits on disks every company shares. What keeps it from anyone else?
+    numbers: [one_stream_h, parallel_parts, parallel_h, max_parts, min_part_bytes]
+    term: multipart-upload
+    pictures: [map:parts, 'upload:parts', 'upload:finish', upload-time]
+    ask: The backup takes over a day on one connection, and the link drops. How does it get in?
+    wrong:
+      - says: 'Retry the whole upload on a drop'
+        breaks: 'a drop near the end throws away a day'
+      - says: 'Finish by joining the parts into one new file'
+        works_at_a_cost: 'it copies the whole backup again; one record pointing at the parts does it with no copying'
+    exit: Why can a failed part be sent again alone, and what makes the finish one write?
+
+  - id: tenants
+    title: Keep each company's data apart
+    reason:
+      kind: requirement
+      says: 'Larkspur''s files sit on the same disks and shards as every other company''s. None may see another''s.'
+    idea: >-
+      Every request is signed with the company's secret key, and a front end checks
+      the signature before anything else. Then it checks the bucket's rules: which
+      accounts own it, and who else may read or write it. Every record's name
+      already starts with its bucket's id, and a front end reads only the range of
+      the bucket it has checked, so a request never reaches another company's
+      records. A signed link is the same check made ahead of time, with an end time,
+      so a customer with no key can fetch one file.
+    worked: >-
+      Know first, envelope encryption. Each object's bytes are encrypted with a
+      fresh key from a secure random source, stored locked by its bucket's key,
+      which a master key in a key service locks in turn. The key service is kept
+      in every zone and backed up. A stolen disk shows nothing readable, and
+      destroying a bucket's key wipes the bucket. Block checksums cover the stored, encrypted
+      bytes, so nodes still check them without a key; the whole file's checksum
+      covers the plain bytes.
+    moves: [options-with-verdicts, know-first]
+    options:
+      - try: 'Separate machines for each company'
+        verdict: 'works at a cost'
+        why: 'half-empty machines, and a small company''s repair can''t spread over the fleet'
+      - try: 'Check access at the storage nodes'
+        verdict: 'works at a cost'
+        why: 'every node needs every rule; the front end is the one place to check'
+      - try: 'Signed requests checked at the front end, and reads only in the checked bucket''s range'
+        verdict: 'our pick'
+    cost: >-
+      Each read of bytes needs its key unlocked, so front ends cache bucket keys
+      for a short while. Every request pays for one signature check.
+    leaves_open: Nothing. This is the final design.
+    numbers: []
+    term: request-signing
+    pictures: [map:tenants, tenants]
+    ask: Larkspur shares every disk with other companies. What stops another company reading its video?
+    wrong:
+      - says: 'A separate cluster for each company'
+        works_at_a_cost: 'machines sit half empty, and repair can''t spread over the fleet'
+      - says: 'Encrypt everything with one key'
+        breaks: 'one leaked key opens every company''s data, and no company can be wiped by itself'
+    exit: Name the checks that keep Larkspur's data apart, and where each happens.
+
+final:
+  picture: map:final
+  flows:
+    - id: flow-upload
+      title: Mira's video, from upload to done
+      lines:
+        - Mira's app signs a put of rushes/beach/take-a.mov with its checksum, and sends it to a front end.
+        - The front end checks the signature and larkspur's rules, and finds the shard for the name from its cached ranges.
+        - It encrypts the bytes and streams them, in checksummed blocks, to the open extent's three copies, one a zone, at the offset one copy hands out. Each checks, appends and syncs.
+        - Once the file's checksum matches the app's, it sends the record, with extent, offset, length and checksum, to the shard's leader. Two of three replicas commit it.
+        - The front end answers Mira. The video exists from that commit.
+        - Later the extent closes and is cut into nine data and six check pieces, five a zone; the extent map changes, the record doesn't.
+    - id: flow-read
+      title: A download
+      lines:
+        - A get reaches a front end, which checks the signature and the bucket's rules.
+        - The shard's leader, holding its lease, returns the record.
+        - The extent map says which disks hold the extent's pieces; front ends cache the rows they use.
+        - The front end reads the bytes from one data piece, with each block checked, decrypts them and sends them with the whole file's checksum for the app to check.
+    - id: flow-disk
+      title: A disk dies
+      lines:
+        - A disk stops answering. After {{detect_min}}, it is called dead. A whole rack or zone that goes quiet at once is waited for instead, up to {{domain_wait_h}}.
+        - Every extent with a piece on it is queued, the ones with fewest pieces left first.
+        - Thousands of disks each rebuild a few pieces from nine others, on disks in the right zones and racks.
+        - Each rebuilt piece changes one row of the extent map. No record is written.
+  stored: stores
+
+recap:
+  picture: map:final
+  check_yourself: from-exits      # one question per step, from each step's exit
+
+go_deeper:
+  - id: hidden-damage
+    title: 'Damage nobody has read yet'
+    covers: 'bits that rot unseen, reading every byte back within {{scrub_days}} for {{scrub_share}} of each disk, failures that come together, software that deletes, and keeping the records themselves safe'
+  - id: dark-zone
+    title: 'Zone C is dark, and a disk in zone A dies'
+    covers: 'what a download of those bytes does, what repair rebuilds first, reads at {{outage_share}} of each lit disk, and what a cold cache would do'
+    pictures: [coding]
+  - id: repair-cost
+    title: 'What repair costs, and where pieces sit'
+    covers: 'rebuilding a piece reads nine across zones; local check pieces that rebuild from fewer; why, before coding, spreading copies makes losses more often but smaller'
+  - id: small-uploads
+    title: 'A hundred thousand small uploads a second'
+    covers: 'at least {{open_extents}} open extents, why syncing each upload alone would mean {{copy_syncs}} on every copy, and syncing a few milliseconds of uploads together'
+  - id: reclaim
+    title: 'Getting space back'
+    covers: 'deletes and overwrites leave holes; copying live bytes out of mostly empty extents with a version-checked record update; bytes with no record, only in extents older than the longest upload, with part rows as pointers; freeing a day late so a mistaken delete can be undone'
+    pictures: [reclaim]
+  - id: failover
+    title: 'A leader cut off with a second of lease left'
+    covers: 'why its reads are still right, why its writes fail, and stopping a little early for clocks that drift'
+    pictures: [lease]
+  - id: huge-lists
+    title: 'Listing a bucket of ten billion names'
+    covers: 'a list crossing {{bucket_shards}}, short pages after runs of delete markers, why the client keeps going until no carry-on point comes back, and a daily file of every name'
+  - id: busy-tenants
+    title: 'A company that sends ten times its usual load'
+    covers: 'rate caps per company at the front ends, fair queues on shards and disks, and one very hot object served from the byte cache'
+
+pictures:
+  - id: question
+    shows: 'Companies put and get files by name; behind it, disks in three zones'
+    kind: 'question picture'
+    look: sketch
+    where: question
+  - id: map
+    shows: 'The system, a stage per step'
+    kind: 'growing system map'
+    look: sketch
+    where: 'every step'
+    stages: [one-server, records-apart, sorted-shards, three-copies, bytes-first, extent-map, fast-repair, coded-pieces, leader-reads, parts, tenants]
+    note: 'the one server leaves at records-apart; zones and the placement service come at three-copies; the extent map and byte cache at extent-map; copies turn to pieces at coded-pieces; bytes-first and fast-repair mostly relabel; the key service comes at tenants'
+  - id: layers
+    shows: 'Names hashed to nodes, then a node added; against records that say where bytes are'
+    kind: 'side-by-side, two stages'
+    look: sketch
+    where: records-apart
+    stages: [by-hash, by-record]
+  - id: name-order
+    shows: 'One folder''s names, hashed over shards, then in sorted ranges'
+    kind: 'rows of names coloured by shard, two stages'
+    look: sketch
+    where: sorted-shards
+    stages: [hashed, ranges]
+  - id: listing
+    shows: 'A list of rushes/: the scan, a folder folded, the page''s last name'
+    kind: 'sorted names, step-through'
+    look: sketch
+    where: sorted-shards
+  - id: zones
+    shows: 'Three copies in three zones, then zone C dark'
+    kind: 'three boxes with disks, two stages'
+    look: sketch
+    where: three-copies
+    stages: [copies, dark]
+  - id: put
+    shows: 'An upload: record first, against bytes first'
+    kind: 'messages, two stages'
+    look: sketch
+    where: bytes-first
+    stages: [record-first, bytes-first]
+  - id: dead-disk
+    shows: 'A dead disk: records that name disks, against an extent map'
+    kind: 'two stores with arrows, two stages'
+    look: sketch
+    where: extent-map
+    stages: [by-disk, by-extent]
+  - id: extent
+    shows: 'One extent with objects at their offsets'
+    kind: 'strip of bytes'
+    look: clean
+    where: extent-map
+  - id: rebuild
+    shows: 'A dead disk rebuilt onto one spare, and by every disk at once'
+    kind: 'bars to scale'
+    look: clean
+    where: fast-repair
+    stages: [spare, spread]
+  - id: loss
+    shows: 'Objects lost a year by each scheme, against the promise'
+    kind: 'bar chart, log scale'
+    look: clean
+    where: fast-repair
+    stages: [spare, spread]
+  - id: check-piece
+    shows: 'Two data pieces and their sum; one lost and rebuilt'
+    kind: 'cells, step-through'
+    look: sketch
+    where: coded-pieces
+  - id: coding
+    shows: 'Fifteen pieces over three zones; zone C dark; one more disk lost'
+    kind: 'three zones of pieces, stages'
+    look: sketch
+    where: [coded-pieces, dark-zone]
+    stages: [pieces, dark, one-more]
+  - id: disk-count
+    shows: 'Disks for copies against disks for pieces, to scale'
+    kind: 'bar chart to scale'
+    look: clean
+    where: coded-pieces
+  - id: overwrite
+    shows: 'Mira''s overwrite and read: a lagging replica, then the leader'
+    kind: 'sequence of messages, two stages'
+    look: sketch
+    where: leader-reads
+    stages: [lag, leader]
+  - id: lease
+    shows: 'A leader''s lease, and when a new leader may start'
+    kind: timeline
+    look: clean
+    where: [leader-reads, failover]
+  - id: upload
+    shows: 'The backup''s parts sent at once, then one record'
+    kind: 'hand-made drawing, two stages'
+    look: sketch
+    where: parts
+    stages: [parts, finish]
+  - id: upload-time
+    shows: 'The backup over one connection against parts sent at once'
+    kind: 'bar chart to scale'
+    look: clean
+    where: parts
+  - id: tenants
+    shows: 'A request''s path: signature, bucket rules, the bucket''s range, the object''s key'
+    kind: 'messages'
+    look: sketch
+    where: tenants
+  - id: flow-upload
+    shows: 'Mira''s video, from upload to done'
+    kind: 'numbered flow, animated'
+    look: sketch
+    where: final
+  - id: flow-read
+    shows: 'A download'
+    kind: 'numbered flow'
+    look: sketch
+    where: final
+  - id: flow-disk
+    shows: 'A disk dies'
+    kind: 'numbered flow'
+    look: sketch
+    where: final
+  - id: stores
+    shows: 'What''s stored where'
+    kind: tables
+    look: clean
+    where: final
+  - id: reclaim
+    shows: 'An extent''s live bytes copied out, then the extent freed'
+    kind: step-through
+    look: sketch
+    where: 'go deeper'
+
+# numbers_draft: every id the story uses, with a formula sketch (numbers.yaml holds them).
+#   givens: objects, data_bytes, new_bytes_day, peak_puts, peak_gets, peak_lists,
+#     record_bytes, new_object_bytes, shard_bytes, shard_ops, extent_bytes,
+#     open_copies, data_frags, check_frags, zones, disk_bytes, disk_fill, disk_mb,
+#     disk_iops, cache_hit, afr, detect_min, repair_mb, scrub_days, target_nines,
+#     page_keys, max_object_bytes, max_parts, stream_mb, parallel_parts,
+#     big_bucket, lease_s
+#   disk_used         = disk_bytes * disk_fill / 100
+#   plain_disks       = ceil(data_bytes / disk_used)
+#   meta_bytes        = objects * record_bytes
+#   shards            = ceil(meta_bytes / shard_bytes)
+#   shard_load        = (peak_puts + peak_gets + peak_lists) / shards
+#   bucket_shards     = big_bucket * record_bytes / shard_bytes
+#   raw_copies        = data_bytes * open_copies
+#   copy_disks        = ceil(raw_copies / disk_used)
+#   copy_failures_day = copy_disks * afr / 100 * DAY / YEAR
+#   objects_per_disk  = disk_used * objects / data_bytes
+#   extents_per_disk  = disk_used / extent_bytes
+#   domain_wait_h     = detect_min * 24 / 60, a wait for a silent rack or zone
+#   extent_count      = data_bytes / extent_bytes
+#   record_rewrites   = copy_failures_day * objects_per_disk / DAY
+#   repair_rate       = disk_used / extent_rebuild_s, in gigabytes a second
+#   window_slow_h     = detect_min / 60 + disk_used / (disk_mb * MB) / HOUR
+#   extent_rebuild_s  = extent_bytes / (repair_mb * MB)
+#   window_copy_min   = detect_min + extent_rebuild_s / 60
+#   loss_budget       = objects / 10 ** target_nines
+#   lost_slow         = copy_disks * afr/100 * objects_per_disk * (afr/100 * window_slow_h * HOUR / YEAR) ** 2
+#   lost_fast         = the same with window_copy_min
+#   four_copy_lost    = (copy_disks * 4/3) * afr/100 * objects_per_disk * (afr/100 * window_slow_h * HOUR / YEAR) ** 3
+#   late_detect_h     = detect_min * 8 / 60;  lost_late with late_detect_h
+#   two_copy_lost     = (data_bytes * 2 / disk_used) * afr/100 * objects_per_disk * (afr/100 * window_copy_min * 60 / YEAR)
+#   raw_coded, disks, failures_day, frag_bytes, degraded_amp, disk_reads, outage_reads, outage_share
+#   scrub_share, peak_in, open_extents, copy_syncs, one_stream_h, parallel_h, min_part_bytes
