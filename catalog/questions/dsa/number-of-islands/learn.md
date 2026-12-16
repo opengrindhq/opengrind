@@ -9,10 +9,10 @@ Every island has one cell that the scan reaches first. Counting there, and marki
 ## Questions that lead there
 
 1. Which cells around a land cell belong to its island? Put up `question`, then `diagonal` once they have answered.
-2. Could you count an island by looking only above and left of each cell? Try it on a U shape before answering.
+2. Could you count an island by looking only above and left of each cell? Try it on a U shape before answering. Then put up `shortcut` and step through it.
 3. When the scan finds land, what would you need to know to say it is a new island?
-4. What could you do to an island's cells so the scan never counts them again? Put up `scan` and step through it.
-5. From one cell, how do you reach the rest of its island without missing any? Put up `spread` and step through it.
+4. What could you do to an island's cells so the scan never counts them again? Put up `scan` and step through it. Ask why unmarked land must be a new island.
+5. From one cell, how do you reach the rest of its island without missing any? Put up `spread` and step through it. Before each step, ask which cells will join.
 6. Should a cell be marked when it goes on the stack, or when it comes off?
 7. How much work does each cell cause, and how much can the stack and the marks hold?
 
