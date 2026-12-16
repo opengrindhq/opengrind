@@ -48,7 +48,6 @@ public class SystemDesignStoryPageTests
         Assert.Equal(["The question", "One rack owns the hooks", "Reference code"], steps.Select(s => s.Title));
         Assert.Equal(["The question", "One rack owns the hooks", "A two-hour round", "Reference code"],
             SystemDesignStoryPage.Steps(story.Shown("machine-coding"), code).Select(s => s.Title));
-        Assert.Equal(["The question", "One rack owns the hooks"], SystemDesignStoryPage.CardSteps(steps).Select(s => s.Title));
     }
 
     /// A step shows its own stage of the map or the latest before it; the final design and after, the whole map.

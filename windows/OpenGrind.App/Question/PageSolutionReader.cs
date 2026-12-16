@@ -1,4 +1,5 @@
-// Ported whole.
+// Ported whole. Under OG_PURE (OpenGrind.App.Tests) only `SolutionPlace` is compiled.
+#if !OG_PURE
 using Microsoft.UI.Text;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
@@ -8,10 +9,12 @@ using OpenGrind.Core;
 using OpenGrind.Dossier;
 using OpenGrind.Session;
 using Windows.System;
+#endif
 
 namespace OpenGrind.App;
 
-/// A question's solution, read a step at a time across the whole window: opened from its page's Solutions tab, or from a practice room.
+#if !OG_PURE
+/// A question's solution, read a step at a time across the whole window: opened from its page's Solution tile, or from a practice room.
 public sealed record PageSolution(string Title, string Category, PageSolution.Kind KindValue, SolutionPlace Place)
 {
     public abstract record Kind
@@ -27,6 +30,14 @@ public sealed record PageSolution(string Title, string Category, PageSolution.Ki
         /// A Build room's chapter, or its story where the question is written as one: the room's format, in the room's code language.
         public sealed record BuildRoom(global::OpenGrind.App.BuildRoom Room, CodeLanguage Language, SystemDesignStory? StoryValue) : Kind;
     }
+
+    /// The format picked on the question's page, which its place is kept with; null in a room, whose format stays.
+    public string? Format(AppModel app) => KindValue switch
+    {
+        Kind.Build build => app.SolutionFormat(build.Entry),
+        Kind.Codebase codebase => app.SolutionFormat(codebase.Entry),
+        _ => null,
+    };
 
     /// What Back says, where it isn't the question's page ("Back to your code").
     public string? Back { get; init; }
@@ -168,16 +179,36 @@ public sealed record PageSolution(string Title, string Category, PageSolution.Ki
     }
 }
 
-/// Where a solution is being read: a step, or all of them. A question's page keeps it in its memo, so Back and Forward and the Solutions
-/// tab's card find it as it was. A practice room's lives as long as the room.
+public sealed partial class AppModel
+{
+    /// The format a question's solution opens in now, as far as it is the page's choice: null for a question with one solution for all.
+    public string? SolutionFormat(CatalogEntry entry)
+    {
+        if (entry.IsBuild) return BuildFormatFor(entry.Id, entry.Formats)?.Id;
+        if (entry.IsCodebase) return CodebaseFormatFor(entry.Id, entry.CodebaseFormats) is { } format ? RawEnum.Of(format) : null;
+        return null;
+    }
+}
+
+#endif
+/// Where a solution is being read: a step, or all of them. A question's page keeps it in its memo, so Back and Forward and the Solution
+/// tile find it as it was. A practice room's lives as long as the room.
 public sealed class SolutionPlace
 {
     public const string StepKey = "solutionStep";
     public const string AllKey = "solutionAll";
+    public const string ResumesKey = "solutionResumes";
+    public const string FormatKey = "solutionFormat";
 
     /// The step read last; null for the first.
     public int? Step { get; set; }
     public bool ShowsAll { get; set; }
+    /// What the Solution tile offers to continue at: the mark of the step read last, once it is past the first; "" for a page that has no
+    /// number. Null at the start, or with every step shown. The reader says it, since only it knows every kind's steps.
+    public string? ResumesAt { get; private set; }
+    /// The format picked when it was read (`AppModel.SolutionFormat`): the step is a step of that format's chapter. Null for a solution with
+    /// one.
+    public string? Format { get; private set; }
     /// A section to open at, by its id (a story's step or deep dive), set before the reader opens; the reader turns it into its step
     /// and clears it. Null: the step kept.
     public string? Section { get; set; }
@@ -189,17 +220,38 @@ public sealed class SolutionPlace
     {
         Step = int.TryParse(app.Memo(StepKey), out var step) ? step : null;
         ShowsAll = app.Memo(AllKey) == "1";
+        ResumesAt = app.Memo(ResumesKey);
+        Format = app.Memo(FormatKey);
         kept = true;
     }
 
     /// The start, kept nowhere.
     public SolutionPlace() { }
 
-    public void Keep(AppModel app)
+    public void Keep(AppModel app, List<ChapterStep> steps, string? format = null)
     {
+        ResumesAt = Resume(steps);
+        Format = format;
         if (!kept) return;
+        app.SetMemo(ResumesKey, ResumesAt);
+        app.SetMemo(FormatKey, format);
         app.SetMemo(StepKey, Step?.ToString(System.Globalization.CultureInfo.InvariantCulture));
         app.SetMemo(AllKey, ShowsAll ? "1" : null);
+    }
+
+    private string? Resume(List<ChapterStep> steps)
+    {
+        if (ShowsAll || Step is not { } step || steps.Count == 0 || step == steps[0].Number) return null;
+        return steps.FirstOrDefault(s => s.Number == step)?.Mark;
+    }
+
+    /// What the tile offers to continue at in this format: nothing where the solution was read in another, whose steps aren't these.
+    public string? Resumes(string? format) => format == Format ? ResumesAt : null;
+
+    /// Opening in another format than it was read in: the step kept is none of this one's, so it opens at its first.
+    public void StartAgain(string? format)
+    {
+        if (Format is { } read && read != format) Step = null;
     }
 
     /// The step on screen: the one kept, or the first when the kept one isn't there (a switch of format or language took it away).
@@ -209,6 +261,7 @@ public sealed class SolutionPlace
         return steps.FirstOrDefault()?.Number;
     }
 }
+#if !OG_PURE
 
 /// What the reader shows of a solution: its steps, each step's page, and what its top row says.
 public sealed record SolutionBook(List<ChapterStep> Steps, Func<int?, string> Page)
@@ -294,7 +347,6 @@ public sealed partial class FullSolutionWindow : UserControl
         allTrack = ChoiceTrack.Make([false, true], solution.Place.ShowsAll, all =>
         {
             solution.Place.ShowsAll = all;
-            solution.Place.Keep(app);
             Show();
         }, all => all ? "Show all" : "One at a time", compact: true);
         thinkToggle = new ThinkFirstToggle(app.Defaults.ThinkFirst, on =>
@@ -401,6 +453,8 @@ public sealed partial class FullSolutionWindow : UserControl
             return;
         }
         var place = solution.Place;
+        // Every change of place comes through here, the one it opens at (a section, a tour's step) too.
+        place.Keep(app, book.Steps, solution.Format(app));
         var showsAll = place.ShowsAll;
         var shown = place.Shown(book.Steps) ?? 0;
         var listed = showsAll ? book.Steps.Where(s => s.Number != book.Question).ToList() : book.Steps;
@@ -449,7 +503,6 @@ public sealed partial class FullSolutionWindow : UserControl
             }
             place.ShowsAll = false;
             place.Step = number;
-            place.Keep(app);
             Show();
         });
         var filled = showsAll ? (following ? scroll.Fraction : 1) : (index + 1.0) / book.Steps.Count;
@@ -458,7 +511,6 @@ public sealed partial class FullSolutionWindow : UserControl
         foot.Content = showsAll ? null : new SolutionFoot(index > 0 ? book.Steps[index - 1] : null, index + 1 < book.Steps.Count ? book.Steps[index + 1] : null, number =>
         {
             place.Step = number;
-            place.Keep(app);
             Show();
         });
     }
@@ -680,3 +732,4 @@ public sealed class SolutionPageCache
         return page;
     }
 }
+#endif

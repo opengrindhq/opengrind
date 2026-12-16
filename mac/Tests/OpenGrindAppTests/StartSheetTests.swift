@@ -43,7 +43,7 @@ struct StartSheetTests {
         app.settings.interview.mode = .text
         let sheet = SetupModel(app: app, entry: Self.dsa, isRandom: false, kind: .practice)
         #expect(sheet.kind == .practice, "the button clicked, not the kind last chosen")
-        #expect(sheet.kinds == [.learn, .practice, .interview])
+        #expect(sheet.kinds == [.practice, .learn, .interview], "the question page's order")
         #expect(sheet.language == .java && sheet.languages == CodeLanguage.programming, "Practice has a language too")
         #expect(sheet.durationMinutes == 60 && sheet.mode == .text)
         #expect(!sheet.hasFormats && sheet.codebase == nil && !sheet.needsModels)
@@ -424,6 +424,8 @@ struct StartSheetTests {
             opened("the question page's \(kind)", kind: kind)
         }
 
+        let items = app.questionMenu(id: id, entry: entry, open: {}).compactMap { if case .action(let title, _, _, _, _) = $0 { title } else { nil } }
+        #expect(items.filter { ["Learn", "Practice", "Interview"].contains($0) } == ["Practice", "Learn", "Interview"], "the right-click menu's order")
         for kind in [SessionKind.learn, .practice, .interview] {
             let menu = app.questionMenu(id: id, entry: entry, open: {})
             for case .action(let title, _, _, _, let run) in menu where title == SessionKindTiles.title(kind) { run() }

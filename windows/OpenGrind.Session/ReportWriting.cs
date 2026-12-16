@@ -210,7 +210,7 @@ public sealed partial record SessionStore
         };
         return order.Take(limit).Select(id => new PriorProblem(
             titles.GetValueOrDefault(id, id), topics(id),
-            RawEnum.AllCases<SessionKind>().Where(k => kinds[id].Contains(k)).Select(k => words.GetValueOrDefault(k)).OfType<string>().ToList())).ToList();
+            new[] { SessionKind.Learn, SessionKind.Practice, SessionKind.Interview }.Where(k => kinds[id].Contains(k)).Select(k => words.GetValueOrDefault(k)).OfType<string>().ToList())).ToList();
     }
 }
 

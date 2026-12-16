@@ -25,12 +25,12 @@ extension AppModel {
         let work = workKind(id)
 
         // A card or a story has no room: Practice could only do what Open does, and from a list it would leave the list.
-        let sessions: [(String, SessionKind)] = work == .fundamentals || work == .behavioural ? [] : [("Learn", .learn), ("Practice", .practice), ("Interview", .interview)]
-        let offered = sessions.filter { entry.supports($0.1) }
+        let sessions: [SessionKind] = work == .fundamentals || work == .behavioural ? [] : SessionKind.allCases
+        let offered = sessions.filter { entry.supports($0) }
         if !offered.isEmpty {
             items.append(.separator)
-            for (title, kind) in offered {
-                items.append(.action(title, enabled: canStartSomethingNew) { [self] in
+            for kind in offered {
+                items.append(.action(SessionKindTiles.title(kind), enabled: canStartSomethingNew) { [self] in
                     beforeSession?()
                     startSession(on: id, kind: kind)
                 })

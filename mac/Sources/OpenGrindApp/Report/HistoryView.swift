@@ -40,9 +40,9 @@ struct HistoryStack: View {
     }
 }
 
-/// History's filter: every session, or one kind, in the order Learn, Practice, Interview.
+/// History's filter: every session, or one kind, in the order Practice, Learn, Interview.
 enum HistoryFilter: String, CaseIterable, Hashable {
-    case all, learn, practice, interview
+    case all, practice, learn, interview
 
     var kind: SessionKind? { SessionKind(rawValue: rawValue) }
 
