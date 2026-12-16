@@ -61,7 +61,7 @@ public sealed partial record ProblemDossier
     /// A Codebase Interview: the format, its phases, the dossier and what the room holds back. Null in Practice
     /// and for every other problem.
     public CodebaseRoundNotes? CodebaseRound { get; set; }
-    /// The written solution users read in the Solutions tab (`solutions/editorial.md`), which a walkthrough's teacher explains
+    /// The written solution users read from Solution on its page (`solutions/editorial.md`), which a walkthrough's teacher explains
     /// from. Null for a question without one, SQL's included, and in a dossier saved before it.
     public string? Editorial { get; set; }
 

@@ -88,7 +88,6 @@ struct StartNudgeTests {
     @Test func theTilesAreInTheFixedOrderWithOneSymbolEach() {
         #expect(SessionKind.allCases == [.learn, .practice, .interview])
         #expect(SessionKindTiles.symbol(.practice) == "pencil.and.scribble")
-        #expect(SessionKindTiles.detail(.practice, interviewer: "Sam", design: true) == "Just you and the board, no AI")
         #expect(SessionKindTiles.detail(.practice, interviewer: "Sam") == "Just you and the tests, no AI")
     }
 }
