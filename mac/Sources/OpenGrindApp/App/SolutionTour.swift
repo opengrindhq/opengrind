@@ -4,7 +4,7 @@ import OpenGrindCore
 import OpenGrindSession
 import WebKit
 
-/// `--solution-tour --snapshots=<dir>`: a DSA question's Solutions card, its solution across the window (the question, the code, switched
+/// `--solution-tour --snapshots=<dir>`: a DSA question's page, its solution across the window (the question, the code, switched
 /// to Java, all on one page), a SQL one, and the DSA one in practice while writing Java, in light and then dark. Then the app quits.
 @MainActor
 enum SolutionTour {
@@ -46,16 +46,14 @@ enum SolutionTour {
             let suffix = appearance == .light ? "light" : "dark"
             app.go(.explore)
             app.open(.question(dsa))
-            QuestionTabRequest.current = .solutions
-            await snap("solution-dsa-card-\(suffix)", wait: 2000)
-            QuestionTabRequest.shared.revealsSolutions = true
-            QuestionTabRequest.shared.opensFullWindow = true
+            await snap("solution-dsa-page-\(suffix)", wait: 2000)
+            QuestionTabRequest.shared.opensSolution = true
             await snap("solution-dsa-\(suffix)", wait: 2000)
             // Back, clicked as the mouse clicks it: a scroll view under the row once took the click and Back did nothing.
             if !(await clickBack(app, closed: { app.fullSolution == nil })) { Log.error("Solution tour: Back didn't close the reader") }
-            QuestionTabRequest.shared.opensFullWindow = false
+            QuestionTabRequest.shared.opensSolution = false
             try? await Task.sleep(for: .milliseconds(300))
-            QuestionTabRequest.shared.opensFullWindow = true
+            QuestionTabRequest.shared.opensSolution = true
             await snap("solution-dsa-reopened-\(suffix)", wait: 1500)
             // Esc, as the key sends it, does the same.
             if let window = NSApp.windows.first(where: { $0.isVisible && $0.canBecomeMain }),
@@ -66,9 +64,9 @@ enum SolutionTour {
                 try? await Task.sleep(for: .milliseconds(600))
                 note("Esc: " + (app.fullSolution == nil ? "closed the reader" : "did nothing"), app)
             }
-            QuestionTabRequest.shared.opensFullWindow = false
+            QuestionTabRequest.shared.opensSolution = false
             try? await Task.sleep(for: .milliseconds(300))
-            QuestionTabRequest.shared.opensFullWindow = true
+            QuestionTabRequest.shared.opensSolution = true
             try? await Task.sleep(for: .milliseconds(1500))
             // The best approach's code, switched to Java in the page, then the whole solution on one page.
             if let place = app.fullSolution?.place {
@@ -88,16 +86,14 @@ enum SolutionTour {
                 place.showsAll = false
                 place.step = nil
             }
-            QuestionTabRequest.shared.opensFullWindow = false
+            QuestionTabRequest.shared.opensSolution = false
             app.fullSolution = nil
             app.go(.explore)
             app.open(.question(sql))
-            QuestionTabRequest.shared.opensFullWindow = true
+            QuestionTabRequest.shared.opensSolution = true
             await snap("solution-sql-\(suffix)", wait: 2000)
-            QuestionTabRequest.shared.opensFullWindow = false
+            QuestionTabRequest.shared.opensSolution = false
             app.fullSolution = nil
-            QuestionTabRequest.current = nil
-            QuestionTabRequest.shared.revealsSolutions = false
             if let dossier = try? await app.loadDossier(id: dsa) {
                 app.enterPractice(problem: dossier, language: .java, isRandom: false)
                 try? await Task.sleep(for: .seconds(1.5))

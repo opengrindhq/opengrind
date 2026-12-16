@@ -6,7 +6,7 @@ namespace OpenGrind.App;
 /// choice.
 public sealed class QuestionTabRequest : Observable
 {
-    public enum Tab { Problem, AskedAt, Solutions, Attempts }
+    public enum Tab { Problem, AskedAt, Attempts }
 
     public static QuestionTabRequest Shared { get; } = new();
 
@@ -33,24 +33,16 @@ public sealed class QuestionTabRequest : Observable
         set => Set(ref showsFlagSheet, value);
     }
 
-    private bool revealsSolutions;
-    /// The Solutions tab shows its solutions without the reveal.
-    public bool RevealsSolutions
+    private bool opensSolution;
+    /// The question page opens its solution across the whole window, as its Solution tile does. Set after the step or the scroll.
+    public bool OpensSolution
     {
-        get => revealsSolutions;
-        set => Set(ref revealsSolutions, value);
-    }
-
-    private bool opensFullWindow;
-    /// The solution shown opens across the whole window.
-    public bool OpensFullWindow
-    {
-        get => opensFullWindow;
-        set => Set(ref opensFullWindow, value);
+        get => opensSolution;
+        set => Set(ref opensSolution, value);
     }
 
     private int? solutionStep;
-    /// The step a question page's solution shows.
+    /// The step the solution opens at.
     public int? SolutionStep
     {
         get => solutionStep;
@@ -65,14 +57,13 @@ public sealed class QuestionTabRequest : Observable
         set => Set(ref scrollsAllTo, value);
     }
 
-    public static List<Tab> AllCases => [Tab.Problem, Tab.AskedAt, Tab.Solutions, Tab.Attempts];
+    public static List<Tab> AllCases => [Tab.Problem, Tab.AskedAt, Tab.Attempts];
 
     /// The raw value a page's memo keeps.
     public static string RawValue(Tab tab) => tab switch
     {
         Tab.Problem => "problem",
         Tab.AskedAt => "askedAt",
-        Tab.Solutions => "solutions",
         _ => "attempts",
     };
 

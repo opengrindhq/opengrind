@@ -30,14 +30,6 @@ struct ApproachStepsTests {
         #expect(all.components(separatedBy: "<section class=\"step\"").count - 1 == steps.count - 1)
     }
 
-    @Test("The card keeps the approaches' names back")
-    func cardHidesNames() {
-        let steps = ApproachSteps.steps(Self.twoSum, hints: 3)
-        #expect(steps.map(\.cardTitle) == ["The question", "Hints", "First approach", "Better approach", "The code", "Mistakes to avoid"])
-        #expect(ApproachSteps.cardName(1, best: 2, count: 3) == "Approach 2")
-        #expect(ApproachSteps.cardName(0, best: 0, count: 1) == "The approach")
-    }
-
     @Test("No hints, no question, no mistakes: no steps for them; with no optimal flag the last approach is the best")
     func stepsLeftOut() {
         var solution = Self.twoSum

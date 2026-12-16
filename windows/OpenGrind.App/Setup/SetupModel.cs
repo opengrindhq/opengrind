@@ -215,7 +215,7 @@ public sealed partial class SetupModel : Observable
             if (Run is not null) return [SessionKind.Practice];
             // A random pick is an interview: Learn or Practice would name the question in the room.
             if (IsRandom) return [SessionKind.Interview];
-            return [.. new[] { SessionKind.Learn, SessionKind.Practice, SessionKind.Interview }.Where(k =>
+            return [.. SessionKind.AllCases.Where(k =>
             {
                 if (IsDesign) return k != SessionKind.Practice && Entry.Supports(k);
                 if (Codebase is not null) return k == SessionKind.Practice || (k == SessionKind.Interview && Entry.Supports(SessionKind.Interview));
