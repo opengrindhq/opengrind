@@ -1,0 +1,305 @@
+# The interviewer's notes for Job Scheduler, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: Let's design a job scheduler for a small online shop. Some jobs run once at a set time, and some repeat, such as every
+  ten minutes. Two workers run them, one job each at a time. Say Nina, who owns the shop, adds a job called invoices, due at 30
+  minutes past midnight. Which classes would you start with, and what happens at 30?
+clarifications:
+- ask: Where does the time come from?
+  answer: It's a whole number handed in with the calls. Something outside calls tick about once a minute, and jobs start only there.
+- ask: Can a name be used again?
+  answer: No. A name is one job for the life of the scheduler, even once that job is done. Adding it again gets false.
+- ask: More jobs are due than workers are free. Which go first?
+  answer: The earliest due time, and on a tie the job that was added first. Each takes the free worker with the lowest number.
+  shows: chores
+- ask: Does finishing a job start the next one?
+  answer: No. It only frees the worker. Starts happen at the next tick.
+- ask: What if a tick comes late?
+  answer: A job that came due in the meantime starts at that late tick, once.
+- ask: What about due times that pass while a repeating job waits or runs?
+  answer: They're skipped, not made up. It starts once when it can, and then waits for the first of its times after that start. It
+    never runs beside itself.
+- ask: How do we learn how a run went?
+  answer: The worker calls finish when it worked, or fail, with the time, when it didn't.
+- ask: Is a failed run tried again?
+  answer: A set number of times, each a set wait after the failure. Both numbers start at 0 and can be changed while it runs.
+- ask: Can a running job be cancelled?
+  answer: No, only one that waits. Cancelling a running one gets false.
+- ask: What does a bad request get?
+  answer: Nothing throws. It gets false, 0, an empty word or an empty list.
+- ask: Do jobs have to survive a restart?
+  answer: Not now. Keep everything in memory. We may talk about it at the end.
+- ask: Can two calls come in at the same time?
+  answer: Design for one call at a time first. We'll come to that at the end.
+entities:
+- class: Job
+  responsibility: Knows its name, its schedule, its state, its due time and how its runs ended. Works out its next time when it
+    starts.
+- class: Scheduler
+  responsibility: Owns the jobs by name, starts the due ones in a tick, and decides what happens when a run ends.
+- class: DueQueue
+  responsibility: Keeps the waiting jobs, earliest due time first, then in the order they were added. Gives the first one if it's
+    due.
+- class: WorkerPool
+  responsibility: Knows which workers are free. Gives out the lowest free number and takes it back.
+- class: Schedule
+  responsibility: Says whether a rule makes sense, its first due time, and its first due time after a given one.
+- class: Once
+  responsibility: The rule for a job that runs one time. After that it has no next time.
+- class: Every
+  responsibility: The rule for a job that repeats from a start at a fixed gap.
+- class: RetryPolicy
+  responsibility: Says when a failed run is tried again, or that it isn't.
+- class: JobScheduler
+  responsibility: The thin class callers use. Passes calls on, and turns a missing job into each question's empty answer.
+  optional: true
+path:
+- phase: 'Scope: where time comes from, ties, missed times, failures'
+  minutes: 5
+  steps: []
+- phase: 'One job: what it remembers, when it starts, and its name'
+  minutes: 8
+  steps: [one-job, late-tick, by-name]
+- phase: 'A tick: who is first, and who is free'
+  minutes: 10
+  steps: [due-order, free-worker]
+- phase: Jobs that repeat, late runs, and calling one off
+  minutes: 9
+  steps: [next-time, missed-times, call-off]
+- phase: Runs that fail
+  minutes: 8
+  steps: [failed-run, try-again]
+- phase: If time allows, two calls at once and one more change
+  minutes: 5
+  steps: [two-ticks]
+probes:
+- step: one-job
+  first: The bills are due at 30. How does your scheduler know that 30 has come?
+  push:
+  - How long would a test of that take to run?
+  - There are ten thousand jobs waiting. What is each one costing you?
+  good: The time is an argument of tick, so nothing inside waits or reads a clock, and a test passes in the times it wants. A
+    waiting job is one small object with a name and a due time. A start can be late by the gap between two ticks.
+- step: late-tick
+  first: The ticks come at 19, at 31 and at 32. invoices is due at 30 and takes five minutes. What does each tick do?
+  push:
+  - What exactly does the job remember after 31?
+  - Which moves between those can never happen?
+  good: Nothing at 19, a start at 31, and nothing at 32. The test is "due at or before now, and still waiting". The job keeps a
+    state, waiting, running or done. Only waiting goes to running, and nothing leaves done.
+- step: by-name
+  first: A setup script runs twice, so invoices is added twice. What does your scheduler do?
+  push:
+  - The second add comes a day later, long after the job is done. Same answer?
+  - Someone calls finish with a name that was never added. What comes back?
+  good: Jobs are kept in a map by name, so the second add finds the name and returns false, also after the job is done. An unknown
+    name gives false, 0, an empty word or an empty list, and nothing throws. Knows that the map then grows for ever.
+- step: due-order
+  first: 'Added in this order: invoices for 30, report for 60, backup for 20, cleanup for 30. A tick comes at 31. What order do they
+    go in, and how do you find it?'
+  push:
+  - With ten thousand jobs waiting and none due, how much work is one tick?
+  - Two jobs are due at the same time. What does your code compare?
+  good: backup, invoices, cleanup, and report isn't due. Keeps waiting jobs in a heap by due time, then by the order added, and
+    stops at the first that isn't due. A tick with nothing due looks at one job. Adding or taking one costs a few steps.
+- step: free-worker
+  first: Three jobs are due at 31 and two workers are free. Walk me through that tick, line by line.
+  push:
+  - Where is the third job after the tick?
+  - backup ends at 33. What happens then, and when does cleanup start?
+  - The scheduler is made with no workers at all. What does a tick do?
+  good: Asks for a free worker first, then for the first due job, and only then takes both. backup gets W-1, invoices W-2, and
+    cleanup keeps its place. At 33 only the worker is freed; the next tick starts cleanup on W-1. With no workers the loop never
+    runs, and the tick returns an empty list.
+- step: next-time
+  stage: repeating
+  first: A new job, sync, runs every ten minutes from 40. What changes in your classes?
+  push:
+  - Someone adds it with a gap of 0. Who notices?
+  - What does a job that runs once answer when it's asked for its next time?
+  good: The rule for when a job is due becomes a part the job holds, with the same methods for both kinds. They are whether it
+    makes sense, the first time, and the first time after a given one. A one-time rule answers -1. Adding asks the rule once
+    whether it makes sense. The line, the pool and the tick don't change.
+- step: missed-times
+  stage: repeating
+  first: sync is due every ten from 40. It starts at 40 and ends at 63, and the next tick is at 64. What starts, and when after that?
+  push:
+  - When do you put it back in the line, and why not earlier?
+  - It starts at exactly 50. What's its next time?
+  - It was due a hundred times while nothing could run. How much work is it to find the next time?
+  good: One start at 64, for the 50, and then 70. The next time is fixed at the start, as the first one after it, and the job goes
+    back in the line when the run ends, so it never runs beside itself. A start at 50 gives 60. The next time is one sum, with whole
+    gaps counted from the first time.
+- step: call-off
+  stage: repeating
+  first: Nina wants sync stopped. She calls cancel at 65 while it runs, and again at 66 when the run is over. What happens each time?
+  push:
+  - What has to change, and in how many places?
+  - What does that cost with ten thousand jobs waiting?
+  good: False at 65, since a worker can't be stopped in the middle. True at 66. The job is marked cancelled and comes out of the line, or
+    the next tick would start it. Finding it in the line means looking through it, which is fine because cancels are rare.
+- step: failed-run
+  stage: failures
+  first: report starts at 60 and its run dies at 62. No retries are set. What does your scheduler need to hear, and what does it do?
+  push:
+  - What if the job that died was sync?
+  - What is the same in both ways a run can end?
+  good: A fail call with the name and the time. It frees the worker and adds "failed" to the results. report has no next time, so it's
+    failed. sync goes back in the line for its next time. Both endings free the worker, record a word, and then use one shared rule.
+- step: try-again
+  stage: failures
+  first: Allow two retries, each 5 minutes after a failure. report fails at 62. What happens, and what makes it stop?
+  push:
+  - It fails again at 68, and then at 74. What happens after each?
+  - sync fails twice, works, and fails again a week later. Is it tried again?
+  - The report had already sent half its emails when it failed. What now?
+  good: It goes back in the line for 67, holding no worker. After 68 it's due at 73, and after 74 it's failed for good. Counts failures in a
+    row, and goes back to 0 after a success, so sync is tried again. Says that a retry repeats the work, so the job must be safe to
+    run twice.
+- step: two-ticks
+  first: invoices is due at 30 and report at 60. Two threads call tick at 30 at the same moment. Walk me through what your code does.
+  push:
+  - Which of your methods need protecting, and why?
+  - Where does the job's own work run?
+  - cancel and tick run together on the same waiting job. What happens?
+  good: One tick looks and sees invoices, the other takes it, and the first then takes report, half an hour early. One lock on the front
+    class, held for every whole call, also by finish and by the questions. Two finish calls let in together would put sync in the line twice.
+    If cancel gets in first it says true and nothing starts; if tick does, the job starts and cancel says false. With no lock both can
+    succeed. Then the run goes on, the job says cancelled, finish gets false, and that worker is never free again. The work runs outside the lock.
+- step: calendar-rule
+  twist: cron-rule
+  first: A team wants rules like every weekday at nine, or the first day of each month. How do you add that?
+  push:
+  - Which classes don't change?
+  - What if the rule never matches any day?
+  good: A new class with the same methods as the other two rules, and one more call on the front class. The job, the line, the pool and the
+    retries stay. The rule is given a starting moment when it's made. One that can never match is refused when added. Asks about time zones.
+- step: urgent-first
+  twist: priorities
+  first: Some jobs are urgent. When more jobs are due than workers are free, the urgent ones should start first. What changes?
+  push:
+  - report is urgent and due at 60, and backup isn't and is due at 20. What does a tick at 31 start?
+  good: Two lines, one for jobs not due yet, by time, and one for due jobs, by urgency and then the old order. One line sorted by urgency
+    would let report, not yet due, hide backup. At 31 backup starts. Cancelling looks in both lines. A long wait should raise a job's
+    place.
+- step: silent-worker
+  twist: timeouts
+  first: Sometimes a worker dies and never reports. How do you stop its job holding a worker for ever?
+  push:
+  - The worker was only slow, and reports after all. What happens?
+  good: Each run gets a deadline when it starts, and each tick first fails the runs that are past it, from the time handed in. Each run
+    also has a number, which finish and fail must bring, so a late report can't end the new run. The limit is well above the longest honest run.
+- step: after-restart
+  twist: restart
+  first: The scheduler process restarts. How do you make sure no due time runs twice and none is lost?
+  push:
+  - A run was going when it stopped. Did it finish?
+  good: Saves each job's schedule, state, due and next times, failure count and results, before a run starts and when it ends. The line is
+    rebuilt. Nobody can know whether a cut-off run finished, so it picks a rule, such as calling it failed, and says that the work may then
+    happen twice.
+- step: two-machines
+  twist: two-machines
+  first: Two scheduler machines share one list of jobs. How do you stop both starting the same run?
+  push:
+  - The machine that won then dies. What happens to the run?
+  good: Starting is one conditional update in the shared store, to running only if the job still waits with the due time that was read. One
+    machine changes a row and the other changes none, and moves on. A lock in memory can't help. A run whose machine died needs a deadline.
+wrong_roads:
+- says: A thread for each job, asleep until its time
+  exposes: Thousands of jobs are thousands of sleeping threads, calling one off means waking it, and every test must wait.
+  case: A test of a job due at 30, and then a cancel at 29.
+  ask: How does your cancel reach a thread that's asleep?
+- says: Start a job when the time equals its due time
+  exposes: A clock that skips a minute skips the job for good.
+  case: invoices is due at 30, and the ticks come at 19 and 31.
+  ask: The tick at 31 comes in. What does your test say?
+  shows: missed@ticks
+- says: Take every due job out of the line, then hand out the workers
+  exposes: A job without a worker is in no line, and no later tick finds it.
+  case: Three jobs are due at 31, and two workers are free.
+  ask: Where is cleanup after that tick?
+  shows: handout@before
+- says: Put a repeating job back in the line as soon as it starts
+  exposes: A run longer than its gap gets a second run beside it.
+  case: sync runs from 40 to 63 with a gap of ten, and one worker is free.
+  ask: Your tick at 50 comes in. What does it start?
+  shows: overrun@run
+- says: The next time is the last due time plus the gap
+  exposes: After a long run, every missed time is made up, one after another. We asked for them to be skipped.
+  case: sync was due at 40 and ends at 63, and its runs after that take about three minutes.
+  ask: List the next three starts. Which of them did we ask for?
+  shows: overrun@run
+- says: Keep the worker while a failed job waits for its next try
+  exposes: A job that fails holds up others, which we said must not happen.
+  case: Two jobs fail at 62 and wait for 67, and a third is due at 63.
+  ask: Who runs the third one?
+- says: A lock only around tick
+  exposes: finish changes the same line and the same workers. Two reports of one ending put a job in the line twice.
+  case: The end of one sync is reported twice, and both calls get in together.
+  ask: How many times is sync in the line now?
+levels:
+  mid: Finds the job, its state and the line of waiting jobs, and gets a tick right with a hint. Handles a late tick and a full set of
+    workers, and adds repeating jobs once asked.
+  senior: Also asks for the worker before taking a job, puts the rule for the next time in a part of its own, and fixes that time at the
+    start. Says what happens to missed times, and gives both endings of a run one shared rule.
+  staff: Gets there early and spends the time on two ticks at once. Shows what comes in between the look and the take, says why finish needs
+    the same lock, and says what no scheduler can promise after a crash.
+rubric:
+- dimension: modelling
+  strong: Job holds its state and its times, one class owns the jobs, and the line, the pool and the rule for time are parts with one job each.
+    Workers stay numbers.
+  weak: A class for every noun, or one class that holds the jobs, the workers and the rules in lists and flags.
+  level:
+    mid: Reaches a job with a state, and a class that owns the jobs.
+    senior: Keeps who is first, who is free and when it's due apart.
+    staff: Says who owns each fact, and why a job sits both in the map and in the line.
+- dimension: extensibility
+  strong: A new rule for time is one new class. Names what changes and what doesn't for each change asked.
+  weak: Adds an if to the job and to the tick for every kind of schedule.
+  level:
+    mid: Adds repeating jobs once asked where the two kinds differ.
+    senior: Sees the rule for time as a part before a third kind is asked for.
+    staff: Says which change reaches furthest, and why one line by urgency fails.
+- dimension: correctness
+  strong: Late ticks start a job once. No job leaves the line without a worker. Missed times are skipped, and the count of failures goes back
+    to 0 after a success.
+  weak: Tests for the exact minute, loses the third job, or lets a repeating job run beside itself.
+  level:
+    mid: Gets the late tick and the tie right.
+    senior: Gets the long run right, with a start at exactly a due time, and a cancel while running.
+    staff: Finds the gap between the look and the take without a hint.
+- dimension: codeQuality
+  strong: A tick of a few lines, short methods with plain names, and one method for what follows a run.
+  weak: A long tick that finds, sorts, starts and handles failures, or two endings that copy each other.
+  level:
+    mid: Readable methods with sensible names.
+    senior: Both endings share the rule for the next time.
+    staff: Says what each class hides, and what must not change while a job stands in the line.
+- dimension: testing
+  strong: Passes the time in, traces the night aloud, and picks a late tick, a tie and a long run unasked.
+  weak: Tests only one job that starts on time, or needs a real clock.
+  level:
+    mid: Traces one job from adding it to its end.
+    senior: Picks the cases that break things, and tests a schedule alone.
+    staff: Says how to test a second call that comes in the middle of a tick.
+- dimension: communication
+  strong: Asks about missed times, ties and failures first, follows one job through the night, and keeps to the time.
+  weak: Draws the final picture first, and can't say what each part is for.
+  level:
+    mid: Explains a class when asked.
+    senior: Leads with the case that fails.
+    staff: Chooses what to leave out, and says so.
+notes: "Never hand over a fix. When a candidate is stuck, give the next call with its time and ask what it returns. Let their own trace show
+  the mistake.
+
+  Answer about missed times when asked, with the words above, and stop. Don't say when the next time is worked out, or when the job goes back in
+  the line: the long run is there to test both. And don't say that the minute may be skipped until you ask about 19, 31 and 32.
+
+  Values to keep straight. sync runs from 40 to 63, starts again at 64 for the 50, and is next due at 70. report fails at 62 and 68 and works
+  at 73, with two retries and a wait of 5. Until retries are set, the first failure ends a one-time job.
+
+  Two ideas that both fail: working the next time out when the run ends gives 70 at 63, so the owed start at 64 is lost; and adding the gap
+  to the last due time makes up every missed time. Two locks, one in the line and one in the pool, still let two ticks see the same last free
+  worker.
+
+  If time is short, let the retries be spoken. The last phase is extra for a mid-level candidate. Judge by what they reached alone; a step
+  reached after a nudge counts a level lower."
