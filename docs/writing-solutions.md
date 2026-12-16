@@ -723,6 +723,119 @@ A task on an app: a brief, a few small patches and the framework's test files, t
 8. **The careful-candidate check** below, once per task, in the Assessment format, the frameworks taken in turn.
 9. **After the tasks merge, the full check.** Run `jobs/local/local.sh check` with no ids. It holds checks the per-id run leaves out, among them the board's conformance sheets. The check renders each sheet from the facts already in its file, so a new question passes it. It fails only when the sheets' rules or the drawer's prompt changed: then write them again with `PYTHONHASHSEED=0 python mac/tools/board-bench/sheet.py conformance` and run the sheet tests on both apps before committing them.
 
+## An SQL solution
+
+An SQL question teaches by showing rows. Every picture is a small table, and every row in it comes from running a query on one of the question's datasets, so no value is typed. The question folder is `catalog/questions/sql/<id>/`; what each file holds is in `catalog-format.md`, "SQL questions".
+
+### Where is your question now?
+
+Find the first line that matches your folder, and do what it says. Every SQL question has its statement, schema, datasets, solutions and wrong ideas, which are Practice; most also have an older `learn.md` and `interview.yaml`.
+
+| Your folder has | Keep | Write |
+|---|---|---|
+| No `figures.yaml` or `editorial.md` (most questions today) | `schema.sql`, the datasets, `solutions/`, `wrong/`; the old `learn.md` and `interview.yaml` as notes only | The outline, `figures.yaml`, `solutions/editorial.md`; then `learn.md`, `interview.yaml` and the hints again, so they follow the editorial's steps |
+| `figures.yaml` and `editorial.md`, but `learn.md`, `interview.yaml` or the hints still in the old shape | Those two files | `learn.md`, `interview.yaml` and the hints, from the editorial |
+| A common wrong turn with no wrong idea in `solutions.yaml` | Everything | The wrong query in `wrong/` and a hidden dataset it fails, first: the story shows it failing |
+| Everything above, written this way | Everything | Run the checks below |
+
+Never change a dataset's rows to suit a picture: the expected tables follow them. Add a hidden dataset instead, with a `covers` label, and run `jobs/verify/sql.py <id>` to fill its expected table.
+
+### The outline
+
+Write it first, in the pull request description, from "One story per question" above. For SQL:
+
+- **What's hard:** usually one decision, such as which table decides the rows, what counts as a tie, or where a NULL goes.
+- **The running example:** one dataset with two to five rows a table, holding every case the story needs: the singer with no address and the address with no singer, or two people on the same pay. A hidden dataset often fits; otherwise add one. Use the same dataset in every picture of the main story.
+- **The way in:** the tables with their few rows first. Then the query a clause at a time, in the order the database applies them: `FROM` and the joins, `WHERE`, `GROUP BY`, `HAVING`, the window functions, `SELECT`, `DISTINCT`, `ORDER BY`, `LIMIT`. A step for each clause that changes the rows; none for one that doesn't. Where two choices compete (an inner or a left join; `ROW_NUMBER`, `RANK` or `DENSE_RANK`), run each on the same rows side by side.
+- **The steps,** each with its reason, the clause, the rows it gives, and what's still wrong.
+
+### figures.yaml
+
+The file is format 1, as a design question's, with a `tables` block in place of typed rows (`formats/question-figures.json` tables). Each query's rows become a `given` value under its name; a grid draws them with `from`, picking cells by place. NULL comes through as the word NULL. `answer` names the query that gives the question's answer: the check runs it against the reference.
+
+```yaml
+format: 1
+tables:
+  dataset: orphan-address            # the running example
+  queries:
+    singers: SELECT singer_id, full_name FROM choir_singers ORDER BY singer_id
+    addresses: SELECT singer_id, town FROM singer_addresses ORDER BY address_id
+    kept: |
+      SELECT s.full_name, a.town, a.state_code
+      FROM choir_singers s LEFT JOIN singer_addresses a ON a.singer_id = s.singer_id
+      ORDER BY s.singer_id
+    lost: {dataset: singer-without-address, sql: "SELECT s.full_name, a.town FROM choir_singers s JOIN singer_addresses a ON a.singer_id = s.singer_id"}
+  answer: kept
+figures:
+  - id: match-rows                   # a scene: two tables, an arrow for each pair of rows that match
+    title: Which address belongs to which singer
+    look: sketch
+    figures:
+      - id: singers
+        form: grid
+        title: choir_singers
+        reveal: [{id: singers, role: setup, label: the singers}]
+        grid: {style: table, columns: [singer_id, name], from: {each: "{{given.singers}}", pick: ["[0]", "[1]"]}}
+      - id: addresses
+        form: grid
+        title: singer_addresses
+        reveal: [{id: addresses, role: setup, label: the address rows and their matches}]
+        grid:
+          style: table
+          columns: [singer_id, town]
+          tones: [{is: "NULL", tone: muted}]
+          from: {each: "{{given.addresses}}", pick: ["[0]", "[1]"]}
+    joins: [{from: singers, to: addresses, "on": {from: singer_id, to: singer_id}}]
+    rows: [[singers, addresses]]
+```
+
+**What each idea looks like:**
+
+| Idea | Picture |
+|---|---|
+| The tables | One grid a table, `style: table`, three or four columns at most. Two tables side by side in a scene with `rows`. |
+| A join | A scene of the two tables with `joins`: an arrow from each row to each row whose named columns match. NULL joins nothing, as in SQL. Then the joined rows as one grid. |
+| A filter (`WHERE`, `HAVING`) | The rows before, then a `cross` mark on each row that goes (`at: ["2/*"]`) in the next group, or the kept rows as a second grid. |
+| Groups (`GROUP BY`) | The rows sorted by the key and coloured by it with `tones` (`c1` to `c6`, one a group), then the grouped table in the same colours. |
+| Window functions | The rows coloured by partition, sorted as the window orders them, with the function's column. One figure a function when comparing them, on the same rows. |
+| A running total or a frame | The ordered rows with the running column, and a `bracket` mark over the frame of one row. |
+| A recursive CTE | The rows each round adds, with a round column, coloured by round; the base case first. |
+| A wrong turn | The wrong query's rows on the dataset it fails, as a query naming its own dataset, beside or after the right rows. |
+
+**Rules:**
+
+- A table's values come only from `tables`. Headings and titles are words: a column alias, never a number.
+- Order every query with `ORDER BY`, so the picture's rows never move.
+- Keep a picture narrow: the reading page and the lesson board are about 480 wide. Two tables side by side need two or three short columns each; alias long names (`name`, not `full_name`). A scene that's too wide stacks its tables, and a join's arrows then run down the side, which reads badly.
+- One idea a picture, built in stages: the tables (`setup`), then what the clause does (`answer`). A grid's group with `each: true` shows its rows one at a time.
+- YAML reads a bare `on`, `yes`, `no`, `off` and `null` as something else: write `"on":` as a key, and quote such a word as a value or a heading.
+- Figure and group ids are plain words that are not SQL keywords or column names, since the board shows titles, not ids.
+
+### solutions/editorial.md
+
+The solution people read. The app cuts it at its `##` headings and reads each part with its approach, so it has **one `##` part per approach of `solutions.yaml`, with the approach's name, in the same order**, and the text before the first heading is the lead. Use `###` inside a part.
+
+- **The lead:** the running example's tables, in one picture, and one or two sentences on what makes the question hard.
+- **The main approach's part:** the story. Each step a short paragraph and the picture of the rows it gives. Show the common wrong turn failing on the rows, then the fix. End with the whole query in an `sql` block, then `### In the interview` (what to say first, what to test: NULLs, ties, empty groups; how it scales: scans, joins, indexes; a level line for mid and senior) and `### Check yourself` (a question for each step).
+- **Each other approach's part:** a short paragraph and its query, and when it beats the main one.
+
+Place a picture with `<figure data-figure="id"></figure>` on its own line, introduced by a sentence. Every figure of `figures.yaml` is placed in `editorial.md` or `statement.md`. Write the words as "How an explanation reads" says: about 14 words a sentence, a picture every 150 to 250 words, no outside site or book named.
+
+### Learn, Interview and Practice
+
+They teach the same steps with the same pictures.
+
+- **`learn.md`** keeps its headings. "Questions that lead there" follows the editorial's steps in order, and names the picture the teacher puts up for each, by id. Every trap is a wrong idea with its hidden dataset.
+- **`interview.yaml`:** clarifications for the cases the running example holds, with `volunteer: false` for any that would give the method away; follow-ups for what the interview section raises; the rubric's `testing` is NULLs, ties and empty groups on small tables, and `complexity` is scans, joins and indexes.
+- **Practice:** the three hints in `question.yaml` follow the steps, from a nudge to the clause. Each wrong idea's `say` and `probe` describe its dataset in words.
+
+### The checks
+
+1. `python jobs/verify/sql.py <id>`: the datasets, the reference and the wrong ideas, then `figures.yaml` (each query runs, the answer is the reference's, every figure through the format's rules), then the editorial's parts and placed figures.
+2. `python jobs/build/build.py <scratch>/out --ids=<id>`, then from `mac/board`: `node test/tools/layout-all.mjs --pages <scratch>/out/q --svg <scratch>/svg`, and open each figure's page and lesson SVG.
+3. `jobs/local/local.sh check <id>`.
+4. A second reader, as "How it's checked" says.
+
 ## Moving a written question to figures.yaml
 
 The other written questions keep their figures in `solution.yaml` or `build.yaml` until they are moved, once each.

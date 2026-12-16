@@ -2,6 +2,8 @@ You get a list of integers and one integer called the target. Find two different
 
 Each position can be used only once. Exactly one pair of positions works, so the answer is unique. The two positions can come back in either order. Positions are zero-based: the first value is at position 0.
 
+<figure data-figure="question"></figure>
+
 ## Constraints
 
 - `2 <= nums.length <= 10^4`

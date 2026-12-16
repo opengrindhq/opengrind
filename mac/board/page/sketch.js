@@ -15,6 +15,7 @@ import rough from "roughjs/bundled/rough.esm.js";
 import { FONTS, ink } from "../src/engine/ink.js";
 import { layout } from "../src/engine/layout/index.js";
 import { placeMarks } from "../src/engine/layout/marks.js";
+import { joinDrawnMark } from "../src/engine/resolve.js";
 import { revealPlan } from "../src/engine/reveal.js";
 import { isStaged, laidStaged, stagedResolve, wordsAt } from "../src/engine/stages.js";
 import { plainPen, setPlainPen } from "../src/ink.js";
@@ -66,7 +67,9 @@ export function sketch(figure, { id, label, at, values, figures = [], facts = nu
   // The figure's stored marks, placed once over the whole figure: a figure written in stages (or in a look) shows them, each from
   // its own group and the groups of what it marks, until what it marks leaves.
   const marked = (isStaged(figure) || figure.look) && first.marks.length;
-  const placing = marked ? first.marks.filter((m) => !m.hidden).map((m) => ({ ...m, written: m.at, hidden: false, group: m.group })) : [];
+  // A scene's join arrows are marks too, but the scene's layout draws them, so they are not placed again (as the board).
+  const joinDrawn = joinDrawnMark(first);
+  const placing = marked ? first.marks.filter((m) => !m.hidden && !joinDrawn(m)).map((m) => ({ ...m, written: m.at, hidden: false, group: m.group })) : [];
   const placed = placing.length ? placeMarks(laid, placing, { room: "page", resolved: first }) : { items: [] };
   const markSpan = new Map(
     placing.map((m) => {

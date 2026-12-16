@@ -337,3 +337,38 @@ class Reading(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class SqlTables(unittest.TestCase):
+    """An SQL question's tables block: rows from queries, NULL shown as a word, the answer checked against the reference."""
+
+    def folder(self, figures_doc):
+        d = Path(tempfile.mkdtemp())
+        (d / "schema.sql").write_text("CREATE TABLE people (id INTEGER PRIMARY KEY, name TEXT, boss INTEGER);\n")
+        (d / "tests").mkdir()
+        (d / "tests/datasets.yaml").write_text(yaml.safe_dump([{"id": "example-1", "kind": "example", "sql": "INSERT INTO people VALUES (1, 'Ada', NULL), (2, 'Bo', 1);"}]))
+        (d / "tests/expected.json").write_text('{"example-1": {"columns": ["name"], "rows": [["Bo"]]}}')
+        (d / "figures.yaml").write_text(yaml.safe_dump(figures_doc, sort_keys=False))
+        return d
+
+    def doc(self, **queries):
+        return {"format": 1, "tables": {"dataset": "example-1", "queries": queries or {"people": "SELECT id, name, boss FROM people ORDER BY id"}},
+                "figures": [{"id": "people", "form": "grid", "title": "The people", "reveal": [{"id": "rows", "role": "setup"}],
+                             "grid": {"style": "table", "columns": ["id", "name", "boss"], "from": {"each": "{{given.people}}", "pick": ["[0]", "[1]", "[2]"]}}}]}
+
+    def test_rows_come_from_the_query(self):
+        figs = qf.figures(self.folder(self.doc()))
+        self.assertEqual(figs[0]["data"]["given"]["people"], [[1, "Ada", "NULL"], [2, "Bo", 1]])
+        self.assertEqual(qf.problems(self.folder(self.doc()), track="sql"), [])
+
+    def test_a_query_that_fails_is_named(self):
+        doc = self.doc(people="SELECT nope FROM people")
+        self.assertTrue(any("tables.queries.people: does not run" in p for p in qf.problems(self.folder(doc), track="sql")))
+
+    def test_the_answer_must_be_the_reference(self):
+        doc = self.doc()
+        doc["tables"]["queries"]["answer"] = "SELECT name FROM people"
+        doc["tables"]["answer"] = "answer"
+        self.assertTrue(any("tables.answer" in p for p in qf.problems(self.folder(doc), track="sql")))
+        doc["tables"]["queries"]["answer"] = "SELECT name FROM people WHERE boss IS NOT NULL"
+        self.assertFalse(any("tables.answer" in p for p in qf.problems(self.folder(doc), track="sql")))
