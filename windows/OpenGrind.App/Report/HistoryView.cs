@@ -12,7 +12,7 @@ using Microsoft.UI.Xaml.Media;
 
 namespace OpenGrind.App;
 
-/// History's filter: every session, or one kind, in the order Learn, Practice, Interview.
+/// History's filter: every session, or one kind, in the order Practice, Learn, Interview (`AllCases`).
 public enum HistoryFilter { All, Learn, Practice, Interview }
 
 public static class HistoryFilterWords
@@ -52,7 +52,7 @@ public static class HistoryFilterWords
     extension(HistoryFilter)
     {
         /// `CaseIterable`.
-        public static HistoryFilter[] AllCases => [HistoryFilter.All, HistoryFilter.Learn, HistoryFilter.Practice, HistoryFilter.Interview];
+        public static HistoryFilter[] AllCases => [HistoryFilter.All, HistoryFilter.Practice, HistoryFilter.Learn, HistoryFilter.Interview];
 
         /// `HistoryFilter(rawValue:)`.
         public static HistoryFilter? FromRaw(string? raw) => HistoryFilter.AllCases.Where(f => f.Raw == raw).Select(f => (HistoryFilter?)f).FirstOrDefault();

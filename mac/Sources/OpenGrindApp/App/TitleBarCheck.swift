@@ -68,15 +68,10 @@ enum TitleBarCheck {
                 app.go(.explore)
                 app.openQuestion(design)
                 try? await Task.sleep(for: .milliseconds(800))
-                QuestionTabRequest.current = .solutions
-                QuestionTabRequest.shared.revealsSolutions = true
-                try? await Task.sleep(for: .milliseconds(800))
-                QuestionTabRequest.shared.opensFullWindow = true
+                QuestionTabRequest.shared.opensSolution = true
                 try? await Task.sleep(for: .milliseconds(800))
             }
-            QuestionTabRequest.shared.opensFullWindow = false
-            QuestionTabRequest.shared.revealsSolutions = false
-            QuestionTabRequest.current = nil
+            QuestionTabRequest.shared.opensSolution = false
             app.fullSolution = nil
             await sweep("system-design-room", app, room: true) {
                 app.go(.explore)

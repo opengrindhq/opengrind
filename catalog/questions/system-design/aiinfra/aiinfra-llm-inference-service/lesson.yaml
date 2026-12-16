@@ -1,0 +1,423 @@
+# Sam's lesson for LLM Inference Service: one entry per outline step, in its order, written ahead for
+# speech. Numbers are {{id}} from numbers.yaml; a board is a figure, figure@group, or map@step.
+steps:
+- step: split
+  frame: Hundreds of teams call one large model, and we run it. We'll follow Priya, who asks the Help team's
+    assistant where her refund is. The simplest design puts the model on one accelerator, a chip built for
+    the model's sums, with its own fast memory.
+  ask: The weights are {{weight_bytes}}, and one accelerator holds {{acc_memory}}. Where does the model run?
+  answers:
+    right:
+    - Cut every layer across several accelerators in one machine, and let them work on each token together
+      over the fast link. Four is a good size.
+    - Split the model over four accelerators that act as one copy, so the weights fit and there's room left.
+    wrong:
+    - says: Two accelerators, the fewest that fit
+      breaks: The weights fit with only {{cache_room_two}} to spare, and every answer will need room of its
+        own. We'll count that room soon.
+    - says: Keep the weights in main memory and read them as needed
+      breaks: Every token reads every weight, and main memory is many times slower to read. Each token would
+        crawl.
+    - says: Put different layers on different machines
+      breaks: That works for a model bigger than a machine. Here it adds a slow hop between machines to every
+        token, and one machine's fast link is enough.
+  hint: How fast is the link between accelerators inside one machine, against the link between machines?
+  beats:
+  - say: Here's the picture. Products from hundreds of teams send prompts, and the answers go back a token at
+      a time. A token is a piece of a word, the unit a model reads and writes.
+    board: question
+  - say: The model's weights are its learned numbers, {{weight_bytes}} of them at two bytes each. One accelerator
+      holds {{acc_memory}}. They don't fit.
+    board: fit@one
+  - say: So we cut every layer into four slices, one per accelerator. For each token, each works on its slice,
+      and they swap results before the next layer. That's called tensor parallelism.
+    board: fit
+    note: 'tensor parallelism: each layer cut across four'
+  - say: The swap happens dozens of times a token, so the four sit on one machine's fast link. Together they're
+      one copy of the model, with {{cache_room}} left beside the weights.
+    board: map@split
+  - say: A copy is the unit we add. A machine runs two, so a dead machine loses both. Now, how does an answer come
+      out of it?
+  term: tensor-parallelism
+- step: prefill-decode
+  frame: Priya's request has a copy to run on. She waits for her first word, and then for each word after it.
+    To make either wait short, we need to know what the copy does for each.
+  ask: Priya's prompt is in. What does the copy do before her first word, and between each word after it?
+  answers:
+    right:
+    - It reads her whole prompt in one pass, then writes the answer one token per step, each step a pass over
+      the model.
+    - First the prompt, all at once. Then a token at a time, each one sent to her as soon as it's made.
+    wrong:
+    - says: Make the whole answer, then send it
+      breaks: She'd wait seconds for her first word. Tokens can go out the moment each step makes them.
+    - says: Read the whole conversation again for every new token
+      breaks: The work for each token would grow with the answer. Each layer keeps what it worked out for earlier
+        tokens, so a step works only on the new one.
+  hint: Can the model write the third word of an answer before it has written the second?
+  beats:
+  - say: There are two phases, prefill and decode. Prefill reads Priya's whole prompt in one pass. That takes
+      about {{prefill_ms}}.
+    board: two-phases@prefill
+    note: 'prefill: the prompt in one pass'
+  - say: Decode writes the answer one token per step. Each step is a full pass over the model for one new token.
+    board: two-phases
+    note: 'decode: one token a step'
+  - say: To avoid redoing her prompt each time, each layer keeps two short lists of numbers for every earlier
+      token, a key and a value. A step works on the newest token, and looks back at those.
+  - say: A gateway holds her connection and sends each token on as soon as it's made. She reads the answer as
+      it's written.
+    board: map@prefill-decode
+  - say: Now the catch. One step takes {{solo_step_ms}}, nearly all of it reading the weights. The sums for her
+      one token keep the copy busy for {{busy_share}} of it.
+  term: prefill-decode
+- step: batch
+  frame: A decode step reads every weight to make one token, and the copy's sums sit idle for almost the whole
+    step. At the peak, one answer per copy would need {{solo_accelerators}}.
+  ask: The copy is idle for nearly the whole step. How do we use it?
+  answers:
+    right:
+    - Put many answers in each step. The weights are read once and used for all of them.
+    - Batch the answers. Reading takes the same time for one or a hundred, so each extra answer costs only its
+      own sums.
+    wrong:
+    - says: Buy faster accelerators
+      breaks: The sums are already idle. The step waits on reading memory, and a faster chip doesn't read much
+        faster.
+    - says: Run several copies of the model on the same accelerators
+      breaks: Each copy reads its own weights, so each step reads them several times over, and they don't fit
+        anyway.
+    - says: Make the steps smaller, a few layers at a time
+      breaks: Every token still has to read every weight. The total reading stays the same.
+  hint: What does the step spend its time on, and does that grow with the number of answers?
+  beats:
+  - say: Make many answers share each step. The copy reads each weight once, and uses it for Priya, for Arjun,
+      another Help user, for Mia, who uses another product, for a Search summary and more. A group of answers that run together is a batch.
+    board: share-read
+  - say: Each added answer costs only its own sums, and reading its own keys and values. The copy reads and does sums
+      at once, so a step takes the longer of the two. The sums for {{free_batch}} take about as long as one read of the
+      weights.
+  - say: Here are the step times. One answer, {{solo_step_ms}}. Sixty-four, a little longer. A hundred and
+      ninety-two, less than twice as long, for many times the tokens.
+    board: step-time
+  - say: This is what memory-bound means. The step is limited by how fast memory is read, not by the sums.
+      So batching decode is nearly free.
+    note: 'memory-bound: reading sets the time'
+    board: map@batch
+  - say: For now a batch starts together and runs until all its answers are done. And each answer needs its
+      own keys and values in memory. How many fit?
+  term: memory-bound
+- step: cache
+  frame: We keep adding answers to the step. Each one keeps keys and values for every token it has seen, and
+    they sit in the copy's memory beside the weights.
+  ask: What stops us adding answers to a step forever?
+  answers:
+    right:
+    - Memory. Each answer's keys and values grow with every token, and the room beside the weights holds only
+      so many.
+    - The cache of keys and values. Count it per token, and it caps a batch that only writes answers.
+    wrong:
+    - says: The sums, once the step gets too slow
+      breaks: Memory runs out first while a step only writes answers, since each answer's cache grows with every token. The
+        sums are worth watching, though. They count too once prompts share the step, in a few steps' time.
+    - says: Admit everyone, and see what fits
+      breaks: An answer that runs out of room halfway has to stop, and its work is lost.
+  hint: What does Priya's answer keep for each token, and how many tokens does she have at the end?
+  beats:
+  - say: These keys and values are called the KV cache. Every token keeps a key and a value in every layer, for
+      each of a few heads, the separate ways a layer looks back. That's {{token_cache}} a token.
+    board: per-token@token
+    note: 'KV cache: keys and values, every token'
+  - say: Priya at her end holds her prompt and her answer, {{seq_tokens}}. Times {{token_cache}}, that's {{seq_cache}}.
+    board: per-token
+  - say: Here's a copy's memory end to end. Weights, working space, and {{cache_room}} for the cache. That holds
+      {{mem_batch}} of her size.
+    board: memory
+  - say: So the copy admits an answer only when its cache fits. Nobody knows an answer's length until it ends,
+      so for now each one reserves its prompt plus the longest answer a team may ask for.
+  - say: Reserved that way, only {{reserved_batch}} fit. A router in front sends each request to a copy with room.
+    board: map@cache
+  - say: And a batch that starts together ends together. Priya finishes long before the longest answer in her batch.
+  term: kv-cache
+- step: continuous
+  frame: A batch runs until its longest answer ends. Priya finishes after {{answer_tokens}}, and her place stays
+    empty after that. If every batch holds one of the longest answers, an average
+    place works only {{static_use}} of the time.
+  ask: Priya's answer ends early. What happens to her place?
+  answers:
+    right:
+    - Give it to a waiting request at the next step. Make the batch up again every step.
+    - Answers leave after their last token and new ones join every step, so no place waits for the longest answer.
+    wrong:
+    - says: Group requests of similar length
+      breaks: Nobody knows an answer's length until it ends.
+    - says: Cut every answer at the same length
+      breaks: Teams ask for different lengths, and a cut answer is a broken one.
+    - says: Use smaller batches, so they finish sooner
+      breaks: Each batch still waits for its longest answer, and fewer answers share each read of the weights.
+  hint: Does a step need to know which answers were in the step before it?
+  beats:
+  - say: Here are four places over time, started together. Priya, a Search summary and Mia end early, and their
+      places sit empty until the long one ends.
+    board: lanes@group
+  - say: So make the batch up again at every step. That's continuous batching. An answer leaves after its last
+      token, and a waiting one joins at the next step if its cache fits.
+    board: lanes
+    note: 'continuous batching: join and leave any step'
+  - say: Arjun takes Priya's place the step after she finishes. Ravi, who uses a third product, takes the
+      Search summary's.
+  - say: Whatever ends an answer frees the place, including a stop. When a user presses stop or closes the page,
+      the gateway tells the copy, and the answer leaves at the next step.
+    board: map@continuous
+  - say: The cost is a scheduler that builds every step. And memory now comes and goes in pieces of every size,
+      while each place still reserves the longest answer.
+  term: continuous-batching
+- step: blocks
+  frame: Reserving the longest answer leaves room for {{reserved_batch}}, where {{mem_batch}} of Priya's
+    size would fit. Nearly half the copy's room for the cache is reserved and never used.
+  ask: Most reserved room is never used. How can an answer get room only as it grows?
+  answers:
+    right:
+    - Cut the memory into small fixed blocks, and give an answer a new block only when its last one fills. Keep
+      a list of each answer's blocks.
+    - Hand out memory in pages, like an operating system, with a table for each answer.
+    wrong:
+    - says: Reserve the average length
+      breaks: Many answers run past it, and a long one has nowhere to grow.
+    - says: Move an answer's cache when it outgrows its room
+      breaks: The free room ends up in scattered pieces as answers come and go. Other caches would have to move too, to
+        open one long enough stretch.
+  hint: How does an operating system give a program memory it didn't ask for up front?
+  beats:
+  - say: Here's the reserved room, mostly unused.
+    board: blocks@reserved
+  - say: Cut it into blocks of {{block_tokens}}. An answer takes a new block only when its last one fills, and
+      its blocks can sit anywhere.
+    board: blocks
+  - say: Each answer has a block table, the list of its blocks in order. The model follows Priya's table to find
+      her keys and values. This is a paged KV cache.
+    note: 'paged KV cache: small blocks, a table each'
+  - say: Every block is the same size, so a block anyone frees fits anyone. At most one block per answer is part
+      empty.
+    board: map@blocks
+  - say: The copy admits a request when free blocks cover its prompt, plus a margin. If the blocks still run out,
+      it pauses its newest answer and frees its blocks. Later it reads the prompt and the tokens already sent, and
+      carries on. The user sees a pause.
+  - say: Now a step carries hundreds of answers. And Search is about to send a prompt ten times the length of Priya's.
+  term: paged-cache
+- step: slices
+  frame: At 9:00 a Search prompt of {{search_prompt}} lands on Priya's copy. Read in one pass, it takes
+    {{search_stall_ms}}, and nobody on the copy gets a token for that long, Priya included.
+  ask: A prompt ten times the length of Priya's arrives on her copy. What happens to her tokens while it is read?
+  answers:
+    right:
+    - Don't read it in one go. Give each step a budget, a token for each answer first, and read the long prompt
+      a slice at a time with what's left.
+    - Read it in slices over many steps, so the answers keep their pace.
+    wrong:
+    - says: Read it in one pass, it's only one prompt
+      breaks: Every answer on the copy stalls for nearly a second, many times the gap between tokens. And it happens
+        on every copy, all day.
+    - says: Send long prompts to copies of their own
+      breaks: It works at a cost. Those copies sit idle between long prompts, and a busy hour of them queues. We'll
+        come back to separate machines at the end.
+    - says: Refuse long prompts
+      breaks: Teams need them, and the model accepts them. The problem is the stall, not the prompt.
+  hint: Does a prompt have to be read all at once, or could it be read in pieces?
+  beats:
+  - say: Here's Priya's stream with the long prompt read whole. A gap, then her tokens carry on.
+    board: stall@whole
+  - say: So each step gets a budget, the work that fits in {{tpot_ms}}, about {{step_budget}}. Each answer gets its
+      token first, and the rest reads the next slice of waiting prompts.
+    board: stall
+  - say: That's chunked prefill. The long prompt is read over many steps, and nobody stalls. It also uses the
+      sums decode leaves idle.
+    note: 'chunked prefill: a slice a step'
+    board: step-work
+  - say: Ordinary prompts are read first. Long ones get what's left, and always a small part of each step, so they
+      keep moving. Priya's whole prompt needs {{priya_first_ms}} in the free room, well inside her target.
+  - say: At our mix a full step holds about {{batch}}, a token each, and reads {{slice}} of prompts. The cache could hold
+      more, so now the sums run out before the memory does.
+  - say: So a copy has two limits, free blocks and free tokens in its steps. It admits a request only when both have
+      room, and the router places by both.
+  - say: The cost. At our planned load a quarter of each step is free, so the Search prompt's own first token
+      comes after about {{search_first_s}}. Long prompts get a first-token target that grows with them.
+    board: map@slices
+  - say: Now we can size the fleet. A copy finishes {{copy_rps}}, so the peak needs {{copies}}.
+  term: chunked-prefill
+- step: fair
+  frame: Search's surge is only {{search_rps_pct}} of the peak's requests. But in tokens it asks for {{search_fleet_pct}}
+    of everything the fleet can do. In one shared queue, Priya waits behind all of it.
+  ask: Search sends a small share of the requests and wants most of the fleet. Who gets the next free place?
+  answers:
+    right:
+    - Give each team its own queue and a share it bought, counted in tokens. Take the next request from the team
+      furthest below its share, and lend idle room.
+    - Count tokens, not requests. Help is under its share, so Priya goes first, and Search gets its share plus what's idle.
+    wrong:
+    - says: A queue per team, one request each in turn
+      breaks: One Search request costs {{search_ratio}} what Priya's does, so turns in requests still hand Search most
+        of the fleet.
+    - says: Refuse Search above its share, always
+      breaks: At night the fleet sits idle while Search is refused. Idle room should be lent.
+    - says: Cut Search's running answers to make room
+      breaks: That throws away work already done. Running answers finish; only new requests wait.
+  hint: What does one Search summary cost the copy, against Priya's request?
+  beats:
+  - say: Here's one queue for everyone. Priya is behind hundreds of summaries.
+    board: surge@one-line
+  - say: A request is the wrong unit. One summary costs {{search_ratio}} what Priya's request does, in tokens read
+      and written. So we count tokens.
+  - say: Each team gets its own queue and the share it bought. Search has {{search_share_pct}}. One fair scheduler, in front of
+      every copy, takes the next request from the team furthest below its share.
+    board: surge
+  - say: That's weighted fair queuing. Help is under its share, so Priya goes next. Search borrows what's idle, and
+      past that its new requests wait a few seconds, then hear busy, try again.
+    note: 'weighted fair queuing: furthest below its share goes next'
+    board: map@fair
+  - say: Running answers are never cut. Nobody knows an answer's length up front, so the prompt and an expected answer
+      are charged when it's admitted, and corrected when it ends.
+  - say: A ledger keeps each team's count for the last few minutes, and older tokens fade, so a quiet night earns no
+      credit. And a cap on each user's running tokens stops one user taking the whole team's share.
+  - say: The cost. A borrowing team can hear busy a minute later, when the owners return.
+  term: weighted-fair-queuing
+- step: prefix
+  frame: Help's instructions are {{opening_share}} of Priya's prompt, and the same for every Help user. Every copy
+    reads them again for every request, and keeps its own cache of them for each answer.
+  ask: Every Help prompt starts with the same instructions. What can the copy skip?
+  answers:
+    right:
+    - Keep the blocks of the instructions once they're read, and point every new Help answer at them. Read only
+      what's new.
+    - Reuse the cache of the shared opening, found by matching its text, and send Help's requests to copies that hold it.
+    wrong:
+    - says: Cache whole answers to repeated prompts
+      breaks: Priya's chat is her own, so whole prompts rarely repeat. Only the opening does.
+    - says: Share openings across every team
+      breaks: A fast first token would tell a team that someone else just sent the same text. We'll keep it inside
+        a team, and say why at the end.
+  hint: Which part of Priya's prompt has the copy already seen today?
+  beats:
+  - say: Here are Arjun's and Priya's prompts, block by block. Both start with the same instructions.
+    board: shared-opening@twice
+  - say: Keep the blocks of an opening already read, and point new answers at them. That's prefix caching.
+    board: shared-opening
+    note: 'prefix caching: reuse a shared opening'
+  - say: A block is filed under its team, the model's version, and a cryptographic hash, a long fingerprint of every token
+      up to its end. So a match is the same opening, token for token.
+  - say: Help marks where its instructions end, and nothing after that is shared. Shared blocks are only read, and an
+      unused one is dropped when room is needed.
+  - say: The sums for Priya's prompt drop from {{prefill_ms}} to {{priya_new_ms}}. The router sends Help's requests to
+      copies that hold the opening.
+    board: map@prefix
+  - say: The cost. Kept openings take room, and sending a team to the same copies fights with spreading the load.
+  term: prefix-caching
+- step: scale
+  frame: The design handles the peak. But the peak is twice the average, and a fleet sized for it all day costs
+    {{cost_fixed}} a million tokens, against {{cost_full}} with every copy full.
+  ask: Why not keep the peak's fleet all day, and what stops us scaling at the last minute?
+  answers:
+    right:
+    - Scale copies with the day, on queue waits and on how full copies are. A new copy takes minutes, so start ahead of the
+      rise and keep a few warm spares.
+    - Grow and shrink with demand. Watch queues, not how busy the chips look, and plan for slow starts.
+    wrong:
+    - says: Scale on how busy the accelerators look
+      breaks: A copy reading weights looks busy with one answer or two hundred. Queue waits, free blocks and free
+        tokens in its steps say how full it really is.
+    - says: Start copies when the queue grows
+      breaks: A new copy takes minutes, and the queue grows all that time.
+  hint: What does a brand new copy have to do before its first answer?
+  beats:
+  - say: Here's the cost a million tokens three ways. Every copy full, the peak's fleet all day, and copies that
+      follow the day, which comes to {{cost_scaled}} before any spares.
+    board: cost
+  - say: An autoscaler adds copies as the morning rises and drains them at night. It watches queue waits, free
+      blocks, and free tokens in the steps.
+    board: map@scale
+  - say: The catch is the cold start, the minutes a new copy needs before it can answer. It needs a machine, then
+      {{weight_bytes}} of weights read in, about {{cold_start_s}} in all.
+    board: bring-up
+    note: 'cold start: minutes before a new copy answers'
+  - say: So it starts copies from the day's usual curve, before the rise, and keeps warm spares. Weights read from
+      a copy next door come much faster than from the store.
+  - say: A copy leaving is drained. It admits nothing new and goes once its answers end.
+  term: cold-start
+- step: failure
+  frame: With this many machines, one fails somewhere every {{failure_hours}}. Today it holds Priya's copy, at her
+    240th token, and up to {{streams_cut}} and their caches are gone.
+  ask: Priya's copy dies at her 240th token. What does she see?
+  answers:
+    right:
+    - The gateway still has her prompt and the 240 tokens it sent. It sends them as one prompt to another copy,
+      which carries on from token 241. She sees a pause.
+    - Resend what was already sent to a healthy copy, and continue from there.
+    wrong:
+    - says: Send her an error and let the product retry
+      breaks: The retry starts over, and the half answer she has read vanishes.
+    - says: Copy every cache to a second machine as it grows
+      breaks: Each step would ship every answer's new keys and values, for a failure about once a day.
+  hint: Who still has a record of everything Priya has seen so far?
+  beats:
+  - say: The gateway keeps each stream's prompt and every token it has passed on. The copy sends it a heartbeat
+      with every step, a short "still here". After half a second without one, the gateway counts the copy as dead.
+  - say: It sends the prompt and those tokens, as one prompt, to another copy. That copy reads it in slices and
+      writes token 241.
+    board: resume
+  - say: That's failover, moving work from a failed machine to a healthy one. Priya waits a second or two, and never
+      sees a token twice.
+    note: 'failover: resend what was sent'
+  - say: The resend goes to the front of the queue. Each try has its own id, so late tokens from a copy that was only slow
+      are dropped. After two failed resends the product gets an error, in case the request itself crashes copies.
+  - say: If a gateway dies, Help's server asks another one, with the same request id and the tokens it has received.
+  - say: Health checks take the dead machine out of the router's list, and warm spares replace its copies.
+    board: map@failure
+  - say: The cost is a burst of prompt work. And the model picks each word with some chance, so the rest may be worded a
+      little differently.
+  term: failover
+- step: isolation
+  frame: A block handed back, an opening shared, an answer resent. Each is a place Priya's text could reach someone
+    else. The company wants to be shown that it doesn't.
+  ask: How could Priya's text reach another user, and how would you show the company that it doesn't?
+  answers:
+    right:
+    - A private block in one table only, and a shared one only in its own team's tables, checked every step. Stream ids checked on every
+      token. And test prompts with secret markers, with a watcher looking for them in every answer.
+    - Close each place with a check, then watch for leaks in production with marked test prompts.
+    wrong:
+    - says: Trust the code and its tests
+      breaks: A test shows the cases someone thought of. It proves nothing about the fleet as it runs today.
+    - says: Wipe every block before reuse
+      breaks: It doesn't help if two tables point at the same block. Checking every table does.
+    - says: Give every team its own copies
+      breaks: It works at a cost. Most teams fill a fraction of a copy, so it's for a team the law requires it of.
+  hint: Where in the design do two answers ever touch the same memory or the same connection?
+  beats:
+  - say: Here are three places text could cross. A private block in two tables, an opening shared by two teams, and a
+      token sent down the wrong stream.
+    board: crossings@places
+  - say: 'Each gets a check. A private block in one table only, checked when each step is built. Openings shared only
+      inside a team, since a fast first token would tell one team what another just sent. And a stream id on every token.'
+    board: crossings
+  - say: Then watch for leaks with canary prompts. Each is a test prompt holding a secret marker. A prober sends them
+      through the gateway to every copy, all the time, on every path real requests take.
+    board: markers
+    note: 'canary prompt: a test with a secret marker'
+  - say: A watcher at the gateway looks for markers in every answer. A marker in the wrong answer rings an alarm.
+    board: map@isolation
+  - say: '{{probe_pct}} of streams are tests. If a bug moves whole answers at random, about one in every {{probe_gap}}
+      carries a marker. So after a few hundred crossings it is almost sure to show.'
+  - say: A single crossing may not show, nor a bug on a path the tests rarely take. So the checks are what prevent a leak, and
+      the prober may tell us when they fail.
+  term: canary-prompt
+recap:
+- say: Here's the whole system. We started with one request on one accelerator, and let each number push the design.
+  board: map
+- say: Four accelerators to hold the weights. Prefill, then a token a step, with many answers sharing each read of the
+    weights.
+- say: The KV cache fills the memory, so we count it, hand it out in blocks, and make the batch up again every step.
+- say: Long prompts are read in slices, and a copy admits only what fits its blocks and its steps. Teams share the fleet in tokens, and a shared opening is read once.
+  board: flow-ask
+- say: The fleet follows the day, a lost machine costs a pause, and marked test prompts look for leaks.
+  board: flow-surge
+- say: If you remember one thing, make it this. Work out one copy first, its memory and its step, and the fleet follows.

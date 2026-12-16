@@ -99,7 +99,7 @@ extension ClickTour {
         }
         // The start sheet is a sheet over a page, not a page: `--start-sheet-tour` draws it and the app's tests click it.
         let design = app.systemDesign.index?.questions.first(where: \.hasSolution)?.id
-        for tab in [QuestionTabRequest.Tab.problem, .askedAt, .solutions, .attempts] {
+        for tab in QuestionTabRequest.Tab.allCases {
             pages.append(question("design-\(tab.rawValue)", category: "system-design", id: design, tab: tab))
         }
         pages.append(question("story", category: "behavioural", id: NavigationCheck.firstQuestion(app, in: "behavioural")))
