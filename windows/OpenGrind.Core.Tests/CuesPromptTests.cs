@@ -372,15 +372,15 @@ public class CuesPromptTests
     {
         (BoardRoom Room, string Part, int Alone, int WithSheet)[] budgets =
         [
-            (BoardRoom.Lesson, "cues-lesson", 2830, 15160), (BoardRoom.Interview, "cues-interview", 1960, 7160),
+            (BoardRoom.Lesson, "cues-lesson", 2830, 19430), (BoardRoom.Interview, "cues-interview", 1960, 7160),
         ];
         // How to walk a run (board-runs.md) joins a lesson's part only when its sheet lists runs, so a question
         // without runs pays nothing.
-        const int runsAlone = 880, withRuns = 15930;
+        const int runsAlone = 880, withRuns = 19630;
         Assert.True(Scalars(PromptLibrary.Template("board-runs")) <= runsAlone);
         // A lesson that records the learner's runs adds the rules for theirs (board-runs-yours.md), and its sheet
         // lists try, and run and step with no stored runs.
-        const int yoursAlone = 630, recording = 16710;
+        const int yoursAlone = 630, recording = 20400;
         Assert.True(Scalars(PromptLibrary.Template("board-runs-yours")) <= yoursAlone);
         var @long = Enumerable.Range(0, 4).Select(i => (JSONValue)new JSONValue.Object(new Dictionary<string, JSONValue>
         {

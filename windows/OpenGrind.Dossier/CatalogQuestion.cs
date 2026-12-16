@@ -33,8 +33,8 @@ public sealed partial record CatalogQuestion
     public InterviewType? Interview { get; set; }
     public SolutionsType? Solutions { get; set; }
     public string? Editorial { get; set; }
-    /// The solution's text with its figure lines, and the pictures they place. Apart from Editorial and Figures, which an
-    /// app released before them reads, so that app never shows the tags or the pictures (docs/catalog-format.md).
+    /// The solution's text with its figure lines, and every picture the build drew, the statement's too. Apart from Editorial
+    /// and Figures, which an app released before them reads, so that app never shows the tags or the pictures (docs/catalog-format.md).
     public string? EditorialPlaced { get; set; }
     public List<Figure>? PlacedFigures { get; set; }
     public TestsType? Tests { get; set; }
@@ -144,7 +144,7 @@ public sealed partial record CatalogQuestion
     }
 
     /// The figures shown with the statement: all but those the solution's text places.
-    public List<Figure> StatementFigures => [.. (Figures ?? []).Where(f => f.At != "solution")];
+    public List<Figure> StatementFigures => [.. (Figures ?? []).Concat(PlacedFigures ?? []).Where(f => f.At != "solution")];
 
     /// The solution's text as its pages read it: with the lines that place its figures, when it has any.
     public string? SolutionText => EditorialPlaced ?? Editorial;
@@ -431,7 +431,7 @@ public sealed partial record CatalogQuestion
                 FirstByName(methods.Where(m => m.About is not null).Select(m => (m.Name, m.About!))),
                 solutions.Approaches.FirstOrDefault()?.Files ?? [], Chapter, BuildDossier);
         }
-        else if ((Figures ?? []).Count == 0 && FigureDrawing.DefaultFigure(signature, tests.Examples) is { } drawn)
+        else if (StatementFigures.Count == 0 && FigureDrawing.DefaultFigure(signature, tests.Examples) is { } drawn)
         {
             var clean = FigureSanitizer.Sanitize(drawn.Figure.Svg);
             var issues = DossierInvariants.Figure(drawn.Figure, 1, dossier).Where(i => i.Severity == VerificationReport.Severity.Error).ToList();

@@ -416,6 +416,9 @@ class Rooms(unittest.TestCase):
                     for fig in f.get("figures") or []:
                         if fig.get("caption"):
                             said = said.replace(fig["caption"], "")
+                    # And the ids of a menu figure's groups: a story's figure may have one called "try" or "run".
+                    said = re.sub(r"(?m)^(- [\w-]+: .*; groups )(.*)$",
+                                  lambda m: m[1] + re.sub(r"(^|, )[\w-]+(?= \()", r"\1", m[2]), said)
                     for verb in set(sheet.VERBS) - set(s.verbs):
                         self.assertNotRegex(said, rf"(?<![\w.-]){verb}(?![\w-])", f"{where} names {verb}")
                     flags = s.flags

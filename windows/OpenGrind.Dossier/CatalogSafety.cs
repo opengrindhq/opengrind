@@ -53,7 +53,8 @@ public static partial class CatalogSafety
     private static List<string> FigureIssues(ProblemDossier dossier)
     {
         var issues = new List<string>();
-        foreach (var figure in dossier.StatementFigures)
+        // A figure the catalog's build drew is shown as built (StatementFigure.Drawn): the hand-written SVG's rules aren't its.
+        foreach (var figure in dossier.StatementFigures.Where(f => !f.Drawn))
         {
             var result = FigureSanitizer.Sanitize(figure.Svg);
             var problems = result.Problems.Concat(result.StyleProblems).ToList();
