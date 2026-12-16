@@ -7,21 +7,18 @@
 // keeps the map as it was until its Show the answer. On a page of every section the map follows the scroll.
 //
 // A figure the build drew that steps, on any other page (a DSA solution's run, figure.drawn[data-steps]): a stepper under it, Back,
-// the step, Next and Play. A run opens at its start (data-opens="start"); Play walks it a step a second to its end.
+// the step, Next and Play. A run opens at its start (data-opens="start"); Play walks it a step a second to its end. The step shown is
+// kept on the drawing (data-at; data-run for a run), so Expand opens the picture at that step and steps it there too.
+//
+// Expand's page (body.stage) holds the drawing alone: a stepped one gets the same stepper under it, and ← → and Space.
 (() => {
   const body = document.body;
   if (!body || body.classList.contains('story')) { return; }
-  // A drawn picture's Expand (the app adds it on the figure) goes at the end of its caption, off the drawing, as on a story page.
-  document.querySelectorAll('figure.drawn').forEach((figure) => {
-    const button = figure.querySelector(':scope > .expand'), caption = figure.querySelector('figcaption');
-    if (button && caption) { caption.appendChild(button); }
-  });
-  document.querySelectorAll('figure.drawn[data-steps]').forEach((figure) => {
-    const svg = figure.querySelector('svg[data-stages]');
-    const count = svg ? (svg.getAttribute('data-stages') || '').split(/\s+/).filter(Boolean).length : 0;
-    const list = svg ? Array.from(svg.querySelectorAll('g[data-in], g[data-out]')) : [];
-    if (count < 2 || list.length === 0) { return; }
-    const run = figure.getAttribute('data-opens') === 'start';
+  // Back, the step, Next and Play (for a run) for svg's stages, at stage `from`. Returns the row; keys(e) steps it from a key press.
+  const stepper = (svg, run, from) => {
+    const count = (svg.getAttribute('data-stages') || '').split(/\s+/).filter(Boolean).length;
+    const list = Array.from(svg.querySelectorAll('g[data-in], g[data-out]'));
+    if (count < 2 || list.length === 0) { return null; }
     const row = document.createElement('div');
     row.className = 'stepper';
     row.innerHTML = '<button class="prev" aria-label="Step before">‹</button><span class="of" aria-live="polite"></span>'
@@ -36,24 +33,45 @@
         const b = g.hasAttribute('data-out') ? parseInt(g.getAttribute('data-out'), 10) : Infinity;
         g.style.opacity = a <= at && at < b ? '1' : '0';
       });
+      svg.setAttribute('data-at', String(at));
       of.textContent = run ? (at === 0 ? 'Start' : 'Step ' + at + ' of ' + (count - 1)) : (at + 1) + ' of ' + count;
       prev.disabled = at === 0;
       next.disabled = at === count - 1;
     };
+    const toggle = () => {
+      if (!play) { return; }
+      if (timer) { stop(); return; }
+      if (at === count - 1) { go(0); }
+      play.textContent = '❚❚';
+      play.setAttribute('aria-label', 'Pause');
+      timer = setInterval(() => { if (at >= count - 1) { stop(); } else { go(at + 1); } }, 1000);
+    };
     prev.addEventListener('click', () => { stop(); go(at - 1); });
     next.addEventListener('click', () => { stop(); go(at + 1); });
-    if (play) {
-      play.addEventListener('click', () => {
-        if (timer) { stop(); return; }
-        if (at === count - 1) { go(0); }
-        play.textContent = '❚❚';
-        play.setAttribute('aria-label', 'Pause');
-        timer = setInterval(() => { if (at >= count - 1) { stop(); } else { go(at + 1); } }, 1000);
-      });
-    }
-    const caption = figure.querySelector('figcaption');
-    figure.insertBefore(row, caption);
-    go(run ? 0 : count - 1);
+    if (play) { play.addEventListener('click', toggle); }
+    if (run) { svg.setAttribute('data-run', ''); }
+    go(from);
+    row.keys = (e) => {
+      if (e.key === 'ArrowLeft') { stop(); go(at - 1); } else if (e.key === 'ArrowRight') { stop(); go(at + 1); } else if (e.key === ' ' && play) { toggle(); } else { return; }
+      e.preventDefault();
+    };
+    return row;
+  };
+
+  if (body.classList.contains('stage')) {
+    const svg = document.querySelector('body > svg[data-stages][data-at]');
+    const row = svg && stepper(svg, svg.hasAttribute('data-run'), parseInt(svg.getAttribute('data-at'), 10) || 0);
+    if (!row) { return; }
+    body.classList.add('stepped');
+    body.appendChild(row);
+    document.addEventListener('keydown', row.keys);
+    return;
+  }
+  document.querySelectorAll('figure.drawn[data-steps]').forEach((figure) => {
+    const svg = figure.querySelector('svg[data-stages]');
+    const run = figure.getAttribute('data-opens') === 'start';
+    const row = svg && stepper(svg, run, run ? 0 : Infinity);
+    if (row) { figure.insertBefore(row, figure.querySelector('figcaption')); }
   });
 })();
 
@@ -263,6 +281,7 @@
     const go = (i, fresh) => {
       at = Math.max(0, Math.min(names.length - 1, i));
       setStage(list, at, fresh);
+      own.setAttribute('data-at', String(at));
       row.querySelector('.of').textContent = (at + 1) + ' of ' + names.length;
       row.querySelector('.prev').disabled = at === 0;
       row.querySelector('.next').disabled = at === names.length - 1;
@@ -274,11 +293,6 @@
     go(names.length - 1, false);
   }));
 
-  // A picture's Expand (the app adds it on the figure) goes at the end of its caption, off the drawing.
-  document.querySelectorAll('article figure').forEach((figure) => {
-    const button = figure.querySelector(':scope > .expand'), caption = figure.querySelector('figcaption');
-    if (button && caption) { caption.appendChild(button); }
-  });
   fit();
   window.addEventListener('resize', () => { fit(); fitMap(); });
 
