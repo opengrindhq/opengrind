@@ -15,8 +15,8 @@ namespace OpenGrind.App;
 
 #if !OG_PURE
 
-/// A question's page: what it is and the three ways into it, then its tabs (the statement, who asked it and when, the solutions behind a
-/// reveal, your attempts), and beside them your status, its lists, the variants asked and related questions.
+/// A question's page: what it is and the ways into it, its solution among them, then its tabs (the statement, who asked it and when, your
+/// attempts), and beside them your status, its lists, the variants asked and related questions.
 ///
 /// The header and the tabs stay put; each tab and the side panel scroll on their own, so the rule between them runs the panel's full
 /// height.
@@ -26,13 +26,11 @@ public sealed partial class QuestionView : UserControl
     private readonly string id;
     private QuestionTabRequest.Tab tab;
     private readonly QuestionPageData page = new();
-    /// Solutions once shown stay shown for this question: leaving the tab, or the page and coming Back, doesn't hide them.
-    private bool solutionsRevealed;
-    /// Where the solution is being read, across the window: the Solutions tab's card offers to continue there.
-    private readonly SolutionPlace solutionPlace;
+    /// Opens the solution across the window, at the place it was left: the Solution tile offers to continue there.
+    private readonly SolutionOpener opener;
     private ResizableSplit? split;
-    /// A Codebase question's held-back file, read once Show solution is pressed and kept while the page is open: each refresh draws the tab
-    /// again, and must not read it again.
+    /// A Codebase question's held-back file, read once Solution is pressed and kept while the page is open: pressed again, it opens
+    /// at once.
     private Task<CodebaseHeldBack>? heldBack;
     private readonly ContentPresenter main = new() { HorizontalContentAlignment = HorizontalAlignment.Stretch, VerticalContentAlignment = VerticalAlignment.Stretch };
     private readonly ContentPresenter side = new() { HorizontalContentAlignment = HorizontalAlignment.Stretch };
@@ -44,12 +42,20 @@ public sealed partial class QuestionView : UserControl
         this.id = id;
         InitializeComponent();
         tab = QuestionTabRequest.Parse(app.Memo("tab")) ?? QuestionTabRequest.Tab.Problem;
-        solutionsRevealed = app.Memo("revealed") == "1";
-        solutionPlace = new SolutionPlace(app);
+        opener = new SolutionOpener(new SolutionPlace(app));
         // The tour picks a tab; otherwise the page keeps the one you chose.
         if (QuestionTabRequest.Shared.TabValue is { } requested) tab = requested;
         Build();
-        page.PropertyChanged += (_, _) => Refresh();
+        page.PropertyChanged += (_, _) =>
+        {
+            Refresh();
+            // Asked for before the question was read: it opens now.
+            if (app.Entry(id) is not { } entry) return;
+            opener.Proceed(Source(entry), app);
+            ShowSolutionTile(entry);
+        };
+        opener.PropertyChanged += (_, _) => { if (app.Entry(id) is { } entry) ShowSolutionTile(entry); };
+        SolutionRequests.Attach(this, app, opener, ReadSolution);
         QuestionTabRequest.Shared.PropertyChanged += Requested;
         app.PropertyChanged += Changed;
         Unloaded += (_, _) =>
@@ -64,11 +70,11 @@ public sealed partial class QuestionView : UserControl
     {
         if (e.PropertyName == nameof(AppModel.CatalogRevision)) Build();
         // Flag's button and the line under the summary say where a flag stands.
-        else if (AppModel.FlagStateMayHaveChanged(e.PropertyName) && app.Entry(id) is { } entry && Head.Content is QuestionHeader) Head.Content = new QuestionHeader(app, entry);
+        else if (AppModel.FlagStateMayHaveChanged(e.PropertyName) && app.Entry(id) is { } entry && Head.Content is QuestionHeader) Head.Content = MakeHeader(entry);
         // A session saved or deleted: the attempts, their count, the status line and the start strip's nudge read History.
         else if (IsLoaded && e.PropertyName == nameof(AppModel.History) && app.Entry(id) is { } listed && Head.Content is QuestionHeader)
         {
-            Head.Content = new QuestionHeader(app, listed);
+            Head.Content = MakeHeader(listed);
             // Only the Attempts tab lists them: any other tab's page stays as it is drawn.
             if (tab == QuestionTabRequest.Tab.Attempts) Refresh();
             else
@@ -77,8 +83,10 @@ public sealed partial class QuestionView : UserControl
                 RefreshSide(listed);
             }
         }
-        // Back from the whole window: the card offers to continue from the step the window was on.
-        else if (IsLoaded && e.PropertyName == nameof(AppModel.FullSolution) && app.FullSolution is null && tab == QuestionTabRequest.Tab.Solutions) Refresh();
+        // Back from the room: a Build question's Practice says Continue while work waits there.
+        else if (IsLoaded && e.PropertyName == nameof(AppModel.Practice) && app.Practice is null && app.Entry(id) is { } left && Head.Content is QuestionHeader) Head.Content = MakeHeader(left);
+        // Back from the whole window: the Solution tile offers to continue from the step the window was on.
+        else if (IsLoaded && e.PropertyName == nameof(AppModel.FullSolution) && app.FullSolution is null && app.Entry(id) is { } read) ShowSolutionTile(read);
         // The brief names files and methods, so it follows the language the room would open in.
         if (e.PropertyName == nameof(AppModel.Settings) && page.Codebase is { } codebase && app.CodebaseLanguage(codebase) != page.CodebaseLanguage)
         {
@@ -106,7 +114,7 @@ public sealed partial class QuestionView : UserControl
             };
             return;
         }
-        Head.Content = new QuestionHeader(app, entry);
+        Head.Content = MakeHeader(entry);
         tabBar = new QuestionTabBar(tab, Counts(), Choose);
         TabBar.Content = tabBar;
         split = new ResizableSplit(SidePanelWidth.QuestionSide, main, side, () => app.Defaults.QuestionSideWidth, width =>
@@ -131,31 +139,13 @@ public sealed partial class QuestionView : UserControl
     {
         if (app.Entry(id) is not { } entry || split is null) return;
         tabBar?.Count(Counts());
-        // The solutions are read on their own: status and lists beside them are noise there.
-        split.ShowsSide = tab != QuestionTabRequest.Tab.Solutions;
-        if (tab == QuestionTabRequest.Tab.Solutions && entry.IsCodebase)
+        var content = TabContent(entry);
+        content.Margin = new Thickness(26, 22, 26, 32);
+        main.Content = new ScrollViewer
         {
-            // Its chapter is held back with the room's answers, and loaded only once Read is pressed.
-            main.Content = new CodebaseSolutionsTab(app, entry, solutionPlace, solutionsRevealed, Reveal, LoadHeldBack);
-        }
-        else if (tab == QuestionTabRequest.Tab.Solutions && page.Question?.Chapter is { } chapter && chapter.Offered.Count > 0 && page.Question is { } question)
-        {
-            main.Content = new BuildSolutionsTab(app, entry, question, chapter, solutionPlace, solutionsRevealed, Reveal);
-        }
-        else if (tab == QuestionTabRequest.Tab.Solutions)
-        {
-            main.Content = new QuestionSolutionsTab(app, entry, page, solutionPlace, Retry, solutionsRevealed, Reveal);
-        }
-        else
-        {
-            var content = TabContent(entry);
-            content.Margin = new Thickness(26, 22, 26, 32);
-            main.Content = new ScrollViewer
-            {
-                Content = content, HorizontalScrollMode = ScrollMode.Disabled, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
-                VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
-            };
-        }
+            Content = content, HorizontalScrollMode = ScrollMode.Disabled, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
+            VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+        };
         RefreshSide(entry);
     }
 
@@ -166,12 +156,28 @@ public sealed partial class QuestionView : UserControl
         side.Content = new ScrollViewer { Content = panel, HorizontalScrollMode = ScrollMode.Disabled, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
     }
 
-    private void Reveal()
+    private QuestionHeader MakeHeader(CatalogEntry entry)
     {
-        solutionsRevealed = true;
-        app.SetMemo("revealed", "1");
-        Refresh();
+        var header = new QuestionHeader(app, entry, !entry.IsBuild && !entry.IsCodebase);
+        header.ShowSolution(SolutionTile(entry), opener.Place.ResumesAt);
+        return header;
     }
+
+    private void ShowSolutionTile(CatalogEntry entry) => (Head.Content as QuestionHeader)?.ShowSolution(SolutionTile(entry), opener.Place.ResumesAt);
+
+    private void ReadSolution()
+    {
+        if (app.Entry(id) is { } entry) opener.Open(Source(entry), app);
+    }
+
+    private SolutionOpener.Source Source(CatalogEntry entry) => QuestionSolutions.Source(app, entry, page, opener.Place, LoadHeldBack);
+
+    /// The strip's Solution tile; null where there is nothing to read.
+    private SolutionTile? SolutionTile(CatalogEntry entry) => Source(entry) switch
+    {
+        SolutionOpener.Source.None or SolutionOpener.Source.Failed => null,
+        var source => new SolutionTile(ReadSolution, source is SolutionOpener.Source.Reading, opener.IsOpening, opener.Failure),
+    };
 
     private void Retry() => _ = page.Load(app, id);
 
@@ -345,16 +351,21 @@ public static class QuestionOverview
     }
 }
 
-/// Difficulty, catalog status and (on request) topics; the title and the Overview (or the summary); Learn, Practice and Interview as a
-/// strip of tiles.
+/// Difficulty, catalog status and (on request) topics; the title and the Overview (or the summary); Practice, Solution, Learn and
+/// Interview as a strip of tiles.
 public sealed partial class QuestionHeader : UserControl
 {
     private readonly AppModel app;
     private readonly CatalogEntry entry;
+    private readonly bool hintsFirst;
     private readonly StackPanel topics = new() { Orientation = Orientation.Horizontal, Spacing = 8 };
+    private readonly ContentPresenter strip = new() { HorizontalContentAlignment = HorizontalAlignment.Stretch, Margin = new Thickness(0, 16, 0, 0) };
+    /// What the strip on screen says of the solution. The same again draws nothing, so the tile pressed keeps the keyboard.
+    private (bool, bool, bool, string?, string?)? shown;
 
-    public QuestionHeader(AppModel app, CatalogEntry entry)
+    public QuestionHeader(AppModel app, CatalogEntry entry, bool hintsFirst)
     {
+        this.hintsFirst = hintsFirst;
         this.app = app;
         this.entry = entry;
         var flagSubject = app.FlagSubject(entry.Id);
@@ -381,10 +392,17 @@ public sealed partial class QuestionHeader : UserControl
         title.MaxWidth = 720;
         title.HorizontalAlignment = HorizontalAlignment.Left;
         title.Margin = new Thickness(0, 12, 0, 0);
-        var strip = StartStrip();
-        strip.Margin = new Thickness(0, 16, 0, 0);
         Content = Ui.Column(0, row, title, strip);
         IsTabStop = false;
+    }
+
+    /// The strip of tiles with the solution as it stands: still being read, there to open, loading, or none.
+    public void ShowSolution(SolutionTile? solution, string? resumesAt)
+    {
+        var now = (solution is not null, solution?.IsReading == true, solution?.IsOpening == true, solution?.Failure, resumesAt);
+        if (now == shown) return;
+        shown = now;
+        strip.Content = StartStrip(solution, resumesAt);
     }
 
     private UIElement TopicsButton()
@@ -453,20 +471,22 @@ public sealed partial class QuestionHeader : UserControl
         return column;
     }
 
-    /// Learn, Practice, Interview. Practice is always there, greyed with its reason when the question isn't written up. Each opens the
-    /// start sheet with that session chosen.
-    private FrameworkElement StartStrip()
+    /// "Continue" while the format a Build question opens on has unfinished work.
+    private string PracticeTitle =>
+        app.BuildFormatFor(entry.Id, entry.Formats) is { } format && app.HasBuildDraft(entry.Id, format) ? "Continue" : "Practice";
+
+    /// Practice, Solution, Learn, Interview. Practice is always there, greyed with its reason when the question isn't written up. A
+    /// session's tile opens the start sheet with that session chosen; Solution opens the reader.
+    private SessionStartStrip StartStrip(SolutionTile? solution, string? resumesAt)
     {
         var kinds = SessionKind.AllCases.Where(kind => kind == SessionKind.Practice || (kind != SessionKind.Help && entry.Supports(kind))).ToList();
         var rows = QuestionAttempts.Rows(app.History, entry.Id).Select(e => e.Kind).ToList();
         var nudge = entry.IsPlayable ? StartNudge.Next(app.Status(entry.Id), rows, entry.Supports) : null;
         return new SessionStartStrip(
-            kinds, app.InterviewerName, kind => app.StartSession(entry.Id, kind),
-            practiceTitle: "Practice",
-            practiceDetail: entry.IsCodebase ? (entry.OffersAI ? "With an AI assistant, or on your own" : "Just you and the tests, no AI") : null,
-            practiceIsOpening: app.PracticeOpening == entry.Id, nudge: nudge,
-            help: _ => !entry.IsPlayable ? "Not written up yet, so it can't be practiced" : !app.CanStartSomethingNew ? "Finish the session that's open first" : null,
-            isEnabled: entry.IsPlayable && app.CanStartSomethingNew && app.PracticeOpening is null);
+            kinds, new StartTileFacts { Interviewer = app.InterviewerName, OffersAI = entry.OffersAI, HintsFirst = hintsFirst, ResumesAt = resumesAt },
+            solution, kind => app.StartSession(entry.Id, kind), PracticeTitle, practiceIsOpening: app.PracticeOpening == entry.Id,
+            canStart: entry.IsPlayable && app.CanStartSomethingNew && app.PracticeOpening is null, nudge: nudge,
+            help: _ => !entry.IsPlayable ? "Not written up yet, so it can't be practiced" : !app.CanStartSomethingNew ? "Finish the session that's open first" : null);
     }
 }
 
@@ -542,7 +562,6 @@ public static class QuestionTabTitles
         {
             QuestionTabRequest.Tab.Problem => "Problem",
             QuestionTabRequest.Tab.AskedAt => "Asked at",
-            QuestionTabRequest.Tab.Solutions => "Solutions",
             _ => "Attempts",
         };
     }

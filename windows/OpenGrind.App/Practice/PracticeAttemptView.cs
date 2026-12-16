@@ -462,10 +462,10 @@ public sealed partial class PracticeAttemptView
             steps.Add(("Interview on it", "Say it out loud, with an interviewer.", SessionKindTiles.Symbol(SessionKind.Interview), () => app.InterviewOn(id)));
         if (entry.Record.CodebaseFormat is null)
         {
-            steps.Add(("Compare with the solution", "Open the question on its solutions.", "book", () =>
+            steps.Add(("Compare with the solution", "Read it a step at a time.", "book", () =>
             {
                 app.OpenQuestion(id);
-                app.SetMemo("tab", QuestionTabRequest.RawValue(QuestionTabRequest.Tab.Solutions));
+                app.SetMemo(SolutionOpener.MemoKey, "1");
             }));
         }
         return steps;

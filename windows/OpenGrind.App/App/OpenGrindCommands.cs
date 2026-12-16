@@ -51,7 +51,9 @@ public static class OpenGrindCommands
 
         Add(VirtualKey.R, control | shift, () => app.StartRandom(SessionKind.Learn), () => !RoomOpen() && app.CanStartRandom(SessionKind.Learn));
         Add(VirtualKey.R, control | alt, () => app.StartRandom(SessionKind.Practice), () => !RoomOpen() && app.CanStartRandom(SessionKind.Practice));
-        Add(VirtualKey.R, control, () => app.StartRandomInterview(), () => !RoomOpen() && app.CanStartRandom(SessionKind.Interview));
+        // On a question's page Ctrl+R reads its solution (the Solution tile).
+        Add(VirtualKey.R, control, () => app.StartRandomInterview(),
+            () => !RoomOpen() && !app.PageReadsSolution && app.CanStartRandom(SessionKind.Interview));
         // The Mac's ⇧⌘R. Ctrl+Shift+R is Random learn here (Shift stands for Control), so the run takes Ctrl+Alt+Shift+R.
         Add(VirtualKey.R, control | alt | shift, app.StartAssessmentRun, () => !RoomOpen() && app.CanStartAssessmentRun());
         // View → Show topics: a question page's topics, wherever the keyboard is (the Mac's toggle works in a room too).

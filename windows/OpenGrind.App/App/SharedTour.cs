@@ -268,8 +268,7 @@ public static partial class SharedTour
         if (app.SearchBox is not null) app.CloseSearch();
         // Only a stop that names a question page's tab picks one; every other page keeps its own choice.
         QuestionTabRequest.Shared.TabValue = null;
-        QuestionTabRequest.Shared.RevealsSolutions = false;
-        QuestionTabRequest.Shared.OpensFullWindow = false;
+        QuestionTabRequest.Shared.OpensSolution = false;
         QuestionTabRequest.Shared.ScrollsAllTo = null;
         // Every stop starts from a clean trail, so a Back row names the stop's own parent and never the stop before it.
         app.Go(screen == "history" ? AppModel.Section.Home : AppModel.Section.History);
@@ -349,20 +348,20 @@ public static partial class SharedTour
                 return true;
             case "question":
             {
-                // `question:<id>:<tab>` opens the page on that tab (`solutions` shows the Solutions tab's card); `question:<id>:window` opens its
-                // solution's reader across the whole window, as the card's Read does, and `question:<id>:all` opens it on every step, scrolled
-                // part way down.
+                // `question:<id>:<tab>` opens the page on that tab; `question:<id>:window`, and `solutions`, which was a tab once, open its
+                // solution across the whole window, as the Solution tile does, and `question:<id>:all` opens it on every step, scrolled part
+                // way down.
                 var question = argument.Split(':', 2);
                 var id = question[0];
                 if (app.Entry(id) is null && app.SystemDesign.Listing(id) is null) return false;
                 if (question.Length > 1)
                 {
-                    var reads = question[1] is "window" or "all";
-                    if ((reads ? QuestionTabRequest.Tab.Solutions : QuestionTabRequest.Parse(question[1])) is not { } requested) return false;
+                    var reads = question[1] is "window" or "solutions" or "all";
+                    var requested = QuestionTabRequest.Parse(question[1]);
+                    if (!reads && requested is null) return false;
                     QuestionTabRequest.Shared.TabValue = requested;
-                    QuestionTabRequest.Shared.RevealsSolutions = reads;
-                    QuestionTabRequest.Shared.OpensFullWindow = reads;
                     QuestionTabRequest.Shared.ScrollsAllTo = question[1] == "all" ? 0.45 : null;
+                    QuestionTabRequest.Shared.OpensSolution = reads;
                 }
                 app.Go(AppModel.Section.Explore);
                 app.OpenQuestion(id);

@@ -199,13 +199,6 @@ public static class SystemDesignStoryPageExtensions
             question.Story is { Sections.Count: > 0 } story ? new PageSolution.Kind.Story(story, question)
             : question.Chapter is { } chapter ? new PageSolution.Kind.SystemDesign(chapter, question)
             : null;
-
-        /// The steps the Solutions card lists: a story's question and steps (its other pages are read in order between them), or the
-        /// chapter's question and phases.
-        public List<ChapterStep> SolutionSteps =>
-            question.Story is { Sections.Count: > 0 } story
-                ? [.. SystemDesignStoryPage.Steps(story).Where(s => s.Number == 0 || !string.IsNullOrEmpty(s.Badge))]
-                : [new ChapterStep(0, "The question", "The question"), .. question.Chapter?.ReaderSteps ?? []];
     }
 }
 #endif
