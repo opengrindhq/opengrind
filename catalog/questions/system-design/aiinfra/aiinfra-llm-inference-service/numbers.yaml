@@ -1,0 +1,391 @@
+# LLM Inference Service's numbers. Each one shows in the story only where a decision turns on it; the outline
+# names which step shows which. The rest are read in the closed "All the numbers" section, so every sum says
+# how it is worked out. Units are written as words, so prose reads them aloud well.
+# The hardware is a round, current accelerator; the model is a 70-billion-parameter model with grouped attention heads.
+given:
+  - id: params
+    label: Parameters of the model
+    value: 70000000000
+    unit: parameters
+  - id: value_bytes
+    label: Bytes for one number at 16 bits, a weight or a cached key or value
+    value: 2
+    unit: bytes
+  - id: layers
+    label: Layers of the model
+    value: 80
+    unit: layers
+  - id: kv_heads
+    label: Key and value heads each layer keeps for a token
+    value: 8
+    unit: heads
+  - id: head_size
+    label: Numbers in one head
+    value: 128
+    unit: numbers
+  - id: acc_memory
+    label: Memory of one accelerator
+    value: 80000000000
+    unit: bytes
+  - id: acc_read
+    label: How fast one accelerator reads its memory
+    value: 3350000000000
+    unit: bytes/s
+  - id: acc_math
+    label: Sums one accelerator does a second, at 16 bits
+    value: 990000000000000
+    unit: sums a second
+  - id: read_eff
+    label: Share of that reading speed a step really reaches
+    value: 70
+    unit: '%'
+  - id: math_eff
+    label: Share of that sum speed a busy step really reaches
+    value: 45
+    unit: '%'
+  - id: acc_per_copy
+    label: Accelerators we give one copy of the model
+    value: 4
+    unit: accelerators
+  - id: acc_per_machine
+    label: Accelerators in one machine, joined by a fast link
+    value: 8
+    unit: accelerators
+  - id: runtime_bytes
+    label: Memory each accelerator keeps for its own working space
+    value: 8000000000
+    unit: bytes
+  - id: prompt_tokens
+    label: Tokens in an average prompt, Priya's included
+    value: 1200
+    unit: tokens
+  - id: answer_tokens
+    label: Tokens in an average answer, Priya's included
+    value: 600
+    unit: tokens
+  - id: max_answer
+    label: Longest answer a team may ask for
+    value: 2048
+    unit: tokens
+  - id: opening_tokens
+    label: Tokens of the Help team's instructions, the same in every prompt
+    value: 800
+    unit: tokens
+  - id: block_tokens
+    label: Tokens one cache block holds
+    value: 16
+    unit: tokens
+  - id: ttft_s
+    label: Target wait for the first token, for an ordinary prompt
+    value: 1
+    unit: seconds
+  - id: tpot_ms
+    label: Target time between tokens after the first
+    value: 50
+    unit: ms
+  - id: requests_per_day
+    label: Requests a day, from every team
+    value: 50000000
+    unit: requests a day
+  - id: peak_factor
+    label: Busiest hour against the day's average
+    value: 2
+    unit: times
+  - id: plan_use
+    label: Share of a copy's work we plan to use at the peak
+    value: 75
+    unit: '%'
+  - id: price
+    label: What one accelerator costs an hour
+    value: 3
+    unit: dollars an hour
+  - id: search_prompt
+    label: Tokens in one of Search's summary prompts
+    value: 12000
+    unit: tokens
+  - id: search_answer
+    label: Tokens in one of Search's summaries
+    value: 200
+    unit: tokens
+  - id: search_rps
+    label: Summary requests Search sends in its surge
+    value: 200
+    unit: requests a second
+  - id: search_share_pct
+    label: Share of the fleet the Search team has bought
+    value: 15
+    unit: '%'
+  - id: boot_s
+    label: Time to get a machine and start the server on it
+    value: 120
+    unit: seconds
+  - id: store_read
+    label: How fast a new copy reads weights from the store
+    value: 2000000000
+    unit: bytes/s
+  - id: machine_hours
+    label: Hours one machine runs, on average, between failures
+    value: 2000
+    unit: hours
+  - id: probe_pct
+    label: Share of the streams on every copy that are test prompts
+    value: 2
+    unit: '%'
+
+sums:
+  - id: weight_bytes
+    label: Memory for the weights at 16 bits
+    formula: params * value_bytes
+    unit: bytes
+    how: 'parameters, times two bytes each'
+  - id: cache_room
+    label: Memory left in one copy for the cache
+    formula: acc_memory * acc_per_copy - weight_bytes - runtime_bytes * acc_per_copy
+    unit: bytes
+    how: 'the copy''s memory, less the weights and each accelerator''s working space'
+  - id: cache_room_two
+    label: Memory that would be left with two accelerators
+    formula: acc_memory * 2 - weight_bytes - runtime_bytes * 2
+    unit: bytes
+    aside: true
+    how: 'two accelerators'' memory, less the weights and their working space'
+  - id: token_cache
+    label: Keys and values one token keeps
+    formula: 2 * layers * kv_heads * head_size * value_bytes
+    unit: bytes
+    how: 'a key and a value, for every layer and head, each of so many numbers at two bytes'
+  - id: seq_tokens
+    label: Tokens Priya's answer holds at its end, prompt and answer
+    formula: prompt_tokens + answer_tokens
+    unit: tokens
+    aside: true
+    how: the prompt, plus the answer
+  - id: seq_cache
+    label: Keys and values Priya's answer holds at its end
+    formula: token_cache * seq_tokens
+    unit: bytes
+    how: 'cache for one token, times the tokens she holds at the end'
+  - id: mem_batch
+    label: Answers of Priya's size one copy's cache can hold
+    formula: floor(cache_room / seq_cache)
+    unit: answers
+    how: 'the room for the cache, divided by what one answer holds at its end'
+  - id: reserved_batch
+    label: Answers that fit when each reserves the longest answer
+    formula: floor(cache_room / (token_cache * (prompt_tokens + max_answer)))
+    unit: answers
+    how: 'the room for the cache, divided by a prompt and the longest answer'
+  - id: copy_read
+    label: How fast one copy really reads its memory
+    formula: acc_read * acc_per_copy * read_eff / 100
+    unit: bytes/s
+    aside: true
+    how: 'one accelerator''s reading speed, times four, times the share a step reaches'
+  - id: copy_math
+    label: Sums one copy really does a second
+    formula: acc_math * acc_per_copy * math_eff / 100
+    unit: sums a second
+    aside: true
+    how: 'one accelerator''s sums a second, times four, times the share a busy step reaches'
+  - id: solo_step_ms
+    label: One decode step for one answer alone, reading every weight
+    formula: 1000 * weight_bytes / copy_read
+    unit: ms
+    how: 'the weights, divided by how fast the copy reads them'
+  - id: token_math_ms
+    label: Time for the sums of one token
+    formula: 1000 * 2 * params / copy_math
+    unit: ms
+    aside: true
+    how: 'two sums a parameter, a multiply and an add, divided by the copy''s sums a second'
+  - id: busy_share
+    label: Share of a solo decode step the sums keep the copy busy
+    formula: 100 * token_math_ms / solo_step_ms
+    unit: '%'
+    how: 'the time for one token''s sums, against the time to read the weights'
+  - id: free_batch
+    label: Answers a step can carry before the sums take as long as the reading
+    formula: floor(solo_step_ms / token_math_ms)
+    unit: answers
+    how: 'the time to read the weights, divided by the time for one token''s sums'
+  - id: prefill_ms
+    label: Time to read Priya's prompt in one pass
+    formula: prompt_tokens * token_math_ms
+    unit: ms
+    how: 'her prompt''s tokens, times the time for one token''s sums'
+  - id: peak_rps
+    label: Requests a second in the busiest hour
+    formula: requests_per_day / DAY * peak_factor
+    unit: requests a second
+    how: 'requests a day, over the seconds in a day, times the peak'
+  - id: solo_accelerators
+    label: Accelerators needed at the peak with one answer a copy
+    formula: peak_rps * answer_tokens * solo_step_ms / 1000 * acc_per_copy
+    unit: accelerators
+    how: 'answers open at once at the peak, each its own copy of four'
+  - id: step_64_ms
+    label: One decode step for 64 answers at full length
+    formula: 1000 * (weight_bytes + 64 * seq_cache) / copy_read
+    unit: ms
+    aside: true
+    how: 'the weights and 64 caches, read once, at the copy''s reading speed'
+  - id: step_256_ms
+    label: One decode step for 256 answers at full length
+    formula: 1000 * (weight_bytes + 256 * seq_cache) / copy_read
+    unit: ms
+    aside: true
+    how: 'the weights and 256 caches, read once, at the copy''s reading speed'
+  - id: static_use
+    label: Share of a waiting batch's places doing work, when it waits for the longest
+    formula: 100 * answer_tokens / max_answer
+    unit: '%'
+    how: 'an average answer, against the longest one the batch waits for'
+  - id: step_budget
+    label: Tokens of work one copy can do in a step of the time between tokens
+    formula: floor(tpot_ms / token_math_ms)
+    unit: tokens
+    how: 'the time between tokens, divided by the time for one token''s sums'
+  - id: batch
+    label: Answers one copy carries at our mix of prompts and answers
+    formula: floor(min(mem_batch, step_budget * answer_tokens / seq_tokens))
+    unit: answers
+    how: 'each answer needs its prompt read too, so a third of the step''s tokens are answer tokens; less than the cache holds'
+  - id: slice
+    label: Prompt tokens a step reads beside the answers
+    formula: step_budget - batch
+    unit: tokens
+    how: 'the step''s tokens, less one for each answer'
+  - id: search_stall_ms
+    label: 'Stall for every answer on a copy, if one Search prompt is read in one pass'
+    formula: search_prompt * token_math_ms
+    unit: ms
+    how: 'the prompt''s tokens, times the time for one token''s sums'
+  - id: spare_slice
+    label: Prompt tokens a step has free at the planned load
+    formula: floor(slice * (100 - plan_use) / 100)
+    unit: tokens
+    aside: true
+    how: 'the prompt tokens a step reads, times the share we keep free'
+  - id: search_first_s
+    label: 'Wait for the first token of one Search prompt, read in the free share'
+    formula: ceil(search_prompt / spare_slice) * tpot_ms / 1000
+    unit: seconds
+    how: 'its prompt in slices of what is free, a step each'
+  - id: copy_rps
+    label: Requests one copy finishes a second
+    formula: batch / (answer_tokens * tpot_ms / 1000)
+    unit: requests a second
+    how: 'answers it carries, divided by how long one answer takes at a token a step'
+  - id: copies
+    label: Copies needed at the peak, with room to spare
+    formula: ceil(peak_rps / (copy_rps * plan_use / 100))
+    unit: copies
+    how: 'requests a second at the peak, over what one copy finishes at the planned load'
+  - id: accelerators
+    label: Accelerators in the fleet
+    formula: copies * acc_per_copy
+    unit: accelerators
+    aside: true
+    how: 'copies, times four accelerators each'
+  - id: search_fleet_pct
+    label: Share of the whole fleet Search's surge asks for
+    formula: 100 * search_rps * (search_prompt + search_answer) / (copies * step_budget * 1000 / tpot_ms)
+    unit: '%'
+    how: 'summaries a second times their tokens, against the copies times the tokens of a step times steps a second'
+  - id: search_rps_pct
+    label: Search's surge as a share of the peak's requests
+    formula: 100 * search_rps / peak_rps
+    unit: '%'
+    how: 'summary requests a second, against all requests a second at the peak'
+  - id: search_ratio
+    label: What one Search request costs against Priya's, in tokens
+    formula: (search_prompt + search_answer) / seq_tokens
+    unit: times
+    how: 'tokens one summary reads and writes, against Priya''s'
+  - id: opening_share
+    label: Share of Priya's prompt that is the Help team's instructions
+    formula: 100 * opening_tokens / prompt_tokens
+    unit: '%'
+    how: 'the instructions, against her whole prompt'
+  - id: priya_new_ms
+    label: Time to read only the new part of Priya's prompt
+    formula: (prompt_tokens - opening_tokens) * token_math_ms
+    unit: ms
+    how: 'the tokens after the shared instructions, times the time for one token''s sums'
+  - id: load_s
+    label: Time for a new copy to read the weights from the store
+    formula: weight_bytes / store_read
+    unit: seconds
+    how: 'the weights, divided by how fast the store gives them'
+  - id: cold_start_s
+    label: Time from asking for a copy to its first answer
+    formula: boot_s + load_s
+    unit: seconds
+    how: 'starting the machine, then reading the weights'
+  - id: cost_full
+    label: 'Dollars a million tokens, with every copy full'
+    formula: acc_per_copy * price * 1000000 / (copy_rps * seq_tokens * HOUR)
+    unit: dollars
+    how: 'a copy''s hourly price, over the tokens it finishes in an hour when full, for a million'
+  - id: cost_fixed
+    label: 'Dollars a million tokens, with the fleet sized for the peak all day'
+    formula: accelerators * price * 1000000 * DAY / (requests_per_day * seq_tokens * HOUR)
+    unit: dollars
+    how: 'the fleet''s price for a day, over the day''s tokens, for a million'
+  - id: cost_scaled
+    label: 'Dollars a million tokens, with copies at the planned load all day'
+    formula: cost_full * 100 / plan_use
+    unit: dollars
+    how: 'the full price, over the share we plan to use'
+  - id: failure_hours
+    label: Hours between machine failures, somewhere in the fleet
+    formula: machine_hours / ceil(accelerators / acc_per_machine)
+    unit: hours
+    how: 'one machine''s hours between failures, over the fleet''s machines, eight accelerators each'
+  - id: streams_cut
+    label: Answers cut when one machine fails
+    formula: batch * acc_per_machine / acc_per_copy
+    unit: answers
+    how: 'answers a copy carries, times the copies on one machine'
+  - id: probe_gap
+    label: Real answers that could cross before one lands on a test prompt, on average
+    formula: 100 / probe_pct
+    unit: crossings
+    aside: true
+    how: 'one over the share of streams that are tests'
+  - id: weights_gb
+    label: The weights, in GB
+    formula: weight_bytes / GB
+    unit: GB
+    aside: true
+    how: the weights, in GB
+  - id: used_gb
+    label: 'The weights and the working space of one copy, in GB'
+    formula: (weight_bytes + runtime_bytes * acc_per_copy) / GB
+    unit: GB
+    aside: true
+    how: 'the weights, plus four accelerators'' working space'
+  - id: copy_gb
+    label: One copy's memory, in GB
+    formula: acc_memory * acc_per_copy / GB
+    unit: GB
+    aside: true
+    how: four accelerators' memory
+  - id: answer_step_tokens
+    label: Answer tokens in one full step, one for each answer
+    formula: batch
+    unit: tokens
+    aside: true
+    how: one token for each answer the copy carries
+  - id: busy_step_tokens
+    label: Tokens of a step in use at the planned load
+    formula: step_budget - spare_slice
+    unit: tokens
+    aside: true
+    how: 'the step''s tokens, less what is kept free'
+  - id: prompt_cache
+    label: 'Keys and values of Priya''s prompt, before her answer'
+    formula: token_cache * prompt_tokens
+    unit: bytes
+    aside: true
+    how: 'cache for one token, times her prompt''s tokens'
