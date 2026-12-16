@@ -141,32 +141,27 @@ struct SystemDesignStoryPageTests {
         return try #require(said as? [String: Any])
     }
 
-    @MainActor @Test("A step that adds to a map too small to read shows it close, in the accent, over a small whole map; Expand opens all of it")
-    func mapCloseUp() async throws {
+    @MainActor @Test("The map beside a step shows the whole design so far, with what the step adds in the accent; Expand opens the same")
+    func mapWhole() async throws {
         let got = try await Self.read(at: 2, """
-            const view = frame(svg.getAttribute('viewBox')), small = map.querySelector('.rmap-whole');
+            const view = svg.getAttribute('viewBox');
             map.querySelector('.big').click();
             const sent = new DOMParser().parseFromString(window.sent.svg, 'text/html').querySelector('svg');
-            return { close: map.classList.contains('close'), left: view[0], right: view[0] + view[2], small: getComputedStyle(small).display,
-                     expanded: frame(sent.getAttribute('viewBox'))[2], cut: sent.querySelectorAll('.cut').length,
+            return { wide: frame(view)[2], same: sent.getAttribute('viewBox') === view, newer: map.querySelector('.new').textContent,
                      lit: ink(svg.querySelector('g.fresh path[stroke="#2c2a33"]')), cross: ink(svg.querySelector('#struck')),
                      old: ink(svg.querySelector('g > path[stroke]')) };
             """)
-        #expect(got["close"] as? Bool == true && got["small"] as? String == "block")
-        let left = try #require(got["left"] as? Double), right = try #require(got["right"] as? Double)
-        #expect(left > 500 && left < 600 && right > 1020 && right < 1100, "the server it calls and the store, not the phone: \(left) to \(right)")
-        #expect(try #require(got["expanded"] as? Double) > 1400 && got["cut"] as? Int == 0)
+        #expect(try #require(got["wide"] as? Double) > 1400)
+        #expect(got["same"] as? Bool == true && got["newer"] as? String == "New in this step")
         #expect(got["lit"] as? String == "rgb(75, 68, 214)")
         #expect(got["cross"] as? String == "rgb(224, 49, 49)", "a cross stays red")
         #expect(got["old"] as? String == "rgb(44, 42, 51)")
     }
 
-    @MainActor @Test("The whole map shows where a step adds nothing, where a close-up would hardly help, and before Think first's answer", arguments: [
-        (1, false), (3, false), (4, false), (2, true),
-    ])
-    func mapWhole(page: Int, thinking: Bool) async throws {
-        let got = try await Self.read(at: page, thinking: thinking, "return { close: map.classList.contains('close'), wide: frame(svg.getAttribute('viewBox'))[2], small: !!map.querySelector('.rmap-whole') };")
-        #expect(got["close"] as? Bool == false && got["small"] as? Bool == false)
+    @MainActor @Test("Nothing is marked where a step adds nothing, or before Think first's answer", arguments: [(1, false), (3, false), (2, true)])
+    func mapUnmarked(page: Int, thinking: Bool) async throws {
+        let got = try await Self.read(at: page, thinking: thinking, "return { wide: frame(svg.getAttribute('viewBox'))[2], fresh: svg.querySelectorAll('g.fresh').length };")
+        #expect(got["fresh"] as? Int == 0)
         #expect(try #require(got["wide"] as? Double) > 1400)
     }
 }

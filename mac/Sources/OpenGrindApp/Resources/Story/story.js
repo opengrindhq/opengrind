@@ -92,14 +92,9 @@
       if (box) { frame(svg, box); fitted.add(svg); }
     });
   };
-  // The map at stage s: cut to the design so far and, when that comes out too small to read beside the page, to a close-up of what
-  // the step adds (`adds`) and the boxes it joins, with a small map of the whole under it that says where the close-up is.
   const WORDS = 16;        // a label's size in a drawing's own units
-  const READABLE = 11;     // a map whose labels come out this big is shown whole
-  const WORTH = 1.2;       // a close-up has to make the labels this much larger
-  const LEAST = [380, 190]; // a close-up holds at least this much of the drawing
-  const MARGIN = 18;       // around what a close-up shows; its edges fade over it
-  // The map's shapes in the drawing's units, once it is laid out: the stages each shows at, its box, and where a line ends.
+  const READABLE = 11;     // the least a label may come out on the final design's own page
+  // The map's shapes in the drawing's units, once it is laid out: the stages each shows at, and its box.
   let shapes = null;
   const measure = () => {
     if (shapes) { return shapes; }
@@ -121,104 +116,30 @@
         if (e.hasAttribute('data-in')) { from = Math.max(from, parseInt(e.getAttribute('data-in'), 10)); }
         if (e.hasAttribute('data-out')) { to = Math.min(to, parseInt(e.getAttribute('data-out'), 10)); }
       }
-      const filled = (el.getAttribute('fill') || 'none') !== 'none';
-      const d = el.tagName === 'path' && !filled ? (el.getAttribute('d') || '').match(/-?[\d.]+/g) || [] : [];
-      shapes.push({
-        el, from, to, filled, word: el.tagName === 'use' || el.tagName === 'text',
-        box: [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)],
-        ends: d.length > 3 ? [[+d[0], +d[1]], [+d[d.length - 2], +d[d.length - 1]]].map(at) : [],
-      });
+      shapes.push({ from, to, box: [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)] });
     });
     return shapes;
   };
   const around = (list) => list.reduce((b, { box }) => (b ? [Math.min(b[0], box[0]), Math.min(b[1], box[1]), Math.max(b[2], box[2]),
     Math.max(b[3], box[3])] : box.slice()), null);
-  const holds = (box, [x, y], slack) => x > box[0] - slack && x < box[2] + slack && y > box[1] - slack && y < box[3] + slack;
   const wide = (box) => box[2] - box[0], tall = (box) => box[3] - box[1];
-  // What stage s adds, with the boxes its lines end at and those whose words it changes; null when it adds nothing.
-  const added = (seen, s) => {
-    const fresh = seen.filter((p) => p.from === s);
-    if (s === 0 || fresh.length === 0) { return null; }
-    const boxes = seen.filter((p) => p.filled && !p.word && wide(p.box) > 60 && wide(p.box) < 320 && tall(p.box) > 24);
-    const joined = (box) => fresh.some((p) => p.ends.some((end) => holds(box, end, 9)));
-    const near = boxes.filter(({ box }) => joined(box)
-      || fresh.some((p) => p.word && holds(box, [(p.box[0] + p.box[2]) / 2, (p.box[1] + p.box[3]) / 2], 0)));
-    // A line that ends at a queue ends at its cap, a shape of its own: the queue is the box beside it.
-    seen.filter((p) => p.filled && !p.word && wide(p.box) <= 60 && joined(p.box)).forEach((cap) => boxes.forEach((p) => {
-      if (cap.box[0] <= p.box[2] + 3 && cap.box[2] >= p.box[0] - 3 && Math.abs(cap.box[1] + cap.box[3] - p.box[1] - p.box[3]) < 16) { near.push(p); }
-    }));
-    const box = around(fresh.concat(near)), all = around(seen);
-    [0, 1].forEach((i) => {
-      const short = LEAST[i] - (box[i + 2] - box[i]);
-      if (short > 0 && all[i + 2] - all[i] > LEAST[i]) {
-        box[i] = Math.max(all[i], Math.min(box[i] - short / 2, all[i + 2] - LEAST[i]));
-        box[i + 2] = box[i] + LEAST[i];
-      }
-    });
-    return box;
-  };
   const roomy = (box, by) => [box[0] - by, box[1] - by, box[2] + by, box[3] + by];
   const view = (el, box) => el.setAttribute('viewBox', [box[0], box[1], wide(box), tall(box)].map((v) => Math.round(v * 10) / 10).join(' '));
-  const svgNS = 'http://www.w3.org/2000/svg';
 
-  // The small map of the whole design, made the first time a close-up needs it.
-  let whole = null;
-  const small = () => {
-    if (whole) { return whole; }
-    const holder = document.createElement('div');
-    holder.className = 'rmap-whole';
-    holder.setAttribute('aria-hidden', 'true');
-    const copy = svg.cloneNode(true);
-    ['style', 'data-frame', 'role', 'aria-label'].forEach((name) => copy.removeAttribute(name));
-    copy.querySelectorAll('defs').forEach((defs) => defs.remove()); // its letters are the map's own, above it
-    const mark = document.createElementNS(svgNS, 'rect');
-    mark.setAttribute('class', 'here');
-    copy.appendChild(mark);
-    holder.appendChild(copy);
-    const fig = map.querySelector('.rmap-fig');
-    fig.parentNode.insertBefore(holder, fig.nextSibling);
-    whole = { holder, copy, mark, parts: parts(copy) };
-    return whole;
-  };
-
-  let mapAt = null, mapAdds = false;
-  // The design so far at stage mapAt, in the drawing's units: what Expand opens, whatever is shown beside the page.
+  let mapAt = null;
+  // The design so far at stage mapAt, in the drawing's units: what shows beside the page and what Expand opens.
   let full = null;
-  const fitMap = (s, adds) => {
+  const fitMap = (s) => {
     if (!svg) { return; }
-    if (s !== null && s !== undefined) { mapAt = s; mapAdds = !!adds; }
+    if (s !== null && s !== undefined) { mapAt = s; }
     if (mapAt === null) { return; }
     const all = measure();
     if (!all) { return; }
-    const seen = all.filter((p) => p.from <= mapAt && mapAt < p.to);
-    const box = around(seen);
+    const box = around(all.filter((p) => p.from <= mapAt && mapAt < p.to));
     if (!box) { return; }
     full = roomy(box, PAD);
-    const room = svg.parentNode.clientWidth - parseFloat(getComputedStyle(svg.parentNode).paddingLeft) * 2;
-    const scale = (b) => Math.min(1, room / wide(b), Math.max(240, window.innerHeight * 0.6) / tall(b));
-    const part = mapAdds && WORDS * room / wide(full) < READABLE ? added(seen, mapAt) : null;
-    const near = part && roomy(part, MARGIN);
-    const close = !!near && scale(near) >= scale(full) * WORTH;
-    const shown = close ? near : full;
-    view(svg, shown);
-    svg.style.width = wide(shown) * (close ? scale(shown) : 1) + 'px'; // never wider than the column (story.css)
-    map.classList.toggle('close', close);
-    // A label the close-up's edge would cut is left out.
-    const words = new Map();
-    all.forEach((p) => {
-      if (p.word) { words.set(p.el.parentNode, (words.get(p.el.parentNode) || []).concat(p)); }
-    });
-    words.forEach((letters, label) => {
-      const b = around(letters);
-      label.classList.toggle('cut', close && !(b[0] >= near[0] && b[1] >= near[1] && b[2] <= near[2] && b[3] <= near[3]));
-    });
-    if (!close) { return; }
-    const { copy, mark, parts: copied } = small();
-    setStage(copied, mapAt, false);
-    view(copy, full);
-    const line = wide(full) / 110;
-    Object.entries({ x: near[0], y: near[1], width: wide(near), height: tall(near), rx: line * 4, 'stroke-width': line })
-      .forEach(([name, value]) => mark.setAttribute(name, Math.round(value * 10) / 10));
+    view(svg, full);
+    svg.style.width = wide(full) + 'px'; // never wider than the column (story.css)
   };
 
   let current = null;
@@ -251,7 +172,7 @@
         (first ? place : setStage)(mapParts, at, owns);
       }
     }
-    fitMap(at, owns);
+    fitMap(at);
     map.querySelectorAll('.rmap-f .dots i').forEach((dot, i) => { dot.classList.toggle('on', i <= at); dot.classList.toggle('now', i === at); });
     newer.textContent = owns && mapParts.length && mapParts.some((g) => {
       const a = g.hasAttribute('data-in') ? parseInt(g.getAttribute('data-in'), 10) : 0;
@@ -331,14 +252,13 @@
   if (!map) { return; }
   // Folded above the page on a narrow window: a tap opens it.
   map.querySelector('.rmap-h').addEventListener('click', () => { map.classList.toggle('open'); fitMap(); });
-  // The map opened large, at the stage it shows: the whole of it, also from a close-up.
+  // The map opened large, at the stage it shows.
   const big = map.querySelector('.rmap-f .big');
   if (big && svg) {
     big.addEventListener('click', () => {
       const handler = window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.expandFigure;
       if (!handler) { return; }
       const copy = svg.cloneNode(true);
-      copy.querySelectorAll('.cut').forEach((label) => label.classList.remove('cut'));
       if (full) { view(copy, full); copy.style.width = ''; copy.style.maxWidth = wide(full) + 'px'; }
       handler.postMessage({ svg: copy.outerHTML, caption: map.querySelector('.rmap-h .t').textContent });
     });
