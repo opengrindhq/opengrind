@@ -182,7 +182,15 @@ public sealed partial class RootView : UserControl
     }
 
     /// The search box over the library, or none.
-    private void ShowSearch() => SearchLayer.Content = App.SearchBox is { } box ? new SearchBox(App, box) : null;
+    private void ShowSearch()
+    {
+        SearchLayer.Content = App.SearchBox is { } box ? new SearchBox(App, box) : null;
+        if (App.SearchBox is not null) return;
+        // Closed, the field's focus goes to the first control in the window, the sidebar's Search. A question's page takes it instead: the one
+        // under the box now, and the one its row opens, which comes after the box has gone.
+        Screen.GiveKeyboardToPage();
+        DispatcherQueue.TryEnqueue(Screen.GiveKeyboardToPage);
+    }
 
     /// The appearance on screen: WinUI's own controls follow `RequestedTheme`, the app's colours follow the palette.
     public void ApplyAppearance()
@@ -201,6 +209,7 @@ public sealed partial class LibraryScreen : Grid
     private readonly Border panel;
     private readonly StackPanel notices = new() { Spacing = 8 };
     private readonly ContentPresenter section = new() { HorizontalContentAlignment = HorizontalAlignment.Stretch, VerticalContentAlignment = VerticalAlignment.Stretch };
+    private readonly PageKeyboard keyboard;
     public IconButton SidebarToggle { get; }
     public AppSidebar Sidebar { get; }
 
@@ -214,9 +223,10 @@ public sealed partial class LibraryScreen : Grid
         page.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
         // The notices that concern the whole app (your progress file) stand over the page.
         Grid.SetRow(notices, 0);
-        Grid.SetRow(section, 1);
+        keyboard = new PageKeyboard(section);
+        Grid.SetRow(keyboard, 1);
         page.Children.Add(notices);
-        page.Children.Add(section);
+        page.Children.Add(keyboard);
         var rim = new Border
         {
             BorderBrush = Palette.Line, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(Metrics.PanelRadius), IsHitTestVisible = false,
@@ -284,6 +294,14 @@ public sealed partial class LibraryScreen : Grid
     }
 
     public void ToggleSidebarFromKeyboard() => ToggleSidebar();
+
+    /// The keyboard to the question's page on screen, when nothing is over it.
+    public void GiveKeyboardToPage()
+    {
+        if (!app.IsOnQuestionPage || app.IsPageCovered || app.FullSolution is not null || !app.CanStartSomethingNew) return;
+        var id = app.Path[^1] switch { AppModel.Route.Question q => q.Id, AppModel.Route.SystemDesignQuestion q => q.Id, _ => "" };
+        keyboard.Take(app.Entry(id)?.Title ?? "Question");
+    }
 
     /// The notices that concern the whole app: your progress file, and a newer version.
     private void ShowNotices()

@@ -1,5 +1,5 @@
 // Ported in part: the box's opening and closing, what its rows open, and the recent places. Missing: the sheets and rooms that keep it
-// from opening (none are on Windows yet), and Practice, which opens the page until Practice is on Windows.
+// from opening (none are on Windows yet).
 namespace OpenGrind.App;
 
 /// The search box (Ctrl+K) and what its rows do.
@@ -78,18 +78,32 @@ public sealed partial class AppModel
         }
     }
 
-    /// Ctrl+Enter: Practice on the question, through its start sheet. (`practice(_:)` in Swift: the name is the room's on Windows.) A list's
-    /// practice through its questions comes with decks.
+    /// Ctrl+Enter: Practice on the question; on a list, on the first question not done yet, with the list to step through. A row with no
+    /// Practice opens instead. (`practice(_:)` in Swift: the name is the room's on Windows.)
     public void PracticeHit(SearchHit hit)
     {
-        if (hit.Target is SearchHit.TargetType.Question q && Entry(q.Id) is { IsPlayable: true })
+        if (!hit.CanPractice) { Open(hit); return; }
+        CloseSearch();
+        switch (hit.Target)
         {
-            CloseSearch();
-            StartSession(q.Id, OpenGrind.Session.SessionKind.Practice);
-            return;
+            case SearchHit.TargetType.Question q: StartSession(q.Id, OpenGrind.Session.SessionKind.Practice); break;
+            case SearchHit.TargetType.List l:
+                if (List(l.Id) is { } view) StartPractice(DeckIDs(view), ShortName(view), new Route.List(l.Id), Section.Lists);
+                break;
+            default: Open(hit); break;
         }
-        Open(hit);
     }
+
+    private void StartPractice(List<string> deck, string name, Route route, Section section)
+    {
+        Open(route, section);
+        if (deck.FirstOrDefault(id => IsOpenWork(id) && !IsCard(id)) is not { } first) return;
+        OpenQuestion(first, deck, name, showsBar: false);
+        StartSession(first, OpenGrind.Session.SessionKind.Practice);
+    }
+
+    /// Not done yet, and something can be done with it.
+    private bool IsOpenWork(string id) => !IsDone(id) && Entry(id)?.IsPlayable == true;
 
     // Recent places
 
@@ -124,7 +138,7 @@ public sealed partial class AppModel
             case SearchHit.TargetType.List l:
                 if (List(l.Id) is not { } view) return null;
                 return new SearchHit($"recent-l-{l.Id}", SearchHit.KindType.List, target, view.Name, Detail: Format.Count(QuestionCount(view), "question"),
-                    CanPractice: view.Items.Count > 0);
+                    CanPractice: Progress.Goal?.List != l.Id && view.Items.Count > 0);
             case SearchHit.TargetType.Company c:
                 var name = CompanyName(c.Id);
                 return name.Length == 0 ? null : new SearchHit($"recent-c-{c.Id}", SearchHit.KindType.Company, target, name);
