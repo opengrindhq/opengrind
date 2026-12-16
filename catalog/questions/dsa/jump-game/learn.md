@@ -9,11 +9,11 @@ A jump can be cut short, so the places you can reach form one unbroken block fro
 ## Questions that lead there
 
 1. What is being asked? Show question. Which jumps are open from the start?
-2. How would you try every jump from every place? Show visit, then step through it. What keeps a place from being visited twice?
-3. Look at the places seen. Can there be a gap among them? Why not?
+2. How would you try every jump from every place? Show visit, then step through it: each step fills one row of the grid of jumps. What keeps a place from being visited twice?
+3. Look at the places seen. Can there be a gap among them? Show no-gaps and add its groups one at a time: the long jump, then the same jump cut short.
 4. If there is no gap, what is the least you need to remember?
-5. Suppose you stand on a place inside the block. What can it add? Show reach, then step through it.
-6. When does the walk have to stop? Show stuck, then step through it.
+5. Suppose you stand on a place inside the block. What can it add? Show reach, then step through it. Why can the crossed jumps be skipped?
+6. When does the walk have to stop? Show stuck, then step through it. What does the all-grey column say about the last place?
 7. Can a zero stop you if you never stand on it?
 
 ## Traps
