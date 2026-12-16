@@ -1,0 +1,319 @@
+# The interviewer's notes for Logging Framework, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: Let's design a logging library that many programs in a company share. Say an online shop uses it. Its cart
+  and its database part both write messages, some at debug, some at info, now and then a warning or an error. Omar, who
+  looks after the shop, reads them on a screen. A message nobody wants should cost almost nothing. Which classes would you
+  start with?
+clarifications:
+- ask: Do we open real files or network connections?
+  answer: No. In the tests each place keeps its lines in memory, so they can be read back. Leave room for real ones.
+- ask: Does the library read the clock?
+  answer: No. The caller passes the time, a whole number, and we print it as given. It may even go backwards.
+- ask: Are the levels and places read from a settings file?
+  answer: No. The program sets them with calls, and may change them while it runs.
+- ask: Can a place be removed or renamed?
+  answer: Not now. Places are only added.
+- ask: Can a team add a level of its own?
+  answer: No, there are four. Say what a fifth would take, if you like.
+- ask: How many loggers and places should I expect?
+  answer: Dozens of loggers, with names three or four parts deep, and a handful of places.
+- ask: Can a logger's level be taken away again?
+  answer: Not now. A level can be set and changed, and that's all.
+- ask: Should I worry about many threads?
+  answer: Design for one call at a time. We'll talk about two at the end.
+- ask: How often is a message dropped?
+  answer: Nearly always. Programs are full of debug messages that nobody reads until something breaks.
+  shows: shop
+entities:
+- class: LogHub
+  responsibility: Keeps the loggers and the destinations by name. On a log call it checks the level, makes one event, and offers it
+    to each place on the logger's way up.
+- class: Logger
+  responsibility: Holds its name, its parent, its own level if it has one, and the places attached to it. Finds the level that
+    applies, and collects its places.
+- class: Destination
+  responsibility: One place to write. Has its own lowest level, its own format and its own held lines, and says whether it took a
+    message.
+- class: Level
+  responsibility: Keeps the four names in order and gives a name's rank, so levels are compared as whole numbers.
+- class: LogEvent
+  responsibility: One message that is wanted, as four fields that can't change.
+- class: Layout
+  responsibility: What every format has in common, one method that turns an event into a line.
+- class: PatternLayout
+  responsibility: Fills a pattern with the event's fields, reading the pattern once.
+- class: Sink
+  responsibility: What every kind of place has in common, one method that takes a finished line.
+- class: MemorySink
+  responsibility: Keeps written lines in memory, where a screen or a file would show them.
+- class: LoggingFramework
+  responsibility: The thin class programs call. Passes each call to the hub.
+  optional: true
+path:
+- phase: 'Scope: levels, places, names, what''s left out'
+  minutes: 5
+  steps: []
+- phase: One call, its level, and the places it reaches
+  minutes: 10
+  steps: [rank, check-first, places]
+- phase: Named loggers, their levels and their places
+  minutes: 10
+  steps: [names, climb, all-the-way]
+- phase: What each place decides for itself
+  minutes: 9
+  steps: [refuse, own-line, read-once]
+- phase: Lines that wait, and one or two more changes
+  minutes: 6
+  steps: [hold]
+- phase: If time allows, two callers at once
+  minutes: 5
+  steps: [same-moment]
+probes:
+- step: rank
+  first: The level is info, and an error arrives. How does your code know that error is above info?
+  push:
+  - Somebody passes "ERROR", in capitals. What happens?
+  - A fifth level should go between info and warning. What do you change?
+  good: The four names sit in a list, lowest first, and a name's rank is its place in it. At or above is one comparison of
+    numbers. "ERROR" in capitals is none of the four, so it's refused with 0 or false and nothing is written. A fifth level
+    is one more name in the list, and no comparison changes.
+- step: check-first
+  first: A debug message arrives while the level is error. Walk me through everything your log call does.
+  push:
+  - The caller joined a long text before calling you. Does your check help with that?
+  good: It turns the level into a number, compares, and returns 0. No line and no record was made, and no place was asked. The
+    caller's own text was already made, and only a way to make it later would save that.
+- step: places
+  first: Omar wants each line on his screen and in a file. What changes for the code that calls log?
+  push:
+  - Where is the difference between a screen and a file in your classes?
+  - How does a test read back what was written?
+  - A second place is added with a name that's taken. What happens?
+  good: Nothing changes for the caller. One class for a place, with a name, and behind it a part with one method that takes a
+    finished line. A test uses a part that keeps lines in memory. A name that's empty or taken returns false. The call
+    returns how many places took the message.
+- step: names
+  stage: loggers
+  first: Omar wants debug lines from the database, and not from the cart. How does your design let him have that?
+  push:
+  - Two files both ask for the logger shop.db. What does each get?
+  - What do you do with a name like "shop..db"?
+  good: Each part has a named logger that can have its own level. The hub keeps one logger for each name and makes it, with its
+    parents, on first use, so both files share one level. A name with an empty part is refused.
+- step: climb
+  stage: loggers
+  first: shop.db is at debug. Nobody has set a level on shop.db.pool. It logs at debug. Is that written?
+  push:
+  - Now shop.db goes back to info. What does shop.db.pool do on its next call?
+  - The shop logger is set to error. Does that stop a debug line from shop.db?
+  good: Yes, it uses shop.db's debug, the nearest level above it. The look-up runs on each call, so after the change its debug lines
+    are dropped at once, with nothing copied. A level on shop changes nothing for shop.db, which has its own. The
+    message is checked once, against one level.
+- step: all-the-way
+  stage: loggers
+  first: The console and a file are attached to root, and dbfile to shop.db. A warning comes from shop.db. Who gets it?
+  push:
+  - The console is attached to shop.db as well. How many lines does it get?
+  - An order comes from shop.cart. Can it ever reach dbfile?
+  good: All three, so the call returns 3. The places are collected from the logger up to root, without stopping at the first. A place
+    met twice counts once, so the console gets one line. shop.cart's way up is shop and then root, so it never meets
+    dbfile.
+- step: refuse
+  stage: formats
+  first: Omar's phone should get only errors, and his console everything from info up. Where do you put that?
+  push:
+  - The logger is at info, and a place takes everything from debug up. Does that place see a debug message?
+  - What does log return when one of three places turns the message down?
+  good: Each place has its own lowest level, checked after the logger's. The logger's check comes first and drops the debug message,
+    so the place never sees it. The place's setting can only refuse more. With one of three refusing, log returns 2.
+- step: own-line
+  stage: formats
+  first: 'The phone wants "ERROR: disk full", and the file wants the time and the name as well. What does each of them receive from
+    your log call?'
+  push:
+  - What is made once for a message, and what is made once for each place?
+  - Could one place spoil the message for the next one?
+  good: Each receives the same small record with time, level, logger and message. Each place has its own format object and makes its own
+    line. The record is made once, after the level check, and its fields can't be changed.
+- step: read-once
+  stage: formats
+  first: 'A shopper types {level} into the coupon box, and the cart logs it as a warning. Show me how your code makes that line.'
+  push:
+  - What if the logger's name holds a token?
+  - The pattern has a brace that starts no token. What comes out?
+  good: The line shows {level} exactly as typed. The pattern is read once from left to right, a token adds its value to the output, and
+    added text is never searched. That holds for names too. A brace that starts no token is copied like any letter.
+- step: hold
+  stage: buffering
+  twist: buffering
+  first: Writing every line to disk on its own is slow. Lines should go out in batches, but an error must never wait. What changes?
+  push:
+  - The file is holding two lines when an error arrives. What does the file show afterwards, and in what order?
+  - The pattern changes while a line waits. Which pattern does that line have?
+  - Somebody sets the size to 0 while lines are held. What happens to them?
+  good: The place holds its own finished lines and writes them when it's full. An error is written at once, after the two lines held
+    before it. A line is made when it's logged, so it keeps the old pattern. A change of size writes what's held first. No logger or
+    format changes. If the program dies, held lines are lost.
+- step: same-moment
+  first: The file holds up to five lines, and one is waiting. The database logs an error. In the same second another thread logs order
+    62. Can you think of an order of events that goes wrong?
+  push:
+  - You make the list safe for many threads. Is that enough?
+  - You hold one lock on the whole hub. Who waits, and for what?
+  - Which of your methods takes the lock, and does one of them call another?
+  good: The error's call writes both lines, order 62 joins the list, and then the list is cleared, so order 62 is never written though its
+    call counted the file. Writing and clearing must be one step, so one lock on each place, held for its whole call.
+    A safe list still has the gap. A lock on the hub makes everyone wait for a slow place. The method that takes a message calls the one
+    that writes, so the same thread must be let in twice.
+- step: records
+  twist: structured-output
+  first: One team wants each line as a record with named fields, for a search tool. How do you add that?
+  push:
+  - A message holds a quote and a line break. What does your record look like?
+  - Which of your existing classes has to learn about it?
+  good: One new format class beside the first, reading the record's fields directly. Escapes quotes, backslashes and control
+    characters such as line breaks. Says that the place
+    makes its own format object today, so it needs a way to be handed one, and the hub and the front class a call to choose it. The
+    loggers, the record and the writing part don't change.
+- step: slow-place
+  twist: slow-destination
+  first: A network place sometimes takes a second to answer, and callers must never wait for it. What changes?
+  push:
+  - The list is full. What happens to the next line?
+  - What does the number that log returns mean now?
+  - The program ends while lines are still waiting. What happens to them?
+  good: A bounded list in front of that place's writing part and a worker that empties it, so a caller only adds. When it's full, drop the
+    new line and count it, since waiting isn't allowed. log's number now means queued, not written. At the end, empty the list with a
+    time limit. A crash loses what's queued.
+- step: new-file
+  twist: rolling-file
+  first: A file place should start a new file once the current one passes a certain size. Where does that go?
+  push:
+  - One line is longer than the whole limit. What do you do?
+  - The program restarts with a half-full file. What does your count start from?
+  good: In a new writing part that counts the bytes and opens the next file before a line that won't fit. A line over the limit gets
+    a file of its own. The count starts from the open file's size. The hub and the front class need a way to ask for this kind. Levels, names and
+    formats don't change.
+- step: request-id
+  twist: request-context
+  first: Every line that one request writes should carry its request id, without every call passing it in. How?
+  push:
+  - The same thread serves the next request. What id do its lines carry?
+  - The request hands some work to another thread. What id do those lines carry?
+  good: A small store set once when the request starts, one value for each thread. The hub copies the id into the record after the level
+    check, and the pattern gets one more token. The id is cleared at the end of the request, and handed over with any work given to
+    another thread.
+- step: failed-write
+  first: The disk really is full, and the part that writes to the file throws. What does the shop's code see?
+  push:
+  - Half of the held lines were written before it failed. What happens to them the next time?
+  good: In the simple version the shop's own call throws and the places after it get nothing. Better, the place catches it, keeps the lines
+    that weren't written up to a limit, counts what it drops, and says no. The caller sees one place fewer. Lines already
+    written leave the list as they go, so none is written twice.
+wrong_roads:
+- says: Make the line first, then decide whether it's wanted
+  exposes: Every dropped message pays for a line, and nearly all messages are dropped.
+  case: The level is error, and the shop writes a thousand debug messages while it serves one page.
+  ask: How many lines did your code make, and how many did it keep?
+  shows: dropped@late
+- says: Keep levels as text and compare the text
+  exposes: Text compares by the alphabet, so error comes out below info and is dropped.
+  case: The level is info, and "disk full" arrives at error.
+  ask: Put your four words in the order your comparison sees. Where is error?
+  shows: by-name@words
+- says: A class for each place, one for the console and one for a file, and the shop calls the one it wants
+  exposes: The caller has to choose a place, and two places need a third class.
+  case: Omar wants the same line on his screen and in a file.
+  ask: Which of them does the cart call now?
+  shows: kinds@loggers
+- says: Copy the parent's level into a logger when it's made
+  exposes: A later change to the parent never reaches it.
+  case: shop.db is at debug when shop.db.pool is made. An hour later shop.db is set to info.
+  ask: The pool logs at debug now. Is it written?
+- says: Stop at the first logger that has a place, as for the level
+  exposes: A logger with a place of its own cuts itself off from the places above.
+  case: dbfile is attached to shop.db, and the console to root. shop.db logs a warning.
+  ask: Does Omar see it on the console?
+- says: Fill the pattern by replacing one token after another
+  exposes: Text that came from the message is searched again and changed.
+  case: A shopper's coupon text is the token for the level.
+  ask: Replace them one at a time for me, and read me the line after each. What did the shopper type?
+- says: Write the error at once, and leave the held lines waiting
+  exposes: The file shows the error before the lines that led to it.
+  case: Two orders are held in the file when "disk full" arrives.
+  ask: Read me the file from the top, after the next flush. Which came first?
+- says: A list that's safe for many threads is enough
+  exposes: Writing and clearing are still two steps, and a line can land between them.
+  case: The held lines have just been written, and the list isn't cleared yet. Order 62 arrives.
+  ask: Each of those steps is safe. What is in the list when it's cleared?
+levels:
+  mid: Finds a hub, a logger and a place, compares levels by rank, and checks the level before building anything, perhaps with a
+    nudge. Sends one message to several places and refuses bad input.
+  senior: Also keeps the two climbs apart without help, gives each place its own lowest level and format, and holds lines in the
+    place. Says which classes a change touches, and sees that two calls in one place can go wrong.
+  staff: Gets there early and spends the time on the gap between writing and clearing, where the lock belongs, and what a slow or failing
+    place does to the caller. Says what the returned number means in each version.
+rubric:
+- dimension: modelling
+  strong: The level check, the way up and the line are parts with one job each. Lowest level, format and held lines belong to the
+    place. The message travels as one small record.
+  weak: One class that does everything, or a class for each place that the shop has to pick from.
+  level:
+    mid: Reaches a logger, a hub and a place.
+    senior: Says who owns each setting, and why it isn't the logger's.
+    staff: Names what each class doesn't know, and keeps it that way under every change.
+- dimension: extensibility
+  strong: A new format or a new kind of place is a new class behind a one-method type, and they say what must change to make one.
+  weak: Each new rule is one more branch in log.
+  level:
+    mid: Adds a second kind of place once shown where it goes.
+    senior: Names the classes that change and the ones that stay, the code that makes the new part included.
+    staff: Says which change reaches furthest, and what it does to the meaning of log's answer.
+- dimension: correctness
+  strong: A dropped message builds nothing, a place met twice writes once, a token in a message stays as typed, and an error takes the held
+    lines out in order. Bad input gives false or 0.
+  weak: Lines made before the check, levels compared as text, repeated lines, or an error out of order.
+  level:
+    mid: Gets the levels and the count of places right.
+    senior: Gets the two climbs, the token in a message, and the change of size right.
+    staff: Finds the line lost between writing and clearing without a hint.
+- dimension: codeQuality
+  strong: Small classes named for their jobs, one home for a level's rank, and bad input answered in one class.
+  weak: Long methods with copied checks, and level names compared all over the code.
+  level:
+    mid: Readable methods with sensible names.
+    senior: No setting is kept twice, and reading one never changes another.
+    staff: Says what each class trusts its caller for.
+- dimension: testing
+  strong: Names the cases that catch people, the dropped message, the place met twice and the token in a message, and runs them early.
+  weak: Tests only one message to one place.
+  level:
+    mid: Tests a message above and below the level.
+    senior: Changes a parent's level after the child was used, and changes a pattern while a line waits.
+    staff: Says how to test a call that lands inside another.
+- dimension: communication
+  strong: Follows one message through the design, and says what breaks before each change.
+  weak: Talks about files and networks nobody asked for while the main call is unbuilt.
+  level:
+    mid: Explains a class when asked.
+    senior: Leads with the case that fails.
+    staff: Chooses what to leave out, and says so.
+notes: "Never hand over a fix. When a candidate is stuck, send one message through their classes and ask what happens to it
+  next. Let their own trace show the mistake.
+
+  Watch two things above all: whether the level check comes before any other work, and whether a place's settings live in the place.
+  If log has grown long, ask what would change for a new place, and wait.
+
+  Asked how often messages are dropped, give the answer above and stop. Don't add that the check must come first.
+
+  Two climbs look alike and are not. The level stops at the first logger that has one. The places are collected all the way up. If a
+  candidate mixes them up, ask for one message from shop.db with dbfile attached there.
+
+  Settled comparisons: checking in the caller is as cheap, but one forgotten check brings the noise back. A lock on the whole hub loses no
+  line, and makes everyone wait for a slow place. Replacing the message last saves the coupon and not a logger's name.
+
+  With two callers, the lost line needs a size the late line doesn't fill: the file holds up to five here, with one waiting. With a smaller
+  size, such as three, the late call fills the list and writes it, and lines come out twice. Both are the same fault. A late
+  line that lands while the held lines are still being written is written too in Python, and usually throws in Java.
+
+  Judge by what they reached alone; a step reached after a nudge counts a level lower."
