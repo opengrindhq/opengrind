@@ -5,7 +5,8 @@ def min_rooms(intervals: list[list[int]]) -> int:
     busy = best = 0
     i = j = 0
     while i < n:
-        if starts[i] < ends[j]:
+        start, end = starts[i], ends[j]
+        if start < end:  # at a tie the end goes first
             busy += 1
             best = max(best, busy)
             i += 1

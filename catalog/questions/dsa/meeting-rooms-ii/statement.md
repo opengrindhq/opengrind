@@ -2,6 +2,8 @@ Each meeting is a time span `[start, end]`. It runs from `start` up to, but not 
 
 Given the meetings, return the fewest rooms that let every meeting have a room while it runs. A room that is freed at the moment a meeting ends can be used by a meeting that starts at that same moment.
 
+<figure data-figure="question"></figure>
+
 ## Constraints
 
 - `1 <= intervals.length <= 10^4`

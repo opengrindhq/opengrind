@@ -15,7 +15,8 @@ public:
         sort(ends.begin(), ends.end());
         int busy = 0, best = 0, i = 0, j = 0;
         while (i < n) {
-            if (starts[i] < ends[j]) {
+            int start = starts[i], end = ends[j];
+            if (start < end) { // at a tie the end goes first
                 busy++;
                 best = max(best, busy);
                 i++;
