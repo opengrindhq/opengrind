@@ -45,6 +45,23 @@ struct SystemDesignPageView: NSViewRepresentable {
     var onScroll: (PageScroll) -> Void = { _ in }
     /// Scrolls to a step's section.
     var jump: SectionJump?
+    /// Takes the keyboard as each page loads, so ↑ and ↓ scroll it without a click first (the solution reader's).
+    var takesFocus = false
+
+    /// Puts the keyboard in the page's own scroller: `#doc` scrolls, not the document, so a page whose body has the focus moves only
+    /// once a click has picked the scroller. Left alone when something in the page already has it.
+    static let focusScript = """
+        (() => {
+          const doc = document.getElementById('doc');
+          if (!doc) { return; }
+          if (!doc.hasAttribute('tabindex')) {
+            doc.setAttribute('tabindex', '-1');
+            doc.style.outline = 'none';
+          }
+          const now = document.activeElement;
+          if (!now || now === document.body || now === document.documentElement) { doc.focus({ preventScroll: true }); }
+        })();
+        """
 
     /// Follows the scroll of a page of every step: how far down it is and which step's section is at the top, said only when either
     /// changes. `ogFollow` is given the sections once the page has loaded; `ogGo` scrolls to one.
@@ -183,6 +200,7 @@ struct SystemDesignPageView: NSViewRepresentable {
         context.coordinator.onScroll = onScroll
         context.coordinator.sections = sections
         context.coordinator.jumped = jump
+        context.coordinator.takesFocus = takesFocus
         context.coordinator.load(html, theme: theme, into: web)
         web.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
         return web
@@ -193,6 +211,11 @@ struct SystemDesignPageView: NSViewRepresentable {
         context.coordinator.onLanguage = onLanguage
         context.coordinator.onScroll = onScroll
         context.coordinator.zoom = zoom
+        context.coordinator.takesFocus = takesFocus
+        // Back from a figure, or anything else that left the window with no focus: the page takes it again.
+        if takesFocus, let window = web.window, window.firstResponder == nil || window.firstResponder === window {
+            context.coordinator.focus(web)
+        }
         if let wanted = zoom?.wrappedValue, abs(web.magnification - wanted) > 0.001 {
             web.setMagnification(wanted, centeredAt: CGPoint(x: web.bounds.midX, y: web.bounds.midY))
         }
@@ -210,6 +233,7 @@ struct SystemDesignPageView: NSViewRepresentable {
     }
 
     static func dismantleNSView(_ web: WKWebView, coordinator: Coordinator) {
+        coordinator.giveBackFocus()
         web.configuration.userContentController.removeAllScriptMessageHandlers(from: .defaultClient)
         web.navigationDelegate = nil
     }
@@ -221,6 +245,10 @@ struct SystemDesignPageView: NSViewRepresentable {
         var onScroll: (PageScroll) -> Void = { _ in }
         var sections: [PageSection] = []
         var jumped: SectionJump?
+        var takesFocus = false
+        /// What had the keyboard before the page took it (a practice room's editor under the reader), given it back as the page goes.
+        private weak var before: NSResponder?
+        private weak var window: NSWindow?
         let proxy = Proxy()
         let follower = PageThemeFollower()
         var zoom: Binding<CGFloat>?
@@ -255,6 +283,25 @@ struct SystemDesignPageView: NSViewRepresentable {
         func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
             follower.sync(in: webView, css: SystemDesignChapter.themeCSS(for:))
             follow(in: webView)
+            if takesFocus { focus(webView) }
+        }
+
+        func giveBackFocus() {
+            guard let window, let before, let view = before as? NSView, view.window === window else { return }
+            window.makeFirstResponder(view)
+        }
+
+        /// The keyboard to the page and, in it, to its scroller.
+        func focus(_ web: WKWebView) {
+            guard let window = web.window else { return }
+            if window.firstResponder !== web {
+                if self.window == nil, let now = window.firstResponder, now !== window {
+                    before = now
+                }
+                self.window = window
+                window.makeFirstResponder(web)
+            }
+            web.evaluateJavaScript(SystemDesignPageView.focusScript, in: nil, in: .defaultClient)
         }
 
         /// Gives the page its sections to follow; none, for a page of one step, and it says nothing.
