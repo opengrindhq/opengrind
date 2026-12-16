@@ -87,6 +87,8 @@ figures:
 - One idea a picture, built in stages: the tables (`setup`), then what the clause does (`answer`). A grid's group with `each: true` shows its rows one at a time on the lesson board, but has one sentence for all of them, so stage by idea, not by row.
 - YAML reads a bare `on`, `yes`, `no`, `off` and `null` as something else: write `"on":` as a key, and quote such a word as a value or a heading.
 - Figure and group ids are plain words that are not SQL keywords or column names, since the board shows titles, not ids.
+- Give every mark an `id`: two marks of the same kind and tone with none are taken for one, and only one is drawn.
+- A grid's `tones` that read a placeholder go inside `from`. The board refuses one text in two tones in the same column, so tint a row by a column whose values differ.
 
 ## Make every step teach
 
