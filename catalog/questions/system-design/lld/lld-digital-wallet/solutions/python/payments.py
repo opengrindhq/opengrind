@@ -1,6 +1,8 @@
 from dataclasses import dataclass
 from ledger import Entry
 
+MOST = 9_000_000_000_000_000  # paisa in all the wallets together
+
 
 @dataclass(frozen=True)
 class Pending:
@@ -21,16 +23,18 @@ class Payments:
         self.done = set()
         self.failed = []
         self.pending = {}
+        self.held = 0
 
     def top_up(self, wallet_id, card, paisa):
         wallet = self.wallets.find(wallet_id)
-        if wallet is None or card not in wallet.cards or paisa <= 0:
+        if wallet is None or card not in wallet.cards or paisa <= 0 or paisa > MOST - self.held:
             return False
         self.ledger.post([
             Entry("card:" + card, -paisa, f"to {wallet_id} {paisa}"),
             Entry(wallet_id, paisa, f"topup {paisa} {card}"),
         ])
         wallet.change(paisa)
+        self.held += paisa
         return True
 
     def check(self, source, target, paisa, ref):

@@ -51,7 +51,7 @@ Begin with the one thing the money will sit in. A Wallet remembers three facts: 
 
 {{figure: map@one-wallet}}
 
-The balance is a whole number of paisa, never a decimal number of rupees. A double, the usual decimal type, can't hold most fractions exactly: in one, 0.1 and 0.2 don't add to exactly 0.3. We promised every paisa. In Java the type is `long`, because an `int` stops at about two billion. A `long` goes to about 9.2 quintillion, and our code doesn't guard against going past that.
+The balance is a whole number of paisa, never a decimal number of rupees. A double, the usual decimal type, can't hold most fractions exactly: in one, 0.1 and 0.2 don't add to exactly 0.3. We promised every paisa. In Java the type is `long`, because an `int` stops at about two billion. Even a `long` wraps round to a negative number past about 9.2 quintillion, so all the wallets together may hold at most 9 quadrillion paisa.
 
 What about a User class for Leena and Omar? It would hold one name and do nothing. Add it on the day a person has something to do, such as logging in. Until then a person is the name on a wallet, and two wallets may carry the same name.
 
@@ -151,7 +151,7 @@ Every kind of move is a method of Payments, with the same shape: check the reque
 
 {{figure: top-up}}
 
-`change` is the wallet's one method. It adds to the balance, and does one thing more that waits for step 11. A wallet changes when told, and never decides whether it should. `topUp` doesn't read the answer from `post`, because it has just built a pair that must add to zero.
+`change` is the wallet's one method. It adds to the balance, and does one thing more that waits for step 11. A wallet changes when told, and never decides whether it should. `held` is all the money in the wallets. Only a top-up adds to it, so refusing a top-up that would pass the most we allow keeps every balance safe, and a transfer needs no such check. `topUp` doesn't read the answer from `post`, because it has just built a pair that must add to zero.
 
 DigitalWallet goes back to being a front. It makes the wallets, the ledger and Payments, and passes each call along. If there's no such wallet, it gives a plain answer, such as a balance of 0.
 

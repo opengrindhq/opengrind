@@ -7,11 +7,14 @@ import java.util.Set;
 
 /** Checks each request, records failures, and makes the money move as a balanced pair. */
 class Payments {
+    static final long MOST = 9_000_000_000_000_000L; // paisa in all the wallets together, far below where a long wraps
+
     private final Wallets wallets;
     private final Ledger ledger;
     private final Set<String> done = new HashSet<>();
     private final List<String> failed = new ArrayList<>();
     private final Map<String, Pending> pending = new HashMap<>();
+    private long held = 0;
 
     Payments(Wallets wallets, Ledger ledger) {
         this.wallets = wallets;
@@ -20,13 +23,14 @@ class Payments {
 
     boolean topUp(String walletId, String card, long paisa) {
         Wallet wallet = wallets.find(walletId);
-        if (wallet == null || !wallet.cards.contains(card) || paisa <= 0) {
+        if (wallet == null || !wallet.cards.contains(card) || paisa <= 0 || paisa > MOST - held) {
             return false;
         }
         ledger.post(List.of(
                 new Entry("card:" + card, -paisa, "to " + walletId + " " + paisa),
                 new Entry(walletId, paisa, "topup " + paisa + " " + card)));
         wallet.change(paisa);
+        held += paisa;
         return true;
     }
 
