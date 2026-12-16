@@ -12,8 +12,10 @@ def num_islands(grid):
             stack = [(r, c)]
             while stack:
                 y, x = stack.pop()
-                joined = [(ny, nx) for ny in (y - 1, y, y + 1) for nx in (x - 1, x, x + 1)
-                          if 0 <= ny < rows and 0 <= nx < cols and grid[ny][nx] == "1" and (ny, nx) not in seen]
-                seen.update(joined)
-                stack.extend(joined)
+                for dy in (-1, 0, 1):
+                    for dx in (-1, 0, 1):
+                        ny, nx = y + dy, x + dx
+                        if 0 <= ny < rows and 0 <= nx < cols and grid[ny][nx] == "1" and (ny, nx) not in seen:
+                            seen.add((ny, nx))
+                            stack.append((ny, nx))
     return count
