@@ -404,7 +404,8 @@ struct FullSolutionWindow: View {
                 .animation(.easeOut(duration: 0.2), value: index)
                 SystemDesignPageView(html: book.page(showsAll ? nil : shown), dark: colorScheme == .dark,
                                      onExpand: { expanded = $0 }, onLanguage: { language = $0 },
-                                     sections: following ? book.sections : [], onScroll: { scroll = $0 }, jump: jump)
+                                     sections: following ? book.sections : [], onScroll: { scroll = $0 }, jump: jump,
+                                     takesFocus: expanded == nil)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                 if !showsAll {
                     SolutionFoot(previous: index > 0 ? book.steps[index - 1] : nil,

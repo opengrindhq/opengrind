@@ -24,6 +24,7 @@ public sealed partial class StartSheet : UserControl, ISheetView
     private readonly ContentPresenter header = new() { HorizontalContentAlignment = HorizontalAlignment.Stretch };
     private readonly ScrollViewer scroller;
     private readonly FrameworkElement lowerRule;
+    private readonly SheetKeyboard keyboard;
     private DossierInspector? inspector;
     private SessionReadiness? shown;
     private bool? planLookedFor;
@@ -39,6 +40,7 @@ public sealed partial class StartSheet : UserControl, ISheetView
     {
         this.model = model;
         this.app = app;
+        keyboard = new SheetKeyboard(this);
         // The panel's colour of its own, so the sheet is the same drawn alone (the tour's picture) as in its dialog.
         column.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         column.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
@@ -180,16 +182,21 @@ public sealed partial class StartSheet : UserControl, ISheetView
 
     // Parts
 
+    /// Draws the sheet as its models are now, with the keyboard left on the control it is on.
     private void Show()
+    {
+        // The interviewer's notes are up already.
+        if (model.InspectedDossier is not null && inspector is not null) return;
+        keyboard.Redraw(Draw);
+    }
+
+    private void Draw()
     {
         // The interviewer's notes open in the sheet's place, and Done brings the sheet back as it was.
         if (model.InspectedDossier is { } dossier)
         {
-            if (inspector is null)
-            {
-                inspector = new DossierInspector(dossier, () => model.InspectedDossier = null);
-                Content = inspector;
-            }
+            inspector = new DossierInspector(dossier, () => model.InspectedDossier = null);
+            Content = inspector;
             return;
         }
         if (inspector is not null)
@@ -335,7 +342,12 @@ public sealed partial class StartSheet : UserControl, ISheetView
         return row;
     }
 
-    private static FrameworkElement Group(string title, UIElement content) => Ui.Column(8, new SectionLabel(title), content);
+    private static FrameworkElement Group(string title, UIElement content)
+    {
+        var group = Ui.Column(8, new SectionLabel(title), content);
+        group.Tag = new SheetPart(title);
+        return group;
+    }
 
     private enum Row { Language, Framework, Length, Strictness, Teaching, Talk, Voice, Audio, Model }
 
@@ -375,7 +387,9 @@ public sealed partial class StartSheet : UserControl, ISheetView
         for (var i = 0; i < rows.Count; i++)
         {
             if (i > 0) list.Children.Add(Hairline.Make());
-            list.Children.Add(OptionRow(rows[i], readiness));
+            var row = OptionRow(rows[i], readiness);
+            row.Tag = new SheetPart(rows[i].ToString());
+            list.Children.Add(row);
         }
         return new Border
         {
@@ -510,6 +524,8 @@ public sealed partial class StartSheet : UserControl, ISheetView
         label.Children.Add(startWords);
         if (canStart && !model.IsBusy) label.Children.Add(new KeyHint(KeyHint.Windows("↩"), KeyHint.StyleKind.OnAccent));
         var start = new OpenGrindButton(label, canStart ? OpenGrindButton.Kind.Primary : OpenGrindButton.Kind.Secondary, OpenGrindButton.Size.Medium);
+        // The same button whatever it says.
+        start.Tag = new SheetPart("Start");
         // A disabled button's shortcut doesn't fire, so Enter waits too.
         Sheet.Enable(start, canStart && !model.IsBusy);
         start.Click += (_, _) => Confirm();
