@@ -18,12 +18,17 @@ public:
                 while (!stack.empty()) {
                     int y = stack.back().first, x = stack.back().second;
                     stack.pop_back();
+                    // Land on one of its four sides that nobody marked yet joins the island.
+                    vector<pair<int, int>> joined;
                     for (int k = 0; k < 4; k++) {
                         int ny = y + dy[k], nx = x + dx[k];
                         if (ny >= 0 && ny < rows && nx >= 0 && nx < cols && grid[ny][nx] == '1' && !seen[ny][nx]) {
-                            seen[ny][nx] = true;
-                            stack.push_back(make_pair(ny, nx));
+                            joined.push_back(make_pair(ny, nx));
                         }
+                    }
+                    for (const pair<int, int>& cell : joined) {
+                        seen[cell.first][cell.second] = true;
+                        stack.push_back(cell);
                     }
                 }
             }

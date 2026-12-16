@@ -11,8 +11,9 @@ def num_islands(grid):
             stack = [(r, c)]
             while stack:
                 y, x = stack.pop()
-                for ny, nx in ((y - 1, x), (y + 1, x), (y, x - 1), (y, x + 1)):
-                    if 0 <= ny < rows and 0 <= nx < cols and grid[ny][nx] == "1" and (ny, nx) not in seen:
-                        seen.add((ny, nx))
-                        stack.append((ny, nx))
+                # Land on one of its four sides that nobody marked yet joins the island.
+                joined = [(ny, nx) for ny, nx in ((y - 1, x), (y + 1, x), (y, x - 1), (y, x + 1))
+                          if 0 <= ny < rows and 0 <= nx < cols and grid[ny][nx] == "1" and (ny, nx) not in seen]
+                seen.update(joined)
+                stack.extend(joined)
     return count
