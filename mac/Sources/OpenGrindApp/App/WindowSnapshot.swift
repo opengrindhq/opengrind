@@ -84,7 +84,7 @@ enum WindowSnapshot {
             }
         }
 
-        let webViews = descendants(of: root).compactMap { $0 as? WKWebView }.filter { !$0.isHiddenOrHasHiddenAncestor }
+        let webViews = descendants(of: root).compactMap { $0 as? WKWebView }.filter { !$0.isHiddenOrHasHiddenAncestor && !isClear($0) }
         webViewNotes = []
         for webView in webViews {
             // Only the part on screen: a statement page sized to its content inside a scroll
@@ -235,6 +235,11 @@ enum WindowSnapshot {
             + "(\(Int(frame.minX)), \(Int(frame.minY)), \(Int(frame.width))×\(Int(frame.height)))"
             + (view.isHidden ? " hidden" : "")
         return [line] + view.subviews.flatMap { tree($0, depth: depth + 1) }
+    }
+
+    /// Drawn at no opacity, by itself or an ancestor: a question page's tab kept out of sight under the one shown.
+    private static func isClear(_ view: NSView) -> Bool {
+        sequence(first: view, next: \.superview).contains { $0.alphaValue == 0 || $0.layer?.opacity == 0 }
     }
 
     private static func descendants(of view: NSView) -> [NSView] {
