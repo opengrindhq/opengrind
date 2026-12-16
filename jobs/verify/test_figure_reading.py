@@ -735,3 +735,25 @@ class PutAndNote(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class CallsBy(unittest.TestCase):
+    """{{run.$calls}}: each call carries $by, its caller's variables as they stood when the call was made (figure.json
+    builder.calls), so two calls one loop makes tell apart the choice that made each; a tree's from.edge reads it."""
+
+    TRACE = {"format": 1, "solution": "s", "test": "t", "language": "python", "entry": "pay", "frames": [
+        {"line": 1, "enter": {"fn": "pay", "text": "pay(2)", "args": [["rest", 2]]}},
+        {"line": 3, "set": {"coin": 1}},
+        {"line": 1, "enter": {"fn": "pay", "text": "pay(1)", "args": [["rest", 1]]}, "exit": None},
+        {"line": 3, "set": {"coin": 2}},
+        {"line": 1, "enter": {"fn": "pay", "text": "pay(0)", "args": [["rest", 0]]}, "exit": None},
+        {"line": 5, "exit": None}]}
+
+    def test_two_calls_from_one_loop_carry_the_coin_each_was_made_with(self):
+        import figure_reading as fr
+        state = ff.replay(self.TRACE, {"steps": "call", "fn": "pay"})[-1]
+        top = ff.calls_tree(state, "pay")[0]
+        self.assertEqual(top["$by"], {})   # the first call has no caller the run follows
+        self.assertEqual([(k["rest"], k["$by"]["coin"]) for k in top["$kids"]], [(1, 1), (0, 2)])
+        read = fr.run_calls(state, "pay", {})[0]
+        self.assertEqual([k["$by"]["coin"] for k in read["$kids"]], [1, 2])
