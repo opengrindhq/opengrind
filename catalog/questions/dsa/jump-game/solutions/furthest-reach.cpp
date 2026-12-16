@@ -11,7 +11,8 @@ public:
             if (i > reach) {
                 return false;
             }
-            reach = max(reach, i + nums[i]);
+            int far = i + nums[i];  // where the longest jump from here lands
+            reach = max(reach, far);
             if (reach >= last) {
                 return true;
             }
