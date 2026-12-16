@@ -44,6 +44,14 @@ const transparent = (c) => !c || c === "transparent" || c === "none";
  * @returns {{svg?: string, width?: number, height?: number, stages?: string[], problems: string[]}}
  */
 export function sketch(figure, { id, label, at, values, figures = [] }) {
+  return drawLaid(lay(figure, { values, figures }), { id, label, at });
+}
+
+/**
+ * The slow half of `sketch`: the figure laid out and inked at every stage. It doesn't depend on `at`, so a caller that draws one
+ * figure at each of its stages lays it out once and calls drawLaid for each (page/serve.mjs).
+ */
+export function lay(figure, { values, figures = [] } = {}) {
   // values: the question's estimates by id, and their words as the page writes them (estimateTexts); figures: the question's
   // other figures, which a part's of names (a sequence's actor that is a node of the system).
   const session = { room: "page", facts: null, values: values ?? { estimates: {} }, figures: [figure, ...figures] };
@@ -57,8 +65,6 @@ export function sketch(figure, { id, label, at, values, figures = [] }) {
   // A system network is drawn in the system look, unless it asks for the clean one.
   if (figure.form === "network" && figure.look !== "clean" && !laid.items.some((it) => it.sketch)) problems.push("the board draws it plain, not in the system look");
   const groups = first.groups;
-  const only = at === undefined ? null : groups.findIndex((g) => g.id === at);
-  if (only === -1) return { problems: [`the figure has no reveal group ${at}`] };
   const byKey = new Map(first.parts.map((p) => [p.key, p]));
   const inOf = (key) => byKey.get(key)?.group ?? 0;
   const outOf = (key) => leaves.get(key) ?? Infinity;
@@ -96,8 +102,15 @@ export function sketch(figure, { id, label, at, values, figures = [] }) {
   } finally {
     setPlainPen(was);
   }
-  const ids = groups.map((g) => g.id);
-  return { ...draw(drawn, { id, label, only, ids }), problems, stages: ids };
+  return { drawn, ids: groups.map((g) => g.id), problems };
+}
+
+/** What `lay` gave as one SVG: the whole figure, or with `at` one stage of it. It changes nothing it is given. */
+export function drawLaid({ drawn, ids, problems }, { id, label, at }) {
+  if (!drawn) return { problems: [...problems] };
+  const only = at === undefined ? null : ids.indexOf(at);
+  if (only === -1) return { problems: [`the figure has no reveal group ${at}`] };
+  return { ...draw(drawn, { id, label, only, ids }), problems: [...problems], stages: [...ids] };
 }
 
 /**

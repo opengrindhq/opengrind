@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { sketch } from "../../page/sketch.js";
+import { drawLaid, lay, sketch } from "../../page/sketch.js";
 
 const figure = {
   format: 1,
@@ -111,4 +111,14 @@ test("a picture's text shape fills its placeholders, and a network's labels foll
   assert.deepEqual(whole.problems, []);
   assert.match(whole.svg, /data-stages="a b"/);
   assert.notEqual(sketch(net, { id: "n1", label: "jobs", at: "a" }).svg, sketch(net, { id: "n1", label: "jobs", at: "b" }).svg);
+});
+
+test("a figure laid out once draws each of its stages as a fresh layout does", () => {
+  const staged = { ...figure, reveal: [{ id: "take", show: ["app", "gw", "orders", "db"] }, { id: "read", show: ["reads"] }, { id: "tell", show: ["q"] }] };
+  const laid = lay(staged);
+  for (const at of ["take", "read", "tell", undefined, "take", "nowhere"]) {
+    const options = { id: "f1", label: "The whole system", ...(at ? { at } : {}) };
+    assert.deepEqual(drawLaid(laid, options), sketch(staged, options), String(at));
+  }
+  assert.ok(drawLaid(laid, { id: "f1", label: "x", at: "read" }).svg);
 });
