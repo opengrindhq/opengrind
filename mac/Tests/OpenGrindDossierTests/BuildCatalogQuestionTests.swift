@@ -39,6 +39,22 @@ struct BuildCatalogQuestionTests {
         #expect(dossier.format == .coding)
     }
 
+    /// A coding page keeps its solution's pictures and the text that places them apart from figures and editorial, which an
+    /// app released before them reads; this app reads them back together.
+    @Test func placedFiguresAndTextAreReadBackTogether() throws {
+        let page = #"""
+        {"id": "q", "title": "Q", "summary": "S.", "difficulty": "easy", "topics": {"primary": "dsa/arrays"}, "statement": "S.",
+         "figures": [{"id": "s", "kind": "drawn", "caption": "", "alt": "", "svg": "<svg/>", "at": "statement"}],
+         "placedFigures": [{"id": "walk", "kind": "drawn", "caption": "", "alt": "", "svg": "<svg/>", "at": "solution", "steps": 3}],
+         "editorial": "Idea.", "editorialPlaced": "Idea.\n\n<figure data-figure=\"walk\"></figure>"}
+        """#
+        let q = try CatalogQuestion.decode(Data(page.utf8))
+        #expect(q.solutionText == "Idea.\n\n<figure data-figure=\"walk\"></figure>")
+        #expect(q.solutionFigures.map(\.id) == ["walk"])
+        #expect(q.statementFigures.map(\.id) == ["s"])
+        #expect(q.editorial == "Idea.", "the text without figure tags, which Sam reads")
+    }
+
     @Test func narrowingKeepsOnlyTheStagesReached() throws {
         let dossier = try CatalogQuestion.decode(Data(Self.page.utf8)).dossier()
         let fill = dossier.forBuildStage(through: "fill")

@@ -33,6 +33,10 @@ public sealed partial record CatalogQuestion
     public InterviewType? Interview { get; set; }
     public SolutionsType? Solutions { get; set; }
     public string? Editorial { get; set; }
+    /// The solution's text with its figure lines, and the pictures they place. Apart from Editorial and Figures, which an
+    /// app released before them reads, so that app never shows the tags or the pictures (docs/catalog-format.md).
+    public string? EditorialPlaced { get; set; }
+    public List<Figure>? PlacedFigures { get; set; }
     public TestsType? Tests { get; set; }
     public bool? Stub { get; set; }
     /// A SQL question: the tables the candidate sees and how a result is judged. Such a question has no signature;
@@ -142,9 +146,12 @@ public sealed partial record CatalogQuestion
     /// The figures shown with the statement: all but those the solution's text places.
     public List<Figure> StatementFigures => [.. (Figures ?? []).Where(f => f.At != "solution")];
 
+    /// The solution's text as its pages read it: with the lines that place its figures, when it has any.
+    public string? SolutionText => EditorialPlaced ?? Editorial;
+
     /// The figures the solution's text places, drawn by the build, as its pages show them.
     public List<StatementFigure> SolutionFigures =>
-        [.. (Figures ?? []).Where(f => f.At == "solution" && f.Kind == "drawn" && f.Svg is not null)
+        [.. (Figures ?? []).Concat(PlacedFigures ?? []).Where(f => f.At == "solution" && f.Kind == "drawn" && f.Svg is not null)
             .Select(f => new StatementFigure(f.Id, f.Svg!, f.Caption, f.Alt, drawn: true, steps: f.Steps, opens: f.Opens))];
 
     /// `Interview` in Swift.
