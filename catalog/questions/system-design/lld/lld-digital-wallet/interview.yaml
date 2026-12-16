@@ -1,0 +1,273 @@
+# The interviewer's notes for Digital Wallet, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: Let's design a digital wallet. People open wallets, add money from a linked card, and send money to other wallets.
+  Say Leena and Omar share one wallet, W-1. She adds 70,000 paisa, which is 700 rupees, from her card c1, and they pay Ravi and Zoya from it. Every
+  paisa must be accounted for. Which classes would you start with?
+clarifications:
+- ask: What unit is money in?
+  answer: Whole paisa, and an amount must be above 0.
+- ask: What happens to a request that can't be carried out?
+  answer: It moves no money. A transfer says why, and the other calls say false or an empty string. Nothing throws.
+- ask: How are wallets named, and can one person have several?
+  answer: W-1, W-2 and so on, in the order they're opened. A person can have as many as they like. Wallets are never removed.
+  shows: route
+- ask: What is a card?
+  answer: Only a name. Money comes only from a card linked to that wallet, and one card may be linked to several wallets.
+- ask: When can a transfer fail?
+  answer: An empty ref, a ref already used, a missing wallet, the same wallet twice, a bad amount, or too little money. Checked
+    in that order, and the first that applies is the answer.
+- ask: What is a ref?
+  answer: A name the caller gives each payment. Once it has moved money, the same ref never moves money again. One that was refused may be used again.
+- ask: Does a failed transfer leave a trace?
+  answer: Yes, one line with the ref and the reason. An empty ref and a used one leave none. No wallet's history changes.
+- ask: May someone spend more than they have and pay it back later?
+  answer: No. A wallet never goes below 0, though it can be emptied to exactly 0.
+- ask: Can two payments leave one wallet at once?
+  answer: Yes. Our tests make one call at a time, though, so a test must be able to show what happens.
+- ask: What should a payment hear if its wallet changed after it was checked?
+  answer: Conflict, and nothing moves. That holds even if the wallet still has enough. The caller begins again.
+- ask: Do we save to a disk?
+  answer: No, everything is in memory. We may talk about it at the end.
+entities:
+- class: Wallet
+  responsibility: Holds its id, its owner's name, its linked cards, its balance and a version that rises on every change.
+- class: Wallets
+  responsibility: Opens wallets, gives out ids, finds a wallet by its id, and links cards.
+- class: Entry
+  responsibility: One end of a move, with an account, a signed amount and a line people can read.
+- class: Ledger
+  responsibility: Keeps every entry. Takes a whole move at once, and only if it adds to zero. Adds up entries.
+- class: Payments
+  responsibility: Checks each request, records refusals, remembers used refs, posts the entries and changes the balances.
+- class: Pending
+  responsibility: A transfer a thread has checked and not yet made, with the version it saw.
+- class: DigitalWallet
+  responsibility: The thin class callers use. Makes the three parts and passes each call along.
+  optional: true
+path:
+- phase: 'Scope: the unit, the refusals, the ref'
+  minutes: 5
+  steps: []
+- phase: The wallet, how it's found, and its cards
+  minutes: 7
+  steps: [one-wallet, linked-card]
+- phase: Where money comes from, and who may move it
+  minutes: 10
+  steps: [two-sides, whole-batch, one-mover]
+- phase: Sending money, and checking the books
+  minutes: 8
+  steps: [send-money, check-the-books]
+- phase: Refusals, and a request that arrives twice
+  minutes: 5
+  steps: [refused, used-ref]
+- phase: Two payments at once, then a change or two if time allows
+  minutes: 10
+  steps: [two-halves, what-it-saw]
+probes:
+- step: one-wallet
+  stage: wallets
+  first: Leena opens a wallet for the flat. What does your code remember about it, and in what type is the money?
+  push:
+  - What would a User object do in your design?
+  good: An id, an owner's name and a balance, as a whole number of paisa in a 64-bit integer. Says why not a decimal type. A person is a name
+    until they have something to do.
+- step: linked-card
+  stage: wallets
+  first: Add 70,000 to W-2 from card c1. That card is linked to W-1. What happens?
+  push:
+  - Someone opens a wallet with no owner, then Zoya opens one. What id does she get?
+  - Link c1 to W-1 a second time. What comes back?
+  good: Finds W-2 by its id, sees that c1 isn't among W-2's own cards, and answers false. The refused open uses no id, so Zoya gets the next
+    number. Linking a card again is false.
+- step: two-sides
+  stage: wallets
+  first: W-1 went from 0 to 70,000. Omar asks where the money came from. What have you written down?
+  push:
+  - How would you tell a real top-up from a bug that only raised the number?
+  good: Two entries, -70,000 for the card and +70,000 for W-1, which add to zero. Treats the card as a named place like any other, and says
+    that its negative sum is what has come in through it.
+- step: whole-batch
+  stage: wallets
+  first: A new top-up method writes -70,000 for the card and +7,000 for the wallet. What does your code do?
+  push:
+  - The two amounts match, but the wrong wallet is named. Who notices?
+  good: The class that keeps the entries takes the whole move, adds it up, gets -63,000 and refuses all of it. Says that a wrong wallet still
+    adds to zero, so that check belongs elsewhere.
+- step: one-mover
+  stage: wallets
+  first: Your balance is one record and your entries are another. A colleague adds a welcome gift of 500. Show me what they'd write, and where.
+  push:
+  - What if they only raise the number?
+  - Why keep a balance at all?
+  good: One method in the class that makes every move, which posts a pair and changes the balance. Raising the number alone leaves 70,500 against
+    70,000. Keeping the balance saves adding up all the entries on every payment; dropping it is fair for a small app.
+- step: send-money
+  stage: transfers
+  first: W-1 holds 50,000. Someone sends 90,000 from W-1 to W-9, and there is no W-9. What do they hear, and what has changed?
+  push:
+  - Now 50,001 to W-2, then 50,000 to W-2. What does each one get?
+  - What in your code could fail after the first balance has changed?
+  good: no-wallet, since that check comes before the amount is compared, and nothing has changed. 50,001 is insufficient. 50,000 is ok and
+    leaves 0. All checks run before the first change, and nothing after them can be refused.
+- step: check-the-books
+  stage: transfers
+  first: How would you prove that the balances are right?
+  push:
+  - A bug adds 500 to W-1's balance and writes nothing else. Does your check say so?
+  good: All entries add to zero, and each wallet's entries add up to its balance. The first sum misses the 500 and the second catches it.
+    The history comes from the same entries, with no copy.
+- step: refused
+  stage: transfers
+  first: Omar's payment of 60,000 is refused. Support wants to see that he tried. Where do they look?
+  push:
+  - What does W-1's history show after that, and what does it add up to?
+  good: A separate list with a line 'repair-1 insufficient'. The history is unchanged and adds up to 50,000.
+- step: used-ref
+  stage: transfers
+  first: Leena's phone sends the same payment twice, 20,000 to Ravi with the ref veg-1. What happens?
+  push:
+  - The second one has the same ref and another amount. What now?
+  - Omar's repair-1 was refused for too little money. He adds money and sends repair-1 again. What does he hear?
+  good: The second hears duplicate and nothing changes, whatever the amount or the wallets. A ref is remembered only when it moves money, so
+    repair-1 is tried again and can be ok.
+- step: two-halves
+  stage: versions
+  first: W-1 holds 50,000. Leena sends 30,000 to Ravi and Omar sends 30,000 to Zoya at the same moment. Walk me through what your code does.
+  push:
+  - What do your sums over the entries say afterwards?
+  - Our tests make one call at a time. How would a test show this?
+  - Leena's first half goes through and her phone dies. What is stuck?
+  good: Both can check before either pays, so W-1 ends at -10,000, and both sums still agree. Cuts the transfer in two, a check and a payment, so a
+    test can put one call between the others. A first half with no second leaves only that thread busy. No money has moved, and the ref can still be used.
+- step: what-it-saw
+  stage: versions
+  first: Omar's check is out of date by the time he pays. How does he find out, and what does he do then?
+  push:
+  - Between his check and his payment, 10,000 leaves the wallet and comes back. What should he hear?
+  - 10,000 arrives for Zoya in between. Should that matter to him?
+  - Two of these second halves really run at the same instant. Is yours still right?
+  good: A number on the wallet that rises on every change. The first half notes it and the second compares. If it differs, conflict, nothing moves,
+    and he begins again. Money out and back is a conflict too, since the wallet changed. Only the sender's wallet counts. On real threads the
+    compare and the change must be one step, under a lock or in one database update.
+- step: refund
+  twist: refund
+  first: A transfer can be refunded later. How is that added?
+  push:
+  - Ravi has already spent the money. What happens?
+  - The refund is asked for twice. What does the second one get?
+  good: One more pair the other way, and the old entries stay. Keeps, for each ref, the wallets, the amount and whether it was given back, so it happens
+    once. If Ravi's wallet holds too little, it's refused, since no wallet goes below 0.
+- step: cashback
+  twist: cashback
+  first: The company pays 2 percent cashback into the sender's wallet after some transfers. Where does that go?
+  push:
+  - 2 percent of 20,030 isn't a whole number of paisa. What do you pay?
+  - Which of your records change when it's paid?
+  good: A pair from an account of the company, 400 on 20,000, posted by the class that moves money, which also raises the wallet. A small rule decides the
+    amount, rounded down, so 400 on 20,030 as well. The checks don't change, and both ways of paying get it.
+- step: spending-limit
+  twist: spending-limit
+  first: Each wallet gets a daily spending limit. What changes?
+  push:
+  - The limit is 60,000 and 20,000 has gone today. Leena and Omar each send 30,000 at once. Can both go through?
+  - How does a test say which day it is?
+  good: One more check beside the others, with the sum of each wallet's day kept in a class of its own. The day is an argument. Both pass the check, but the second to
+    commit finds the wallet changed, begins again, and is over the limit.
+- step: currencies
+  twist: currencies
+  first: Wallets can hold rupees or dirhams, and a transfer between them converts. What changes?
+  push:
+  - What does your check on the entries add up now?
+  good: Each entry carries a currency, and a move adds to zero in each currency by itself. Four entries, through the company's account in each. The rate and
+    the rounding are stated in a class of their own. Says that this change reaches most classes.
+wrong_roads:
+- says: Money as a decimal number of rupees
+  exposes: Sums drift, because most fractions can't be stored exactly.
+  case: 0.1 and 0.2 are added in a double.
+  ask: Add 0.1 and 0.2 in a double. What do you get?
+- says: A top-up only raises the balance, with one line in a history
+  exposes: Nothing shows where the money came from, so a bug looks like a top-up.
+  case: W-1 goes from 0 to 70,000.
+  ask: Where did that 70,000 leave from, and where is that written?
+  shows: two-ends@number
+- says: A class for each kind of move, such as Deposit, Transfer and Refund
+  exposes: They differ only in which two places they name, and each must remember both ends.
+  case: A welcome gift is added next month.
+  ask: What does your Transfer class do that your Deposit class doesn't?
+- says: Take the money from the sender first, then look for the receiver
+  exposes: The sender is out of money when the receiver isn't there, and putting it back is a second move that can go wrong.
+  case: Leena sends 20,000 to W-9, and there is no W-9.
+  ask: Your code has just found out that W-9 doesn't exist. What does W-1 hold at that moment?
+- says: The check on the entries will catch two payments that spend the same money
+  exposes: Each payment is a good pair, so every sum still agrees while the wallet is below zero.
+  case: W-1 holds 50,000, and two payments of 30,000 both pass their check.
+  ask: Write down the entries of the second payment. What do they add up to?
+- says: Remember the balance at the check, and compare it before paying
+  exposes: It can't see a wallet that changed and changed back.
+  case: 10,000 leaves W-1 and comes back between Omar's check and his payment.
+  ask: What does his second half compare, and what does it find?
+levels:
+  mid: Finds the wallet, the class that looks it up and the entries. Gets the checks in order, moves money only after them, and
+    sees that two payments at once go wrong when shown the order of calls.
+  senior: Also keeps every move in one class, refuses a move that doesn't add to zero, and keeps refusals apart from the history. Finds the order of calls that
+    breaks the transfer, and adds a version.
+  staff: Says early that the books and the race need two different guards. Compares the ways to notice a change, says what a conflict costs the
+    caller, and what real threads and a database add.
+rubric:
+- dimension: modelling
+  strong: A move is two entries, and a card is an account like any other. The ledger knows names and amounts only.
+  weak: A class for each kind of move, or a balance with no record behind it.
+  level:
+    mid: Reaches a wallet, a class that finds it, and a record of each move.
+    senior: Writes both ends of every move, and keeps the ledger free of wallet rules.
+    staff: Says which class owns each rule, and why, without being asked.
+- dimension: extensibility
+  strong: A refund or a cashback is one more pair through the same class. Names what changes and what stays for each change.
+  weak: Edits old entries for a refund, or adds money from nowhere for a cashback.
+  level:
+    mid: Adds a refund once shown that it's a pair the other way.
+    senior: Names the company's account for a cashback, and the new class that decides the amount.
+    staff: Says why a second currency reaches furthest, and what adds to zero then.
+- dimension: correctness
+  strong: Every check runs before any change. Exactly the whole balance is fine. Two payments at once can't spend the same money.
+  weak: Money taken before the receiver is found, or a wallet below zero.
+  level:
+    mid: Orders the checks and refuses bad input.
+    senior: Gets the used ref, the refused ref, and the out-of-date check right.
+    staff: Handles money that leaves and comes back, and two second halves on real threads.
+- dimension: codeQuality
+  strong: One method posts and changes both balances. Short methods with plain names.
+  weak: Balances changed in several classes, or the checks written twice.
+  level:
+    mid: Readable methods with sensible names.
+    senior: Both ways of paying share one set of checks and one move.
+    staff: Says which rule the code can't enforce, and who must keep it.
+- dimension: testing
+  strong: Runs the flat's story aloud with balances after each call, and writes the order of two payments as a test.
+  weak: Says it works, or tests only payments that succeed.
+  level:
+    mid: Traces a top-up and a transfer when asked.
+    senior: Picks one paisa too many, a request with two faults, and a ref used twice.
+    staff: Turns two threads into a list of calls that a test can repeat.
+- dimension: communication
+  strong: Follows the money, says what breaks before each change, and keeps to the time.
+  weak: Draws the final picture first, and can't say what each part is for.
+  level:
+    mid: Explains a class when asked.
+    senior: Leads with the case that fails.
+    staff: Chooses what to leave out, and says so.
+notes: "Never hand over a fix. When a candidate is stuck, follow one payment and ask what each record says after each call.
+
+  Don't say early that the sums still agree after two payments at once. Let them expect the books to catch it, then ask for the entries.
+
+  The numbers of the race: W-1 is at 50,000 and has changed twice. W-2 already holds 20,000, and W-3 holds nothing. Leena's second half leaves 20,000. Omar's hears conflict. If he begins again he hears
+  insufficient. After 10,000 more he begins and commits, and W-1 holds exactly 0.
+
+  If a first half is left waiting and the same ref pays from the same wallet in another call, the late second half hears conflict, since the wallet
+  changed. If the ref paid from another wallet into this one, this one changed too, so it's conflict again. It hears duplicate only if that payment never touched this wallet. Either way nothing moves twice.
+
+  Settled comparisons: checking the balance again before paying does stop the bug at -10,000. It falls short only because any change must be a
+  conflict. Comparing balances misses money out and back. A lock held from check to payment is right too, but a silent phone keeps the wallet shut.
+  Dropping the balance and adding up entries is fair, and slow as the list grows; it doesn't stop the race by itself.
+
+  Good for a first round: keep the last ten minutes for two payments at once. Judge by what they reached alone; a step reached after a nudge counts a level lower."
