@@ -88,6 +88,13 @@ public enum FigureSanitizer {
         public var text: [String]
         /// Themed-class problems: legal, but the figure won't look right in one appearance.
         public var styleProblems: [String]
+
+        public init(clean: String?, problems: [String], text: [String], styleProblems: [String]) {
+            self.clean = clean
+            self.problems = problems
+            self.text = text
+            self.styleProblems = styleProblems
+        }
     }
 
     public static func sanitize(_ svg: String) -> Result {
