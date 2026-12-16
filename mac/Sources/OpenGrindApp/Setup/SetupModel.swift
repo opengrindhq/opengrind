@@ -182,7 +182,7 @@ final class SetupModel: Identifiable {
         if run != nil { return [.practice] }
         // A random pick is an interview: Learn or Practice would name the question in the room.
         if isRandom { return [.interview] }
-        return [SessionKind.learn, .practice, .interview].filter { kind in
+        return SessionKind.allCases.filter { kind in
             if isDesign { return kind != .practice && entry.supports(kind) }
             if codebase != nil { return kind == .practice || kind == .interview && entry.supports(.interview) }
             return entry.supports(kind)

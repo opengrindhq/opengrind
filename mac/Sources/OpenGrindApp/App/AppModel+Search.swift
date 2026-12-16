@@ -19,6 +19,9 @@ extension AppModel {
             || roomLeave != nil || helpStart != nil || setup != nil
     }
 
+    /// The search box or a sheet is over the page: nothing may open on it.
+    var isPageCovered: Bool { searchBox != nil || isSheetUp }
+
     /// Whether a menu command may change the page or start something: not under a room or a setup that is connecting, and not under a sheet.
     /// The sheets a page holds itself (Flag, "I was asked this too", a report's transcript) the model can't see, and the page would go away
     /// with its sheet and whatever was typed in it. The window can.

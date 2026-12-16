@@ -151,7 +151,7 @@ Kept short on purpose: long scripted teaching notes slow the mentor down.
 - **solutions.yaml** lists the `approaches`, slowest first. Each has a name, idea, time, space, key insight, common bugs and its code files. `tooSlowFor` lists the tests where it exceeds the time limit; the verifier measures this with `--fill` where the question is written, nobody guesses it. At least one optimal approach has code in all four languages, and that one is shown in each language.
 - **wrongApproaches** each have the idea, why it fails, the hidden test it fails (`counterexample`), how to say that test out loud (`say`), a question that leads the candidate to see it (`probe`), and code in `wrong/`.
 - No approach or wrong idea is called `yours` or `given`: on the board those name the learner's own code and values said in a session.
-- **editorial.md** is what users read in the Solutions tab: each approach explained, with a walkthrough of one example.
+- **editorial.md** is what users read from Solution on the question's page: each approach explained, with a walkthrough of one example.
 
 ## Types
 
@@ -475,7 +475,7 @@ questions/system-design/lld/<id>/
 | `requirements` | What must be true, the question that reveals it and the answer to that question | rooms |
 | `stages` | The order the work comes in | rooms, CI |
 | `twists` | What changes afterwards, and what a strong answer touches; one may name a stage that builds it | rooms |
-| `design` | `overview`: the reference design in one paragraph, and nothing else. The solution is the chapter; a question without one has no solution yet | Solutions, report |
+| `design` | `overview`: the reference design in one paragraph, and nothing else. The solution is the chapter; a question without one has no solution yet | Solution, report |
 | `hints` | A ladder, like a DSA question's, about the approach or the first stage only: a hint isn't tied to a stage, so a later stage's content would give it away | Practice |
 
 **Why tests are in folders per stage:** a stage's tests are what make it a stage. They have the same two files as a DSA question, and the build joins them into one list with each test naming its stage, so hidden tests are served the way every other question's are.

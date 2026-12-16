@@ -4,62 +4,40 @@ using Microsoft.UI.Text;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
+using OpenGrind.Core;
+using OpenGrind.Dossier;
 #endif
 using OpenGrind.Session;
 
 namespace OpenGrind.App;
 
 #if !OG_PURE
-/// A DSA or SQL question's Solutions tab: the card that lists the solution's steps, the approaches' names held back until it is first
-/// opened, and opens it across the whole window.
-public sealed partial class QuestionSolutionsTab : UserControl
+/// What a question's page opens as its solution: a DSA or SQL question's approaches with the question and the hints before them, a Build
+/// question's chapter in the format picked, or a Codebase question's chapter, loaded only once it is asked for.
+public static class QuestionSolutions
 {
-    public QuestionSolutionsTab(AppModel app, CatalogEntry entry, QuestionPageData page, SolutionPlace place, Action retry, bool revealed, Action reveal)
+    /// `loadHeldBack` reads what a Codebase question holds back. The page keeps what it read, as this is asked again on each change.
+    public static SolutionOpener.Source Source(AppModel app, CatalogEntry entry, QuestionPageData page, SolutionPlace place, Func<Task<CodebaseHeldBack>> loadHeldBack)
     {
-        if (QuestionTabRequest.Shared.RevealsSolutions && !revealed) reveal();
-        var solution = new ApproachSolution(page.Question, page.Dossier);
-        FrameworkElement content;
-        if (page.IsLoading)
+        if (!entry.ListsSolution) return new SolutionOpener.Source.None();
+        PageSolution Solution(string category, PageSolution.Kind kind) => new(entry.Title, category, kind, place) { Practice = Practice(app, entry) };
+        if (entry.IsCodebase)
         {
-            content = new LoadingSkeleton(LoadingSkeleton.ShapeType.Text, inset: false) { Margin = new Thickness(26, 22, 26, 0) };
+            return new SolutionOpener.Source.HeldBack(async () => Solution("Codebase", new PageSolution.Kind.Codebase(entry, await loadHeldBack())));
         }
-        else if (page.FailureValue is { } failure)
+        if (page.IsLoading) return new SolutionOpener.Source.Reading();
+        if (page.FailureValue is { } failure) return new SolutionOpener.Source.Failed(failure.Message);
+        // A Build question's solution is its chapter; one without a chapter has none yet.
+        if (entry.IsBuild)
         {
-            content = Padded(QuestionUnavailableNote.Make(failure, retry));
+            return page.Question is { Chapter: { Offered.Count: > 0 } chapter } question
+                ? new SolutionOpener.Source.Ready(Solution("Build", new PageSolution.Kind.Build(entry, question, chapter)))
+                : new SolutionOpener.Source.None();
         }
-        else if (entry.Formats.Count > 0)
-        {
-            // A Build question's solution is its chapter, which has its own tab; one without a chapter has none yet.
-            content = Padded(NoSolutionYet.Make());
-        }
-        else if (solution.IsEmpty)
-        {
-            content = Padded(new EmptyNote("lightbulb", "No solutions yet",
-                entry.IsPlayable ? "None are published for this question yet." : "This question isn't written up yet, so it has no solutions."));
-        }
-        else
-        {
-            var hints = Hints(page);
-            var statement = page.Statement;
-            var steps = ApproachSteps.Steps(solution, hints.Count, statement is not null);
-            var hidesNames = !revealed && solution.Approaches.Count > 1;
-            var category = entry.IsSQL ? "SQL" : "DSA";
-            content = new SolutionCard(category,
-                [.. steps.Select(s => hidesNames ? new ChapterStep(s.Number, s.CardTitle, s.CardTitle, s.Detail) : s.ChapterStep())], place, () =>
-                {
-                    if (!revealed) reveal();
-                    app.FullSolution = new PageSolution(entry.Title, category,
-                        new PageSolution.Kind.Approaches(solution, statement is null ? null : statement with { Title = entry.Title }, hints), place)
-                    {
-                        Practice = Practice(app, entry),
-                    };
-                }, hintsStep: steps.FirstOrDefault(s => s.KindValue is ApproachSteps.Kind.Hints)?.Number,
-                fine: hidesNames ? "Approach names stay hidden until you open them." : null);
-        }
-        Content = content;
-        HorizontalContentAlignment = HorizontalAlignment.Stretch;
-        VerticalContentAlignment = VerticalAlignment.Stretch;
-        IsTabStop = false;
+        var approaches = new ApproachSolution(page.Question, page.Dossier);
+        if (approaches.IsEmpty) return new SolutionOpener.Source.None();
+        var statement = page.Statement is { } read ? read with { Title = entry.Title } : null;
+        return new SolutionOpener.Source.Ready(Solution(entry.IsSQL ? "SQL" : "DSA", new PageSolution.Kind.Approaches(approaches, statement, Hints(page))));
     }
 
     /// The question's hints, gentlest first.
@@ -76,14 +54,6 @@ public sealed partial class QuestionSolutionsTab : UserControl
             app.FullSolution = null;
             app.StartSession(entry.Id, SessionKind.Practice);
         };
-    }
-
-    /// Where a note sits when the tab has no page to show.
-    private static FrameworkElement Padded(FrameworkElement note)
-    {
-        note.Margin = new Thickness(26, 42, 26, 0);
-        note.VerticalAlignment = VerticalAlignment.Top;
-        return note;
     }
 }
 

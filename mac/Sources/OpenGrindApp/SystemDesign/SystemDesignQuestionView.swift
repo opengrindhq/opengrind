@@ -17,20 +17,17 @@ enum SystemDesignPageWords {
 
 /// A System Design question's page, the same shape as a DSA question's: what it is and the ways
 /// into it, then its tabs, and beside them your status, its lists and the variants asked. Asked at
-/// is always there, as on every question. A tab with nothing else to show isn't: no solution, no
-/// Solutions tab; no Learn or Interview, so no attempts to list (practice isn't recorded).
-/// A question with fewer ways in says so under its title, instead of offering controls that do nothing.
+/// is always there, as on every question. A tab with nothing to show isn't: no Learn or Interview, so no
+/// attempts to list (practice isn't recorded). A question with fewer ways in says so under its title, instead of offering controls that do nothing.
 struct SystemDesignQuestionView: View {
     @Bindable var app: AppModel
     let id: String
     @State private var tab: QuestionTabRequest.Tab
     @AppStorage(QuestionAskedAtTab.windowKey) private var evidenceWindow = EvidenceWindow.months12
     @State private var page = SystemDesignQuestionPage()
-    /// The solution once shown stays shown for this question: leaving the tab, or the page and coming Back, doesn't hide it.
-    @State private var revealed: Bool
     @State private var expanded: ExpandedFigure?
-    /// Where the solution is being read, across the window: the Solutions tab's card offers to continue there.
-    @State private var solutionPlace: SolutionPlace
+    /// Opens the solution across the window, at the place it was left: the Solution tile offers to continue there.
+    @State private var opener: SolutionOpener
     /// Who asked it, for the Asked at tab and the variants beside the page. Nil while loading.
     @State private var sightings: [Sighting]?
     @State private var isTapPresented = false
@@ -41,23 +38,22 @@ struct SystemDesignQuestionView: View {
         self.app = app
         self.id = id
         _tab = State(initialValue: app.memo("tab").flatMap(QuestionTabRequest.Tab.init(rawValue:)) ?? .problem)
-        _revealed = State(initialValue: app.memo("revealed") == "1")
-        _solutionPlace = State(initialValue: SolutionPlace(app: app))
+        _opener = State(initialValue: SolutionOpener(place: SolutionPlace(app: app)))
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             PageHeader(app: app) { DeckBar(app: app, id: id) }
             if let listing = app.systemDesign.listing(id) {
-                SystemDesignQuestionHeader(app: app, listing: listing)
+                SystemDesignQuestionHeader(app: app, listing: listing, solution: solutionTile(listing), resumesAt: opener.place.resumesAt)
                     .padding(.horizontal, 26)
                     .padding(.top, 6)
                     .padding(.bottom, 16)
                 QuestionTabBar(tab: shownTab(listing), tabs: tabs(listing), counts: [.askedAt: QuestionAskedAtTab.tabCount(app.questionEvidence(id), stored: evidenceWindow), .attempts: attempts.count])
                 let shown = shownTab(listing).wrappedValue
                 if let entry = app.entry(id) {
-                    // The problem is one written page; a table or a list of attempts has a use for the width. The solutions are read without the panel.
-                    ResizableSplit(width: shown == .askedAt || shown == .attempts ? .questionSide : .questionSideOfReading, showsSide: shown != .solutions, name: "the side panel") {
+                    // The problem is one written page; a table or a list of attempts has a use for the width.
+                    ResizableSplit(width: shown == .askedAt || shown == .attempts ? .questionSide : .questionSideOfReading, name: "the side panel") {
                         content(listing)
                             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                     } side: {
@@ -86,7 +82,9 @@ struct SystemDesignQuestionView: View {
             }
         }
         .onChange(of: tab) { app.setMemo("tab", tab.rawValue) }
-        .onChange(of: revealed) { app.setMemo("revealed", revealed ? "1" : nil) }
+        .modifier(SolutionRequests(app: app, opener: opener, open: readSolution))
+        // Asked for before the question was read: it opens now.
+        .onChange(of: page.reads) { opener.proceed(source, in: app) }
         // Again when the catalog is replaced: an update to this question shows without leaving the page.
         .task(id: "\(id)@\(app.catalogRevision)") {
             await app.pagesReady()
@@ -99,27 +97,54 @@ struct SystemDesignQuestionView: View {
         .sheet(isPresented: $isTapPresented, onDismiss: { QuestionTabRequest.shared.showsTapSheet = false }) {
             QuestionTapSheet(app: app, questionID: id, draft: $tapDraft)
         }
-        // The tour picks a tab and opens the solution; otherwise the page keeps your choice.
+        // The tour picks a tab; otherwise the page keeps your choice.
         .onChange(of: QuestionTabRequest.shared.tab, initial: true) { _, requested in
             if let requested { tab = requested }
         }
-        .onChange(of: QuestionTabRequest.shared.revealsSolutions, initial: true) { _, reveals in
-            if reveals { revealed = true }
-        }
         .navigationTitle(app.systemDesign.listing(id)?.title ?? "")
+    }
+
+    private func readSolution() {
+        // A question that didn't open is tried again: the tile is how it is asked for.
+        if case .failed = page.content {
+            page.startAgain()
+            Task { await page.load(id: id, repo: app.repo) }
+        }
+        opener.open(source, in: app)
+    }
+
+    private var source: SolutionOpener.Source {
+        guard app.systemDesign.listing(id)?.hasSolution == true else { return .none }
+        switch page.content {
+        case .loading: return .reading
+        case .failed(let message): return .failed(message)
+        case .ready(let question):
+            guard let kind = question.solutionKind else { return .none }
+            return .ready(PageSolution(title: question.title, category: "System design", kind: kind, place: opener.place, practice: {
+                guard app.canStartSomethingNew else { return }
+                app.fullSolution = nil
+                app.openSystemDesign(id)
+            }))
+        }
+    }
+
+    /// The strip's Solution tile. The list already says whether there is one, so it is there from the start, and pressed while the
+    /// question is still being read it opens as soon as it is.
+    private func solutionTile(_ listing: SystemDesignListing) -> SolutionTile? {
+        guard listing.hasSolution else { return nil }
+        return SolutionTile(isOpening: opener.isOpening, failure: opener.failure, open: readSolution)
     }
 
     private var attempts: [SessionHistoryEntry] { QuestionAttempts.rows(app.history, question: id) }
 
     private func tabs(_ listing: SystemDesignListing) -> [QuestionTabRequest.Tab] {
         var tabs: [QuestionTabRequest.Tab] = [.problem, .askedAt]
-        if listing.hasSolution { tabs.append(.solutions) }
         if listing.hasRooms || !attempts.isEmpty { tabs.append(.attempts) }
         return tabs
     }
 
-    /// The tab on screen: the one chosen, or Problem when this question doesn't offer it (a remembered or requested Solutions
-    /// on a statement-only question showed a blank page under a bar with no tab selected).
+    /// The tab on screen: the one chosen, or Problem when this question doesn't offer it (a remembered or requested Attempts
+    /// on a question with no rooms showed a blank page under a bar with no tab selected).
     private func shownTab(_ listing: SystemDesignListing) -> Binding<QuestionTabRequest.Tab> {
         Binding(get: { tabs(listing).contains(tab) ? tab : .problem }, set: { tab = $0 })
     }
@@ -128,20 +153,6 @@ struct SystemDesignQuestionView: View {
         switch shownTab(listing).wrappedValue {
         case .attempts:
             attemptsTab(listing)
-        case .solutions:
-            loaded { question in
-                if let kind = question.solutionKind {
-                    let solution = PageSolution(title: question.title, category: "System design", kind: kind,
-                                                place: solutionPlace, practice: { guard app.canStartSomethingNew else { return }; app.fullSolution = nil; app.openSystemDesign(id) })
-                    let figures = question.story.flatMap { $0.sections.isEmpty ? nil : $0.sections.reduce(0) { $0 + $1.figures.count } }
-                        ?? question.chapter.map(SystemDesignChapter.figureCount) ?? 0
-                    SolutionCard(category: "System design", steps: question.solutionSteps,
-                                 place: solutionPlace, fine: figures > 0 ? "\(figures) figure\(figures == 1 ? "" : "s"), each opens large." : nil) {
-                        revealed = true
-                        app.fullSolution = solution
-                    }
-                }
-            }
         case .askedAt:
             ScrollView {
                 QuestionAskedAtTab(app: app, id: id, sightings: sightings) { isTapPresented = true }
@@ -203,6 +214,8 @@ private final class SystemDesignQuestionPage {
     typealias Content = SystemDesignPractice.Content
 
     private(set) var content = Content.loading
+    /// How many times it has been read, so the page knows when an answer came.
+    private(set) var reads = 0
     /// The pages already written for the question shown: a tab switched back to doesn't write its page again. Emptied when a
     /// load brings a different question (another id, or this one updated by the catalog).
     @ObservationIgnored private var pages: [String: String] = [:]
@@ -217,7 +230,10 @@ private final class SystemDesignQuestionPage {
         } catch {
             content = .failed(error.localizedDescription)
         }
+        reads += 1
     }
+
+    func startAgain() { content = .loading }
 
     func cached(_ key: String, _ make: () -> String) -> String {
         if let page = pages[key] { return page }
@@ -227,10 +243,12 @@ private final class SystemDesignQuestionPage {
     }
 }
 
-/// The difficulty pill, the track and the category; the title; Learn, Practice and Interview as a strip of tiles.
+/// The difficulty pill, the track and the category; the title; Practice, Solution, Learn and Interview as a strip of tiles.
 private struct SystemDesignQuestionHeader: View {
     @Bindable var app: AppModel
     let listing: SystemDesignListing
+    let solution: SolutionTile?
+    let resumesAt: String?
 
     var body: some View {
         let flagSubject = QuestionFlagSubject(listing: listing)
@@ -267,13 +285,14 @@ private struct SystemDesignQuestionHeader: View {
         }
     }
 
-    /// Learn, Practice, Interview; Learn and Interview only where the question has rooms.
+    /// Practice, Solution, Learn, Interview; Learn and Interview only where the question has rooms.
     private var startStrip: some View {
         let kinds = SessionKind.allCases.filter { $0 == .practice || listing.hasRooms }
         let rows = QuestionAttempts.rows(app.history, question: listing.id).map(\.record.kind)
         let nudge = StartNudge.nextOnDesign(rows: rows, supports: { _ in listing.hasRooms })
         return SessionStartStrip(
-            kinds: kinds, interviewer: app.settings.interview.interviewerName, design: true, nudge: nudge,
+            kinds: kinds, facts: StartTile.Facts(interviewer: app.settings.interview.interviewerName, design: true, resumesAt: resumesAt),
+            solution: solution, canStart: app.canStartSomethingNew, nudge: nudge,
             help: { kind in
                 switch kind {
                 case .practice: reason("Draw it on a board and compare with the solution. Nothing is graded.")
@@ -284,7 +303,6 @@ private struct SystemDesignQuestionHeader: View {
         ) { kind in
             if kind == .practice { app.openSystemDesign(listing.id) } else { app.startSystemDesignSession(listing.id, kind: kind) }
         }
-        .disabled(!app.canStartSomethingNew)
     }
 
     /// What a button does, or why it is greyed.

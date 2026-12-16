@@ -8,8 +8,7 @@ namespace OpenGrind.Session;
 /// What a saved session was: learning the problem with a mentor, practice with no AI at all (the statement, the editor and the tests),
 /// or an interview with the AI interviewer. Saved in `config.json`; a file from before practice existed reads as an interview.
 ///
-/// Declared in the order the app shows them everywhere (the setup's choice, History's filter, the library's marks): Learn, Practice,
-/// Interview.
+/// The order the app shows them in is `AllCases`, not the order they are declared in.
 [JsonConverter(typeof(SessionKindCoding))]
 public enum SessionKind
 {
@@ -22,8 +21,9 @@ public static class SessionKindExtensions
 {
     extension(SessionKind)
     {
-        /// The rooms a question can be opened in, in the order Learn, Practice, Interview. Help is joined from a practice.
-        public static List<SessionKind> AllCases => [SessionKind.Learn, SessionKind.Practice, SessionKind.Interview];
+        /// The rooms a question can be opened in, in the order every list of them shows: Practice, Learn, Interview, as the question
+        /// page's tiles have them. Help is joined from a practice.
+        public static List<SessionKind> AllCases => [SessionKind.Practice, SessionKind.Learn, SessionKind.Interview];
     }
 
     extension(SessionKind kind)

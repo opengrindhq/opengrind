@@ -2,7 +2,7 @@ import OpenGrindCore
 import OpenGrindSession
 import SwiftUI
 
-/// Learn, Practice or Interview, as three tiles at the top of the setup card, in that order: the symbol, the name and a few words about each, laid out like the mode
+/// Practice, Learn or Interview, as three tiles at the top of the setup card, in that order: the symbol, the name and a few words about each, laid out like the mode
 /// tiles. The chosen one gets their accent rim and halo. Not the stock segmented picker: the
 /// system's control was half of what read as "old" (docs/mac/ui.md).
 struct SessionKindTiles: View {
@@ -11,7 +11,7 @@ struct SessionKindTiles: View {
     /// The rooms this question has. With only one there is nothing to choose, so no tiles.
     var kinds: [SessionKind] = SessionKind.allCases
     /// The start sheet sets the chip beside the words, which is shorter.
-    var layout: SessionTileContent<EmptyView>.Layout = .stacked
+    var layout: SessionTileLayout = .stacked
     /// A tile's one-liner when it isn't the kind's own: a Codebase question's Practice with or without its assistant.
     var detail: (SessionKind) -> String? = { _ in nil }
     /// Why a tile can't be chosen now (a format that is a round alone has no Interview); nil when it can.
@@ -51,12 +51,12 @@ struct SessionKindTiles: View {
         }
     }
 
-    /// A system design question has no tests, so its Practice is the board alone.
-    static func detail(_ kind: SessionKind, interviewer: String, design: Bool = false) -> String {
+    /// A tile's one-liner on the start sheet. The question page's are `StartTile`'s.
+    static func detail(_ kind: SessionKind, interviewer: String) -> String {
         switch kind {
         case .learn: "With a mentor, at your pace"
         case .interview: "\(interviewer) asks and reports"
-        case .practice: design ? "Just you and the board, no AI" : "Just you and the tests, no AI"
+        case .practice: "Just you and the tests, no AI"
         case .help: "A mentor on your attempt"
         }
     }
@@ -65,7 +65,7 @@ struct SessionKindTiles: View {
         let kind: SessionKind
         let selected: Bool
         let interviewer: String
-        var layout: SessionTileContent<EmptyView>.Layout = .stacked
+        var layout: SessionTileLayout = .stacked
         let detail: String
         var unavailable: String?
         let action: () -> Void
@@ -74,8 +74,14 @@ struct SessionKindTiles: View {
         var body: some View {
             let shape = SessionTileContent<EmptyView>.shape
             let enabled = unavailable == nil
+            let tile: StartTile = kind == .learn ? .learn : kind == .interview ? .interview : .practice
+            let facts = StartTile.Facts(interviewer: interviewer)
+            let hasAI = tile.hasAI(facts)
             Button(action: action) {
-                SessionTileContent(kind: kind, detail: detail, layout: layout, tone: selected ? .accented : .plain)
+                SessionTileContent(symbol: SessionKindTiles.symbol(kind), title: SessionKindTiles.title(kind), detail: detail, layout: layout,
+                                   tone: selected ? .accented : .plain) {
+                    if hasAI { WithAIMark(short: true, help: tile.aiHelp(facts)) }
+                }
                     .padding(.horizontal, layout == .inline ? 12 : 14)
                     .padding(.vertical, layout == .inline ? 10 : 12)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: layout == .inline ? .leading : .topLeading)
@@ -89,40 +95,34 @@ struct SessionKindTiles: View {
             .disabled(!enabled)
             .onHover { hovering = $0 }
             .help(unavailable ?? "")
-            .accessibilityLabel(SessionKindTiles.title(kind))
+            .accessibilityLabel(StartTile.spoken(SessionKindTiles.title(kind), hasAI: hasAI))
             .accessibilityHint(unavailable ?? detail)
             .accessibilityAddTraits(selected ? .isSelected : [])
         }
     }
 }
 
+enum SessionTileLayout { case stacked, inline, strip }
+
+/// A tile's symbol chip: quiet; the accent on its tint; white on the accent, for the default; or With AI's violet.
+enum SessionTileTone { case plain, accented, filled, ai }
+
 /// What a session tile looks like inside, shared by the setup's picker and the question page's start strip, so the two read as
-/// one thing: the corner, the symbol chip, the name and the one-liner. The picker stacks the chip over the words; the strip sets
-/// them in a row, which is a good deal shorter.
+/// one thing: the corner, the symbol chip, the name and the one-liner. The picker stacks the chip over the words; the start sheet sets
+/// them in a row, which is a good deal shorter, and the strip does the same a size smaller, on one line each.
 struct SessionTileContent<Accessory: View>: View {
-    enum Layout { case stacked, inline }
-    /// Quiet; the accent on the symbol alone; or white on the accent fill.
-    enum Tone { case plain, accented, onAccent }
+    typealias Layout = SessionTileLayout
+    typealias Tone = SessionTileTone
 
     static var shape: RoundedRectangle { RoundedRectangle(cornerRadius: 10, style: .continuous) }
 
-    let kind: SessionKind
-    /// The name, when it isn't the kind's own ("Continue").
-    var title: String?
+    let symbol: String
+    let title: String
     let detail: String
     let layout: Layout
     let tone: Tone
-    /// Beside the name: the shortcut, or the spinner.
-    let accessory: Accessory
-
-    init(kind: SessionKind, title: String? = nil, detail: String, layout: Layout, tone: Tone, @ViewBuilder accessory: () -> Accessory) {
-        self.kind = kind
-        self.title = title
-        self.detail = detail
-        self.layout = layout
-        self.tone = tone
-        self.accessory = accessory()
-    }
+    /// Beside the name: the AI mark, the shortcut, or the spinner.
+    @ViewBuilder let accessory: Accessory
 
     var body: some View {
         switch layout {
@@ -131,7 +131,7 @@ struct SessionTileContent<Accessory: View>: View {
                 chip.padding(.bottom, 8)
                 words
             }
-        case .inline:
+        case .inline, .strip:
             HStack(spacing: 10) {
                 chip
                 words
@@ -140,86 +140,108 @@ struct SessionTileContent<Accessory: View>: View {
     }
 
     private var chip: some View {
-        Image(systemName: SessionKindTiles.symbol(kind))
-            .font(.ui(15))
-            .foregroundStyle(tone == .plain ? Palette.label2 : tone == .accented ? Palette.accentText : Palette.onAccent)
-            .frame(width: 30, height: 30)
-            .background(tone == .plain ? Palette.raised : tone == .accented ? Palette.accentTint : Palette.onAccent.opacity(0.2),
-                        in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+        let side: CGFloat = layout == .strip ? 28 : 30
+        let (symbolColor, fill) = switch tone {
+        case .plain: (Palette.label2, Palette.raised)
+        case .accented: (Palette.accentText, Palette.accentTint)
+        case .filled: (Palette.onAccent, Palette.accent)
+        case .ai: (Palette.violet, Palette.violetFill)
+        }
+        return Image(systemName: symbol)
+            .font(.ui(layout == .strip ? 14 : 15))
+            .foregroundStyle(symbolColor)
+            .frame(width: side, height: side)
+            .background(fill, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
     }
 
     private var words: some View {
-        VStack(alignment: .leading, spacing: layout == .stacked ? 2 : 1) {
+        VStack(alignment: .leading, spacing: layout == .stacked ? 2 : layout == .inline ? 1 : 0) {
             HStack(spacing: 7) {
-                Text(title ?? SessionKindTiles.title(kind))
+                Text(title)
                     .font(.ui(13, .semibold))
-                    .foregroundStyle(tone == .onAccent ? Palette.onAccent : Palette.label)
+                    .foregroundStyle(Palette.label)
                 accessory
             }
             Text(detail)
-                .font(.ui(11.5))
-                .foregroundStyle(tone == .onAccent ? Palette.onAccent.opacity(0.9) : Palette.label3)
-                .lineLimit(2)
+                .font(.ui(layout == .strip ? 11 : 11.5))
+                .foregroundStyle(Palette.label3)
+                .lineLimit(layout == .strip ? 1 : 2)
                 .fixedSize(horizontal: false, vertical: true)
         }
     }
 }
 
-extension SessionTileContent where Accessory == EmptyView {
-    init(kind: SessionKind, title: String? = nil, detail: String, layout: Layout, tone: Tone) {
-        self.init(kind: kind, title: title, detail: detail, layout: layout, tone: tone) { EmptyView() }
-    }
+/// The page's Solution tile: what it needs beyond its words.
+struct SolutionTile {
+    /// The page is still reading the question, so whether there is a solution isn't known: the tile keeps its place, unseen.
+    var isReading = false
+    /// Pressed, and still loading.
+    var isOpening = false
+    /// Why it couldn't be opened, said under the strip.
+    var failure: String?
+    let open: () -> Void
 }
 
-/// The ways into a question, as tiles under its title: Learn, Practice, Interview, in that order, only the ones
-/// it has. Practice is the filled one and the default; the other two are plain tiles whose symbol alone carries the accent, as
-/// Ask Sam's does, so they read as choices and not as switched off. Under them, when something would help the person's next
-/// step, one quiet line says so (`StartNudge`) and the tile it points at gets an accent rim.
+/// The ways into a question, as tiles under its title: Practice, Solution, Learn, Interview, in that order, only the ones
+/// it has (`StartTile`). Every tile has the same quiet surface and is as wide as its words; they wrap where the page is narrow. Practice is
+/// the default, by its filled symbol and its shortcut alone. What has an AI in it says so, in With AI's violet. Under them, when something
+/// would help the person's next step, one quiet line says so (`StartNudge`) and the tile it points at gets an accent rim.
 struct SessionStartStrip: View {
     let kinds: [SessionKind]
-    let interviewer: String
-    /// A system design question: its Practice is the board.
-    var design = false
+    let facts: StartTile.Facts
+    /// Nil where the question has no solution to read.
+    var solution: SolutionTile?
     /// "Continue" while a Build draft is waiting.
     var practiceTitle = "Practice"
-    /// Practice's one-liner when it isn't the usual: a Codebase question's With AI format has an assistant.
-    var practiceDetail: String?
     var practiceIsOpening = false
+    /// Whether a session can start now. The solution is read either way: reading starts none.
+    var canStart = true
     var nudge: StartNudge.Line?
     /// A tile's tooltip; nil is its one-liner.
     var help: (SessionKind) -> String? = { _ in nil }
     let start: (SessionKind) -> Void
 
-    private static let width: CGFloat = 720
-    private static let gap: CGFloat = 8
-
     var body: some View {
-        // Three columns of the strip's width, so a question with two rooms has two tiles of the same size, not two wide ones.
-        let tile = (Self.width - 2 * Self.gap) / 3
-        let count = CGFloat(kinds.count)
         VStack(alignment: .leading, spacing: 9) {
-            HStack(spacing: Self.gap) {
-                ForEach(kinds) { kind in
-                    ActionTile(kind: kind, interviewer: interviewer, design: design, title: kind == .practice ? practiceTitle : nil,
-                               detail: kind == .practice ? practiceDetail : nil, isOpening: kind == .practice && practiceIsOpening, rimmed: nudge?.kind == kind && kind != .practice,
-                               help: help(kind)) { start(kind) }
+            WrappingRow(spacing: 8) {
+                ForEach(StartTile.shown(kinds: kinds, hasSolution: solution != nil), id: \.self) { tile in
+                    if let kind = tile.kind {
+                        let practice = kind == .practice
+                        ActionTile(tile: tile, facts: facts, title: practice ? practiceTitle : tile.title, isOpening: practice && practiceIsOpening,
+                                   rimmed: nudge?.kind == kind && !practice, help: help(kind)) { start(kind) }
+                            .disabled(!canStart)
+                    } else if let solution {
+                        ActionTile(tile: tile, facts: facts, title: tile.title, isOpening: solution.isOpening, rimmed: false,
+                                   help: "Read the solution (⌘R)", action: solution.open)
+                            .disabled(solution.isReading)
+                            .opacity(solution.isReading ? 0 : 1)
+                            .accessibilityHidden(solution.isReading)
+                            .animation(.easeOut(duration: 0.12), value: solution.isReading)
+                    }
                 }
             }
-            .fixedSize(horizontal: false, vertical: true)
-            .frame(maxWidth: tile * count + Self.gap * max(count - 1, 0), alignment: .leading)
+            if let failure = solution?.failure {
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    Image(systemName: "exclamationmark.triangle").font(.ui(11)).foregroundStyle(Palette.warning)
+                    Text("The solution couldn't be loaded. \(failure)")
+                        .font(.ui(12))
+                        .foregroundStyle(Palette.label2)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .frame(maxWidth: 720, alignment: .leading)
+                .accessibilityElement(children: .combine)
+            }
             if let nudge {
                 NudgeLine(line: nudge)
+                    .frame(maxWidth: 720, alignment: .leading)
             }
         }
-        .frame(maxWidth: Self.width, alignment: .leading)
     }
 
     private struct ActionTile: View {
-        let kind: SessionKind
-        let interviewer: String
-        let design: Bool
-        let title: String?
-        var detail: String?
+        let tile: StartTile
+        let facts: StartTile.Facts
+        let title: String
         let isOpening: Bool
         let rimmed: Bool
         let help: String?
@@ -228,53 +250,48 @@ struct SessionStartStrip: View {
         @Environment(\.isEnabled) private var isEnabled
 
         var body: some View {
-            let detail = detail ?? SessionKindTiles.detail(kind, interviewer: interviewer, design: design)
-            let primary = kind == .practice
+            let detail = tile.detail(facts)
+            let hasAI = tile.hasAI(facts)
+            let tone: SessionTileTone = switch tile {
+            case .practice: .filled
+            case .solution: .accented
+            case .learn, .interview: .ai
+            }
             Button(action: action) {
-                SessionTileContent(kind: kind, title: title, detail: detail, layout: .inline, tone: primary ? .onAccent : .accented) {
-                    if primary {
-                        if isOpening {
-                            ProgressView().controlSize(.mini).tint(Palette.onAccent)
-                        } else {
-                            KeyHint("⌘↩", style: .onAccent)
-                        }
+                SessionTileContent(symbol: tile.symbol, title: title, detail: detail, layout: .strip, tone: tone) {
+                    if hasAI { WithAIMark(short: true, help: tile.aiHelp(facts)) }
+                    if isOpening {
+                        ProgressView().controlSize(.mini)
+                    } else if tile == .practice {
+                        KeyHint("⌘↩")
                     }
                 }
-                .padding(.horizontal, 12)
-                .padding(.vertical, 10)
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+                .padding(.leading, 10)
+                .padding(.trailing, 14)
+                .frame(height: 48)
+                .fixedSize()
             }
-            .buttonStyle(TileSurfaceStyle(primary: primary, rimmed: rimmed, hovering: hovering && isEnabled))
+            .buttonStyle(TileSurfaceStyle(rimmed: rimmed, hovering: hovering && isEnabled))
             .onHover { hovering = $0 }
             .opacity(isEnabled ? 1 : 0.45)
-            .modifier(PracticeShortcut(isOn: primary))
+            .modifier(TileShortcut(tile: tile))
             .help(help ?? detail)
-            .accessibilityLabel(title ?? SessionKindTiles.title(kind))
+            .accessibilityLabel(StartTile.spoken(title, hasAI: hasAI))
             .accessibilityHint(detail)
         }
     }
 
-    /// A tile's surface: the primary or secondary button surface, so a tile looks like the buttons elsewhere, and presses like them.
+    /// A tile's surface: the secondary button's, so a tile looks like the buttons elsewhere, and presses like them.
     private struct TileSurfaceStyle: ButtonStyle {
-        let primary: Bool
         let rimmed: Bool
         let hovering: Bool
-        @Environment(\.isEnabled) private var isEnabled
 
         func makeBody(configuration: Configuration) -> some View {
             let shape = SessionTileContent<EmptyView>.shape
             configuration.label
-                .background {
-                    if primary {
-                        PrimarySurface(shape: shape, hovering: hovering, isPressed: configuration.isPressed, isEnabled: isEnabled)
-                    } else {
-                        SecondarySurface(shape: shape, hovering: hovering)
-                    }
-                }
+                .background { SecondarySurface(shape: shape, hovering: hovering) }
                 .overlay {
-                    if rimmed && !primary {
-                        shape.strokeBorder(Palette.accent, lineWidth: 1.5)
-                    }
+                    if rimmed { shape.strokeBorder(Palette.accent, lineWidth: 1.5) }
                 }
                 .contentShape(shape)
                 .scaleEffect(configuration.isPressed ? 0.98 : 1)
@@ -282,12 +299,16 @@ struct SessionStartStrip: View {
         }
     }
 
-    /// Only the Practice tile answers ⌘↩.
-    private struct PracticeShortcut: ViewModifier {
-        let isOn: Bool
+    /// ⌘↩ is Practice's and ⌘R the solution's.
+    private struct TileShortcut: ViewModifier {
+        let tile: StartTile
 
         func body(content: Content) -> some View {
-            if isOn { content.keyboardShortcut(.return, modifiers: .command) } else { content }
+            switch tile {
+            case .practice: content.keyboardShortcut(.return, modifiers: .command)
+            case .solution: content.keyboardShortcut("r", modifiers: .command)
+            case .learn, .interview: content
+            }
         }
     }
 
