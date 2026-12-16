@@ -120,6 +120,8 @@ enum SharedTour {
         QuestionTabRequest.current = nil
         QuestionTabRequest.shared.opensSolution = false
         QuestionTabRequest.shared.scrollsAllTo = nil
+        // A solution left open goes with its stop, the next one on the same question too.
+        app.fullSolution = nil
         // Every stop starts from a clean trail, so a Back row names the stop's own parent and never the stop before it.
         app.go(parts[0] == "history" ? .home : .history)
         if parts[0] != "account" { SampleAccount.clear(app) }

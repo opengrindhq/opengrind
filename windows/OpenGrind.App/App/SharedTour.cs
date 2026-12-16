@@ -270,6 +270,8 @@ public static partial class SharedTour
         QuestionTabRequest.Shared.TabValue = null;
         QuestionTabRequest.Shared.OpensSolution = false;
         QuestionTabRequest.Shared.ScrollsAllTo = null;
+        // A solution left open goes with its stop, the next one on the same question too.
+        app.FullSolution = null;
         // Every stop starts from a clean trail, so a Back row names the stop's own parent and never the stop before it.
         app.Go(screen == "history" ? AppModel.Section.Home : AppModel.Section.History);
         if (screen != "account") SampleAccount.Clear(app);
