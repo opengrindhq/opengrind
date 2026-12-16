@@ -9,11 +9,14 @@ function coinChange(coins, amount) {
     const best = new Array(amount + 1).fill(unreachable);
     best[0] = 0;
     for (let total = 1; total <= amount; total++) {
+        let fewest = unreachable;
         for (const coin of coins) {
-            if (coin <= total && best[total - coin] + 1 < best[total]) {
-                best[total] = best[total - coin] + 1;
+            if (coin <= total) {
+                const left = total - coin;
+                fewest = Math.min(fewest, best[left] + 1);
             }
         }
+        best[total] = fewest;
     }
     return best[amount] === unreachable ? -1 : best[amount];
 }
