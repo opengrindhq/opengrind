@@ -2,6 +2,8 @@ A change machine has to pay out exactly `amount` units. It can only use coins wh
 
 Return the minimum number of coins whose values add up to exactly `amount`. If no collection of coins adds up to exactly `amount`, return `-1`.
 
+<figure data-figure="question"></figure>
+
 ## Constraints
 
 - `1 <= coins.length <= 12`
