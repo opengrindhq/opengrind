@@ -1,0 +1,296 @@
+# The interviewer's notes for In-Memory File System, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: Let's design a file system that lives in memory. A small program uses it to keep someone's notes. It makes folders and files, reads
+  them back, and lists a folder. Later it moves and removes whole folders. Every call names its file or folder by a path. Say the
+  program writes "buy milk" to /work/plan.txt and wants to read it back. Where would you start?
+clarifications:
+- ask: What does making a folder give when something is already at that path?
+  answer: False, and nothing changes.
+- ask: Is there a current folder, so that a path can start from it?
+  answer: No. Every path starts at the root.
+- ask: Is anything kept on a disk?
+  answer: No. When the program stops, the tree is gone. We may talk about a restart at the end.
+- ask: Can a file be written a piece at a time, or added to?
+  answer: No. A write replaces the whole text.
+- ask: How many files and folders are there, and how deep?
+  answer: A few thousand, and not very deep.
+- ask: Are there owners, dates or rights on a file?
+  answer: Not now. Expect a change later.
+- ask: Can one file be in two folders at once?
+  answer: No. It's in one folder, under one name.
+- ask: Can two calls arrive at the same moment?
+  answer: Design for one at a time. We'll talk about two at the end.
+- ask: Should a refused call say why it was refused?
+  answer: No. False, an empty text or an empty list is enough, and size gives -1.
+- ask: What can a name hold?
+  answer: Any characters except a slash. A single dot and a double dot aren't names; they're read as part of the path.
+- ask: Is a folder's slash part of its name?
+  answer: No. It's only shown in a listing, so people can tell a folder from a file.
+  shows: notes
+entities:
+- class: FileSystem
+  responsibility: The thin class callers use. Passes each call to the tree.
+  optional: true
+- class: FileTree
+  responsibility: Holds the root, follows a path to what it names, and looks for every reason to refuse before it changes anything.
+- class: Path
+  responsibility: Turns a text into a list of names once, and says whether one path is inside another. Never changes.
+- class: Entry
+  responsibility: What a file and a folder have in common, a name and the questions both can answer.
+- class: File
+  responsibility: Keeps its text, and answers for itself alone.
+- class: Directory
+  responsibility: Holds its own entries by name, and answers for everything inside it.
+path:
+- phase: 'Scope: paths, missing folders, what a refused call does'
+  minutes: 5
+  steps: []
+- phase: Writing and reading a text, and reading a path
+  minutes: 6
+  steps: [text-by-path, one-spelling]
+- phase: Folders, what they hold, and getting to a file
+  minutes: 10
+  steps: [own-names, one-shelf, walk]
+- phase: Making and writing, with every refusal
+  minutes: 6
+  steps: [look-first]
+- phase: Removing a folder and moving one
+  minutes: 10
+  steps: [one-cut, cut-and-tie, tied-to-itself]
+- phase: If time allows, size and search
+  minutes: 4
+  steps: [ask-the-folder, find-by-name]
+- phase: If time allows, two calls at once or one change
+  minutes: 4
+  steps: []
+probes:
+- step: text-by-path
+  first: The program writes "buy milk" to /work/plan.txt, and wants it back. What's the least that does it?
+  push:
+  - In that design, what happens when I list /work?
+  good: One map from the whole path to the text. Says that it holds no folders, so listing /work means reading every key. Starting
+    with a tree is fine too, if they can say what the map would cost.
+- step: one-spelling
+  first: The same program reads /work/done/../plan.txt. What does your code do with that text?
+  push:
+  - What does /../work/plan.txt mean, and what does work/plan.txt mean?
+  - There's no folder called nope. What does /nope/../work/plan.txt give?
+  good: One place cuts the text at its slashes, skips empty parts and single dots, and lets a double dot drop the last name. At the root it
+    drops nothing. With no slash at the front it isn't a path, so the read gives an empty text. /nope/../work/plan.txt gives "buy milk",
+    since only the text is read.
+- step: own-names
+  first: The program makes a folder, /work/done, and puts nothing in it. Where is it in your design?
+  push:
+  - What does your folder know about where it is itself?
+  - How many names do you look up to read /work/plan.txt now, and is that worth it?
+  good: Each folder holds only the names directly inside it. work holds done and plan.txt, and done holds nothing. A folder doesn't know its own
+    path. A read now takes one lookup a name, two here, and in return listing opens one folder and a move needn't touch what's below.
+- step: one-shelf
+  first: Listing /work must give "done/" and then "plan.txt". Who puts the slash there?
+  push:
+  - A third kind of thing turns up in a folder next year. Which of your methods do you open?
+  - A folder called a and a file called a-b are in one folder. In what order do they come?
+  good: A file and a folder share a type, and each gives its own label, so the code that lists never asks for the kind. One map a folder, so no
+    name is there twice. a/ comes first, then a-b, since names are sorted before the slash is added.
+- step: walk
+  first: You have the names work and plan.txt. Take me to the file.
+  push:
+  - Now read /work/plan.txt/may. Where exactly does your code stop?
+  - What comes back to the caller when the walk ends with nothing?
+  good: Starts at the root and looks up one name in each folder. Stops at a missing name, or at a file with names left over. One method does this
+    for every call, and each call turns nothing into its own answer, an empty text, an empty list, false or -1.
+- step: look-first
+  first: 'plan.txt is a file. The program calls mkdir with /work/plan.txt/may. Take me through it.'
+  push:
+  - Can your mkdir ever make a folder and then return false?
+  - The program writes to /home/list.txt, and there's no /home. What happens?
+  good: False, and the file still says "buy milk". mkdir goes into folders and makes one only where a name is missing. Once it has made one, all below
+    is new, so it can't meet a file later. A write to a missing folder is false, and so is a write over a folder.
+- step: one-cut
+  stage: move-and-remove
+  first: '/tmp holds a folder with two files in it. The program removes /tmp. What does your code touch?'
+  push:
+  - What happens to the memory those entries used?
+  - The program removes the root. What happens?
+  good: One link, the name tmp in the root. Nothing inside is visited. The language clears what can't be reached; without that, each entry must be
+    freed. The root hangs from nothing, so the call returns false.
+- step: cut-and-tie
+  stage: move-and-remove
+  first: The program moves /work to /home/may, and there's no /home. Take me through your method, line by line.
+  push:
+  - Where is the first line that changes anything? What could still go wrong after it?
+  - What does a move have to change in the files below the folder?
+  good: Returns false with the tree as it was. Looks at both paths, the entry, the new folder and the free name, and only then takes the name
+    out, renames the entry and puts it in. None of the three can be refused. Nothing below changes, because no entry knows its path.
+- step: tied-to-itself
+  stage: move-and-remove
+  first: Now the program moves /work to /work/done/work. What does your code do?
+  push:
+  - What does the root list afterwards, and what does your code return?
+  - And a move from /work to /work-old/may?
+  good: False, and the root still lists both folders. Without a check it returns true and the root lists only work-old/, since work hangs from done and done
+    from work. Compares the two lists of names, so /work-old/may isn't inside /work and that move goes through.
+- step: ask-the-folder
+  stage: sizes-and-search
+  first: How many characters are in the whole tree? One plan has 8, and the other has 5.
+  push:
+  - What does size give for an empty folder, and for a path with nothing there?
+  - The tree is five thousand folders deep. What happens?
+  good: 13. A file gives the length of its text, and a folder adds up what its entries say. 0 for an empty folder and -1 for nothing there. On a very
+    deep tree the calls nest too far (in Python, size fails at about five hundred folders deep and a search at about a thousand; Java gets further, but has a limit too), so a loop with its own list of folders still to visit.
+- step: find-by-name
+  stage: sizes-and-search
+  first: Find every plan.txt from the root. What do you return, and in what order?
+  push:
+  - Where does the full path come from?
+  - A folder is itself called plan.txt and has a plan.txt inside it. What do you return?
+  good: /work-old/plan.txt, then /work/plan.txt, because a hyphen comes before a slash. The path so far is handed down, matches go in one
+    list, and the list is sorted once at the end. A match is still searched, so both are returned.
+- step: two-callers
+  first: There's no /home. Two calls run at the same time, one making /home/a and one making /home/b. What can go wrong?
+  push:
+  - Size only reads. Can it run while a move is halfway?
+  - One call moves /work into /work-old while another moves /work-old into /work. What can happen?
+  good: Both find no home, both make one, and the second replaces the first, so a folder is lost. One lock on the tree, taken once by each call the program makes and
+    held to its end, readers too. The helpers inside don't take it again. The two moves each pass their own checks, and can leave each folder inside the other, with the root holding neither.
+- step: links
+  twist: links
+  first: Users want links, an entry that points at another path. Reading the link reads what it points at. What changes?
+  push:
+  - Two links point at each other. What happens to a read?
+  - The program removes the link. What is gone?
+  - /l is a link to /work/done. The program moves /work to /l/w. What does your code do?
+  good: A third kind of entry that holds a path. The walk follows it, up to a fixed number, and then gives nothing. Remove and move act on the link
+    itself, and size and search don't follow it. File and Directory stay. The check on a move must change. With /l pointing
+    at /work/done, a move of /work to /l/w puts work inside itself. Comparing names misses it. Refuse if any folder from the root down to the new folder, after links
+    are followed, is the one being moved. Checking only the new folder itself isn't enough.
+- step: permissions
+  twist: permissions
+  first: Every file and folder now has an owner, and read and write rights, and every call says who is asking. Where does that go?
+  push:
+  - What does a move have to check, and when?
+  good: The rights are data on the shared type. One check sits in the walk, and one with the looks before a change, so no method carries its own. A move
+    needs write rights on both folders, looked at before anything changes.
+- step: copy
+  twist: copy
+  first: Add a copy of a file or a whole folder to a new path. How do you build it?
+  push:
+  - Something stops the copy halfway. What does the caller see?
+  good: Each kind copies itself, a file its text and a folder what it holds. The same refusals as a move, looked at first. The copy is built whole, and
+    tied in last, so a half-made one is never seen. Costs a visit to every entry, where a move changes one link.
+- step: watchers
+  twist: watchers
+  first: A program wants to be told whenever anything changes inside a folder. What changes in your design?
+  push:
+  - The change is three folders down. Who is told?
+  - A folder moves from one place to another. Who is told?
+  good: Every change goes through one class, so that class keeps who watches which path and tells them after a change that worked. A refused call tells no
+    one. Watchers of every folder above are told, and for a move, those above both places. A watcher below the moved folder isn't,
+    unless they choose to tell it. They can say that.
+- step: restart
+  twist: restart
+  first: The tree must survive a restart. What if the machine stops halfway through a move?
+  push:
+  - The machine stops while it's writing to the disk. What do you find afterwards?
+  good: One record of the whole move on disk, after the checks and before the change, and the records are made again after a restart. So a move is
+    there whole or not at all. A half-written last record is dropped. Saves the whole tree now and then, so the records don't grow for ever.
+wrong_roads:
+- says: One map from path to text, with a key for each empty folder too
+  exposes: Listing a folder reads every key, and moving a folder rewrites the key of everything below it. It can be made to work, so judge what they say
+    about the cost.
+  case: /work holds a thousand files, and the program moves it to /work-old/may.
+  ask: How many keys change when that folder moves?
+- says: Each method splits the path itself
+  exposes: The rules for dots and empty parts live in many places, and one that forgets a rule sees a different file.
+  case: The program writes /work/plan.txt and removes /work/./plan.txt.
+  ask: Show me the line that skips the dot when I read, and the one when I remove.
+- says: Make a folder for every name on the way that isn't a folder
+  exposes: A file on the way is replaced by a folder, and its text is lost.
+  case: plan.txt holds "buy milk", and the program calls mkdir with /work/plan.txt/may.
+  ask: What does reading /work/plan.txt give after that call?
+  shows: in-the-way@blind
+- says: Take the folder out first, then look for the new place
+  exposes: A refused move still changes the tree, and the folder is lost.
+  case: The program moves /work to /home/may, and there's no /home.
+  ask: Your move returned false. What does the root list now?
+- says: Check only that the source is there, the new folder is there and the name is free
+  exposes: A folder can be moved into itself, and then no path from the root leads to it.
+  case: The program moves /work to /work/done/work.
+  ask: Draw the links after that move. How do I get to plan.txt?
+- says: Refuse a move when the target's text starts with the source's text
+  exposes: It refuses a good move between two neighbours whose names begin alike.
+  case: The program moves /work to /work-old/may.
+  ask: Is that move allowed, and what does your check say?
+- says: Visit the names in sorted order, so the found paths are already sorted
+  exposes: The order of names isn't the order of full paths.
+  case: The root holds work and work-old, and each holds a plan.txt.
+  ask: Write out the two full paths and compare them, character by character. Which is first?
+  shows: search@visit
+levels:
+  mid: Gets to folders that hold their own names, with a hint or two. Follows a path from the root, and handles a missing name. Refuses a write to a
+    missing folder. Removes a folder with everything in it.
+  senior: Also gives files and folders one type and lets each answer for itself. Looks at every reason to refuse before changing anything, and can say why
+    nothing can fail after the first change. Finds the move into itself when asked to draw it.
+  staff: Gets there early, and raises the move into itself unasked. Says what two calls at once can lose, and why the lock covers both the look and the
+    change. For a link, says plainly that following a path changes too.
+rubric:
+- dimension: modelling
+  strong: Folders hold their own entries by name, files and folders share a type, and a path is a small object of its own.
+  weak: One class that holds every path as text, or a flag that says which kind a thing is.
+  level:
+    mid: Reaches a folder that holds names.
+    senior: Puts each question with the kind that can answer it.
+    staff: Says what each design would cost before choosing.
+- dimension: extensibility
+  strong: Names what changes and what doesn't for each change asked, the walk included.
+  weak: Tests for the kind of entry in every method, so each new kind opens them all.
+  level:
+    mid: Adds a new question to an entry once shown how label works.
+    senior: Puts a new rule in one place, such as the walk.
+    staff: Says where a change reaches further than it looks, as a link does.
+- dimension: correctness
+  strong: Every way of writing a path leads to one place. A refused call changes nothing. A folder can't go into itself, and a neighbour with a
+    longer name is no trouble.
+  weak: A file replaced by a folder, a branch lost by a refused move, or paths compared by letters.
+  level:
+    mid: Handles missing names, the root, and a file in the way.
+    senior: Orders the checks so that nothing needs an undo.
+    staff: Finds the move into itself, and what two calls can do, without a hint.
+- dimension: codeQuality
+  strong: One method follows paths, and one class reads them. Short methods with plain names.
+  weak: The same loop over names written again in each method.
+  level:
+    mid: Readable methods with sensible names.
+    senior: No rule is written twice, and the looks stand apart from the changes.
+    staff: Says what each class hides, and what it trusts its caller for.
+- dimension: testing
+  strong: Tries the refused calls, and lists the tree again afterwards to show that nothing changed.
+  weak: Says it works, or tests only calls that succeed.
+  level:
+    mid: Runs one write and one read by hand.
+    senior: Picks a file in the way, a missing folder and a move onto a taken name, unasked.
+    staff: Says how to test two calls that overlap.
+- dimension: communication
+  strong: Draws the tree, points at the link that changes, and keeps to the time.
+  weak: Talks in class names, and can't show where a file hangs.
+  level:
+    mid: Explains a class when asked.
+    senior: Leads with the case that fails.
+    staff: Chooses what to leave out, and says so.
+notes: "Never hand over a fix. When a candidate is stuck, ask them to draw the tree and follow a path with a finger. Let the drawing show the
+  mistake: don't say that a folder was moved into itself, ask how to get to plan.txt from the root.
+
+
+  The tree used all the way through: the root holds work and work-old. /work holds an empty folder, done, and plan.txt with \"buy milk\", 8 characters. /work-old
+  holds a plan.txt with \"paint\", 5 characters. Listing the root gives work/ then work-old/.
+
+
+  Two things look alike and are not. A path with no slash at the front isn't valid, and a path with a double dot at the root is. And size gives -1 for nothing
+  there, but 0 for an empty folder.
+
+
+  Settled comparisons: one map of whole paths can be made to work, with a key for empty folders, at the cost of listing and moving. Keeping a total on each
+  folder is fair if size is asked all the time. Cutting first and undoing can be made right, and costs an undo for each refusal. Comparing paths by letters is wrong.
+
+
+  If time is short, let size and search be spoken. Keep the move into itself. Judge by what they reached alone; a step reached after a nudge counts a level lower."

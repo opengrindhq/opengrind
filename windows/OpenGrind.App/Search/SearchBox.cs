@@ -47,7 +47,7 @@ public sealed partial class SidebarSearchRow : PlainButton
 }
 
 /// Ctrl+K: a box at the top centre over the library, finding questions, companies, lists and your stories. Enter opens the row, Ctrl+Enter
-/// starts Practice. The field's preview of keys reads the moving keys, so they reach the box before the page's own shortcuts.
+/// starts Practice. A row names no keys, so the lit row keeps its category and difficulty. The field's preview of keys reads the moving keys, so they reach the box before the page's own shortcuts.
 public sealed partial class SearchBox : Grid
 {
     private readonly AppModel app;
@@ -284,8 +284,6 @@ public sealed partial class SearchRow : PlainButton
 {
     private readonly Border face;
     private readonly TextBlock icon;
-    private readonly StackPanel keys;
-    private readonly FrameworkElement rest;
     private bool selected;
     public SearchHit Hit { get; }
 
@@ -310,20 +308,6 @@ public sealed partial class SearchRow : PlainButton
         }
         title.VerticalAlignment = VerticalAlignment.Center;
 
-        var open = Ui.Text(hit.Kind == SearchHit.KindType.More ? "Show" : "Open", 12, Palette.Label3);
-        open.VerticalAlignment = VerticalAlignment.Center;
-        keys = Ui.Row(6, open, new KeyHint(KeyHint.Windows("↩")) { VerticalAlignment = VerticalAlignment.Center });
-        if (hit.CanPractice)
-        {
-            var practice = Ui.Text("Practice", 12, Palette.Label3);
-            practice.Margin = new Thickness(6, 0, 0, 0);
-            practice.VerticalAlignment = VerticalAlignment.Center;
-            keys.Children.Add(practice);
-            keys.Children.Add(new KeyHint(KeyHint.Windows("⌘↩")) { VerticalAlignment = VerticalAlignment.Center });
-        }
-        keys.HorizontalAlignment = HorizontalAlignment.Right;
-        keys.VerticalAlignment = VerticalAlignment.Center;
-
         var detail = Ui.Row(8);
         if (hit.Detail is { } words2)
         {
@@ -340,18 +324,15 @@ public sealed partial class SearchRow : PlainButton
         }
         detail.HorizontalAlignment = HorizontalAlignment.Right;
         detail.VerticalAlignment = VerticalAlignment.Center;
-        rest = detail;
 
         var row = new Grid { ColumnSpacing = 12 };
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         Grid.SetColumn(title, 1);
-        Grid.SetColumn(keys, 2);
         Grid.SetColumn(detail, 2);
         row.Children.Add(icon);
         row.Children.Add(title);
-        row.Children.Add(keys);
         row.Children.Add(detail);
         face = new Border { Height = 38, CornerRadius = new CornerRadius(8), Padding = new Thickness(12, 0, 12, 0), Child = row, Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent), Margin = new Thickness(8, 0, 8, 0) };
         Content = face;
@@ -373,8 +354,6 @@ public sealed partial class SearchRow : PlainButton
     {
         icon.Foreground = selected ? Palette.AccentText : Palette.Label3;
         face.Background = selected ? Palette.AccentTint : new SolidColorBrush(Microsoft.UI.Colors.Transparent);
-        keys.Visibility = selected ? Visibility.Visible : Visibility.Collapsed;
-        rest.Visibility = selected ? Visibility.Collapsed : Visibility.Visible;
     }
 
     /// The text with the typed words in the accent and bold, where they start a word.

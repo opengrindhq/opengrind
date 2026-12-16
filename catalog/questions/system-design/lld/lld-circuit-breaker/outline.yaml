@@ -1,0 +1,722 @@
+# Circuit Breaker: the story's spine, written before any other file, from the question alone.
+# Every other file of the question names these step ids. A picture is an id in figures.yaml;
+# map:<step> is the class map (the figure `classes`) as it stands at that step, and
+# <figure>:<group> is a staged figure shown up to that group.
+# `stage` and `twist` name build.yaml's. A "code:" comment says which of the reference's
+# methods the step puts in, with {{code: Class.method}}; each appears once, in the step that finishes it.
+# begin, finish and moveTo use every part, so they are shown whole only at step 10. Until then a step shows
+# a few lines copied from it (step 5), or says it in words (step 4). Step 11's lock is in no tested file: its two
+# blocks were run on a copy.
+# Every return value, state, time, count and stamp here was printed by running the Python reference, or a copy
+# of it with the one named check taken out.
+outline: 1
+question: lld-circuit-breaker
+
+hard: >-
+  Not the three states: anyone can draw those. What's hard is that a call takes time, and the
+  breaker can change its mind while the call is out. Its result then describes a service that no
+  longer exists, and it must not move the breaker. The second hard part is keeping three questions
+  apart: did this call fail, is it bad enough to open, and may this call go?
+
+way_in:
+  main: follow-one-thing
+  also: [grow-by-requirement, two-people-one-thing]
+  why: >-
+    We follow one outage, two seconds long, on one clock. A breaker is all about time, so a time line shows
+    what a list of classes can't: which calls were already out when the breaker changed. Each moment of the
+    outage breaks the design we have. Three shoppers wait for nothing, so it opens. Nothing closes it, so
+    it needs a pause. A pause may end too early, so it sends one trial. A page that was turned away reports
+    a failure, so it must know who is out. Then the planted problem: Dev's old failure comes home while
+    Gita's trial is out. The three states are never recited; each arrives when the clock
+    reaches the moment that needs it. When the outage is over, new requirements grow the parts around
+    the breaker (a log, slow calls, a second rule, more trials), and the last step lets two callers in
+    at the same instant.
+
+example:
+  story: >-
+    A shop's checkout page asks a delivery service for a price. A good answer takes 50 milliseconds. One
+    evening the service stops answering, and each page waits 1,000 milliseconds before it gives up. The
+    clock starts at 0. Asha, Ben, Cara, Dev and Ella each begin a call in the first second. Asha, Ben and
+    Cara fail, so the breaker opens. Finn is turned away. After a pause of 500, Gita's call is let through
+    as a trial, and the service is back.
+  small: >-
+    The problem to keep in mind. Gita's trial is out, from 1,750. At 1,800 Dev's page gives up: his call
+    began at 800, before the breaker opened. At 1,850 Gita gets her price. What should Dev's failure do to
+    the breaker? Step 5 answers it: nothing. Counted as the trial's, it would open the breaker for another
+    500 milliseconds, with a service that works.
+  values:
+    threshold: 3
+    pause: 500
+    gives_up_after: 1000
+    asha: 'begins 0, fails 1000'
+    ben: 'begins 100, fails 1100'
+    cara: 'begins 200, fails 1200; the breaker opens at 1200'
+    dev: 'begins 800, fails 1800, while the breaker is half-open'
+    ella: 'begins 900, fails 1900, after the breaker has closed again'
+    finn: 'turned away at 1300 and again at 1760; let through at 2000, and has his price at 2050'
+    gita: 'the trial: begins 1750, succeeds 1850; the breaker closes at 1850'
+    changes: '1200 open, 1700 half-open, 1850 closed'
+    stamps: 'Dev and Ella 0, Gita 2, Finn 3'
+
+scope:
+  asks:
+    - you: Does the breaker make the remote call itself?
+      them: No. The caller tells it when a call begins and when it finishes, and how it went. It never waits for anything.
+    - you: When does it open?
+      them: After a set number of failures in a row, 3 in our example. A success starts the count again.
+    - you: What does a caller get while it's open?
+      them: 'False, at once. A call turned away never reached the service, so it counts for nothing.'
+    - you: How does it close again?
+      them: After a pause it lets one trial call through. A success closes it. A failure opens it for another full pause.
+    - you: Where does the time come from?
+      them: Every call carries it, in whole milliseconds, and times never go backwards. There's no timer.
+    - you: How do I tell one call from another?
+      them: By its name. A name can't begin again until its call has finished.
+    - you: Will the rule for opening change?
+      them: Yes. Expect slow calls to count as failures, and a rule on the share of failures.
+    - you: Do many callers share one breaker?
+      them: Yes. Design for one call at a time, then be ready to say what breaks when two arrive together.
+  must:
+    - Open after failures in a row, and turn calls away at once while open.
+    - Try the service again after a pause, and close only when that works.
+    - Tell the program about every change of state, with its time.
+    - Let what counts as a failure, and the rule for opening, change on their own.
+  well:
+    - A result counts only if the state hasn't changed since its call began.
+    - Nothing throws. A finish for a call that isn't out returns false and changes nothing.
+    - Many callers at once never get more trials through than are allowed.
+  not_now:
+    - Making, cancelling or repeating the remote call.
+    - What the page shows instead of a price.
+    - Real clocks and timers. Every time is handed in.
+    - More than one service. One breaker guards one.
+
+steps:
+  # code: none. This first Breaker is told in words; its count becomes ConsecutiveFailures.record at step 9.
+  # The map holds one class, Breaker. "Open" needs its gloss at once: an open switch lets nothing through.
+  - id: fail-fast
+    stage: trip
+    title: Stop asking a service that is down
+    reason:
+      kind: example
+      says: >-
+        Asha waits a whole second for a price that never comes. Ben does too, and Cara. Finn arrives at 1,300 and is about
+        to do the same, because no page knows what happened to the others.
+    idea: >-
+      Put one object between every page and the service, shared by all of them: Breaker. A page
+      tells it twice about a call, with begin before and finish after. The breaker counts
+      failures in a row. A success puts the count back to 0, so one bad call on a good day means
+      little. At three, it opens: from then on begin says false, and the page moves on at once. The words
+      come from a switch on a wall. Closed, the current flows and calls go through. Open, nothing does.
+      Saying no at once, when a wait would be wasted, is called failing fast.
+    moves: [simplest-design, tiny-example]
+    worked: >-
+      Asha fails at 1,000: count 1. Ben at 1,100: count 2. Cara at 1,200: count 3, so it opens at 1,200.
+      Finn begins at 1,300 and gets false, with no wait.
+    cost: >-
+      Every page must report how its call went, and one that forgets hides a failure. And three shoppers
+      still pay in full before the fourth is spared.
+    leaves_open: The breaker is open, so no call goes out. With no calls there's no success, and nothing will ever close it.
+    numbers: []
+    term: fail-fast
+    pictures: [map:fail-fast, waits, count]
+    ask: 'Three shoppers have each waited a second for nothing. What should happen to the next one, and who knows enough to decide it?'
+    wrong:
+      - says: 'Each page counts its own failures'
+        breaks: 'no: each page has seen one call, so nobody ever counts to three'
+      - says: 'Count all failures, and never go back to 0'
+        breaks: 'no: one failure a day opens it on the third day, with a service that''s fine'
+    exit: What does the breaker count, what sets the count back to 0, and what does a page get once it's open?
+
+  # code: none. Breaker.advance comes at the next step, when it has the state it moves to.
+  - id: pause
+    stage: trip
+    title: End the pause without a timer
+    reason:
+      kind: example
+      says: 'The delivery service is mended at 1,600, and nobody finds out. The breaker opened at 1,200 and says no to everyone, for good.'
+    idea: >-
+      Give it a pause, 500 milliseconds here, and remember when it opened. The pause is over at the
+      opening time plus the pause: 1,700. No clock has to ring. Every call to the breaker carries its time,
+      so the first thing each one does is bring the breaker up to date: is it open, and has the pause run out?
+      If nobody calls, nobody can notice that it's late. At 1,699 the answer is open, at 1,700 it isn't. For now,
+      let it simply close again when the pause ends.
+    moves: [tiny-example, options-with-verdicts]
+    options:
+      - try: 'A timer that closes the breaker when the pause ends'
+        verdict: 'works at a cost'
+        why: 'one more thread that changes the state behind every caller, and a test has to wait for a real clock'
+      - try: 'Work it out from the time on the next call'
+        verdict: 'our pick'
+    cost: >-
+      Asking for the state can now change it. Every method that carries a time must do this first, and one that forgets
+      answers with an old state.
+    leaves_open: >-
+      The pause is a guess. Say the service is still down at 1,700. The breaker closes, and the whole crowd is let through to a
+      dead service: Gita, Hugo and Iris wait a second each for nothing.
+    numbers: []
+    term: null
+    pictures: [map:pause, clock]
+    ask: 'The breaker opened at 1,200 and the pause is 500. Nobody calls until 1,750. Who ends the pause, and when did it end?'
+    wrong:
+      - says: 'Send one real call now and then while open, and close when one works'
+        works_at_a_cost: 'the right worry, one step early: first the breaker must know when it may try; which call it sends is next'
+      - says: 'Count the calls turned away, and try again after ten'
+        breaks: 'no: at night ten calls may take an hour, and at noon a moment; the service needs time, not calls'
+    exit: Why does the breaker need no timer, and what must every method do first?
+
+  # code: Breaker.advance. It dates the move at the due time, 1,700; say so here, step 6 uses it.
+  - id: half-open
+    stage: trip
+    title: Send one trial call first
+    reason:
+      kind: example
+      says: >-
+        Suppose the service is still down at 1,700, when the pause ends. The breaker closes all the same and lets everyone in, so
+        three more shoppers pay for a pause that was too short. Gita, Hugo and Iris each wait a second.
+    idea: >-
+      Let one shopper find out for everybody. After the pause the breaker is neither closed nor open, so it
+      needs a third state: half-open. It lets one call through, the trial, and turns the rest away while
+      that one is out. The trial's success closes the breaker. Its failure opens it again for another full
+      pause, from the moment it failed. So the state is one value out of three, with one fact beside it: has the trial gone out?
+    moves: [tiny-example, options-with-verdicts]
+    options:
+      - try: 'A flag for open, and a flag for trying'
+        verdict: 'works at a cost'
+        why: 'two flags make four pairs, and "not open, but trying" means nothing'
+      - try: 'A class for each of the three states'
+        verdict: 'works at a cost'
+        why: 'each holds a line or two, yet every one needs the same count, the same pause and a way to name the next state'
+      - try: 'One state value in Breaker, and an if where the states differ'
+        verdict: 'our pick'
+    worked: >-
+      Service still down: Gita's trial begins at 1,750 and fails at 2,750. The breaker is open again until
+      3,250, and one shopper waited, not three. Service back: she succeeds at 1,850, and it closes at 1,850.
+    cost: >-
+      One shopper is the test, and may wait a second for nothing. While she's out, everyone else is turned
+      away, even if the service is already well.
+    leaves_open: The breaker believes any result it's handed in half-open. It never asks whose it is.
+    numbers: []
+    term: half-open
+    pictures: [map:half-open, after-pause, states]
+    ask: 'The pause is over, but we can''t be sure the service is back. How do we find out without risking everyone?'
+    wrong:
+      - says: 'Let the trial''s failure carry on the old pause'
+        breaks: 'no: the old pause is already over, so the very next caller would be let through to a service that has just failed'
+      - says: 'Let several trials through, to be surer'
+        works_at_a_cost: 'a better test of a weak service, and more shoppers waiting on a dead one; we were asked for one, and step 10 makes it a number'
+    exit: What may a call do in each of the three states, and where does a trial's success or failure take the breaker?
+
+  # code: none. The two checks are told in words; begin and finish are shown whole at step 10. At this step the breaker
+  # holds a set of names.
+  # "In flight" is the standard phrase: gloss it here as let through and not finished.
+  - id: in-flight
+    stage: trip
+    title: Know which calls are out
+    reason:
+      kind: example
+      says: >-
+        Finn was turned away, and his page still reports to the breaker. It tried again at 1,760, with Gita's trial out, and got
+        false. Its clean-up code then said "failed", at 1,770. The breaker took that for the trial's result, and opened.
+    idea: >-
+      A result is only worth hearing if its call went out. So the breaker keeps the names of the calls in
+      flight: let through, and not yet finished. A begin that gets true adds its name. A finish takes it out. A
+      finish for a name that isn't there returns false and changes nothing. The same list answers another
+      question. Dev presses again at 1,740, just before Gita, while his first call is out. He's refused, and
+      that check comes before the trial is handed out. The other way round he'd use up the only trial and still be refused, and Gita
+      would be turned away.
+    moves: [wrong-answer-failing, tiny-example]
+    cost: >-
+      A call that never finishes stays in the list for good, and its name can't begin again. If it's the trial, the breaker stays
+      half-open and turns everyone away. Until Go deeper fixes that, every page must give up at some point and say so.
+    leaves_open: Dev's call is in that list too, and rightly so. It went out at 800, when the breaker was still closed.
+    numbers: []
+    term: null
+    pictures: [map:in-flight, turned-away]
+    ask: 'Finn was turned away, and his page reports a failure anyway. How can the breaker tell that this isn''t the trial''s result?'
+    wrong:
+      - says: 'Tell every page not to report when it was turned away'
+        works_at_a_cost: 'it holds until one page forgets, and then that page shuts the shop''s prices off for everyone'
+      - says: 'Remember only the trial''s name'
+        works_at_a_cost: 'it saves half-open, but a made-up result while closed still counts, and a name can begin twice'
+    exit: When does a name enter the list and when does it leave, and what does finish say for a name that isn't there?
+
+  # code: a short java block and a python block, every line copied from the reference's begin and finish: the stamp, and the comparison.
+  # Call appears on the map with name and epoch; the set of names becomes a map from name to Call.
+  - id: late-result
+    stage: trip
+    title: Ignore a result from an earlier state
+    reason:
+      kind: example
+      says: >-
+        The problem from the start. Gita's trial is out, and at 1,800 Dev's page gives up. His name is in the list, so his
+        failure counts, and the breaker opens. Gita has her price at 1,850, and Finn is still turned away at 2,000.
+    idea: >-
+      Dev's call went out before the breaker ever opened. It tells us how the service was then, not how it
+      is now. So a result counts only if nothing has changed since its call began. Give the breaker a
+      number that goes up by one at every change of state, the epoch. Each call gets an object, Call, stamped
+      with the epoch as it begins. When it finishes, compare the two. Equal, the result counts. Different, finish frees the
+      name, returns true and stops there.
+    moves: [wrong-answer-failing, options-with-verdicts, numbered-flow]
+    options:
+      - try: 'Forget every call in flight when the state changes'
+        verdict: breaks
+        why: 'Dev''s call was let through, so his finish must say true; now it says false, and his name could begin again while his first call is still out'
+      - try: 'Stamp each call with the name of the state'
+        verdict: breaks
+        why: 'Ella began while closed and fails at 1,900, when it''s closed again; the names match, so a failure from the outage starts the new count at 1'
+      - try: 'Stamp each call with a number that only goes up'
+        verdict: 'our pick'
+    worked: >-
+      Epoch 0 at the start, 1 when it opens, 2 half-open, 3 closed again. Dev is stamped 0 and finishes at 2:
+      ignored. Gita is stamped 2 and finishes at 2: it closes. Ella is stamped 0 and finishes at 3: ignored.
+    cost: >-
+      One number in each call. We also throw away a late success, so good news from before the change doesn't
+      help either.
+    leaves_open: The outage now ends as it should. But the people who run the shop can't see any of it.
+    numbers: []
+    term: epoch
+    pictures: [map:late-result, stamps, outage]
+    ask: 'Dev''s call began before the breaker opened, and fails while Gita''s trial is out. What should his failure do, and how can the breaker tell?'
+    wrong:
+      - says: 'Make the pause longer than any call can take'
+        works_at_a_cost: 'no old call would meet a trial then, but every shopper waits out a pause set by the slowest page, and one that takes longer brings the bug back'
+      - says: 'Ignore every result except the trial''s while half-open'
+        breaks: 'no: that saves Gita''s trial, but Ella fails at 1,900, after it has closed, and her old failure is counted'
+    exit: Dev and Ella both fail after the breaker first opened. What does finish return for each, and why does neither count?
+
+  # code: StateListener (Java only in the reference; say Python needs no such type), TransitionLog.changed, CircuitBreaker.transitions.
+  # moveTo waits for step 10. Say in words: one method makes every change, so there is one place to tell from.
+  - id: tell-changes
+    stage: report
+    title: Tell others about each change
+    reason:
+      kind: requirement
+      says: >-
+        "When were prices off last night?" The shop asks, and the breaker can only say what it is now. It opened, tried and closed, and
+        kept no word of it.
+    idea: >-
+      Every change of state already happens in one method, so there's one place to speak from. But the breaker shouldn't know what
+      a log is, or an alarm. Let anything that wants to hear register with it, as a StateListener: an interface, a type that only names the
+      methods a class must have. Its one method, changed, gets the time, the state before and the state after. TransitionLog is the first, and
+      writes a line for each. This is the observer pattern. Something must now build the breaker and its
+      log and join them, so add a thin front class, CircuitBreaker, the only one the pages see.
+    moves: [numbered-flow, tiny-example]
+    worked: >-
+      The outage leaves three lines: 1200 open, 1700 half-open, 1850 closed. The middle one was written when Gita
+      called, at 1,750, and says 1,700, when the pause ended. Stamped 1,750, it would tell us when somebody next looked.
+    cost: >-
+      A listener runs inside the breaker's own call, so a slow one makes a shopper wait. And the log only grows: a program
+      that runs for months needs a limit on it.
+    leaves_open: The shop reads the log and trusts it. Then comes an evening of slow pages, and the log is empty.
+    numbers: []
+    term: observer-pattern
+    pictures: [map:tell-changes, told, lines]
+    ask: 'The shop wants a record of every change, and later perhaps an alarm. Where does that code go?'
+    wrong:
+      - says: 'Write the line inside the breaker, where the state changes'
+        works_at_a_cost: 'fine for one log; the alarm is a second job in there, and each one after it opens the state machine again'
+      - says: 'Let the log ask for the state every few milliseconds'
+        breaks: 'no: a pause ends and a trial answers between two looks, and the log never hears of it'
+    exit: What does the breaker know about the things that listen to it, and which time does the half-open line carry?
+
+  # code: Call, FailureCheck.failed, CircuitBreaker.setSlow
+  - id: slow-calls
+    stage: rules
+    title: Ask whether a call failed, apart from the count
+    reason:
+      kind: example
+      says: >-
+        Prices come back, but in 900 milliseconds. Hugo, Iris and Jay each wait nearly a second, and each page reports
+        a success. The breaker sees a perfect evening and stays closed.
+    idea: >-
+      Two questions were hiding in one. Did this call fail? And have enough failed? The page's "ok" has been
+      answering the first. Give that question a small class of its own, FailureCheck. It says a call failed if the page said
+      so, or if it took longer than a limit. The time it took is the finish less the begin, so Call remembers
+      when it started. The count doesn't change: it hears "failed" and never learns why. A slow trial is a failed trial too.
+    moves: [wrong-answer-failing, tiny-example]
+    worked: >-
+      With a limit of 300: Hugo begins at 10,000 and finishes at 10,900, so he took 900 and counts as a failure. Iris makes two at 11,000.
+      Jay makes three at 11,100, and the breaker opens. With no limit set, the log stays empty.
+    cost: >-
+      A limit set too low turns shoppers away from a service that works. Exactly the limit isn't slow. It starts switched off.
+    leaves_open: Failures are now judged well. They are still only counted in a row.
+    numbers: []
+    term: null
+    pictures: [map:slow-calls, slow]
+    ask: 'Three calls succeed, and each takes 900 milliseconds. Who should say that''s a failure, and what does it need to know?'
+    wrong:
+      - says: 'Let the page report false when its call was slow'
+        works_at_a_cost: 'the limit then lives in every page, and changing it means changing them all'
+      - says: 'Put the limit into the rule that counts'
+        works_at_a_cost: 'it runs, but every later rule for opening must know about slowness as well'
+    exit: Which class decides that a call failed, which one decides to open, and what passes between them?
+
+  # code: FailureRate.record
+  # The window is 4 so a reader can trace it. Say plainly that a real one is far larger, since 4 results prove little.
+  - id: failure-share
+    stage: rules
+    title: Judge the last few results
+    reason:
+      kind: example
+      says: >-
+        One of the delivery service's two machines breaks, and every second call fails: Kim fails, Leo succeeds, Maya fails, Noor succeeds. Half
+        the shoppers get no price, and the count never gets past 1.
+    idea: >-
+      "In a row" is the wrong question here. Ask what share of recent calls failed. Keep the last few results, 4
+      here, and open when at least half of them are failures. When a new result comes in, the oldest drops out. That's a
+      sliding window. Keep a running count of the failures in it, so nothing is added up again. And
+      decide nothing until the window is full: one failure out of one is 100 percent, and means little. The rule is a
+      class of its own, FailureRate.
+    moves: [wrong-answer-failing, tiny-example]
+    worked: >-
+      Window 4, limit 50 percent. Kim, Leo and Maya fill three places, with two failures, and nothing is decided. Noor's success fills
+      the fourth: 2 of 4 failed, so the breaker opens at 350, on a success.
+    cost: >-
+      It remembers a whole window, not one number. And it's slower to start: four results must come in
+      after every change of state before it can open. Four is small enough to follow by hand, and too few to trust in a real shop.
+    leaves_open: We now have two ways to decide, and the breaker calls only one of them.
+    numbers: []
+    term: sliding-window
+    pictures: [map:failure-share, share]
+    ask: 'Every second call fails, and three in a row never comes. What should the breaker look at?'
+    wrong:
+      - says: 'Take the share of every call since the start'
+        breaks: 'no: after a thousand good calls, it takes a thousand bad ones in a row to reach half'
+      - says: 'Lower the threshold from 3 to 1'
+        breaks: 'no: that opens it for this, and for every single lost call on a good day as well'
+    exit: Which results does the window hold, and why does the rule wait until it's full?
+
+  # code: TripRule (Java only in the reference), ConsecutiveFailures.record, Breaker.useRule, CircuitBreaker.useRate
+  - id: swap-rule
+    stage: rules
+    title: Put both rules behind one question
+    reason:
+      kind: requirement
+      says: >-
+        The shop wants to change from one rule to the other while the program runs. The breaker would have to ask "which rule?" when a
+        result comes in, and again each time the state changes and the count starts afresh.
+    idea: >-
+      Look at what the breaker needs from either rule, and it's the same two things: here's a result, should
+      we open now? And: start afresh. Name those two methods, record and reset, in an interface, TripRule. Move
+      the count in a row out of the breaker into ConsecutiveFailures, beside FailureRate. The breaker
+      holds one TripRule and never asks which. This is the strategy pattern. A rule
+      that makes no sense, such as a window of 0, is refused with false, and the old one stays.
+    moves: [tiny-example]
+    cost: >-
+      A new rule starts with no memory. Asha and Ben have failed, the rule is changed, and Cara's failure doesn't open the breaker.
+      And each new rule still needs a method on the front class to choose it.
+    leaves_open: Opening is in good shape. Closing still hangs on one trial, and one lucky call is thin evidence.
+    numbers: []
+    term: strategy-pattern
+    pictures: [map:swap-rule, swap]
+    ask: 'Two rules, and the shop wants to change between them while it runs. What does the breaker need from a rule?'
+    wrong:
+      - says: 'Hand the old rule''s results to the new one'
+        works_at_a_cost: 'a count in a row can''t fill a window, so each pair of rules needs its own way to convert'
+      - says: 'Let the rule change the state itself'
+        works_at_a_cost: 'then every rule must know the breaker, its epoch and its listeners, and a test of one needs them all'
+    exit: Which two things does the breaker ask of any rule, and what happens to the count when the rule is swapped?
+
+  # code: Trials.tryStart, Trials.succeed, Breaker.begin, Breaker.finish, Breaker.moveTo. This finishes Breaker, so read
+  # begin and finish as a list of checks in order, each with the step that brought it.
+  - id: more-trials
+    stage: trials
+    twist: trials
+    title: Ask for several good trials
+    reason:
+      kind: requirement
+      says: >-
+        The delivery service comes back weak. One trial gets lucky, the breaker closes, and the waiting crowd knocks the service over
+        again. The shop wants three good trials before it closes.
+    idea: >-
+      Half-open needs two small counts now: how many trials have started, and how many succeeded. Give them
+      their own class, Trials. It answers two questions. May one more start? Was that the last success we needed? The breaker asks the
+      first in begin and the second in finish. All three must succeed, and the first failure opens it again. Both counts
+      go back to 0 at each change of state. A trial that comes home after that has an old stamp, so step 5
+      already deals with it.
+    moves: [tiny-example, numbered-flow]
+    worked: >-
+      The outage again, with three trials. Gita, Hugo and Iris go through at 1,750, 1,760 and 1,770. Jay is turned away at 1,780. They
+      succeed at 1,850, 1,860 and 1,870, and it closes at 1,870. Or Hugo fails at 1,860: it opens until 2,360, and Iris's success at 1,870 is ignored.
+    cost: >-
+      If the service is still down, three shoppers wait, not one. On a quiet night the third trial may be a long time coming,
+      and the breaker stays half-open until then.
+    leaves_open: Every check in begin has been one caller's at a time. Two shoppers might press at the same instant.
+    numbers: []
+    term: null
+    pictures: [map:more-trials, trials, twist-trials]
+    ask: 'We want three good trials before the breaker closes. What must it count, and what if the second one fails?'
+    wrong:
+      - says: 'Close when most of the trials succeed'
+        works_at_a_cost: 'it closes sooner, but with one failure in three, a third of the crowd could meet the same fault'
+      - says: 'Send the three one after another'
+        works_at_a_cost: 'gentler on the service, and slower: each waits for the one before; we were told they may go together'
+    exit: Hugo's trial fails while Iris's is still out. Where is the breaker, and what does Iris's success do?
+
+  # code: none from the reference, which has no lock. Two fenced blocks, java then python: CircuitBreaker's begin, finish and transitions.
+  #   Java: `synchronized` on each. Python: `with self.lock:` around each body, threading.Lock() made in __init__.
+  #   Say that state and the three setters take it the same way, and in one sentence why the tested code leaves it out.
+  # No stage: the tests call one method at a time. An implementation round may skip this step. Back to one trial.
+  - id: two-callers
+    title: Let in two callers at the same instant
+    reason:
+      kind: example
+      says: >-
+        Two trials go out when one is allowed, and Gita's good one is ignored. Say Finn's second try comes at 1,750 as well, on another
+        thread. Each call looks, and each sees that the pause is over. Both then move the breaker to half-open.
+    idea: >-
+      A thread is one line of work in a program, and two of them can run at once. Looking and then changing the state is two steps, and
+      the other thread fits in between. That's a race condition: the result depends on who gets there first. Gita moves the breaker to
+      half-open and is stamped 2. Then Finn's thread moves it again, so the log says 1700 half-open twice, the epoch is 3, and no
+      trial has started. He's let through too. So let one caller in at a time, with one lock on the front class: each of its public
+      methods takes it, does its few steps and lets go. The remote call itself happens between begin and finish, outside the lock.
+    moves: [wrong-answer-failing, options-with-verdicts]
+    options:
+      - try: 'A lock inside Trials, around its check and its count'
+        verdict: breaks
+        why: >-
+          the count of trials was never the first thing to go wrong: Finn's thread stands between seeing that the pause is over and
+          moving the breaker to half-open, and Trials guards neither
+      - try: 'One lock held from begin until the page has its answer'
+        verdict: breaks
+        why: 'one shopper at a time may ask for a price, so in an outage each waits a second behind the one in front'
+      - try: 'One lock on the front class, held for one method at a time'
+        verdict: 'our pick'
+    worked: >-
+      With no lock, Gita succeeds at 1,850 with stamp 2 against epoch 3, so her good trial is ignored. With the lock, her begin takes it,
+      ends the pause, starts the trial and lets go. Finn's begin was waiting. It goes in, sees a trial out, and gets false.
+    cost: >-
+      Calls on one breaker take turns for the few steps a method takes. The tested code has no lock on purpose, since the tests make one
+      call at a time. Where the lock starts to hurt is told once, in Go deeper.
+    leaves_open: Nothing. This is the final design.
+    numbers: []
+    term: race-condition
+    pictures: [map:two-callers, race, race-locked]
+    ask: 'Two shoppers press at 1,750, when the pause is over and one trial is allowed. What can go wrong between looking at the state and changing it?'
+    wrong:
+      - says: 'Lock only begin, since that''s where trials start'
+        breaks: 'no: finish moves the state and the epoch, so it can change both halfway through a begin'
+      - says: 'Python runs one thread at a time, so it can''t happen'
+        breaks: 'no: it can switch threads between the look and the change, and that is enough'
+    exit: Which steps must happen under one lock, and why must the remote call stay outside it?
+
+final:
+  picture: map
+  flows:
+    - id: good-call
+      title: Finn's call, once prices are back
+      lines:
+        - Finn's page calls begin at 2,000. CircuitBreaker takes its lock and passes the call to the breaker.
+        - The breaker brings itself up to 2,000. It's closed, so there's no pause to end.
+        - Finn's name isn't in flight, so it makes a Call with his name, 2,000 and epoch 3.
+        - True goes back, the lock is let go, and the page asks the delivery service.
+        - The price comes. The page calls finish at 2,050, with ok true.
+        - The breaker takes Finn's call out. Its stamp is 3 and so is the epoch, so the result counts.
+        - FailureCheck says it didn't fail.
+        - The rule hears a success and says not to open.
+        - Nothing changes, so no listener is told. True goes back, and the lock is let go.
+
+recap:
+  picture: map
+  check_yourself: from-exits
+
+go_deeper:
+  - id: never-returns
+    twist: timeouts
+    title: A call that never comes back
+    covers: >-
+      The fix for step 4's stuck trial. Change: Breaker (a limit, a check when it's brought up to date, the second half of finish as
+      its own method) and CircuitBreaker (one setter). Same: the rules, Call, the log. An expired call fails at its start plus the limit
+      and frees its name; its late finish says false. One from an older state only frees its name. Oldest first, then the pause.
+    pictures: [twist-timeouts]
+  - id: longer-pause
+    twist: backoff
+    title: A pause that grows
+    covers: >-
+      New: a small part that gives the next pause and remembers reopenings in a row. Change: Breaker (asks it when it opens, resets it when it
+      closes) and the constructor (a cap). Same: the rules, FailureCheck, Trials, the log. Pauses go 500, 1,000, 2,000, up to the cap. If
+      Gita's trial fails at 2,750, it's open until 3,750, not 3,250.
+    pictures: [twist-backoff]
+  - id: many-endpoints
+    twist: endpoints
+    title: Twenty endpoints, twenty breakers
+    covers: >-
+      New: a class with a map from the endpoint's name to its CircuitBreaker, made on first use. Same: everything else, since nothing
+      was shared. Look-up and make is one step under the map's own lock, or two callers make two breakers. Names must come from
+      a short list, not from raw addresses, or the map grows without end.
+    pictures: [twist-endpoints]
+  - id: count-refusals
+    twist: rejections
+    title: Counting the calls turned away
+    covers: >-
+      StateListener hears only changes, so this is a second kind of event, with its own small interface: the time and the state. New: that
+      interface and a counter. Change: Breaker, at each place begin says no, and CircuitBreaker, to read the counts. Same: the rules,
+      TransitionLog. Keep a repeated name apart from a refusal by state.
+    pictures: [twist-rejections]
+  - id: last-ten-seconds
+    title: A window of time, not of calls
+    covers: >-
+      The last 4 results may be an hour old on a quiet night. A rule over the last ten seconds needs each result's time, and record gets only
+      a yes or no. So it isn't just a new class: TripRule, both rules and the line in finish change too. It also needs a least number of
+      calls before it decides. Count per second to keep memory small.
+    pictures: [time-window]
+  - id: lock-limit
+    title: What the one lock costs
+    covers: >-
+      Each method is a few steps in memory, so turns are short. A slow listener breaks that: hand it the change after letting go, in order. One
+      that calls back in waits for ever with Python's plain Lock. Read the clock inside the lock, or times arrive out of order. Each server
+      has its own breaker, in memory, and a restart starts closed.
+    pictures: [lock]
+  - id: coding-round
+    formats: [machine-coding]
+    title: In a machine coding round
+    covers: >-
+      A file for each job, in Java and Python. The time plan: the three states and late results right before anything else, then the log, the
+      rules, the trials, with time kept for a demo that prints the outage and a live change. What the reviewer asks: why no class per state,
+      why no timer, where a new rule goes, each with its step.
+  - id: stage-by-stage
+    formats: [implementation]
+    title: In an implementation round
+    covers: >-
+      Trip (steps 1 to 5), report (6), rules (7 to 9), trials (10): what each adds and the tests that catch people. A late failure and a late
+      success, a refused name's finish, a name held across states, a pause of 0 (open and half-open at one time), the due time, exactly the slow
+      limit, a window not full, a bad rate, a trial failing with others out.
+
+pictures:
+  - id: map
+    shows: 'The classes, a step at a time; the last is the whole design, with fields and methods'
+    kind: 'class diagram, the growing map'
+    look: sketch
+    where: ['every step', final, recap]
+    stages: [fail-fast, pause, half-open, in-flight, late-result, tell-changes, slow-calls, failure-share, swap-rule, more-trials, two-callers]
+  - id: checkout
+    shows: 'Shoppers'' checkout pages, the breaker between them and the delivery service, and the service not answering'
+    kind: 'question picture'
+    look: sketch
+    where: question
+  - id: late
+    shows: 'Gita''s trial out from 1,750 to 1,850, and Dev''s failure landing at 1,800 from a call that began at 800'
+    kind: 'calls as bands on a time line'
+    look: sketch
+    where: question
+  - id: waits
+    shows: 'Asha, Ben and Cara each wait a second; Finn waits a second with no breaker, and not at all with one'
+    kind: 'bands on a time line, two stages'
+    look: sketch
+    where: fail-fast
+  - id: count
+    shows: 'The count after each result: one failure and a success, then Asha, Ben and Cara'
+    kind: 'hand-made drawing, two stages'
+    look: sketch
+    where: fail-fast
+  - id: clock
+    shows: 'Open at 1,200, a pause of 500, and what a question gets at 1,699 and at 1,700'
+    kind: 'hand-made time line, two stages'
+    look: sketch
+    where: pause
+  - id: after-pause
+    shows: 'The service still down when the pause ends: three shoppers wait when it closes, one when it sends a trial'
+    kind: 'hand-made drawing, two stages'
+    look: sketch
+    where: half-open
+  - id: states
+    shows: 'Closed, open and half-open, and what moves the breaker between them'
+    kind: 'state diagram'
+    look: sketch
+    where: half-open
+  - id: turned-away
+    shows: 'Finn''s report at 1,770 against the list of calls in flight: without the list it opens, with it nothing changes'
+    kind: 'hand-made drawing, two stages'
+    look: sketch
+    where: in-flight
+  - id: stamps
+    shows: 'The epoch over time, and the stamps of Dev, Gita and Ella compared with it as each finishes'
+    kind: 'hand-made time line, a frame at a time'
+    look: sketch
+    where: late-result
+  - id: outage
+    shows: 'The whole outage, call by call: what each returns, the state, the epoch and the count after it'
+    kind: 'hand-made grid, a frame at a time'
+    look: sketch
+    where: late-result
+  - id: told
+    shows: 'Gita''s begin at 1,750: the breaker ends the pause and tells its listener, then lets her through'
+    kind: sequence
+    look: sketch
+    where: tell-changes
+  - id: lines
+    shows: 'The log after the outage, and the two times the half-open line could carry'
+    kind: 'hand-made drawing, two stages'
+    look: sketch
+    where: tell-changes
+  - id: slow
+    shows: 'Hugo, Iris and Jay''s calls against a limit of 300, and the count with and without it'
+    kind: 'bands on a time line, two stages'
+    look: sketch
+    where: slow-calls
+  - id: share
+    shows: 'Kim, Leo, Maya and Noor: the count in a row after each, then the window of four filling up'
+    kind: 'hand-made drawing, two stages'
+    look: sketch
+    where: failure-share
+  - id: swap
+    shows: 'The breaker asking "which rule?" in two places, and the breaker asking one part two questions'
+    kind: 'side-by-side drawing, two stages'
+    look: sketch
+    where: swap-rule
+  - id: trials
+    shows: 'Three trial places and Jay turned away: all succeed, then the same with Hugo failing'
+    kind: 'hand-made drawing, two stages'
+    look: sketch
+    where: more-trials
+  - id: twist-trials
+    shows: 'Several trials: the new class, the one that changes, and the ones that stay'
+    kind: 'hand-made map, two stages'
+    look: sketch
+    where: more-trials
+  - id: race
+    shows: 'Gita and Finn at 1,750 with no lock: both see the pause is over, both move the breaker to half-open, and both are let through'
+    kind: sequence
+    look: sketch
+    where: two-callers
+  - id: race-locked
+    shows: 'The same instant with one lock: Gita''s trial goes out, and Finn gets false'
+    kind: sequence
+    look: sketch
+    where: two-callers
+  - id: good-call
+    shows: 'Finn''s call at 2,000, through every class, from begin to finish'
+    kind: 'numbered sequence'
+    look: sketch
+    where: final
+  - id: twist-timeouts
+    shows: 'A trial that never finishes, and the moment a limit ends it'
+    kind: 'hand-made time line, two stages'
+    look: sketch
+    where: 'go deeper'
+  - id: twist-backoff
+    shows: 'Three failed trials in a row: the pauses when they stay the same, and when they double'
+    kind: 'bands on a time line, two stages'
+    look: sketch
+    where: 'go deeper'
+  - id: twist-endpoints
+    shows: 'One breaker for the whole service, and one for each endpoint, when one endpoint is bad'
+    kind: 'hand-made drawing, two stages'
+    look: sketch
+    where: 'go deeper'
+  - id: twist-rejections
+    shows: 'Counting refusals: the classes that change, the new ones, and the ones that stay'
+    kind: 'hand-made map, two stages'
+    look: sketch
+    where: 'go deeper'
+  - id: time-window
+    shows: 'The last four calls on a quiet night, and the last ten seconds, on one time line'
+    kind: 'hand-made time line, two stages'
+    look: sketch
+    where: 'go deeper'
+  - id: lock
+    shows: 'Three shoppers on one lock: who holds it, who waits, and the remote calls running outside it'
+    kind: 'bands on a time line'
+    look: sketch
+    where: 'go deeper'

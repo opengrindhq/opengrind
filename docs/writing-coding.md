@@ -72,6 +72,7 @@ A run picture is the explanation, not a trace of it. A reader who steps through 
 4. **When the trick is skipping work, show the work skipped.** Two pointers, binary search, greedy and pruning are right because of what they never look at. Draw the whole space beside the walk and strike out what each step rules out: Container's grid of every pair, a sorted list's halves, a choice tree's cut branches. The brute force's picture fills the same space, so the two can be compared.
 5. **The variables card only when a variable is the point.** Most of what a card held is better as a sentence or a mark on the picture itself.
 6. **One idea per picture.** The key insight, then the walk. A picture that has to be explained by the text around it is the wrong picture.
+7. **Every line of a tree names the choice that made it.** A tree of calls labels each line with what the caller chose (`from.edge: "−{{.$by.coin}}"`: `$by` is the caller's variables when it made the call), not only each node with its arguments. A node with nothing under it because its answer was already worked out says so: give it a tone of its own and a sentence naming where that answer came from.
 
 The format pieces for these: `say` (`formats/figure.json` steps.say); a highlight at `x={{was.left}}..{{was.right}}` and `y={{given.ground}}..{{run.level}}` together, for water up to a level; a run of cells in a grid's row, `{{was.left}}/{{was.left}}+1..{{was.right}}-1`, or column, for a run the step rules out. `container-with-most-water` uses all three.
 
@@ -93,6 +94,7 @@ It writes one sheet per picture, every step side by side. For each step, ask:
 - **Does a callout sit on the cell it talks about, and say something no pointer already says?** A callout beside the wrong cell reads as being about that cell.
 - **For SQL, does a table drawn under a table's name use that table's own column names?** The check fails otherwise.
 - **Does the sentence say why, not only what?** And is it true at this step: read its numbers against the picture.
+- **In a tree, does every line say what was chosen, and does every node without children say why it has none?**
 
 Then **give only the sheets to a first reader**, a cheap model that has not seen the text or the code:
 
