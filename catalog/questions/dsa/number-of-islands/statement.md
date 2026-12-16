@@ -2,6 +2,8 @@ A map is a grid of cells. Each cell is either land (`"1"`) or water (`"0"`). Lan
 
 Return the number of islands on the map.
 
+<figure data-figure="question"></figure>
+
 ## Constraints
 
 - The map has between 1 and 300 rows and between 1 and 300 columns, and every row has the same length.
