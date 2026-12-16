@@ -50,6 +50,8 @@ public sealed partial class AppModel : Observable
 
     /// The solution across the window, and the page's memo.
     public PageSolution? FullSolution { get; set; }
+    /// Whether the search box or a sheet is over the page.
+    public bool IsPageCovered { get; set; }
     /// What the start strip follows, by name only (`StartTile.MayHaveChanged`).
     public bool CanStartSomethingNew => true;
     public string? PracticeOpening => null;

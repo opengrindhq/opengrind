@@ -160,15 +160,22 @@ public sealed partial class QuestionView : UserControl
     private QuestionHeader MakeHeader(CatalogEntry entry)
     {
         var header = new QuestionHeader(app, entry, !entry.IsBuild && !entry.IsCodebase);
-        header.ShowSolution(SolutionTile(entry), opener.Place.ResumesAt);
+        header.ShowSolution(SolutionTile(entry), ResumesAt(entry));
         return header;
     }
 
-    private void ShowSolutionTile(CatalogEntry entry) => (Head.Content as QuestionHeader)?.ShowSolution(SolutionTile(entry), opener.Place.ResumesAt);
+    private void ShowSolutionTile(CatalogEntry entry) => (Head.Content as QuestionHeader)?.ShowSolution(SolutionTile(entry), ResumesAt(entry));
+
+    /// The step the Solution tile offers to continue at, in the format it would open in now.
+    private string? ResumesAt(CatalogEntry entry) => opener.Place.ResumesAt is null ? null : opener.Place.Resumes(app.SolutionFormat(entry));
 
     private void ReadSolution()
     {
-        if (app.Entry(id) is { } entry) opener.Open(Source(entry), app);
+        if (app.Entry(id) is not { } entry) return;
+        // A question that didn't open is tried again: the tile is how it is asked for.
+        if (Source(entry) is SolutionOpener.Source.Failed && !app.IsPageCovered) Retry();
+        opener.Place.StartAgain(app.SolutionFormat(entry));
+        opener.Open(Source(entry), app);
     }
 
     private SolutionOpener.Source Source(CatalogEntry entry) => QuestionSolutions.Source(app, entry, page, opener.Place, LoadHeldBack);
@@ -176,8 +183,10 @@ public sealed partial class QuestionView : UserControl
     /// The strip's Solution tile; null where there is nothing to read.
     private SolutionTile? SolutionTile(CatalogEntry entry) => Source(entry) switch
     {
-        SolutionOpener.Source.None or SolutionOpener.Source.Failed => null,
-        var source => new SolutionTile(ReadSolution, source is SolutionOpener.Source.Reading, opener.IsOpening, opener.Failure),
+        SolutionOpener.Source.None => null,
+        // Already asked for, it shows its spinner while the question is read. One that didn't open can be asked for again, and Ctrl+R is the
+        // tile's.
+        var source => new SolutionTile(ReadSolution, source is SolutionOpener.Source.Reading && !opener.IsOpening, opener.IsOpening, opener.Failure),
     };
 
     private void Retry() => _ = page.Load(app, id);
@@ -219,11 +228,12 @@ public sealed partial class QuestionView : UserControl
 public sealed class QuestionPageData : Observable
 {
     /// Why the question couldn't be opened.
-    public abstract record Failure
+    /// `Message`: what went wrong, or what to do about it, in a sentence.
+    public abstract record Failure(string Message)
     {
         /// Not on this PC, and the server couldn't be reached.
-        public sealed record NotDownloaded : Failure;
-        public sealed record Other(string Message) : Failure;
+        public sealed record NotDownloaded() : Failure("Connect to the internet to open it.");
+        public sealed record Other(string Message) : Failure(Message);
 
         public static Failure Of(Exception error) => error is ProblemLibraryError.NotDownloaded ? new NotDownloaded() : new Other(error.Message);
     }
@@ -669,8 +679,8 @@ public static class QuestionUnavailableNote
         return failure switch
         {
             // ProblemLibraryError.NotDownloaded's sentence, split into a title and a line.
-            QuestionPageData.Failure.NotDownloaded => new EmptyNote("arrow.down.circle", "This question hasn't been downloaded yet", "Connect to the internet to open it.", again),
-            QuestionPageData.Failure.Other other => new EmptyNote("exclamationmark.triangle", "Couldn't open this question", other.Message, again),
+            QuestionPageData.Failure.NotDownloaded => new EmptyNote("arrow.down.circle", "This question hasn't been downloaded yet", failure.Message, again),
+            QuestionPageData.Failure.Other => new EmptyNote("exclamationmark.triangle", "Couldn't open this question", failure.Message, again),
             _ => new Grid(),
         };
     }

@@ -38,16 +38,21 @@ public sealed class SolutionOpener(SolutionPlace place) : Observable
     /// Why it couldn't be opened the last time it was asked for.
     public string? Failure { get => failure; private set => Set(ref failure, value); }
 
+    /// Asked for on a question that didn't open: it opens once the question is read again.
+    private bool waitsForQuestion;
+
     /// The load under way, by the ask it belongs to: one that was dropped finds another number, or none.
     private object? loading;
 
     public void Open(Source source, AppModel app)
     {
-        if (IsOpening || app.FullSolution is not null) return;
+        // Its shortcut reaches the page under the reader, the search box or a sheet: nothing opens twice, or behind them.
+        if (IsOpening || app.FullSolution is not null || app.IsPageCovered) return;
         Failure = null;
         // There already: the tile never turns its spinner.
         if (source is Source.Ready ready)
         {
+            waitsForQuestion = false;
             app.FullSolution = ready.Solution;
             return;
         }
@@ -58,13 +63,21 @@ public sealed class SolutionOpener(SolutionPlace place) : Observable
     /// The page has read more of the question: a solution already asked for opens now, if it is there.
     public void Proceed(Source source, AppModel app)
     {
-        if (!IsOpening || loading is not null) return;
+        // It is there after all: what went wrong the last time is over.
+        if (source is Source.Ready) Failure = null;
+        if ((!IsOpening && !waitsForQuestion) || loading is not null) return;
+        waitsForQuestion = false;
         switch (source)
         {
+            case Source.Reading:
+                Failure = null;
+                IsOpening = true;
+                break;
             case Source.None:
                 IsOpening = false;
                 break;
             case Source.Failed failed:
+                waitsForQuestion = true;
                 Failure = failed.Message;
                 IsOpening = false;
                 break;
@@ -94,10 +107,11 @@ public sealed class SolutionOpener(SolutionPlace place) : Observable
         if (solution is not null) app.FullSolution = solution;
     }
 
-    /// The page is going: what was asked for is dropped.
+    /// The page is going, or something came over it: what was asked for is dropped.
     public void Cancel()
     {
         loading = null;
+        waitsForQuestion = false;
         IsOpening = false;
     }
 }
@@ -135,11 +149,11 @@ public static class SolutionRequests
         {
             if (e.PropertyName == nameof(QuestionTabRequest.OpensSolution)) Asked();
         }
-        // A room hides the page without taking it away: a solution still loading must not open over the room.
+        // A room hides the page without taking it away, and the search box or a sheet comes over it: a solution still loading must not open
+        // with them up.
         void Changed(object? sender, PropertyChangedEventArgs e)
         {
-            if (e.PropertyName is not (nameof(AppModel.Practice) or nameof(AppModel.Interview) or nameof(AppModel.SystemDesignPractice))) return;
-            if (app.Practice is not null || app.Interview is not null || app.SystemDesignPractice is not null) opener.Cancel();
+            if (!app.CanStartSomethingNew || app.IsPageCovered) opener.Cancel();
         }
         page.Loaded += (_, _) =>
         {

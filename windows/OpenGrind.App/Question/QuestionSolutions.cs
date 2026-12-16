@@ -26,8 +26,7 @@ public static class QuestionSolutions
             return new SolutionOpener.Source.HeldBack(async () => Solution("Codebase", new PageSolution.Kind.Codebase(entry, await loadHeldBack())));
         }
         if (page.IsLoading) return new SolutionOpener.Source.Reading();
-        // The Problem tab says why, and offers to try again.
-        if (page.FailureValue is not null) return new SolutionOpener.Source.None();
+        if (page.FailureValue is { } failure) return new SolutionOpener.Source.Failed(failure.Message);
         // A Build question's solution is its chapter; one without a chapter has none yet.
         if (entry.IsBuild)
         {

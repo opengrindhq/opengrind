@@ -97,6 +97,56 @@ public sealed class SolutionOpenerTests
     }
 
     [Fact]
+    public void AFailureGoesOnceTheQuestionIsRead()
+    {
+        using var temp = new TemporaryFolder();
+        var app = new AppModel(temp.Path);
+        var opener = new SolutionOpener(new SolutionPlace());
+        opener.Open(new SolutionOpener.Source.Failed("It couldn't be read."), app);
+        Assert.Equal("It couldn't be read.", opener.Failure);
+        Assert.False(opener.IsOpening);
+        // Nothing is asked for any more: the question being there is enough.
+        opener.Cancel();
+        opener.Proceed(new SolutionOpener.Source.Ready(Solution(opener.Place)), app);
+        Assert.Null(opener.Failure);
+        Assert.Null(app.FullSolution);
+    }
+
+    [Fact]
+    public void ASolutionAskedForOnAQuestionThatFailedOpensOnceItIsReadAgain()
+    {
+        using var temp = new TemporaryFolder();
+        var app = new AppModel(temp.Path);
+        var opener = new SolutionOpener(new SolutionPlace());
+        opener.Open(new SolutionOpener.Source.Reading(), app);
+        opener.Proceed(new SolutionOpener.Source.Failed("You're offline."), app);
+        Assert.Equal("You're offline.", opener.Failure);
+        Assert.False(opener.IsOpening);
+        // Try again turns the tile's spinner.
+        opener.Proceed(new SolutionOpener.Source.Reading(), app);
+        Assert.Null(opener.Failure);
+        Assert.True(opener.IsOpening);
+        opener.Proceed(new SolutionOpener.Source.Ready(Solution(opener.Place)), app);
+        Assert.NotNull(app.FullSolution);
+        Assert.False(opener.IsOpening);
+    }
+
+    [Fact]
+    public void NothingOpensBehindTheSearchBoxOrASheet()
+    {
+        using var temp = new TemporaryFolder();
+        var app = new AppModel(temp.Path) { IsPageCovered = true };
+        var opener = new SolutionOpener(new SolutionPlace());
+        var ready = new SolutionOpener.Source.Ready(Solution(opener.Place));
+        opener.Open(ready, app);
+        Assert.Null(app.FullSolution);
+        Assert.False(opener.IsOpening);
+        app.IsPageCovered = false;
+        opener.Open(ready, app);
+        Assert.NotNull(app.FullSolution);
+    }
+
+    [Fact]
     public async Task LeavingThePageDropsWhatWasAskedFor()
     {
         using var temp = new TemporaryFolder();
@@ -137,6 +187,26 @@ public sealed class SolutionOpenerTests
         kept.Keep(app, steps);
         Assert.Equal("4", new SolutionPlace(app).ResumesAt);
         Assert.Equal(2, new SolutionPlace(app).Step);
+    }
+
+    [Fact]
+    public void AStepReadInOneFormatIsNotOfferedInAnother()
+    {
+        using var temp = new TemporaryFolder();
+        var app = new AppModel(temp.Path);
+        var place = new SolutionPlace(app) { Step = 2 };
+        place.Keep(app, [new(0, "", ""), new(1, "", ""), new(2, "", "")], "machine-coding");
+        Assert.Equal("2", place.Resumes("machine-coding"));
+
+        // Practice was started in another format: the page offers nothing, and the solution opens at its first step.
+        var again = new SolutionPlace(app);
+        Assert.Null(again.Resumes("implementation"));
+        // Back in the format it was read in, it is offered again.
+        Assert.Equal("2", again.Resumes("machine-coding"));
+        again.StartAgain("machine-coding");
+        Assert.Equal(2, again.Step);
+        again.StartAgain("implementation");
+        Assert.Null(again.Step);
     }
 
     [Fact]

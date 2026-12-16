@@ -25,12 +25,15 @@ final class SolutionOpener {
     private(set) var isOpening = false
     /// Why it couldn't be opened the last time it was asked for.
     private(set) var failure: String?
+    /// Asked for on a question that didn't open: it opens once the question is read again.
+    @ObservationIgnored private var waitsForQuestion = false
     @ObservationIgnored private var loading: Task<Void, Never>?
 
     init(place: SolutionPlace) { self.place = place }
 
     func open(_ source: Source, in app: AppModel) {
-        guard !isOpening else { return }
+        // Its shortcut reaches the page under the search box or a sheet: nothing opens behind them.
+        guard !isOpening, !app.isPageCovered else { return }
         isOpening = true
         failure = nil
         proceed(source, in: app)
@@ -38,13 +41,19 @@ final class SolutionOpener {
 
     /// The page has read more of the question: a solution already asked for opens now, if it is there.
     func proceed(_ source: Source, in app: AppModel) {
-        guard isOpening, loading == nil else { return }
+        // It is there after all: what went wrong the last time is over.
+        if case .ready = source, failure != nil { failure = nil }
+        guard isOpening || waitsForQuestion, loading == nil else { return }
+        waitsForQuestion = false
         switch source {
-        case .reading: break
+        case .reading:
+            isOpening = true
+            failure = nil
         case .none: isOpening = false
         case .failed(let message):
             isOpening = false
             failure = message
+            waitsForQuestion = true
         case .ready(let solution):
             isOpening = false
             app.fullSolution = solution
@@ -64,10 +73,11 @@ final class SolutionOpener {
         }
     }
 
-    /// The page is going: what was asked for is dropped.
+    /// The page is going, or something came over it: what was asked for is dropped.
     func cancel() {
         loading?.cancel()
         loading = nil
+        waitsForQuestion = false
         isOpening = false
     }
 }
@@ -94,6 +104,9 @@ struct SolutionRequests: ViewModifier {
                 }
                 if QuestionTabRequest.shared.scrollsAllTo != nil { opener.place.showsAll = true }
                 open()
+            }
+            .onChange(of: app.isPageCovered) { _, covered in
+                if covered { opener.cancel() }
             }
             .onDisappear { opener.cancel() }
     }

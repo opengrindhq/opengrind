@@ -79,6 +79,58 @@ struct SolutionOpenerTests {
         #expect(opener.failure == nil && app.fullSolution != nil)
     }
 
+    @Test func aFailureGoesOnceTheQuestionIsRead() {
+        let temp = TemporaryDirectory(), app = app(temp)
+        let opener = SolutionOpener(place: SolutionPlace())
+        opener.open(.failed("It couldn't be read."), in: app)
+        #expect(opener.failure == "It couldn't be read." && !opener.isOpening)
+        // Nothing is asked for any more: the question being there is enough.
+        opener.cancel()
+        opener.proceed(.ready(solution(opener.place)), in: app)
+        #expect(opener.failure == nil && app.fullSolution == nil)
+    }
+
+    @Test func aSolutionAskedForOnAQuestionThatFailedOpensOnceItIsReadAgain() {
+        let temp = TemporaryDirectory(), app = app(temp)
+        let opener = SolutionOpener(place: SolutionPlace())
+        opener.open(.reading, in: app)
+        opener.proceed(.failed("You're offline."), in: app)
+        #expect(opener.failure == "You're offline." && !opener.isOpening)
+        opener.proceed(.reading, in: app)
+        #expect(opener.failure == nil && opener.isOpening, "Try again turns the tile's spinner")
+        opener.proceed(.ready(solution(opener.place)), in: app)
+        #expect(app.fullSolution != nil && !opener.isOpening)
+    }
+
+    @Test func aQuestionThatDidNotLoadStillHasItsSolutionToAskFor() {
+        let temp = TemporaryDirectory(), app = app(temp)
+        let entry = CatalogEntry(id: "pair", title: "Pair", difficulty: .easy, topics: [], status: "verified", modes: [.practice], domain: "dsa")
+        let page = QuestionPageData()
+        page.isLoading = false
+        page.failure = .notDownloaded
+        guard case .failed(let message) = QuestionSolutions.source(app: app, entry: entry, page: page, place: SolutionPlace()) else {
+            Issue.record("a question that didn't load isn't one with no solution")
+            return
+        }
+        #expect(message == "Connect to the internet to open it.")
+    }
+
+    @Test func nothingOpensBehindTheSearchBoxOrASheet() {
+        let temp = TemporaryDirectory(), app = app(temp)
+        let opener = SolutionOpener(place: SolutionPlace())
+        let ready = SolutionOpener.Source.ready(solution(opener.place))
+        app.searchBox = SearchBoxModel(app: app)
+        opener.open(ready, in: app)
+        #expect(app.fullSolution == nil && !opener.isOpening)
+        app.closeSearch()
+        app.isSignInPresented = true
+        opener.open(ready, in: app)
+        #expect(app.fullSolution == nil && !opener.isOpening)
+        app.isSignInPresented = false
+        opener.open(ready, in: app)
+        #expect(app.fullSolution != nil)
+    }
+
     @Test func leavingThePageDropsWhatWasAskedFor() async throws {
         let temp = TemporaryDirectory(), app = app(temp)
         let opener = SolutionOpener(place: SolutionPlace())
@@ -114,6 +166,27 @@ struct SolutionOpenerTests {
         #expect(resumes(at: 3) == "", "a section that is no step has no number")
         #expect(resumes(at: 2, all: true) == nil, "the whole solution on one page has no step")
         #expect(resumes(at: 9) == nil, "a step another format had")
+    }
+
+    @Test func aStepReadInOneFormatIsNotOfferedInAnother() {
+        let temp = TemporaryDirectory(), app = app(temp)
+        let entry = CatalogEntry(id: "shelf", title: "Shelf", difficulty: .easy, topics: [], status: "verified", modes: [.practice],
+                                 domain: "lld", formats: [.machineCoding, .implementation])
+        app.buildFormatChoice["shelf"] = .machineCoding
+        let place = SolutionPlace(app: app)
+        place.step = 2
+        place.keep(in: app, steps: (0...2).map { ChapterStep(number: $0, title: "", help: "") }, format: app.solutionFormat(of: entry))
+        #expect(place.resumes(in: app.solutionFormat(of: entry)) == "2")
+
+        // Practice was started in another format: the page offers nothing, and the solution opens at its first step.
+        app.buildFormatChoice["shelf"] = .implementation
+        let again = SolutionPlace(app: app)
+        #expect(again.resumes(in: app.solutionFormat(of: entry)) == nil)
+        #expect(again.resumes(in: "machine-coding") == "2", "back in the format it was read in, it is offered again")
+        again.startAgain(in: "machine-coding")
+        #expect(again.step == 2)
+        again.startAgain(in: app.solutionFormat(of: entry))
+        #expect(again.step == nil)
     }
 
     @Test func whichQuestionsOfferOneBeforeTheyAreRead() {

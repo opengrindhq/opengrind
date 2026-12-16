@@ -39,6 +39,7 @@ final class SolutionPlace {
     static let stepKey = "solutionStep"
     static let allKey = "solutionAll"
     static let resumesKey = "solutionResumes"
+    static let formatKey = "solutionFormat"
 
     /// The step read last; nil for the first.
     var step: Int?
@@ -46,6 +47,9 @@ final class SolutionPlace {
     /// What the Solution tile offers to continue at: the mark of the step read last, once it is past the first; "" for a page that has no
     /// number. Nil at the start, or with every step shown. The reader says it, since only it knows every kind's steps.
     private(set) var resumesAt: String?
+    /// The format picked when it was read (`AppModel.solutionFormat`): the step is a step of that format's chapter. Nil for a solution
+    /// with one.
+    private(set) var format: String?
     /// A section to open at, by its id (a story's step or deep dive), set before the reader opens; the reader turns it into its step
     /// and clears it. Nil: the step kept.
     var section: String?
@@ -57,6 +61,7 @@ final class SolutionPlace {
         step = app.memo(Self.stepKey).flatMap(Int.init)
         showsAll = app.memo(Self.allKey) == "1"
         resumesAt = app.memo(Self.resumesKey)
+        format = app.memo(Self.formatKey)
         kept = true
     }
 
@@ -67,10 +72,12 @@ final class SolutionPlace {
         kept = false
     }
 
-    func keep(in app: AppModel, steps: [ChapterStep]) {
+    func keep(in app: AppModel, steps: [ChapterStep], format: String? = nil) {
         resumesAt = resume(in: steps)
+        self.format = format
         guard kept else { return }
         app.setMemo(Self.resumesKey, resumesAt)
+        app.setMemo(Self.formatKey, format)
         app.setMemo(Self.stepKey, step.map(String.init))
         app.setMemo(Self.allKey, showsAll ? "1" : nil)
     }
@@ -78,6 +85,14 @@ final class SolutionPlace {
     private func resume(in steps: [ChapterStep]) -> String? {
         guard !showsAll, let step, let first = steps.first, step != first.number else { return nil }
         return steps.first { $0.number == step }?.mark
+    }
+
+    /// What the tile offers to continue at in this format: nothing where the solution was read in another, whose steps aren't these.
+    func resumes(in format: String?) -> String? { format == self.format ? resumesAt : nil }
+
+    /// Opening in another format than it was read in: the step kept is none of this one's, so it opens at its first.
+    func startAgain(in format: String?) {
+        if let read = self.format, read != format { step = nil }
     }
 
     /// The step on screen: the one kept, or the first when the kept one isn't there (a switch of format or language took it away).
@@ -109,11 +124,28 @@ struct SolutionBook {
     var thinksFirst = false
 }
 
+extension AppModel {
+    /// The format a question's solution opens in now, as far as it is the page's choice: nil for a question with one solution for all.
+    func solutionFormat(of entry: CatalogEntry) -> String? {
+        if entry.isBuild { return buildFormat(forQuestion: entry.id, offered: entry.formats)?.rawValue }
+        if entry.isCodebase { return codebaseFormat(forQuestion: entry.id, offered: entry.codebaseFormats)?.rawValue }
+        return nil
+    }
+}
+
 extension ApproachSteps.Step {
     var chapterStep: ChapterStep { ChapterStep(number: number, title: title, help: title, detail: detail) }
 }
 
 extension PageSolution {
+    /// The format picked on the question's page, which its place is kept with; nil in a room, whose format stays.
+    @MainActor func format(app: AppModel) -> String? {
+        switch kind {
+        case .build(let entry, _, _), .codebase(let entry, _): app.solutionFormat(of: entry)
+        case .approaches, .systemDesign, .story, .buildRoom: nil
+        }
+    }
+
     /// The steps and pages, in the reader's code language. `pageLanguage` is a DSA or SQL page's, from its first look: switched in
     /// the page, the page isn't written again. Nil where there is no solution to read.
     @MainActor func book(app: AppModel, language: String, pageLanguage: String, pages: SolutionPageCache, thinking: Bool = false) -> SolutionBook? {
@@ -280,9 +312,9 @@ struct FullSolutionWindow: View {
             }
         }
         // Also as it opens: a place set before it did (a section, a tour's step) is kept too.
-        .onChange(of: solution.place.step, initial: true) { solution.place.keep(in: app, steps: book?.steps ?? []) }
+        .onChange(of: solution.place.step, initial: true) { solution.place.keep(in: app, steps: book?.steps ?? [], format: solution.format(app: app)) }
         .onChange(of: solution.place.showsAll) {
-            solution.place.keep(in: app, steps: book?.steps ?? [])
+            solution.place.keep(in: app, steps: book?.steps ?? [], format: solution.format(app: app))
             scroll = PageScroll(fraction: 0, section: 0)
             jump = nil
         }

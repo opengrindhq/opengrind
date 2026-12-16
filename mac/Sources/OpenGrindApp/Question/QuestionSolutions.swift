@@ -19,8 +19,7 @@ enum QuestionSolutions {
             }
         }
         if page.isLoading { return .reading }
-        // The Problem tab says why, and offers to try again.
-        guard page.failure == nil else { return .none }
+        if let failure = page.failure { return .failed(failure.message) }
         // A Build question's solution is its chapter; one without a chapter has none yet.
         if entry.isBuild {
             guard let question = page.question, let chapter = question.chapter, !chapter.offered.isEmpty else { return .none }
