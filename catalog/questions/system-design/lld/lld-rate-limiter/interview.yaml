@@ -1,0 +1,302 @@
+# The interviewer's notes for Rate Limiter, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: 'Let''s design a rate limiter, a small library that a web service asks before it answers a request. Our service
+  tells phone apps when the next bus comes, and each app may make 3 requests in 10 seconds. Kite is one of those apps,
+  and it asks far too often. Which classes would you start with, and what would they remember?'
+clarifications:
+- ask: 'When exactly does a window start?'
+  answer: 'At set times, the same for everyone. With a length of 10 seconds they are 0 to 9, 10 to 19, and so on.'
+- ask: 'Does a request that was refused use anything up?'
+  answer: 'No. Only a request that was allowed counts, and asking what is left uses nothing.'
+- ask: 'Do you expect other ways of counting later?'
+  answer: 'Yes. Another way can be switched on while the service runs, and a switch must not forget what was already allowed.
+    We will get to what it is.'
+- ask: 'Who decides the limit of a caller?'
+  answer: 'Most get the default. Some are in a named tier with its own limit, and that limit can change at any time.'
+- ask: 'Should the limiter read a clock?'
+  answer: 'No. The time comes in with each call, in whole seconds, and never goes backwards.'
+- ask: 'What does the app see when it is refused?'
+  answer: 'The service deals with the reply. You only say yes or no, and how many seconds to wait.'
+- ask: 'Can a refused request be kept and run later?'
+  answer: No. The caller comes back by itself.
+- ask: 'Is this one machine or many?'
+  answer: 'One, for now.'
+- ask: 'Can two requests arrive at the same moment?'
+  answer: Design for one call at a time first. We will talk about two at the end.
+- ask: 'Must the limits survive a restart?'
+  answer: 'No. It can all live in memory, as long as you can say what is lost.'
+- ask: 'Can you show me what Kite sends?'
+  answer: 'Eight requests, at seconds 2, 8, 9, 9, 10, 11, 12 and 13.'
+  shows: asks@sent
+entities:
+- class: Limiter
+  responsibility: 'Remembers the times of the requests it allowed for each caller, compares the count with the limit,
+    and writes only on a yes.'
+- class: WindowRule
+  responsibility: 'What every way of counting has in common: how many of these times count, and how long until one more
+    fits.'
+- class: FixedWindow
+  responsibility: Counts the times in the slot that the request falls in.
+- class: SlidingWindow
+  responsibility: 'Counts the times less than one window old, and finds the one that has to leave.'
+- class: Tiers
+  responsibility: 'Holds each tier''s limit and each caller''s tier, and says what a caller''s limit is now.'
+- class: RateLimiter
+  responsibility: The thin class the service calls. Passes each call to the limiter.
+  optional: true
+path:
+- phase: 'Scope: what the window is, what counts, what may change'
+  minutes: 5
+  steps: []
+- phase: 'One caller: a count, and when it starts again'
+  minutes: 8
+  steps:
+  - one-count
+  - slots
+- phase: 'What to remember, what to drop, and who counts'
+  minutes: 10
+  steps:
+  - keep-times
+  - trim
+  - counting-rule
+- phase: 'A limit for each kind of caller, and how long to wait'
+  minutes: 9
+  steps:
+  - tiers
+  - wait
+- phase: 'A second way of counting, and the switch'
+  minutes: 8
+  steps:
+  - look-back
+  - which-leaves
+  - switch
+- phase: 'If time allows, two requests at once, or another change'
+  minutes: 5
+  steps:
+  - same-second
+probes:
+- step: one-count
+  first: Kite has used its 3 and asks again. Walk me through what your code does.
+  push:
+  - 'What does the app hear if it now asks how many requests it has left?'
+  - 'What would a class for a request do?'
+  good: 'Compares first, says no, and writes nothing. What is left is 0 and asking changes nothing. A key is text and
+    a decision is true or false, so neither is a class. One class remembers and decides.'
+- step: slots
+  first: 'Kite''s first request is at second 2. When can it send three more?'
+  push:
+  - 'Which slot is second 25 in, and how does your code work that out?'
+  - 'Nobody calls for an hour. What has to run in the meantime?'
+  good: 'At second 10, since slots start at 0, 10 and 20 for everyone. Second 25 is in the slot that starts at 20: take
+    away what is left over after dividing by 10. Nothing has to run while nobody calls, because the time of the next request
+    says which slot it is in.'
+- step: keep-times
+  first: 'You know another way of counting will be switched on one day, and that a switch must not forget anything. Does
+    that change what you store today?'
+  push:
+  - 'One caller sent its 3 at second 0. Another sent them at 2, 8 and 9. How does your data tell them apart?'
+  - 'When would you not bother?'
+  good: 'Stores the time of each allowed request and not only how many, because two callers with the same count can have
+    different pasts. Says the cost, a list where two numbers would do, and that a count is enough if the way of counting
+    never changes.'
+- step: trim
+  first: 'At second 12 Kite''s list is 2, 8, 9, 10, 11. Which of those does your code still need?'
+  push:
+  - 'Why not drop everything from before second 10?'
+  - 'When does the dropping happen, and who pays for it?'
+  good: 'Drops only 2, which is one whole window old. 8 and 9 could still be asked for after a switch. It happens at the
+    start of each call for that caller, from the front of the list. While the limit stays the same, the list holds at
+    most twice the limit.'
+- step: counting-rule
+  first: 'Two of your methods need to know how many requests count. Where does that sum live?'
+  push:
+  - 'What is that part handed, and what does it remember between calls?'
+  - 'Who writes the new time down, and why not the part that counts?'
+  good: 'In a part of its own, handed the times, the time now and the window, and answering with a number. It remembers
+    nothing, so it can be replaced without losing anything. The limiter writes, so asking what is left uses nothing.'
+- step: tiers
+  stage: tiers
+  first: 'Wren has used 3 of 3 at second 9, and gets a tier with a limit of 5. What does it have left?'
+  push:
+  - 'The tier goes to 6 a moment later. What has to change so that Wren sees it?'
+  - 'Then the tier goes down to 2, and Wren has used 4. What do you answer?'
+  - 'Someone puts Wren in a tier that nobody defined. What happens?'
+  good: '2 left, because what is used stays used. The limit lives with the tier and is looked up on each call, so nothing
+    else changes. With 4 used and a limit of 2, 0 are left and Wren is refused until the next slot. An unknown tier answers
+    false and changes nothing.'
+- step: wait
+  stage: retry
+  first: 'Kite is refused at second 9 and asks how long to wait. What do you say, and which class knows?'
+  push:
+  - 'What do you answer a caller whose limit is 0?'
+  - 'Kite waits exactly that long and comes back. Is it sure to get in?'
+  good: '1 second, until the slot that starts at 10. Only the part that counts knows that. -1 for a limit of 0 or less
+    and 0 when there is room are settled before it is asked. It is no booking: another request can get in first, or the
+    limit can drop.'
+- step: look-back
+  stage: sliding
+  first: 'Kite got through at 8, 9, 10, 11 and 12 on a limit of 3 in 10 seconds. How would you count so that this cannot
+    happen?'
+  push:
+  - 'Run the request at 10 and the one at 12. What does each hear, and why?'
+  - 'Which of your classes did you have to open?'
+  - 'A caller has a limit of 5,000. What does this cost?'
+  good: 'Looks back one window from each request and counts what was allowed. At 10 it sees 2, 8 and 9 and says no. At
+    12 the one from 2 is exactly 10 seconds old and has left, so yes. One new class, and the limiter learns its name.
+    It keeps up to 5,000 times for that caller.'
+- step: which-leaves
+  stage: sliding
+  first: 'It''s second 10, the list is 2, 8, 9, and the limit has just gone from 3 to 2. How long should Kite wait under
+    the new way?'
+  push:
+  - 'Kite comes back exactly then. What is still on its list?'
+  - 'What is the sum, for any list and any limit?'
+  good: '8 seconds. Two must leave before one more fits, and the second of them is 8, which leaves at 18. Then only 9
+    is left. The position of the one that decides is the number of times minus the limit, counting from 0. Waiting for
+    the oldest gives 2, and Kite is refused again.'
+- step: switch
+  stage: sliding
+  first: 'Kite got through at 2, 8 and 9. At second 10 the way of counting is switched, and then Kite asks. Run it.'
+  push:
+  - 'What else does your code have to do at the switch?'
+  - 'Switch at 13 instead, after 8, 9, 10, 11 and 12 got through. How long does Kite wait?'
+  - 'The switch names a way you have never heard of. What happens?'
+  good: 'It sees 2, 8 and 9, says no, and the wait is 2. Nothing is converted, since only the limiter holds the times.
+    At 13 five are on the list, so the one from 10 decides: it leaves at 20, a wait of 7. An unknown name answers false,
+    and the old way stays in use.'
+- step: same-second
+  twist: threads
+  first: 'Kite has used 2 of 3, and two of its requests arrive at the same moment on two threads. What happens?'
+  push:
+  - 'Your map and lists are safe for many threads. Is that enough?'
+  - 'Which methods need your fix, and why the ones that only look?'
+  - 'Where does the time of a call come from now?'
+  good: 'Both read 2 used and both add, so 4 get through. One lock covers the count and the add, for the whole call. Methods
+    that only look trim the same list, so they take it too. The time is taken while holding the lock, or calls could come
+    out of order.'
+- step: bucket
+  twist: token-bucket
+  first: 'Add a token bucket that lets a caller burst a little and then refills steadily. What changes?'
+  push:
+  - 'What does it need to remember, and who tells it that a request went ahead?'
+  - 'We switch to it while Kite is at its limit. What does its bucket hold?'
+  good: 'Not only a new class. It needs a level and the time of the last refill for each caller, and must hear of each
+    yes, so what a rule is handed changes, and the two old ones with it. The bucket starts with the limit minus what the
+    last window used, never below 0.'
+- step: per-endpoint
+  twist: per-endpoint
+  first: 'Each endpoint needs its own limit as well as each caller. How would you do that?'
+  push:
+  - 'You join the caller and the endpoint into one key. What does your class of tiers say about that key?'
+  good: 'The endpoint is passed in, lists are kept for each pair of caller and endpoint, and limits for each pair of tier
+    and endpoint, as data. The ways of counting stay the same. One joined key finds no tier, so everyone silently gets
+    the default. One limiter for each endpoint also works, if tier changes reach them all.'
+- step: many-servers
+  twist: many-servers
+  first: 'The service runs on many machines, and the limit must hold across all of them. What now?'
+  push:
+  - 'Two machines check at the same moment. What stops both from saying yes?'
+  - 'The shared store is down. What does the service do?'
+  good: 'The times and tiers move to a store that all machines share, and trim, count and add become one step inside it.
+    Each request pays a trip over the network. When the store is down, either all are let in or all are refused, and the
+    business picks. Splitting the limit between machines is cheaper and less exact.'
+wrong_roads:
+- says: 'Add one to the count, then compare it with the limit'
+  exposes: 'A refused request has been counted, so the count says more got through than did.'
+  case: 'The limit is 3, and Kite asks four times in one slot.'
+  ask: 'After the fourth request, what does your count say, and how many got through?'
+  shows: tally@add-first
+- says: 'The window starts at the caller''s first request'
+  exposes: Kite is refused in a slot where it has used nothing.
+  case: 'Kite''s first request is at second 2, it uses its 3 by second 9, and it asks again at 10.'
+  ask: 'We said a slot runs from 10 to 19. How many has Kite used in it?'
+  shows: fresh-start@own
+- says: 'Keep a count, and change to times when the new way of counting arrives'
+  exposes: 'At the switch there are no times yet, so a caller who has just used its limit gets all of it again.'
+  case: 'Kite got through at 2, 8 and 9. At second 10 the way of counting is switched, and Kite asks.'
+  ask: 'What does your new part find about the seconds before 10?'
+  shows: second-ten
+- says: Each way of counting keeps its own data
+  exposes: 'The new one starts empty, so a switch forgets what was used.'
+  case: Kite is at its limit when the way of counting is switched.
+  ask: 'The moment after the switch, what does the new part know about Kite?'
+- says: 'Copy the tier''s limit onto the caller when it joins'
+  exposes: 'A change to the tier doesn''t reach the copies.'
+  case: 'Wren joins a tier of 5, and a moment later the tier is raised to 6.'
+  ask: 'What limit does Wren have on its next request?'
+  shows: partner-tier@copy
+- says: The wait is always until the oldest request stops counting
+  exposes: 'After the limit was lowered, more than one has to leave.'
+  case: 'Second 10, the list is 2, 8, 9, and the limit has just gone from 3 to 2.'
+  ask: 'Kite comes back at 12. How many are still on its list?'
+- says: A map and lists that are safe for many threads fix two requests at once
+  exposes: 'Each look and each add is safe alone, but another request fits in between them.'
+  case: 'Kite has used 2 of 3, and two requests both count before either adds.'
+  ask: 'What does the second one read?'
+  shows: both-yes@reads
+levels:
+  mid: 'Counts per caller, checks before adding, and gets the slots right. Reaches tiers looked up on each call, and the
+    list of times with a hint about the switch.'
+  senior: 'Asks what may change, so keeps times from the start and says what that costs. Keeps counting apart from remembering,
+    adds the second way as one new class, runs the switch at second 10 by hand, and sees that two requests at once go
+    wrong.'
+  staff: 'Gets there early. Finds which request has to leave after a limit was lowered, says when a count would be the
+    better design, and shows why a new rule such as a bucket does not fit the same method. Says what one lock costs and
+    what comes after it.'
+rubric:
+- dimension: modelling
+  strong: 'One class remembers, one part counts, and one place holds limits. Keys and decisions stay plain values.'
+  weak: 'A class for every noun, or one class with the counting written into every method.'
+  level:
+    mid: Reaches a limiter and a home for tiers.
+    senior: 'Separates remembering from counting, and says why.'
+    staff: 'Says what each part is handed and what it must not keep, without being asked.'
+- dimension: extensibility
+  strong: 'A new way of counting a list of times is one new class, and a switch converts nothing. Says honestly which
+    changes reach further.'
+  weak: 'Adds a branch to each method, or says every future rule is just one more class.'
+  level:
+    mid: Adds the second way once shown where the count lives.
+    senior: 'Chooses what to store because of the switch, before it is asked for.'
+    staff: 'Shows that a bucket changes what a rule is handed, and what that touches.'
+- dimension: correctness
+  strong: A refusal writes nothing. Slots start at 0. A time exactly one window old no longer counts. A lowered limit
+    gives 0 left and the right wait.
+  weak: 'Counts refusals, starts slots at the first request, or is one second off at the edge.'
+  level:
+    mid: 'Gets slots, refusals and a limit of zero right.'
+    senior: Gets the edge of the look back and a limit changed in the middle of a slot.
+    staff: Gets the wait after a lowered limit without a hint.
+- dimension: codeQuality
+  strong: 'Short methods with plain names. Asking what is left shares the path of a request, without the write.'
+  weak: 'The same sum in several places, or a method that only looks but changes an answer.'
+  level:
+    mid: Readable methods with sensible names.
+    senior: 'One place for each fact, and no copy of a limit.'
+    staff: 'Says what each method takes for granted, and comments the one line that looks wrong.'
+- dimension: testing
+  strong: 'Runs Kite''s eight requests aloud under both ways, and picks the edges: 9, 10 and exactly one window later.'
+  weak: 'Says it works, or tests only a caller that stays under its limit.'
+  level:
+    mid: Traces one slot when asked.
+    senior: 'Picks the slot edge, the switch and a lowered limit unasked.'
+    staff: Says how to test two requests that overlap.
+- dimension: communication
+  strong: 'Asks what may change before choosing what to store, says what breaks before each change, and keeps to the time.'
+  weak: 'Names a known algorithm first, and cannot say what it lets through.'
+  level:
+    mid: Explains a class when asked.
+    senior: Leads with the case that fails.
+    staff: 'Chooses what to leave out, and says so.'
+notes: |-
+  Never hand over a fix. When a candidate is stuck, give them one caller and a second, and ask what their code answers. Let their own trace show the mistake.
+
+  If they ask about other ways of counting, say that one is coming and that a switch must not forget anything. Don't say that it looks back, or that it needs times: what to store is theirs to work out.
+
+  Many candidates know the names of several algorithms. A name is worth nothing here until they say what it lets through for Kite's eight requests. In slots the answers are yes, yes, yes, no, yes, yes, yes, no. Looking back from each request, they are yes, yes, yes, no, no, no, yes, no.
+
+  Someone who keeps a count because nothing needs more yet is not wrong. Ask about the switch, and judge what they do next.
+
+  Settled comparisons: a count and the time of the last request is not enough for the second way. A lock on only the add, and safe maps on their own, both let 4 through. A lock for each caller is sound only if the map, the tiers and the rule in use are cared for too. One lock is a good answer.
+
+  If time is short, let the wait after a lowered limit go before the switch. Judge by what they reached alone; a step reached after a nudge counts a level lower.

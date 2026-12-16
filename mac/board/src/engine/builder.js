@@ -56,7 +56,7 @@ function place(entry, path, ctx) {
   const steps = path === "." ? [] : stepsOf(path.replace(/^\./, ""));
   if (steps[0] === "$at") return follow(entry.at, steps.slice(1), ctx);
   if (steps[0] === "$key") return follow(entry.key === undefined ? NONE : entry.key, steps.slice(1), ctx);
-  if (["$call", "$out", "$kids"].includes(steps[0]) && !ctx.state?.run) refuse("unbound-name", "data.run", "this board has no run");
+  if (["$call", "$out", "$kids", "$by"].includes(steps[0]) && !ctx.state?.run) refuse("unbound-name", "data.run", "this board has no run");
   return follow(entry.item, steps, ctx);
 }
 
@@ -492,7 +492,8 @@ export function build(kind, spec, ctx, where) {
       if (parent.has(child) || child === up) continue;
       parent.set(child, up);
       side.set(child, n === 0 ? "left" : n === 1 ? "right" : undefined);
-      const words = linkWords(n, at(up));
+      // from.edge reads the node's own item (the choice that made it); else the link's label, read from the parent.
+      const words = typeof spec.edge === "string" ? filled(spec, "edge", at(child), ctx, where) || undefined : linkWords(n, at(up));
       if (words) edge.set(child, words);
     }
     const binary = ctx.treeStyle === "binary";

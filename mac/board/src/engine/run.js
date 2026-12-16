@@ -36,7 +36,9 @@ export function applyFrame(state, frame) {
   state.leaving = 0;
   if (frame.enter) {
     const args = Object.fromEntries((frame.enter.args ?? []).map(([name, value]) => [name, value]));
-    state.calls.push({ fn: frame.enter.fn, text: frame.enter.text, args, parent: stack.length ? stack[stack.length - 1].call : null });
+    // by: the caller's variables as they stand when it makes the call ({{.$by}} of a call in {{run.$calls}}).
+    const by = stack.length ? { ...stack[stack.length - 1].names } : {};
+    state.calls.push({ fn: frame.enter.fn, text: frame.enter.text, args, parent: stack.length ? stack[stack.length - 1].call : null, by });
     stack.push({ fn: frame.enter.fn, names: { ...args }, call: state.calls.length - 1, shares: [...(frame.enter.shares ?? [])] });
   }
   if (!stack.length) throw new Error("a frame runs inside a call, and no call has started");
@@ -301,6 +303,7 @@ function callsTree(state, fn, cache) {
     node.set("$call", call.text);
     if (Object.hasOwn(call, "out")) node.set("$out", engineValue(state, call.out, cache));
     node.set("$kids", []);
+    node.set("$by", new Map(Object.entries(call.by ?? {}).map(([name, v]) => [name, engineValue(state, v, cache)])));
     CALL_IDS.set(node, i);
     nodes.set(i, node);
   }
