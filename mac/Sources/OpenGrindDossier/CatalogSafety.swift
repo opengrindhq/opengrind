@@ -44,7 +44,8 @@ public enum CatalogSafety {
 
     private static func figures(_ dossier: ProblemDossier) -> [String] {
         var issues: [String] = []
-        for figure in dossier.statementFigures {
+        // A figure the catalog's build drew is shown as built (StatementFigure.drawn): the hand-written SVG's rules aren't its.
+        for figure in dossier.statementFigures where !figure.drawn {
             let result = FigureSanitizer.sanitize(figure.svg)
             let problems = result.problems + result.styleProblems
             if !problems.isEmpty {

@@ -28,8 +28,8 @@ public struct CatalogQuestion: Decodable, Sendable, Hashable {
     public var interview: Interview?
     public var solutions: Solutions?
     public var editorial: String?
-    /// The solution's text with its figure lines, and the pictures they place. Apart from editorial and figures, which an
-    /// app released before them reads, so that app never shows the tags or the pictures (docs/catalog-format.md).
+    /// The solution's text with its figure lines, and every picture the build drew, the statement's too. Apart from editorial
+    /// and figures, which an app released before them reads, so that app never shows the tags or the pictures (docs/catalog-format.md).
     public var editorialPlaced: String?
     public var placedFigures: [Figure]?
     public var tests: Tests?
@@ -129,7 +129,7 @@ public struct CatalogQuestion: Decodable, Sendable, Hashable {
     }
 
     /// The figures shown with the statement: all but those the solution's text places.
-    public var statementFigures: [Figure] { (figures ?? []).filter { $0.at != "solution" } }
+    public var statementFigures: [Figure] { ((figures ?? []) + (placedFigures ?? [])).filter { $0.at != "solution" } }
 
     /// The solution's text as its pages read it: with the lines that place its figures, when it has any.
     public var solutionText: String? { editorialPlaced ?? editorial }
@@ -459,7 +459,7 @@ extension CatalogQuestion {
                 methodStages: Dictionary((signature.methods ?? []).compactMap { m in m.stage.map { (m.name, $0) } }, uniquingKeysWith: { first, _ in first }),
                 methodNotes: Dictionary((signature.methods ?? []).compactMap { m in m.about.map { (m.name, $0) } }, uniquingKeysWith: { first, _ in first }),
                 reference: solutions.approaches.first?.files ?? [:], chapter: chapter, dossier: buildDossier)
-        } else if (figures ?? []).isEmpty, let drawn = FigureDrawing.defaultFigure(signature: signature, examples: tests.examples) {
+        } else if statementFigures.isEmpty, let drawn = FigureDrawing.defaultFigure(signature: signature, examples: tests.examples) {
             let clean = FigureSanitizer.sanitize(drawn.figure.svg)
             let issues = DossierInvariants.figure(drawn.figure, number: 1, in: dossier).filter { $0.severity == .error }
             // The interviewer reads the alt text aloud, so it has to pass the filter that guards what it may say.

@@ -44,8 +44,9 @@ struct BuildCatalogQuestionTests {
     @Test func placedFiguresAndTextAreReadBackTogether() throws {
         let page = #"""
         {"id": "q", "title": "Q", "summary": "S.", "difficulty": "easy", "topics": {"primary": "dsa/arrays"}, "statement": "S.",
-         "figures": [{"id": "s", "kind": "drawn", "caption": "", "alt": "", "svg": "<svg/>", "at": "statement"}],
-         "placedFigures": [{"id": "walk", "kind": "drawn", "caption": "", "alt": "", "svg": "<svg/>", "at": "solution", "steps": 3}],
+         "figures": [],
+         "placedFigures": [{"id": "s", "kind": "drawn", "caption": "", "alt": "", "svg": "<svg/>", "at": "statement"},
+                           {"id": "walk", "kind": "drawn", "caption": "", "alt": "", "svg": "<svg/>", "at": "solution", "steps": 3}],
          "editorial": "Idea.", "editorialPlaced": "Idea.\n\n<figure data-figure=\"walk\"></figure>"}
         """#
         let q = try CatalogQuestion.decode(Data(page.utf8))

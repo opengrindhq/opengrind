@@ -177,16 +177,15 @@ def drawn_figures(q_dir, board, statement, editorial):
 
 
 def placed_apart(figures, editorial):
-    """A coding question's solution pictures and placed text, kept apart from the fields an app released before them reads
-    (docs/catalog-format.md, "A coding question's figures"): figures keeps the statement's own, editorial loses its figure
-    lines, and the solution's pictures and the text that places them go in placedFigures and editorialPlaced. When the editorial places no figure,
-    only figures and editorial, as they are."""
-    placed = [f for f in figures or [] if f.get("at") == "solution"]
-    if not placed and not PLACED.search(editorial or ""):
-        return {"figures": figures, "editorial": editorial}
-    return {"figures": [f for f in figures or [] if f.get("at") != "solution"],
-            "editorial": re.sub(r"\n{3,}", "\n\n", PLACED.sub("", editorial or "")).strip() + "\n",
-            "placedFigures": placed, "editorialPlaced": editorial}
+    """A coding question's drawn pictures and placed text, kept apart from the fields an app released before them reads
+    (docs/catalog-format.md, "A coding question's figures"): figures loses every picture the build drew, the statement's
+    too, since that app would strip its letters and colours; editorial loses its figure lines. The pictures and the text
+    that places the solution's go in placedFigures and editorialPlaced. With neither, figures and editorial as they are."""
+    placed = [f for f in figures or [] if f.get("kind") == "drawn"]
+    apart = {"figures": [f for f in figures if f.get("kind") != "drawn"], "placedFigures": placed} if placed else {"figures": figures}
+    if not PLACED.search(editorial or ""):
+        return {**apart, "editorial": editorial}
+    return {**apart, "editorial": re.sub(r"\n{3,}", "\n\n", PLACED.sub("", editorial)).strip() + "\n", "editorialPlaced": editorial}
 
 
 def build_question(q_dir):
