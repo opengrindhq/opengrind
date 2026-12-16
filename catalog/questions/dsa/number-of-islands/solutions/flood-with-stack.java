@@ -12,13 +12,19 @@ class Solution {
                 Deque<int[]> stack = new ArrayDeque<>();
                 stack.push(new int[]{r, c});
                 while (!stack.isEmpty()) {
-                    int[] cell = stack.pop();
+                    int[] taken = stack.pop();
+                    int y = taken[0], x = taken[1];
+                    // Land on one of its four sides that nobody marked yet joins the island.
+                    List<int[]> joined = new ArrayList<>();
                     for (int k = 0; k < 4; k++) {
-                        int ny = cell[0] + dy[k], nx = cell[1] + dx[k];
+                        int ny = y + dy[k], nx = x + dx[k];
                         if (ny >= 0 && ny < rows && nx >= 0 && nx < cols && grid[ny][nx] == '1' && !seen[ny][nx]) {
-                            seen[ny][nx] = true;
-                            stack.push(new int[]{ny, nx});
+                            joined.add(new int[]{ny, nx});
                         }
+                    }
+                    for (int[] cell : joined) {
+                        seen[cell[0]][cell[1]] = true;
+                        stack.push(cell);
                     }
                 }
             }
