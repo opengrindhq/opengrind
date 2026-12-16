@@ -113,6 +113,7 @@ public partial class App : Application
         if (link is not null) app.OpenLink(link);
         app.OpenWaitingLink();
         StartupTimer.Mark("screen");
+        await app.ReloadHistory();
         var sync = app.SyncCatalog();
         if (options.ShellTour) await ShellTour.Run(app, window);
         else if (options.IsTour) await SharedTour.Run(app, window);
