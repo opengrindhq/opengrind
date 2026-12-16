@@ -23,7 +23,7 @@ public class LocalProgressTests
             Enumerable.Range(0, total).Select(i => new CaseResult($"t{i}", i < passed, i == 0, [], 1, i < passed ? 1 : 2)).ToList(), wallTimeMs: 10);
 
     /// A finished practice attempt; `lastRun` null when nothing was run.
-    private static SessionHistoryEntry Practice(DateTimeOffset date, int? passed = null, int total = 3, int hints = 0, bool solutionShown = false)
+    internal static SessionHistoryEntry Practice(DateTimeOffset date, int? passed = null, int total = 3, int hints = 0, bool solutionShown = false)
     {
         var tally = passed is { } p ? new PracticeRunTally(Run(p, total), 60) : null;
         var outcome = new PracticeOutcome(
@@ -33,7 +33,7 @@ public class LocalProgressTests
     }
 
     /// An interview or a Learn session; `complete` false when it never finished saving. `lastPhase` `WrapUp` is a lesson that reached its end.
-    private static SessionHistoryEntry Session(
+    internal static SessionHistoryEntry Session(
         SessionKind kind, DateTimeOffset date, int? passed = null, int total = 3, bool complete = true, Phase lastPhase = Phase.Coding)
     {
         var outcome = complete

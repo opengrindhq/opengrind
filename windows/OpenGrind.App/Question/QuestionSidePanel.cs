@@ -1,6 +1,7 @@
 // Ported in part: every block of the rail. Missing: laying the blocks across a wide rail (PageMasonry isn't on Windows yet, so they stand
 // in one column, as they do at the rail's own width), and pinned lists, companies and the goal, which rank lists first once progress is
 // on Windows.
+using System.ComponentModel;
 using Microsoft.UI.Text;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
@@ -16,6 +17,8 @@ public sealed partial class QuestionSidePanel : UserControl
 {
     private readonly AppModel app;
     private readonly CatalogEntry entry;
+    /// What the status says, under its heading: filled again when a mark or History changes, with the menu above it left as it is.
+    private readonly StackPanel statusRows = Ui.Column(8);
 
     public QuestionSidePanel(AppModel app, CatalogEntry entry, List<Sighting>? sightings)
     {
@@ -28,25 +31,36 @@ public sealed partial class QuestionSidePanel : UserControl
         if (related.Count > 0) column.Children.Add(RelatedSection(related));
         Content = column;
         IsTabStop = false;
+        Loaded += (_, _) => { app.PropertyChanged -= Changed; app.PropertyChanged += Changed; };
+        Unloaded += (_, _) => app.PropertyChanged -= Changed;
+    }
+
+    private void Changed(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(AppModel.StatusRevision)) ShowStatus();
     }
 
     // Status
 
     private UIElement StatusSection()
     {
+        ShowStatus();
+        return Ui.Column(8, new RailHeading("Your status", entry.IsPlayable ? MarkMenu() : null), statusRows);
+    }
+
+    private void ShowStatus()
+    {
         var status = app.Status(entry.Id);
-        var heading = new RailHeading("Your status", entry.IsPlayable ? MarkMenu() : null);
+        statusRows.Children.Clear();
         var title = Ui.Text(entry.IsPlayable ? status.Title : "Can't be practiced yet", 13, Palette.Label, FontWeights.SemiBold);
         title.VerticalAlignment = VerticalAlignment.Center;
-        var row = Ui.Row(8, StatusGlyph.Make(status, !entry.IsPlayable), title);
-        var column = Ui.Column(8, heading, row);
+        statusRows.Children.Add(Ui.Row(8, StatusGlyph.Make(status, !entry.IsPlayable), title));
         if (StatusDetail is { } detail)
         {
             var words = Ui.Text(detail, 11.5, Palette.Label3);
             words.TextWrapping = TextWrapping.Wrap;
-            column.Children.Add(words);
+            statusRows.Children.Add(words);
         }
-        return column;
     }
 
     /// "2 attempts · 3 days ago". With no attempts there is nothing more to say than the status, except that an unmarked question may have
@@ -63,15 +77,19 @@ public sealed partial class QuestionSidePanel : UserControl
 
     private UIElement MarkMenu()
     {
-        var items = new[] { QuestionStatus.None, QuestionStatus.Attempted, QuestionStatus.SolvedWithHelp, QuestionStatus.Solved }
-            .Select(s => new DropdownItem(s.ToString(), s.Title)).ToList();
-        if (app.HasMark(entry.Id))
+        List<DropdownItem> Items()
         {
-            items.Add(new DropdownItem("clear", "Clear my mark", Group: "clear", Subtitle: "Back to what History says", SystemImage: "arrow.uturn.backward"));
+            var items = new[] { QuestionStatus.None, QuestionStatus.Attempted, QuestionStatus.SolvedWithHelp, QuestionStatus.Solved }
+                .Select(s => new DropdownItem(s.ToString(), s.Title)).ToList();
+            if (app.HasMark(entry.Id))
+            {
+                items.Add(new DropdownItem("clear", "Clear my mark", Group: "clear", Subtitle: "Back to what History says", SystemImage: "arrow.uturn.backward"));
+            }
+            return items;
         }
-        var menu = new Dropdown("Mark as", items, null, choice =>
+        var menu = new Dropdown("Mark as", Items, null, choice =>
             app.SetMark(Enum.TryParse<QuestionStatus>(choice as string, out var status) ? status : null, entry.Id),
-            listWidth: 200, filterable: false, face: new MenuFace("Mark"), chrome: false);
+            onOpen: null, listWidth: 200, filterable: false, face: new MenuFace("Mark"), chrome: false);
         menu.Help("Set your status by hand");
         return menu;
     }
