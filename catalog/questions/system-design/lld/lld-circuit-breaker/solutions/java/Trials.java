@@ -17,6 +17,10 @@ class Trials {
 
     boolean succeed() {
         passed++;
+        return enough();
+    }
+
+    boolean enough() {
         return passed >= limit;
     }
 }

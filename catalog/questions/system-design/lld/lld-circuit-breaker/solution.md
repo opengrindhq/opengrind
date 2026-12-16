@@ -358,6 +358,7 @@ That was the last part, so here are the three methods of Breaker that use them a
 
 - Bring the breaker up to date: step 2.
 - A name already out, or an open breaker: steps 4 and 1.
+- Half-open, with enough successes already: close first. That happens when `setTrials` lowers the count while trials are running, and without it no call would ever get in again.
 - Half-open, with no trial left: steps 3 and 10.
 - Otherwise let it through, with a stamp: step 5.
 

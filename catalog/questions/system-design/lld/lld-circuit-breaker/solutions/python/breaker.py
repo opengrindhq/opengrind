@@ -28,6 +28,8 @@ class Breaker:
         self.advance(at)
         if name in self.in_flight or self.current == OPEN:
             return False
+        if self.current == HALF_OPEN and self.trials.enough():
+            self.move_to(CLOSED, at)  # the count was lowered
         if self.current == HALF_OPEN and not self.trials.try_start():
             return False
         self.in_flight[name] = Call(name, at, self.epoch)

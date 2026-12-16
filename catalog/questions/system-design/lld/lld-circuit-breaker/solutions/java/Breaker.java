@@ -31,6 +31,7 @@ class Breaker {
     boolean begin(String name, long at) {
         advance(at);
         if (inFlight.containsKey(name) || current.equals(OPEN)) return false;
+        if (current.equals(HALF_OPEN) && trials.enough()) moveTo(CLOSED, at); // the count was lowered
         if (current.equals(HALF_OPEN) && !trials.tryStart()) return false;
         inFlight.put(name, new Call(name, at, epoch));
         return true;

@@ -18,4 +18,7 @@ class Trials:
 
     def succeed(self):
         self.passed += 1
+        return self.enough()
+
+    def enough(self):
         return self.passed >= self.limit
