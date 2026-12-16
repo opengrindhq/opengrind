@@ -846,6 +846,14 @@ function holdsWhen(r, when, where) {
   return compares(left, when.is, right);
 }
 
+/** The sentence say gives at the step shown: start before the first step, else the first entry whose when holds. */
+function saidOf(r, say) {
+  const step = fill("{{run.$step}}", r.ctx("say")).text;
+  if (step === "0") return typeof say.start === "string" ? fill(say.start, r.ctx("say.start")).text : "";
+  const i = (say.steps ?? []).findIndex((entry, j) => !entry.when || holdsWhen(r, entry.when, `say.steps[${j}]`));
+  return i < 0 ? "" : fill(say.steps[i].text, r.ctx(`say.steps[${i}].text`)).text;
+}
+
 /** An arrow's next id: arrow and the first number from 1 not taken. */
 function arrowId(taken) {
   let n = 1;
@@ -1177,6 +1185,9 @@ function resolveWhole(figure, session, state, examplesOnly = false) {
     (fig.figures ?? []).forEach((inner, i) => marksOf(r, within(resolved, i), inner, `figures[${i}].`, taken, marks));
     marks.push(...drawnArrows(r, resolved, taken));
     resolved.marks = marks;
+    // say: the sentence under the picture at the step shown, on a reading page (figure.json steps.say). Off the contract.
+    if (fig.say && r.state.run) Object.defineProperty(resolved, "said", { value: saidOf(r, fig.say), enumerable: false });
+    delete fig.say;
     const over = overLimit(fig, session?.room ?? "lesson");
     if (over) refuse(over.code, over.at, over.hint, { have: over.have, limit: over.limit });
     return resolved;

@@ -474,7 +474,7 @@ export function createBoard({ layout, placeMarks, check, host: realHost, measure
     entry.hidden = new Set((placed.hidden ?? []).filter((id) => id !== POINTED));
     entry.markItems = placed.items ?? [];
     entry.shownNow = shown;
-    host.write(entry.id, entry.drawn, entry.markItems, shown, { step: !!entry.stepped, quiet });
+    host.write(entry.id, entry.drawn, entry.markItems, shown, { step: !!entry.stepped, quiet, ...(entry.resolved?.said ? { said: entry.resolved.said } : {}) });
     return (placed.refused ?? []).filter((r) => r.id !== POINTED);
   }
 
