@@ -118,7 +118,9 @@ function idProblem(fig) {
       each(strip.cells, `${at}.cells`);
     });
   } else if (form === "grid") {
-    if (groups.length >= 2) used.add(groups[1]); // a grid's rows, which name no group, are its second (figure.json reveal.order)
+    // A grid's rows, which name no group, are its second under column headings (a from may make them) or an index, and else its
+    // first (figure.json reveal.order).
+    if (groups.length >= 2 && (body.columns || body.from || body.index)) used.add(groups[1]);
     const cells = Array.isArray(body.cells) ? body.cells : [];
     if (new Set(cells.map((r) => r.length)).size > 1) bad("bad-body", "grid.cells", "every row needs the same number of cells");
   } else if (form === "chart") {
