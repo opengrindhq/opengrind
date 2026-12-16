@@ -46,6 +46,9 @@ NAMES_AN_ARGUMENT = {"value", "height", "x"}
 
 def written_kind(fig):
     """The old-kind bucket used only to keep the historical converter count meaningful."""
+    # A scene of tables (an SQL join) had no old kind: it is counted as itself.
+    if "form" not in fig and "figures" in fig:
+        return "scene"
     if fig["form"] == "sequence":
         return "flow" if qf.is_flow(fig) else "sequence"
     if fig["form"] == "row":
