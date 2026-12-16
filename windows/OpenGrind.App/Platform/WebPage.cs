@@ -104,8 +104,8 @@ public static class WebPage
     /// Posted by the host's script once the page has put two frames on screen (`DrawnScript`): the view is shown from then on.
     private const string DrawnMessage = "opengrindPageDrawn";
 
-    /// Ctrl+Enter in a page the app draws (`PracticeKey`).
-    public static Action? PracticeKeyPressed { get; set; }
+    /// One of a question's page's keys, pressed in a page the app draws (`PageKeys`).
+    public static Action<int>? PageKeyPressed { get; set; }
 
     /// Two animation frames after the page's load, so the first has reached the screen.
     private const string DrawnScript = """
@@ -176,13 +176,13 @@ public static class WebPage
             try { await core.ExecuteScriptAsync(DrawnScript); }
             catch (Exception) { Shown(); }
         };
-        // The editor and the board, which have files of their own, are a room's: Ctrl+Enter there is the room's.
+        // The editor and the board, which have files of their own, are a room's: the keys there are the room's.
         if (origin is null)
         {
             core.NavigationCompleted += async (_, _) =>
             {
                 if (IsGone(core)) return;
-                try { await core.ExecuteScriptAsync(PracticeKey.PageScript); }
+                try { await core.ExecuteScriptAsync(PageKeys.PageScript); }
                 catch (Exception e) { Log.Error($"A page's keys weren't handed on: {e.Message}"); }
             };
         }
@@ -236,9 +236,9 @@ public static class WebPage
                     Shown();
                     return;
                 }
-                if (name.GetString() == PracticeKey.Message)
+                if (name.GetString() == PageKeys.Message)
                 {
-                    PracticeKeyPressed?.Invoke();
+                    if (root.TryGetProperty("body", out var key) && key.ValueKind == JsonValueKind.Number && key.TryGetInt32(out var code)) PageKeyPressed?.Invoke(code);
                     return;
                 }
                 if (received is null) return;

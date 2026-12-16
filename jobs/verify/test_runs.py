@@ -140,6 +140,13 @@ class Page(unittest.TestCase):
         self.assertEqual([(e["solution"], e["test"]) for e in got["facts"]],
                          [("fast", "example-1"), ("slow", "example-3"), ("first-only", "trap"), ("fast", "example-3"), ("slow", "example-1")])
 
+    def test_a_figure_may_step_a_wrong_idea_on_its_counterexample(self):
+        import figure_convert as fc
+        ctx = fc.question_context(self.dir, [])
+        self.assertIn("first-only", ctx["solutions"])
+        self.assertEqual(ctx["tests"]["trap"]["args"], {"nums": [2, 2, 2]})
+        self.assertEqual(set(ctx["tests"]), {"example-1", "example-2", "example-3", "trap"})   # no other hidden test
+
     def test_what_is_over_the_cap_is_left_out_in_order(self):
         old, runs.CAP = runs.CAP, 3000
         try:
