@@ -97,8 +97,10 @@ It writes one sheet per picture, every step side by side. For each step, ask:
 Then **give only the sheets to a first reader**, a cheap model that has not seen the text or the code:
 
 ```
-claude -p --model haiku --allowedTools Read "Read every PNG in /tmp/sheets. They step through one approach to a coding question. Without guessing from the question's name: what does the approach do at each step, and why does it never miss the answer? Then list any step you couldn't follow."
+claude -p "Read every PNG in /tmp/sheets. They step through one approach to a coding question. Without guessing from the question's name: what does the approach do at each step, and why does it never miss the answer? Then list any step you couldn't follow." --model haiku --allowedTools Read
 ```
+
+Put the prompt first: `--allowedTools` takes every word after it as a tool name. Copy the sheets in as `01.png`, `02.png` and so on first, so their file names don't give the question away.
 
 It must name the trick and why it is safe, in its own words. If it can't, or a step confuses it, redo the picture, not the text, and ask again.
 

@@ -113,7 +113,11 @@ export function lay(figure, { values, figures = [], wide = false, facts = null }
   } finally {
     setPlainPen(was);
   }
-  return { drawn, ids: groups.map((g) => g.id), problems };
+  // say.stages: each stage's sentence under the picture, read with the values given at that stage (figure.json steps.say).
+  const said = groups.map((g, s) => list[stateOf[s]]?.saidStages?.[g.id] ?? "");
+  const unknown = Object.keys(figure.say?.stages ?? {}).filter((id) => !groups.some((g) => g.id === id));
+  if (unknown.length) problems.push(`say names no reveal group ${unknown.join(", ")}`);
+  return { drawn: withSaid(drawn, said), ids: groups.map((g) => g.id), problems };
 }
 
 /** What `lay` gave as one SVG: the whole figure, or with `at` one stage of it. It changes nothing it is given. */

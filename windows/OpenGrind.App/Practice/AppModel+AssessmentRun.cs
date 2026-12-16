@@ -143,7 +143,7 @@ public sealed partial class AppModel
             await practice.HandInAssessmentPart();
             // A failed save leaves the attempt unfinished, with its reason on screen: the room stays.
             if (!practice.IsFinished) return false;
-            app.ReloadHistory();
+            _ = app.ReloadHistory();
             return true;
         };
         run.EndPart2 = async () =>

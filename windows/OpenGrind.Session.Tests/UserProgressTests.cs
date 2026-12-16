@@ -3,6 +3,7 @@
 // anUnreadableProgressFileIsKeptAndTheRestStillImports, oneBadPartCostsThatPartAndNotTheRestOfTheImport, theFirstLaunchBringsTheOldFilesIn,
 // aDamagedStartingFileMissingEverythingStillOpens (LegacyImport, History). In
 // everythingInLocalProgressComesBackFromUserDB the checks of posts, taps, the draft and saved posts are left out with their parts.
+using OpenGrind.Core;
 using OpenGrind.Data;
 using OpenGrind.Dossier;
 
@@ -198,6 +199,119 @@ public class UserProgressTests
         Assert.Equal(QuestionStatus.SolvedWithHelp, statuses["two-sum"]);
         Assert.Equal(QuestionStatus.Solved, statuses["lru-cache"]);
         Assert.Equal(UserTime.String(When), user.Database!.ScalarText("SELECT last_solved FROM question_status WHERE question_id = 'two-sum'"));
+    }
+
+    // Statuses
+
+    /// A session of `question`, from the samples `LocalProgressTests` makes.
+    private static SessionHistoryEntry Entry(string question, SessionHistoryEntry entry)
+    {
+        entry.Record.Problem.Id = question;
+        return entry;
+    }
+
+    private static List<string> Rows(UserStore user) =>
+        [.. user.Database!.Query("SELECT question_id, status, last_solved FROM question_status ORDER BY question_id")
+            .Select(r => $"{r[0].TextValue} {r[1].IntValue} {r[2].TextValue ?? "-"}")];
+
+    [Fact]
+    public void HistoryFromBeforeTheUpdateGivesEveryQuestionItsStatus()
+    {
+        using var scratch = new Scratch();
+        var user = Store(scratch.Url);
+        var store = new UserProgressStore(user);
+        var at = When;
+        List<SessionHistoryEntry> history =
+        [
+            Entry("solved", LocalProgressTests.Practice(at, passed: 3)),
+            Entry("hinted", LocalProgressTests.Practice(at, passed: 3, hints: 1)),
+            Entry("tried", LocalProgressTests.Practice(at, passed: 1)),
+            Entry("tried-then-solved", LocalProgressTests.Session(SessionKind.Interview, at.AddSeconds(5000), passed: 3)),
+            Entry("tried-then-solved", LocalProgressTests.Practice(at, passed: 0)),
+            Entry("lesson", LocalProgressTests.Session(SessionKind.Learn, at, lastPhase: Phase.WrapUp)),
+            Entry("unfinished", LocalProgressTests.Session(SessionKind.Interview, at, passed: 3, complete: false)),
+            Entry("marked-after", LocalProgressTests.Practice(at, passed: 3)),
+        ];
+        var marks = new Dictionary<string, LocalProgress.Mark>
+        {
+            ["marked"] = new(QuestionStatus.Solved, at),
+            ["marked-after"] = new(QuestionStatus.Attempted, at.AddSeconds(9000)),
+            ["not-started"] = new(QuestionStatus.None, at),
+        };
+        Assert.Empty(Rows(user));
+        store.RefreshStatuses(history, marks);
+        var ended = UserTime.String(at.AddSeconds(600));
+        Assert.Equal(
+        [
+            $"hinted 2 {ended}", $"lesson 2 {UserTime.String(at.AddSeconds(1800))}", $"marked 3 {UserTime.String(at)}", "marked-after 1 -",
+            "not-started 0 -", $"solved 3 {ended}", "tried 1 -", $"tried-then-solved 3 {UserTime.String(at.AddSeconds(6800))}",
+        ], Rows(user));
+    }
+
+    [Fact]
+    public void AMarkSetChangedAndClearedMovesOnlyItsOwnRow()
+    {
+        using var scratch = new Scratch();
+        var store = new UserProgressStore(Store(scratch.Url));
+        List<SessionHistoryEntry> history = [Entry("two-sum", LocalProgressTests.Practice(When, passed: 1))];
+        store.SetStatus(QuestionStatus.Solved, null, "another");
+        foreach (var status in new[] { QuestionStatus.Solved, QuestionStatus.SolvedWithHelp, QuestionStatus.Attempted, QuestionStatus.None })
+        {
+            var marks = new Dictionary<string, LocalProgress.Mark> { ["two-sum"] = new(status, When.AddSeconds(60)), ["coin-change"] = new(status, When) };
+            store.RefreshStatuses(history, marks, only: ["two-sum", "coin-change"]);
+            Assert.Equivalent(new Dictionary<string, QuestionStatus> { ["two-sum"] = status, ["coin-change"] = status, ["another"] = QuestionStatus.Solved }, store.Statuses(), strict: true);
+        }
+        // Cleared: what History says is left, and no row where it says nothing.
+        store.RefreshStatuses(history, [], only: ["two-sum", "coin-change"]);
+        Assert.Equivalent(new Dictionary<string, QuestionStatus> { ["two-sum"] = QuestionStatus.Attempted, ["another"] = QuestionStatus.Solved }, store.Statuses(), strict: true);
+    }
+
+    [Fact]
+    public void ADeletedSessionTakesItsStatusWithIt()
+    {
+        using var scratch = new Scratch();
+        var store = new UserProgressStore(Store(scratch.Url));
+        var tried = Entry("two-sum", LocalProgressTests.Practice(When, passed: 1));
+        var solved = Entry("two-sum", LocalProgressTests.Practice(When.AddSeconds(900), passed: 3));
+        store.RefreshStatuses([solved, tried], []);
+        Assert.Equal(QuestionStatus.Solved, Assert.Single(store.Statuses()).Value);
+        store.RefreshStatuses([tried], []);
+        Assert.Equal(QuestionStatus.Attempted, Assert.Single(store.Statuses()).Value);
+        store.RefreshStatuses([], []);
+        Assert.Empty(store.Statuses());
+    }
+
+    [Fact]
+    public void AMergedQuestionsSessionsCountForTheOneThatStayed()
+    {
+        using var scratch = new Scratch();
+        var store = new UserProgressStore(Store(scratch.Url));
+        List<SessionHistoryEntry> history =
+        [
+            Entry("oldest", LocalProgressTests.Practice(When, passed: 3)),
+            Entry("kept", LocalProgressTests.Practice(When.AddSeconds(900), passed: 1)),
+        ];
+        store.SetStatus(QuestionStatus.Solved, When, "oldest");
+        store.RefreshStatuses(history, [], former: new() { ["oldest"] = "older", ["older"] = "kept" });
+        Assert.Equivalent(new Dictionary<string, QuestionStatus> { ["kept"] = QuestionStatus.Solved }, store.Statuses(), strict: true);
+    }
+
+    [Fact]
+    public void RowsThatHaveNotChangedAreNotWritten()
+    {
+        using var scratch = new Scratch();
+        var user = Store(scratch.Url);
+        var store = new UserProgressStore(user);
+        var db = user.Database!;
+        List<SessionHistoryEntry> history = [Entry("two-sum", LocalProgressTests.Practice(When, passed: 3)), Entry("lru-cache", LocalProgressTests.Practice(When, passed: 1))];
+        var marks = new Dictionary<string, LocalProgress.Mark> { ["coin-change"] = new(QuestionStatus.Solved, When) };
+        store.RefreshStatuses(history, marks);
+        var written = db.ScalarInt("SELECT total_changes()");
+        store.RefreshStatuses(history, marks);
+        Assert.Equal(written, db.ScalarInt("SELECT total_changes()"));
+        history.Add(Entry("lru-cache", LocalProgressTests.Practice(When.AddSeconds(900), passed: 3)));
+        store.RefreshStatuses(history, marks);
+        Assert.Equal(written + 1, db.ScalarInt("SELECT total_changes()"));
     }
 
     [Fact]

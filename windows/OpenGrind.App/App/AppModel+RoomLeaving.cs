@@ -241,7 +241,7 @@ public sealed partial class PracticeModel : ILeavableRoom
         Assessment?.Stop();
         Close();
         app.ClearPractice();
-        app.ReloadHistory();
+        _ = app.ReloadHistory();
         return true;
     }
 }
@@ -288,7 +288,7 @@ public sealed partial class InterviewModel : ILeavableRoom
         if (!ReferenceEquals(app.Interview, this)) return true;
         Close();
         app.ClearInterview();
-        app.ReloadHistory();
+        _ = app.ReloadHistory();
         return true;
     }
 }

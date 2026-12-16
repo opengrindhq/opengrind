@@ -1073,6 +1073,7 @@ def format_agrees():
     placed |= {id(defs["mark"]["properties"]["text"]): names["mark"], id(shapes["items"]): names["shape"], id(shapes): most_of("sketch-shapes"),
                id(defs["mark"]["properties"]["at"]): max(rule["targets"] for rule in RULES["marks"].values() if isinstance(rule, dict)),
                id(defs["card"]["properties"]["items"]): most_of("card-lines"), id(defs["derive"]): most_of("given-values"), id(given): most_of("given-values"),
+               id(defs["say"]["properties"]["stages"]["additionalProperties"]): most_of("say"),
                id(defs["drawn"]["properties"]["marks"]): most_of("marks"), id(defs["scene"]["properties"]["marks"]): most_of("marks"), id(defs["scene"]["properties"]["alt"]): most_of("alt"),
                **{id(given["items"]["properties"][field]): most_of("given-values") for field in ("numbers", "texts", "dates")}}
 
