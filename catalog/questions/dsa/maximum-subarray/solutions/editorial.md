@@ -1,11 +1,47 @@
 ## Try every run
 
-Start a run at each position. Extend it one number at a time, and after each step compare its total with the best seen so far. Every run is checked, so the answer is always right. The cost is one run for every pair of positions: about 5 billion runs for 100,000 numbers. Time is O(n^2) and space is O(1).
+A negative number lowers a run's total, but it can also join two good stretches. So we can't tell at a glance where the best run starts or ends.
+
+The simplest way is to try them all. Fix a start, then stretch the run to the right. Each new number is added to the total so far, so no run is added up from scratch. Keep the largest total seen.
+
+The picture below does this on a short list, `[5, -6, 4, 2]`. Each cell of the grid is one run: its row is the start, its column the end. Each step adds one number and writes one total.
+
+<figure data-figure="every-run"></figure>
+
+It is correct, because no run is skipped. But 100,000 numbers have about 5 billion runs. That is O(n²) time and O(1) space, which is too slow. We need a way to rule out many runs without adding them up.
 
 ## Keep the best run ending here
 
-Walk left to right and keep one number: the best total of a run that ends at the current value. A run that ends here can do one of two things. It can extend the best run that ended at the value before, or it can start fresh at this value. Take whichever total is larger. Then compare that total with the best total seen so far.
+The grid was filled by rows, one start at a time. Look at one column instead: all the runs that end at the same number. Only the best of them can be the answer. Can we find it without adding up the whole column?
 
-The reason a fresh start is sometimes right is simple. If the best run that ended before is negative, adding it to anything later only lowers the total. So that run is dropped. Time is O(n) and space is O(1).
+The picture below compares two runs that end at the same 3. Watch what the later numbers do to each.
 
-Walk through `[6, -2, 4, -9, 5]`. The first value starts both numbers at 6. At -2, extending gives 4 and starting fresh gives -2, so the run ending here is 4, and the best stays 6. At 4, extending gives 8, which beats 4, so the run is 8 and the best becomes 8. At -9, extending gives -1 and starting fresh gives -9, so the run is -1, and the best stays 8. At 5, extending gives 4 and starting fresh gives 5, so the run is 5, and the best stays 8. The answer is 8, the run 6, -2, 4.
+<figure data-figure="same-tail"></figure>
+
+Both runs gain the same numbers from here on. So the one that is ahead now stays ahead, and the other can be dropped for good. All that separates them is the part in front. If it totals less than zero, start fresh. If it totals more than zero, carry on.
+
+That leaves one run to keep as we walk. Call its total `current`. At each number there are only two candidates: `extended = current + nums[i]`, or `nums[i]` alone. The larger becomes the new `current`, and `best` remembers the largest `current` so far.
+
+The picture below walks the first example, one column at a time. Each step adds up one sum, then crosses out the losing start in this column and every later one. Watch the 3 at place 2, where the old run is dropped.
+
+<figure data-figure="walk"></figure>
+
+This is Kadane's algorithm.
+
+### Why nothing is missed
+
+Every run ends at some number, and `current` was the best total ending there. So the largest `current` is the largest total of all. A start is crossed out only when another start is at least as good for every later end.
+
+Notice the first step. The run 2, -4 totals -2, and we still keep it, because -4 alone is worse. We drop it one step later, when it would pull the 3 down.
+
+### When every number is negative
+
+A tempting version resets the total to 0 whenever it drops below zero. But 0 is the total of no numbers, and a run needs at least one. On `[-5, -2, -9, -2, -4]` that version returns 0, but the answer is -2.
+
+The picture below walks that list. Every old run is below zero, so every step starts fresh. Both `current` and `best` begin at the first number, not at 0.
+
+<figure data-figure="below-zero"></figure>
+
+### Cost
+
+Each number takes one addition and two comparisons, so this is O(n) time. Only `current` and `best` are kept, so it is O(1) space.
