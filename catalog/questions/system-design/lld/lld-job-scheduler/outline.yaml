@@ -1,0 +1,716 @@
+# Job Scheduler: the story's spine, written before any other file, from the question alone.
+# Every other file of the question names these step ids. A picture is an id in figures.yaml;
+# map:<step> is the class map (the figure `classes`) as it stands at that step, and
+# <figure>:<group> is a staged figure shown up to that group.
+# `stage` and `twist` name build.yaml's. A "code:" comment says which of the reference's
+# methods the step puts in, with {{code: Class.method}}; each appears once.
+# Every time, worker, return value and line here was printed by running the Python reference. The two
+# races were run by letting the second call in at the gap. The "catch-up" values come from a changed copy.
+outline: 1
+question: lld-job-scheduler
+
+hard: >-
+  Not the timing: something outside calls us and says what time it is. What's hard is that
+  nothing happens when it should. The clock is late, every worker is busy, a run takes longer than
+  its gap, a run fails. The promise must hold through all of it: each due time starts a job
+  at most once, and one bad job holds up nothing else.
+
+way_in:
+  main: break-every-step
+  also: [follow-one-thing, two-people-one-thing]
+  why: >-
+    One job on a quiet night is four plain moves: add it, wait, start it, end it. A newcomer follows
+    that with no code. Then the same night goes wrong one move at a time, and each fault brings one rule
+    or one class. Adding breaks first in a script that runs twice, waiting in a late clock and a tie, starting in a lack of
+    workers, ending in a run that is too long or fails. So no class appears before something has gone wrong
+    without it, and the rules people get wrong (late, busy, missed, tried again) are the story itself. The
+    problem planted in the question, two ticks at the same moment, is paid off last, because the answer needs the
+    inside of a tick: a look at the line, then a take from it.
+
+example:
+  story: >-
+    Nina runs a small online shop. Each night a scheduler with two workers does its chores. Time is in
+    minutes after midnight. invoices emails the bills at 30, report adds up the day's sales at 60, and backup
+    and cleanup are due at 20 and 30. Later she adds sync, which copies the stock counts to the
+    website every 10 minutes from 40. One night everything that can go wrong does: the clock sticks from 19 to 31,
+    a sync runs from 40 to 63, and report fails twice.
+  small: >-
+    The problem to keep in mind, on a quieter night with a scheduler of its own. Two workers are free and two jobs
+    wait: invoices, due at 30, and report, due at 60. At 30 the clock calls tick. At the same moment a second clock, started by mistake,
+    calls tick too. What starts? Step 11 answers it: report can start as well, half an
+    hour early, and the sales of that half hour are in no report.
+  values:
+    workers: 2
+    added_in_this_order: 'invoices 30, report 60, backup 20, cleanup 30; sync from 40 every 10 is added after 35'
+    second_invoices: 'schedule_once returns false'
+    tick_19: 'nothing'
+    tick_31: 'backup@W-1, invoices@W-2; cleanup waits'
+    tick_35: 'after backup finishes: cleanup@W-1'
+    sync: 'starts at 40, ends at 63, starts at 64, next due 70'
+    cancel_sync: 'at 65 false, it is running; it ends at 66, then true; tick 70 starts nothing'
+    retries: '2 tries more, 5 minutes after the failure'
+    report: 'starts 60, fails 62; starts 67, fails 68; starts 73, works'
+    two_ticks_at_30: 'one returns invoices@W-1, the other report@W-2; tick 60 then starts nothing'
+
+scope:
+  asks:
+    - you: What is a job, and can its name be used again?
+      them: 'A name and a time, 0 or more. The scheduler doesn''t know what the job does. A name is one job for good, even once it''s done.'
+    - you: Where does the time come from?
+      them: It's a whole number passed in to the calls, and it never goes backwards. Jobs start only inside tick.
+    - you: What if no tick comes until long after a job is due?
+      them: It starts at that late tick, once.
+    - you: More jobs are due than workers are free. Which go first?
+      them: The earliest due time, and on a tie the job added first. The rest keep their place. A job takes the free worker with the lowest number.
+    - you: How do we learn that a run is over?
+      them: The worker calls finish, or fail with the time. Its worker is free at once, but nothing starts until the next tick.
+    - you: What about due times that pass while a repeating job waits or runs?
+      them: It starts once when it can. After that, its next time is the first one after that start. It never runs beside itself.
+    - you: Is a failed run tried again?
+      them: A set number of times, each a set wait after the failure. Both numbers can be changed.
+    - you: Can a job be cancelled, and what does a bad request get?
+      them: 'Only while it waits. Nothing throws: a bad request gets false, 0, an empty word or an empty list.'
+  must:
+    - Run a job once at a set time, or again and again at a fixed gap.
+    - Start due jobs on free workers, earliest due time first.
+    - Call off a waiting job.
+    - Try a failed run again a set number of times, and keep how each run ended.
+  well:
+    - Each due time starts a job at most once, however late the clock is.
+    - A job that fails or runs long holds only its own worker.
+    - The same calls always start the same jobs on the same workers, ties included.
+  not_now:
+    - The work inside a job. A job is a name and a schedule.
+    - Real threads and a real clock. A worker is a number, and the time is handed in.
+    - Dates, weekdays and time zones.
+    - Saving jobs, so that they survive a restart.
+
+steps:
+  # code: none. Say the first design in words. No workers yet: "starts" is enough, and one sentence says that who runs it comes later.
+  - id: one-job
+    stage: run-once
+    title: Start with one job and one time
+    reason:
+      kind: requirement
+      says: 'Nina wants her bills emailed at 30 minutes past midnight, and she''ll be asleep. Nothing yet remembers the job, or the time.'
+    idea: >-
+      Four moves make a quiet night: add a job, wait, start it, end it. The first class is the thing that must be remembered
+      while we wait: Job, with a name and a due time. How do we wait? Not by sleeping. Something outside, the clock, calls tick(now) about once a
+      minute and says what time it is. Tick looks at the job, and starts it if its time has come. So the
+      scheduler only answers calls, and a whole night can be tested in a moment, by passing in the times we like.
+    moves: [simplest-design, options-with-verdicts]
+    options:
+      - try: 'A thread for each job, asleep until its time'
+        verdict: 'works at a cost'
+        why: 'thousands of jobs are thousands of sleeping threads, calling a job off means waking one, and a test must really wait'
+      - try: 'The scheduler reads the machine''s clock itself'
+        verdict: 'works at a cost'
+        why: 'it runs, but a test of "due at 30" has to fool the clock'
+      - try: 'The time is handed in: tick(now)'
+        verdict: 'our pick'
+    cost: A job starts at a tick, never between two. It can be late by the gap between ticks.
+    leaves_open: We start a job when the time is equal to its due time. That needs a clock that never skips a minute.
+    numbers: []
+    term: null
+    pictures: [map:one-job, sleepers]
+    ask: The bills must go out at 30. Who waits until then, and how would you test it without waiting?
+    wrong:
+      - says: 'A thread for each job that sleeps until it is due'
+        works_at_a_cost: 'it runs, but thousands of jobs are thousands of sleeping threads, and every test has to wait for real'
+      - says: 'A class each for Job, Worker, Run, Timer and Result'
+        works_at_a_cost: 'most would hold one value and do nothing yet; only the job must be remembered while we wait'
+    exit: What does our first Job remember, and why does the time come in as an argument?
+
+  # code: none from the reference. The words are Job.state. Say that an enum is the stricter choice in Java, and that
+  # the reference keeps plain words because status hands them straight back.
+  - id: late-tick
+    stage: run-once
+    title: Start a late job, and only once
+    reason:
+      kind: example
+      says: >-
+        The bills never go out. The clock's program got stuck: it called at 19, then not again until 31.
+        No tick said 30, and our test was "is it 30 now?".
+    idea: >-
+      Ask instead whether the due time is at or before now. At 31 the bills go out, a minute late.
+      But that test is true at 32 as well, and at every tick after, so customers would get a bill a minute.
+      So the job must also remember where it is in its life, its state: waiting, running or done. Only a waiting job can start, and starting
+      makes it running. When its run ends, whoever ran it calls finish, and it is done. A thing with a short list of states and fixed
+      moves between them is a state machine, and drawing it answers most questions about a job.
+    moves: [wrong-answer-failing, tiny-example]
+    worked: >-
+      invoices is due at 30. Tick 19: not due. Tick 31: due and waiting, so it starts and is running. Tick 32: due, but not
+      waiting, so nothing. finish: done.
+    cost: Late is allowed. The job can't tell whether a minute or an hour went by, and nobody is told.
+    leaves_open: This is one job. finish takes a name, and something must find the job that goes with it.
+    numbers: []
+    term: state-machine
+    pictures: [map:late-tick, missed, 'life:once']
+    ask: 'The clock calls at 19, then at 31, then at 32. The bills are due at 30. When do they start, and what stops a second start?'
+    wrong:
+      - says: 'Start it when now equals the due time'
+        breaks: 'no: no tick said 30, so the bills never go out'
+      - says: 'Remember the last tick, and start what fell due between the two'
+        works_at_a_cost: 'it finds the late job once, but a due job that can''t start at that tick is never looked at again'
+    exit: Why is "due at or before now" not enough on its own?
+
+  # code: Scheduler.jobOf, JobScheduler.status. Scheduler.add is shown at next-time, where valid() is explained.
+  - id: by-name
+    stage: run-once
+    title: One name, one job
+    reason:
+      kind: example
+      says: >-
+        Every customer gets two bills. Nina's setup script ran twice, and we keep the jobs in a plain list, so
+        invoices is in it twice. Each starts once, just as we promised.
+    idea: >-
+      Add the class that owns the jobs: Scheduler. It keeps them in a map from name to job, so a name finds its
+      job in one step, and a name already there is refused with false. That holds even after the job is done, so a
+      name always means the same job and the same past runs. In front stands a thin class, JobScheduler, the one callers use. It
+      passes each call on, and where the scheduler finds no job it gives each question its own empty answer. Nothing throws.
+    moves: [wrong-answer-failing]
+    worked: >-
+      schedule_once invoices 30: true. The same again: false, and one job is kept. finish of "invocies", a typing slip: false. status of it: an
+      empty word.
+    cost: >-
+      Names are never given back, so the map grows with every job ever added. For a few thousand jobs that's fine. A
+      scheduler that runs for years would drop old ones after a while, and then a name could be used again.
+    leaves_open: The map finds a job by its name. A tick has no name. It has a time, and wants whatever is due.
+    numbers: []
+    term: null
+    pictures: [map:by-name, twice]
+    ask: The setup script runs twice, so invoices is added twice. What should the second call do, and how do you notice?
+    wrong:
+      - says: 'Replace the first job with the second'
+        breaks: 'no: we were told a used name is refused; and if the first is already running, its finish would end the wrong job'
+      - says: 'Let a name be used again once its job is done'
+        breaks: 'no: the script''s second run may come after the bills went out, and then they go out twice'
+    exit: What does the scheduler do with a name it knows, and with a name it doesn't?
+
+  # code: DueQueue (the whole class: in Java the order is in the field, not in a method). Say that remove is for step 8.
+  - id: due-order
+    stage: run-once
+    title: Keep the waiting jobs in due order
+    reason:
+      kind: example
+      says: >-
+        At the late tick, 31, three jobs are due. We walk through them in the order they were added, so invoices, due at 30, goes
+        before backup, due at 20. And we looked at every job to find those three.
+    idea: >-
+      Keep the waiting jobs in a line of their own, earliest due time first. On a tie the job added first wins, so each job gets a
+      number when it's added. The line doesn't have to be fully sorted: tick only ever wants the front. A heap does just that.
+      It keeps the smallest at the front, and adding or taking one costs a few steps even with thousands waiting. If
+      the front job isn't due, nothing behind it is, and the tick is over. The line is a class, DueQueue, that takes out
+      the first job if it's due by now, or nothing. A running job isn't in the line, so it can't be started again.
+    moves: [wrong-answer-failing, options-with-verdicts]
+    options:
+      - try: 'Look at every job on each tick, and pick the earliest'
+        verdict: 'works at a cost'
+        why: 'a few thousand is quick enough, but it does that work every minute, mostly to find nothing'
+      - try: 'A list kept sorted'
+        verdict: 'works at a cost'
+        why: 'the front is at hand, but each new job moves everything behind it along'
+      - try: 'A heap, ordered by due time and then by the order added'
+        verdict: 'our pick'
+    worked: >-
+      Added: invoices 30, report 60, backup 20, cleanup 30. In line: backup, invoices, cleanup, report. invoices and
+      cleanup tie at 30, and invoices was added first.
+    cost: >-
+      A job is now in two places, the map and the line. And a job's due time must not change while it's in the line, or the
+      order is wrong and nothing says so.
+    leaves_open: Tick 31 would start backup, invoices and cleanup all at once. Nina has two workers.
+    numbers: []
+    term: heap
+    pictures: [map:due-order, line, two-below]
+    ask: 'Four jobs wait, and a tick comes at 31. How does it find what to start first, and how does it know when to stop looking?'
+    wrong:
+      - says: 'Break the tie by name'
+        breaks: 'no: cleanup would go before invoices, and we were told the job added first goes first'
+      - says: 'Let the heap break ties by itself'
+        breaks: 'no: a heap promises nothing about equal items, so the same night could start in another order'
+    exit: What two things put a job in its place in the line, and why can a tick stop at the first job that isn't due?
+
+  # code: WorkerPool.take, Scheduler.tick
+  - id: free-worker
+    stage: run-once
+    title: Ask for a worker before taking a job
+    reason:
+      kind: example
+      says: >-
+        At tick 31 we take backup, then invoices, then cleanup out of the line. There are two workers. cleanup is out of the line,
+        with nobody to run it, and no later tick will find it.
+    idea: >-
+      Add WorkerPool: a busy mark for each worker, numbered from 1. It says whether one is free, hands out the lowest
+      free number, and takes one back. Now tick is a short loop. Is a worker free? If not, stop. Is the first job in line
+      due? If not, stop. Only then take both, and start. In that order a job never leaves the line without a worker. finish gives the
+      worker back and starts nothing: every start happens in a tick. A worker stays a number, since it has
+      nothing else to do here.
+    moves: [wrong-answer-failing, numbered-flow]
+    worked: >-
+      Tick 31: backup@W-1, invoices@W-2, and no worker is free, so cleanup keeps its place. backup finishes: W-1 is free, and nothing
+      starts. Tick 35: cleanup@W-1.
+    cost: >-
+      A freed worker stands idle until the next tick, up to a minute. In return, every start has one cause and one time.
+    leaves_open: Every job so far runs once. Nina now wants one that never ends.
+    numbers: []
+    term: worker-pool
+    pictures: [map:free-worker, tick-loop, handout]
+    ask: Three jobs are due and two workers are free. Walk through the tick. What do you ask first, and where is the third job afterwards?
+    wrong:
+      - says: 'Start the next job inside finish, as soon as a worker is free'
+        breaks: 'no: we were told that jobs start only in a tick; the caller of finish would also have to be told what started'
+      - says: 'Take the job first, and put it back if no worker is free'
+        works_at_a_cost: 'it works if every way out remembers to put it back; asking for the worker first needs no way back'
+    exit: Why does a tick ask the pool before it asks the line?
+
+  # code: Once (the whole class), Scheduler.add
+  - id: next-time
+    stage: repeating
+    title: Let the job ask when it's due next
+    reason:
+      kind: requirement
+      says: >-
+        Nina wants the stock counts on her website fresh: sync, every 10 minutes from 40. Our job has one due time. After one run it's
+        done, and the website is out of date by 50.
+    idea: >-
+      What differs between invoices and sync? Only the rule for when they're due. So take the due time's rule out of the job and make it a
+      part the job holds: Schedule, an interface, a type that names the methods a class must have. It says whether the rule makes sense, the
+      first due time, and the first due time after a given one. Once answers "no more", written as -1. Every answers from its start and
+      its gap. The job, the line and the pool never ask which kind it is. Rules with the same methods in classes
+      of their own, so one can stand in for another, are the strategy pattern. Add checks the schedule once, so a gap of 0 is refused.
+    moves: [options-with-verdicts]
+    options:
+      - try: 'A kind and a gap on the job, and an if for each kind'
+        verdict: 'works at a cost'
+        why: 'fine for two kinds; each new one opens the job and the scheduler again'
+      - try: 'Add a one-time job for every future run'
+        verdict: breaks
+        why: 'a job that never ends has no last one to add, and a name is one job'
+      - try: 'A schedule the job holds, asked for its next time'
+        verdict: 'our pick'
+    cost: Three small types where there was one number. -1 means "no more", and whoever asks must check for it.
+    leaves_open: A schedule gives the next time after any time we name. We haven't said which time to name, or when to ask.
+    numbers: []
+    term: strategy-pattern
+    pictures: [map:next-time, kinds]
+    ask: 'invoices runs once, and sync runs every 10 minutes. What is different about them, and which class should know it?'
+    wrong:
+      - says: 'A repeating job is a subclass of Job'
+        works_at_a_cost: 'it runs, but only the rule for the next time differs, and each new rule would be a whole new kind of job'
+    exit: What one question does a schedule answer, and what does a one-time schedule say to it?
+
+  # code: Every.nextAfter, Job.start
+  - id: missed-times
+    stage: repeating
+    title: Skip the times that were missed
+    reason:
+      kind: example
+      says: >-
+        The website is slow tonight. sync starts at 40 and is still running at 63. Its times at 50 and 60 came and went. If
+        we start it at 50 anyway, two syncs write the same stock counts at once.
+    idea: >-
+      Two moments settle it. When a run starts, the job asks its schedule for the first time after now, and keeps the
+      answer. When the run ends, the job goes back in the line with that time, and not before, so it never runs beside itself.
+      sync started at 40, so it goes back with 50, which is already past: the next tick starts it, late and once. That start is at
+      64, so its next time is 70. The 60 is skipped. No loop walks through the missed times: count the whole gaps that have passed
+      since the first due time, and add one more.
+    moves: [wrong-answer-failing, options-with-verdicts, tiny-example]
+    options:
+      - try: 'Put the next run in the line as soon as this one starts'
+        verdict: breaks
+        why: 'at 50 a worker is free, and a second sync starts beside the first'
+      - try: 'Next time is the last due time plus the gap'
+        verdict: 'works at a cost'
+        why: 'every missed time is made up: sync starts at 64, again at the first tick after it ends, then at 70; right for a daily bill, wrong for a copy of the stock'
+      - try: 'Next time is the first one after the start'
+        verdict: 'our pick'
+    worked: >-
+      First time 40, gap 10, started at 64. 24 minutes have passed, which holds 2 whole gaps. One more makes 3 gaps after 40: 70.
+      Started at exactly 50, the next is 60, never 50 again.
+    cost: >-
+      A missed time is gone. That's right for a copy, where the newest is all that counts. For a job where each time
+      matters, such as a bill for each day, it's wrong, so ask.
+    leaves_open: A one-time job ends by itself. sync never will, and Nina needs it to stop.
+    numbers: []
+    term: null
+    pictures: [map:missed-times, overrun, 'life:again']
+    ask: 'sync is due at 40, 50, 60, 70. It starts at 40 and ends at 63. The next tick is at 64. What starts then, and when is it due after that?'
+    wrong:
+      - says: 'At 64 it runs for 50, then again for 60'
+        breaks: 'no: we were told that times missed while it ran are skipped; one start covers them'
+      - says: 'At 64 nothing starts, since 50 and 60 are gone; wait for 70'
+        breaks: 'no: 50 was fixed as its next time when it started at 40, and it is still owed one late start'
+    exit: When does a repeating job go back in the line, and from which moment is its next time worked out?
+
+  # code: Scheduler.cancel
+  - id: call-off
+    stage: repeating
+    title: Call off a job that's waiting
+    reason:
+      kind: example
+      says: >-
+        At 65 Nina takes the website down for repairs. sync will go on writing to it all night, because nothing we
+        have built can end a repeating job.
+    idea: >-
+      cancel(name) works on a waiting job only. It takes the job out of the line and gives it a new last state, cancelled. Both, or a
+      job would be called off by name and still start by its place in line. A running job is refused with false, since its worker is
+      already at work and we have no way to stop it. Let the run end, then cancel. The name stays taken.
+    moves: [wrong-answer-failing, options-with-verdicts]
+    options:
+      - try: 'Only mark it cancelled, and leave it in the line'
+        verdict: 'works at a cost'
+        why: 'quick, but every tick must remember to throw out marked jobs, and ours would simply start it'
+      - try: 'Take it out of the line at once'
+        verdict: 'our pick'
+    worked: >-
+      At 65 sync is running: false. It finishes at 66 and waits for 70. cancel: true. Tick 70 starts nothing.
+    cost: >-
+      A heap knows its front, not where sync is, so taking it out means looking through the line. Cancels are rare, so that's fine.
+    leaves_open: Every run so far has ended well. Tonight report doesn't.
+    numbers: []
+    term: null
+    pictures: [map:call-off, stop-sync, 'life:called-off']
+    ask: Nina cancels sync at 65 while it's running, and again at 66 when its run is over. What should each call do?
+    wrong:
+      - says: 'Cancel the running job and free its worker'
+        breaks: 'no: the worker is still copying; mark it free and the next job starts on a worker that is busy'
+    exit: Which two things must cancel change, and why does it refuse a running job?
+
+  # code: Scheduler.finish, Scheduler.settle. finish holds the line that clears the failures: say the next step explains it.
+  - id: failed-run
+    stage: failures
+    title: Give a failed run an ending
+    reason:
+      kind: example
+      says: >-
+        report starts at 60 on W-2, and at 62 the sales database doesn't answer. The run is dead, but only finish
+        ends a run, so W-2 stays busy. One more like it and no worker is left.
+    idea: >-
+      A failure is a second way for a run to end. fail(name, now) frees the worker just as finish does, in the same
+      call, so the next tick can use it. Each run that ends leaves a word in the job's results: ok or failed.
+      Then both endings ask the same question: has this job a next time? A repeating job goes back in
+      the line for it. A one-time job stops, as done or as failed. One short method, settle, holds that rule, so the two
+      endings can't drift apart.
+    moves: [wrong-answer-failing]
+    worked: >-
+      No retries are set yet. report starts at 60 and fails at 62: true, its worker is free, results has one entry, failed. Its state is failed, and tick 67 starts
+      nothing.
+    cost: >-
+      The results of a repeating job grow with every run, for ever. A scheduler that runs for months keeps only the last few.
+      And a worker that dies without a word still holds its place: Go deeper gives a run a time limit.
+    leaves_open: The database was back within minutes. Nina still has no report, because one bad moment ended the job.
+    numbers: []
+    term: null
+    pictures: [map:failed-run, held, 'life:failed']
+    ask: report's run dies at 62. What must happen to its worker, and what happens to the job?
+    wrong:
+      - says: 'Call finish anyway, since the run is over'
+        breaks: 'no: the job would say done, and Nina would look for a report that was never made'
+      - says: 'Take a failed repeating job out for good'
+        breaks: 'no: one bad sync would leave the website out of date until somebody noticed'
+    exit: What do finish and fail do the same, and where do they differ?
+
+  # code: RetryPolicy.nextTry, Scheduler.fail
+  - id: try-again
+    stage: failures
+    title: Try a failed run again, a few times
+    reason:
+      kind: example
+      says: >-
+        report failed at 62 and the database was back by 73. Nothing tried again. But trying for ever is no better: a job
+        with a real fault would take a worker every few minutes until morning.
+    idea: >-
+      Allow a set number of retries, each a set wait after the failure. Nina picks 2 retries and 5 minutes. A retry is nothing new: the
+      job goes back in the line, due at now plus the wait, and an ordinary tick starts it. It holds no worker while it waits. The
+      job counts its failures in a row. If the count before this failure is below the limit, try again and add one. If not, give up: the
+      count goes back to 0 and settle does the rest. A success also sets it to 0. The two settings sit in a
+      small class, RetryPolicy, which is swapped whole, so no failure sees a new limit beside an old wait.
+    moves: [tiny-example, options-with-verdicts]
+    options:
+      - try: 'Run it again at once, on the same worker'
+        verdict: 'works at a cost'
+        why: 'it helps with a slip, but the database needs minutes, so every try is gone in one'
+      - try: 'Keep the worker, and let it sleep until the next try'
+        verdict: breaks
+        why: 'a job that fails would hold a worker others need, and we promised it holds up nothing'
+      - try: 'Back in the line, due a little later'
+        verdict: 'our pick'
+    worked: >-
+      Fails at 62: no failures before it, 0 is below 2, so it's due at 67. Fails at 68: 1 is below 2, due at 73. At 73 it works:
+      results are failed, failed, ok, from three starts. Had it failed at 74: 2 isn't below 2, so it gives up and is failed.
+    cost: >-
+      A retry runs the work again, and the first run may have done half of it: emails could go out twice. The job itself must be
+      safe to run again. For a repeating job, the retry takes the place of a regular time that comes before it.
+    leaves_open: The whole night works, one call at a time. Two calls at the same time is the problem from the start.
+    numbers: []
+    term: retry-policy
+    pictures: [map:try-again, tries]
+    ask: report fails at 62, with two more tries allowed and a wait of 5 minutes. What happens to the job now, and what makes it stop trying?
+    wrong:
+      - says: 'Count every failure the job has ever had'
+        breaks: 'no: sync runs for months, and after two bad runs weeks apart it would have no tries left'
+    exit: A job may be tried again twice, and it fails three times in a row. What happens after each failure?
+
+  # code: none from the reference, which has no lock. Two fenced blocks, java then python: JobScheduler's tick and status.
+  #   Java: `synchronized` on every public method. Python: `with self.lock:` around each body, the lock made in __init__.
+  #   The lock goes on JobScheduler, not on Scheduler: status, runs and results read the job after job_of has returned.
+  # No stage: the tests call one method at a time. An implementation round may skip this step.
+  - id: two-ticks
+    title: Let one call in at a time
+    reason:
+      kind: example
+      says: >-
+        The quiet night from the start. invoices is due at 30 and report at 60. Two ticks arrive at 30 together, and
+        report starts half an hour early. At 60 nothing starts, because it's no longer in the line.
+    idea: >-
+      Taking a job is two moves: look at the front, then take the front. The clock's tick looks, and sees invoices, which is due.
+      Before it takes, the other tick comes in, takes invoices and starts it. Now the first one takes the
+      front, but the front is report. That's a race condition: the result depends on which of two callers gets
+      there first. So put one lock on JobScheduler, the only way in, and take it in every public method, for the
+      whole call. The questions take it too, or they'd read a job that is half moved. The classes behind it need no lock. The
+      job's own work never runs inside it: tick only says what to start, and the worker runs it after the call is over.
+    moves: [wrong-answer-failing, options-with-verdicts]
+    options:
+      - try: 'After taking the job, check again that it is due'
+        verdict: breaks
+        why: 'it closes this gap only; two ticks can still both take W-1, and the line can still be changed by two callers at once'
+      - try: 'A lock in the line and another in the pool'
+        verdict: breaks
+        why: 'with look and take as one locked move, this case is right; but two ticks can both see the last free worker, and one takes a job with no worker for it'
+      - try: 'One lock on the front class, held for the whole call'
+        verdict: 'our pick'
+    worked: >-
+      The same two ticks with the lock. The first starts invoices on W-1, sees that report isn't due, and lets go. The second
+      finds nothing due and returns an empty list. At 60, report starts.
+    cost: >-
+      Calls take turns. Most are a few moves in memory; a cancel holds the lock for a pass over the line. The reference has no lock on purpose: the tests make one call at a
+      time. The lock holds in one program only: two machines need more, and Go deeper has it.
+    leaves_open: Nothing. This is the final design.
+    numbers: []
+    term: race-condition
+    pictures: [map:two-ticks, race, race-locked]
+    ask: 'One tick has looked at invoices and hasn''t taken it yet. Another tick runs from start to end. What does the first one take?'
+    wrong:
+      - says: 'Lock only tick, since only tick starts jobs'
+        breaks: 'no: finish puts jobs in the same line; two reports of the same finish, both let in, put sync in it twice, and the next tick starts both'
+      - says: 'Python runs one thread at a time, so it can''t happen'
+        breaks: 'no: it can switch threads between the look and the take, and that gap is enough'
+    exit: Which two moves must never be pulled apart, and why does finish need the same lock as tick?
+
+final:
+  picture: map
+  flows:
+    - id: sync-turn
+      title: One run of sync, from tick to finish
+      lines:
+        - 'Tick 40 arrives. JobScheduler takes its lock and passes the tick on.'
+        - 'A worker is free, so the scheduler asks the line. sync is due at 40, and leaves the line.'
+        - 'sync gets W-1. It starts, asks its schedule for the first time after 40, and keeps 50.'
+        - 'The tick answers sync@W-1, and the lock is free again.'
+        - 'A few minutes later the worker calls finish. W-1 is free, and ok is added to the results.'
+        - 'sync has a next time, so it goes back in the line for 50.'
+
+recap:
+  picture: map
+  check_yourself: from-exits      # one question per step, from each step's exit; the recap itself is one line a step
+
+go_deeper:
+  - id: calendar-rule
+    twist: cron-rule
+    title: 'A rule such as weekdays at nine'
+    covers: >-
+      New: CronRule, a Schedule. Change: JobScheduler (one more call to add a job). Same: Job, Scheduler, the line, the pool, retries. first() isn't
+      given the time, so the rule takes a start when it's made. A rule that never matches must be refused by valid. Ask how a
+      number becomes a date, and in which time zone: a clock change skips an hour or repeats it.
+    pictures: [twist-cron-rule]
+  - id: urgent-first
+    twist: priorities
+    title: 'Urgent jobs first'
+    covers: >-
+      Change: DueQueue (a second line, for jobs already due, by urgency and then the old order), Job (how urgent), the calls that add one. Same: tick, the pool,
+      schedules. Show the wrong answer: one line sorted by urgency first, where an urgent job due at 60 hides backup, due at 20.
+      cancel must look in both lines. Ordinary jobs may wait for ever, so let a long wait count.
+    pictures: [twist-priorities]
+  - id: silent-worker
+    twist: timeouts
+    title: 'A worker that never reports back'
+    covers: >-
+      Change: Job (a deadline, set at the start), Scheduler (tick first fails every run past its deadline), JobScheduler (the limit).
+      Same: the line, schedules, the retry rule. The old run may still be alive: freeing its worker can put two jobs on it, and its
+      late finish would end the new run. So each run needs a number, which finish and fail must bring.
+    pictures: [twist-timeouts]
+  - id: after-restart
+    twist: restart
+    title: 'The scheduler restarts'
+    covers: >-
+      New: JobStore. Change: Scheduler, which saves before a run starts and when it ends. Save all of it: state, due and next times, the
+      failure count, results, the order added, the retry settings. The line is rebuilt. A run cut off by the crash may have done its work or not: call it failed and
+      accept a possible second run, or never run it again. Nobody can promise exactly once.
+    pictures: [twist-restart]
+  - id: two-machines
+    twist: two-machines
+    title: 'Two schedulers, one list of jobs'
+    covers: >-
+      New: the shared store. Change: Scheduler, whose start becomes a claim: set this job to running, if it's still waiting with the due time I read. One machine changes a
+      row, the other changes none and moves on. Same: schedules, the retry rule. Our lock can't help, since the two share no memory.
+      A machine that dies after its claim needs the time limit above.
+    pictures: [twist-two-machines]
+  - id: real-clock
+    title: 'A real clock, and threads that wait'
+    covers: >-
+      The clock as a thread: take the one lock of step 11, read the front's due time, and wait on a condition made from that lock until then. A new job, a finish or a fail wakes it to look again. No
+      free worker: wait for a finish. Java and Python blocks, as code to read. The work runs outside the lock, or one slow job stops every
+      call. The tested code keeps the same logic with the time handed in.
+    pictures: [waiting-clock]
+  - id: coding-round
+    formats: [machine-coding]
+    title: 'In a machine coding round'
+    covers: >-
+      A file for each job, and what's in it, in Java and Python. The time plan: one-time jobs right first, repeating next, retries last, time kept for a
+      demo and a live change. The demo prints Nina's night, tick by tick. What the reviewer asks: where a new schedule goes, why there's no Worker
+      class, how the retry rule is tested alone, each with its step.
+  - id: stage-by-stage
+    formats: [implementation]
+    title: 'In an implementation round'
+    covers: >-
+      One-time jobs (steps 1 to 5), repeating (6 to 8), failures (9 and 10): what each adds, what each call costs, and the tests that catch
+      people: a tie by name, a late tick, a pool of 0, a worker freed between ticks, times past 32 bits; a start exactly on a due
+      time, its place kept in a tie; the count after a success, new settings for later failures only, a retry past a regular time.
+
+pictures:
+  - id: map
+    shows: 'The classes, a step at a time; the last is the whole design, with fields and methods'
+    kind: 'class diagram, the growing map'
+    look: sketch
+    where: ['every step', final, recap]
+    stages: [one-job, late-tick, by-name, due-order, free-worker, next-time, missed-times, call-off, failed-run, try-again, two-ticks]
+    note: 'Classes: Job (1), JobScheduler and Scheduler (3), DueQueue (4), WorkerPool (5), Schedule, Once, Every (6), RetryPolicy (10). Steps 2, 7, 8, 9 and 11 add no class, so a note must change: Job at 2, 7 and 9, Scheduler at 8, JobScheduler at 11.'
+  - id: chores
+    shows: 'Nina''s jobs on one line of time, from 0 to 80, and the two workers that run them'
+    kind: 'question picture, a hand-made time line'
+    look: sketch
+    where: question
+  - id: same-moment
+    shows: 'invoices and report in the line, two free workers, and two ticks arriving at 30'
+    kind: 'hand-made drawing'
+    look: sketch
+    where: question
+  - id: sleepers
+    shows: 'A sleeping thread for each job, and one clock that asks about all of them'
+    kind: 'hand-made drawing, two stages'
+    look: sketch
+    where: one-job
+  - id: missed
+    shows: 'Ticks at 19, 31 and 32 around a due time of 30: what each of three tests starts'
+    kind: 'hand-made time line, three stages'
+    look: sketch
+    where: late-tick
+    note: 'Equal to now: never. At or before now: at 31 and again at 32. And still waiting: at 31 only.'
+  - id: life
+    shows: 'The life of one job: waiting, running, done; then back to waiting, cancelled, and failed'
+    kind: 'state diagram, a stage for each rule that adds to it'
+    look: sketch
+    where: [late-tick, missed-times, call-off, failed-run]
+    stages: [once, again, called-off, failed]
+  - id: twice
+    shows: 'invoices added twice: a list that holds two, and a map from name to job that refuses the second'
+    kind: 'hand-made drawing, two stages'
+    look: sketch
+    where: by-name
+  - id: line
+    shows: 'Four jobs in the order they were added, then in the line; the tie at 30 and the first job that is not due'
+    kind: 'hand-made drawing, three stages'
+    look: sketch
+    where: due-order
+  - id: two-below
+    shows: 'The same four jobs as the heap keeps them: backup at the front, the rest only partly sorted'
+    kind: 'hand-made drawing'
+    look: sketch
+    where: due-order
+  - id: tick-loop
+    shows: 'One turn of a tick: the pool is asked, then the line, then the worker is taken and the job started'
+    kind: 'numbered sequence'
+    look: sketch
+    where: free-worker
+  - id: handout
+    shows: 'Three due jobs and two workers at tick 31, backup''s finish, and tick 35'
+    kind: 'hand-made drawing, a frame at a time'
+    look: sketch
+    where: free-worker
+  - id: kinds
+    shows: 'invoices and sync, each asked for its next time after 40'
+    kind: 'hand-made drawing, two stages'
+    look: sketch
+    where: next-time
+    note: 'invoices answers -1, no more. sync answers 50.'
+  - id: overrun
+    shows: 'sync''s due times and its run from 40 to 63: what starts next under three rules'
+    kind: 'hand-made time line, a stage for each rule'
+    look: sketch
+    where: missed-times
+    note: 'In the line at once: a second run at 50 beside the first. Last due time plus the gap: 64, 67, 70, if each later run takes about 3 minutes. First time after the start: 64, then 70.'
+  - id: stop-sync
+    shows: 'cancel at 65, the run''s end at 66, cancel again, and tick 70: sync''s state and the line at each'
+    kind: 'hand-made drawing, a frame at a time'
+    look: sketch
+    where: call-off
+  - id: held
+    shows: 'Two workers after report''s run dies at 62: with nobody told, and with fail called'
+    kind: 'hand-made drawing, two stages'
+    look: sketch
+    where: failed-run
+  - id: tries
+    shows: 'report''s three runs on a line of time, with the count before each failure and the next due time'
+    kind: 'hand-made time line, a stage for each try'
+    look: sketch
+    where: try-again
+  - id: race
+    shows: 'Two ticks at 30 with no lock: one looks, the other takes, and the first takes report'
+    kind: sequence
+    look: sketch
+    where: two-ticks
+  - id: race-locked
+    shows: 'The same two ticks with one lock: the second waits, and finds nothing due'
+    kind: sequence
+    look: sketch
+    where: two-ticks
+  - id: sync-turn
+    shows: 'One ordinary run of sync through all the classes: a tick that starts it, and the finish that puts it back'
+    kind: 'numbered sequence'
+    look: sketch
+    where: final
+  - id: night
+    shows: 'The whole night, call by call: what each returns, who holds each worker, and the line after it'
+    kind: 'hand-made drawing, a frame at a time'
+    look: sketch
+    where: final
+  - id: twist-cron-rule
+    shows: 'A calendar rule: the new class, the one that changes, and the ones that stay'
+    kind: 'hand-made map, two stages'
+    look: sketch
+    where: 'go deeper'
+  - id: twist-priorities
+    shows: 'One line by urgency, where a job not yet due hides one that is; then two lines'
+    kind: 'hand-made drawing, two stages'
+    look: sketch
+    where: 'go deeper'
+  - id: twist-timeouts
+    shows: 'A run past its deadline, its retry, and the late finish of the old run'
+    kind: 'hand-made time line, two stages'
+    look: sketch
+    where: 'go deeper'
+  - id: twist-restart
+    shows: 'What is saved at a start and at an end, and a crash between the two'
+    kind: 'hand-made drawing, two stages'
+    look: sketch
+    where: 'go deeper'
+  - id: twist-two-machines
+    shows: 'Two machines claim the same due time in one store: one changes the row, the other changes none'
+    kind: sequence
+    look: sketch
+    where: 'go deeper'
+  - id: waiting-clock
+    shows: 'A clock thread asleep until the first due time, woken early by a new job'
+    kind: 'bands on a time line'
+    look: sketch
+    where: 'go deeper'

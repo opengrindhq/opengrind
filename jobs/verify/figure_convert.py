@@ -476,6 +476,19 @@ def _examples(folder):
     return tests
 
 
+def _counterexamples(folder, sol_doc):
+    """The hidden tests a wrong idea fails: a figure may step the wrong idea on its own counterexample (its stored run carries
+    the values). Other hidden tests stay out of the pictures."""
+    wanted = {w.get("counterexample") for w in sol_doc.get("wrongApproaches") or [] if isinstance(w, dict)}
+    tests = {}
+    path = folder / "tests" / "hidden.json"
+    if wanted and path.exists():
+        for t in json.loads(path.read_text(encoding="utf-8")):
+            if isinstance(t, dict) and t.get("id") in wanted:
+                tests[t["id"]] = {"args": t.get("args") or {}, "expected": t.get("expected")}
+    return tests
+
+
 def _ctx(folder):
     folder = Path(folder)
     q, sol, build = _yaml(folder / "question.yaml"), _yaml(folder / "solution.yaml"), _yaml(folder / "build.yaml")
@@ -487,13 +500,15 @@ def _ctx(folder):
     hl = sol.get("highLevel") or build.get("highLevel") or {}
     main = {n["id"]: n for n in (hl.get("diagram") or {}).get("nodes") or [] if isinstance(n, dict)}
     est = sol.get("estimation") or {}
-    approaches = _yaml(folder / "solutions" / "solutions.yaml").get("approaches") or []
+    sol_doc = _yaml(folder / "solutions" / "solutions.yaml")
+    # A run may step a wrong idea too, on the test it fails: the build stores that run (runs.named_runs).
+    approaches = (sol_doc.get("approaches") or []) + (sol_doc.get("wrongApproaches") or [])
     return {
         "main": main,
         "stages": [s["id"] for s in build.get("stages") or [] if isinstance(s, dict) and s.get("id")],
         "params": params,
         "returns": str(sig["returns"]) if sig.get("returns") is not None else None,
-        "tests": _examples(folder),
+        "tests": {**_counterexamples(folder, sol_doc), **_examples(folder)},
         "estimates": [e["id"] for e in (est.get("assumptions") or []) + (est.get("formulas") or []) if isinstance(e, dict) and "id" in e],
         "solutions": [a["id"] for a in approaches if isinstance(a, dict) and "id" in a],
     }
