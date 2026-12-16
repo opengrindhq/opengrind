@@ -39,4 +39,28 @@ public class SheetKeyboardTests
 
     [Fact]
     public void StaysOnTheSheetWhenNothingCanTakeIt() => Assert.Null(SheetControl.Place(Start, []));
+
+    // A flash card's panel, whose own keys (Space, 1 2 3, the arrows) act while no button has the keyboard.
+    private static readonly SheetControl Next = new("", "Next question");
+    private static readonly SheetControl Reveal = new("", "Reveal the answer");
+    private static readonly SheetControl Knew = new("", "Knew it");
+    private static readonly SheetControl Answer = new("", "Your answer");
+
+    /// Marking with the mouse sent the keyboard to Explore's search field, and the next Space was typed there.
+    [Fact]
+    public void APanelWithItsOwnKeysKeepsTheKeyboardWhenTheButtonPressedHasGone()
+    {
+        Assert.Null(SheetControl.Stays(Knew, typingOrTabbed: false, [Next, Answer, Reveal]));
+        Assert.Null(SheetControl.Stays(Knew, typingOrTabbed: true, [Next, Answer, Reveal]));
+        Assert.Null(SheetControl.Stays(Reveal, typingOrTabbed: true, []));
+    }
+
+    /// Next question, clicked, is on the next card too, where Space reveals the answer and doesn't step on again.
+    [Fact]
+    public void APanelWithItsOwnKeysGoesBackOnlyToWhatWasTabbedToOrTypedIn()
+    {
+        Assert.Null(SheetControl.Stays(Next, typingOrTabbed: false, [Next, Answer, Reveal]));
+        Assert.Equal(0, SheetControl.Stays(Next, typingOrTabbed: true, [Next, Answer, Reveal]));
+        Assert.Equal(1, SheetControl.Stays(Answer, typingOrTabbed: true, [Next, Answer, Reveal]));
+    }
 }

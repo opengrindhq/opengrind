@@ -82,7 +82,8 @@ public sealed partial class ExploreScreen : UserControl
         {
             library = new ExploreLibrary(app, model);
             // The card runs the page's whole height, as on a list's page.
-            cards = new CardPanelSplit(app, library, ruleAboveCard: false, eyebrow: CardEyebrow.Subject, cardSet: model.CardSet, changed: model.PanelMoved);
+            cards = new CardPanelSplit(app, library, ruleAboveCard: false, eyebrow: CardEyebrow.Subject, cardSet: model.CardSet, changed: model.PanelMoved,
+                rowOf: _ => model.Table.View);
             cards.Beside += () => library?.Beside(cards.PageWidth, app.OpenCardID is not null);
             Host.Children.Clear();
             Host.Children.Add(cards);
