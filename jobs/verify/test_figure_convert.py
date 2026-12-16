@@ -46,6 +46,9 @@ NAMES_AN_ARGUMENT = {"value", "height", "x"}
 
 def written_kind(fig):
     """The old-kind bucket used only to keep the historical converter count meaningful."""
+    # A scene (figures shown together, no form of its own) had no old kind either.
+    if "form" not in fig:
+        return "scene"
     if fig["form"] == "sequence":
         return "flow" if qf.is_flow(fig) else "sequence"
     if fig["form"] == "row":
