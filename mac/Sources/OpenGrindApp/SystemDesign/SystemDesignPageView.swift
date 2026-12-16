@@ -131,14 +131,20 @@ struct SystemDesignPageView: NSViewRepresentable {
         document.querySelectorAll('figure').forEach((figure) => {
           const svg = figure.querySelector('svg.sd');
           if (!svg) { return; }
+          const caption = figure.querySelector('figcaption'), words = caption ? caption.textContent : '';
           const button = document.createElement('button');
           button.className = 'expand';
           button.textContent = 'Expand';
+          // The drawing as it is now: a stepped picture at the step it shows (story.js keeps it on the drawing, data-at).
           button.addEventListener('click', () => {
-            const caption = figure.querySelector('figcaption');
-            window.webkit.messageHandlers.expandFigure.postMessage({ svg: svg.outerHTML, caption: caption ? caption.textContent : '' });
+            window.webkit.messageHandlers.expandFigure.postMessage({ svg: svg.outerHTML, caption: words });
           });
-          figure.appendChild(button);
+          // Off the drawing: at the end of its caption, or on a line of its own under it.
+          if (caption) { caption.appendChild(button); return; }
+          const row = document.createElement('div');
+          row.className = 'expand-row';
+          row.appendChild(button);
+          figure.appendChild(row);
         });
         """
 

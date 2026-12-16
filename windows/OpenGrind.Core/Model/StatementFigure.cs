@@ -23,13 +23,24 @@ public sealed record StatementFigure
     public string Caption { get; set; }
     /// What the figure shows, for screen readers and for the interviewer's prompt.
     public string Alt { get; set; }
+    /// Drawn by the catalog's build in the board's own engine and look (a coding question's figures.yaml), so it is shown as built,
+    /// letters as outlines it defines once, rather than through the sanitiser, which keeps hand-written SVG to the figure classes.
+    /// Set only where a catalog question becomes a dossier: never read from a dossier's JSON.
+    public bool Drawn { get; set; }
+    /// A drawn figure that steps: a run's figure at every step of the run, or a figure's reveal groups (svg `data-stages`).
+    public int? Steps { get; set; }
+    /// A run's figure opens at the run's start ("start"); a figure in stages at its last stage, as drawn.
+    public string? Opens { get; set; }
 
-    public StatementFigure(string id, string svg, string caption, string alt)
+    public StatementFigure(string id, string svg, string caption, string alt, bool drawn = false, int? steps = null, string? opens = null)
     {
         Id = id;
         Svg = svg;
         Caption = caption;
         Alt = alt;
+        Drawn = drawn;
+        Steps = steps;
+        Opens = opens;
     }
 
     /// Lenient: a figure written by hand without a caption or alt text still loads (the invariants then say what is missing).

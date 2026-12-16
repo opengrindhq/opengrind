@@ -5,6 +5,7 @@ How to write a design question from nothing to a pull request: its solution, Sam
 - [System design (HLD)](writing-hld.md)
 - [Low-level design (LLD, the app's Build)](writing-lld.md)
 - [ML design](writing-ml.md)
+- [Coding (DSA)](writing-coding.md)
 
 Keep two more open while you write: [catalog-format.md](catalog-format.md), "System design questions", for what each file holds, and [figures.md](figures.md) for how to write a picture. The voice rules here ("Words") hold for every explanation of every kind, coding and SQL included.
 

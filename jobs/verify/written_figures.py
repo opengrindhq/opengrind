@@ -21,7 +21,7 @@ _drawer = None
 _sketches = {}
 
 
-def sketch(fig, at=None, values=None, figures=(), wide=False):
+def sketch(fig, at=None, values=None, figures=(), wide=False, label=None, facts=None):
     """A figure drawn as the board draws it, by the board's own engine (sketch.mjs): {svg, width, stages, problems}. Every
     stage in one SVG, an element shown at some stages only tagged with data-in and data-out (docs/mac/modules/board.md, the
     reading page); with at, a reveal group's id, the figure as it stands at that group, in the whole figure's frame; wide, for a
@@ -29,8 +29,9 @@ def sketch(fig, at=None, values=None, figures=(), wide=False):
     One Node process serves the whole run; a figure drawn once is not drawn again."""
     global _drawer
     request = {"figure": fig, "id": "f" + hashlib.sha1(json.dumps([fig, at] + [True] * wide, sort_keys=True).encode()).hexdigest()[:8],
-               "label": text(fig, fig.get("caption") or fig.get("title") or fig["id"], (values or {}).get("estimateTexts") or {}), **({"at": at} if at else {}), **({"wide": True} if wide else {}),
-               **({"values": values} if values else {}), **({"figures": list(figures)} if figures else {})}
+               "label": label or text(fig, fig.get("caption") or fig.get("title") or fig["id"], (values or {}).get("estimateTexts") or {}), **({"at": at} if at else {}), **({"wide": True} if wide else {}),
+               **({"values": values} if values else {}), **({"figures": list(figures)} if figures else {}),
+               **({"facts": facts} if facts else {})}
     key = json.dumps(request, sort_keys=True)
     if key in _sketches:
         return _sketches[key]
@@ -45,6 +46,38 @@ def sketch(fig, at=None, values=None, figures=(), wide=False):
     line = _drawer.stdout.readline()
     if not line:
         raise RuntimeError(f"{SKETCH.name} stopped without drawing {fig['id']}")
+    _sketches[key] = json.loads(line)
+    return _sketches[key]
+
+
+def sketch_run(board, fig=None, run=None, label=None):
+    """A run drawn at every step by the board's own engine (page/run.js): {svg, width, stages, problems}, each step a stage of
+    one SVG as sketch gives them. board is what the board reads for the question (build.board_of: its facts, figures and
+    recorded runs). fig, a written figure bound to a run (data.run); without it, run, {solution, test}: the run view code makes
+    by rule."""
+    global _drawer
+    if fig is None and run is None:
+        raise ValueError("sketch_run needs a figure bound to a run, or a run")
+    key_of = fig if fig is not None else run
+    request = {"id": "r" + hashlib.sha1(json.dumps([key_of, board.get("facts", {}).get("example")], sort_keys=True).encode()).hexdigest()[:8],
+               "label": label or (fig or {}).get("caption") or (fig or {}).get("title") or (fig or run).get("id") or run["solution"],
+               "facts": board.get("facts") or {}, "runs": board.get("runs") or [], "figures": board.get("figures") or [],
+               **({"values": board["values"]} if board.get("values") else {}),
+               **({"figure": fig} if fig is not None else {"run": run})}
+    key = json.dumps(request, sort_keys=True)
+    if key in _sketches:
+        return _sketches[key]
+    if _drawer is None:
+        node = shutil.which("node")
+        if not node:
+            raise RuntimeError("drawing a run for the reading page needs Node 22 or later on PATH")
+        _drawer = subprocess.Popen([node, str(SKETCH)], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, encoding="utf-8")
+        atexit.register(_drawer.kill)
+    _drawer.stdin.write(json.dumps(request) + "\n")
+    _drawer.stdin.flush()
+    line = _drawer.stdout.readline()
+    if not line:
+        raise RuntimeError(f"{SKETCH.name} stopped without drawing a run")
     _sketches[key] = json.loads(line)
     return _sketches[key]
 

@@ -454,7 +454,8 @@ public static partial class DossierInvariants
         var subject = figure.Id.Trimmed.Length == 0 ? $"figure {number}" : figure.Id;
         if (!IsSlug(figure.Id))
             issues.Add(new Issue(Severity.Error, Code.InvalidID, subject, "a figure's id must be a kebab-case slug"));
-        var result = FigureSanitizer.Sanitize(figure.Svg);
+        // A figure the catalog's build drew is shown as built (StatementFigure.Drawn): no figure classes to keep to.
+        var result = figure.Drawn ? new FigureSanitizer.Result(figure.Svg, [], [], []) : FigureSanitizer.Sanitize(figure.Svg);
         foreach (var problem in result.Problems)
             issues.Add(new Issue(Severity.Error, Code.UnsafeFigure, subject, $"the SVG {problem}"));
         foreach (var problem in result.StyleProblems)
