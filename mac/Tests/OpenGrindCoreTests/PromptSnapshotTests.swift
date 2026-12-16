@@ -125,6 +125,8 @@ import Testing
 ///   `learnSummary.system.coding` and `learnSummary.system.coding.walk` re-recorded. No other key moved.
 /// - 13 Dec: the design report counts an interviewer's nudge as help, faults nothing nobody raised, and keeps signal, score and summary in
 ///   agreement. `report.system.hld` and `report.system.ml` re-recorded. No other key moved.
+/// - 15 Dec: a Build lesson whose first step names one group of the class picture opens on that group, with its own question and goal.
+///   `talker.build.{walk,steps}` and `learnSummary.system.build.{walk,steps}` re-recorded. No other key moved.
 ///
 /// Record: `OPENGRIND_RECORD_PROMPT_SNAPSHOT=1 swift test --filter PromptSnapshotTests` rewrites the fixture
 /// (`shared/fixtures/prompts/prompt-snapshot.json`). `OPENGRIND_PROMPT_SNAPSHOT_DUMP=<folder>` writes every text there, to diff two trees.

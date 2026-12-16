@@ -32,6 +32,12 @@ public struct LessonOutline: Sendable, Hashable {
 
     public init(steps: [Step]) { self.steps = steps }
 
+    /// The Build stage of the step at `index`, from 0: the first step's before any is heard, and none for a step that takes none.
+    func stage(at index: Int?) -> String? {
+        let i = index ?? steps.firstIndex { $0.story?.stage != nil } ?? 0
+        return steps.indices.contains(i) ? steps[i].story?.stage : nil
+    }
+
     /// The outline for a question, or nil when its kind has none: the lesson is then Socratic, whatever the style says.
     /// Every lesson opens on the whole thing before its parts: system design on its whole-system map, Build on its class
     /// picture (each "The big picture"), DSA and SQL on the idea seen on a small example. System design explains the question
@@ -69,20 +75,27 @@ public struct LessonOutline: Sendable, Hashable {
     /// question with its class diagrams), the reference project on screen, and a recap on the map. Nil outside a Build round,
     /// without a written lesson, or without a reference project. With the map on the board, a step's class picture is the map:
     /// `classes:boards` becomes `classes-map:boards`, that stage's change on the map, so the full class picture goes up only when
-    /// the learner asks for it (a judged lesson ended on it, every member at once, read at 67%).
+    /// the learner asks for it (a judged lesson ended on it, every member at once, read at 67%). A written lesson keeps its steps as
+    /// written, has no big picture before them (its map grows from the first), and its recap says its own beats.
     static func buildSteps(_ d: ProblemDossier, board: BoardData? = nil) -> [Step]? {
         guard d.isBuildRound, let teaching = d.teaching, !teaching.lesson.isEmpty, solutionProject(d, in: .python) != nil
         else { return nil }
-        let opens = teaching.lesson.contains { ($0.figures ?? []).contains { DossierRenderer.figureID($0) == classesFigure } }
+        let opens = !teaching.isStory
+            && teaching.lesson.contains { ($0.figures ?? []).contains { DossierRenderer.figureID($0) == classesFigure } }
         let map = hasClassesMap(board)
-        var steps = opens ? [buildBigPicture(board: board)] : []
+        var steps = opens ? [buildBigPicture(board: board, upTo: firstClassesGroup(teaching))] : []
         steps += teaching.lesson.map { step in
-            Step(title: oneLine(step.ask), ask: oneLine(step.ask), goal: oneLine(step.goal),
-                 figures: (step.figures ?? []).map { map ? onTheMap($0) : $0 })
+            Step(title: oneLine(step.story?.title ?? step.ask), ask: oneLine(step.ask), goal: oneLine(step.goal),
+                 figures: (step.figures ?? []).map { map ? onTheMap($0) : $0 }, story: step.story)
         }
         steps.append(Step(title: "The code", ask: "How does the project say it, file by file?",
                           goal: "Each class on screen, pointed at by file and line, tied to the decision it owns, and the main call "
                               + "followed through the files.", isCode: true, material: "the reference project, on screen"))
+        if teaching.isStory {
+            let recap = DossierRenderer.storyRecapStep(teaching, map: classesMapFigure)
+            steps.append(Step(title: recapTitle, ask: recap.ask, goal: recap.goal, figures: recap.figures ?? [], isRecap: true))
+            return steps
+        }
         steps.append(Step(title: recapTitle, ask: "Recap: what shaped the design?",
                           goal: "Names the decisions that shaped the classes, the trap to avoid and the one idea to keep.",
                           figures: map ? [classesMapFigure] : [], isRecap: true))
@@ -119,16 +132,31 @@ public struct LessonOutline: Sendable, Hashable {
     static let classesMapFigure = "classes-map"
 
     /// A Build lesson's opening: the classes' map, each class in a sentence, one call followed through them. The full class
-    /// picture only when the board has no map.
-    static func buildBigPicture(board: BoardData?) -> Step {
+    /// picture only when the board has no map. As a design lesson's map does, it goes up only as far as the group of the class
+    /// picture the first step names (`upTo`), so a lesson that builds the classes up one at a time doesn't show them all first;
+    /// with no group named, it shows them all.
+    static func buildBigPicture(board: BoardData?, upTo group: String? = nil) -> Step {
         let menu = (board?.facts["figures"]?.arrayValue ?? []).compactMap { $0["id"]?.stringValue }
         let map = menu.contains(classesMapFigure)
-        return Step(
-            title: bigPictureTitle, ask: "The big picture: what are the classes, and how does one call pass through them?",
-            goal: (map ? "The map of the classes is on the board, each a box with no members yet. " : "The whole class picture is on the board. ")
+        let opening = group == nil
+            ? (map ? "The map of the classes is on the board, each a box with no members yet. " : "The whole class picture is on the board. ")
                 + "The classes are grouped into three or four roles in plain words. One call is followed through them once, from "
-                + "start to end, in about two minutes. Each class gets its details in the step that zooms into it.",
-            figures: ["\(map ? classesMapFigure : classesFigure):all"])
+                + "start to end, in about two minutes. Each class gets its details in the step that zooms into it."
+            : (map ? "The map's first classes are on the board, each a box with no members yet, " : "The class picture's first classes are on the board, ")
+                + "the rest to come a class at a time. Say in plain words what the question asks of them and which one the "
+                + "first step opens, in under a minute. Name no class that isn't up yet."
+        let ask = group == nil ? "The big picture: what are the classes, and how does one call pass through them?"
+            : "The big picture: what does the question ask of the classes, and where do we start?"
+        return Step(title: bigPictureTitle, ask: ask, goal: opening, figures: ["\(map ? classesMapFigure : classesFigure):\(group ?? "all")"])
+    }
+
+    /// The group of the class picture a Build lesson's first step names (`base` for `classes:base`), or nil when it names
+    /// none, or the whole (`classes:all`).
+    static func firstClassesGroup(_ teaching: TeachingNotes) -> String? {
+        let named = (teaching.lesson.first?.figures ?? []).first {
+            DossierRenderer.figureID($0) == classesFigure && $0.contains(":") && !$0.hasSuffix(":all")
+        }
+        return named.map { String($0.dropFirst(classesFigure.count + 1)) }
     }
 
     /// The step that explains the question (a design lesson's first), from 0; nil in a lesson without one.
@@ -146,6 +174,12 @@ public struct LessonOutline: Sendable, Hashable {
 
     /// The lesson's maps: the whole-system map of a design lesson, and a Build lesson's classes' map.
     static let maps = [DossierRenderer.mapFigure, classesMapFigure]
+
+    /// Whether the recap walks the whole map in several stretches: a design lesson's with a map, and a written Build lesson's.
+    func recapWalksTheMap(_ step: Step) -> Bool {
+        step.figures.contains("\(DossierRenderer.mapFigure):all")
+            || step.figures.contains(Self.classesMapFigure) && steps.contains { $0.story != nil }
+    }
 
     /// The part of the lesson's map step `i` (from 0) is about: the last `diagram` or `classes-map` group its own figures name
     /// (on the classes' map, the stage whose change it shows); nil for a step that names none, the question and the opening. The recap names
@@ -546,6 +580,9 @@ public struct LessonProgress: Sendable, Hashable {
     /// A stepped Socratic lesson: the room shows the step list and takes a click on a step, with no Pause and no Go on, since
     /// the lesson waits for the learner. Its code step is theirs from the start (`codeStep` is nil).
     public var asks = false
+    /// The Build stage the step being heard teaches, so the spec on screen gives away no later one. Nil once the learner takes over,
+    /// and in a lesson whose steps name no stage: the spec then shows every stage open.
+    public var stage: String? = nil
 }
 
 /// A walkthrough: the teacher runs the lesson from its outline, a stretch at a time, and carries on by itself after a short
@@ -617,7 +654,8 @@ extension InterviewEngine {
         // A stepped lesson shows no solution: its code step is the learner's own, so the room has no code step to put up.
         return LessonProgress(
             titles: w.outline.steps.map(\.title), current: playing ?? w.current, waitingForGoOn: waiting,
-            codeStep: w.asks ? nil : w.outline.codeStep, codeShown: w.codeShown, yourTurn: w.yourTurn, asks: w.asks)
+            codeStep: w.asks ? nil : w.outline.codeStep, codeShown: w.codeShown, yourTurn: w.yourTurn, asks: w.asks,
+            stage: w.yourTurn ? nil : w.outline.stage(at: playing ?? w.current))
     }
 
     // MARK: - Carrying on
@@ -815,7 +853,7 @@ extension InterviewEngine {
         // The recap heard to its end is not said again; one cut off is. A map recap is heard once its stretches are.
         if let step = u.step ?? w.current, w.outline.steps[step].isRecap, u.feedDone, heard == u.displayText {
             w.recapLines += 1
-            let walksTheMap = w.outline.steps[step].figures.contains("\(DossierRenderer.mapFigure):all")
+            let walksTheMap = w.outline.recapWalksTheMap(w.outline.steps[step])
             if !walksTheMap || w.recapLines >= Self.recapStretches(w.outline) { w.recapHeard = true }
         }
         // A stepped lesson's line that opens another step starts that step's question afresh, a step gone back to included,
@@ -920,7 +958,7 @@ extension InterviewEngine {
                 line += "the recap, the last step. "
                     + (w.recapAsked ? Self.recapAskedLine : w.recapHeard ? Self.recapHeardLine
                         : Self.recapLine(code: w.outline.codeStep != nil && !config.dossier.isBuildRound,
-                            map: step.figures.contains("\(DossierRenderer.mapFigure):all")))
+                            map: w.outline.recapWalksTheMap(step)))
             } else {
                 line += "\"\(step.ask)\"."
                 if !step.goal.isEmpty { line += " Its goal: " + step.goal + (step.goal.last.map { ".!?".contains($0) } == true ? "" : ".") }

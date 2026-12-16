@@ -89,6 +89,21 @@ public class BuildCatalogQuestionTests
         Assert.Equal(Encoding.UTF8.GetString(data), Encoding.UTF8.GetString(JsonSerializer.SerializeToUtf8Bytes(again, CoreJson.Default.BuildBlueprint)));
     }
 
+    [Fact]
+    public void APageWrittenAsAStoryCarriesItBesideTheChapter()
+    {
+        const string Story = """{"format": 1, "wayIn": "grow-by-requirement", "checkYourself": [], "map": {"figure": "classes-map", "stages": ["fill"]}, "sections": [{"id": "fill", "kind": "step", "title": "Step 1: Fill", "number": 1, "html": "", "figures": []}, {"id": "plan", "kind": "deeper", "title": "A two-hour round", "html": "", "figures": [], "formats": ["machine-coding"]}]}""";
+        var question = CatalogQuestion.Decode(Encoding.UTF8.GetBytes(ChapterPage.Replace("\"chapter\":", $"\"story\": {Story}, \"chapter\":", StringComparison.Ordinal)));
+        Assert.NotNull(question.Chapter);
+        Assert.Equal("classes-map", question.BuildStory?.Map?.Figure);
+        Assert.Equal(["fill"], question.BuildStory!.Shown("classic").Sections.Select(s => s.Id));
+        Assert.Equal(["fill", "plan"], question.BuildStory.Shown("machine-coding").Sections.Select(s => s.Id));
+        var chapterOnly = CatalogQuestion.Decode(Encoding.UTF8.GetBytes(
+            ChapterPage.Replace("\"chapter\":", "\"story\": {\"format\": \"two\"}, \"chapter\":", StringComparison.Ordinal)));
+        Assert.Null(chapterOnly.BuildStory);   // a story it can't read leaves the chapter
+        Assert.NotNull(chapterOnly.Chapter);
+    }
+
     /// A page in the old form still decodes; its old text design is dropped, and it reads as having no solution yet.
     [Fact]
     public void APageWithoutAChapterHasNoSolutionYet()

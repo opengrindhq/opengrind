@@ -38,8 +38,8 @@
     list.forEach((g) => { g.style.transition = ''; });
   };
 
-  // A picture's frame, fitted to what it shows. The page draws a picture placed at one stage in the whole figure's frame, and the map
-  // at every stage in one frame: a picture is cut to its own ink, so no empty room is kept around it, and the map to the design so far.
+  // A picture's frame, fitted to what it shows. The page draws a picture placed at one stage in the whole figure's frame: it is cut to
+  // its own ink, so no empty room is kept around it.
   // Measured once the picture is laid out (one hidden under Think first or a folded map waits until it shows).
   const PAD = 12;
   const shownAt = (el, root, s) => {
@@ -92,14 +92,54 @@
       if (box) { frame(svg, box); fitted.add(svg); }
     });
   };
-  // The map: cut to the design at stage s.
+  const WORDS = 16;        // a label's size in a drawing's own units
+  const READABLE = 11;     // the least a label may come out on the final design's own page
+  // The map's shapes in the drawing's units, once it is laid out: the stages each shows at, and its box.
+  let shapes = null;
+  const measure = () => {
+    if (shapes) { return shapes; }
+    const screen = svg.getScreenCTM();
+    if (!screen || svg.getBoundingClientRect().width === 0) { return null; }
+    const back = screen.inverse();
+    shapes = [];
+    svg.querySelectorAll('path, use, rect, circle, ellipse, line, polyline, polygon, text, image').forEach((el) => {
+      if (el.closest('defs')) { return; }
+      let b;
+      try { b = el.getBBox(); } catch (e) { return; }
+      if (b.width === 0 && b.height === 0) { return; }
+      const m = back.multiply(el.getScreenCTM());
+      const at = ([x, y]) => [m.a * x + m.c * y + m.e, m.b * x + m.d * y + m.f];
+      const corners = [[b.x, b.y], [b.x + b.width, b.y], [b.x, b.y + b.height], [b.x + b.width, b.y + b.height]].map(at);
+      const xs = corners.map((c) => c[0]), ys = corners.map((c) => c[1]);
+      let from = 0, to = Infinity;
+      for (let e = el.parentNode; e && e !== svg; e = e.parentNode) {
+        if (e.hasAttribute('data-in')) { from = Math.max(from, parseInt(e.getAttribute('data-in'), 10)); }
+        if (e.hasAttribute('data-out')) { to = Math.min(to, parseInt(e.getAttribute('data-out'), 10)); }
+      }
+      shapes.push({ from, to, box: [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)] });
+    });
+    return shapes;
+  };
+  const around = (list) => list.reduce((b, { box }) => (b ? [Math.min(b[0], box[0]), Math.min(b[1], box[1]), Math.max(b[2], box[2]),
+    Math.max(b[3], box[3])] : box.slice()), null);
+  const wide = (box) => box[2] - box[0], tall = (box) => box[3] - box[1];
+  const roomy = (box, by) => [box[0] - by, box[1] - by, box[2] + by, box[3] + by];
+  const view = (el, box) => el.setAttribute('viewBox', [box[0], box[1], wide(box), tall(box)].map((v) => Math.round(v * 10) / 10).join(' '));
+
   let mapAt = null;
+  // The design so far at stage mapAt, in the drawing's units: what shows beside the page and what Expand opens.
+  let full = null;
   const fitMap = (s) => {
     if (!svg) { return; }
     if (s !== null && s !== undefined) { mapAt = s; }
     if (mapAt === null) { return; }
-    const box = ink(svg, mapAt);
-    if (box) { frame(svg, box); }
+    const all = measure();
+    if (!all) { return; }
+    const box = around(all.filter((p) => p.from <= mapAt && mapAt < p.to));
+    if (!box) { return; }
+    full = roomy(box, PAD);
+    view(svg, full);
+    svg.style.width = wide(full) + 'px'; // never wider than the column (story.css)
   };
 
   let current = null;
@@ -114,14 +154,14 @@
     const early = kind === 'question' || kind === 'scope' || kind === 'numbers';
     const path = early || at < 0 || !svg;
     map.classList.toggle('path', path);
-    const title = map.querySelector('.rmap-h .t'), small = map.querySelector('.rmap-h small'), newer = map.querySelector('.rmap-f .new');
+    const title = map.querySelector('.rmap-h .t'), after = map.querySelector('.rmap-h small'), newer = map.querySelector('.rmap-f .new');
     if (path) {
       title.textContent = 'The way through';
-      small.textContent = steps === 1 ? '1 step' : steps + ' steps';
+      after.textContent = steps === 1 ? '1 step' : steps + ' steps';
       return;
     }
     title.textContent = kind === 'step' ? 'The design so far' : 'The whole design';
-    small.textContent = kind !== 'step' || mapParts.length === 0 ? '' : (held ? 'before step ' : 'after step ') + page.dataset.number;
+    after.textContent = kind !== 'step' || mapParts.length === 0 ? '' : (held ? 'before step ' : 'after step ') + page.dataset.number;
     if (mapParts.length) {
       const first = !placed;
       placed = true;
@@ -195,6 +235,17 @@
     const grid = document.querySelector('.story-grid');
     if (grid) { grid.classList.add('solo'); }
     fit();
+    // The whole design in one look: as tall as what the window has left under the title, while its labels read.
+    const picture = document.querySelector('article figure.sketch'), drawing = picture && picture.querySelector('svg');
+    const whole = () => {
+      if (!drawing) { return; }
+      const box = drawing.viewBox.baseVal;
+      const left = window.innerHeight - 250;
+      const scale = Math.min(1, Math.max(READABLE / WORDS, left / box.height));
+      picture.style.setProperty('--w', Math.round(box.width * scale) + 'px');
+    };
+    whole();
+    window.addEventListener('resize', whole);
     return;
   }
 
@@ -206,7 +257,10 @@
   if (big && svg) {
     big.addEventListener('click', () => {
       const handler = window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.expandFigure;
-      if (handler) { handler.postMessage({ svg: svg.outerHTML, caption: map.querySelector('.rmap-h .t').textContent }); }
+      if (!handler) { return; }
+      const copy = svg.cloneNode(true);
+      if (full) { view(copy, full); copy.style.width = ''; copy.style.maxWidth = wide(full) + 'px'; }
+      handler.postMessage({ svg: copy.outerHTML, caption: map.querySelector('.rmap-h .t').textContent });
     });
   }
 

@@ -9,6 +9,9 @@ built shape is formats/story.schema.json.
     problems(folder, track)   why it would be refused, as sentences; [] when it passes (system_design.py calls it)
     build(folder, question)   (story, chapter, numbers): the built story, today's chapter made from it, and the numbers
 
+A Build question (a folder with build.yaml) is read with its `blueprint`, an lld_story.Blueprint: its growing map is the class
+diagram, shown without members beside the page, and its page may hold code of the reference.
+
 The outline owns the step ids: every other file names them, and solution.md's headings follow them.
 """
 import copy
@@ -35,7 +38,7 @@ SCHEMA_OF = {"outline": "outline", "numbers": "numbers", "terms": "terms", "less
 NEEDED = ("outline", "terms")          # with figures.yaml and solution.md; numbers.yaml only when a number is shown
 ROOMS = ("lesson", "interview", "practice")
 OLD = ("chapter.html", "solution.yaml", "dossier.yaml")
-MAP = "map"                            # the outline's and solution.md's word for figures.yaml's diagram
+MAP = "map"                            # the outline's and solution.md's word for figures.yaml's diagram, a Build question's classes
 FINAL = "final"
 # The page's fixed sections, in order, around the steps (docs/writing-solutions.md, solution.md).
 BEFORE = [("question", "The question"), ("scope", "What we're building"), ("numbers", "The numbers that matter")]
@@ -43,7 +46,8 @@ AFTER = [("final", "The final design"), ("interview", "In the interview"), ("rec
 DEEPER = ("go-deeper", "Go deeper")
 LEVELS = ("mid", "senior", "staff")
 RUBRIC = {"hld": ["requirements", "estimation", "architecture", "deepDive", "tradeoffs", "communication"],
-          "ml": ["framing", "dataAndFeatures", "modelChoice", "evaluation", "servingAndMonitoring", "communication"]}
+          "ml": ["framing", "dataAndFeatures", "modelChoice", "evaluation", "servingAndMonitoring", "communication"],
+          "lld": ["modelling", "extensibility", "correctness", "codeQuality", "testing", "communication"]}
 PLACEHOLDER = re.compile(r"\{\{([a-z][a-z0-9_]*)\}\}")
 BRACES = re.compile(r"\{\{[^}]*\}\}")
 _schemas = {}
@@ -172,6 +176,9 @@ def page(outline, text):
                 problems.append(f"solution.md {home}: holds the line {{{{{kind}}}}} once")
             elif s["id"] != home and count:
                 problems.append(f"solution.md {s['id']}: {{{{{kind}}}}} belongs in {home}")
+        listed = [k for k, b in enumerate(s["blocks"]) if b["kind"] == "all-numbers"]
+        if listed and (s["id"] != "numbers" or listed != [len(s["blocks"]) - 1]):
+            problems.append(f"solution.md {s['id']}: {{{{all-numbers}}}} is one line, the last of numbers")
     return sections, problems
 
 
@@ -180,7 +187,7 @@ def section_text(section):
 
 
 def placements(sections):
-    """Every figure placed, in page order: [{id, group, section}]. `map` is figures.yaml's diagram."""
+    """Every figure placed, in page order: [{id, group, section}]. `map` is the growing map."""
     return [{"id": b["id"], "group": b["group"], "section": s["id"], "line": b["line"]}
             for s in sections for b in s["blocks"] if b["kind"] == "figure"]
 
@@ -203,13 +210,13 @@ def resolve(ref, figures, diagram, outline):
     group = group or None
     if fid == MAP:
         if diagram is None:
-            return qf.DIAGRAM, None, "there is no growing map: figures.yaml has no diagram"
+            return MAP, None, "there is no growing map: figures.yaml has no diagram (a Build question's: no classes)"
         if group is None:
-            return qf.DIAGRAM, None, None
+            return diagram["id"], None, None
         steps = [s["id"] for s in outline["steps"]] + [FINAL]
         if group not in steps:
-            return qf.DIAGRAM, None, f"map@{group}: {group} is no step of the outline"
-        return qf.DIAGRAM, map_stage(diagram, outline, group), None
+            return diagram["id"], None, f"map@{group}: {group} is no step of the outline"
+        return diagram["id"], map_stage(diagram, outline, group), None
     if fid not in figures:
         return fid, group, f"{fid} is no figure of figures.yaml"
     if group and group not in [g["id"] for g in figures[fid]["reveal"]]:
@@ -219,8 +226,9 @@ def resolve(ref, figures, diagram, outline):
 
 # ---------------------------------------------------------------- checks
 
-def problems(folder, track="hld", built=False):
-    """Why the story would be refused; [] when it passes. question.yaml and statement.md are system_design.py's."""
+def problems(folder, track="hld", blueprint=None, built=False):
+    """Why the story would be refused; [] when it passes. question.yaml and statement.md are system_design.py's, and a Build
+    question's blueprint, tests and reference lld_build.py's."""
     import system_design as sd
     folder = Path(folder)
     out = []
@@ -279,12 +287,15 @@ def problems(folder, track="hld", built=False):
     by_id = {s["id"]: s for s in sections}
     doc = qf._doc(folder) or {}
     figures = {fig["id"]: fig for fig in doc.get("figures") or []}
-    diagram = figures.get(qf.DIAGRAM)
+    whole = qf.CLASSES if blueprint else qf.DIAGRAM
+    diagram = figures.get(whole)
     out += [f"figures.yaml: {p}" if not p.startswith("figures.yaml") else p
-            for p in qf.problems(folder, {"estimates": list(names)}, track)]
+            for p in qf.problems(folder, {**(blueprint.context if blueprint else {}), "estimates": list(names)}, track)]
 
     # every {{id}} is a number, everywhere
-    sources = [("solution.md", re.sub(r"(?m)^\{\{levels\}\}\s*$", "", f["solution"]))]
+    sources = [("solution.md", re.sub(r"(?m)^\{\{(levels|timeplan)\}\}\s*$", "", f["solution"]))]
+    hows = [(f"numbers.yaml sums.{s['id']}.how", s["how"]) for s in (f["numbers"] or {}).get("sums") or [] if "how" in s]
+    sources += hows
     sources += [(f"{FILES[n]} {w}", t) for n in ("outline", "terms") + ROOMS if f[n] is not None for w, t in strings(f[n])]
     used = set()
     for where, t in sources:
@@ -292,11 +303,17 @@ def problems(folder, track="hld", built=False):
             used.add(name)
             if name not in names:
                 out.append(f"{where}: {{{{{name}}}}} is no number of numbers.yaml")
-    for where, t in [("solution.md", f["solution"])]:
+    for where, t in [("solution.md", f["solution"])] + hows:
         for m in BRACES.finditer(t):
             if not (PLACEHOLDER.fullmatch(m.group(0)) or md.FIG.fullmatch(m.group(0)) or md.FILLED.match(m.group(0))
-                    or md.FIGURE_LINE.match(m.group(0))):
+                    or md.FIGURE_LINE.match(m.group(0)) or md.CODE_LINE.match(m.group(0))):
                 out.append(f"{where}: {m.group(0)} is not a number, a figure or a filled line")
+    if any(b["kind"] == "all-numbers" for s in sections for b in s["blocks"]):
+        if not f["numbers"]:
+            out.append("solution.md numbers: {{all-numbers}} lists numbers.yaml, and there is none")
+        lacking = [s["id"] for s in (f["numbers"] or {}).get("sums") or [] if "how" not in s]
+        if lacking:
+            out.append(f"numbers.yaml sums: {', '.join(lacking)} {'has' if len(lacking) == 1 else 'have'} no how, the sum in plain words, which {{{{all-numbers}}}} shows")
     formula_names = {n for s in (f["numbers"] or {}).get("sums") or [] for n in re.findall(r"[A-Za-z_][A-Za-z0-9_]*", s["formula"])}
     figure_names = {n for fig in figures.values() for _, t in strings(fig) for n in re.findall(r"\{\{(?:estimates\.)?([a-z][a-z0-9_]*)\}\}", t)}
     for g in (f["numbers"] or {}).get("given") or []:
@@ -322,7 +339,7 @@ def problems(folder, track="hld", built=False):
         str(v) for v in _leaves(doc.get("given") or {}) if isinstance(v, (int, float))}
     typed = {(e["id"], shown) for e in entries for shown in (texts[e["id"]], said[e["id"]])
              if re.search(r"\d", shown) and len(shown) >= 4 and " " in shown and shown.split(" ")[0].replace(",", "") not in example}
-    for where, t in [("solution.md", md._no_code(PLACEHOLDER.sub(" ", f["solution"])))] + \
+    for where, t in [("solution.md", md._no_code(PLACEHOLDER.sub(" ", f["solution"])))] + hows + \
                     [(f"figures.yaml {fid}", t) for fid, fig in figures.items() for _, t in strings(fig)]:
         for nid, shown in sorted(typed):
             if re.search(rf"(?<![\d.,]){re.escape(shown)}(?![\w])", t):
@@ -334,16 +351,16 @@ def problems(folder, track="hld", built=False):
         _, _, why = resolve(p["id"] + (f"@{p['group']}" if p["group"] else ""), figures, diagram, outline)
         if why:
             out.append(f"solution.md line {p['line']}: {why}")
-    placed_ids = {qf.DIAGRAM if p["id"] == MAP else p["id"] for p in placed}
+    placed_ids = {whole if p["id"] == MAP else p["id"] for p in placed}
     fig_refs = set(md.FIG.findall(f["solution"]))
     for fid in sorted(fig_refs):
         if fid not in {p["id"] for p in placed}:
             out.append(f"solution.md: {{{{fig:{fid}}}}} names no figure placed on the page")
     for p in outline["pictures"]:
-        pid = qf.DIAGRAM if p["id"] == MAP else p["id"]
+        pid = whole if p["id"] == MAP else p["id"]
         if pid not in figures:
             out.append(f"outline.yaml pictures: {p['id']} is no figure of figures.yaml")
-        elif pid != qf.DIAGRAM and pid not in placed_ids:
+        elif pid != whole and pid not in placed_ids:
             out.append(f"solution.md: the outline's picture {p['id']} is never placed; put a line {{{{figure: {p['id']}}}}} where it's shown")
     for s in outline["steps"]:
         for ref in s["pictures"]:
@@ -372,10 +389,10 @@ def problems(folder, track="hld", built=False):
         groups = [g["id"] for g in diagram["reveal"]]
         for g in groups:
             if g not in order:
-                out.append(f"figures.yaml diagram group {g}: the growing map's groups are named by the step that adds them (or final)")
+                out.append(f"figures.yaml {whole} group {g}: the growing map's groups are named by the step that adds them (or final)")
         known = [order.index(g) for g in groups if g in order]
         if known != sorted(known):
-            out.append("figures.yaml diagram: its groups run out of the outline's step order")
+            out.append(f"figures.yaml {whole}: its groups run out of the outline's step order")
     room_refs = [(f"{FILES[n]} {w}", t) for n in ROOMS if f[n] is not None
                  for w, t in strings(f[n]) if w.rsplit(".", 1)[-1] in ("shows", "board")]
     for where, ref in room_refs:
@@ -384,7 +401,7 @@ def problems(folder, track="hld", built=False):
             out.append(f"{where}: {why}")
     in_rooms = {resolve(ref, figures, diagram, outline)[0] for _, ref in room_refs}
     for fid in figures:
-        if fid not in placed_ids | in_rooms | {qf.DIAGRAM} and fid not in {fl["id"] for fl in outline["final"]["flows"]}:
+        if fid not in placed_ids | in_rooms | {whole} and fid not in {fl["id"] for fl in outline["final"]["flows"]}:
             out.append(f"figures.yaml {fid}: never shown; place it in solution.md or show it in a lesson or the interview")
 
     # terms
@@ -419,8 +436,11 @@ def problems(folder, track="hld", built=False):
             iv = f["interview"]
             spoken += [("interview.yaml opening", iv["opening"])]
             spoken += [(f"interview.yaml clarifications[{i}].answer", c["answer"]) for i, c in enumerate(iv["clarifications"])]
-            spoken += [(f"interview.yaml probes[{i}].first", p["first"]) for i, p in enumerate(iv["probes"])]
-            spoken += [(f"interview.yaml probes[{i}].push", x) for i, p in enumerate(iv["probes"]) for x in p.get("push") or []]
+            # A Build probe of a later stage or a twist is asked once that has opened, and may say its word.
+            asked = [(i, p) for i, p in enumerate(iv["probes"]) if blueprint is None or blueprint.open_from_the_start(p)]
+            spoken += [(f"interview.yaml probes[{i}].first", p["first"]) for i, p in asked]
+            spoken += [(f"interview.yaml probes[{i}].push", x) for i, p in asked for x in p.get("push") or []]
+            spoken += [(f"interview.yaml wrong_roads[{i}].{k}", w[k]) for i, w in enumerate(iv["wrong_roads"]) for k in ("case", "ask") if k in w]
         for fid, fig in figures.items():
             spoken += [(f"figures.yaml {fid} title", fig["title"])] + ([(f"figures.yaml {fid} caption", fig["caption"])] if fig.get("caption") else [])
             spoken += [(f"figures.yaml {fid} group {g['id']}", g.get("label") or "") for g in fig["reveal"] if g.get("role") in ("example", "setup")]
@@ -467,6 +487,12 @@ def problems(folder, track="hld", built=False):
                 if s not in steps + deeper:
                     out.append(f"practice.yaml {c['id']}: {s} is no step or go_deeper id")
 
+    # what only a Build question writes, and what its blueprint and reference say
+    if blueprint:
+        out += blueprint.problems(folder, f, sections)
+    else:
+        out += only_builds(f, sections)
+
     # no outside site, no math markup, in anything a reader or Sam says
     for where, t in sources:
         m = sd.OUTSIDE.search(t)
@@ -495,7 +521,7 @@ def problems(folder, track="hld", built=False):
     # the built pages keep no unfilled name: every {{...}} in a drawing, a caption or a picture's spoken name is filled.
     # Building draws every figure at every stage it is placed, so this runs for the questions named, not the whole catalog.
     if built and not out:
-        built, _, _ = build(folder, None)
+        built, _, _ = build(folder, None, blueprint)
         pages = [(s["id"], s["html"]) for s in built["sections"]] + ([("map", built["map"]["html"])] if built.get("map") else [])
         for where, html in pages:
             for name in sorted(set(re.findall(r"\{\{[^}]*\}\}", html))):
@@ -503,16 +529,45 @@ def problems(folder, track="hld", built=False):
     return out
 
 
+def only_builds(f, sections):
+    """What a question with no blueprint writes that only a Build question may."""
+    out = [f"solution.md line {b['line']}: only a Build question has code of its reference, java and python blocks and a time plan"
+           for s in sections for b in s["blocks"] if b["kind"] in ("reference", "timeplan") or b.get("lang") in md.TWINS]
+    out += [f"outline.yaml {x['id']}: {k} is a Build question's" for x in f["outline"]["steps"] + (f["outline"].get("go_deeper") or [])
+            for k in ("stage", "twist", "formats") if k in x]
+    iv = f["interview"] or {}
+    out += ["interview.yaml entities: only a Build question has classes to find"] if "entities" in iv else []
+    out += [f"interview.yaml {key}[{i}]: {k} is a Build question's" for key, ks in (("probes", ("stage", "twist")), ("wrong_roads", ("case", "ask")))
+            for i, x in enumerate(iv.get(key) or []) for k in ks if k in x]
+    return out
+
+
 # ---------------------------------------------------------------- the build
 
-def _draw(fig, group, figures, values, texts, units):
-    """A figure's drawing, as it stands at `group` when one is given. The picture engine draws a stage itself."""
+def _draw(fig, group, figures, values, texts, units, wide=False):
+    """A figure's drawing, as it stands at `group` when one is given. The picture engine draws a stage itself. wide: it has the
+    whole page, with no map beside it."""
+    if wide:
+        return written.draw(fig, figures, values, texts, build=True, units=units, at=group, wide=True)
     if group and "at" in inspect.signature(written.draw).parameters:
         return written.draw(fig, figures, values, texts, build=True, units=units, at=group)
     return written.draw(fig, figures, values, texts, build=True, units=units)
 
 
-def build(folder, question):
+def all_numbers(numbers, entries, said, inline):
+    """{{all-numbers}}: every value given and every sum, with how it is worked out, closed until it is opened."""
+    def table(title, head, rows):
+        cells = "".join("<tr>" + "".join(f"<td>{c}</td>" for c in row) + "</tr>" for row in rows)
+        return (f'<h3>{title}</h3><table class="numbers"><thead><tr>{"".join(f"<th>{h}</th>" for h in head)}</tr></thead>'
+                f"<tbody>{cells}</tbody></table>") if rows else ""
+    how = {s["id"]: s["how"] for s in numbers.get("sums") or []}
+    given = [(esc(e["label"]), esc(said[e["id"]])) for e in entries if e["id"] not in how]
+    sums = [(esc(e["label"]), inline(how[e["id"]]), esc(said[e["id"]])) for e in entries if e["id"] in how]
+    return ('<details class="all-numbers"><summary>All the numbers</summary>' + table("What we assume", ("What it is", "Value"), given)
+            + table("What we work out", ("What it is", "How", "Value"), sums) + "</details>")
+
+
+def build(folder, question, blueprint=None):
     """(story, chapter, numbers) for q/<id>.json. story follows formats/story.schema.json; chapter is today's stepped chapter
     made from the same sections, so a reader that knows only chapters still shows the solution."""
     import system_design as sd
@@ -528,7 +583,9 @@ def build(folder, question):
     if found:
         raise SystemExit(f"{folder.name}: solution.md: {found[0]}")
     figures = {fig["id"]: fig for fig in qf.figures(folder)}
-    diagram = figures.get(qf.DIAGRAM)
+    diagram = figures.get(qf.CLASSES if blueprint else qf.DIAGRAM)
+    # What stands beside the page: the growing map itself, or the class diagram's map, without members.
+    beside_map = figures.get(qf.CLASSES + qf.MAP) if blueprint else diagram
     exits = {s["id"]: s["exit"] for s in outline["steps"]}
     steps_by_id = {s["id"]: s for s in outline["steps"]}
     levels = f["interview"]["levels"] if f["interview"] else (outline.get("interview") or {}).get("levels")
@@ -545,7 +602,7 @@ def build(folder, question):
 
     def figure_number_in(section_id):
         def number(name):
-            fid = qf.DIAGRAM if name == MAP else name
+            fid = diagram["id"] if name == MAP and diagram else name
             here = [b["n"] for sid, b, f_id, _ in numbered if f_id == fid and sid == section_id]
             if here:
                 return here[0]
@@ -553,9 +610,9 @@ def build(folder, question):
             return anywhere[0] if anywhere else None
         return number
 
-    def figure_html(fid, group, n):
+    def figure_html(fid, group, n, wide=False):
         fig = figures[fid]
-        drawing = _draw(fig, group, figures, values, texts, units)
+        drawing = _draw(fig, group, figures, values, texts, units, wide)
         caption = written.text(fig, fig.get("caption") or fig["title"], texts)
         after = ""
         if written.is_flow(fig):
@@ -579,13 +636,16 @@ def build(folder, question):
             head = "".join(f"<th>{md.inline(c, said, number)}</th>" for c in b["head"])
             rows = "".join("<tr>" + "".join(f"<td>{md.inline(c, said, number)}</td>" for c in r) + "</tr>" for r in b["rows"])
             return f'<table class="numbers"><thead><tr>{head}</tr></thead><tbody>{rows}</tbody></table>'
+        if k == "code" and "python" in b:
+            return blueprint.twins({"java": b["text"], "python": b["python"]})
         if k == "code":
             return f'<pre><code class="language-{b["lang"]}">{esc(b["text"])}</code></pre>'
         if k == "know":
             return f'<aside class="know-first"><p><b>Know first.</b> {md.inline(b["text"], said, number)}</p></aside>'
         if k == "figure":
             fid, group, _ = resolve(b["id"] + (f"@{b['group']}" if b["group"] else ""), figures, diagram, outline)
-            return figure_html(fid, group, b["n"])
+            # The final design's page has no map beside it, so a class diagram there reads left to right and fits the window.
+            return figure_html(fid, group, b["n"], wide=bool(blueprint) and fid == qf.CLASSES and b in final_blocks)
         if k == "levels":
             rows = "".join(f'<tr><th>{lv.capitalize()}</th><td>{md.inline(sd.render(levels[lv], said), said, number)}</td></tr>'
                            for lv in LEVELS) if levels else ""
@@ -593,9 +653,17 @@ def build(folder, question):
         if k == "check-yourself":
             return '<ol class="check-yourself">' + "".join(
                 f'<li data-step="{c["step"]}">{md.inline(c["question"], said, number)}</li>' for c in check_yourself) + "</ol>"
+        if k == "all-numbers":
+            return all_numbers(f["numbers"], entries, said, lambda t: md.inline(t, said, number))
+        if k == "reference":
+            return blueprint.code(b["name"])
+        if k == "timeplan":
+            return blueprint.timeplan()
         raise ValueError(k)
 
+    final_blocks = next((s["blocks"] for s in sections if s["id"] == FINAL), [])
     out_sections = []
+    only_for = {g["id"]: g["formats"] for g in outline.get("go_deeper") or [] if "formats" in g}
     for s in sections:
         number = figure_number_in(s["id"])
         blocks = s["blocks"]
@@ -614,9 +682,11 @@ def build(folder, question):
             entry["number"] = s["number"]
             entry["idea"] = md.plain(sd.render(" ".join(steps_by_id[s["id"]]["idea"].split()), said))
             entry["exit"] = md.plain(sd.render(exits[s["id"]], said))
-            entry["map"] = map_stage(diagram, outline, s["id"])
+            entry["map"] = map_stage(beside_map, outline, s["id"])
         elif s["id"] == FINAL:
-            entry["map"] = map_stage(diagram, outline, FINAL)
+            entry["map"] = map_stage(beside_map, outline, FINAL)
+        if s["id"] in only_for:
+            entry["formats"] = only_for[s["id"]]
         out_sections.append(entry)
 
     render = lambda node: sd.render(copy.deepcopy(node), said)   # noqa: E731
@@ -631,10 +701,10 @@ def build(folder, question):
         "terms": [{k: t[k] for k in ("id", "name", "plain", "step", "also", "held_back", "say_instead") if k in t}
                   for t in f["terms"]["terms"]],
     }
-    if diagram is not None:
+    if beside_map is not None:
         # Drawn once with every group; the picture engine tags each part with the stage it comes in and goes at.
-        story["map"] = {"figure": qf.DIAGRAM, "stages": [g["id"] for g in diagram["reveal"]],
-                        "html": figure_html(qf.DIAGRAM, None, None)}
+        story["map"] = {"figure": beside_map["id"], "stages": [g["id"] for g in beside_map["reveal"]],
+                        "html": figure_html(beside_map["id"], None, None)}
     for room in ROOMS:
         if f[room] is not None:
             story[room] = render(f[room])
@@ -643,8 +713,8 @@ def build(folder, question):
     for k, sec in enumerate(out_sections):
         head = f"<h2>{esc(sec['title'])}</h2>"
         beside = ""
-        if sec.get("map") and not any(x["id"] == qf.DIAGRAM for x in sec["figures"]):
-            beside = figure_html(qf.DIAGRAM, sec["map"], None)
+        if sec.get("map") and not any(x["id"] == diagram["id"] for x in sec["figures"]):
+            beside = figure_html(beside_map["id"], sec["map"], None)
         body = sec["html"].replace('<div class="after-think">', "<div>")
         chapter.append({"step": k + 1, "title": sec["title"], "minutes": "", "html": head + beside + body})
     return story, {"steps": chapter}, entries

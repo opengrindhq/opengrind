@@ -212,7 +212,8 @@ file sealed class DrawerFormat
         var folded = false;
         foreach (var (key, sub) in node["properties"]?.Pairs ?? [])
         {
-            if (hidden.Contains(key)) continue;
+            // drawer false: a field only a writer's figure sets, so the drawer isn't told of it.
+            if (sub["drawer"] is SheetJSON.Bool { Value: false } || hidden.Contains(key)) continue;
             if (body.Contains(key))
             {
                 if (!folded)

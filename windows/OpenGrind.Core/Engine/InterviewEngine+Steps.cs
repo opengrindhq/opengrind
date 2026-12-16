@@ -138,7 +138,7 @@ public sealed partial class InterviewEngine
                 line += "the recap, the last step. "
                     + (w.RecapAsked ? RecapAskedLine : w.RecapHeard ? RecapHeardLine
                         : RecapLine(w.Outline.CodeStep is not null && !Config.Dossier.IsBuildRound,
-                            map: step.Figures.Contains($"{DossierRenderer.MapFigure}:all")));
+                            map: w.Outline.RecapWalksTheMap(step)));
             }
             else if (step.Story is { } story)
             {

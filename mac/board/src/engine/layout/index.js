@@ -4,6 +4,7 @@
 // Layout is synchronous and pure. It sizes for every state at once (one in this build): the widest
 // value of each part, a slot for every position ever held.
 
+import { MAP_SUFFIX } from "../classmap.js";
 import { revealPlan } from "../reveal.js";
 import { EPS, roomSize } from "./check.js";
 import { itemBounds, union } from "./frame.js";
@@ -69,6 +70,11 @@ export function layFor(name) {
  */
 function spacedTitle(resolved) {
   const fig = resolved.figure;
+  // A class diagram's map has no title of its own: it would stand over the whole diagram's place, far from the first classes drawn.
+  if (fig?.network?.style === "classes" && typeof fig.id === "string" && fig.id.endsWith(MAP_SUFFIX) && fig.title) {
+    const { title, ...rest } = fig;
+    return { ...resolved, figure: rest };
+  }
   if (fig?.made !== "code" || fig.data?.run || typeof fig.title !== "string" || !fig.title.includes("_")) return resolved;
   return { ...resolved, figure: { ...fig, title: fig.title.replace(/_/g, " ") } };
 }
@@ -76,9 +82,9 @@ function spacedTitle(resolved) {
 /**
  * Lays out one figure. resolvedList is one Resolved per state, all of the same figure.
  * ctx: room (page, lesson or interview); measure and style default to the shipped ones; plan
- * defaults to revealPlan of the first state.
+ * defaults to revealPlan of the first state; wide keeps the first layout, however wide it is.
  */
-export function layout(resolvedList, { room, measure = shippedMeasure, style = STYLE, plan, leaves } = {}) {
+export function layout(resolvedList, { room, measure = shippedMeasure, style = STYLE, plan, leaves, wide = false } = {}) {
   if (!Array.isArray(resolvedList) || resolvedList.length === 0) throw new Error("layout: needs one Resolved per state");
   resolvedList = resolvedList.map(spacedTitle);
   const id = resolvedList[0].figure?.id;
@@ -94,7 +100,7 @@ export function layout(resolvedList, { room, measure = shippedMeasure, style = S
     return look && !got.refuse ? drawnIn(got, look) : got;
   };
   const laid = lay(resolvedList, ctx);
-  if (laid.refuse || fits(laid, room, resolvedList)) return laid;
+  if (laid.refuse || wide || fits(laid, room, resolvedList)) return laid;
   // Too wide for the room: laid again with the engine's own choices made narrower, the first that fits kept, so a figure a
   // question stores can be shown. A layered network's direction is a hint (figure.json layout.about), and how many tables
   // stand in a row is the engine's (layout.tables).

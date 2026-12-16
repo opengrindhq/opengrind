@@ -205,6 +205,8 @@ private struct DrawerFormat: Sendable {
         let required = Set(node["required"]?.array.compactMap(\.string) ?? [])
         var parts: [String] = [], folded = false
         for (key, sub) in node["properties"]?.pairs ?? [] {
+            // drawer false: a field only a writer's figure sets, so the drawer isn't told of it.
+            if case .bool(false)? = sub["drawer"] { continue }
             if hidden.contains(key) { continue }
             if body.contains(key) {
                 if !folded {

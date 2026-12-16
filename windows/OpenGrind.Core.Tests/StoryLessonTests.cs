@@ -92,6 +92,56 @@ public class StoryLessonTests
         Assert.DoesNotContain("Your notes say to pose a step's question", prompt, StringComparison.Ordinal);
     }
 
+    /// A Build question's written lesson: its steps on the classes' map, with the reference project for its code step.
+    private static ProblemDossier BuildDossier
+    {
+        get
+        {
+            var d = Fixtures.BuildWalkDossier;
+            var term = new StoryTerm("strategy pattern", "a rule you can swap", "rule");
+            var step = new StoryStep("rule", "Give lending a class of its own", "The library changes its rule.", ["Only the rule's class"],
+                hint: "Which class should know it?", beats: [new StoryBeat("The shelf asks a rule.", "classes-map:rule")],
+                exit: "Which class changes?", term: term, map: "classes-map:rule", stage: "late");
+            d.Teaching = new TeachingNotes(intuition: "", lesson: [new("What changes?", "Says which", ["classes:rule"], step)],
+                recap: [new StoryBeat("A rule says who may borrow.", "classes-map"), new StoryBeat("One call runs through.", "move")], terms: [term]);
+            return d;
+        }
+    }
+
+    [Fact]
+    public void ABuildQuestionsWrittenLessonIsTaughtAsWritten()
+    {
+        var board = new BoardData(JSONValue.Parse("""{"figures": [{"id": "classes"}, {"id": "classes-map"}, {"id": "move"}]}"""));
+        var outline = LessonOutline.Of(BuildDossier, board)!;
+        // no big picture first; the code step stays
+        Assert.Equal(["Give lending a class of its own", "The code", "Recap"], outline.Steps.Select(s => s.Title));
+        Assert.Single(outline.Steps[0].Story!.Beats);
+        Assert.Equal("classes-map:rule", outline.MapPart(0));
+        // the spec on screen shows the stages up to the step's; the code step opens every stage
+        Assert.Equal("late", outline.Stage(null));
+        Assert.Equal("late", outline.Stage(0));
+        Assert.Null(outline.Stage(1));
+        Assert.Null(outline.Stage(9));
+        var recap = outline.Steps[2];
+        Assert.Equal(["classes-map", "move"], recap.Figures);
+        Assert.StartsWith("The recap's beats", recap.Goal, StringComparison.Ordinal);
+        Assert.True(outline.RecapWalksTheMap(recap));
+        var plain = LessonOutline.Of(Fixtures.BuildWalkDossier, board)!;
+        Assert.False(plain.RecapWalksTheMap(plain.Steps[^1]));   // a lesson that isn't written keeps its one-stretch recap
+        var notes = DossierRenderer.Render(BuildDossier, DossierRenderer.Audience.Walker, lesson: outline);
+        foreach (var line in new[]
+        {
+            "1. Give lending a class of its own", "   Frame: The library changes its rule.", "   - The shelf asks a rule. [board: classes-map:rule]",
+            "   Exit check: Which class changes?", "- strategy pattern: a rule you can swap (taught in: Give lending a class of its own)",
+            "2. Question: How does the project say it, file by file?", "- A rule says who may borrow. [board: classes-map]",
+        })
+        {
+            Assert.Contains(line, notes, StringComparison.Ordinal);
+        }
+        var config = new InterviewConfig(BuildDossier, purpose: SessionPurpose.Learn) { TeachingStyle = TeachingStyle.Socratic };
+        Assert.Contains("This lesson is written step by step.", new TalkerPrompt(config).SystemPrompt, StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task AStepIsAskedThenItsBeatsCarryOnThenItsExitCheckWaits()
     {

@@ -1,0 +1,268 @@
+# The interviewer's notes for Payment Fraud Detection, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: Let's design the fraud check behind a card payment. Take Meera, whose account tries to buy a
+  laptop for 180,000 rupees this evening, from a phone nobody saw until two hours ago. Checkout is waiting.
+  How would you decide what to do with it?
+clarifications:
+- ask: What can we answer, and how fast?
+  answer: Approve, decline, ask for an extra check, or hold it for a person. Checkout waits {{answer_ms}}.
+    A hold takes no money and ends within {{hold_minutes}}.
+  shows: question
+- ask: How many payments are there, and how much fraud?
+  answer: About {{payments_per_day}}, and about {{fraud_pct}} turn out to be fraud.
+- ask: How do we find out that a payment was fraud?
+  answer: The cardholder disputes it, and the card's bank tells us what it found. That takes weeks. For
+    most payments, nobody ever says anything.
+- ask: How long until most disputes are in?
+  answer: Nearly all arrive within {{outcome_wait_days}}. A few come later.
+- ask: What does a wrong answer cost?
+  answer: An approved fraud costs the whole payment. Declining a good buyer costs about {{good_lost_cost}}
+    for every {{fraud_cost}} they were spending.
+- ask: What is the extra check?
+  answer: A code the card's bank sends to the phone number it holds. It costs little, mostly buyers who
+    give up, and it stops most fraud while that number is safe.
+- ask: Can people look at payments?
+  answer: Yes, {{reviews_per_day}}.
+- ask: What can we see at checkout?
+  answer: The payment, the account, the card, the phone and the shop, and when the buyer's number last
+    moved to another phone. You may keep your own records.
+- ask: Do we have past payments with known outcomes?
+  answer: There are old disputes, but nobody ever joined them to what checkout saw.
+- ask: Are we also moving the money?
+  answer: No. The card network and the payment itself are someone else's. Just decide.
+path:
+- phase: Scope, costs, and when the truth arrives
+  minutes: 6
+  steps: []
+- phase: A first design, outcomes, and the facts to train on
+  minutes: 10
+  steps:
+  - rules
+  - late-labels
+  - logged-values
+- phase: A model on rare fraud, and what its score means
+  minutes: 9
+  steps:
+  - rare-fraud
+  - real-chance
+- phase: Choosing an action, and who a person sees
+  minutes: 9
+  steps:
+  - actions
+  - review
+- phase: New attacks, a safe release, and the declined payments
+  minutes: 11
+  steps:
+  - new-attack
+  - safe-release
+  - blind-spot
+probes:
+- step: rules
+  first: It's day one, and you have no outcomes to learn from. What answers the laptop?
+  push:
+  - Which of your rules are still there once you have a model?
+  good: A short list of rules from the fraud team, run while checkout waits. A match declines, anything
+    else is approved. Knows a rule sees one sign at a time. Keeps rules for hard blocks, new attacks,
+    and as cover when a model is down.
+- step: late-labels
+  first: It's day 10, and nobody has complained about the laptop. Was it a good payment?
+  push:
+  - The bank confirms a fraud early. Does it go into training at once?
+  - A dispute arrives after your cutoff. What changes?
+  good: 'Can''t say yet. Keeps every decision and joins it to bank reports. One cutoff for everyone: confirmed
+    is fraud, silence is good, an open dispute is left out. Early frauds wait too, or the newest weeks
+    hold only fraud. Later news corrects the outcome for the next model.'
+- step: logged-values
+  first: The laptop's outcome arrives two months later. Where do you get the facts to train on?
+  push:
+  - What does the phone's age say now?
+  - Somebody changes how tries this hour is counted, on half the servers, at noon. Who notices?
+  good: From the decision's own record, saved at checkout, joined by payment id. Today's tables say the
+    phone is two months old. Marks signals that didn't arrive. Works a daily sample out again as of its
+    own time, to catch a change in how they are counted. A new signal is logged for the whole wait first, or rebuilt
+    with care.
+- step: rare-fraud
+  first: Almost every payment is good. How do you train on that, and how do you know the model works?
+  push:
+  - A teammate says the new model is right more than 99 times in 100. Are you pleased?
+  - Why not keep every row?
+  good: Never judges by how often it's right, since approving everything wins. Asks how much fraud it
+    catches, and how many good buyers it stops. Keeps every fraud and a random share of the good payments,
+    as a saving. Starts with boosted trees, which weigh signs together and score in a few milliseconds.
+- step: real-chance
+  first: Your model gives the laptop a score of {{raw_laptop}}. What does that number mean?
+  push:
+  - How would you check that the corrected number is right?
+  good: 'Not a chance yet: most good payments were left out of the table, so it''s far too high. Counts
+    each good payment kept at its weight, about {{odds_factor}}, and the laptop comes back to {{laptop_risk}}. Checks
+    on later payments nobody sampled, and refits. The order doesn''t change.'
+- step: actions
+  first: So about one in three payments like this is fraud. What do you do with it?
+  push:
+  - The bank doubles the price of a code tomorrow. What do you change?
+  - Why not decline everything above a half?
+  good: Prices each action at that risk and takes the cheapest. Approving risks the whole payment, declining
+    loses a good buyer, a code costs a little. With approve and decline alone, the line sits low, at two frauds in seven.
+    A code stops most thieves, so it covers the wide middle, and declining waits for {{decline_cut}}. The costs sit in a policy apart from the model, so a new price changes the policy
+    only.
+- step: review
+  first: Meera's number moved to that new phone this evening. Does your answer change? And who gets a
+    person?
+  push:
+  - Why not send the riskiest payments to people?
+  - No place is left today. What happens to the laptop?
+  good: The code may go to the thief, so it barely helps, and all three automatic answers are bad. Holds
+    the payment for a person. Ranks by what a review saves, not by risk or size, with a bar that rises
+    as places run out. Below the bar, or when the hold ends, the cheapest automatic answer.
+- step: new-attack
+  first: Thieves start testing stolen cards at a top-up shop. Each payment looks harmless. When do you
+    find out?
+  push:
+  - Your fraud rate looks flat all week. Is that good news?
+  - What will the next model learn this attack from?
+  good: 'Within the hour, from what needs no outcome: tries, new phones and actions by shop, against the
+    same hour in past weeks. A person looks, then writes a rule with an owner and an end date, asking
+    for a code. It covers until a model has learned, at least {{model_lag_days}} on. That model learns
+    almost only from what got through before the rule.'
+- step: safe-release
+  first: A new model beats the old one on past payments. Do you switch today?
+  push:
+  - After a release, codes double at electronics shops, and the total barely moves. What happened?
+  - When can you say that it lost less money?
+  good: Lets it score live payments without acting, and compares by shop, country and gaps. A signal may
+    arrive late live that was always there in old rows. Then a growing share of accounts, split by a fixed
+    rule, with some kept on the old model. Only outcomes, weeks later, show which lost less. Can go back
+    at once.
+- step: blind-spot
+  first: We declined the laptop, and it really was Meera. How does your system find out?
+  push:
+  - Finance asks why you approve risky payments on purpose. What do you say?
+  - Why at random? Why not the safest looking ones?
+  good: 'It doesn''t: a decline never gets an outcome. Approves a small random share of declines, saves
+    the chance, and counts each row for all those like it in tests. Never overrides a hard block, and
+    a daily limit on the money at risk holds the loss down. Says what stays unknown, and uses appeals as faster news.'
+- step: late-signals
+  first: The count of tries this hour doesn't come back in time. What do you do?
+  push:
+  - Why not put zero?
+  good: Cuts it off, marks a gap and goes on. Zero would say the card was quiet, which is a good sign.
+    The model has seen gaps in training. An old count is used with its age. If the model is down, the
+    rules answer alone.
+- step: asked-twice
+  first: Your answer gets lost, and checkout asks again. What happens?
+  good: The same payment id finds the saved answer, so the second try gets the same answer and takes no
+    second place. Signals, answer and place are saved in one transaction. If the save can't finish, it
+    says try again, and never gives an answer it didn't record.
+- step: full-queue
+  first: It's a festival evening, and reviewers are far behind. What happens to the payments on hold?
+  good: The bar rises as places run out, so fewer are held. A hold nobody reaches within {{hold_minutes}}
+    ends with its cheapest automatic answer, and the record says no person saw it. If the last
+    place still saves money after paying for the review, that's a reason to hire.
+- step: unseen-fraud
+  first: Measured fraud falls by half overnight. What do you check first?
+  good: Whether the reports stopped, not whether the thieves did. Compares each bank's reports with their
+    usual number. Asks banks about a random sample, for lost reports, and asks random cardholders, for
+    fraud nobody noticed. Knows silence gives a ceiling, not proof.
+- step: offline-tests
+  first: How do you test a new model on old payments fairly?
+  good: Trains on earlier payments and tests on later ones, at the real mix, with each attack kept on
+    one side. Compares the fraud caught with the same number of reviews and codes. Reads results by new
+    accounts, country and kind of shop, since a better total can hide harm.
+- step: rings
+  first: Six new accounts each make one small, clean payment. What could give them away?
+  good: 'What they share: a phone, an address, a card. Counts across accounts come first, as ordinary
+    signals. Shared isn''t guilty, since families share phones. A model over the web of accounts only
+    if it beats the counts.'
+- step: reasons
+  first: A buyer asks why we declined them. What can you say?
+  good: Gives a plain reason and a way to appeal, but not the line or the exact sign, since thieves read
+    it too. Keeps the rule or main signals, the model and the policy with each decision. An appeal upheld
+    is news about a good buyer, marked with its source.
+wrong_roads:
+- says: Calls a payment good because nobody has complained yet
+  exposes: The newest frauds are taught as good.
+  shows: two-lives@silent
+- says: Trains on facts looked up when the outcome arrives
+  exposes: The phone that was two hours old looks well known, so the model never meets a new phone.
+  shows: skew@looked-up
+- says: Judges the model by how often it's right
+  exposes: Approving everything would win, and stop no fraud.
+- says: Treats the raw score as a chance
+  exposes: Most good payments were taken out of the table, so the score is far too high.
+  shows: undo-sample@table
+- says: Sends the riskiest payments to people
+  exposes: Those can be declined already, so the places are wasted.
+  shows: review-bar
+- says: Waits for the fraud rate to show an attack
+  exposes: It counts confirmed fraud, so it stays flat for weeks.
+  shows: watch
+- says: Counts every decline as fraud in training
+  exposes: The model is told it was always right, and grows surer of its mistakes.
+  shows: loop@gap
+levels:
+  mid: Predicts the chance of fraud, not an action. Waits for outcomes before training, and trains on
+    what checkout saw. Knows why being right most of the time means nothing here.
+  senior: Uses one cutoff for fraud and good alike, undoes the sampling so risk is a real chance, and
+    sets actions by cost. Spends review places on what they save. Releases a new model beside the old
+    one, and compares by kind of shop.
+  staff: Sees early that declines never get an outcome, and fixes it with random approvals and saved chances.
+    Says what stays unknown. Covers the weeks before outcomes with alarms and rules, and puts dates on
+    the whole loop.
+rubric:
+- dimension: framing
+  strong: Asks what each mistake costs and when the truth arrives. Predicts the chance of fraud, and chooses
+    the action apart from it. Counts fraud approved and good buyers lost together.
+  weak: Calls it yes or no, and aims to catch all the fraud.
+  level:
+    mid: Predicts fraud, and names both kinds of mistake.
+    senior: Puts costs on both mistakes, and a policy apart from the model.
+    staff: Says early that a decline never gets an outcome.
+- dimension: dataAndFeatures
+  strong: One cutoff for every outcome, late news corrects it, and training uses the values saved at checkout,
+    with gaps marked.
+  weak: Takes silence as good, or looks facts up later.
+  level:
+    mid: Waits for outcomes, and lists useful signals.
+    senior: Saves what checkout saw, and waits the same time for fraud and good.
+    staff: Checks live values against reworked ones, and plans how a new signal gets its history.
+- dimension: modelChoice
+  strong: Starts with rules, then boosted trees. Keeps every fraud and a random share of the good, and
+    undoes it in the score.
+  weak: Reaches for a large network with no reason, or takes the raw score as a chance.
+  level:
+    mid: Picks a quick model that weighs signs together.
+    senior: Explains what sampling does to the score, and undoes it.
+    staff: Knows when the correction stops holding, and how to see it.
+- dimension: evaluation
+  strong: Judges by fraud caught for what we can afford, on later payments at the real mix, by kind of
+    buyer. Uses random approvals to see past its own declines.
+  weak: Quotes how often the model is right, on a random mix of old payments.
+  level:
+    mid: Knows why being right most of the time means nothing.
+    senior: Tests forward in time, and reads results by shop and account age.
+    staff: Counts each random approval for all those like it, and says what can't be measured.
+- dimension: servingAndMonitoring
+  strong: Answers in time with gaps marked. Watches inputs and actions by shop, covers new attacks with
+    rules, and releases beside the old model.
+  weak: Watches only the fraud rate, and switches models in one go.
+  level:
+    mid: Has an answer for a signal that doesn't arrive.
+    senior: Lets a new model score before it acts, and can go back.
+    staff: Puts dates on the loop, and knows what covers each gap.
+- dimension: communication
+  strong: Follows one payment through the design, says what each choice costs, and takes a push as news.
+  weak: Lists parts and models, with no payment and no price.
+  level:
+    mid: Explains each part clearly.
+    senior: Says what each choice gives up.
+    staff: Leads the talk to the risky parts, and says what stays unknown.
+notes: 'The laptop''s risk is {{laptop_risk}}. Until you say the number moved, a code is the right answer
+  for it. Say it only after the candidate has priced the actions, then let them find that all three automatic
+  answers are bad.
+
+
+  Don''t tell them whether it was Meera until they have a person look. It was.
+
+
+  If they never mention declined payments, ask the last probe with time to spare. It''s the one that tells
+  levels apart.'

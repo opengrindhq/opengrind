@@ -308,7 +308,16 @@ public static partial class DossierRenderer
             var notes = walker && lesson is not null ? teaching with { Lesson = [] } : teaching;
             output.Add(TeachingNotes(notes, walks: walker));
         }
-        if (lesson is not null) output.Add(LessonText(lesson));
+        if (lesson is not null && d.Teaching is { IsStory: true } written)
+        {
+            // A written lesson's steps are taught as written, so they are given whole.
+            output.Add(StoryLessonText([.. lesson.Steps.Select(s => new TeachingNotes.LessonStep(s.Ask, s.Goal, s.Figures, s.Story))], walks: true));
+            if (StoryTermsText(written) is { } taught) output.Add(taught);
+        }
+        else if (lesson is not null)
+        {
+            output.Add(LessonText(lesson));
+        }
         string Tagged(BuildQuestion q)
         {
             var tag = q.Stage is { } stage ? $" (once stage {stage} is built)" : q.Twist is { } twist ? $" (as twist {twist})" : "";
@@ -412,13 +421,14 @@ public static partial class DossierRenderer
 
     /// A written lesson's recap: its beats in order, the map whole beside it. No big picture comes before a written lesson's first
     /// step: its map grows from that step, and the recap is where it is seen whole.
-    internal static TeachingNotes.LessonStep StoryRecapStep(TeachingNotes t)
+    /// `map` is the whole map's name on the board: a Build lesson's is its classes' map.
+    internal static TeachingNotes.LessonStep StoryRecapStep(TeachingNotes t, string map = $"{MapFigure}:all")
     {
         var beats = t.Recap ?? [];
-        var figures = new List<string> { $"{MapFigure}:all" };
+        var figures = new List<string> { map };
         foreach (var name in beats.Select(b => b.Board).OfType<string>())
         {
-            if (!figures.Contains(name) && FigureID(name) != MapFigure) figures.Add(name);
+            if (!figures.Contains(name) && FigureID(name) != FigureID(map)) figures.Add(name);
         }
         return new(
             ask: "Recap: what shaped the design?",

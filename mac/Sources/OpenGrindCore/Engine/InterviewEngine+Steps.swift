@@ -131,7 +131,7 @@ extension InterviewEngine {
                 line += "the recap, the last step. "
                     + (w.recapAsked ? Self.recapAskedLine : w.recapHeard ? Self.recapHeardLine
                         : Self.recapLine(code: w.outline.codeStep != nil && !config.dossier.isBuildRound,
-                            map: step.figures.contains("\(DossierRenderer.mapFigure):all")))
+                            map: w.outline.recapWalksTheMap(step)))
             } else if let story = step.story {
                 line += "\"\(story.title)\"."
                 if !step.figures.isEmpty { line += " Its figures: " + step.figures.joined(separator: ", ") + "." }

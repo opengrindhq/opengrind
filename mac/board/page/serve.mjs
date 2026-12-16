@@ -1,5 +1,5 @@
 // The reading page's drawer for the page builder (jobs/verify/written_figures.py): one JSON request a line on stdin,
-// {figure, id, label, at?}, one JSON answer a line on stdout, {svg, width, height, stages, problems}. One process serves a whole
+// {figure, id, label, at?, wide?}, one JSON answer a line on stdout, {svg, width, height, stages, problems}. One process serves a whole
 // build, so the engine loads once.
 //
 // mac/board/build.mjs bundles this with the engine, rough.js and the glyphs into jobs/verify/sketch.mjs, the file the
@@ -26,8 +26,8 @@ for await (const line of lines) {
   if (!line.trim()) continue;
   let answer;
   try {
-    const { figure, id, label, at, values, figures } = JSON.parse(line);
-    const laid = laidOut(figure, { ...(values ? { values } : {}), ...(Array.isArray(figures) ? { figures } : {}) });
+    const { figure, id, label, at, values, figures, wide } = JSON.parse(line);
+    const laid = laidOut(figure, { ...(values ? { values } : {}), ...(Array.isArray(figures) ? { figures } : {}), ...(wide === true ? { wide } : {}) });
     const got = drawLaid(laid, { id, label, ...(typeof at === "string" ? { at } : {}) });
     const problems = [...got.problems, ...(got.missing?.length ? [`the sketch font has no ${got.missing.join(" ")}: say it in other words`] : [])];
     answer = { svg: got.svg ?? null, width: got.width ?? null, height: got.height ?? null, ...(got.stages ? { stages: got.stages } : {}), problems };

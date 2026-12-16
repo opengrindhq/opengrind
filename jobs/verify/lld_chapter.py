@@ -42,10 +42,10 @@ VOID = {"br", "path", "rect", "circle", "line", "polygon", "polyline"}
 CODE = re.compile(r'<pre data-code="([A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)?)"\s*>\s*</pre>')
 STAGE = re.compile(r'<h4 data-stage="([a-z0-9-]+)"\s*>(.*?)</h4>', re.S)
 TWIST = re.compile(r'<h4 data-twist="([a-z0-9-]+)"\s*>', re.S)
-TIMEPLAN = re.compile(r"<figure data-timeplan\s*(?:=\"\")?\s*>\s*</figure>")
+TIMEPLAN = re.compile(r"<figure data-timeplan\s*(?:=\"\")?(?:\s+data-look=\"sketch\")?\s*>\s*</figure>")
 
 ALLOWED_TAGS = sd_chapter.ALLOWED_TAGS | {"small"}
-ALLOWED_ATTRS = sd_chapter.ALLOWED_ATTRS | {"part", "formats", "data-code", "data-timeplan", "data-stage", "data-twist", "data-lang"}
+ALLOWED_ATTRS = sd_chapter.ALLOWED_ATTRS | {"part", "formats", "data-code", "data-timeplan", "data-look", "data-stage", "data-twist", "data-lang"}
 LANGS = ("java", "python")
 ALLOWED_CLASSES = sd_chapter.ALLOWED_CLASSES | {
     "strip", "cls", "changed", "new", "checks", "code",
@@ -452,9 +452,39 @@ def _wide(width):
     return [f"is {width:.0f} wide, over 680: its text would shrink. Shorten its labels or show fewer things."] if width > 680 else []
 
 
-def timeplan(b):
+def timeplan(b, look=None):
     stages = [{"title": s["title"], "minutes": s.get("minutes", {}).get("machine-coding", 0)} for s in b["stages"]]
+    if look == "sketch":
+        return _timeplan_sketch(stages)
     return figs.timeplan_svg(stages, CODING_LENGTH, f"Time plan for a {CODING_LENGTH} minute round")
+
+
+def _timeplan_sketch(stages):
+    """The same plan drawn by hand, in the sketch look: a step down for each stage, as long as its minutes."""
+    rows = [(s["title"], s["minutes"]) for s in stages if s["minutes"]]
+    spare = CODING_LENGTH - sum(minutes for _, minutes in rows)
+    if spare > 0:
+        rows.append(("Test and tidy", spare))
+    left, scale, tall = 190, 420 / max(CODING_LENGTH, sum(minutes for _, minutes in rows)), 48
+    parts, at = [], 0
+    for i, (title, minutes) in enumerate(rows):
+        x, y, rest = left + at * scale, i * tall, spare > 0 and i == len(rows) - 1
+        shapes = [f"rect {x:.1f} {y} {minutes * scale:.1f} 36 fill round", f"text 0 {y + 8} 16 {title[:40]}"]
+        # A bar too short for its minutes has them beside it.
+        inside = minutes * scale >= 60
+        shapes.append(f"text {x + minutes * scale / 2 - 22 if inside else x + minutes * scale + 8:.1f} {y + 9} 15 {minutes} min")
+        parts.append({"id": f"part-{i + 1}", "name": title, "tone": "good" if rest else ("accent", "c2", "c4")[i % 3], "shapes": shapes})
+        at += minutes
+    # The titles and the minutes beside a bar are in ink; only the bars carry a colour.
+    words = [s for p in parts for s in p["shapes"] if s.startswith("text")]
+    for p in parts:
+        p["shapes"] = [s for s in p["shapes"] if not s.startswith("text")]
+    foot = len(rows) * tall + 4
+    words += [f"arrow {left} {foot} {left + at * scale + 14:.1f} {foot}", f"text {left - 4} {foot + 8} 14 0", f"text {left + at * scale - 48:.1f} {foot + 8} 14 {at} min"]
+    parts.append({"id": "words", "name": "the stages and their minutes", "shapes": words})
+    fig = {"id": "timeplan", "form": "picture", "title": f"Time plan for a {CODING_LENGTH} minute round", "look": "sketch",
+           "reveal": [{"id": "plan", "role": "answer"}], "picture": {"sketch": {"parts": parts}}}
+    return written.sketch(fig)["svg"]
 
 
 # Building
@@ -516,11 +546,12 @@ def build(html, b, projects, topics, written_figures=None):
             n = numbers.get(fid)
             a = attrs_of(attrs)
             if "data-timeplan" in a:
-                return f'<figure><div class="plate">{timeplan(b)}</div><figcaption><b>Figure {n}.</b> Where the {CODING_LENGTH} minutes go</figcaption></figure>'
+                drawing = timeplan(b, a.get("data-look"))
+                return f'<figure{written.figure_attrs(drawing)}><div class="plate">{drawing}</div><figcaption><b>Figure {n}.</b> Where the {CODING_LENGTH} minutes go</figcaption></figure>'
             if "data-figure" in a and direct:
                 fig = figures[a["data-figure"]]
                 drawing = written.draw(fig, figures, {}, {}, build=True)
-                return f'<figure{written.figure_attrs(drawing)}><div class="plate">{drawing}</div><figcaption><b>Figure {n}.</b> {escape(fig.get("caption") or fig["title"])}</figcaption></figure>'
+                return f'<figure{written.figure_attrs(drawing)}><div class="plate">{drawing}</div><figcaption><b>Figure {n}.</b> {escape(written.text(fig, fig.get("caption") or fig["title"], {}))}</figcaption></figure>'
             if "data-figure" in a:
                 fig = figures[a["data-figure"]]
                 return f'<figure><div class="plate">{draw(fig)}</div><figcaption><b>Figure {n}.</b> {escape(fig.get("caption", ""))}</figcaption></figure>'
@@ -727,8 +758,9 @@ def problems(html, b, projects, topics, outside, math):
                 fails.append(f"twists {where} needs one <h4 data-twist> for each twist in the order {', '.join(twist_ids)}, found {found}")
             for chunk in re.split(r"(?=<h4 data-twist=)", body)[1:]:
                 tid = re.match(r'<h4 data-twist="([^"]+)"', chunk).group(1)
-                if not re.search(r'<div class="strip">\s*<div class="cls\b', chunk):
-                    fails.append(f"twist {tid} {where} needs a div.strip of div.cls: the classes it changes and the ones it leaves alone")
+                drawn = any(figures.get(n, {}).get("kind") == "picture" for n in re.findall(r'data-figure="([^"]+)"', chunk))
+                if not drawn and not re.search(r'<div class="strip">\s*<div class="cls\b', chunk):
+                    fails.append(f"twist {tid} {where} needs a picture figure or a div.strip of div.cls: the classes it changes and the ones it leaves alone")
         body = part_for("mistakes", f)
         if body is not None and len(re.findall(r"<li\b", body)) < 4:
             fails.append(f"mistakes {where} needs at least 4, as a list")

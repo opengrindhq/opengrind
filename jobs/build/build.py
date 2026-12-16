@@ -180,7 +180,8 @@ def build_system_design(q_dir):
         # chapters. Learn and Interview open once the apps read the story's lesson and interview.
         full["story"], full["chapter"], numbers = sd.story.build(q_dir, q)
         given = sd.story.load(q_dir)["numbers"] or {}
-        full["solution"] = {"estimation": {"assumptions": given.get("given") or [], "formulas": given.get("sums") or [],
+        sums = [{k: v for k, v in s.items() if k != "how"} for s in given.get("sums") or []]   # how is the page's
+        full["solution"] = {"estimation": {"assumptions": given.get("given") or [], "formulas": sums,
                                            "results": full["story"]["numbers"]}}
         full["board"] = board_of(q_dir, numbers)
         listing = {**{k: q.get(k) for k in ("id", "title", "knownAs", "track", "category", "difficulty")},
@@ -243,20 +244,27 @@ def build_lld(q_dir):
     }
     # The solution as a chapter: one run of parts for each format, drawn and filled in here. A question
     # without one has no solution yet, and the app says so.
-    chapter = lld.chapter_html(q_dir)
-    if chapter is not None:
+    chapter, numbers = lld.chapter_html(q_dir), None
+    told = sd.story.is_story(q_dir)
+    if told:
+        # Written as a story: the story, the chapter of each format made from it, and the rooms' dossier from the same files.
+        blueprint = lld.story_blueprint(q_dir, b, projects)
+        full["story"], chapter, numbers = sd.story.build(q_dir, q, blueprint)
+        full["chapter"] = lld.lld_story.chapter(full["story"], chapter["steps"], b, lld.topics())
+    elif chapter is not None:
         full["chapter"] = lld.lld_chapter.build(chapter, b, {lang: files for lang, (_, files) in projects.items()}, lld.topics(),
                                                   lld.qf.figures(q_dir) if lld.qf.written(q_dir) else None)
     # Interview and Learn: a dossier beside the chapter opens them, as in System Design. The chapter goes along as
     # plain text, one for each format, for the second interviewer and the report; the voices never get it.
-    dossier = lld.load_dossier(q_dir)
+    dossier = (lld.lld_story.dossier(sd.story.load(q_dir)["outline"], full["story"], blueprint, lld.qf.figures(q_dir)) if told
+               else lld.load_dossier(q_dir))
     if dossier and chapter is not None:
         for c in dossier["clarifications"]:
             c.setdefault("volunteer", False)
         dossier["referenceDesign"] = {fmt: sd.reference_text({"steps": [{"title": p["title"], "html": p["html"]} for p in v["parts"]]})
                                       for fmt, v in full["chapter"].items()}
         full["dossier"] = dossier
-    full["board"] = board_of(q_dir)
+    full["board"] = board_of(q_dir, numbers)
     listing = {
         **{k: q.get(k) for k in ("id", "title", "knownAs", "track", "category", "difficulty")},
         "hasSolution": chapter is not None,
