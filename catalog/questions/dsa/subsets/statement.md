@@ -2,6 +2,8 @@ You are given a list `nums` of distinct integers. Return every subset of `nums`:
 
 The subsets may be returned in any order, and the numbers inside each subset may appear in any order.
 
+<figure data-figure="question"></figure>
+
 ## Constraints
 
 - `1 <= nums.length <= 10`
