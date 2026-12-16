@@ -49,8 +49,8 @@ public static class OpenGrindCommands
         // Settings is a page of the window. With a room open it waits, as Back and Forward do.
         Add(Comma, control, () => app.WhenNoSheetIsUp(() => app.ShowSettings(app.SettingsPane)), () => !RoomOpen() && !app.IsNavigationHeld && !app.IsSheetUp);
 
-        Add(VirtualKey.R, control | shift, () => app.StartRandom(SessionKind.Learn), () => !RoomOpen() && app.CanStartRandom(SessionKind.Learn));
         Add(VirtualKey.R, control | alt, () => app.StartRandom(SessionKind.Practice), () => !RoomOpen() && app.CanStartRandom(SessionKind.Practice));
+        Add(VirtualKey.R, control | shift, () => app.StartRandom(SessionKind.Learn), () => !RoomOpen() && app.CanStartRandom(SessionKind.Learn));
         // On a question's page Ctrl+R reads its solution (the Solution tile).
         Add(VirtualKey.R, control, () => app.StartRandomInterview(),
             () => !RoomOpen() && !app.PageReadsSolution && app.CanStartRandom(SessionKind.Interview));

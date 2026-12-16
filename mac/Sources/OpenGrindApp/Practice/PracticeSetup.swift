@@ -2,7 +2,7 @@ import OpenGrindCore
 import OpenGrindSession
 import SwiftUI
 
-/// Learn, Practice or Interview, as three tiles at the top of the setup card, in that order: the symbol, the name and a few words about each, laid out like the mode
+/// Practice, Learn or Interview, as three tiles at the top of the setup card, in that order: the symbol, the name and a few words about each, laid out like the mode
 /// tiles. The chosen one gets their accent rim and halo. Not the stock segmented picker: the
 /// system's control was half of what read as "old" (docs/mac/ui.md).
 struct SessionKindTiles: View {

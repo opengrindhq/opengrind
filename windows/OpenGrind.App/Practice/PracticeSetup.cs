@@ -13,7 +13,7 @@ using OpenGrind.Session;
 
 namespace OpenGrind.App;
 
-/// Learn, Practice or Interview: the symbol, the name and a few words about each.
+/// Practice, Learn or Interview, in that order: the symbol, the name and a few words about each.
 public static class SessionKindTiles
 {
     public static string Symbol(SessionKind kind) => kind switch

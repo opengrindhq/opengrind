@@ -118,7 +118,7 @@ public class StartNudgeTests
     [Fact]
     public void TheTilesAreInTheFixedOrderWithOneSymbolEach()
     {
-        Assert.Equal([SessionKind.Learn, SessionKind.Practice, SessionKind.Interview], SessionKind.AllCases);
+        Assert.Equal([SessionKind.Practice, SessionKind.Learn, SessionKind.Interview], SessionKind.AllCases);
         Assert.Equal("pencil.and.scribble", SessionKindTiles.Symbol(SessionKind.Practice));
         Assert.Equal("Just you and the tests, no AI", SessionKindTiles.Detail(SessionKind.Practice, "Sam"));
     }
