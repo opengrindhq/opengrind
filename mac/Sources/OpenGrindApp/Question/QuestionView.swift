@@ -12,6 +12,8 @@ struct QuestionView: View {
     @Bindable var app: AppModel
     let id: String
     @State private var tab: QuestionTabRequest.Tab
+    /// The tabs shown since the page opened: their scroll views are kept, each where it was left.
+    @State private var shownTabs: Set<QuestionTabRequest.Tab> = []
     @AppStorage(QuestionAskedAtTab.windowKey) private var evidenceWindow = EvidenceWindow.months12
     @State private var page = QuestionPageData()
     @State private var isTapPresented = false
@@ -22,7 +24,9 @@ struct QuestionView: View {
     init(app: AppModel, id: String) {
         self.app = app
         self.id = id
-        _tab = State(initialValue: app.memo("tab").flatMap(QuestionTabRequest.Tab.init(rawValue:)) ?? .problem)
+        let first = app.memo("tab").flatMap(QuestionTabRequest.Tab.init(rawValue:)) ?? .problem
+        _tab = State(initialValue: first)
+        _shownTabs = State(initialValue: [first])
         _opener = State(initialValue: SolutionOpener(place: SolutionPlace(app: app)))
     }
 
@@ -37,14 +41,23 @@ struct QuestionView: View {
                     .padding(.bottom, 16)
                 QuestionTabBar(tab: $tab, counts: counts)
                 ResizableSplit(width: .questionSide, name: "the side panel") {
-                    ScrollView {
-                        content(entry)
-                            .padding(.horizontal, 26)
-                            .padding(.top, 22)
-                            .padding(.bottom, 32)
-                            .frame(maxWidth: .infinity, alignment: .topLeading)
+                    // Each tab has its own scroll view, kept once it has been shown, so it stays where it was left.
+                    ZStack(alignment: .topLeading) {
+                        ForEach(kept, id: \.self) { item in
+                            let shown = item == tab
+                            ScrollView {
+                                content(entry, item)
+                                    .padding(.horizontal, 26)
+                                    .padding(.top, 22)
+                                    .padding(.bottom, 32)
+                                    .frame(maxWidth: .infinity, alignment: .topLeading)
+                            }
+                            .scrollEdgeEffectStyle(.soft, for: .top)
+                            .opacity(shown ? 1 : 0)
+                            .allowsHitTesting(shown)
+                            .accessibilityHidden(!shown)
+                        }
                     }
-                    .scrollEdgeEffectStyle(.soft, for: .top)
                 } side: {
                     ScrollView {
                         QuestionSidePanel(app: app, entry: entry, sightings: page.sightings)
@@ -68,7 +81,10 @@ struct QuestionView: View {
         .onChange(of: app.settings.interview.codebaseLanguage) {
             page.codebaseLanguage = page.codebase.map(app.codebaseLanguage(for:))
         }
-        .onChange(of: tab) { app.setMemo("tab", tab.rawValue) }
+        .onChange(of: tab) {
+            app.setMemo("tab", tab.rawValue)
+            shownTabs.insert(tab)
+        }
         // The screens tour picks a tab; otherwise the page keeps the one you chose.
         .onChange(of: QuestionTabRequest.shared.tab, initial: true) { _, requested in
             if let requested { tab = requested }
@@ -117,7 +133,12 @@ struct QuestionView: View {
         [.askedAt: QuestionAskedAtTab.tabCount(app.questionEvidence(id), stored: evidenceWindow), .attempts: QuestionAttempts.rows(app.history, question: id).count]
     }
 
-    @ViewBuilder private func content(_ entry: CatalogEntry) -> some View {
+    /// The tab on screen and those shown before it, in the tab bar's order.
+    private var kept: [QuestionTabRequest.Tab] {
+        QuestionTabRequest.Tab.allCases.filter { $0 == tab || shownTabs.contains($0) }
+    }
+
+    @ViewBuilder private func content(_ entry: CatalogEntry, _ tab: QuestionTabRequest.Tab) -> some View {
         switch tab {
         case .problem:
             ProblemAndAskedAt {
