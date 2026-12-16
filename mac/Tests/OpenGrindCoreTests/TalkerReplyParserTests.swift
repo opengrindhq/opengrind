@@ -90,6 +90,27 @@ import Testing
         #expect(parse("[WAIT] Okay. [END]") == [.tag(.wait), .sentence("Okay."), .lateEnd("[END]")])
     }
 
+    @Test func aStrayMarkupTagIsNeverSpokenHoweverItIsSplit() {
+        for pieceSize in [1, 2, 3, 5, 50] {
+            #expect(parse("It finds nothing. An empty list.</you>", pieceSize: pieceSize)
+                    == [.sentence("It finds nothing."), .sentence("An empty list."), .strayTag("</you>")])
+            #expect(parse("How many stops?</think> Next one.", pieceSize: pieceSize)
+                    == [.sentence("How many stops?"), .strayTag("</think>"), .sentence("Next one.")])
+            #expect(parse("<think>[WAIT]", pieceSize: pieceSize) == [.strayTag("<think>"), .tag(.wait)], "the control tag still opens the reply")
+            #expect(parse("The </think> car stops.", pieceSize: pieceSize) == [.strayTag("</think>"), .sentence("The car stops.")])
+            #expect(parse("The car stops.</thi", pieceSize: pieceSize) == [.sentence("The car stops."), .strayTag("</thi")], "cut by the token limit")
+            #expect(parse("The car stops.</teacher_note>", pieceSize: pieceSize) == [.sentence("The car stops."), .strayTag("</teacher_note>")])
+        }
+    }
+
+    @Test func comparisonsGenericsAndCodeAreNoMarkup() {
+        for text in ["Is a < b here?", "So a<b and c>d hold.", "Use a Map<K, V> here.", "A List<user> holds them.", "Close it with </div> there.",
+                     "Type `</think>` or `<user>` there.", "Is i <n at the end?", "It is x <", "Wrap it in <button> first."] {
+            for pieceSize in [1, 2, 50] { #expect(parse(text, pieceSize: pieceSize) == [.sentence(text)], "\(text)") }
+        }
+        #expect(parse("Look. [BOARD note \"a < b\"] Here.") == [.sentence("Look."), .board("BOARD note \"a < b\"", at: 0), .sentence("Here.")])
+    }
+
     @Test func codeIndexingIsNeverATag() {
         #expect(parse("What is in nums[end] there?") == [.sentence("What is in nums[end] there?")])
         #expect(parse("Why dp[MAX_N] and not dp[n]?") == [.sentence("Why dp[MAX_N] and not dp[n]?")])

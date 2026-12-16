@@ -92,6 +92,56 @@ public class StoryLessonTests
         Assert.DoesNotContain("Your notes say to pose a step's question", prompt, StringComparison.Ordinal);
     }
 
+    /// A Build question's written lesson: its steps on the classes' map, with the reference project for its code step.
+    private static ProblemDossier BuildDossier
+    {
+        get
+        {
+            var d = Fixtures.BuildWalkDossier;
+            var term = new StoryTerm("strategy pattern", "a rule you can swap", "rule");
+            var step = new StoryStep("rule", "Give lending a class of its own", "The library changes its rule.", ["Only the rule's class"],
+                hint: "Which class should know it?", beats: [new StoryBeat("The shelf asks a rule.", "classes-map:rule")],
+                exit: "Which class changes?", term: term, map: "classes-map:rule", stage: "late");
+            d.Teaching = new TeachingNotes(intuition: "", lesson: [new("What changes?", "Says which", ["classes:rule"], step)],
+                recap: [new StoryBeat("A rule says who may borrow.", "classes-map"), new StoryBeat("One call runs through.", "move")], terms: [term]);
+            return d;
+        }
+    }
+
+    [Fact]
+    public void ABuildQuestionsWrittenLessonIsTaughtAsWritten()
+    {
+        var board = new BoardData(JSONValue.Parse("""{"figures": [{"id": "classes"}, {"id": "classes-map"}, {"id": "move"}]}"""));
+        var outline = LessonOutline.Of(BuildDossier, board)!;
+        // no big picture first; the code step stays
+        Assert.Equal(["Give lending a class of its own", "The code", "Recap"], outline.Steps.Select(s => s.Title));
+        Assert.Single(outline.Steps[0].Story!.Beats);
+        Assert.Equal("classes-map:rule", outline.MapPart(0));
+        // the spec on screen shows the stages up to the step's; the code step opens every stage
+        Assert.Equal("late", outline.Stage(null));
+        Assert.Equal("late", outline.Stage(0));
+        Assert.Null(outline.Stage(1));
+        Assert.Null(outline.Stage(9));
+        var recap = outline.Steps[2];
+        Assert.Equal(["classes-map", "move"], recap.Figures);
+        Assert.StartsWith("The recap's beats", recap.Goal, StringComparison.Ordinal);
+        Assert.True(outline.RecapWalksTheMap(recap));
+        var plain = LessonOutline.Of(Fixtures.BuildWalkDossier, board)!;
+        Assert.False(plain.RecapWalksTheMap(plain.Steps[^1]));   // a lesson that isn't written keeps its one-stretch recap
+        var notes = DossierRenderer.Render(BuildDossier, DossierRenderer.Audience.Walker, lesson: outline);
+        foreach (var line in new[]
+        {
+            "1. Give lending a class of its own", "   Frame: The library changes its rule.", "   - The shelf asks a rule. [board: classes-map:rule]",
+            "   Exit check: Which class changes?", "- strategy pattern: a rule you can swap (taught in: Give lending a class of its own)",
+            "2. Question: How does the project say it, file by file?", "- A rule says who may borrow. [board: classes-map]",
+        })
+        {
+            Assert.Contains(line, notes, StringComparison.Ordinal);
+        }
+        var config = new InterviewConfig(BuildDossier, purpose: SessionPurpose.Learn) { TeachingStyle = TeachingStyle.Socratic };
+        Assert.Contains("This lesson is written step by step.", new TalkerPrompt(config).SystemPrompt, StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task AStepIsAskedThenItsBeatsCarryOnThenItsExitCheckWaits()
     {
@@ -131,13 +181,96 @@ public class StoryLessonTests
         await h.Advance(20);
         Assert.Equal(asked, h.Talker.RequestCount);   // nothing carries on while it waits
         await h.Engine.CandidateTyped("Because a small site has few views.");
-        await Fakes.Eventually("answered", async () => (await h.Read(e => e.Walk))?.ExitAnsweredIn == 1);
         await Fakes.Eventually("asked for the reply", () => Task.FromResult(h.Talker.RequestCount > asked));
         Assert.Contains("Its exit check: asked and answered.", StateText(h.TalkerRequests[asked]), StringComparison.Ordinal);
         await h.SpokenLine(5);
         await Fakes.Eventually("on the next step", async () => (await h.Snapshot()).Lesson?.Current == 2);
         w = await h.Read(e => e.Walk);
         Assert.True(w?.ExitAskedIn is null && w?.ExitAnsweredIn is null, "a new step starts afresh");
+    }
+
+    // MARK: The map's part waits for the answer
+
+    private static Harness MapHarness(TeachingStyle style, params string[] replies) => MapHarness(style, lost: false, replies);
+
+    private static Harness MapHarness(TeachingStyle style, bool lost, params string[] replies)
+    {
+        var json = new Dictionary<string, JSONValue>(CuesPromptTests.Board.Facts.ObjectValue!)
+        {
+            ["figures"] = JSONValue.Parse("""[{"id": "diagram", "parts": ["app", "store"], "groups": ["one-table", "batch"]}]"""),
+        };
+        var h = new Harness(thinkerEnabled: false, purpose: SessionPurpose.Learn, dossier: Fixtures.StoryDossier,
+            board: new BoardData(new JSONValue.Object(json)), teachingStyle: style, lost: lost);
+        h.Talker.Enqueue(Intro);
+        foreach (var reply in replies) h.Talker.Enqueue(reply);
+        return h;
+    }
+
+    private static List<string> Lit(Harness h) => h.Sink.Events.Select(e => e.Kind).OfType<SessionEvent.KindType.InterviewerDrew>()
+        .Select(d => d.Tag).Where(t => t.Contains("show diagram", StringComparison.Ordinal)).ToList();
+
+    [Fact]
+    public async Task AWrittenStepsPartIsLitOnlyOnceItsQuestionIsAnswered()
+    {
+        var h = MapHarness(TeachingStyle.Socratic, "[STEP 2] Views come in fast. What's the simplest way to count them?",
+            "Not quite. What would each page need?", "Yes. One row per page.",
+            "Each view adds one. Why does one row per page work for a small site?",
+            "Right, it stays small. [STEP 3] At peak there are too many writes. How do we write less often?");
+        await h.Engine.Start();
+        await Fakes.Eventually("opening heard", async () => await h.Phase() == Phase.Clarify);
+        await Answer(h, "Ready.", line: 2);
+        Assert.Empty(Lit(h));   // the part is the answer: nothing lit as the step opens
+        Assert.Contains("Its part of the map: diagram:one-table. It shows the answer to the step's question, so it isn't up yet",
+            await h.Read(e => e.LessonLine()), StringComparison.Ordinal);
+        await Answer(h, "A file for every view.", line: 3);
+        Assert.Empty(Lit(h));   // a wrong answer, and the question asked again
+        await Answer(h, "One row per page.", line: 4);
+        Assert.Empty(Lit(h));   // the reply that takes the answer
+        Assert.Contains("The step's question is settled, so the app lights it now", await h.Read(e => e.LessonLine()), StringComparison.Ordinal);
+        await h.Advance(20);
+        await h.SpokenLine(5);
+        await Fakes.Eventually("lit with the first beat", () => Task.FromResult(Lit(h).SequenceEqual(["[BOARD show diagram:one-table]"])));
+        await Fakes.Eventually("the exit check heard", async () => (await h.Read(e => e.Walk))?.ExitAskedIn == 1);
+        await Answer(h, "Because a small site has few views.", line: 6);
+        await Fakes.Eventually("on the next step", async () => (await h.Snapshot()).Lesson?.Current == 2);
+        Assert.Equal(["[BOARD show diagram:one-table]"], Lit(h));   // lit once, and the next step's part waits in its turn
+    }
+
+    [Fact]
+    public async Task AStepLeftInTheReplyToItsAnswerHasItsPartLitAsTheNextOpens()
+    {
+        var h = MapHarness(TeachingStyle.Socratic, "[STEP 2] Views come in fast. What's the simplest way to count them?",
+            "[STEP 3] At peak there are too many writes. How do we write less often?");
+        await h.Engine.Start();
+        await Fakes.Eventually("opening heard", async () => await h.Phase() == Phase.Clarify);
+        await Answer(h, "Ready.", line: 2);
+        await Answer(h, "One row per page.", line: 3);
+        await Fakes.Eventually("on the next step", async () => (await h.Snapshot()).Lesson?.Current == 2);
+        Assert.Equal(["[BOARD show diagram:one-table]"], Lit(h));   // the step left, not the one just asked
+    }
+
+    [Fact]
+    public async Task AWrittenStepWhoseQuestionIsDroppedIsLitAsItOpens()
+    {
+        var h = MapHarness(TeachingStyle.Socratic, lost: true, "Sure, I'll teach.", "[STEP 2] Views come in fast. One row per page counts them.");
+        await h.Engine.Start();
+        await Fakes.Eventually("opening heard", async () => await h.Phase() == Phase.Clarify);
+        await Answer(h, "Just teach me.", line: 2);
+        await Answer(h, "Just tell me.", line: 3);
+        Assert.True(await h.Read(e => e.Lost.TeachRequests) >= 2);
+        Assert.Equal(["[BOARD show diagram:one-table]"], Lit(h));
+    }
+
+    [Fact]
+    public async Task AWrittenWalkthroughStillLightsAStepAsItOpens()
+    {
+        var h = MapHarness(TeachingStyle.Walkthrough, "[STEP 2] Views come in fast. One row per page counts them.");
+        await h.Engine.Start();
+        await h.SpokenLine(1);
+        await h.Advance(20);
+        await h.SpokenLine(2);
+        await Fakes.Eventually("lit", () => Task.FromResult(Lit(h).SequenceEqual(["[BOARD show diagram:one-table]"])));
+        Assert.Contains("The app lights it as the step opens, so don't show it again;", await h.Read(e => e.LessonLine()), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -312,7 +445,7 @@ public class StoryLessonTests
     {
         var step = Fixtures.StoryDossier.Teaching!.Lesson[0];
         var line = InterviewEngine.StoryState(step.Story!, step.Ask, new WalkState(new LessonOutline([]), asks: true), 1);
-        Assert.Contains("Open the step with its frame, \"Views come in fast.\", with the map's stage up", line, StringComparison.Ordinal);
+        Assert.Contains("Open the step with its frame, \"Views come in fast.\", on the board as it stands", line, StringComparison.Ordinal);
         Assert.Contains("\"What's the simplest way to count views?\"", line, StringComparison.Ordinal);
     }
 }

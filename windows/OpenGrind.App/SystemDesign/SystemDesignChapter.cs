@@ -54,7 +54,8 @@ public static class SystemDesignChapter
 
     /// The colour theme on a chapter page (`PageTheme`): its one accent, the wash behind a picked row, and the selection. The page's own
     /// indigo was chosen for it and sits a shade off the app's palette, so the default theme leaves the page exactly as it is (nothing to
-    /// add) and the other themes take their text colour as the accent.
+    /// add) and the other themes take their text colour as the accent. `--lit` is the light one in both appearances: a drawing is
+    /// inverted whole in dark mode (story.css).
     public static string ThemeCSS(ColorTheme theme)
     {
         if (theme == ColorTheme.Default) return "";
@@ -63,7 +64,7 @@ public static class SystemDesignChapter
             var accent = tones.AccentText;
             return $"--accent: {accent.Css}; --accent-soft: {PageTheme.Mixed(tones.AccentTint, paper, wash)}; --select: {PageTheme.Rgba(accent, selection)};";
         }
-        return $":root {{ {Rules(theme.Light, "#FFFFFF", 0.1, 0.16)} }} "
+        return $":root {{ {Rules(theme.Light, "#FFFFFF", 0.1, 0.16)} --lit: {theme.Light.AccentText.Css}; }} "
             + $"@media (prefers-color-scheme: dark) {{ :root {{ {Rules(theme.Dark, "#131419", 0.19, 0.24)} }} }}";
     }
 

@@ -109,6 +109,9 @@ class Outline(unittest.TestCase):
                 for key in obj["properties"]:
                     if name == "drawn" and key in sheet.FORM_WORDS:
                         continue
+                    if obj["properties"][key].get("drawer") is False:   # a writer's field: the drawer isn't told of it
+                        self.assertNotRegex(line, rf"(?:\{{|, ){re.escape(key)}\??: ", f"{name}.{key}")
+                        continue
                     mark = "" if key in obj.get("required", []) else "?"
                     self.assertRegex(line, rf"(?:\{{|, ){re.escape(key)}{re.escape(mark)}: ", f"{name}.{key}")
 

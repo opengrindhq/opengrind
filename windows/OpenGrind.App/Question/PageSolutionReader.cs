@@ -27,8 +27,8 @@ public sealed record PageSolution(string Title, string Category, PageSolution.Ki
         public sealed record Build(CatalogEntry Entry, CatalogQuestion Question, BuildChapter Chapter) : Kind;
         /// A Codebase question's chapter and reference, from what it holds back.
         public sealed record Codebase(CatalogEntry Entry, CodebaseHeldBack HeldBack) : Kind;
-        /// A Build room's chapter: the room's format, in the room's code language.
-        public sealed record BuildRoom(global::OpenGrind.App.BuildRoom Room, CodeLanguage Language) : Kind;
+        /// A Build room's chapter, or its story where the question is written as one: the room's format, in the room's code language.
+        public sealed record BuildRoom(global::OpenGrind.App.BuildRoom Room, CodeLanguage Language, SystemDesignStory? StoryValue) : Kind;
     }
 
     /// What Back says, where it isn't the question's page ("Back to your code").
@@ -47,7 +47,7 @@ public sealed record PageSolution(string Title, string Category, PageSolution.Ki
                 var still = app.ReducesAnimations;
                 return new SolutionBook(SystemDesignStoryPage.Steps(story.StoryValue), step => pages.Page(
                     $"story/{thinking}/{still}/{(step is { } n ? n.ToString(System.Globalization.CultureInfo.InvariantCulture) : "all")}",
-                    () => SystemDesignStoryPage.Page(story.StoryValue, story.Question, step, thinking, still)))
+                    () => SystemDesignStoryPage.Page(story.StoryValue, story.Question.Title, story.Question.Statement, step, thinking, still)))
                 {
                     Question = 0, Sections = SystemDesignStoryPage.Followed(story.StoryValue), PageOfSection = SystemDesignStoryPage.PageNumbers(story.StoryValue), ThinksFirst = true,
                 };
@@ -79,6 +79,11 @@ public sealed record PageSolution(string Title, string Category, PageSolution.Ki
                 if (build.Chapter.Format(picked) is not { } shown) return null;
                 var approach = build.Question.Solutions?.Approaches.FirstOrDefault();
                 var book = Solution(build.Chapter.Parts(shown), approach?.Files ?? [], approach?.Code ?? [], language);
+                if (build.Question.BuildStory is { Sections.Count: > 0 } story)
+                {
+                    return Book(story, build.Entry.Title, build.Question.Statement ?? "", shown, book, language, Languages(approach?.Files ?? []), pages, thinking,
+                        app.ReducesAnimations);
+                }
                 return new SolutionBook([.. book.Steps.Select(s => new ChapterStep(s.Number, s.Title, s.Title))],
                     step => pages.Page($"{shown.Id}/{book.Language}/{step ?? 0}", () => book.Page(step)))
                 {
@@ -112,6 +117,11 @@ public sealed record PageSolution(string Title, string Category, PageSolution.Ki
                 var build = room.Room;
                 if (!build.HasSolution) return null;
                 var book = build.Solution(room.Language);
+                if (room.StoryValue is { Sections.Count: > 0 } story)
+                {
+                    return Book(story, build.Problem.Title, build.Problem.Statement, build.Format, book, RawEnum.Of(room.Language), [], pages, thinking,
+                        app.ReducesAnimations);
+                }
                 return new SolutionBook([.. book.Steps.Select(s => new ChapterStep(s.Number, s.Title, s.Title))], step => build.SolutionPage(room.Language, step))
                 {
                     Format = build.Format.Title, Language = book.Language, Lacks = BuildSolution.LacksNote(RawEnum.Of(room.Language), book.Language),
@@ -121,6 +131,22 @@ public sealed record PageSolution(string Title, string Category, PageSolution.Ki
             default:
                 return null;
         }
+    }
+
+    /// A Build question's story as one of its formats shows it, read as a design question's is, with the code in `solution`'s language and
+    /// its reference project the last page.
+    public static SolutionBook Book(SystemDesignStory whole, string title, string statement, BuildFormat format, BuildSolution solution, string reader,
+        List<string> languages, SolutionPageCache pages, bool thinking, bool still)
+    {
+        var story = whole.Shown(format.Id);
+        var code = new SystemDesignStoryPage.Code(solution.Language, solution.Reference ?? [], solution.Entry);
+        return new SolutionBook(SystemDesignStoryPage.Steps(story, code), step => pages.Page(
+            $"story/{format.Id}/{code.Language}/{thinking}/{still}/{(step is { } n ? n.ToString(System.Globalization.CultureInfo.InvariantCulture) : "all")}",
+            () => SystemDesignStoryPage.Page(story, title, statement, step, thinking, still, code)))
+        {
+            Question = 0, Format = format.Title, Languages = languages, Language = code.Language, Lacks = BuildSolution.LacksNote(reader, code.Language),
+            Sections = SystemDesignStoryPage.Followed(story, code), PageOfSection = SystemDesignStoryPage.PageNumbers(story), ThinksFirst = true,
+        };
     }
 
     /// A Build chapter in the reader's code language, with the reference project the question publishes: language word to path to source,

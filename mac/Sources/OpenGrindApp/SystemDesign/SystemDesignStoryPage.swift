@@ -6,6 +6,15 @@ import OpenGrindDossier
 /// growing map at its stage. The page is the chapter's inert page; `story.js` (shared/web/story) is ours, run by the reader in the
 /// app's own script world: it shows the map's stage, holds a step's answer back under Think first, and steps staged pictures.
 enum SystemDesignStoryPage {
+    /// A Build question's code: the language its blocks are read in, and the reference project, the last page.
+    struct Code {
+        /// One of `BuildChapter.codeLanguages`.
+        var language: String
+        var reference: [String: String]
+        /// The reference's entry file, set first.
+        var entry: String?
+    }
+
     /// The sections read as pages after the question, in order. The deep dives' own heading is a heading in the list, not a page.
     static func sections(_ story: SystemDesignStory) -> [SystemDesignStory.Section] {
         story.sections.filter { $0.kind != .question && $0.kind != .goDeeper }
@@ -33,7 +42,7 @@ enum SystemDesignStoryPage {
 
     /// The reader's steps: the question (0), then a page per section, numbered on. A step's badge is its own number; any other
     /// section's is a dot. The first deep dive starts "Go deeper".
-    static func steps(_ story: SystemDesignStory) -> [ChapterStep] {
+    static func steps(_ story: SystemDesignStory, code: Code? = nil) -> [ChapterStep] {
         let pages = sections(story)
         let count = story.steps.count
         let firstDeeper = pages.firstIndex { $0.kind == .deeper }
@@ -41,8 +50,10 @@ enum SystemDesignStoryPage {
             let title = shortTitle(section)
             return ChapterStep(number: index + 1, title: title, help: "\(eyebrow(section, steps: count)) · \(title)",
                                badge: section.kind == .step ? "\(section.number ?? 0)" : "", heading: index == firstDeeper ? "Go deeper" : nil)
-        }
+        } + (hasReference(code) ? [ChapterStep(number: pages.count + 1, title: "Reference code", help: "Reference code", badge: "")] : [])
     }
+
+    private static func hasReference(_ code: Code?) -> Bool { code?.reference.isEmpty == false }
 
     /// The page of each section, by its id: where the reader opens to show one (a practice checkpoint's step).
     static func pageNumbers(_ story: SystemDesignStory) -> [String: Int] {
@@ -68,21 +79,24 @@ enum SystemDesignStoryPage {
     }
 
     /// One page (nil: every page after the question, one under another), beside the map. `thinking` holds each step's answer
-    /// back until it is asked for; `still` moves nothing.
-    static func page(_ story: SystemDesignStory, question: SystemDesignQuestion, at page: Int?, thinking: Bool, still: Bool) -> String {
+    /// back until it is asked for; `still` moves nothing. `code` is a Build question's.
+    static func page(_ story: SystemDesignStory, title: String, statement: String, at page: Int?, thinking: Bool, still: Bool,
+                     code: Code? = nil) -> String {
         let pages = sections(story)
         let count = story.steps.count
         var body = ""
         if page == 0 {
             let own = story.sections.first { $0.kind == .question }
             body = "<section class=\"page\" data-kind=\"question\" data-stage=\"-1\"><p class=\"eyebrow\">The question</p>"
-                + "<h2>\(MarkdownHTML.escape(question.title))</h2>"
-                + (own?.html ?? "<div class=\"statement\">\(MarkdownHTML.render(question.statement))</div>") + "</section>"
+                + "<h2>\(MarkdownHTML.escape(title))</h2>"
+                + (own?.html ?? "<div class=\"statement\">\(MarkdownHTML.render(statement))</div>") + "</section>"
         } else {
             let numbers = pageNumbers(story)
             let shown = page.map { at in pages.indices.contains(at - 1) ? [pages[at - 1]] : [] } ?? pages
             body = shown.map { section(story, $0, steps: count, numbers: numbers) }.joined()
+            if let code, hasReference(code), page == nil || page == pages.count + 1 { body += referencePage(story, code) }
         }
+        if let code { body = BuildChapterPage.wrapCode(BuildChapterPage.colourCode(body, language: code.language)) }
         let classes = ["story", "wide"] + (thinking ? ["thinking"] : []) + (still ? ["still"] : [])
         return """
             <!doctype html>
@@ -90,8 +104,15 @@ enum SystemDesignStoryPage {
             <meta http-equiv="Content-Security-Policy" content="\(StatementHTML.contentSecurityPolicy)">
             <meta name="color-scheme" content="light dark">
             <style>\(SystemDesignChapter.css)\n\(css)</style>\(PageTheme.slot)
-            </head><body class="\(classes.joined(separator: " "))"><main id="doc"><div class="story-grid"><article>\(body)</article>\(map(story))</div></main></body></html>
+            </head><body class="\(classes.joined(separator: " "))"\(code.map { " data-lang=\"\($0.language)\"" } ?? "")><main id="doc"><div class="story-grid"><article>\(body)</article>\(map(story))</div></main></body></html>
             """
+    }
+
+    /// A Build question's last page: the reference project, file by file, beside the whole design.
+    private static func referencePage(_ story: SystemDesignStory, _ code: Code) -> String {
+        "<section class=\"page\" data-kind=\"reference\" data-id=\"reference\" data-number=\"\" data-stage=\"\((story.map?.stages.count ?? 0) - 1)\" data-owns=\"0\">"
+            + "<p class=\"eyebrow\">The whole project</p><h2>Reference code</h2>"
+            + BuildChapterPage.referenceFiles(code.reference, entry: code.entry) + "</section>"
     }
 
     private static func section(_ story: SystemDesignStory, _ section: SystemDesignStory.Section, steps: Int,
@@ -127,8 +148,8 @@ enum SystemDesignStoryPage {
     }
 
     /// Where each page starts on the page of them all, for the reader to follow its scroll.
-    static func followed(_ story: SystemDesignStory) -> [PageSection] {
-        sections(story).indices.map { PageSection(selector: "section.page", index: $0) }
+    static func followed(_ story: SystemDesignStory, code: Code? = nil) -> [PageSection] {
+        (0 ..< sections(story).count + (hasReference(code) ? 1 : 0)).map { PageSection(selector: "section.page", index: $0) }
     }
 
     /// The page's stylesheet and script, one copy for both apps (shared/web/story).

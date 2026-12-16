@@ -1306,11 +1306,29 @@ public class WalkthroughTests
     public void ABuildLessonOpensOnTheClassesMapWhenTheBoardHasIt()
     {
         var board = new BoardData(JSONValue.Parse("""{"figures": [{"id": "classes"}, {"id": "classes-map"}]}"""));
-        var outline = LessonOutline.Of(Fixtures.BuildWalkDossier, board)!;
+        var whole = Fixtures.BuildWalkDossier;
+        whole.Teaching!.Lesson[0].Figures = ["move"];
+        whole.Teaching!.Lesson[1].Figures = ["classes:base"];
+        var outline = LessonOutline.Of(whole, board)!;
         Assert.True(outline.Steps[0].Title == "The big picture" && outline.Steps[0].Figures.SequenceEqual(["classes-map:all"]));
         Assert.StartsWith("The map of the classes is on the board, each a box with no members yet.", outline.Steps[0].Goal, StringComparison.Ordinal);
-        var noMap = LessonOutline.Of(Fixtures.BuildWalkDossier, new BoardData(JSONValue.Parse("""{"figures": [{"id": "classes"}]}""")))!;
+        var noMap = LessonOutline.Of(whole, new BoardData(JSONValue.Parse("""{"figures": [{"id": "classes"}]}""")))!;
         Assert.Equal(["classes:all"], noMap.Steps[0].Figures);   // no map on the menu: the whole class picture
+    }
+
+    [Fact]
+    public void ABuildLessonWhoseFirstStepNamesAGroupOpensTheMapOnlyThatFar()
+    {
+        var board = new BoardData(JSONValue.Parse("""{"figures": [{"id": "classes"}, {"id": "classes-map"}]}"""));
+        var outline = LessonOutline.Of(Fixtures.BuildWalkDossier, board)!;
+        // the first step names classes:base, so the opening shows the map that far and the rest comes a class at a time
+        Assert.True(outline.Steps[0].Title == "The big picture" && outline.Steps[0].Figures.SequenceEqual(["classes-map:base"]));
+        Assert.True(outline.Steps[0].Goal.StartsWith("The map's first classes are on the board", StringComparison.Ordinal) && outline.MapPart(0) is null);
+        var noMap = LessonOutline.Of(Fixtures.BuildWalkDossier, new BoardData(JSONValue.Parse("""{"figures": [{"id": "classes"}]}""")))!;
+        Assert.Equal(["classes:base"], noMap.Steps[0].Figures);
+        var all = Fixtures.BuildWalkDossier;
+        all.Teaching!.Lesson[0].Figures = ["classes:all"];
+        Assert.Equal(["classes-map:all"], LessonOutline.Of(all, board)!.Steps[0].Figures);   // naming the whole names no group
     }
 
     [Fact]
@@ -1335,7 +1353,7 @@ public class WalkthroughTests
         Assert.Equal(["The big picture", "What does the shelf remember between calls?", "Where does the rule for lending live?", "The code",
                       "Recap"], outline.Steps.Select(s => s.Title));
         Assert.True(outline.CodeStep == 3 && outline.Steps[3].Material == "the reference project, on screen");
-        Assert.True(outline.Steps[0].Figures.SequenceEqual(["classes:all"]) && outline.Steps[1].Figures.SequenceEqual(["classes:base"]));
+        Assert.True(outline.Steps[0].Figures.SequenceEqual(["classes:base"]) && outline.Steps[1].Figures.SequenceEqual(["classes:base"]));
         Assert.True(outline.Steps[^1].IsRecap);
         var noPicture = Fixtures.BuildWalkDossier;
         noPicture.Teaching!.Lesson[0].Figures = null;

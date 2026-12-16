@@ -32,6 +32,24 @@ public class SystemDesignStoryPageTests
         Assert.Equal(4, SystemDesignStoryPage.PageNumbers(Story)["shards"]);
     }
 
+    /// A Build question's story shows a format its own pages, and the reference project last.
+    [Fact]
+    public void BuildStoryPages()
+    {
+        var story = new SystemDesignStory(1, "grow-by-requirement",
+        [
+            new("question", SystemDesignStory.Section.KindType.Question, "The question", html: "<p>Hang coats.</p>"),
+            new("rack", SystemDesignStory.Section.KindType.Step, "Step 1: One rack owns the hooks", 1, "<p>The rack.</p>", map: "rack"),
+            new("go-deeper", SystemDesignStory.Section.KindType.GoDeeper, "Go deeper"),
+            new("plan", SystemDesignStory.Section.KindType.Deeper, "A two-hour round", html: "<p>The rack first.</p>", formats: ["machine-coding"]),
+        ], new SystemDesignStory.MapType("classes-map", ["rack"]));
+        var code = new SystemDesignStoryPage.Code("java", new() { ["Rack.java"] = "class Rack {}", ["CoatCheck.java"] = "class CoatCheck {}" }, "CoatCheck.java");
+        var steps = SystemDesignStoryPage.Steps(story.Shown("classic"), code);
+        Assert.Equal(["The question", "One rack owns the hooks", "Reference code"], steps.Select(s => s.Title));
+        Assert.Equal(["The question", "One rack owns the hooks", "A two-hour round", "Reference code"],
+            SystemDesignStoryPage.Steps(story.Shown("machine-coding"), code).Select(s => s.Title));
+    }
+
     /// A step shows its own stage of the map or the latest before it; the final design and after, the whole map.
     [Fact]
     public void Stages()

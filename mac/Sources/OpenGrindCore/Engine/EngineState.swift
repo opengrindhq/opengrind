@@ -352,6 +352,9 @@ struct WalkState {
     /// A written step (from 0) whose exit check was answered and whose next line was heard ending on a question: the step doesn't carry on by itself until they say something or a silence
     /// nudge is heard. Carried on 16 s after such a question, a judged lesson left it unanswered (13 Dec).
     var questionWaitsIn: Int?
+    /// The figure parts whose show or add reached the board (`diagram:cache`), so a written step's part is lit once
+    /// (`InterviewEngine.mapPartHeld`).
+    var shownParts: Set<String> = []
 
     init(outline: LessonOutline, asks: Bool = false) { self.outline = outline; self.asks = asks }
 

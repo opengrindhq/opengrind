@@ -15,9 +15,17 @@ struct StatementView: View {
     @Environment(\.statementSize) private var size
     @Environment(\.colorScheme) private var colorScheme
     @State private var measuredHeight: CGFloat = 0
+    /// The page last drawn. Another statement can make the same page (the same words, a line's end fewer), which isn't loaded again:
+    /// that statement is drawn already.
+    @State private var drawnPage: String?
 
     var body: some View {
         let page = StatementHTML.page(content, style: style, size: size)
+        web(page, onDrawn: onDrawn.map { report in { drawnPage = page; report() } })
+            .onChange(of: content) { if drawnPage == page { onDrawn?() } }
+    }
+
+    @ViewBuilder private func web(_ page: String, onDrawn: (() -> Void)?) -> some View {
         // Read here, so this view is redrawn when the colour theme changes; the web view puts it into the open page.
         let theme = ColorTheme.current
         switch style {

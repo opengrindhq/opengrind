@@ -39,11 +39,20 @@ const transparent = (c) => !c || c === "transparent" || c === "none";
  * last stage. With at, only that stage is drawn, in the whole figure's frame, so every stage has the same size.
  *
  * @param {object} figure a format-1 figure, its words already filled in
- * @param {{id: string, label: string, at?: string}} options id: unique on the page, it prefixes the glyph ids; label: what a
- *   screen reader says; at: a reveal group's id, to draw the figure as it stands there
+ * @param {{id: string, label: string, at?: string, wide?: boolean}} options id: unique on the page, it prefixes the glyph ids; label: what a
+ *   screen reader says; at: a reveal group's id, to draw the figure as it stands there; wide: the page has no map beside the figure, so it keeps the
+ *   way it reads best when that is wider than the text's column
  * @returns {{svg?: string, width?: number, height?: number, stages?: string[], problems: string[]}}
  */
-export function sketch(figure, { id, label, at, values, figures = [] }) {
+export function sketch(figure, { id, label, at, values, figures = [], wide = false }) {
+  return drawLaid(lay(figure, { values, figures, wide }), { id, label, at });
+}
+
+/**
+ * The slow half of `sketch`: the figure laid out and inked at every stage. It doesn't depend on `at`, so a caller that draws one
+ * figure at each of its stages lays it out once and calls drawLaid for each (page/serve.mjs).
+ */
+export function lay(figure, { values, figures = [], wide = false } = {}) {
   // values: the question's estimates by id, and their words as the page writes them (estimateTexts); figures: the question's
   // other figures, which a part's of names (a sequence's actor that is a node of the system).
   const session = { room: "page", facts: null, values: values ?? { estimates: {} }, figures: [figure, ...figures] };
@@ -51,14 +60,12 @@ export function sketch(figure, { id, label, at, values, figures = [] }) {
   if (staged.refuse) return { problems: [`the board can't draw it: ${staged.refuse.code}${staged.refuse.hint ? ` (${staged.refuse.hint})` : ""}`] };
   const { list, stateOf, leaves } = staged;
   const first = list[0];
-  const laid = laidStaged(staged, layout, { room: "page", plan: revealPlan(first), leaves });
+  const laid = laidStaged(staged, layout, { room: "page", wide, plan: revealPlan(first), leaves });
   if (laid.refuse) return { problems: [`the board can't lay it out: ${laid.refuse.code}`] };
   const problems = [];
   // A system network is drawn in the system look, unless it asks for the clean one.
   if (figure.form === "network" && figure.look !== "clean" && !laid.items.some((it) => it.sketch)) problems.push("the board draws it plain, not in the system look");
   const groups = first.groups;
-  const only = at === undefined ? null : groups.findIndex((g) => g.id === at);
-  if (only === -1) return { problems: [`the figure has no reveal group ${at}`] };
   const byKey = new Map(first.parts.map((p) => [p.key, p]));
   const inOf = (key) => byKey.get(key)?.group ?? 0;
   const outOf = (key) => leaves.get(key) ?? Infinity;
@@ -75,9 +82,11 @@ export function sketch(figure, { id, label, at, values, figures = [] }) {
   );
   const spanOf = (part) => markSpan.get(part) ?? [inOf(part), outOf(part)];
   const stages = groups.map((_, s) => s);
-  // A grid, a row, a chart and every other plain form are in the plain pen, as a lesson draws them; the system look has its own colours.
+  // A grid, a row, a chart and every other plain form are in the plain pen, as a lesson draws them, and so are tables drawn by
+  // hand; the system look has its own colours.
   const was = plainPen();
-  setPlainPen(figure.form !== "network" || was);
+  const handTables = figure.look === "sketch" && figure.network?.style === "tables";
+  setPlainPen(figure.form !== "network" || handTables || was);
   const drawn = [];
   try {
     for (const s of stages) {
@@ -96,8 +105,15 @@ export function sketch(figure, { id, label, at, values, figures = [] }) {
   } finally {
     setPlainPen(was);
   }
-  const ids = groups.map((g) => g.id);
-  return { ...draw(drawn, { id, label, only, ids }), problems, stages: ids };
+  return { drawn, ids: groups.map((g) => g.id), problems };
+}
+
+/** What `lay` gave as one SVG: the whole figure, or with `at` one stage of it. It changes nothing it is given. */
+export function drawLaid({ drawn, ids, problems }, { id, label, at }) {
+  if (!drawn) return { problems: [...problems] };
+  const only = at === undefined ? null : ids.indexOf(at);
+  if (only === -1) return { problems: [`the figure has no reveal group ${at}`] };
+  return { ...draw(drawn, { id, label, only, ids }), problems: [...problems], stages: [...ids] };
 }
 
 /**
@@ -346,6 +362,11 @@ function arrowhead(el, shape, position, kind, options) {
   const [x4, y4] = rotate([xs, ys], [x2, y2], angle);
   if (kind === "triangle" || kind === "triangle_outline") {
     return [generator.polygon([[x2, y2], [x3, y3], [x4, y4], [x2, y2]], { ...options, fill: kind === "triangle_outline" ? "#ffffff" : el.strokeColor, fillStyle: "solid", roughness: Math.min(1, options.roughness || 0) })];
+  }
+  if (kind === "diamond" || kind === "diamond_outline") {
+    // Twice as long as it is wide at its middle, its tip on the box: what a class owns or holds, marked at the owner.
+    const tail = [x2 - nx * minSize * 2, y2 - ny * minSize * 2];
+    return [generator.polygon([[x2, y2], [x3, y3], tail, [x4, y4], [x2, y2]], { ...options, fill: kind === "diamond_outline" ? "#ffffff" : el.strokeColor, fillStyle: "solid", roughness: Math.min(1, options.roughness || 0) })];
   }
   options.roughness = Math.min(1, options.roughness || 0);
   return [generator.line(x3, y3, x2, y2, options), generator.line(x4, y4, x2, y2, options)];

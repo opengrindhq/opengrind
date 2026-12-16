@@ -96,7 +96,7 @@ dotnet build OpenGrind.App/OpenGrind.App.csproj
 Start with [AGENTS.md](AGENTS.md). It's for people and coding agents alike, and says what to read and run for each kind of change:
 
 - Add or fix a question: [docs/catalog-format.md](docs/catalog-format.md)
-- Write a system design or Build solution, or an app task: [docs/writing-solutions.md](docs/writing-solutions.md)
+- Write a design question, start to finish: [docs/writing-stories.md](docs/writing-stories.md), then the page for [system design](docs/writing-hld.md), [low-level design](docs/writing-lld.md) or [ML](docs/writing-ml.md)
 - Change the apps: [docs/two-apps.md](docs/two-apps.md) and [docs/mac/](docs/mac/)
 - Change a diagram or a button on this page: edit its spec in [docs/diagrams/specs/](docs/diagrams/specs/), then `jobs/local/local.sh diagrams`
 

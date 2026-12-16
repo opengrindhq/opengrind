@@ -6,7 +6,9 @@ is a problem, so the page never holds something a reader would show differently.
 
 Blocks: a paragraph; a list (`- ` or `1. `, one level, a line indented by two spaces carries on the item); a pipe table; a
 fenced code block (sql, json or text); `> Think first: <question>` on one line; a `> Know first:` box; a line holding only
-`{{figure: id}}`, `{{figure: id@group}}`, `{{levels}}` or `{{check-yourself}}`.
+`{{figure: id}}`, `{{figure: id@group}}`, `{{levels}}`, `{{check-yourself}}` or `{{all-numbers}}`.
+A Build question's only: a java block followed at once by its python twin, read as one block; a line holding only
+`{{code: Class}}`, `{{code: Class.method}}` or `{{timeplan}}`.
 Inline: **bold**, *italic*, `code`, [text](pattern:<id>), {{id}} (a number), {{fig:id}} ("Figure N").
 """
 import html
@@ -15,13 +17,15 @@ import re
 HEADING = re.compile(r"^(#{2,3}) (.+?) \{#([a-z][a-z0-9-]*)\}\s*$")
 ANY_HEADING = re.compile(r"^#{1,6}\s")
 FIGURE_LINE = re.compile(r"^\{\{figure: *([a-z][a-z0-9_-]*)(?:@([a-z][a-z0-9_-]*))?\}\}$")
-FILLED = re.compile(r"^\{\{(levels|check-yourself)\}\}$")
+FILLED = re.compile(r"^\{\{(levels|check-yourself|all-numbers|timeplan)\}\}$")
+CODE_LINE = re.compile(r"^\{\{code: *([A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)?)\}\}$")
 THINK = re.compile(r"^> Think first: (.+)$")
 KNOW = re.compile(r"^> Know first: ?(.*)$")
 BULLET = re.compile(r"^- (.+)$")
 NUMBERED = re.compile(r"^(\d+)\. (.+)$")
 FENCE = re.compile(r"^```([a-z]*)\s*$")
 LANGUAGES = ("sql", "json", "text")
+TWINS = ("java", "python")   # one block in each of the reader's code languages
 NUMBER = re.compile(r"\{\{([a-z][a-z0-9_]*)\}\}")
 FIG = re.compile(r"\{\{fig:([a-z][a-z0-9_-]*)\}\}")
 LINK = re.compile(r"\[([^\]]+)\]\(([^)\s]*)\)")
@@ -82,9 +86,13 @@ def _blocks(body, start):
                 i += 1
             if i == len(body):
                 problems.append(f"line {n}: a code block that never ends")
-            if lang not in LANGUAGES:
+            if lang not in LANGUAGES + TWINS:
                 problems.append(f"line {n}: a code block says its language, one of {', '.join(LANGUAGES)}")
-            blocks.append({"kind": "code", "lang": lang or "text", "text": "\n".join(code), "line": n})
+            before = blocks[-1] if blocks else {}
+            if lang == "python" and before.get("lang") == "java" and "python" not in before:
+                before["python"] = "\n".join(code)
+            else:
+                blocks.append({"kind": "code", "lang": lang or "text", "text": "\n".join(code), "line": n})
             i += 1
             continue
         if m := THINK.match(line):
@@ -107,6 +115,10 @@ def _blocks(body, start):
             continue
         if m := FILLED.match(line.strip()):
             blocks.append({"kind": m.group(1), "line": n})
+            i += 1
+            continue
+        if m := CODE_LINE.match(line.strip()):
+            blocks.append({"kind": "reference", "name": m.group(1), "line": n})
             i += 1
             continue
         if line.startswith("|"):
@@ -150,6 +162,8 @@ def _blocks(body, start):
             i += 1
         blocks.append({"kind": "p", "text": " ".join(para), "line": n})
     for b in blocks:
+        if b.get("lang") in TWINS and "python" not in b:
+            problems.append(f"line {b['line']}: code in {b['lang']} with no twin: a ```java block, then at once its ```python block")
         for t in block_texts(b):
             if RAW_HTML.search(_no_code(t)):
                 problems.append(f"line {b['line']}: no HTML in solution.md: {t[:50]}")
@@ -158,7 +172,7 @@ def _blocks(body, start):
 
 def _starts_block(line):
     return bool(FENCE.match(line) or line.startswith(">") or line.startswith("|") or BULLET.match(line) or NUMBERED.match(line)
-                or FIGURE_LINE.match(line.strip()) or FILLED.match(line.strip()) or HEADING.match(line))
+                or FIGURE_LINE.match(line.strip()) or FILLED.match(line.strip()) or CODE_LINE.match(line.strip()) or HEADING.match(line))
 
 
 def _no_code(text):

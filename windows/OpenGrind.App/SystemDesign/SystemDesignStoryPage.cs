@@ -12,6 +12,10 @@ public static partial class SystemDesignStoryPage
 {
     private static readonly CultureInfo Invariant = CultureInfo.InvariantCulture;
 
+    /// A Build question's code: the language its blocks are read in (one of `BuildChapter.CodeLanguages`), and the reference project,
+    /// the last page, its entry file first.
+    public sealed record Code(string Language, Dictionary<string, string> Reference, string? Entry = null);
+
     /// The sections read as pages after the question, in order. The deep dives' own heading is a heading in the list, not a page.
     public static List<SystemDesignStory.Section> Sections(SystemDesignStory story) =>
         [.. story.Sections.Where(s => s.Kind != SystemDesignStory.Section.KindType.Question && s.Kind != SystemDesignStory.Section.KindType.GoDeeper)];
@@ -43,7 +47,7 @@ public static partial class SystemDesignStoryPage
 
     /// The reader's steps: the question (0), then a page per section, numbered on. A step's badge is its own number; any other
     /// section's is a dot. The first deep dive starts "Go deeper".
-    public static List<ChapterStep> Steps(SystemDesignStory story)
+    public static List<ChapterStep> Steps(SystemDesignStory story, Code? code = null)
     {
         var pages = Sections(story);
         var count = story.Steps.Count;
@@ -56,8 +60,11 @@ public static partial class SystemDesignStoryPage
                 Badge: section.Kind == SystemDesignStory.Section.KindType.Step ? (section.Number ?? 0).ToString(Invariant) : "",
                 Heading: index == firstDeeper ? "Go deeper" : null);
         }));
+        if (HasReference(code)) steps.Add(new ChapterStep(pages.Count + 1, "Reference code", "Reference code", Badge: ""));
         return steps;
     }
+
+    private static bool HasReference(Code? code) => code is { Reference.Count: > 0 };
 
     /// The page of each section, by its id: where the reader opens to show one (a practice checkpoint's step).
     public static Dictionary<string, int> PageNumbers(SystemDesignStory story)
@@ -101,8 +108,8 @@ public static partial class SystemDesignStoryPage
 
 #if !OG_PURE
     /// One page (null: every page after the question, one under another), beside the map. `thinking` holds each step's answer
-    /// back until it is asked for; `still` moves nothing.
-    public static string Page(SystemDesignStory story, SystemDesignQuestion question, int? page, bool thinking, bool still)
+    /// back until it is asked for; `still` moves nothing. `code` is a Build question's.
+    public static string Page(SystemDesignStory story, string title, string statement, int? page, bool thinking, bool still, Code? code = null)
     {
         var pages = Sections(story);
         var count = story.Steps.Count;
@@ -111,14 +118,16 @@ public static partial class SystemDesignStoryPage
         {
             var own = story.Sections.FirstOrDefault(s => s.Kind == SystemDesignStory.Section.KindType.Question);
             body = "<section class=\"page\" data-kind=\"question\" data-stage=\"-1\"><p class=\"eyebrow\">The question</p>"
-                + $"<h2>{MarkdownHTML.Escape(question.Title)}</h2>"
-                + (own?.Html ?? $"<div class=\"statement\">{MarkdownHTML.Render(question.Statement)}</div>") + "</section>";
+                + $"<h2>{MarkdownHTML.Escape(title)}</h2>"
+                + (own?.Html ?? $"<div class=\"statement\">{MarkdownHTML.Render(statement)}</div>") + "</section>";
         }
         else
         {
             var shown = page is { } at ? (at - 1 >= 0 && at - 1 < pages.Count ? [pages[at - 1]] : []) : pages;
             body = string.Concat(shown.Select(s => Section(story, s, count)));
+            if (code is not null && HasReference(code) && (page is null || page == pages.Count + 1)) body += ReferencePage(story, code);
         }
+        if (code is not null) body = BuildChapterPage.WrapCode(BuildChapterPage.ColourCode(body, code.Language));
         List<string> classes = ["story", "wide"];
         if (thinking) classes.Add("thinking");
         if (still) classes.Add("still");
@@ -129,9 +138,15 @@ public static partial class SystemDesignStoryPage
             <meta name="color-scheme" content="light dark">
             <style>{SystemDesignChapter.Css}
             {Css}</style>{PageTheme.Slot}
-            </head><body class="{string.Join(" ", classes)}"><main id="doc"><div class="story-grid"><article>{body}</article>{Map(story)}</div></main></body></html>
+            </head><body class="{string.Join(" ", classes)}"{(code is null ? "" : $" data-lang=\"{code.Language}\"")}><main id="doc"><div class="story-grid"><article>{body}</article>{Map(story)}</div></main></body></html>
             """;
     }
+
+    /// A Build question's last page: the reference project, file by file, beside the whole design.
+    private static string ReferencePage(SystemDesignStory story, Code code) =>
+        $"<section class=\"page\" data-kind=\"reference\" data-id=\"reference\" data-number=\"\" data-stage=\"{((story.Map?.Stages.Count ?? 0) - 1).ToString(Invariant)}\" data-owns=\"0\">"
+            + "<p class=\"eyebrow\">The whole project</p><h2>Reference code</h2>"
+            + BuildChapterPage.ReferenceFiles(code.Reference, code.Entry) + "</section>";
 
     private static string Section(SystemDesignStory story, SystemDesignStory.Section section, int steps)
     {
@@ -171,8 +186,8 @@ public static partial class SystemDesignStoryPage
     }
 
     /// Where each page starts on the page of them all, for the reader to follow its scroll.
-    public static List<PageSection> Followed(SystemDesignStory story) =>
-        [.. Sections(story).Select((_, i) => new PageSection("section.page", i))];
+    public static List<PageSection> Followed(SystemDesignStory story, Code? code = null) =>
+        [.. Enumerable.Range(0, Sections(story).Count + (HasReference(code) ? 1 : 0)).Select(i => new PageSection("section.page", i))];
 
     /// The page's stylesheet and script, one copy for both apps (shared/web/story).
     public static string Css => css ??= Resource("story.css");

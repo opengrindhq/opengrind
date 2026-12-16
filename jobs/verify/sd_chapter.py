@@ -398,7 +398,7 @@ def _dive_problems(dives, figures):
     for dive in dives:
         title = re.sub(r"<.*", "", dive, flags=re.S)[:40]
         names = re.findall(r'data-figure="([^"]+)"', dive)
-        if not any(figures.get(n, {}).get("kind") in ("graph", "sequence", "cells", "bars", "bands") for n in names) and "<svg" not in dive:
+        if not any(figures.get(n, {}).get("kind") in ("graph", "sequence", "cells", "bars", "bands", "picture") for n in names) and "<svg" not in dive:
             fails.append(f"deep dive '{title}' needs a diagram")
         if 'class="compare"' not in dive:
             fails.append(f"deep dive '{title}' needs a table comparing its options")
@@ -449,8 +449,8 @@ def _ml_standard_problems(html, sol, figures, flows, read, written_figures=False
         fails.append("step 1 needs two tables of its own: the goal turned into a label, and the metrics offline and online")
     if "schema" not in kinds(2):
         fails.append("step 2 needs a schema figure: what one training example holds")
-    if "graph" not in kinds(2):
-        fails.append("step 2 needs a graph figure: how logs become labels and features, in batch and at request time")
+    if not {"graph", "picture"} & set(kinds(2)):
+        fails.append("step 2 needs a graph or a picture figure: how logs become labels and features, in batch and at request time")
     three = steps.get(3, "")
     if not written_figures and "data-system" not in three:
         fails.append("step 3 needs the whole system")

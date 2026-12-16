@@ -56,6 +56,14 @@ struct BuildChapterPageTests {
         #expect(BuildChapterPage.page(parts, language: "cpp").contains(#"<body data-lang="python">"#), "the reference has no C++")
     }
 
+    /// A sketch is centred by moving it back half its width, so a Build page must keep the half-way margin it starts from.
+    @Test func aSketchStaysCentredOnABuildPage() throws {
+        let css = BuildChapterPage.css
+        let figures = try #require(css.range(of: "article.build figure, article.build figure.table {"))
+        let sketch = try #require(css.range(of: "article.build figure.sketch { margin-left: 50%; margin-right: 0; }"))
+        #expect(figures.lowerBound < sketch.lowerBound)
+    }
+
     @Test func eachTableGetsABoxThatScrollsOnItsOwn() {
         let part = BuildChapter.Part(part: "choices", title: "Choices", html: "<table class=\"compare\"><tr><td>a</td></tr></table><p>b</p>")
         let page = BuildChapterPage.page([part], language: "python")

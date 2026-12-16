@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { sketch } from "../../page/sketch.js";
+import { drawLaid, lay, sketch } from "../../page/sketch.js";
 
 const figure = {
   format: 1,
@@ -111,4 +111,38 @@ test("a picture's text shape fills its placeholders, and a network's labels foll
   assert.deepEqual(whole.problems, []);
   assert.match(whole.svg, /data-stages="a b"/);
   assert.notEqual(sketch(net, { id: "n1", label: "jobs", at: "a" }).svg, sketch(net, { id: "n1", label: "jobs", at: "b" }).svg);
+});
+
+test("tables drawn by hand are in plain ink, not the accent", () => {
+  const tables = {
+    format: 1, id: "rows", form: "network", look: "sketch", title: "One row",
+    network: { style: "tables", nodes: [{ id: "payments", label: "payments", compartments: [{ title: "columns", lines: [{ text: "id", sub: "string", badge: "pk" }] }] }] },
+  };
+  const got = sketch(tables, { id: "t1", label: "One row" });
+  assert.deepEqual(got.problems, []);
+  assert.doesNotMatch(got.svg, /#5146f5/i);
+});
+
+test("a class that owns another wears a filled diamond, one that holds another a hollow one", () => {
+  const heads = (kind) => {
+    const svg = sketch({
+      format: 1, id: "classes", form: "network", look: "sketch", title: "Two classes",
+      network: { style: "classes", nodes: [{ id: "shelf", label: "Shelf" }, { id: "box", label: "Box" }], edges: [{ from: "shelf", to: "box", kind }] },
+    }, { id: "c1", label: "Two classes" }).svg;
+    return svg;
+  };
+  const [owns, holds, knows] = ["owns", "holds", "knows"].map(heads);
+  assert.notEqual(owns, holds);
+  assert.match(holds, /fill="#ffffff"/i, "hollow, so the line does not show through");
+  assert.ok((owns.match(/<path/g) ?? []).length > 0 && owns !== knows);
+});
+
+test("a figure laid out once draws each of its stages as a fresh layout does", () => {
+  const staged = { ...figure, reveal: [{ id: "take", show: ["app", "gw", "orders", "db"] }, { id: "read", show: ["reads"] }, { id: "tell", show: ["q"] }] };
+  const laid = lay(staged);
+  for (const at of ["take", "read", "tell", undefined, "take", "nowhere"]) {
+    const options = { id: "f1", label: "The whole system", ...(at ? { at } : {}) };
+    assert.deepEqual(drawLaid(laid, options), sketch(staged, options), String(at));
+  }
+  assert.ok(drawLaid(laid, { id: "f1", label: "x", at: "read" }).svg);
 });

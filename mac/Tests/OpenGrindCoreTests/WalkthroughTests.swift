@@ -1132,11 +1132,27 @@ extension WalkthroughTests {
 
     @Test func aBuildLessonOpensOnTheClassesMapWhenTheBoardHasIt() throws {
         let board = BoardData(facts: ["figures": [["id": "classes"], ["id": "classes-map"]]])
-        let outline = try #require(LessonOutline(dossier: Fixtures.buildWalkDossier, board: board))
+        var whole = Fixtures.buildWalkDossier
+        whole.teaching?.lesson[0].figures = ["move"]
+        whole.teaching?.lesson[1].figures = ["classes:base"]
+        let outline = try #require(LessonOutline(dossier: whole, board: board))
         #expect(outline.steps[0].title == "The big picture" && outline.steps[0].figures == ["classes-map:all"])
         #expect(outline.steps[0].goal.hasPrefix("The map of the classes is on the board, each a box with no members yet."))
-        let noMap = try #require(LessonOutline(dossier: Fixtures.buildWalkDossier, board: BoardData(facts: ["figures": [["id": "classes"]]])))
+        let noMap = try #require(LessonOutline(dossier: whole, board: BoardData(facts: ["figures": [["id": "classes"]]])))
         #expect(noMap.steps[0].figures == ["classes:all"], "no map on the menu: the whole class picture")
+    }
+
+    @Test func aBuildLessonWhoseFirstStepNamesAGroupOpensTheMapOnlyThatFar() throws {
+        let board = BoardData(facts: ["figures": [["id": "classes"], ["id": "classes-map"]]])
+        let outline = try #require(LessonOutline(dossier: Fixtures.buildWalkDossier, board: board))
+        #expect(outline.steps[0].title == "The big picture" && outline.steps[0].figures == ["classes-map:base"],
+                "the first step names classes:base, so the opening shows the map that far and the rest comes a class at a time")
+        #expect(outline.steps[0].goal.hasPrefix("The map's first classes are on the board") && outline.mapPart(at: 0) == nil)
+        let noMap = try #require(LessonOutline(dossier: Fixtures.buildWalkDossier, board: BoardData(facts: ["figures": [["id": "classes"]]])))
+        #expect(noMap.steps[0].figures == ["classes:base"])
+        var all = Fixtures.buildWalkDossier
+        all.teaching?.lesson[0].figures = ["classes:all"]
+        #expect(LessonOutline(dossier: all, board: board)?.steps[0].figures == ["classes-map:all"], "naming the whole names no group")
     }
 
     @Test func aBuildLessonsStepsShowTheClassPictureOnTheMapAndEndOnIt() throws {
@@ -1157,7 +1173,7 @@ extension WalkthroughTests {
         #expect(outline.steps.map(\.title) == ["The big picture", "What does the shelf remember between calls?",
                                                 "Where does the rule for lending live?", "The code", "Recap"])
         #expect(outline.codeStep == 3 && outline.steps[3].material == "the reference project, on screen")
-        #expect(outline.steps[0].figures == ["classes:all"] && outline.steps[1].figures == ["classes:base"])
+        #expect(outline.steps[0].figures == ["classes:base"] && outline.steps[1].figures == ["classes:base"])
         #expect(outline.steps.last?.isRecap == true)
         var noPicture = Fixtures.buildWalkDossier
         noPicture.teaching?.lesson[0].figures = nil

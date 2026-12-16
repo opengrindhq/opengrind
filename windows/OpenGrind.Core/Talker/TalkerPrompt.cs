@@ -108,7 +108,7 @@ public sealed partial record TalkerPrompt
         if (PromptName.Steps(config))
         {
             // A written lesson (a story question's) has its own: its steps are taught as written, with an exit check each.
-            var written = design && config.Dossier.Teaching?.IsStory == true;
+            var written = config.Dossier.Teaching?.IsStory == true;
             values["EACH_STEP"] = PromptLibrary.Part(written ? "learn-steps-each-story" : "learn-steps-each");
             values["QUESTIONS"] = QuestionTest(thinker: false);
         }
