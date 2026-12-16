@@ -10,13 +10,6 @@ public abstract record QuestionMenuItem
     public sealed record Command(string Title, Action Run, bool Checked = false, bool Enabled = true, bool Destructive = false) : QuestionMenuItem;
     public sealed record Submenu(string Title, List<QuestionMenuItem> Items) : QuestionMenuItem;
     public sealed record Separator : QuestionMenuItem;
-
-    public string? Title => this switch
-    {
-        Command a => a.Title,
-        Submenu s => s.Title,
-        _ => null,
-    };
 }
 
 public sealed partial class AppModel

@@ -117,11 +117,21 @@ export function replay(trace, walk) {
   if (kind === "loop") starts = frames.map((f, i) => i).filter((i) => Object.hasOwn(frames[i], "loop") && follows[i] && (walk.loop ?? frames[i].of ?? 0) === (frames[i].of ?? 0));
   else if (kind === "call") starts = frames.map((f, i) => i).filter((i) => frames[i].enter && follows[i]);
   const last = frames.length - 1;
-  const ends = new Set(starts.slice(0, -1).map((at, n) => Math.min(starts[n + 1] - 1, endsAt.get(runsIn[at]) ?? last)));
+  // A pass of one loop also ends before the next pass of a loop written before it in the same call: the loop round it moving
+  // on belongs to the next step, so an inner pass never ends on the outer loop's next row.
+  const outer = (at, upto) => {
+    if (kind !== "loop" || walk.loop == null) return upto;
+    for (let j = at + 1; j <= upto; j += 1) {
+      if (Object.hasOwn(frames[j], "loop") && runsIn[j] === runsIn[at] && (frames[j].of ?? 0) < (frames[at].of ?? 0)) return j - 1;
+    }
+    return upto;
+  };
+  const ends = new Set(starts.slice(0, -1).map((at, n) => outer(at, Math.min(starts[n + 1] - 1, endsAt.get(runsIn[at]) ?? last))));
   if (starts.length) ends.add(last);
   if (kind === "line") frames.forEach((_, i) => ends.add(i));
-  // A walk by change or by line opens on the first frame (figure.json steps.start).
-  const opens = kind === "loop" || kind === "call" ? (starts.length ? starts[0] : frames.length) : 0;
+  // A walk by line opens on the first frame; one by change opens at its first watched write, so the start shows the state
+  // after every frame before it, the call's arguments among them (figure.json steps.start).
+  const opens = kind === "loop" || kind === "call" ? (starts.length ? starts[0] : frames.length) : kind === "change" ? -1 : 0;
   const watch = kind === "change" ? walk.watch ?? [] : [];
   const state = { stack: [], heap: {}, calls: [], leaving: 0, written: new Set(), wrote: new Set(), read: new Set() };
   const steps = [];
@@ -133,19 +143,37 @@ export function replay(trace, walk) {
     state.read = new Set();
   };
   frames.forEach((frame, i) => {
-    if (i === opens) keep(i - 1);
+    let body = frame;
+    if (i === opens) {
+      // A loop that opens on the frame that enters the call: the start shows the call's arguments, not an empty board.
+      if (kind === "loop" && frame.enter) {
+        const { enter, new: made, line } = frame;
+        applyFrame(state, { line, enter, ...(made ? { new: made } : {}) });
+        body = Object.fromEntries(Object.entries(frame).filter(([k]) => k !== "enter" && k !== "new"));
+      }
+      keep(i - 1);
+    }
     const before = kind === "change" ? reach(state, watch) : null;
-    applyFrame(state, frame);
+    const was = kind === "change" && !steps.length ? structuredClone(state) : null;
+    applyFrame(state, body);
     const places = Object.keys(frame.set ?? {});
     for (const place of places) state.wrote.add(place);
     for (const place of frame.read ?? []) state.read.add(place);
     if (kind === "change") {
       // A step ends at each frame that writes a watched variable or a place reached from one (steps.change).
       const inside = new Set([...before, ...reach(state, watch)]);
-      if (places.some((p) => watch.includes(p) || inside.has(placeParts(p)[0]))) keep(i);
+      if (places.some((p) => watch.includes(p) || inside.has(placeParts(p)[0]))) {
+        if (was) {
+          steps.push({ state: was, from: 0, to: i - 1 });
+          from = i;
+          state.wrote = new Set(places);
+          state.read = new Set(frame.read ?? []);
+        }
+        keep(i);
+      }
     } else if (ends.has(i) && i >= opens) keep(i);
   });
-  if (opens === frames.length) keep(frames.length - 1);
+  if (opens === frames.length || !steps.length) keep(frames.length - 1);
   return steps;
 }
 
