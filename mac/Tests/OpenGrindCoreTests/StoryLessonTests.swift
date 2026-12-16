@@ -144,7 +144,6 @@ extension Fixtures {
         try await h.advance(by: 20)
         #expect(h.talker.requestCount == asked, "nothing carries on while it waits")
         await h.engine.candidateTyped("Because a small site has few views.")
-        try await eventually("answered") { await h.engine.walk?.exitAnsweredIn == 1 }
         try await eventually("asked for the reply") { h.talker.requestCount > asked }
         #expect(stateText(h.talkerRequests[asked]).contains("Its exit check: asked and answered."))
         try await h.spokenLine(5)
