@@ -4,7 +4,7 @@ Every tank has two walls, but we don't know which two are best. A wide tank may 
 
 The simplest way is to measure them all. For walls at positions `i` and `j`, the tank holds `(j - i) × min(heights[i], heights[j])`. Try every pair and keep the largest.
 
-The picture below walks the first example, one left wall at a time. The shaded stretch covers the partners tried in that step.
+The picture below walks the first example, one left wall at a time. The grid beside the walls has a cell for every pair: row is the left wall, column the right one. Each step fills one row.
 
 <figure data-figure="every-pair"></figure>
 
@@ -22,7 +22,7 @@ That wall is finished. The picture below shows the widest tank, then crosses out
 
 So measure the tank between the two ends, then step past the shorter one. Repeat until the ends meet, keeping the best amount. Moving two ends toward each other like this is called two pointers.
 
-In the picture below, each step measures the tank between the two tinted ends. The shaded stretch is what's still in play, and the cross marks the wall dropped next.
+The picture below runs this on the first example. Each step draws the water between the two ends, up to the shorter wall, and works out how much it holds. Then it crosses out the shorter wall. In the grid of pairs, the measured pair turns blue and every pair the dropped wall was still in is crossed out with it. Brute force filled all fifteen cells; here five measurements rule out the rest.
 
 <figure data-figure="close-in"></figure>
 
