@@ -4,7 +4,7 @@ formats/question-figures.schema.json fixes the file's shape and formats/question
 
     written(folder)            whether the folder keeps its figures this way
     figures(folder)            the figures as the board reads them: stamped, given their values, and with a map of each class diagram
-    table_values(folder, doc)  an SQL question's tables block run in sqlite: {name: rows}, or {name: error sentence} for one that fails
+    table_values(folder, doc)  an SQL question's tables block run in sqlite: {name: rows, or one cell}, or {name: Refused} for one that fails
     problems(folder, context)  why the file would be refused, as sentences; [] when it passes
 
 Nothing here names a question or a track: what a figure is follows from its form, its style and its ids.
@@ -188,10 +188,15 @@ def _dataset(folder, name):
     return next((d["sql"] for d in sets or [] if d.get("id") == name), None)
 
 
+class Refused(str):
+    """Why a query of a tables block gave nothing: kept apart from a cell that is itself a word."""
+
+
 def table_values(folder, doc):
     """An SQL question's tables block (formats/question-figures.json tables): each query run on its dataset over schema.sql, by
     sqlite, as {name: rows}, a row being a list of its cells (NULL is the word NULL, so a table shows it). A query that can't run gives its error sentence in
-    place of rows, under the same name, so problems() says why and figures() leaves it out. {} with no block."""
+    place of rows, under the same name, so problems() says why and figures() leaves it out. A query marked value gives its one
+    cell instead of rows, for a sentence that names a row's value. {} with no block."""
     block = (doc or {}).get("tables")
     if not block:
         return {}
@@ -200,21 +205,26 @@ def table_values(folder, doc):
     out = {}
     for name, query in (block.get("queries") or {}).items():
         sql, dataset = (query, block.get("dataset")) if isinstance(query, str) else (query.get("sql"), query.get("dataset", block.get("dataset")))
+        one = isinstance(query, dict) and query.get("value")
         rows = _dataset(folder, dataset)
         if schema is None:
-            out[name] = "the question has no schema.sql, so tables has nothing to run on"
+            out[name] = Refused("the question has no schema.sql, so tables has nothing to run on")
             continue
         if rows is None:
-            out[name] = f"names dataset {dataset}, which tests/datasets.yaml does not hold"
+            out[name] = Refused(f"names dataset {dataset}, which tests/datasets.yaml does not hold")
             continue
         conn = sqlite3.connect(":memory:")
         try:
             conn.executescript(schema)
             conn.executescript(rows)
             conn.execute("PRAGMA query_only = ON")
-            out[name] = [["NULL" if v is None else v for v in r] for r in conn.execute(sql).fetchall()]
+            got = [["NULL" if v is None else v for v in r] for r in conn.execute(sql).fetchall()]
+            if one and (len(got) != 1 or len(got[0]) != 1):
+                out[name] = Refused(f"is marked value but gives {len(got)} rows of {len(got[0]) if got else 0} cells on {dataset}, not one cell")
+            else:
+                out[name] = got[0][0] if one else got
         except sqlite3.Error as e:
-            out[name] = f"does not run on {dataset}: {e}"
+            out[name] = Refused(f"does not run on {dataset}: {e}")
         finally:
             conn.close()
     return out
@@ -231,9 +241,9 @@ def table_problems(folder, doc, tables):
     for name in sorted(set(tables) & set(doc.get("given") or {})):
         out.append(f"{FILE} tables.queries.{name}: given has a value of the same name; a name is chosen or computed, not both")
     for name, got in tables.items():
-        if isinstance(got, str):
+        if isinstance(got, Refused):
             out.append(f"{FILE} tables.queries.{name}: {got}")
-        elif not got:
+        elif isinstance(got, list) and not got:
             out.append(f"{FILE} tables.queries.{name}: returns no rows, so there is nothing to draw")
     for name, query in (block.get("queries") or {}).items():
         sql = query if isinstance(query, str) else query.get("sql", "")
@@ -248,6 +258,8 @@ def table_problems(folder, doc, tables):
         got = tables.get(answer)
         if query is None:
             out.append(f"{FILE} tables.answer: {answer} is not a query of tables")
+        elif isinstance(query, dict) and query.get("value"):
+            out.append(f"{FILE} tables.answer: {answer} gives one value, not the answer's rows")
         elif expected is None:
             out.append(f"{FILE} tables.answer: tests/expected.json holds no table for {dataset}")
         elif isinstance(got, list) and sorted(map(json.dumps, got)) != sorted(json.dumps(["NULL" if v is None else v for v in r]) for r in expected["rows"]):
@@ -268,7 +280,7 @@ def figures(folder):
     doc = _doc(folder)
     if doc is None:
         return []
-    given = {**(doc.get("given") or {}), **{n: v for n, v in table_values(folder, doc).items() if isinstance(v, list)}}
+    given = {**(doc.get("given") or {}), **{n: v for n, v in table_values(folder, doc).items() if not isinstance(v, Refused)}}
     out = []
     for raw in doc.get("figures") or []:
         fig = {"format": ff.FORMAT, **copy.deepcopy(raw), "made": "writer"}

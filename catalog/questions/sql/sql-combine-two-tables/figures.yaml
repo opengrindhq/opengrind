@@ -3,18 +3,23 @@ tables:
   dataset: orphan-address
   queries:
     singers: SELECT singer_id, full_name FROM choir_singers ORDER BY singer_id
-    addresses: SELECT singer_id, town FROM singer_addresses ORDER BY address_id
+    addresses: SELECT singer_id, town, state_code FROM singer_addresses ORDER BY address_id
     pairs: |
       SELECT s.full_name, a.town
-      FROM choir_singers s JOIN singer_addresses a ON a.singer_id = s.singer_id
-      ORDER BY s.singer_id
-    inner_rows: |
-      SELECT SUBSTR(s.full_name, 1, INSTR(s.full_name, ' ') - 1), a.town
       FROM choir_singers s JOIN singer_addresses a ON a.singer_id = s.singer_id
       ORDER BY s.singer_id
     kept: |
       SELECT s.full_name, a.town, a.state_code
       FROM choir_singers s LEFT JOIN singer_addresses a ON a.singer_id = s.singer_id
+      ORDER BY s.singer_id
+    strays: |
+      SELECT a.singer_id, a.town
+      FROM singer_addresses a LEFT JOIN choir_singers s ON s.singer_id = a.singer_id
+      WHERE s.singer_id IS NULL
+      ORDER BY a.address_id
+    inner_rows: |
+      SELECT SUBSTR(s.full_name, 1, INSTR(s.full_name, ' ') - 1), a.town
+      FROM choir_singers s JOIN singer_addresses a ON a.singer_id = s.singer_id
       ORDER BY s.singer_id
     left_rows: |
       SELECT SUBSTR(s.full_name, 1, INSTR(s.full_name, ' ') - 1), a.town
@@ -28,6 +33,17 @@ tables:
       SELECT SUBSTR(s.full_name, 1, INSTR(s.full_name, ' ') - 1), a.town
       FROM choir_singers s FULL JOIN singer_addresses a ON a.singer_id = s.singer_id
       ORDER BY s.singer_id IS NULL, s.singer_id, a.address_id
+    n_singers: {value: true, sql: "SELECT COUNT(*) FROM choir_singers"}
+    n_inner: {value: true, sql: "SELECT COUNT(*) FROM choir_singers s JOIN singer_addresses a ON a.singer_id = s.singer_id"}
+    n_nameless: {value: true, sql: "SELECT COUNT(*) FROM choir_singers s RIGHT JOIN singer_addresses a ON a.singer_id = s.singer_id WHERE s.singer_id IS NULL"}
+    matched_name: {value: true, sql: "SELECT s.full_name FROM choir_singers s JOIN singer_addresses a ON a.singer_id = s.singer_id"}
+    matched_town: {value: true, sql: "SELECT a.town FROM choir_singers s JOIN singer_addresses a ON a.singer_id = s.singer_id"}
+    lone_name: {value: true, sql: "SELECT s.full_name FROM choir_singers s WHERE s.singer_id NOT IN (SELECT singer_id FROM singer_addresses WHERE singer_id IS NOT NULL)"}
+    lone_first: {value: true, sql: "SELECT SUBSTR(s.full_name, 1, INSTR(s.full_name, ' ') - 1) FROM choir_singers s WHERE s.singer_id NOT IN (SELECT singer_id FROM singer_addresses WHERE singer_id IS NOT NULL)"}
+    lone_town: {value: true, sql: "SELECT a.town FROM choir_singers s LEFT JOIN singer_addresses a ON a.singer_id = s.singer_id WHERE a.address_id IS NULL"}
+    orphan_id: {value: true, sql: "SELECT singer_id FROM singer_addresses WHERE singer_id NOT IN (SELECT singer_id FROM choir_singers)"}
+    orphan_town: {value: true, sql: "SELECT town FROM singer_addresses WHERE singer_id NOT IN (SELECT singer_id FROM choir_singers)"}
+    null_town: {value: true, sql: "SELECT town FROM singer_addresses WHERE singer_id IS NULL"}
   answer: kept
 figures:
   - id: two-tables
@@ -48,10 +64,15 @@ figures:
         reveal: [{id: addresses, role: setup, label: the addresses on file}]
         grid:
           style: table
-          columns: [singer_id, town]
+          columns: [singer_id, town, state_code]
           tones: [{is: "NULL", tone: muted}]
-          from: {each: "{{given.addresses}}", pick: ["[0]", "[1]"]}
+          from: {each: "{{given.addresses}}", pick: ["[0]", "[1]", "[2]"]}
     rows: [[singers, addresses]]
+    say:
+      stages:
+        singers: "The list must hold one row for each singer: {{given.matched_name}} and {{given.lone_name}}."
+        addresses: "Town {{given.orphan_town}} points at singer {{given.orphan_id}}, who is not here. Town {{given.null_town}} points at nobody."
+
   - id: match-rows
     title: Which address belongs to which singer
     look: sketch
@@ -70,14 +91,21 @@ figures:
         reveal: [{id: addresses, role: setup, label: "the addresses, with a line where singer_id matches"}]
         grid:
           style: table
-          columns: [singer_id, town]
+          columns: [singer_id, town, state_code]
           tones: [{is: "NULL", tone: muted}]
-          from: {each: "{{given.addresses}}", pick: ["[0]", "[1]"]}
+          from: {each: "{{given.addresses}}", pick: ["[0]", "[1]", "[2]"]}
     joins:
       - {from: singers, to: addresses, "on": {from: singer_id, to: singer_id}}
     rows: [[singers, addresses]]
+    marks:
+      - {kind: highlight, at: ["singers:1/*", "addresses:1/*", "addresses:2/*"], tone: bad, reveal: addresses}
+    say:
+      stages:
+        singers: "Rows pair up when singer_id is equal."
+        addresses: "Only {{given.matched_name}} gets a line, to {{given.matched_town}}. {{given.lone_name}}, {{given.orphan_town}} and {{given.null_town}} have no partner: NULL equals nothing."
+
   - id: lost-singer
-    title: A plain join, row by row
+    title: A plain join, on the same rows
     look: sketch
     figures:
       - id: singers
@@ -99,54 +127,97 @@ figures:
     rows: [[singers, pairs]]
     marks:
       - {kind: highlight, at: ["singers:1/*"], tone: bad, reveal: pairs}
+    say:
+      stages:
+        singers: "A plain JOIN keeps a row only where a pair matches."
+        pairs: "{{given.lone_name}} is in no pair, so that singer vanishes. The list has {{given.n_inner}} row for {{given.n_singers}} singers, and no error."
+
   - id: kept
-    form: grid
-    title: Every singer, with an address where one matches
+    title: LEFT JOIN, every singer kept
     look: sketch
-    grid:
-      style: table
-      columns: [full_name, town, state_code]
-      tones: [{is: "NULL", tone: muted}]
-      from: {each: "{{given.kept}}", pick: ["[0]", "[1]", "[2]"]}
-    reveal:
-      - {id: rows, role: answer, label: one row for each singer, each: true}
+    figures:
+      - id: singers
+        form: grid
+        title: choir_singers
+        reveal: [{id: singers, role: setup, label: "the singers, all of them"}]
+        grid:
+          style: table
+          columns: [singer_id, full_name]
+          from: {each: "{{given.singers}}", pick: ["[0]", "[1]"]}
+      - id: joined
+        form: grid
+        title: address columns added
+        reveal: [{id: joined, role: answer, label: the address beside each singer}]
+        grid:
+          style: table
+          columns: [town, state_code]
+          tones: [{is: "NULL", tone: muted}]
+          from: {each: "{{given.kept}}", pick: ["[1]", "[2]"]}
+      - id: strays
+        form: grid
+        title: addresses with no singer
+        reveal: [{id: strays, role: answer, label: the addresses that get no row}]
+        grid:
+          style: table
+          columns: [singer_id, town]
+          tones: [{is: "NULL", tone: muted}]
+          from: {each: "{{given.strays}}", pick: ["[0]", "[1]"]}
+    rows: [[singers, joined], [strays]]
+    marks:
+      - {id: blank-row, kind: highlight, at: ["singers:1/*", "joined:1/*"], tone: accent, reveal: joined}
+      - {id: left-out, kind: highlight, at: ["strays:0/*", "strays:1/*"], tone: bad, reveal: strays}
+    say:
+      stages:
+        singers: "LEFT JOIN names the singers as the side to keep."
+        joined: "Every singer keeps a row. {{given.lone_name}} has no match, so town reads {{given.lone_town}}."
+        strays: "{{given.orphan_town}} and {{given.null_town}} have no singer on the left, so they get no row."
+
   - id: four-joins
     title: Four joins on the same rows
     look: sketch
     figures:
-      - id: inner
+      - id: keepnone
         form: grid
         title: Inner
-        reveal: [{id: inner, role: setup, label: only the pairs that match}]
+        reveal: [{id: keepnone, role: setup, label: only the pairs that match}]
         grid:
           style: table
           columns: [full_name, town]
           from: {each: "{{given.inner_rows}}", pick: ["[0]", "[1]"]}
-      - id: left
+      - id: keepleft
         form: grid
         title: Left
-        reveal: [{id: left, role: answer, label: every singer kept}]
+        reveal: [{id: keepleft, role: answer, label: every singer kept}]
         grid:
           style: table
           columns: [full_name, town]
           tones: [{is: "NULL", tone: muted}]
           from: {each: "{{given.left_rows}}", pick: ["[0]", "[1]"]}
-      - id: right
+      - id: keepright
         form: grid
         title: Right
-        reveal: [{id: right, role: answer, label: every address kept}]
+        reveal: [{id: keepright, role: answer, label: every address kept}]
         grid:
           style: table
           columns: [full_name, town]
           tones: [{is: "NULL", tone: muted}]
           from: {each: "{{given.right_rows}}", pick: ["[0]", "[1]"]}
-      - id: full
+      - id: keepboth
         form: grid
         title: Full
-        reveal: [{id: full, role: answer, label: every row of both kept}]
+        reveal: [{id: keepboth, role: answer, label: every row of both kept}]
         grid:
           style: table
           columns: [full_name, town]
           tones: [{is: "NULL", tone: muted}]
           from: {each: "{{given.full_rows}}", pick: ["[0]", "[1]"]}
-    rows: [[inner, left], [right, full]]
+    rows: [[keepnone, keepleft], [keepright, keepboth]]
+    marks:
+      - {id: strays-right, kind: highlight, at: ["keepright:1/*", "keepright:2/*"], tone: bad, reveal: keepright}
+      - {id: strays-both, kind: highlight, at: ["keepboth:2/*", "keepboth:3/*"], tone: bad, reveal: keepboth}
+    say:
+      stages:
+        keepnone: "Inner keeps no unmatched row, so {{given.lone_first}} is lost."
+        keepleft: "Left keeps every singer, so {{given.lone_first}} stays. The stray addresses never appear."
+        keepright: "Right keeps every address instead. {{given.n_nameless}} rows have no singer, and {{given.lone_first}} is lost."
+        keepboth: "Full keeps everything, so it also lists {{given.n_nameless}} rows that are not singers."

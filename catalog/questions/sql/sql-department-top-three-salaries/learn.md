@@ -10,11 +10,11 @@ Count amounts, not people. A window function gives each librarian a level among 
 
 1. Look at the librarians table (picture: tables). Riverside has four librarians. Are they on four different pay amounts?
 2. We want a number for each librarian that depends on the others in the same branch. What splits the rows into one list per branch, and what puts the highest pay first in each? (picture: partitions)
-3. Take Northside, where two librarians share the top pay. If every row gets its own number, which number does the third amount get? (picture: count-people)
-4. Now equal pay shares a place. After two people share first place, which place does the next amount take? (picture: gap-after-tie)
-5. What would the numbering have to do so the next amount takes the next place? (picture: one-per-amount)
+3. Take Hilltop, where two librarians share the top pay. If every row gets its own number, Cy Bell is on only the third amount. Which number does Cy get? (picture: ties)
+4. Now equal pay shares a place. After two people share first place, which place does the next amount take? (picture: ties)
+5. What would the numbering have to do so the next amount takes the next place? (picture: ties)
 6. Why can the filter on the level not sit beside the window function in one SELECT? Where does it go instead? (picture: levels)
-7. Hilltop has three librarians and only two levels. Who is left out, and why? (picture: levels)
+7. Riverside has four levels and Hilltop three. Who is left out, and why does Hilltop lose nobody? (picture: levels)
 8. If you start from the branches, what does a branch with no librarians give? (picture: blank-row)
 
 ## Traps

@@ -4,7 +4,7 @@ The tables below are the example we follow to the end.
 
 <figure data-figure="two-tables"></figure>
 
-Ada has an address. Bo has none. One address points at a singer who is not in the choir, and one points at nobody. The hard part is deciding which table decides the rows of the list.
+The hard part is deciding which table decides the rows of the list.
 
 ## Keep every singer and attach the address
 
@@ -16,29 +16,27 @@ In the next picture, a line joins each pair that matches.
 
 <figure data-figure="match-rows"></figure>
 
-Only Ada has a line. No address names Bo, so Bo has no partner. The address for the missing singer has none either. The address with a NULL `singer_id` matches nothing, because NULL is never equal to anything, not even another NULL.
-
-So some rows on both sides find no partner. What the join does with them is the whole question.
+Some rows on both sides find no partner. What the join does with them is the whole question.
 
 ### A plain join drops Bo
 
 The join most people write first is a plain `JOIN`, also called an inner join. It keeps a pair only when the condition holds.
 
-Here is that join on the same rows. Bo is tinted because no pair contains Bo.
+Here is that join on the same rows.
 
 <figure data-figure="lost-singer"></figure>
 
-The result holds Ada alone. The list is shorter than the choir, and the database raises no error. The rows that pair up are not the rows we want. We want one row for every singer.
+The rows that pair up are not the rows we want. We want one row for every singer.
 
 ### Name the side to keep
 
 A `LEFT JOIN` keeps every row of the table written before the word `JOIN`. Here that is the singers. When a singer has no partner, the database still returns the row and fills the other table's columns with NULL.
 
-The picture shows the answer, one singer at a time.
+The picture shows the singers, and the address columns the join adds beside them.
 
 <figure data-figure="kept"></figure>
 
-Bo is back. Bo's `town` and `state_code` are NULL. In the address table those columns are never NULL, so a NULL here always means that the singer has no address on file. The two stray addresses are gone, since they have no singer on the left to attach to.
+In the address table `town` and `state_code` are never NULL, so a NULL here always means that the singer has no address on file.
 
 This leaves one doubt. Another join might keep the right rows too.
 
@@ -47,8 +45,6 @@ This leaves one doubt. Another join might keep the right rows too.
 The four joins differ only in which unmatched rows they keep. We run each on the same rows. The picture shows first names only, to keep it narrow.
 
 <figure data-figure="four-joins"></figure>
-
-The inner join keeps no unmatched row. The left join keeps the unmatched singers, so Bo stays. The right join keeps the unmatched addresses instead. Two rows come back with an empty name, and Bo is lost. The full join keeps everything, so it lists Bo and both stray addresses.
 
 Only the left join gives a list of singers and nothing else. Writing the address table first keeps the addresses instead, which is the right join in disguise. Check which table comes first.
 
