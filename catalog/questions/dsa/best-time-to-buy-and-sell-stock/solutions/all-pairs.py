@@ -3,5 +3,6 @@ def max_profit(prices):
     n = len(prices)
     for buy in range(n):
         for sell in range(buy + 1, n):
-            best = max(best, prices[sell] - prices[buy])
+            profit = prices[sell] - prices[buy]
+            best = max(best, profit)
     return best

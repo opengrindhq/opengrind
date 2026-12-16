@@ -7,5 +7,7 @@ def max_profit(prices):
         cheapest[i] = min(cheapest[i - 1], prices[i])
     best = 0
     for sell in range(1, n):
-        best = max(best, prices[sell] - cheapest[sell - 1])
+        cost = cheapest[sell - 1]  # the cheapest day before the sale
+        profit = prices[sell] - cost
+        best = max(best, profit)
     return best
