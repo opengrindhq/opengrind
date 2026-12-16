@@ -340,7 +340,7 @@ public sealed partial class AppModel
         WireCodebaseRoom(next);
         ShowPractice(next);
         if (session.Format == CodebaseFormat.OnYourOwn) LoadCodebaseHelpRound(next, question, language);
-        ReloadHistory();
+        _ = ReloadHistory();
         return true;
     }
 

@@ -133,7 +133,7 @@ public static partial class SharedTour
         {
             throwawayRun = null;
             foreach (var entry in app.History.Where(e => e.Record.Run?.Id == id).ToList()) app.DeleteSession(entry.Id);
-            app.ReloadHistory();
+            _ = app.ReloadHistory();
             for (var i = 0; i < 40 && app.History.Any(e => e.Record.Run?.Id == id); i++) await Task.Delay(100);
         }
     }
