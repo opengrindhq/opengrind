@@ -3,7 +3,10 @@ using OpenGrind.Session;
 
 namespace OpenGrind.App;
 
-/// What `AppModel+Flags.cs` needs of the rest of the app model, for the App tests, which compile that file with OG_PURE but can't build the
+/// A question's solution as the page hands it to the window, without its pages (they are WinUI's reader's).
+public sealed record PageSolution(string Title, SolutionPlace Place);
+
+/// What `AppModel+Flags.cs` and `SolutionOpener.cs` need of the rest of the app model, for the App tests, which compile that file with OG_PURE but can't build the
 /// model (it is WinUI's). The Mac's flag tests drive the demo app; these drive the real flag code against this and a stub server.
 public sealed partial class AppModel : Observable
 {
@@ -43,6 +46,22 @@ public sealed partial class AppModel : Observable
     {
         Account = null;
         return true;
+    }
+
+    /// The solution across the window, and the page's memo.
+    public PageSolution? FullSolution { get; set; }
+    /// Whether the search box or a sheet is over the page.
+    public bool IsPageCovered { get; set; }
+    /// What the start strip follows, by name only (`StartTile.MayHaveChanged`).
+    public bool CanStartSomethingNew => true;
+    public string? PracticeOpening => null;
+    private readonly Dictionary<string, string> memo = [];
+    public string? Memo(string key) => memo.GetValueOrDefault(key);
+
+    public void SetMemo(string key, string? value)
+    {
+        if (value is null) memo.Remove(key);
+        else memo[key] = value;
     }
 
     public string? UserNotice { get; set; }

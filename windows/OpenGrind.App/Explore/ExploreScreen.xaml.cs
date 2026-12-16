@@ -1306,8 +1306,8 @@ public sealed partial class RandomMenu : Grid
         }
         (SessionKind Kind, string Id, string Subtitle)[] rooms =
         [
-            (SessionKind.Learn, "learn", "Leans to ones you haven't started"),
             (SessionKind.Practice, "practice", "Leans to ones you tried and didn't solve alone"),
+            (SessionKind.Learn, "learn", "Leans to ones you haven't started"),
             (SessionKind.Interview, "interview", "Its name stays hidden until the report"),
         ];
         return [.. rooms.Select(r =>

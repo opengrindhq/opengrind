@@ -41,7 +41,7 @@ final class BuildRoom {
     var hasSolution: Bool { !chapterParts.isEmpty }
 
     /// The chapter in the reader's code language among the reference's two (Python when theirs isn't one), read a step at a
-    /// time as the question page's Solutions tab reads it.
+    /// time as the question page's Solution tile opens it.
     func solution(language: CodeLanguage) -> BuildSolution {
         let reference = reference(language: language)
         return BuildSolution(parts: chapterParts, language: BuildChapter.codeLanguage(for: language.rawValue),

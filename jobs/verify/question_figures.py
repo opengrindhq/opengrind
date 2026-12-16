@@ -252,6 +252,9 @@ def stage_problems(fig, context):
     return out
 
 
+CODING = ("dsa", "sql")
+
+
 def problems(folder, context=None, track=None):
     """Why figures.yaml would be refused. context is figure_format's (estimates, stages, tests…); track is the question's."""
     folder = Path(folder)
@@ -276,8 +279,9 @@ def problems(folder, context=None, track=None):
         if fid.endswith(MAP):
             out.append(f"{FILE} {fid}: an id ending in {MAP} is a map the build makes (formats/question-figures.json ids.map)")
     builds = track == "lld"
+    coding = track in CODING
     has_diagram = DIAGRAM in ids
-    if not builds and not has_diagram:
+    if not builds and not coding and not has_diagram:
         out.append(f"{FILE}: a system design question has a figure {DIAGRAM}, the whole system")
     if has_diagram:
         d = raw[ids.index(DIAGRAM)]
@@ -313,7 +317,7 @@ def problems(folder, context=None, track=None):
                 a, b = line["from"], line.get("to") or line["from"]
                 if a != b and of.get(a) and of.get(b) and frozenset((a, b)) not in edges:
                     out.append(f"{where}: {a} to {b} runs along no edge of {DIAGRAM}")
-    if not builds and has_diagram and not any(is_flow(f) for f in raw):
+    if not builds and not coding and has_diagram and not any(is_flow(f) for f in raw):
         out.append(f"{FILE}: no flow: a numbered sequence over {DIAGRAM} with a detail on every message")
     given = doc.get("given") or {}
     used = set().union(*(_uses(f) for f in raw)) if raw else set()
@@ -381,8 +385,8 @@ def placed(fig, by_id=None):
     formats/figure.json reveal.order and reveal.hangs, as the engine's resolve.js does: a part is in its own group, else the
     group of what holds it (a cell its strip, a line its compartment, a compartment its node), else the first; and never before
     what it hangs on: an edge comes with the later of its two ends, a message with the later of its actors, a line with its
-    node, a cell with its strip, a mark with its target. A grid's rows and cells are in its second group when it has two or
-    more, its headings in its first. A node or actor with `of` shows the label it takes from that node of another figure, in
+    node, a cell with its strip, a mark with its target. A grid's rows and cells are in its second group when it has column
+    headings or an index and two or more groups, its headings in its first; with neither they are in its first. A node or actor with `of` shows the label it takes from that node of another figure, in
     the group where the node itself shows. Titles and group labels are not here: the sheet gives them to the voice from the
     start (see always)."""
     by_id = by_id or {}
@@ -424,7 +428,7 @@ def placed(fig, by_id=None):
             for i, cell in enumerate(strip.get("cells", [])):
                 add(cell.get("id") or f"{sk}.{i}", grp(cell.get("reveal"), sg), [sk], cell, f"cell {i} of strip {strip.get('id', s)}")
     elif form == "grid":
-        rows = grp(groups[1]) if len(groups) >= 2 else 0
+        rows = grp(groups[1]) if len(groups) >= 2 and (b.get("columns") or b.get("index")) else 0
         for c, text in enumerate(b.get("columns", [])):
             out.append((0, f"column {c}", text))
         for r, row in enumerate(b.get("cells", [])):

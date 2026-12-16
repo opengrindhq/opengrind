@@ -982,8 +982,8 @@ struct RandomMenu: View {
     /// A room no listed question has is shown and can't be chosen, with the reason.
     private var items: [DropdownItem<SessionKind>] {
         let rooms: [(SessionKind, String)] = [
-            (.learn, "Leans to ones you haven't started  ⌃⌘R"),
             (.practice, "Leans to ones you tried and didn't solve alone  ⌥⌘R"),
+            (.learn, "Leans to ones you haven't started  ⌃⌘R"),
             (.interview, "Its name stays hidden until the report  ⌘R"),
         ]
         return rooms.map { kind, subtitle in

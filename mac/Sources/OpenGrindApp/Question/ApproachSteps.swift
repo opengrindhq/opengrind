@@ -20,16 +20,14 @@ enum ApproachSteps {
         var title: String
         /// Under the title in the reader's list: "3 hints", "O(n) time · best", "4 languages".
         var detail: String?
-        /// What the Solutions tab's card calls it, the approach's name left out: "First approach", "Better approach".
-        var cardTitle: String
     }
 
     /// The steps in order, the question first (step 0) when there is one to show.
     static func steps(_ solution: ApproachSolution, hints: Int, hasQuestion: Bool = true) -> [Step] {
         var steps: [Step] = []
-        func add(_ kind: Kind, _ title: String, detail: String? = nil, card: String? = nil) {
+        func add(_ kind: Kind, _ title: String, detail: String? = nil) {
             let number = steps.isEmpty && !hasQuestion ? 1 : (steps.last.map { $0.number + 1 } ?? 0)
-            steps.append(Step(number: number, kind: kind, title: title, detail: detail, cardTitle: card ?? title))
+            steps.append(Step(number: number, kind: kind, title: title, detail: detail))
         }
         if hasQuestion { add(.question, "The question") }
         if hints > 0 { add(.hints, "Hints", detail: hints == 1 ? "1 hint" : "\(hints) hints") }
@@ -37,7 +35,7 @@ enum ApproachSteps {
         for (index, approach) in solution.approaches.enumerated() {
             var detail = approach.time.isEmpty ? nil : "\(time(approach.time)) time"
             if index == best, solution.approaches.count > 1 { detail = detail.map { "\($0) · best" } ?? "best" }
-            add(.approach(index), approach.name, detail: detail, card: cardName(index, best: best, count: solution.approaches.count))
+            add(.approach(index), approach.name, detail: detail)
         }
         if solution.approaches.isEmpty, solution.editorial != nil { add(.writeUp, "The solution") }
         if let best, !ApproachSolution.languages(solution.approaches[best]).isEmpty {
@@ -51,14 +49,6 @@ enum ApproachSteps {
     /// The approach that counts as best: the one marked optimal, else the last.
     static func best(_ solution: ApproachSolution) -> Int? {
         solution.approaches.firstIndex(where: \.optimal) ?? (solution.approaches.isEmpty ? nil : solution.approaches.count - 1)
-    }
-
-    /// The card's name for an approach, which doesn't give it away.
-    static func cardName(_ index: Int, best: Int?, count: Int) -> String {
-        if count == 1 { return "The approach" }
-        if index == 0 { return "First approach" }
-        if index == best { return "Better approach" }
-        return "Approach \(index + 1)"
     }
 
     /// "O(n^2)" as "O(n²)".

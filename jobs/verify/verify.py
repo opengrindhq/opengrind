@@ -19,6 +19,8 @@ sys.path.insert(0, str(HERE))
 import runner  # noqa: E402
 import runs as stored_runs  # noqa: E402
 import wording  # noqa: E402
+import figure_convert as fc  # noqa: E402
+import question_figures as qf  # noqa: E402
 
 CAT = Path(next((a.split("=", 1)[1] for a in sys.argv if a.startswith("--catalog=")), HERE.parents[1] / "catalog"))
 FILL = "--fill" in sys.argv
@@ -78,6 +80,9 @@ def jdump(obj):
     return "[\n" + ",\n".join("  " + json.dumps(t, separators=(", ", ": ")) for t in obj) + "\n]\n"
 
 
+LANGS = ("python", "cpp", "java", "javascript")
+
+
 def rerun_slow(lang, code, sig, tests, got, per_test_s):
     """A test that ran out of time while many jobs shared the machine is run again, alone, with nothing else started by this check. A solution
     that is really too slow is slow again; one that was only starved of cpu is not. Only tests whose sole error is "slow" are run again."""
@@ -105,10 +110,10 @@ def verify(qid):
     print(f"\n=== {qid}")
     q = yaml.safe_load((Q / "question.yaml").read_text())
     sol = yaml.safe_load((Q / "solutions/solutions.yaml").read_text())
-    figures = yaml.safe_load((Q / "figures.yaml").read_text()) if (Q / "figures.yaml").exists() else []
-    figures = figures or []
-    docs = [("question.schema.json", q), ("solutions.schema.json", sol),
-            ("figures.schema.json", figures)]
+    # figures.yaml is either the older list (figures.schema.json) or a mapping in the figure format (question_figures.py).
+    written = qf.written(Q)
+    figures = [] if written else (yaml.safe_load((Q / "figures.yaml").read_text()) if (Q / "figures.yaml").exists() else []) or []
+    docs = [("question.schema.json", q), ("solutions.schema.json", sol)] + ([] if written else [("figures.schema.json", figures)])
     # Learn and Interview content is optional: a question without it is a core question (practice only).
     if (Q / "interview.yaml").exists():
         docs.append(("interview.schema.json", yaml.safe_load((Q / "interview.yaml").read_text())))
@@ -233,6 +238,10 @@ def verify(qid):
                   (f"; failed {slow[:3]}: {[got[i]['error'][:200] for i in slow[:1]]}" if slow else ""))
 
     print(" Other languages")
+    # A question told on pictures (its editorial places them) shows every approach in every language the reader can pick.
+    if "<figure data-figure=" in ((Q / "solutions" / "editorial.md").read_text() if (Q / "solutions" / "editorial.md").exists() else ""):
+        short = sorted(f"{a['id']} ({', '.join(l for l in LANGS if l not in a['code'])})" for a in sol["approaches"] if set(LANGS) - set(a["code"]))
+        check(not short, "every approach has code in all four languages" + (f"; missing: {short}" if short else ""))
     for lang in ("cpp", "java", "javascript"):
         t0 = time.perf_counter()
         got = runner.run(lang, (Q / "solutions" / four["code"][lang]).read_text(), sig, tests, per_test_s=max(10, 10 * limit / 1000))
@@ -246,6 +255,21 @@ def verify(qid):
         elif bad:
             detail = f"; WRONG on {bad[:5]}"
         check(not errors and not bad, f"{four['id']} [{lang}] passes all {len(tests)} tests in {secs:.2f} s total{detail}")
+    # Every other approach in every other language it has: right on the tests it isn't excused from. tooSlowFor is measured
+    # in Python; another language may finish those, but needn't. Only an optimal approach must also finish in time.
+    for a in sol["approaches"]:
+        if a is four:
+            continue
+        run_on = [t for t in tests if t["id"] not in set(a.get("tooSlowFor", []))]
+        for lang in (l for l in ("cpp", "java", "javascript") if l in a["code"]):
+            src = (Q / "solutions" / a["code"][lang]).read_text()
+            got = runner.run(lang, src, sig, run_on, per_test_s=max(10, 10 * limit / 1000))
+            got = rerun_slow(lang, src, sig, run_on, got, max(10, 10 * limit / 1000))
+            errors = {i: r["error"] for i, r in got.items() if "error" in r and (a["optimal"] or r["error"] != "slow")}
+            bad = sorted(i for i, r in got.items() if "value" in r and expected[i] is not None and not right(i, r))
+            detail = (f"; failed {sorted(errors)[:3]}: {next(iter(errors.values()))[:400]}" if errors else
+                      f"; WRONG on {bad[:5]}" if bad else "")
+            check(not errors and not bad, f"{a['id']} [{lang}] right on the {len(run_on)} tests it isn't excused from{detail}")
 
     print(" Wrong approaches")
     ids = set(expected)
@@ -293,6 +317,15 @@ def verify(qid):
         check(traps <= ids, "learn.md traps name tests that exist" + (f"; unknown {sorted(traps - ids)}" if traps - ids else ""))
     modes = ["practice"] + [m for m, f in (("learn", "learn.md"), ("interview", "interview.yaml")) if (Q / f).exists()]
     print(f"  info modes: {', '.join(modes)}" + (" (core question)" if modes == ["practice"] else ""))
+    if written:
+        refused = qf.problems(Q, fc.question_context(Q), track="dsa")
+        check(not refused, "figures.yaml is in the figure format" + (f": {refused[0]}" if refused else ""))
+        statement_text = (Q / "statement.md").read_text()
+        editorial_text = (Q / "solutions/editorial.md").read_text() if (Q / "solutions/editorial.md").exists() else ""
+        placed = re.findall(r'^[ \t]*<figure data-figure="([a-z][a-z0-9-]*)"></figure>[ \t]*$', statement_text + "\n" + editorial_text, re.M)
+        known = {f["id"] for f in qf.figures(Q)}
+        check(set(placed) <= known, "every figure the text places is in figures.yaml" + (f"; unknown {sorted(set(placed) - known)}" if set(placed) - known else ""))
+        check("{{fig:" not in statement_text + editorial_text, "a DSA text says where its picture is in words, never {{fig:id}}")
     for f in figures:
         if f["kind"] == "svg":
             check((Q / f["file"]).exists(), f"figure {f['id']} file exists")

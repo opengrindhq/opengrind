@@ -409,11 +409,13 @@ function sceneOf(run, list, room) {
   // A run on values given in the session reads them under in. (steps.view scene).
   if (run.test === "given") data.given = structuredClone(run.args ?? {});
   const members = list.map((f) => f.figure);
-  if (members.length === 1) return { format: 1, ...members[0], id, made: "code", data };
+  // The reading page draws a run by hand, as it draws a story's pictures (figure.json open.look); a board keeps the form's own look.
+  const look = room === "page" ? { look: "sketch" } : {};
+  if (members.length === 1) return { format: 1, ...members[0], id, made: "code", data, ...look };
   // The board is wider than it is tall: the inputs side by side across the top, the data structures in the row under them, the
   // variables card at their right.
   const ids = (roles) => list.filter((f) => roles.includes(f.role)).map((f) => f.figure.id);
   const rows = [ids(["param"]), ids(["collection", "calls"])].filter((row) => row.length);
   const [card] = ids(["card"]);
-  return { format: 1, id, made: "code", data, figures: members, rows, ...(card ? { aside: card } : {}) };
+  return { format: 1, id, made: "code", data, figures: members, rows, ...(card ? { aside: card } : {}), ...look };
 }

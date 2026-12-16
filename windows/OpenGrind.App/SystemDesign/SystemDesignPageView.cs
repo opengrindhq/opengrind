@@ -47,6 +47,8 @@ public sealed partial class SystemDesignPageView : Grid
     public bool TakesFocus { get; set; }
     /// Esc, ← and → pressed in the page: a focused WebView2 keeps keys from the window's accelerators, so the page hands these on.
     public Action<string>? OnKey { get; set; }
+    /// The keys the page hands on (`event.key` names); the rest stay the page's own.
+    public string[] HandedKeys { get; set; } = ["Escape", "ArrowLeft", "ArrowRight"];
     /// What had the keyboard before the page took it (a practice room's editor under the reader), given it back as the page goes.
     private WeakReference<Control>? before;
     private bool tookFocus;
@@ -66,14 +68,14 @@ public sealed partial class SystemDesignPageView : Grid
         })();
         """;
 
-    /// Hands Esc, ← and → (no modifier) to the app, once per page.
+    /// Hands the keys named in `ogHanded` (no modifier) to the app, once per page.
     public const string KeyScript = """
         (() => {
           if (window.ogKeys) { return; }
           window.ogKeys = true;
           document.addEventListener('keydown', (event) => {
             if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || event.isComposing) { return; }
-            if (event.key !== 'Escape' && event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') { return; }
+            if (!(window.ogHanded || []).includes(event.key)) { return; }
             const target = event.target;
             if (target && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName))) { return; }
             event.preventDefault();
@@ -168,14 +170,20 @@ public sealed partial class SystemDesignPageView : Grid
         document.querySelectorAll('figure').forEach((figure) => {
           const svg = figure.querySelector('svg.sd');
           if (!svg) { return; }
+          const caption = figure.querySelector('figcaption'), words = caption ? caption.textContent : '';
           const button = document.createElement('button');
           button.className = 'expand';
           button.textContent = 'Expand';
+          // The drawing as it is now: a stepped picture at the step it shows (story.js keeps it on the drawing, data-at).
           button.addEventListener('click', () => {
-            const caption = figure.querySelector('figcaption');
-            window.webkit.messageHandlers.expandFigure.postMessage({ svg: svg.outerHTML, caption: caption ? caption.textContent : '' });
+            window.webkit.messageHandlers.expandFigure.postMessage({ svg: svg.outerHTML, caption: words });
           });
-          figure.appendChild(button);
+          // Off the drawing: at the end of its caption, or on a line of its own under it.
+          if (caption) { caption.appendChild(button); return; }
+          const row = document.createElement('div');
+          row.className = 'expand-row';
+          row.appendChild(button);
+          figure.appendChild(row);
         });
         """;
 
@@ -233,7 +241,7 @@ public sealed partial class SystemDesignPageView : Grid
                 await page.ExecuteScriptAsync(SystemDesignStoryPage.Script);
                 await page.ExecuteScriptAsync(FollowCall());
                 if (zoom is { } z) await ApplyZoom(z);
-                if (OnKey is not null) await page.ExecuteScriptAsync(KeyScript);
+                if (OnKey is not null) await page.ExecuteScriptAsync($"window.ogHanded = [{string.Join(",", HandedKeys.Select(k => $"\"{JsonEncodedText.Encode(k)}\""))}];" + KeyScript);
                 if (TakesFocus) await TakeFocus();
             }
             catch (Exception e) { Log.Error($"System Design page's scripts: {e.Message}"); }
@@ -463,6 +471,8 @@ public sealed partial class ExpandedFigureView : Grid
         head.Children.Add(tools);
         page = new SystemDesignPageView(SystemDesignChapter.FigurePage(figure.Svg), zoom: 1);
         // Esc once the figure's page has been clicked, which takes the keyboard from the accelerators below.
+        // ← → and Space stay the page's, for a picture's stepper.
+        page.HandedKeys = ["Escape"];
         page.OnKey = key => { if (key == "Escape") close(); };
         var body = new Grid();
         body.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });

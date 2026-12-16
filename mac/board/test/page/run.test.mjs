@@ -1,0 +1,59 @@
+// The reading page's drawer for a run (page/run.js): a figure of a run drawn at every step, each step a stage of one SVG.
+
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import path from "node:path";
+import { test } from "node:test";
+import { fileURLToPath } from "node:url";
+
+import { sketchRun } from "../../page/run.js";
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../../..");
+const read = (p) => JSON.parse(readFileSync(path.join(ROOT, p), "utf8"));
+
+const trace = read("formats/examples/traces/two-sum.json");
+const run = { solution: "one-pass-lookup", test: "example-1", args: { nums: [5, -2, 8, 1], target: 9 }, expected: [2, 3], walk: { steps: "loop", loop: 0 }, trace };
+const facts = {
+  kind: "function",
+  params: [{ name: "nums", type: "list<int>", passed: true }, { name: "target", type: "int", passed: true }],
+  example: { id: "example-1", args: run.args, out: [2, 3] },
+  tests: ["example-1"],
+  solutions: ["one-pass-lookup"],
+};
+// The stored run view of the same run, as a writer's figure: the list with i, the table with what each step wrote.
+const written = { ...read("formats/examples/figures/run-view-two-sum.json"), id: "walk", made: "writer", look: "sketch" };
+
+const stagesOf = (svg) => (/data-stages="([^"]*)"/.exec(svg)?.[1] ?? "").split(" ").filter(Boolean);
+
+test("a writer's figure of a run is drawn at every step of the run, as stages of one SVG", () => {
+  const got = sketchRun({ figure: written, facts, runs: [run], id: "f1", label: "Two Sum, one pass" });
+  assert.deepEqual(got.problems, []);
+  assert.deepEqual(got.stages, ["step-0", "step-1", "step-2", "step-3", "step-4"]);
+  assert.deepEqual(stagesOf(got.svg), got.stages);
+  // Parts that come and go (i's pointer, the table's entries) are tagged with the steps they show at.
+  assert.match(got.svg, /<g data-in="1"/);
+  assert.match(got.svg, /role="img" aria-label="Two Sum, one pass"/);
+});
+
+test("the run view code makes by rule is drawn the same way, in the sketch look", () => {
+  const got = sketchRun({ run: { solution: "one-pass-lookup", test: "example-1" }, facts, runs: [run], id: "f2", label: "run" });
+  assert.deepEqual(got.problems, []);
+  assert.equal(got.stages.length, 5);
+  assert.match(got.svg, /^<svg class="sd sketch"/);
+});
+
+test("it is the same every time", () => {
+  const a = sketchRun({ figure: written, facts, runs: [run], id: "f1", label: "x" }).svg;
+  assert.equal(a, sketchRun({ figure: written, facts, runs: [run], id: "f1", label: "x" }).svg);
+});
+
+test("a run the page holds no trace of is a problem, not a drawing", () => {
+  const got = sketchRun({ figure: written, facts, runs: [], id: "f1", label: "x" });
+  assert.equal(got.svg, undefined);
+  assert.match(got.problems[0], /unbound-name/);
+});
+
+test("the map's arrow is drawn: the hand font has the arrows and signs a run's words use", () => {
+  const glyphs = read("mac/board/page/glyphs.json").glyphs;
+  for (const ch of ["→", "≤", "≥", "∞"]) assert.ok(glyphs[ch.codePointAt(0)], ch);
+});

@@ -484,8 +484,9 @@ function partsOf(P, fig, base, made, top) {
     case "grid": {
       (b.columns ?? []).forEach((text, c) => P.add({ key: `${at}/columns#${c}`, path: `${at}/columns/${c}`, kind: "heading", names: [`*/${c}`, W(text)], group: 0 }));
       const info = madeOf("/cells");
-      // A grid's rows can name no group: with two groups or more they are the grid's second group (figure.json reveal.order).
-      const rowGroup = (fig.reveal ?? []).length >= 2 ? P.group(fig.reveal[1].id) : P.first;
+      // A grid's rows can name no group: under column headings or an index, with two groups or more, they are the grid's second
+      // group; with neither they are its first, which nothing else would fill (figure.json reveal.order).
+      const rowGroup = (fig.reveal ?? []).length >= 2 && ((b.columns ?? []).length || b.index) ? P.group(fig.reveal[1].id) : P.first;
       (b.cells ?? []).forEach((row, r) => {
         const m = info?.[r];
         const rowKey = objectKey(m) ?? (m?.named ? `k:${m.name}` : `${at}/cells#${r}`);

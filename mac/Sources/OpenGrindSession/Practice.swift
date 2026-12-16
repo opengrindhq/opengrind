@@ -5,15 +5,15 @@ import OpenGrindCore
 /// (the statement, the editor and the tests), or an interview with the AI interviewer. Saved in
 /// `config.json`; a file from before practice existed reads as an interview.
 ///
-/// Declared in the order the app shows them everywhere (the setup's choice, History's filter,
-/// the library's marks): Learn, Practice, Interview.
+/// The order the app shows them in is `allCases`, not the order they are declared in.
 public enum SessionKind: String, Codable, Sendable, Hashable, CaseIterable, Identifiable {
     case learn, practice, interview
     /// The teacher joined a practice attempt when asked. Not a room anyone chooses, so not in `allCases`.
     case help
 
-    /// The rooms a question can be opened in, in the order Learn, Practice, Interview. Help is joined from a practice.
-    public static var allCases: [SessionKind] { [.learn, .practice, .interview] }
+    /// The rooms a question can be opened in, in the order every list of them shows: Practice, Learn, Interview, as the question
+    /// page's tiles have them. Help is joined from a practice.
+    public static var allCases: [SessionKind] { [.practice, .learn, .interview] }
 
     public var id: String { rawValue }
 
