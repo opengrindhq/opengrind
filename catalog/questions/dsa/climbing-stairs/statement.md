@@ -4,6 +4,8 @@ Each move climbs either one step or two steps. A route is the full sequence of m
 
 Given `n`, return how many different routes reach the top.
 
+<figure data-figure="question"></figure>
+
 ## Constraints
 
 - `1 <= n <= 45`
