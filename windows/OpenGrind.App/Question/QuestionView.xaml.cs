@@ -35,6 +35,11 @@ public sealed partial class QuestionView : UserControl
     private readonly ContentPresenter main = new() { HorizontalContentAlignment = HorizontalAlignment.Stretch, VerticalContentAlignment = VerticalAlignment.Stretch };
     private readonly ContentPresenter side = new() { HorizontalContentAlignment = HorizontalAlignment.Stretch };
     private QuestionTabBar? tabBar;
+    /// Each tab has its own scroll view, kept once it has been shown, so it stays where it was left.
+    private readonly Grid tabPages = new();
+    private readonly Dictionary<QuestionTabRequest.Tab, ScrollViewer> scrollers = [];
+    /// The Asked at window each kept tab was drawn with: one chosen on another tab draws it again when it shows.
+    private readonly Dictionary<QuestionTabRequest.Tab, EvidenceWindow> drawnWindow = [];
 
     public QuestionView(AppModel app, string id)
     {
@@ -76,12 +81,9 @@ public sealed partial class QuestionView : UserControl
         {
             Head.Content = MakeHeader(listed);
             // Only the Attempts tab lists them: any other tab's page stays as it is drawn.
-            if (tab == QuestionTabRequest.Tab.Attempts) Refresh();
-            else
-            {
-                tabBar?.Count(Counts());
-                RefreshSide(listed);
-            }
+            if (scrollers.ContainsKey(QuestionTabRequest.Tab.Attempts)) Draw(listed, QuestionTabRequest.Tab.Attempts);
+            tabBar?.Count(Counts());
+            RefreshSide(listed);
         }
         // A room opens or closes over the page, or Practice is opening: what can start changes, and what Practice says with it (Continue, while
         // a Build question's work waits there).
@@ -132,7 +134,9 @@ public sealed partial class QuestionView : UserControl
         tab = chosen;
         app.SetMemo("tab", QuestionTabRequest.RawValue(tab));
         if (tabBar is not null) tabBar.Selected = tab;
-        Refresh();
+        if (app.Entry(id) is not { } entry || split is null) return;
+        tabBar?.Count(Counts());
+        Show(entry);
     }
 
     /// The tab's content and the side panel, as the page's data stands.
@@ -140,14 +144,36 @@ public sealed partial class QuestionView : UserControl
     {
         if (app.Entry(id) is not { } entry || split is null) return;
         tabBar?.Count(Counts());
-        var content = TabContent(entry);
-        content.Margin = new Thickness(26, 22, 26, 32);
-        main.Content = new ScrollViewer
-        {
-            Content = content, HorizontalScrollMode = ScrollMode.Disabled, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
-            VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
-        };
+        // Every kept tab is drawn again as the page's data stands.
+        foreach (var item in scrollers.Keys) Draw(entry, item);
+        Show(entry);
         RefreshSide(entry);
+    }
+
+    /// The chosen tab's scroll view, made the first time it is shown. The others are Collapsed, never removed, so each keeps its place.
+    private void Show(CatalogEntry entry)
+    {
+        if (!scrollers.ContainsKey(tab))
+        {
+            scrollers[tab] = new ScrollViewer
+            {
+                HorizontalScrollMode = ScrollMode.Disabled, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
+                VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+            };
+            tabPages.Children.Add(scrollers[tab]);
+            Draw(entry, tab);
+        }
+        else if (drawnWindow[tab] != QuestionAskedAtTab.StoredWindow(app)) Draw(entry, tab);
+        foreach (var (item, scroller) in scrollers) scroller.Visibility = item == tab ? Visibility.Visible : Visibility.Collapsed;
+        main.Content = tabPages;
+    }
+
+    private void Draw(CatalogEntry entry, QuestionTabRequest.Tab item)
+    {
+        var content = TabContent(entry, item);
+        content.Margin = new Thickness(26, 22, 26, 32);
+        scrollers[item].Content = content;
+        drawnWindow[item] = QuestionAskedAtTab.StoredWindow(app);
     }
 
     /// Your status, the lists, the variants asked and related questions beside the tab.
@@ -204,7 +230,7 @@ public sealed partial class QuestionView : UserControl
         [QuestionTabRequest.Tab.Attempts] = QuestionAttempts.Rows(app.History, id).Count,
     };
 
-    private FrameworkElement TabContent(CatalogEntry entry) => tab switch
+    private FrameworkElement TabContent(CatalogEntry entry, QuestionTabRequest.Tab tab) => tab switch
     {
         QuestionTabRequest.Tab.Problem => new ProblemAndAskedAt(new QuestionProblemTab(entry, page, Retry), new QuestionAskedAtTab(app, id, page.Sightings, PresentTapSheet)),
         QuestionTabRequest.Tab.AskedAt => new QuestionAskedAtTab(app, id, page.Sightings, PresentTapSheet),
