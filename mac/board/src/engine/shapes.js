@@ -12,7 +12,7 @@ import { STEP, refsIn } from "./values.js";
 const ANY = { k: "any" };
 const PLACEHOLDER = new RegExp(RULES.placeholders.pattern, "u");
 /** The places of an item the engine gives it (figure.json placeholders.scopes.item). */
-const ITEM_PLACES = new Set(["$at", "$key", "$call", "$out", "$kids"]);
+const ITEM_PLACES = new Set(["$at", "$key", "$call", "$out", "$kids", "$by"]);
 
 class Lookup extends Error {}
 const nowhere = (why) => {
@@ -104,7 +104,7 @@ const pathShape = (shape, steps) => steps.reduce(stepShape, shape);
 /** A place of an item, from a path with no braces or from a placeholder that starts with a dot. */
 const itemSteps = (path) => path.replace(/^\.+/, "").match(STEP) ?? [];
 
-/** Where a path into an item leads. $at, $key, $call, $out and $kids are the engine's own places. */
+/** Where a path into an item leads. $at, $key, $call, $out, $kids and $by are the engine's own places. */
 function itemShape(shape, steps) {
   if (steps.length && ITEM_PLACES.has(steps[0])) return pathShape({ $at: { k: "number" }, $call: { k: "text" } }[steps[0]] ?? ANY, steps.slice(1));
   return pathShape(shape, steps);
@@ -169,7 +169,7 @@ function builderPaths(spec) {
   for (const field of ["mark", "key"]) if (typeof spec[field] === "string") out.push([field, itemSteps(spec[field]), spec[field]]);
   for (const path of spec.pick ?? []) out.push(["pick", itemSteps(path), path]);
   for (const link of spec.links ?? []) out.push(["links", itemSteps(link.at), link.at]);
-  const texts = ["label", "value", "tone"].filter((f) => typeof spec[f] === "string").map((f) => [f, spec[f]]);
+  const texts = ["label", "value", "tone", "edge"].filter((f) => typeof spec[f] === "string").map((f) => [f, spec[f]]);
   for (const link of spec.links ?? []) if (typeof link.label === "string") texts.push(["links", link.label]);
   for (const [field, text] of texts) {
     for (const ref of refsIn(text)) if (ref[0] === "." && PLACEHOLDER.test(ref)) out.push([field, itemSteps(ref), `{{${ref}}}`]);

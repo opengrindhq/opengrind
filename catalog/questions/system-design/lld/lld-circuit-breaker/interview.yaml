@@ -1,0 +1,270 @@
+# The interviewer's notes for Circuit Breaker, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: Let's design a circuit breaker. A shop's checkout page asks a delivery service for a price, and now and then that service stops
+  answering. When it does, each page waits a whole second and gets nothing. I'd like callers to be turned away at once while it's down, and let back in when
+  it works again. Which classes would you start with?
+clarifications:
+- ask: Does our code make the remote call?
+  answer: No. The page makes it. It tells you when a call begins and when it finishes, and how it went.
+- ask: How do I know what time it is?
+  answer: Every call brings its time, in whole milliseconds, and times never go backwards.
+- ask: How many failures before it stops the calls?
+  answer: A number given at the start, 3 in our example. They must be in a row, and a success starts the count again.
+- ask: How long does it stay shut off?
+  answer: A pause given at the start, 500 milliseconds in our example. Then one call may go through to find out.
+- ask: How long does a page wait before it gives up?
+  answer: A second, in our example. A good answer takes fifty milliseconds.
+  shows: checkout
+- ask: Can many calls be out at the same time?
+  answer: Yes, from many pages. Each call has a name.
+- ask: Will we need other ways to decide?
+  answer: Yes. Expect slow calls to count as failures, and a rule on the share of failures.
+- ask: Do several threads call it?
+  answer: In real life, yes. Design for one call at a time, and we'll talk about two at the end.
+- ask: What does the page show when it's turned away?
+  answer: That's the page's business. It only needs a quick no.
+entities:
+- class: Breaker
+  responsibility: Holds the state, the calls in flight and the epoch. Lets calls through or turns them away, and makes every change of state in one place.
+- class: Call
+  responsibility: One call that is out, with its name, the time it began and the epoch it began in.
+- class: FailureCheck
+  responsibility: Says whether one finished call failed, because the page said so or because it was too slow.
+- class: TripRule
+  responsibility: What every rule for opening has in common, take a result and say whether to open, and start afresh.
+- class: ConsecutiveFailures
+  responsibility: Opens after a number of failures in a row.
+- class: FailureRate
+  responsibility: Opens when too many of the last few results failed, once there are enough of them.
+- class: Trials
+  responsibility: Counts the trial calls started and the ones that succeeded, and says when that's enough.
+- class: StateListener
+  responsibility: What anything that wants to hear of a change must have, one method.
+- class: TransitionLog
+  responsibility: A listener that writes one line for each change.
+- class: CircuitBreaker
+  responsibility: The thin class the pages call. Builds the breaker and its log, passes calls along, and is where one lock goes.
+  optional: true
+path:
+- phase: 'Scope: who calls what, when it stops the calls, what''s left out'
+  minutes: 5
+  steps: []
+- phase: 'The three states: the count, the pause and the trial'
+  minutes: 10
+  steps: [fail-fast, pause, half-open]
+- phase: Which calls are out, and the result that comes late
+  minutes: 10
+  steps: [in-flight, late-result]
+- phase: Telling the program about each change
+  minutes: 4
+  steps: [tell-changes]
+- phase: 'Other ways to fail: slow calls, a share of failures, and changing the rule'
+  minutes: 8
+  steps: [slow-calls, failure-share, swap-rule]
+- phase: If time allows, several trials and one or two more changes
+  minutes: 4
+  steps: [more-trials]
+- phase: If time allows, two callers at once
+  minutes: 4
+  steps: [two-callers]
+probes:
+- step: fail-fast
+  first: Asha, Ben and Cara have each waited a second for nothing. Walk me through what your classes do when Finn arrives.
+  push:
+  - Two failures, then a success, then a failure. What does your breaker think now?
+  - What does Finn's page have to do for the next caller's sake?
+  good: One object shared by all pages counts failures in a row. The third failure opens it, and Finn gets false at once. After the success the count is 0,
+    so the last failure makes 1 and it stays closed. Each page must report how its call went.
+- step: pause
+  first: It opened at 1,200 and the pause is 500. Nobody calls until 1,750. What happens inside your breaker between those times?
+  push:
+  - How long would a test of that take to run?
+  - Someone only asks for the state, at 1,700. What do they hear?
+  good: Nothing happens. The breaker remembers when it opened, and the call at 1,750 works out that the pause ended at 1,700. No timer, so a test
+    runs at once. Every method that carries a time brings the breaker up to date first, so a question at 1,700 already hears the new state, and one at 1,699
+    hears open.
+- step: half-open
+  first: The pause is over, and you don't know whether the service is back. Who do you let in?
+  push:
+  - The one you let in fails at 2,750. When may the next one try?
+  - Where in the code do the three states live, and why there?
+  good: One call, with everyone else turned away while it's out. Its success closes the breaker. Its failure at 2,750 starts a full new pause, so the next try is
+    at 3,250. Holds the state as one value out of three, or gives a fair reason for a class per state.
+- step: in-flight
+  first: A page that was turned away reports a failure all the same. What does your breaker do?
+  push:
+  - Gita double-clicks, so her name begins again while her first call is out. What does she get?
+  - Her page crashes and never reports. What happens to everyone else?
+  good: The breaker keeps the names of calls it let through. The report gets false and changes nothing. A second begin with the same name gets false, and the name is checked before a
+    trial is handed out. With Gita's one trial out the order changes nothing. It matters when a name from before is still out and the trial is free, since that name would
+    use it up and still be refused. A trial that never reports leaves the breaker stuck in half-open, so there must be a limit somewhere, in the page for now.
+- step: late-result
+  first: Dev's call went out at 800, before the breaker opened. It fails at 1,800, while Gita's trial is out. What happens in your code?
+  push:
+  - Ella's call also went out before it opened, and fails at 1,900, when all is well again. Same answer?
+  - What do Dev and Ella get back from finish?
+  good: Nothing moves. Each call carries a number from when it began, and the breaker's number has gone up since. Ella is ignored too, though the state has the same name
+    as when she began, so comparing names isn't enough. Both get true, since their calls were let through, and their names are free again.
+- step: tell-changes
+  stage: report
+  first: The shop wants a record of every change of state, and perhaps an alarm later. Where does that go?
+  push:
+  - The pause ended at 1,700 and Gita called at 1,750. What time is in the record?
+  - The alarm takes two seconds to send. Who notices?
+  good: The breaker tells anyone who registered, from the one place that changes the state, and doesn't know what they do. The record says 1,700, when the pause ended. A slow
+    listener holds up the caller, so it should only note the change and send it later.
+- step: slow-calls
+  stage: rules
+  first: Three prices come back, each after 900 milliseconds, and each page says it went fine. I'd like that to count as failing. What changes?
+  push:
+  - Which of your classes don't notice this change?
+  - The trial takes 900 milliseconds and succeeds. Where does the breaker go?
+  good: A check of its own decides whether one call failed, from the report and the time it took. The call keeps when it began. The count doesn't change. A slow trial is a
+    failed trial, so the breaker opens again.
+- step: failure-share
+  stage: rules
+  first: Every second call fails. What does your breaker do, and what should it do?
+  push:
+  - The very first call fails. What does your rule say then, and why?
+  - How much does it remember?
+  good: The count in a row never passes 1, so it stays closed. Looks at the share of failures among the last few results, and waits until there are enough before it
+    decides. Keeps those results and a running count, so each new one is a small step.
+- step: swap-rule
+  stage: rules
+  first: The shop wants to change how the breaker decides, while it runs. What does your breaker have to know about a rule?
+  push:
+  - Two calls have failed when the change is made, and a third fails after it. What happens?
+  - Someone asks for a window of 0. What do they get?
+  good: Only two things, take a result and say whether to open, and start afresh. The rules sit side by side and the breaker holds one. A new rule starts with nothing, so the
+    third failure doesn't open it. A rule that makes no sense gets false, and the one in use stays.
+- step: more-trials
+  stage: trials
+  twist: trials
+  first: When the service comes back it is fragile. Let a set number of trial calls through, and close only when all of them succeed. What changes?
+  push:
+  - Three are out and the second one fails. Then the third one succeeds. Where are we?
+  - Which of your classes stay as they are?
+  good: Two small counts, started and succeeded, in a part of their own that is reset at each change of state. The first failure opens the breaker again, and the later
+    success carries an old number, so it's ignored. The rules, the check and the log stay the same.
+- step: two-callers
+  first: The pause has just ended, and two calls begin at the same instant. Walk me through your begin for both, line by line.
+  push:
+  - What does the record of changes say afterwards?
+  - What is happening while a page waits for its price, and who else can get in?
+  - Where would the time come from in a real program?
+  good: Both can see that the pause is over and both move the breaker, so two trials go out and the first one's result is ignored. The record shows the same change twice. One lock
+    covers each whole method, never the remote call. With a real clock, the time is read inside the lock.
+- step: never-returns
+  twist: timeouts
+  first: Some calls never return, and their callers hang. How would you treat a call that has been in flight too long?
+  push:
+  - Who notices that the time is up, if you have no timer?
+  - The page reports after all, much later. What does it get?
+  good: The call already carries its start time, so whichever call comes next can see it's past a limit. It fails at its start plus the limit, by the same path as a reported failure,
+    and its name is free. One from an older state only frees its name. A late report gets false.
+- step: longer-pause
+  twist: backoff
+  first: Each time a trial fails, wait twice as long before the next try, up to a cap. Where does that go?
+  push:
+  - The service recovers for a week, then fails. How long is the first pause?
+  good: A small part that is asked for the next pause when the breaker opens, and reset when it closes. After a week of health it's back to the first length, 500. The rules and the trials
+    don't change.
+- step: many-endpoints
+  twist: endpoints
+  first: One client talks to twenty endpoints of the service, and one bad endpoint must not block the others. What changes?
+  push:
+  - Two callers ask for a new endpoint at the same moment. What do they get?
+  good: A breaker for each endpoint, in a map by name, made on first use. The breaker itself doesn't change. Looking up and making is one step under a lock, or the two callers count apart.
+    Names come from a short list, so the map can't grow for ever.
+- step: count-refusals
+  twist: rejections
+  first: Operations want to count how many calls were turned away, per state. How would you add that?
+  push:
+  - Does a second begin with a name that's still out belong in those numbers?
+  good: A second kind of event with its own small listener, told at each place begin says no. The log of changes stays as it is. A repeated name is refused for another reason, so it's kept apart.
+wrong_roads:
+- says: Draw the three states as three classes and stop there
+  exposes: Nothing in the drawing says which call a result belongs to, so an old failure moves the breaker.
+  case: Dev's call begins at 800 and fails at 1,800, while Gita's trial is out.
+  ask: Put Dev's call on your drawing. Which arrow does his failure take?
+  shows: late
+- says: Believe every report that comes in
+  exposes: A page that was turned away can shut the prices off for everyone.
+  case: Finn gets false at 1,760, and his page reports a failure at 1,770.
+  ask: Finn's call never went out. What does your breaker do with his report?
+  shows: turned-away@unlisted
+- says: Remember for each call the name of the state it began in
+  exposes: Closed before the outage and closed after it look the same.
+  case: Ella begins at 900 while closed, and fails at 1,900, when it's closed again.
+  ask: What is the count after Ella's failure?
+- says: A timer ends the pause
+  exposes: A second thread now changes the state behind every caller, and a test must wait for a real clock. It can work, so ask for the price, don't call it wrong.
+  case: A test wants to see what happens one millisecond before the pause ends, and at the moment it ends.
+  ask: How would your test check both of those moments?
+- says: Put the slow limit, the share and the count into one method
+  exposes: Each new way to fail has to be fitted into every way to count.
+  case: Slow calls should count as failures under both rules.
+  ask: How many places do you change to add the slow limit?
+- says: Hold the lock from begin until finish
+  exposes: One shopper at a time can ask for a price, and in an outage each waits a second behind the one in front.
+  case: Ten shoppers arrive together while the service isn't answering.
+  ask: When does the tenth shopper's call go out?
+levels:
+  mid: Gets the three states, the count and the pause right, and refuses a report from a call that never went out. Finds the late result with a hint.
+  senior: Also finds the late result alone and says why the state's name isn't enough. Keeps did-it-fail, when-to-open and the trials apart, and says which classes a change touches.
+  staff: Gets there early and spends the time on two callers and on calls that never return. Says what must be one step, what stays outside the lock, and what a listener may do
+    while it's held.
+rubric:
+- dimension: modelling
+  strong: One object holds the state and the calls in flight. Each call knows when it began. Judging a call, deciding to open and counting trials are separate.
+  weak: Three state classes that copy the same count and pause, or one method that does everything.
+  level:
+    mid: Reaches one breaker with three states.
+    senior: Splits did it fail from should it open before being asked.
+    staff: Says who owns each fact, and what would have to change together.
+- dimension: extensibility
+  strong: A new rule is a new class behind the same two methods. Names what changes and what doesn't for each change asked.
+  weak: Adds a branch to finish for every rule and every wish.
+  level:
+    mid: Adds the second rule once shown where the choice lives.
+    senior: Says what a rule needs to be told, and where a window of time would not fit.
+    staff: Says which change reaches furthest, and why it can't be kept small.
+- dimension: correctness
+  strong: The pause ends at the exact time, a late result never counts, a refused call is no result, and a second name is turned away.
+  weak: Counts the calls it turned away, or lets any failure end a trial.
+  level:
+    mid: Traces the count, the opening and the trial correctly.
+    senior: Gets Dev and Ella right, both the return and the state.
+    staff: Finds what two begins do at the same instant without a hint.
+- dimension: codeQuality
+  strong: One method makes every change of state. Begin and finish read as a short list of checks in order.
+  weak: The state is set in many places, and the stamp, the count or the log is forgotten in one.
+  level:
+    mid: Readable methods with sensible names.
+    senior: One place changes the state, and everything that must start afresh does so there.
+    staff: Says what each class hides, and what it trusts its caller for.
+- dimension: testing
+  strong: Passes the time in, traces the outage aloud, and picks the moments just before and at the end of the pause.
+  weak: Says it works, or needs a test that sleeps.
+  level:
+    mid: Traces the outage when asked.
+    senior: Picks the late result, the refused report and the full window unasked.
+    staff: Says how to test two callers without hoping for luck.
+- dimension: communication
+  strong: Draws a line of time, puts real calls on it, and says what breaks before each change.
+  weak: Recites the three states and can't say why each is there.
+  level:
+    mid: Explains a class when asked.
+    senior: Leads with the call that breaks the design.
+    staff: Chooses what to leave out, and says so.
+notes: "Never hand over a fix. When a candidate is stuck, put a call on a line of time and ask what the breaker does next. Let their own trace show the mistake.
+
+  Our evening, if you need its values. Threshold 3, pause 500. Asha, Ben, Cara, Dev and Ella begin at 0, 100, 200, 800 and 900. Asha, Ben and Cara fail at 1,000, 1,100 and 1,200. It opens
+  at 1,200, the pause ends at 1,700, Gita's trial runs from 1,750 to 1,850 and succeeds. Dev fails at 1,800 and Ella at 1,900, and neither counts.
+
+  Don't say early that a call can outlive a change of state. If nobody raises it by the time trials are done, give them Dev's call and ask what happens.
+
+  Two things look alike and are not. A report for a call that was never let through gets false. A report for a call from an earlier state gets true, and its result is ignored.
+
+  Settled comparisons: a timer works, and costs a second thread and slow tests. A class for each state works, and here each would be a line or two. Comparing the state's name fails on Ella. A
+  lock on the trial count alone fails, because both callers move the breaker before they count. Judge by what they reached alone; a step reached after a nudge counts a level lower."

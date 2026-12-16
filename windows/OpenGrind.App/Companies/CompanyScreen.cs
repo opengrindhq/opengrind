@@ -811,7 +811,7 @@ public sealed partial class CompanyQuestionRow : UserControl
         var last = Ui.Text(ExploreText.Month(row.LastOn) ?? "", 12.5, Palette.Label2);
         last.MaxLines = 1;
         last.VerticalAlignment = VerticalAlignment.Center;
-        var glyph = new QuestionGlyph(app, row.Id, row.Domain, row.Status) { VerticalAlignment = VerticalAlignment.Center };
+        var glyph = new QuestionGlyph(app, row.Id, row.Domain) { VerticalAlignment = VerticalAlignment.Center };
 
         var line = new Grid { ColumnSpacing = 12, Padding = new Thickness(Inset, 0, Inset, 0) };
         line.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });

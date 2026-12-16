@@ -48,5 +48,3 @@ Read [writing-stories.md](writing-stories.md) first. This page adds what is part
 ## The interview
 
 45 minutes is usual: what we're building, the numbers that matter, a first design, then the deep dives. The rubric's six rows are in `catalog-format.md`. A strong mid-level answer reaches the working design; senior finds what breaks it without being told; staff names the costs and what they would watch.
-
-GenAI and AI infrastructure questions are still written as chapters, with HLD's files: see [writing-solutions.md](writing-solutions.md).

@@ -132,6 +132,21 @@ class Page(unittest.TestCase):
         fast = [r["walk"] for r in got["runs"] if r["solution"] == "fast"]
         self.assertEqual(fast, [{"steps": "loop", "loop": 0}] * 2)
 
+    def test_a_run_a_figure_steps_comes_right_after_the_first_so_the_cap_keeps_it(self):
+        write(self.dir / "figures.yaml", yaml.safe_dump({"figures": [
+            {"id": "slow-walk", "form": "rows", "rows": {}, "data": {"run": {"solution": "slow", "test": "example-3"}}},
+            {"id": "first", "form": "rows", "rows": {}, "data": {"run": {"solution": "fast"}}}]}))
+        got = runs.runs_of(self.dir, self.facts())
+        self.assertEqual([(e["solution"], e["test"]) for e in got["facts"]],
+                         [("fast", "example-1"), ("slow", "example-3"), ("first-only", "trap"), ("fast", "example-3"), ("slow", "example-1")])
+
+    def test_a_figure_may_step_a_wrong_idea_on_its_counterexample(self):
+        import figure_convert as fc
+        ctx = fc.question_context(self.dir, [])
+        self.assertIn("first-only", ctx["solutions"])
+        self.assertEqual(ctx["tests"]["trap"]["args"], {"nums": [2, 2, 2]})
+        self.assertEqual(set(ctx["tests"]), {"example-1", "example-2", "example-3", "trap"})   # no other hidden test
+
     def test_what_is_over_the_cap_is_left_out_in_order(self):
         old, runs.CAP = runs.CAP, 3000
         try:
@@ -139,7 +154,7 @@ class Page(unittest.TestCase):
         finally:
             runs.CAP = old
         self.assertLessEqual(got["bytes"], 3000)
-        self.assertTrue(any("16 KB" in why for _, _, why in got["dropped"]))
+        self.assertTrue(any("bytes a page's runs may take" in why for _, _, why in got["dropped"]))
         self.assertEqual(got["facts"][0]["solution"], "fast")
 
     def test_a_solution_whose_id_is_too_long_for_the_board_has_no_run(self):

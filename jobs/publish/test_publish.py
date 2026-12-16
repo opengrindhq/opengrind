@@ -603,7 +603,7 @@ class FakeHost:
     """The files host: what the last deploy left, served back as the live site would."""
 
     def __init__(self):
-        self.files, self.deploys, self.stale = {}, 0, None
+        self.files, self.deploys, self.stale, self.history = {}, 0, None, []
 
     def fetch(self, url, tries=3):
         path = url.removeprefix("http://fake")
@@ -651,6 +651,7 @@ class FakeCloud:
             new[path] = data
         FakeCloud.host.files, FakeCloud.host.stale = new, None if FakeCloud.host.stale is None else FakeCloud.host.stale
         FakeCloud.host.deploys += 1
+        FakeCloud.host.history.append(new)
         if FakeCloud.fail_after:
             raise cloud.AfterLive("the address call failed")
 
@@ -735,6 +736,23 @@ class EndToEnd(Fixture):
         self.assertNotIn("evidence-delta", third["shards"])
         self.assertEqual(third["seq"], 3)
 
+    def test_new_files_are_up_before_a_pointer_names_them(self):
+        from unittest import mock
+        self.evidence_file(1, tags=2)
+        self.assertEqual(self.run_once("weekly"), 0)
+        self.assertEqual(self.host.deploys, 1)  # a first publish has no reader yet, so it goes up at once
+        self.evidence_file(2, tags=3)
+        with mock.patch("time.sleep") as slept:
+            self.assertEqual(self.run_once("hourly"), 0)
+        self.assertIn(mock.call(self.publish.SPREAD_SECONDS), slept.mock_calls)
+        first, ahead, last = self.host.history
+        named = {f"/s/{e['h']}" for e in self.live()["shards"].values()}
+        self.assertEqual(ahead["/v1/latest.json"], first["/v1/latest.json"])  # the old pointer, with the new files beside it
+        self.assertLess(named - set(first), named)
+        self.assertTrue(named - set(first))
+        self.assertLessEqual(named, set(ahead))
+        self.assertEqual({p: b for p, b in ahead.items() if p != "/v1/latest.json"}, {p: b for p, b in last.items() if p != "/v1/latest.json"})
+
     def test_speech_model_parts_are_served_kept_and_put_back(self):
         self.evidence_file(1, tags=2)
         self.assertEqual(self.run_once("weekly"), 0)
@@ -767,7 +785,7 @@ class EndToEnd(Fixture):
             self.evidence_file(2, tags=3)  # a new evidence file
             deploys = self.host.deploys
             self.assertEqual(self.run_once("hourly"), 0)
-            self.assertEqual((inputs.call_count, self.host.deploys, self.live()["seq"]), (2, deploys + 1, 2))
+            self.assertEqual((inputs.call_count, self.host.deploys, self.live()["seq"]), (2, deploys + 2, 2))  # the new files, then the pointer
             self.assertEqual(self.run_once("hourly"), 0)  # recorded after the publish
             self.assertEqual(inputs.call_count, 2)
             (dist / "manifest.json").write_text('{"version": "b"}')  # another catalog
@@ -775,7 +793,7 @@ class EndToEnd(Fixture):
             self.assertEqual(inputs.call_count, 3)
             del self.host.files[self.model_parts[1]]  # the host lost a part
             self.assertEqual(self.run_once("hourly"), 0)
-            self.assertEqual((inputs.call_count, self.host.deploys), (4, deploys + 2))
+            self.assertEqual((inputs.call_count, self.host.deploys), (4, deploys + 3))
             os.environ["OPENGRIND_NOW"] = "2026-11-08T12:00:00+00:00"  # a new day
             self.assertEqual(self.run_once("hourly"), 0)
             self.assertEqual(inputs.call_count, 5)

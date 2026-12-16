@@ -87,7 +87,7 @@ SHAPES = {shape: re.compile(expand(pattern, TOKENS)) for shape, pattern in RULES
 LIMITS = {limit["id"]: limit for limit in RULES["limits"]["list"]}
 KEPT = set(RULES["identity"]["kept"])
 MOST_PARTS = GENERAL["list"]   # no list of a figure holds more, so a from that makes more is refused, not cut short
-ITEM_PLACES = ("$at", "$key", "$call", "$out", "$kids")   # the places of an item that the engine gives it (figure.json, placeholders.scopes.item)
+ITEM_PLACES = ("$at", "$key", "$call", "$out", "$kids", "$by")   # the places of an item that the engine gives it (figure.json, placeholders.scopes.item)
 ANY = {"k": "any"}
 
 
@@ -713,7 +713,7 @@ def ink(node, parent=None):
             if key in ("from", "to") and isinstance(value, str) or key in ("at", "id", "stage", "file", "said", "pick"):
                 continue
             if key == "from" and isinstance(value, dict):   # a builder: its words, and the words on its lines
-                for text in [value.get("label"), value.get("value")] + [link.get("label") for link in value.get("links", [])]:
+                for text in [value.get("label"), value.get("value"), value.get("edge")] + [link.get("label") for link in value.get("links", [])]:
                     if text:
                         yield "from", text
             elif isinstance(value, str):
@@ -883,7 +883,7 @@ def item_steps(path):
 
 
 def item_shape(shape, steps):
-    """Where a path into an item leads. $at, $key, $call, $out and $kids are the engine's own places."""
+    """Where a path into an item leads. $at, $key, $call, $out, $kids and $by are the engine's own places."""
     if steps and steps[0] in ITEM_PLACES:
         shape, steps = {"$at": {"k": "number"}, "$call": {"k": "text"}}.get(steps[0], ANY), steps[1:]
     return path_shape(shape, steps)
@@ -946,7 +946,7 @@ def builder_paths(spec):
     out = [(field, item_steps(path), path) for field in ("mark", "key") if field in spec for path in [spec[field]]]
     out += [("pick", item_steps(path), path) for path in spec.get("pick", [])]
     out += [("links", item_steps(link["at"]), link["at"]) for link in spec.get("links", [])]
-    for field, text in [(f, spec[f]) for f in ("label", "value", "tone") if f in spec] + [("links", link["label"]) for link in spec.get("links", []) if "label" in link]:
+    for field, text in [(f, spec[f]) for f in ("label", "value", "tone", "edge") if f in spec] + [("links", link["label"]) for link in spec.get("links", []) if "label" in link]:
         out += [(field, item_steps(ref), "{{" + ref + "}}") for ref in refs(text) if ref[0] == "." and PLACEHOLDER.match(ref)]
     return out
 
@@ -1550,7 +1550,7 @@ def name_problems(doc, data, context, where=""):
             bad("bad-text", at, "braces that are not a placeholder")
         if not re.match(r"data\b", at) and not AN_ADDRESS.search(at) and JOINED.search(text):
             bad("bad-text", at, "two placeholders side by side, or with only digits, dots or commas between them, read as one number: put words between them")
-        in_from = bool(re.search(r"\.from\.(label|value|tone|links\[\d+\]\.label)$", at))
+        in_from = bool(re.search(r"\.from\.(label|value|tone|edge|links\[\d+\]\.label)$", at))
         for ref in refs(text):
             scoped = SCOPED.match(ref)
             scope = "." if ref[0] == "." else scoped.group(1) if scoped else ""
@@ -2250,7 +2250,9 @@ def apply_frame(state, frame):
     state["leaving"] = 0
     if "enter" in frame:
         enter, args = frame["enter"], dict(map(tuple, frame["enter"].get("args", [])))
-        state["calls"].append({"fn": enter["fn"], "text": enter["text"], "args": args, "parent": stack[-1]["call"] if stack else None})
+        # by: the caller's variables as they stand when it makes the call ({{.$by}} of a call in {{run.$calls}}).
+        state["calls"].append({"fn": enter["fn"], "text": enter["text"], "args": args, "parent": stack[-1]["call"] if stack else None,
+                               "by": dict(stack[-1]["names"]) if stack else {}})
         stack.append({"fn": enter["fn"], "names": dict(args), "call": len(state["calls"]) - 1, "shares": set(enter.get("shares", []))})
     if not stack:
         raise ValueError("a frame runs inside a call, and no call has started")
@@ -2414,7 +2416,8 @@ def replay(trace, run):
 def calls_tree(state, fn=None):
     """{{run.$calls}}: the calls of the followed function so far, each under the nearest such call that made it."""
     mine = [i for i, call in enumerate(state["calls"]) if (call["fn"] == fn if fn else call["parent"] is None)]
-    nodes = {i: {**state["calls"][i]["args"], "$call": state["calls"][i]["text"], **({"$out": state["calls"][i]["out"]} if "out" in state["calls"][i] else {}), "$kids": []} for i in mine}
+    nodes = {i: {**state["calls"][i]["args"], "$call": state["calls"][i]["text"], **({"$out": state["calls"][i]["out"]} if "out" in state["calls"][i] else {}), "$kids": [],
+                 "$by": dict(state["calls"][i].get("by", {}))} for i in mine}
     roots = []
     for i in mine:
         up = state["calls"][i]["parent"]

@@ -225,6 +225,106 @@ struct UserProgressTests {
         #expect(store.load().myPosts.first?.experience.company == "Acme Corp")
     }
 
+    // MARK: - Statuses
+
+    /// A session of `question`, from the samples `LocalProgressTests` makes.
+    static func entry(_ question: String, _ entry: SessionHistoryEntry) -> SessionHistoryEntry {
+        var entry = entry
+        entry.record.problem.id = question
+        return entry
+    }
+
+    static func rows(_ user: UserStore) throws -> [String] {
+        try #require(user.database).query("SELECT question_id, status, last_solved FROM question_status ORDER BY question_id")
+            .map { "\($0[0].text ?? "") \($0[1].int ?? -1) \($0[2].text ?? "-")" }
+    }
+
+    @Test func historyFromBeforeTheUpdateGivesEveryQuestionItsStatus() throws {
+        let temp = TemporaryDirectory()
+        let user = try Self.store(temp.url)
+        let store = UserProgressStore(user: user)
+        let at = Self.when
+        let history = [
+            Self.entry("solved", LocalProgressTests.practice(at: at, passed: 3)),
+            Self.entry("hinted", LocalProgressTests.practice(at: at, passed: 3, hints: 1)),
+            Self.entry("tried", LocalProgressTests.practice(at: at, passed: 1)),
+            Self.entry("tried-then-solved", LocalProgressTests.session(.interview, at: at.addingTimeInterval(5000), passed: 3)),
+            Self.entry("tried-then-solved", LocalProgressTests.practice(at: at, passed: 0)),
+            Self.entry("lesson", LocalProgressTests.session(.learn, at: at, lastPhase: .wrapUp)),
+            Self.entry("unfinished", LocalProgressTests.session(.interview, at: at, passed: 3, complete: false)),
+            Self.entry("marked-after", LocalProgressTests.practice(at: at, passed: 3)),
+        ]
+        let marks: [String: LocalProgress.Mark] = [
+            "marked": .init(status: .solved, at: at),
+            "marked-after": .init(status: .attempted, at: at.addingTimeInterval(9000)),
+            "not-started": .init(status: .none, at: at),
+        ]
+        #expect(try Self.rows(user).isEmpty)
+        store.refreshStatuses(history: history, marks: marks)
+        let ended = UserTime.string(at.addingTimeInterval(600))
+        #expect(try Self.rows(user) == [
+            "hinted 2 \(ended)", "lesson 2 \(UserTime.string(at.addingTimeInterval(1800)))", "marked 3 \(UserTime.string(at))", "marked-after 1 -",
+            "not-started 0 -", "solved 3 \(ended)", "tried 1 -", "tried-then-solved 3 \(UserTime.string(at.addingTimeInterval(6800)))",
+        ])
+    }
+
+    @Test func aMarkSetChangedAndClearedMovesOnlyItsOwnRow() throws {
+        let temp = TemporaryDirectory()
+        let user = try Self.store(temp.url)
+        let store = UserProgressStore(user: user)
+        let history = [Self.entry("two-sum", LocalProgressTests.practice(at: Self.when, passed: 1))]
+        store.setStatus(.solved, lastSolved: nil, for: "another")
+        for status in [QuestionStatus.solved, .solvedWithHelp, .attempted, .none] {
+            let marks = ["two-sum": LocalProgress.Mark(status: status, at: Self.when.addingTimeInterval(60)), "coin-change": .init(status: status, at: Self.when)]
+            store.refreshStatuses(history: history, marks: marks, only: ["two-sum", "coin-change"])
+            #expect(store.statuses() == ["two-sum": status, "coin-change": status, "another": .solved])
+        }
+        // Cleared: what History says is left, and no row where it says nothing.
+        store.refreshStatuses(history: history, marks: [:], only: ["two-sum", "coin-change"])
+        #expect(store.statuses() == ["two-sum": .attempted, "another": .solved])
+    }
+
+    @Test func aDeletedSessionTakesItsStatusWithIt() throws {
+        let temp = TemporaryDirectory()
+        let store = UserProgressStore(user: try Self.store(temp.url))
+        let tried = Self.entry("two-sum", LocalProgressTests.practice(at: Self.when, passed: 1))
+        let solved = Self.entry("two-sum", LocalProgressTests.practice(at: Self.when.addingTimeInterval(900), passed: 3))
+        store.refreshStatuses(history: [solved, tried], marks: [:])
+        #expect(store.statuses() == ["two-sum": .solved])
+        store.refreshStatuses(history: [tried], marks: [:])
+        #expect(store.statuses() == ["two-sum": .attempted])
+        store.refreshStatuses(history: [], marks: [:])
+        #expect(store.statuses().isEmpty)
+    }
+
+    @Test func aMergedQuestionsSessionsCountForTheOneThatStayed() throws {
+        let temp = TemporaryDirectory()
+        let store = UserProgressStore(user: try Self.store(temp.url))
+        let history = [
+            Self.entry("oldest", LocalProgressTests.practice(at: Self.when, passed: 3)),
+            Self.entry("kept", LocalProgressTests.practice(at: Self.when.addingTimeInterval(900), passed: 1)),
+        ]
+        store.setStatus(.solved, lastSolved: Self.when, for: "oldest")
+        store.refreshStatuses(history: history, marks: [:], former: ["oldest": "older", "older": "kept"])
+        #expect(store.statuses() == ["kept": .solved])
+    }
+
+    @Test func rowsThatHaveNotChangedAreNotWritten() throws {
+        let temp = TemporaryDirectory()
+        let user = try Self.store(temp.url)
+        let store = UserProgressStore(user: user)
+        let db = try #require(user.database)
+        var history = [Self.entry("two-sum", LocalProgressTests.practice(at: Self.when, passed: 3)), Self.entry("lru-cache", LocalProgressTests.practice(at: Self.when, passed: 1))]
+        let marks = ["coin-change": LocalProgress.Mark(status: .solved, at: Self.when)]
+        store.refreshStatuses(history: history, marks: marks)
+        let written = try db.scalarInt("SELECT total_changes()") ?? 0
+        store.refreshStatuses(history: history, marks: marks)
+        #expect(try db.scalarInt("SELECT total_changes()") == written)
+        history.append(Self.entry("lru-cache", LocalProgressTests.practice(at: Self.when.addingTimeInterval(900), passed: 3)))
+        store.refreshStatuses(history: history, marks: marks)
+        #expect(try db.scalarInt("SELECT total_changes()") == written + 1)
+    }
+
     // MARK: - First launch
 
     func writeLegacyFiles(_ paths: OpenGrindPaths) throws {

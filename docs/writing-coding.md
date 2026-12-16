@@ -72,6 +72,7 @@ A run picture is the explanation, not a trace of it. A reader who steps through 
 4. **When the trick is skipping work, show the work skipped.** Two pointers, binary search, greedy and pruning are right because of what they never look at. Draw the whole space beside the walk and strike out what each step rules out: Container's grid of every pair, a sorted list's halves, a choice tree's cut branches. The brute force's picture fills the same space, so the two can be compared.
 5. **The variables card only when a variable is the point.** Most of what a card held is better as a sentence or a mark on the picture itself.
 6. **One idea per picture.** The key insight, then the walk. A picture that has to be explained by the text around it is the wrong picture.
+7. **Every line of a tree names the choice that made it.** A tree of calls labels each line with what the caller chose (`from.edge: "−{{.$by.coin}}"`: `$by` is the caller's variables when it made the call), not only each node with its arguments. A node with nothing under it because its answer was already worked out says so: give it a tone of its own and a sentence naming where that answer came from.
 
 The format pieces for these: `say` (`formats/figure.json` steps.say); a highlight at `x={{was.left}}..{{was.right}}` and `y={{given.ground}}..{{run.level}}` together, for water up to a level; a run of cells in a grid's row, `{{was.left}}/{{was.left}}+1..{{was.right}}-1`, or column, for a run the step rules out. `container-with-most-water` uses all three.
 
@@ -93,14 +94,30 @@ It writes one sheet per picture, every step side by side. For each step, ask:
 - **Does a callout sit on the cell it talks about, and say something no pointer already says?** A callout beside the wrong cell reads as being about that cell.
 - **For SQL, does a table drawn under a table's name use that table's own column names?** The check fails otherwise.
 - **Does the sentence say why, not only what?** And is it true at this step: read its numbers against the picture.
+- **In a tree, does every line say what was chosen, and does every node without children say why it has none?**
 
 Then **give only the sheets to a first reader**, a cheap model that has not seen the text or the code:
 
 ```
-claude -p --model haiku --allowedTools Read "Read every PNG in /tmp/sheets. They step through one approach to a coding question. Without guessing from the question's name: what does the approach do at each step, and why does it never miss the answer? Then list any step you couldn't follow."
+claude -p "Read every PNG in /tmp/sheets. They step through one approach to a coding question. Without guessing from the question's name: what does the approach do at each step, and why does it never miss the answer? Then list any step you couldn't follow." --model haiku --allowedTools Read
 ```
 
+Put the prompt first: `--allowedTools` takes every word after it as a tool name. Copy the sheets in as `01.png`, `02.png` and so on first, so their file names don't give the question away.
+
 It must name the trick and why it is safe, in its own words. If it can't, or a step confuses it, redo the picture, not the text, and ask again.
+
+## Writing it with agents
+
+One writer per question, in one session, then readers that never saw the writer's notes. Each stage saves its output, so a run cut off by a usage limit resumes where it stopped.
+
+| | Stage | Model | What it does |
+|---|---|---|---|
+| 1 | The writer | Opus, high effort; Sonnet, high effort, only for an easy or medium question once a maintainer has compared its pictures with Opus's on the same questions | Reads this page, "Words" and the example's folder. Writes `figures.yaml`, the editorial, `learn.md` and `interview.yaml` to "Make every step teach", and every approach in four languages. Then draws the sheets and checks every step itself, as "Look at every step" asks |
+| 2 | First reader | Haiku, at most three rounds | Sees only the renamed sheets, as above. A miss goes back to the writer's session, which redraws the picture |
+| 3 | Step reviewer | Sonnet, medium effort | Reads every sheet against the code with the questions of "Look at every step", and lists each step that's wrong. The writer's session fixes them |
+| 4 | Checks | a script | `jobs/local/local.sh check <id>` |
+
+The fixes go back to the writer's own session: it already knows the question, so a fix costs a fraction of a fresh reader. A question isn't done until both readers pass it.
 
 ## Checks
 

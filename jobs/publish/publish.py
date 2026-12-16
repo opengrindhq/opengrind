@@ -42,6 +42,7 @@ FORMATS = ROOT / "formats"
 RESIGN_DAYS, EXPIRES_DAYS = 7, 14
 # formats/latest.schema.json's pattern for an https address, which planBase must match.
 PLAN_BASE = re.compile(r"https://[a-z0-9.-]+(/[A-Za-z0-9._~-]+)*")
+SPREAD_SECONDS = 180  # how long new files get to reach every edge before a pointer names them
 HEADERS = """/{pointer}
   Cache-Control: no-cache
   Content-Type: application/json
@@ -556,6 +557,10 @@ def publish(args, settings, server, schema, pointer_path, cl, key_id, seed, file
     files = {path: {"hash": h, "size": size, "source": source, "type": "application/octet-stream"} for path, (h, size, source) in inventory.items()}
     files["/" + pointer_path] = {"hash": model.file_hash(body), "size": len(body), "source": body, "type": "application/json"}
     headers = HEADERS.format(pointer=pointer_path)
+    if files_first(settings, cl, live, files, pointer_path, headers):
+        held.renew()
+        if lost():
+            raise gates.Stop(f"the lease was lost during the run: {lost()[0]}")
     try:
         cl.deploy(settings.worker, files, headers, say)
     except cloud.AfterLive as e:  # the version is live: read it back all the same
@@ -570,6 +575,29 @@ def publish(args, settings, server, schema, pointer_path, cl, key_id, seed, file
     if result == 0:
         remember_inputs(work, kind, made_from, seq, payload["shards"])
     return result
+
+
+def files_first(settings, cl, live, files, pointer_path, headers):
+    """Serves the new files under the pointer that is live now, and waits for them to reach every edge. True if it had to.
+
+    A deploy is all or none, but not everywhere at once: for a minute or two one edge server has the new version and the next still
+    has the old one. An app that read the new pointer from the first and asked the second for a new shard got a 404, and said it
+    couldn't update. The speech model parts don't count: no pointer names them."""
+    if not live.pointer:
+        return False
+    had = live.files()
+    new = [path for path in files if path != "/" + pointer_path and not path.startswith("/m/") and path not in had]
+    if not new:
+        return False
+    body = pointer.pointer_bytes(live.pointer)
+    ahead = {**files, "/" + pointer_path: {"hash": model.file_hash(body), "size": len(body), "source": body, "type": "application/json"}}
+    try:
+        cl.deploy(settings.worker, ahead, headers, say)
+    except cloud.AfterLive as e:
+        say(f"warning: {e}")
+    say(f"{len(new)} new files are up under the live pointer; the new pointer follows in {SPREAD_SECONDS} s")
+    time.sleep(SPREAD_SECONDS)
+    return True
 
 
 def model_files(settings, files_base):

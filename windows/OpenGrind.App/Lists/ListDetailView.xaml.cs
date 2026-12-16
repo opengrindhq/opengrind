@@ -63,7 +63,7 @@ public sealed partial class ListDetailView : UserControl
         folding = new ListFolding(ListFoldMemory.List(id, app.Defaults).Load(), app.Memo("foldAll") is { } all ? all == "open" : null);
         InitializeComponent();
         Root.Children.Remove(Scroller);
-        cards = new CardPanelSplit(app, Scroller, changed: CardMoved);
+        cards = new CardPanelSplit(app, Scroller, changed: CardMoved, rowOf: card => rowOf.GetValueOrDefault(card) as Control);
         Grid.SetRow(cards, 1);
         Root.Children.Add(cards);
         cards.Beside += Beside;

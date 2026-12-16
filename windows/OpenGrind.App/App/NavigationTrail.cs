@@ -105,6 +105,14 @@ public sealed class NavigationTrail
         return target;
     }
 
+    /// The page a room over `place` was started from, when starting it put the question's page on top and that page is still Back's step
+    /// (`AppModel.RoomOrigin`). Null when the room was opened on `place` itself.
+    public LibraryPlace? RoomOrigin(LibraryPlace? startedFrom, LibraryPlace place) =>
+        startedFrom is not null && place.Top is { IsAnsweredPage: true } && Previous is { } previous && previous.IsSame(startedFrom) ? previous : null;
+
+    /// Where Back goes from a room over `place`, whatever room it is.
+    public LibraryPlace UnderRoom(LibraryPlace? startedFrom, LibraryPlace place) => RoomOrigin(startedFrom, place) ?? place;
+
     public void Clear()
     {
         back.Clear();
