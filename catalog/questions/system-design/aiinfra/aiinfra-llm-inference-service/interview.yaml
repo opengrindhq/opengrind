@@ -6,12 +6,17 @@ opening: Hundreds of teams in our company call one large language model, and we 
 clarifications:
 - ask: Which model, and on what hardware?
   answer: One model of {{params}}, served at 16 bits. Accelerators of {{acc_memory}} each, {{acc_per_machine}} to a
-    machine on a fast link. Each reads its memory at {{acc_read}}.
+    machine on a fast link.
   shows: question
+- ask: How fast is an accelerator, and how is the model built?
+  answer: Each reads its memory at {{acc_read}} and does {{acc_math}} at 16 bits. A real step reaches about
+    {{read_eff}} of that reading speed and {{math_eff}} of those sums. Each accelerator keeps {{runtime_bytes}} for
+    its own working space. The model has {{layers}}, and each layer has {{kv_heads}} for keys and values, of
+    {{head_size}} each.
 - ask: How much traffic, and how long are prompts and answers?
   answer: About {{requests_per_day}}, the busiest hour at {{peak_factor}} the average. An average prompt is
     {{prompt_tokens}} and an answer {{answer_tokens}}. Some prompts are far longer, and a team may ask for answers
-    up to {{max_answer}}.
+    up to {{max_answer}}. At the peak we plan to use {{plan_use}} of what a copy can do.
 - ask: What waits do users notice?
   answer: The wait for the first word, and any stall after it. Aim for {{ttft_s}} to the first token of an ordinary
     prompt, then {{tpot_ms}} between tokens, at the peak.
@@ -21,8 +26,8 @@ clarifications:
 - ask: What must never happen?
   answer: A user seeing another user's text. You must also be able to show that it doesn't.
 - ask: What does a product get back?
-  answer: The tokens as they are made, then the counts at the end. A product sends its own request id. Users can
-    press stop, or close the page.
+  answer: The tokens as they are made, then the counts at the end. A product sends its own request id, and uses the
+    same one if it has to ask again. Users can press stop, or close the page.
 - ask: Do prompts share text?
   answer: Often. Every Help prompt starts with the same instructions, {{opening_tokens}} of them. Two teams may use
     the very same text. What you do with that is yours to decide.
@@ -53,7 +58,7 @@ path:
   steps:
   - fair
   - prefix
-- phase: Scaling, failures, and proving isolation
+- phase: Scaling, failures, and showing isolation
   minutes: 10
   steps:
   - scale
@@ -76,26 +81,27 @@ probes:
     weight. Keeps each layer's keys and values for earlier tokens. Says a step for one answer takes {{solo_step_ms}}
     and uses the sums for {{busy_share}} of it. Streams each token as it's made.
 - step: batch
-  first: One copy writes Priya's answer at a token every {{solo_step_ms}}. How many copies does the peak need?
+  first: One copy writes Priya's answer at a token every {{solo_step_ms}}. How many accelerators does the peak
+    need?
   push:
   - What does a step for a hundred answers cost, against a step for one?
   good: 'One answer a copy would need {{solo_accelerators}}. Shares each read of the weights across many answers: the
-    step is set by reading memory, so each added answer costs its own sums and its own keys and values. Step times
-    from {{solo_step_ms}} for one to {{step_256_ms}} for 256.'
+    copy reads and does sums at once, and reading takes longer, so each added answer costs only its own sums and its own
+    keys and values. Step times from {{solo_step_ms}} for one to {{step_192_ms}} for 192.'
 - step: cache
   first: How many answers can one copy carry at once?
   push:
   - What does one token of Priya's keep, in bytes?
   - Nobody knows an answer's length up front. How much room do you set aside?
   good: 'Counts the keys and values: {{token_cache}} a token, {{seq_cache}} for Priya at her end. {{cache_room}} of
-    room holds {{mem_batch}} answers of her size. Admits only when the cache fits. Notices that reserving the longest
-    answer cuts it to {{reserved_batch}}.'
+    room holds {{mem_batch}} of her size. Admits only when the cache fits. Notices that reserving the longest
+    answer cuts it to {{reserved_batch}}. May add that the sums count too, once prompts are read in the same step.'
 - step: continuous
   first: Priya's answer ends after {{answer_tokens}}. Others in her group run to {{max_answer}}. What happens to her place?
   push:
   - Priya closes her page halfway. What does the copy do?
   good: Makes the batch up again every step, so a finished answer leaves and a waiting one joins at the next step.
-    Knows a group that waits for its longest uses a place only {{static_use}} of the time. A stop or a closed page
+    Knows that if every group holds one of the longest answers, a place works only {{static_use}} of the time. A stop or a closed page
     reaches the copy through the gateway, and the answer leaves at once.
 - step: blocks
   first: Each answer reserves room for the longest answer. What does that cost, and what would you do?
@@ -103,30 +109,36 @@ probes:
   - Your free memory runs out while answers are still growing. What happens?
   good: Room for {{reserved_batch}} where {{mem_batch}} would fit. Hands out memory in small fixed blocks as an answer
     grows, with a list of each answer's blocks, like pages. Admits with a margin, and if blocks still run out, pauses
-    the newest answer and reads it again later.
+    the newest answer, and later reads its prompt and the tokens already sent, so its user sees a pause.
 - step: slices
   first: A Search prompt of {{search_prompt}} lands on Priya's copy. What does Priya see?
   push:
   - What does the long prompt's own first token wait now?
+  - Priya's prompt and a Search prompt are both waiting on one copy. Which is read first?
   - How many copies does the peak need, now you know what a step holds?
-  good: 'Read whole, it stalls every answer on the copy for {{search_stall_ms}}. Gives each step a budget of about
-    {{step_budget}}: a token for each answer first, then a slice of waiting prompts. The long prompt''s first token waits
-    about {{search_first_s}} at the planned load, so long prompts get their own target. A copy carries about {{batch}}
-    and finishes {{copy_rps}}, so the peak needs {{copies}}.'
+  good: 'Read whole, it stalls every answer for {{search_stall_ms}}. Gives each step a budget of about {{step_budget}}: a
+    token for each answer first, then a slice of prompts, ordinary ones first and a small part always for long ones. At
+    the planned load the long prompt''s first token takes about {{search_first_s}}, so it gets its own target; Priya''s takes
+    {{priya_first_ms}}. A copy carries about {{batch}}, fewer than its cache could hold, so it admits on free memory and
+    on free tokens in its steps. It finishes {{copy_rps}}, so the peak needs {{copies}}.'
 - step: fair
   first: At 9:00 Search starts sending summaries, {{search_rps}}. What happens to Priya's request?
   push:
   - Search is over its share at night, with the fleet half empty. Do you refuse it?
   - How do you count an answer whose length you don't know yet?
+  - A team was idle all night. Does it get to go first all morning?
   good: 'Sees the surge is {{search_rps_pct}} of requests but {{search_fleet_pct}} of the fleet in tokens. A queue per
-    team, shares counted in tokens, next request from the team furthest below its share. Idle room is lent; past it,
-    "busy, try again". Running answers are never cut. Counts the prompt at admission and the answer as it''s made.'
+    team, shares counted in tokens, next request from the team furthest below its share. Search has bought
+    {{search_share_pct}}. Idle room is lent; past it, "busy, try again". Running answers are never cut. Charges the prompt
+    and an expected answer at admission, and corrects it at the end. Counts only the last few minutes, so quiet time
+    earns no credit, and caps one user''s running tokens.'
 - step: prefix
   first: Every Help prompt starts with the same {{opening_tokens}} of instructions. Does that change anything?
   push:
   - Search uses the same instructions as Help. Do they share too?
-  good: Keeps the blocks of a read opening, found by a fingerprint of all the text up to them, and points new answers
-    at them, read only. Priya's prompt reads in {{priya_new_ms}} in place of {{prefill_ms}}. The router sends a team's
+  good: Keeps the blocks of a read opening, filed under the team, the model's version and a hash of every token up to
+    them, and points new answers at them, read only. The sums for Priya's prompt drop from {{prefill_ms}} to
+    {{priya_new_ms}}. The router sends a team's
     requests to copies holding its opening. Shares only within a team, since a fast first token would tell another
     team what was sent.
 - step: scale
@@ -135,24 +147,30 @@ probes:
   - Your accelerators look fully busy. Is the copy full?
   - What does a new copy need before it can answer?
   good: Scales copies with the day, since a peak fleet all day costs {{cost_fixed}} a million tokens against
-    {{cost_full}} full. Watches queue waits and free blocks, not how busy the chips look. A cold copy takes about
-    {{cold_start_s}}, so it starts copies ahead of the curve and keeps warm spares. Drains a copy before removing it.
+    {{cost_full}} full, at {{price}} for an accelerator. Watches queue waits, free blocks and free tokens in the steps,
+    not how busy the chips look. A cold copy takes about {{cold_start_s}}, {{boot_s}} to start a machine and then the
+    weights from the store at {{store_read}}, so it starts copies ahead of the curve and keeps warm spares. Drains a copy before removing it.
 - step: failure
   first: The machine under Priya's copy dies at her 240th token. What does she see?
   push:
-  - How does the gateway know the copy is gone, and how long does that take?
-  good: A machine fails every {{failure_hours}} somewhere, cutting {{streams_cut}}. The gateway keeps each stream's prompt
-    and the tokens it sent, and after a short silence sends both as one prompt to another copy, which goes on from
-    token 241. She sees a pause of a second or two, no repeats. Health checks take the machine out of the router's list.
+  - How does the gateway know the copy is gone? And if the copy was only slow?
+  - What if the gateway itself dies? And the queues?
+  - A product sends the same request twice. Do you write two answers?
+  good: A machine fails every {{failure_hours}} somewhere, cutting up to {{streams_cut}}. When a copy's heartbeat stops for
+    half a second, the gateway sends her prompt and the tokens sent to another copy, which goes on from token 241. She
+    sees a short pause, no repeats. Each try has an id, so late tokens are dropped, and resends are capped. If a gateway
+    dies, the product asks another with the same request id and the tokens it received. A repeated id stops the earlier
+    try. Queues have a standby, and gateways hand waiting requests in again.
 - step: isolation
-  first: How could Priya's text reach another user, and how would you prove to the company that it doesn't?
+  first: How could Priya's text reach another user, and how would you show the company that it doesn't?
   push:
-  - Your prober has seen nothing for a month. What does that prove?
+  - Your test prompts have found nothing for a month. What does that tell you?
   - Why not share instruction blocks between teams? It would save memory.
-  good: 'Names the places: a block reused or pointed at twice, an opening shared across teams, a token on the wrong
-    stream. One owner a block, checked when each step is built; openings shared within a team; stream ids checked on
-    every token. Marked test prompts on every copy and a watcher on every answer. With {{probe_pct}} of streams as tests,
-    one crossing in {{probe_gap}} carries a marker, so silence bounds a frequent leak, not a single one.'
+  good: 'Names the places: a block in two tables, an opening shared across teams, a token on the wrong stream. Checks each
+    step that a private block is in one table and a shared one only in its team''s, and checks stream ids on every
+    token. Marked test prompts on every copy and path, and a watcher on every answer. With {{probe_pct}} of streams as
+    tests, about one in every {{probe_gap}} carries a marker, if whole answers cross at random. So silence rules out a
+    frequent leak of text, not a single one, nor a crossed block that only nudges an answer.'
 - step: speculative
   first: A team wants its answers faster on quiet copies. Could one step make more than one token for an answer?
   good: A small model guesses a few tokens, and one step of the big model checks them all, since checking costs about
@@ -164,18 +182,20 @@ probes:
     touches the time between tokens. Costs a transfer a request, {{prompt_cache}} for Priya, and two pools to balance.
 - step: cheaper-tokens
   first: Finance asks you to halve the cost of a million tokens. What are your levers?
-  good: Fuller copies first, since the real load sets the price. Then 8-bit weights and cache, which halve the reading
-    and the memory, so more answers fit and each step is faster. The trade is quality, which each team measures on its
-    own tasks.
+  good: Fuller copies first, since the real load sets the price, and reused openings, which skip sums. Then 8-bit
+    weights. Knows the sums run out first, so half the memory saves nothing alone; the saving comes if the accelerator
+    does 8-bit sums faster, up to about twice, which is to be measured. An 8-bit cache gives the room for the extra
+    answers. The trade is quality, which each team measures on its own tasks.
 - step: regions
   first: Users are on three continents. What changes?
-  good: A fleet per region, nearest region with room. Teams with data rules pinned. A failed region's streams restart
-    elsewhere from what was sent, which needs spare room in the others. Weights copied ahead.
+  good: A fleet per region, nearest region with room. Teams with data rules pinned. A failed region takes its
+    gateways with it, so products ask the next region with the same request id and the tokens they received, which needs
+    spare room there. Weights copied ahead.
 wrong_roads:
 - says: Sizes the fleet in requests a second
   exposes: One summary costs several of Priya's requests, so the fleet is wrong both ways.
 - says: Counts only the weights in memory
-  exposes: The keys and values of each answer cap the batch, and grow with every token.
+  exposes: The keys and values of each answer fill the rest of the memory, and grow with every token.
   shows: memory
 - says: Runs batches that start and end together
   exposes: Places sit empty until the longest answer ends.
@@ -199,8 +219,8 @@ levels:
     step, hands out memory in blocks, reads long prompts in slices, and shares the fleet by tokens. Sizes the fleet
     from one copy.
   staff: Works out what one copy can carry from memory and the step together, and turns it into a cost a million
-    tokens. Scales ahead of slow starts, resumes cut answers from what was sent, and proves isolation in production
-    with marked test prompts, saying what silence does and doesn't prove.
+    tokens. Scales ahead of slow starts, resumes cut answers from what was sent, and watches for leaks in production
+    with marked test prompts, saying what silence does and doesn't show.
 rubric:
 - dimension: requirements
   strong: Asks about the model's size, the targets for the first token and between tokens, the tenants' shares, stops
@@ -219,12 +239,12 @@ rubric:
     senior: Turns the cache per token into a batch size.
     staff: Turns a copy's work into dollars a million tokens at the real load.
 - dimension: architecture
-  strong: A gateway that streams, team queues, a router that places by free memory, copies that make their batch every
+  strong: A gateway that streams, team queues, a router that places by free memory and free steps, copies that make their batch every
     step, an autoscaler and health checks.
   weak: A load balancer in front of a model server, with no queue or placement.
   level:
     mid: Draws the gateway, the copies and the streaming path.
-    senior: Places requests by free cache, with queues per team.
+    senior: Places requests by how full each copy is, with queues per team.
     staff: Adds the pieces that keep it honest, ledger, health checks, prober.
 - dimension: deepDive
   strong: Explains why decode is memory-bound and batching is nearly free, and goes deep on making the batch each step,
@@ -248,13 +268,14 @@ rubric:
   level:
     mid: Explains each part clearly.
     senior: Uses Priya and Search to show each problem.
-    staff: Leads the talk to one copy first, then the fleet, and says what stays unproven.
+    staff: Leads the talk to one copy first, then the fleet, and says what stays unknown.
 notes: 'Let them get to the memory before you mention it. If they say "add more answers to the batch" with no limit,
-  ask how many fit, and wait for the per-token sum.
+  ask how many fit, and wait for the per-token sum. Memory is the limit while a step only writes answers. Once prompts
+  are read in the same step, the sums run out first, so a candidate who says "the sums" then is right.
 
 
   Bring Search''s long prompt in only after they have a batch made every step; then bring its surge for the shares.
   Its surge is a small share of requests on purpose, so a candidate counting requests is caught.
 
 
-  If they never mention proving isolation, ask the last probe with time to spare. It tells senior from staff.'
+  If they never mention showing isolation, ask the last probe with time to spare. It tells senior from staff.'

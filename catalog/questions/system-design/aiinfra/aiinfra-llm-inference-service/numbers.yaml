@@ -229,17 +229,17 @@ sums:
     unit: ms
     aside: true
     how: 'the weights and 64 caches, read once, at the copy''s reading speed'
-  - id: step_256_ms
-    label: One decode step for 256 answers at full length
-    formula: 1000 * (weight_bytes + 256 * seq_cache) / copy_read
+  - id: step_192_ms
+    label: One decode step for 192 answers at full length
+    formula: 1000 * (weight_bytes + 192 * seq_cache) / copy_read
     unit: ms
     aside: true
-    how: 'the weights and 256 caches, read once, at the copy''s reading speed'
+    how: 'the weights and 192 caches, read once, at the copy''s reading speed'
   - id: static_use
     label: Share of a waiting batch's places doing work, when it waits for the longest
     formula: 100 * answer_tokens / max_answer
     unit: '%'
-    how: 'an average answer, against the longest one the batch waits for'
+    how: 'an average answer, against the longest one, if every batch holds one that long'
   - id: step_budget
     label: Tokens of work one copy can do in a step of the time between tokens
     formula: floor(tpot_ms / token_math_ms)
@@ -260,15 +260,20 @@ sums:
     formula: search_prompt * token_math_ms
     unit: ms
     how: 'the prompt''s tokens, times the time for one token''s sums'
-  - id: spare_slice
-    label: Prompt tokens a step has free at the planned load
-    formula: floor(slice * (100 - plan_use) / 100)
+  - id: spare_tokens
+    label: Tokens of a step left free at the planned load
+    formula: floor(step_budget * (100 - plan_use) / 100)
     unit: tokens
     aside: true
-    how: 'the prompt tokens a step reads, times the share we keep free'
+    how: 'the step''s tokens, times the share we keep free'
+  - id: priya_first_ms
+    label: 'Time to read Priya''s whole prompt, a slice a step, in the free share alone'
+    formula: ceil(prompt_tokens / spare_tokens) * tpot_ms
+    unit: ms
+    how: 'her prompt in slices of what is free, a step each'
   - id: search_first_s
     label: 'Wait for the first token of one Search prompt, read in the free share'
-    formula: ceil(search_prompt / spare_slice) * tpot_ms / 1000
+    formula: ceil(search_prompt / spare_tokens) * tpot_ms / 1000
     unit: seconds
     how: 'its prompt in slices of what is free, a step each'
   - id: copy_rps
@@ -281,12 +286,6 @@ sums:
     formula: ceil(peak_rps / (copy_rps * plan_use / 100))
     unit: copies
     how: 'requests a second at the peak, over what one copy finishes at the planned load'
-  - id: accelerators
-    label: Accelerators in the fleet
-    formula: copies * acc_per_copy
-    unit: accelerators
-    aside: true
-    how: 'copies, times four accelerators each'
   - id: search_fleet_pct
     label: Share of the whole fleet Search's surge asks for
     formula: 100 * search_rps * (search_prompt + search_answer) / (copies * step_budget * 1000 / tpot_ms)
@@ -316,6 +315,7 @@ sums:
     label: Time for a new copy to read the weights from the store
     formula: weight_bytes / store_read
     unit: seconds
+    aside: true
     how: 'the weights, divided by how fast the store gives them'
   - id: cold_start_s
     label: Time from asking for a copy to its first answer
@@ -329,24 +329,24 @@ sums:
     how: 'a copy''s hourly price, over the tokens it finishes in an hour when full, for a million'
   - id: cost_fixed
     label: 'Dollars a million tokens, with the fleet sized for the peak all day'
-    formula: accelerators * price * 1000000 * DAY / (requests_per_day * seq_tokens * HOUR)
+    formula: copies * acc_per_copy * price * 1000000 * DAY / (requests_per_day * seq_tokens * HOUR)
     unit: dollars
-    how: 'the fleet''s price for a day, over the day''s tokens, for a million'
+    how: 'the price of every copy''s four accelerators for a day, over the day''s tokens, for a million'
   - id: cost_scaled
-    label: 'Dollars a million tokens, with copies at the planned load all day'
+    label: 'Dollars a million tokens, with copies at the planned load all day and no spares'
     formula: cost_full * 100 / plan_use
     unit: dollars
     how: 'the full price, over the share we plan to use'
   - id: failure_hours
     label: Hours between machine failures, somewhere in the fleet
-    formula: machine_hours / ceil(accelerators / acc_per_machine)
+    formula: machine_hours / ceil(copies * acc_per_copy / acc_per_machine)
     unit: hours
-    how: 'one machine''s hours between failures, over the fleet''s machines, eight accelerators each'
+    how: 'one machine''s hours between failures, over the fleet''s machines, two copies on each'
   - id: streams_cut
-    label: Answers cut when one machine fails
+    label: 'Answers cut when one machine fails, at most'
     formula: batch * acc_per_machine / acc_per_copy
     unit: answers
-    how: 'answers a copy carries, times the copies on one machine'
+    how: 'answers a full copy carries, times the copies on one machine'
   - id: probe_gap
     label: Real answers that could cross before one lands on a test prompt, on average
     formula: 100 / probe_pct
@@ -379,7 +379,7 @@ sums:
     how: one token for each answer the copy carries
   - id: busy_step_tokens
     label: Tokens of a step in use at the planned load
-    formula: step_budget - spare_slice
+    formula: step_budget - spare_tokens
     unit: tokens
     aside: true
     how: 'the step''s tokens, less what is kept free'

@@ -21,7 +21,7 @@ Ask before you design. These answers shape everything after.
 | What waits do users notice? | The wait for the first word, and any stall after it. Aim for {{ttft_s}} to the first token of an ordinary prompt, then {{tpot_ms}} between tokens. |
 | Who are the tenants, and what were they promised? | Hundreds of internal teams. Each has bought a share of the fleet, and may borrow room nobody is using. |
 | What must never happen? | A user seeing another user's text. You must also be able to show that it doesn't. |
-| What does a product get back? | The tokens as they are made, then the counts at the end. A product sends its own request id. Users can press stop, or close the page. |
+| What does a product get back? | The tokens as they are made, then the counts at the end. It sends its own request id, and uses the same one if it has to ask again. Users can press stop, or close the page. |
 
 A few words first. A **token** is a piece of a word, the unit a model reads and writes. An **accelerator** is a chip built for a model's sums, such as a GPU, with its own fast memory. The model's **weights** are its learned numbers, one for each parameter, and every token is worked out from all of them.
 
@@ -72,11 +72,13 @@ How many slices? Here are the choices.
 
 Four leave {{cache_room}} beside the weights, once each accelerator keeps a little working space. Step 4 counts what that room is for.
 
-Eight would leave more room, but no more answers per accelerator. Step 7 shows why: a copy of four runs out of time at about the point it runs out of room. And a bigger copy is a bigger piece to lose.
+Eight would leave more room, but no more answers per accelerator. Step 7 shows why: a step's sums run out before the room does, and eight accelerators do just twice the sums of four. A bigger copy is also a bigger piece to lose.
 
 {{figure: fit}}
 
-So one **copy** of the model is four accelerators on one machine's fast link. A copy is the unit we add, and the unit we lose when something breaks. Priya's request now has somewhere to run. How does an answer come out of it?
+So one **copy** of the model is four accelerators on one machine's fast link, and it's the unit we add. A machine has {{acc_per_machine}}, so it runs two copies, and a dead machine loses both.
+
+Priya's request now has somewhere to run. How does an answer come out of it?
 
 ## Step 2: Read the prompt, then write a token a step {#prefill-decode}
 
@@ -88,7 +90,7 @@ An answer comes in two phases, called **prefill and decode**: reading the prompt
 
 Prefill sends Priya's whole prompt through every layer at once. Each weight is read once and used for all her tokens, so the copy spends its time on sums. It takes about {{prefill_ms}}, and her first word follows.
 
-Then decode writes the answer. Each step is a full pass over the model for one new token. To avoid redoing her prompt every time, each layer keeps the keys and values it worked out for every earlier token. A step works only on the newest token, and looks back at those.
+Then decode writes the answer. Each step is a full pass over the model for one new token. To avoid redoing her prompt every time, each layer keeps two short lists of numbers for every earlier token, called its *key* and its *value*. A step works only on the newest token, and looks back at those.
 
 {{figure: two-phases}}
 
@@ -104,15 +106,17 @@ With one answer per copy, a copy finishes an answer every few seconds. At the pe
 
 > Think first: The copy is idle for nearly the whole step. How do we use it?
 
-Make many answers share each step. The copy reads each weight once, and uses it for every answer in the step: Priya's, Arjun's, a Search summary, Mia's, and more. Each answer gets its own token from the same read. A group of answers that run together is a **batch**.
+Make many answers share each step. The copy reads each weight once, and uses it for every answer in the step. Priya shares it with Arjun, who is another Help user, with Mia, who uses another product, and with a Search summary. Each answer gets its own token from the same read.
+
+A group of answers that run together is a **batch**.
 
 {{figure: share-read}}
 
-Reading the weights takes {{solo_step_ms}}, the same for one answer or a hundred. So each added answer costs only its own sums, and the reading of its own keys and values. The sums for {{free_batch}} take about as long as one read of the weights.
+Reading the weights takes {{solo_step_ms}}, the same for one answer or a hundred. So each added answer costs only its own sums, and the reading of its own keys and values. The copy reads and does sums at the same time, so a step takes the longer of the two. The sums for {{free_batch}} take about as long as one read of the weights.
 
 {{figure: step-time}}
 
-The chart puts numbers on it. A step for a crowd of answers is about twice as long as a step for one, and makes hundreds of times the tokens.
+In all three bars, the reading is still the longer part. The step for the largest crowd takes less than twice as long as the step for one, and makes a token for every answer in it.
 
 This is what **memory-bound** means: limited by how fast memory can be read, not by the sums. Decode is memory-bound, so batching it is nearly free.
 
@@ -124,13 +128,13 @@ We keep adding answers to the step. Each one keeps keys and values for every tok
 
 > Think first: What stops us adding answers to a step forever?
 
-Count them. These keys and values are called the **KV cache**: what each layer keeps for every token so far. Every token keeps a key and a value in every layer, for each of a few heads, and that comes to {{token_cache}} a token.
+Count them. These keys and values are called the **KV cache**: what each layer keeps for every token so far. A layer looks back in several ways at once, called heads, and each head keeps its own key and value. Over every layer and head, that comes to {{token_cache}} a token.
 
 {{figure: per-token}}
 
 That sounds small, but it adds up. Priya at the end of her answer holds her prompt and her answer, so her cache is {{seq_cache}}.
 
-The room beside the weights holds {{mem_batch}} answers of her size. So memory, not the sums, sets how many answers share a step.
+The room beside the weights holds {{mem_batch}} of her size. While a step only writes answers, that is the limit: memory runs out before the sums do. Step 7 brings prompts into the step, and then the sums count too.
 
 {{figure: memory@parts}}
 
@@ -142,11 +146,11 @@ Reserved for the longest answer, each request holds nearly twice what Priya uses
 
 There are many copies, so something must choose one. A **router** in front sends each request to a copy with room, and the gateway streams the tokens back.
 
-One more thing. A batch that starts together also ends together. Priya's answer finishes long before the longest one in her batch.
+A batch that starts together also ends together. Priya's answer finishes long before the longest one in her batch.
 
 ## Step 5: Let answers join and leave at every step {#continuous}
 
-A batch runs until its longest answer ends. Priya finishes after {{answer_tokens}}, and her place stays empty until then. Answers vary widely, so on average a place does work only {{static_use}} of the time.
+A batch runs until its longest answer ends. Priya finishes after {{answer_tokens}}, and her place stays empty until then. Answers vary widely. If every batch holds one of the longest, an average place does work only {{static_use}} of the time.
 
 > Think first: Priya's answer ends early. What happens to her place?
 
@@ -158,7 +162,7 @@ An answer leaves the step after its last token, whatever ends it. That can be th
 
 {{figure: lanes}}
 
-In the picture, Arjun takes Priya's place on the step after she finishes. Ravi takes the place of the short Search summary. The long answer still runs, but it holds only its own place.
+In the picture, Arjun takes Priya's place on the step after she finishes. Ravi, who uses a third product, takes the place of the short Search summary. The long answer still runs, but it holds only its own place.
 
 Stops matter here too. When a user presses stop or closes the page, the gateway tells the copy, and the answer leaves at the next step. Without that, a copy would keep writing to nobody, holding a place and its cache.
 
@@ -166,7 +170,7 @@ The cost is a scheduler on each copy that builds every step's batch. And memory 
 
 ## Step 6: Hand out the cache in small blocks {#blocks}
 
-Reserving the longest answer leaves room for {{reserved_batch}} answers, where {{mem_batch}} of Priya's size would fit. Nearly half the room for the cache is reserved and never used.
+Reserving the longest answer leaves room for {{reserved_batch}}, where {{mem_batch}} of Priya's size would fit. Nearly half the room for the cache is reserved and never used.
 
 > Think first: Most reserved room is never used. How can an answer get room only as it grows?
 
@@ -180,15 +184,17 @@ An answer's blocks don't need to sit side by side. Each answer has a **block tab
 
 This is a **paged KV cache**: the cache handed out in small fixed blocks, found through a table for each answer. Every block is the same size, so a block freed by anyone fits anyone. At most one block per answer is part empty.
 
-Admission changes with it. The copy admits a request when its free blocks cover the prompt, plus a margin for the answer to grow. Answers can still outgrow the margin together. If the free blocks run out, the copy pauses its newest answer, frees its blocks, and reads it again later.
+Admission changes with it. The copy admits a request when its free blocks cover the prompt, plus a margin for the answer to grow. Answers can still outgrow the margin together.
+
+If the free blocks run out, the copy pauses its newest answer and frees its blocks. Once there is room, that answer comes back ahead of new requests. The copy reads its prompt and the tokens already sent, then carries on. The user sees a pause.
 
 | Option | Verdict |
 |---|---|
-| Reserve the average answer length | Breaks: half the answers run past it, and a long one has nowhere to grow |
-| Move an answer's cache when it outgrows its room | Breaks: copying hundreds of megabytes mid-answer stalls the step for everyone |
+| Reserve the average answer length | Breaks: many answers run past it, and a long one has nowhere to grow |
+| Move an answer's cache when it outgrows its room | Works at a cost: free room breaks into scattered pieces as answers come and go, so other caches must move too, to open one long enough stretch |
 | Small blocks, taken as needed | Our pick |
 
-The cost is small. The model follows a table to find each answer's keys and values, a little slower than one long stretch. And a paused answer has its prompt read twice. Now a step carries hundreds of answers, and Search is about to send a prompt ten times the length of Priya's.
+The cost is small. The model follows a table to find each answer's keys and values, a little slower than one long stretch. And a paused answer is read again when it comes back. Now a step carries hundreds of answers, and Search is about to send a prompt ten times the length of Priya's.
 
 ## Step 7: Read a long prompt in slices {#slices}
 
@@ -198,7 +204,7 @@ A Search prompt of {{search_prompt}} reaches Priya's copy. Read in one pass, it 
 
 {{figure: stall@whole}}
 
-That's a stall of many token times, and every user on the copy sees it. It happens every time a long prompt lands, on every copy.
+Every user on the copy sees that stall, and it comes back each time a long prompt lands.
 
 Give every step a budget instead. In {{tpot_ms}}, the copy can do the sums for about {{step_budget}}. Each answer in the step gets its one token first. What's left of the budget reads the next slice of the prompts waiting to start.
 
@@ -206,17 +212,25 @@ Give every step a budget instead. In {{tpot_ms}}, the copy can do the sums for a
 
 This is **chunked prefill**: reading a long prompt a slice at a time, beside the running answers. The Search prompt is read over many steps, and every answer keeps its pace.
 
-It also fills the copy's idle sums. Decode alone leaves them mostly unused, as step 3 showed. Prompt slices use the sums that decode leaves, so prompts are read without steps of their own.
+Which prompt is read first? Ordinary ones, so Priya never waits behind a whole page from Search. Long ones get what's left, and always a small part of each step, so they keep moving.
+
+Slices also fill the sums that decode leaves idle, so prompts are read without steps of their own.
 
 {{figure: step-work}}
 
 Every answer needs its prompt read too, and prompts are twice as long as answers. So at our mix, a full step holds about {{batch}}, a token each, and reads {{slice}} of prompts.
 
-That batch is a little under the {{mem_batch}} the cache could hold. So a copy of four runs out of time and room at about the same point, which is why step 1 stopped at four.
+That batch is under the {{mem_batch}} the cache could hold, and blocks fit even more while answers are still short. So at our mix, a step's sums run out before memory does. Eight accelerators would double the sums and the batch together, which is why step 1 stopped at four.
 
-At our planned load, about a quarter of each step's prompt slice is kept free. The Search prompt is read in that free room, and its first token comes after about {{search_first_s}}. That's the cost: a long prompt waits longer for its own first token, in proportion to its length. So the first-token target is for ordinary prompts, and long ones get a target that grows with them.
+A copy now has two limits: free blocks, and free tokens in its steps. It admits a request only when both have room: blocks for the prompt, and tokens to read it in time. It reports both to the router, which places requests by both. Long answers fill the blocks first, and long prompts fill the steps.
 
-Now we can size the fleet. A copy finishes {{copy_rps}}, so the peak needs {{copies}} of four accelerators each. And then Search sends hundreds of these long prompts a second.
+At our planned load, a quarter of each step's budget is kept free. Read in that free room, the Search prompt gets its first token after about {{search_first_s}}. That's the cost: a long prompt waits in proportion to its length. So the first-token target is for ordinary prompts, and long ones get a target that grows with them.
+
+Does Priya meet hers? Even if her prompt gets only that free room, it is read in {{priya_first_ms}}. That leaves more than half the target of {{ttft_s}} for her place in the queue, which the next step keeps short.
+
+Now we can size the fleet. A copy finishes {{copy_rps}}, so the peak needs {{copies}} of four accelerators each. The sum leaves out the swaps between accelerators, the scheduler's own time, and the extra sums of looking back over a long prompt. The quarter kept free covers some of that, and we measure one real copy before buying the rest.
+
+Then Search sends hundreds of these long prompts a second.
 
 ## Step 8: Share the fleet by tokens, not requests {#fair}
 
@@ -235,15 +249,21 @@ A request is the wrong unit. One Search summary costs {{search_ratio}} what Priy
 | A fixed rate limit for each team | Works at a cost: safe, but room sits idle while a busy team is refused |
 | Shares counted in tokens, with idle room lent | Our pick |
 
-Give each team its own queue, and count what each uses in tokens, prompt and answer. Each team has the share it bought: Search has {{search_share_pct}}. A scheduler takes the next request from the team furthest below its share. This is **weighted fair queuing**: serving next the team that is furthest below its share.
+Give each team its own queue. The queues sit between the gateway and the router, and serve every copy. We count what each team uses in tokens, prompt and answer, against the share it bought: Search has {{search_share_pct}}.
+
+Each copy's own scheduler still builds its steps. In front of them all, one **fair scheduler** takes the next request from the team furthest below its share. This is **weighted fair queuing**: serving next the team that is furthest below its share.
 
 {{figure: surge}}
 
-Help is under its share, so Priya's request goes next. Room nobody is using is lent to whoever wants it, so Search borrows what is idle. When Search is over its share and nothing is idle, its new requests wait a few seconds, then hear "busy, try again". Search's servers retry later, as the products agreed.
+Help is under its share, so Priya's request goes next. Answers end all the time across the fleet, so she waits only a moment for a place.
 
-Two details make it work. Answers already running are never cut, since cutting one throws away its work. And an answer's length is unknown at the start, so the prompt is counted when it is admitted, and the answer as each token is made. A ledger keeps each team's count.
+Room nobody is using is lent to whoever wants it, so Search borrows what is idle. When Search is over its share and nothing is idle, its new requests wait a few seconds, then hear "busy, try again". Search's servers retry later, as the products agreed.
 
-The cost: a team that borrows can hear "busy" a minute later, when the owners come back. And a token is a rough measure. A token of a very long prompt costs more, since attention looks back at every earlier token, and a weight on long prompts can fix that.
+Answers already running are never cut, since that throws away their work. So a request has to be counted when it is admitted, before anyone knows its answer's length. The fair scheduler charges the prompt and an expected answer, from the team's recent average, and corrects the count when the answer ends.
+
+A ledger keeps each team's count for the last few minutes, and older tokens fade out of it. So a quiet night earns Search no credit for the morning. Each request also names its user, and a cap on one user's running tokens stops them taking the whole team's share.
+
+The cost: a team that borrows can hear "busy" a minute later, when the owners come back. And a token is a rough measure. Each new token looks back at every earlier one, so a very long prompt costs more a token, and can be counted as more.
 
 ## Step 9: Reuse a prompt's shared opening {#prefix}
 
@@ -255,11 +275,13 @@ Keep the blocks of an opening the copy has already read, and point new answers a
 
 {{figure: shared-opening@twice}}
 
-A block is found by a fingerprint of all the text up to and including it. So a match means the same opening, token for token, not just a similar one. Shared blocks are only ever read, never written. Each counts the answers using it, and an unused one is dropped when room is needed.
+A block is filed under three things: the team, the model's version, and a cryptographic hash of every token up to the block's end. Such a hash is a long fingerprint that two different texts never share in practice. So a match means the same opening, token for token. Two teams with the very same text still get blocks of their own.
+
+Help marks where its instructions end, and nothing after the mark is shared. Shared blocks are only ever read, never written. Each counts the answers using it, and an unused one is dropped when room is needed.
 
 {{figure: shared-opening}}
 
-Arjun's request has already left Help's instructions in blocks on the copy. Priya's prompt matches them, so the copy reads only her own chat. Reading her prompt now takes {{priya_new_ms}}, not {{prefill_ms}}, and her answer takes new blocks only for what follows.
+Arjun's request has already left Help's instructions in blocks on the copy. Priya's prompt matches them, so the copy reads only her own chat. The sums for her prompt drop from {{prefill_ms}} to {{priya_new_ms}}, and Help is charged only for the tokens read. Her answer takes new blocks only for what follows.
 
 The router helps. It sends requests with the same opening to a copy that already holds it. And sharing stays inside one team, for a reason step 12 gives.
 
@@ -267,23 +289,23 @@ The cost: kept openings take room that answers could use. And sending a team's r
 
 ## Step 10: Add copies before the busy hour {#scale}
 
-The design now handles the peak hour. But a fleet sized for the peak all day costs {{cost_fixed}} a million tokens, while every copy full would cost {{cost_full}}. The difference is copies waiting through the night.
+The design now handles the peak hour. But a fleet sized for the peak all day costs {{cost_fixed}} a million tokens, while every copy full would cost {{cost_full}}, counting prompt and answer tokens together. Most of the difference is copies waiting through the night. The rest is the room we keep free.
 
 > Think first: The peak is twice the average. Why not keep the peak's fleet all day, and what stops us scaling at the last minute?
 
 {{figure: cost@fixed}}
 
-Grow and shrink the fleet with demand. An autoscaler adds copies as the morning rises, and drains them at night. Run at the planned load all day, a million tokens costs {{cost_scaled}}.
+Grow and shrink the fleet with demand. An autoscaler adds copies as the morning rises, and drains them at night. Run at the planned load all day, a million tokens costs {{cost_scaled}}. That's a floor: copies kept ready for a surge come on top.
 
 {{figure: cost}}
 
-What it watches matters. The accelerators look busy with one answer or two hundred, since a step always reads the weights. So the autoscaler watches queue waits and free cache blocks, which say how full a copy really is.
+What it watches matters. The accelerators look busy with one answer or two hundred, since a step always reads the weights. So the autoscaler watches queue waits and the two limits from step 7, free blocks and free tokens in the steps. Those say how full a copy really is.
 
 The catch is the **cold start**: the minutes a new copy needs before it can answer. It needs a machine, and then {{weight_bytes}} of weights read in. From asking to its first answer takes about {{cold_start_s}}.
 
 {{figure: bring-up}}
 
-So the autoscaler can't wait for a queue to grow. It starts copies from the day's usual curve, before the rise, and keeps a few warm spares that can take work at once. The weights take {{load_s}} from the store, and much less read from a copy next to it over the fast network.
+So the autoscaler can't wait for a queue to grow. It starts copies from the day's usual curve, before the rise, and keeps a few warm spares that can take work at once. The weights take {{load_s}} from the store, and much less from a copy next to it.
 
 A copy that is leaving is drained. It admits nothing new, and goes once its answers end. The cost is spares that cost money while they wait, and a surge faster than a cold start still meets queues for a few minutes.
 
@@ -291,19 +313,27 @@ A copy that is leaving is drained. It admits nothing new, and goes once its answ
 
 With this many machines, one fails somewhere every {{failure_hours}}. Today it's the machine holding Priya's copy, at her 240th token.
 
-Its two copies held {{streams_cut}} and their caches, and all of it is gone.
+It ran two copies, holding up to {{streams_cut}} and their caches, and all of it is gone.
 
 > Think first: Priya's copy dies at her 240th token. What does she see?
 
-Rebuild each answer elsewhere from what was already sent. The gateway keeps each stream's prompt and every token it has passed on. When a copy stops sending tokens, the gateway sends the prompt and those tokens, as one prompt, to another copy.
+Rebuild each answer elsewhere from what was already sent. The gateway keeps each stream's prompt and every token it has passed on. When a copy dies, the gateway sends the prompt and those tokens, as one prompt, to another copy.
 
 {{figure: resume}}
 
 That copy reads it in slices, like any prompt, and writes token 241. Priya sees a pause, then the answer carries on. She never sees a token twice, because the gateway knows exactly where it stopped. This is **failover**: moving work from a failed machine to a healthy one.
 
-How long is the pause? The gateway decides a copy is gone when no token comes for half a second, ten missed steps. Then her prompt and those 240 tokens are read again, beside the other cut answers. She waits a second or two.
+How does the gateway know? A copy sends it a heartbeat with every step, a short "still here". After half a second without one, ten missed steps, the gateway counts the copy as dead. A long prompt still being read, or a paused answer, sends no tokens but doesn't look dead.
 
-Health checks find the dead machine and take it out of the router's list, so nothing new goes there. The spare copies from step 10 take the extra prompts.
+The resend goes to the front of Help's queue. It isn't charged again, and it's never refused. The cut answers spread over the free room of the whole fleet, one or two to a copy, so Priya waits a second or two.
+
+A copy that was only slow may still be writing. So each try has its own id. The gateway tells the old copy to stop, and drops any token from the old try. If two resends fail as well, the product gets an error, since the request itself may be what crashes copies.
+
+Health checks find the dead machine and take it out of the router's list, so nothing new goes there. Two warm spares from step 10 replace its copies.
+
+A gateway can die too, and there are many of them. Help's server then asks another one, with the same request id, Priya's prompt and the tokens it has received. The answer carries on the same way. Go deeper says what happens when the fair scheduler dies.
+
+The request id helps with plain retries too. If a product asks again while an earlier try is still running, the fair scheduler stops that one first, so only one keeps writing.
 
 | Option | Verdict |
 |---|---|
@@ -311,19 +341,21 @@ Health checks find the dead machine and take it out of the router's list, so not
 | Copy every cache to a second machine as it grows | Works at a cost: each step ships every answer's new keys and values, for a failure about once a day |
 | Resend the prompt and the tokens sent so far | Our pick |
 
-The cost is a burst of prompt work for the copies that take the cut answers. And the rest of the answer is a new draw, so it may word things differently from how the lost copy would have. Now the gateway moves answers between copies. A mix-up there, or in a block table, would show Priya someone else's text.
+The cost is a burst of prompt work for the copies that take the cut answers. And the model picks each word with some chance, so the rest may be worded differently from what the lost copy would have written. Now the gateway moves answers between copies. A mix-up there, or in a block table, would show Priya someone else's text.
 
-## Step 12: Prove no user sees another's text {#isolation}
+## Step 12: Show no user sees another's text {#isolation}
 
-A block handed back and reused, an opening shared, an answer resent: each is a place where Priya's text could reach someone else. The company also wants proof that it doesn't, not a promise.
+A block handed back and reused, an opening shared, an answer resent: each is a place where Priya's text could reach someone else. The company also wants to be shown that it doesn't, not promised.
 
 > Think first: How could Priya's text reach another user, and how would you show the company that it doesn't?
 
 {{figure: crossings@places}}
 
-Close every place first. A block has one owner: one answer, or one team's shared opening. Only the owner's table may point at it, and the scheduler checks that when it builds each step.
+Close every place first. A private block may appear in one table only, its own answer's. A shared block is read-only, and may appear only in tables of the team that made it.
 
-Openings are shared only within a team. Across teams, a fast first token would tell one team that another just sent the same opening. Every token carries its stream's id, and the gateway refuses one that doesn't match the connection it's on.
+The copy's scheduler checks exactly that when it builds each step. An answer that fails is stopped and read again in fresh blocks, and an alarm rings.
+
+Openings are shared only within a team, and only the instructions it marked. Otherwise a fast first token would tell one team, or one user, that another had just sent the same text. Every token carries the ids of its stream and its try, and the gateway refuses one that doesn't match the connection it's on.
 
 {{figure: crossings}}
 
@@ -331,19 +363,21 @@ Tests show the cases someone thought of. They prove nothing about the fleet as i
 
 {{figure: markers@send}}
 
-A prober sends test prompts on every copy, all the time, each with its own random marker. A watcher at the gateway looks for markers in every answer. A marker in any answer but its own rings an alarm. Each test also asks for an exact reply, so the prober knows its own answer and can see anything foreign in it.
+A prober sends test prompts through the gateway to every copy, all the time, each with its own random marker. A watcher at the gateway looks for markers in every answer. A marker in any answer but its own rings an alarm. Each test also asks for an exact reply, so the prober knows its own answer and can see anything foreign in it.
 
 {{figure: markers}}
 
-How sure is it? {{probe_pct}} of the streams on every copy are tests. If a bug moves text between random answers, about one crossing in every {{probe_gap}} carries a marker.
+The tests have to take every path real requests take. So some use a real team's opening, some run long, and some are paused, stopped or resent.
 
-So a bug that crosses a few hundred times is almost certain to show, but a single crossing may not. The checks prevent a leak, and the prober tells us when they've failed.
+How sure is it? {{probe_pct}} of the streams on every copy are tests. Say a bug moves text between random answers, tests as often as any, and the whole marker crosses with it. Then about one in every {{probe_gap}} carries a marker.
+
+A bug like that is almost certain to show after a few hundred crossings. A single crossing may not show, nor a bug on a path the tests rarely take. So the checks are what prevent a leak, and the prober may tell us when they've failed.
 
 | Option | Verdict |
 |---|---|
 | Trust the code and its tests | Breaks: it proves nothing about the fleet today |
 | Copies of their own for each team | Works at a cost: right for a team that needs it by law, but most teams fill a fraction of a copy |
-| One owner a block, ids checked on every token, and markers that look for leaks | Our pick |
+| Blocks checked every step, ids checked on every token, and markers that look for leaks | Our pick |
 
 The tests take a small share of every copy. And a marker finds only crossings that move text. A crossed key or value that only nudges an answer is the checks' job to stop. This is the final design.
 
@@ -371,7 +405,7 @@ Spend your time on one copy before the fleet. Everything else follows from what 
 | 12 | Steps 1 to 4: four accelerators, prefill and decode, batching, the KV cache |
 | 10 | Steps 5 to 7: a batch made every step, blocks, prompts in slices, the fleet's size |
 | 8 | Steps 8 and 9: shares in tokens, shared openings |
-| 10 | Steps 10 to 12: scaling, a lost machine, proving no leak |
+| 10 | Steps 10 to 12: scaling, a lost machine, showing there's no leak |
 
 Work out the KV cache per token early, on the board. It answers "how many answers share a copy" and most of what follows.
 
@@ -391,12 +425,12 @@ We started with one request on one accelerator, and let each number push the des
 4. Memory that grows with every token: count the KV cache, and admit only what fits.
 5. Places left empty: make the batch up again at every step.
 6. Room reserved and never used: hand out the cache in small blocks.
-7. A long prompt that stalls everyone: a budget per step, and prompts read in slices.
+7. A long prompt that stalls everyone: a budget per step, prompts read in slices, and admission by both limits.
 8. A surging team: queues per team, with shares counted in tokens.
 9. The same instructions read again and again: reuse a shared opening's blocks.
 10. Copies idle at night: scale with the day, ahead of slow cold starts.
 11. A machine lost mid-answer: resend the prompt and the tokens already sent.
-12. Text that could cross: one owner per block, checked ids, and test prompts that look for leaks.
+12. Text that could cross: checked blocks, checked ids, and test prompts that look for leaks.
 
 Check yourself:
 
@@ -430,19 +464,33 @@ Each pool can be sized and tuned for its own job, and a flood of long prompts ca
 
 ### What a million tokens costs, and 8-bit weights {#cheaper-tokens}
 
-A million tokens costs {{cost_full}} with every copy full, and more at the real load. The fleet's price divides by the tokens it really serves, so idle copies, spares and test prompts are all in it. Two levers bring it down: fuller copies, and smaller numbers.
+A million tokens costs {{cost_full}} with every copy full, and more at the real load, where idle copies, spares and test prompts are in the price too.
 
-**Quantization** stores numbers in fewer bits, such as eight in place of sixteen. With weights at eight bits, the model is half the size. Each step reads half as much, and a copy can be two accelerators.
+A step's sums run out first, so the levers are fewer wasted sums, fewer sums, and faster ones. Fuller copies waste less. Reused openings skip the sums of their tokens. Smaller numbers can make the rest faster.
 
-A cache at eight bits works the same way. Each answer holds half as much, so about twice as many fit.
+**Quantization** stores numbers in fewer bits, such as eight in place of sixteen. With weights at eight bits, the model is half the size and fits on two accelerators with room to spare. That alone saves nothing here. Two accelerators do half the sums of four, so they carry half the answers.
 
-The trade is quality. A model with smaller numbers answers slightly differently, and the loss differs by task. So each team measures it on its own tasks before it moves, and a team that can't accept it stays on 16-bit copies.
+The saving comes from the sums. Many accelerators do 8-bit sums up to about twice as fast; that's an assumption to measure on ours. If it holds, two accelerators do the work of four, at about half the cost a token.
+
+That many answers need room, though. A cache at eight bits gives it, since each answer holds half as much. So the cache buys room, and the faster sums buy the saving.
+
+The trade is quality. The model answers slightly differently, and the loss differs by task. So each team measures it on its own tasks before it moves.
 
 ### Several regions {#regions}
 
 The company has users on several continents. Each region gets its own fleet, and the gateway sends a request to the nearest region with room. A team whose data must stay in one place is pinned to it.
 
-Caches never move between regions, so a request that fails over to another region starts again from its prompt and the tokens sent, as in step 11. Each region keeps spare room for a neighbour's traffic, and the weights are copied to every region ahead of a new version.
+Caches and stream records never move between regions. When a whole region fails, its gateways go with it. So the product asks the next region, with the same request id and the tokens it received, as for a lost gateway in step 11. A pinned team waits until its own region is back.
+
+Each region keeps spare room for a neighbour's traffic, and the weights are copied to every region ahead of a new version.
+
+### When a gateway or the fair scheduler dies {#lost-parts}
+
+When a gateway dies, its connections close, and the copies drop its answers as if the users had left. Help's server asks another gateway, as in step 11. A product that kept nothing sends only its prompt, and its user sees the answer start again. Saving every stream in a shared store would hide that, for a write with every token, so we don't.
+
+The team queues, the ledger and the fair scheduler run on one machine, with a standby that takes over in seconds. Running answers don't notice, since tokens go straight from the copy to the gateway. Waiting requests aren't lost, because each gateway still has its own and hands them in again. New requests wait those few seconds.
+
+The ledger starts again from nothing. It only covers the last few minutes, so shares are uneven for about that long. The router learns all it needs again from the copies' reports.
 
 ### Rolling out a new version of the model {#new-version}
 
