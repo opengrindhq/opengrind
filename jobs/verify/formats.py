@@ -1403,6 +1403,14 @@ def check_figures():
     except KeyError:
         pass
 
+    # A walk by change opens at its first watched write: the start shows the arguments and what was set before it.
+    watched = {"format": 1, "solution": "s", "test": "t", "language": "python", "entry": "f", "frames": [
+        {"line": 1, "enter": {"fn": "f", "text": "f(4)", "args": [["n", 4]]}, "set": {"lo": 0}},
+        {"line": 2, "set": {"mid": 2}}, {"line": 3, "set": {"lo": 3}}, {"line": 2, "set": {"mid": 3}}, {"line": 4, "exit": 3}]}
+    by_change = figure_format.replay(watched, {"solution": "s", "steps": "change", "watch": ["mid"]})
+    if len(by_change) != 3 or figure_format.ever_at(by_change[0], "run.n", None) != [4] or figure_format.ever_at(by_change[0], "run.lo", None) != [0] \
+            or figure_format.ever_at(by_change[0], "run.mid", None) or figure_format.ever_at(by_change[1], "run.mid", None) != [2]:
+        fail("a walk by change should open on the state before its first watched write, the arguments shown")
     # A loop inside a loop: each loop counts its own passes, and a pass of the outer one ends the inner one's count.
     nested = {"format": 1, "solution": "try-every-pair", "test": "example-1", "language": "python", "entry": "pairs", "frames": [
         {"line": 1, "enter": {"fn": "pairs", "text": "pairs([6, 4], [2, 3, 5])", "args": [["first", {"$": "o1"}], ["second", {"$": "o2"}]]},

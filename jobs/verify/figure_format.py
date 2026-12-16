@@ -2371,7 +2371,8 @@ def replay(trace, run):
     ends = {outer(at, min(nxt - 1, ends_at.get(runs_in[at], last))) for at, nxt in zip(starts, starts[1:])} | ({last} if starts else set())
     if kind == "line":
         ends = set(range(len(frames)))
-    opens = (starts[0] if starts else len(frames)) if kind in ("loop", "call") else 0
+    # By line the walk opens on the first frame; by change at its first watched write, so the start shows every frame before it.
+    opens = (starts[0] if starts else len(frames)) if kind in ("loop", "call") else -1 if kind == "change" else 0
     state = {"stack": [], "heap": {}, "calls": [], "leaving": 0, "written": set(), "wrote": set(), "read": set(), "frames": 0}
     steps = []
 
@@ -2383,6 +2384,7 @@ def replay(trace, run):
         if i == opens:
             keep()
         before = reach(state, run["watch"]) if kind == "change" else set()
+        was = copy.deepcopy(state) if kind == "change" and not steps else None
         apply_frame(state, frame)
         state["frames"] += 1
         places = list(frame.get("set", {}))
@@ -2391,10 +2393,13 @@ def replay(trace, run):
         if kind == "change":
             inside = before | reach(state, run["watch"])
             if any(p in run["watch"] or place_parts(p)[0] in inside for p in places):
+                if was is not None:
+                    steps.append(was)
+                    state["wrote"], state["read"], state["frames"] = set(places), set(frame.get("read", [])), 1
                 keep()
         elif i in ends and i >= opens:
             keep()
-    if opens == len(frames):
+    if opens == len(frames) or not steps:
         keep()
     for k, step in enumerate(steps):   # what a placeholder needs beyond the state: the run, the step's number, the step before
         step.update(run=run, step=k, was=steps[k - 1] if k else None)

@@ -129,8 +129,9 @@ export function replay(trace, walk) {
   const ends = new Set(starts.slice(0, -1).map((at, n) => outer(at, Math.min(starts[n + 1] - 1, endsAt.get(runsIn[at]) ?? last))));
   if (starts.length) ends.add(last);
   if (kind === "line") frames.forEach((_, i) => ends.add(i));
-  // A walk by change or by line opens on the first frame (figure.json steps.start).
-  const opens = kind === "loop" || kind === "call" ? (starts.length ? starts[0] : frames.length) : 0;
+  // A walk by line opens on the first frame; one by change opens at its first watched write, so the start shows the state
+  // after every frame before it, the call's arguments among them (figure.json steps.start).
+  const opens = kind === "loop" || kind === "call" ? (starts.length ? starts[0] : frames.length) : kind === "change" ? -1 : 0;
   const watch = kind === "change" ? walk.watch ?? [] : [];
   const state = { stack: [], heap: {}, calls: [], leaving: 0, written: new Set(), wrote: new Set(), read: new Set() };
   const steps = [];
@@ -144,6 +145,7 @@ export function replay(trace, walk) {
   frames.forEach((frame, i) => {
     if (i === opens) keep(i - 1);
     const before = kind === "change" ? reach(state, watch) : null;
+    const was = kind === "change" && !steps.length ? structuredClone(state) : null;
     applyFrame(state, frame);
     const places = Object.keys(frame.set ?? {});
     for (const place of places) state.wrote.add(place);
@@ -151,10 +153,18 @@ export function replay(trace, walk) {
     if (kind === "change") {
       // A step ends at each frame that writes a watched variable or a place reached from one (steps.change).
       const inside = new Set([...before, ...reach(state, watch)]);
-      if (places.some((p) => watch.includes(p) || inside.has(placeParts(p)[0]))) keep(i);
+      if (places.some((p) => watch.includes(p) || inside.has(placeParts(p)[0]))) {
+        if (was) {
+          steps.push({ state: was, from: 0, to: i - 1 });
+          from = i;
+          state.wrote = new Set(places);
+          state.read = new Set(frame.read ?? []);
+        }
+        keep(i);
+      }
     } else if (ends.has(i) && i >= opens) keep(i);
   });
-  if (opens === frames.length) keep(frames.length - 1);
+  if (opens === frames.length || !steps.length) keep(frames.length - 1);
   return steps;
 }
 
