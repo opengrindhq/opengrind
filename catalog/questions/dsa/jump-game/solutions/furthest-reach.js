@@ -9,7 +9,8 @@ function canJump(nums) {
         if (i > reach) {
             return false;
         }
-        reach = Math.max(reach, i + nums[i]);
+        const far = i + nums[i];  // where the longest jump from here lands
+        reach = Math.max(reach, far);
         if (reach >= last) {
             return true;
         }
