@@ -8,11 +8,15 @@ Every number has exactly one partner that would finish the pair: the target minu
 
 ## Questions that lead there
 
-1. Write the brute force out loud. How many pairs does it check for 10,000 numbers?
-2. For one number, what value would finish the pair?
-3. How could you tell whether that value came up earlier, without scanning back?
-4. Should you store the current number before or after looking for its partner? What happens if the target is double the number?
-5. Once you find the partner, which two positions do you return?
+1. Show `question`. How would you find the two numbers with no cleverness at all?
+2. Show `every-pair`, then step through it. How many pairs does one sum settle?
+3. How many pairs is that for 10,000 numbers?
+4. Take one number, the 8. With target 9, which values could finish its pair?
+5. How could you tell whether that value came up earlier, without scanning back?
+6. Show `lookup`, then step through it. When a lookup finds nothing, which pairs does it rule out?
+7. The 8 needs a 1, and the 1 comes later. Why is that pair not missed?
+8. Should you add the current number before or after looking for its partner? What happens if the target is double the number?
+9. Once you find the partner, which two positions do you return?
 
 ## Traps
 
