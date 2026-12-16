@@ -400,6 +400,8 @@ questions/sql/<id>/
     solutions.yaml the approaches (exactly one optimal: the reference) and the wrong approaches
     <approach>.sql one SELECT or WITH … SELECT each
   wrong/<id>.sql   each wrong approach
+  figures.yaml     its pictures in figure format 1, the rows run from queries (optional)
+  solutions/editorial.md  the solution people read: a lead, then one ## part per approach (optional)
   learn.md         for the mentor, as for DSA (optional)
   interview.yaml   for the interviewer, as for DSA (optional)
 ```
@@ -411,9 +413,10 @@ questions/sql/<id>/
 - **Order is part of the question.** `output.ordered: true` means the statement fixes a total order, and the rows must come in it. Verify reinserts the rows reversed and rotated and fails an answer whose order moves. Otherwise rows are a bag.
 - **Rounding is the statement's job.** Where a number is rounded the statement says to, so a candidate is never judged on a digit nobody asked for.
 - **Labels are plain words joined by hyphens.** YAML reads a bare `null`, `yes` or `no` as a value, not text: write `null-value`.
+- **Pictures show real rows.** `figures.yaml`'s `tables` block runs queries on a dataset and gives their rows to the figures (`formats/question-figures.json` tables), so no table value is typed. `docs/writing-sql.md` says how to write them and the editorial.
 - **Sample data and scenarios are invented for each question,** so tables from different questions do not share a story or a name.
 
-**What the check does** (`jobs/verify/sql.py`, runs in `local.sh check`): the files match their schemas (the interview file against the same schema as DSA's); the topics exist; `schema.sql` holds only `CREATE TABLE` and each dataset only `INSERT`; every approach is one read-only statement that returns exactly the declared columns; the reference's tables are the stored ones, and every other approach agrees on every dataset; every wrong approach gets its dataset wrong; the system `sqlite3` returns the same tables as Python's; an ordered answer survives reinserting the rows; no more than half of the datasets return nothing; the hidden datasets carry every `requiredCovers` label; a learn.md has its headings and its traps name hidden datasets that exist; the interviewer's answers give away nothing from `neverReveal`; and no text uses math markup or names an outside site.
+**What the check does** (`jobs/verify/sql.py`, runs in `local.sh check`): the files match their schemas (the interview file against the same schema as DSA's); the topics exist; `schema.sql` holds only `CREATE TABLE` and each dataset only `INSERT`; every approach is one read-only statement that returns exactly the declared columns; the reference's tables are the stored ones, and every other approach agrees on every dataset; every wrong approach gets its dataset wrong; the system `sqlite3` returns the same tables as Python's; an ordered answer survives reinserting the rows; no more than half of the datasets return nothing; the hidden datasets carry every `requiredCovers` label; a learn.md has its headings and its traps name hidden datasets that exist; a figures.yaml passes its checks; an editorial.md has one `##` part per approach, in order, and places only figures that exist, each of them; the interviewer's answers give away nothing from `neverReveal`; and no text uses math markup or names an outside site.
 
 **Built** into `sql.json` (a listing, with each question's `modes`: `practice`, plus `learn` and `interview` when the files exist) and `q/<id>.json`, which carries the statement, the schema, every dataset with its expected table, and the solutions.
 

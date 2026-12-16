@@ -2,6 +2,8 @@ Look at the string `s` as a row of characters. Find the longest run of neighbour
 
 Spaces and punctuation are characters too. They count toward a run, and they can repeat like any other character.
 
+<figure data-figure="question"></figure>
+
 ## Constraints
 
 - `0 <= s.length <= 5 * 10^4`

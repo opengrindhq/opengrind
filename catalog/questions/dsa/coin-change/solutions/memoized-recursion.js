@@ -16,7 +16,10 @@ function coinChange(coins, amount) {
         let best = unreachable;
         for (const coin of coins) {
             if (coin <= rest) {
-                best = Math.min(best, fewest(rest - coin) + 1);
+                const left = rest - coin;
+                const after = fewest(left);  // coins still needed after this one
+                const count = after + 1;
+                best = Math.min(best, count);
             }
         }
         // Cache unreachable remainders too, or they are explored again and again.

@@ -8,6 +8,7 @@ Read this first. `CLAUDE.md` and `.gemini/settings.json` point here; there is no
 |---|---|---|
 | a question, list or company | `docs/catalog-format.md` | `jobs/local/local.sh check <ids>` |
 | a system design (HLD), LLD, ML, GenAI or AI infrastructure question, or any explanation or lesson | `docs/writing-stories.md`, then its kind's page | `jobs/local/local.sh check <ids>` |
+| an SQL question's pictures, editorial or lessons | `docs/writing-sql.md` | `jobs/local/local.sh check <ids>` |
 | a coding (DSA) question's explanation, pictures or lesson | `docs/writing-coding.md` | `jobs/local/local.sh check <ids>` |
 | a chapter not yet rewritten as a story, or an app task | `docs/writing-solutions.md` | `jobs/local/local.sh check <ids>` |
 | either app | `docs/two-apps.md`, `docs/mac/` | `jobs/local/local.sh check` |
@@ -39,6 +40,7 @@ Docs say how to use and change the repo. They don't record what changed or why: 
 - `README.md`: short. What OpenGrind is, its diagrams, what's where, how to run it.
 - `docs/catalog-format.md`: what is stored for each question and why.
 - `docs/writing-stories.md`: how to write a design question as a story, every file in order, and how every explanation of any kind reads. `docs/writing-hld.md`, `docs/writing-lld.md`, `docs/writing-ml.md`, `docs/writing-genai.md` and `docs/writing-aiinfra.md` add what each kind needs. Keep them short and current: add what reviews catch, and take out what they no longer do.
+- `docs/writing-sql.md`: how to write an SQL question's pictures (drawn from real rows), editorial and lessons.
 - `docs/figures.md`: how to write `figures.yaml`.
 - `docs/writing-coding.md`: how to write a coding question's explanation on pictures that step through a real run, and where each question stands.
 - `docs/writing-solutions.md`: the older chapter format, for fixes to questions not yet rewritten as stories, and app tasks.

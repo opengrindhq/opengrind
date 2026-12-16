@@ -1,31 +1,30 @@
 ## Pattern
 
-Listing rows from one table next to matching rows from another, when some rows have no match on the other side.
+Listing rows of one table next to their partners in another, when some rows have no partner. The running example is a choir with singers in one table and addresses in the other: Ada has an address, Bo has none, one address points at a singer who is not there, and one points at nobody.
 
 ## Key insight
 
-A plain match keeps only the pairs that agree. When a singer has no address, the pair vanishes. If every singer must stay, name the singers as the side to keep. The address columns then come back blank when nothing matches.
+A join pairs rows that match, and a plain join keeps only the pairs. Bo has no partner, so Bo vanishes without an error. When every singer must stay, name the singers as the side to keep. An unmatched singer then keeps a row, and the address columns come back NULL.
 
 ## Questions that lead there
 
-1. In the example, how many singers and how many address rows are there? Must those two counts always match?
-2. Suppose Bo had no address row at all. Would Bo still appear in your result? Why or why not?
-3. Which table decides which rows are kept: the singers or the addresses?
-4. Look at an address row whose singer_id matches no singer. Should it appear in a list of singers?
-5. If you keep every singer, what goes in the town column for a singer with no address?
-6. Could a singer have two address rows? What would your result show then?
-7. How would you check that each singer appears exactly once in the result?
+1. Look at the two tables (picture: two-tables). Which singers have an address on file, and which addresses belong to nobody?
+2. Rows pair up when `singer_id` is equal (picture: match-rows). Which rows get a line? What about the address with a NULL `singer_id`?
+3. Suppose we keep only the pairs (picture: lost-singer). How many rows come back, and who is missing from the choir list?
+4. Which table decides the rows of the list: the singers or the addresses (picture: kept)? What should the town column hold for Bo?
+5. Run the four joins on the same rows (picture: four-joins). Which one lists only singers, and what do the others add or drop?
+6. Could a singer have two address rows? What would the result show then?
 
 ## Traps
 
-- **Matching only.** They join the two tables and keep only the matched pairs. Ask: "Does Bo, who has no address, appear in your result?" Let them run `singer-without-address`.
-- **Keeping every address.** They start from the addresses and keep each one. Ask: "Whose name goes next to the address that is linked to nobody?" Let them run `orphan-address`.
+- **Matching only.** They join the tables and keep only the pairs. Ask: "Does Bo, who has no address, appear in your result?" Let them run `singer-without-address`.
+- **Keeping every address.** They start from the addresses and keep each one. Ask: "Whose name goes next to the address that points at a singer who does not exist?" Let them run `orphan-address`.
 - **Keeping both sides.** They keep every row from both tables. Ask: "Should a row with no singer appear in a list of singers?" Let them run `mixed-bulk`.
 - **Forgetting the singers decide.** They assume every row must survive, so they never ask which table is listed. Ask: "If there are no singers at all, what should come back?" Let them run `no-singers-only-addresses`.
 
 ## Prerequisites
 
 - Reading two tables that share a key column.
-- Matching rows with a condition in the join.
-- Knowing that a missing match gives blanks in the other table's columns.
-- Filtering rows with a condition.
+- Matching rows with a condition after `ON`.
+- Knowing that NULL is never equal to anything, not even another NULL.
+- A missing partner gives NULL in the other table's columns.

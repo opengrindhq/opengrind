@@ -23,6 +23,7 @@ from referencing import Registry, Resource
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import system_design  # noqa: E402  (its OUTSIDE pattern: no text names an outside site)
+import question_figures as qf  # noqa: E402  (an SQL question's figures.yaml)
 
 CAT = Path(next((a.split("=", 1)[1] for a in sys.argv if a.startswith("--catalog=")), HERE.parents[1] / "catalog"))
 SQLQ = CAT / "questions/sql"
@@ -47,6 +48,17 @@ MATH = re.compile(r"\$\$|\\(?:text|le|leq|ge|geq|times|cdot|frac|sum|log|mathrm)
 
 class QueryError(Exception):
     pass
+
+
+def schema_columns(schema):
+    """{table: [column, ...]} from schema.sql's CREATE TABLE statements, read by sqlite itself."""
+    conn = sqlite3.connect(":memory:")
+    try:
+        conn.executescript(schema)
+        names = [r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'")]
+        return {n: [r[1] for r in conn.execute(f'PRAGMA table_info("{n}")')] for n in names}
+    finally:
+        conn.close()
 
 
 def statements(sql):
@@ -378,6 +390,27 @@ def verify(qid):
         traps = set(re.findall(r"`([a-z0-9-]+)`", learn.split("## Traps")[1].split("##")[0])) if "## Traps" in learn else set()
         unknown = traps - {d["id"] for d in hidden}
         check(bool(traps) and not unknown, "learn.md traps name hidden datasets that exist" + (f"; unknown {sorted(unknown)}" if unknown else "" if traps else "; none named"))
+    if qf.written(Q):
+        # The pictures: rows from queries, every figure through the format's rules (formats/question-figures.json tables).
+        problems = qf.problems(Q, track="sql")
+        check(not problems, "figures.yaml passes" + (f"; {problems[0]}" + (f" (and {len(problems) - 1} more)" if len(problems) > 1 else "") if problems else ""))
+        # A table drawn under one of the schema's table names shows that table's own column names, as the reader will write them.
+        real = {name.lower(): {c.lower() for c in cols} for name, cols in schema_columns(schema_sql).items()}
+        wrong = [f"{f['id']}: {g.get('title')} shows {sorted(set(map(str.lower, g['grid']['columns'])) - real[g['title'].lower()])}"
+                 for f in qf.figures(Q) for g in (f.get("figures") or [f])
+                 if g.get("form") == "grid" and isinstance(g.get("title"), str) and g["title"].lower() in real
+                 and set(map(str.lower, (g.get("grid") or {}).get("columns") or [])) - real[g["title"].lower()]]
+        check(not wrong, "a picture titled with a table's name uses that table's column names" + (f"; {wrong[0]}" if wrong else ""))
+    if (Q / "solutions/editorial.md").exists():
+        editorial = (Q / "solutions/editorial.md").read_text()
+        heads = [h[3:].strip() for h in re.findall(r"^## .+$", re.sub(r"```.*?```", "", editorial, flags=re.S), re.M)]
+        names = [a["name"] for a in sol["approaches"]]
+        check(heads == names, "editorial.md has one ## part per approach, named and ordered as solutions.yaml, so the app reads each with its approach"
+              + (f"; headings {heads}, approaches {names}" if heads != names else ""))
+        placed_ids = set(re.findall(r'<figure data-figure="([a-z][a-z0-9-]*)"></figure>', editorial + statement))
+        known = {f["id"] for f in qf.figures(Q)} if qf.written(Q) else set()
+        check(placed_ids <= known, "every figure editorial.md and statement.md place is in figures.yaml" + (f"; unknown {sorted(placed_ids - known)}" if placed_ids - known else ""))
+        check(known <= placed_ids, "every figure of figures.yaml is placed" + (f"; not placed {sorted(known - placed_ids)}" if known - placed_ids else ""))
     prose = {"statement.md": statement, "question.yaml": yaml.safe_dump({k: q[k] for k in ("title", "summary", "hints")}),
              "solutions.yaml": yaml.safe_dump(sol), "datasets.yaml (explain, note)": " ".join(d.get("explain", "") + " " + d.get("note", "") for d in datasets)}
     for rel in ("learn.md", "interview.yaml", "solutions/editorial.md"):

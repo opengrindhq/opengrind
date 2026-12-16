@@ -895,11 +895,21 @@ export function joinArrows(fig, fillText = (t) => t) {
     const words = typeof join.label === "string" ? fillText(join.label) || undefined : undefined;
     a.grid.cells.forEach((row, r) =>
       b.grid.cells.forEach((other, s) => {
-        if (ca < row.length && cb < other.length && row[ca] !== null && row[ca] === other[cb]) out.push([`/figures/${ia}/grid/cells/${r}`, `/figures/${ib}/grid/cells/${s}`, words]);
+        if (ca < row.length && cb < other.length && row[ca] !== null && row[ca] !== "" && row[ca] !== "NULL" && row[ca] === other[cb]) out.push([`/figures/${ia}/grid/cells/${r}`, `/figures/${ib}/grid/cells/${s}`, words]);
       }),
     );
   }
   return out;
+}
+
+/**
+ * Whether a mark of a resolved figure is one of the arrows a scene's join draws. They are marks, so a reveal and the report
+ * reach them, but the scene's layout routes and draws them itself: whatever places marks leaves these.
+ */
+export function joinDrawnMark(resolved) {
+  const keyOf = new Map(resolved.parts.map((p) => [p.path, p.key]));
+  const joined = new Set(joinArrows(resolved.figure).map(([a, b]) => `${keyOf.get(a)}>${keyOf.get(b)}`));
+  return (mark) => mark.kind === "arrow" && joined.has(`${mark.targets?.[0]?.[0]}>${mark.to?.[0]}`);
 }
 
 /** The arrows a from's arrow links and a scene's joins draw, as arrow marks after the figure's own. */

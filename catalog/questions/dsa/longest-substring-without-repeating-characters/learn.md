@@ -1,19 +1,20 @@
 ## Pattern
 
-A window that slides along the string. It grows on the right, and its left edge moves forward only when a repeat forces it.
+A sliding window. It grows on the right, and its left edge moves forward only when a repeat forces it.
 
 ## Key insight
 
-A run with no repeats can grow to the right without rechecking the characters it already holds. A repeat only pushes the left edge past the old copy, and never back. So each character is passed once by each edge, and every step does constant work.
+When a repeat appears, only the old copy and the characters before it must go. The rest of the run is still free of repeats. So the left edge moves forward and never back.
 
 ## Questions that lead there
 
-1. Write the brute force for every start. How many pieces does it test for a long string?
-2. When a repeat appears, which characters in the run are still safe to keep?
-3. Where was the repeated character last seen? Does that spot lie inside the run, or before its left edge?
-4. If the old copy lies before the left edge, does the run need to change at all?
-5. How many times can each edge move across the whole string?
-6. What does that say about the total work?
+1. Put up question. What makes a run of characters count, and what is asked for?
+2. How would you check every piece? Put up pieces and step through it. Why do the crossed-out pieces fail, and how many pieces are there for a long string?
+3. From one start, when can you stop stretching the piece? Put up walks and step through it. Why can the rest of a row be crossed out with no check, and which characters get read again?
+4. When the second copy of a character arrives, which characters in the run are still safe to keep?
+5. Put up window and step through it. What moves at each step, and what does the table remember? Why is every piece in a column settled by one step?
+6. Put up behind and step to the end. The old copy lies before the left edge. Should the left edge move, and what would the red piece bring back?
+7. How far can each edge travel across the string? What does that say about the total work?
 
 ## Traps
 

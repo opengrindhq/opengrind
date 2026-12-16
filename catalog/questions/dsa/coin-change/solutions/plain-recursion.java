@@ -11,9 +11,13 @@ class Solution {
         int best = -1;
         for (int coin : coins) {
             if (coin <= rest) {
-                int sub = fewest(coins, rest - coin);
-                if (sub != -1 && (best == -1 || sub + 1 < best)) {
-                    best = sub + 1;
+                int left = rest - coin;
+                int after = fewest(coins, left);  // coins still needed after this one
+                if (after != -1) {
+                    int count = after + 1;
+                    if (best == -1 || count < best) {
+                        best = count;
+                    }
                 }
             }
         }

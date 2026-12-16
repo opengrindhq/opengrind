@@ -11,12 +11,17 @@ function numIslands(grid) {
             const stack = [[r, c]];
             while (stack.length > 0) {
                 const [y, x] = stack.pop();
+                // Land on one of its four sides that nobody marked yet joins the island.
+                const joined = [];
                 for (let k = 0; k < 4; k++) {
                     const ny = y + dy[k], nx = x + dx[k];
                     if (ny >= 0 && ny < rows && nx >= 0 && nx < cols && grid[ny][nx] === "1" && !seen[ny][nx]) {
-                        seen[ny][nx] = true;
-                        stack.push([ny, nx]);
+                        joined.push([ny, nx]);
                     }
+                }
+                for (const cell of joined) {
+                    seen[cell[0]][cell[1]] = true;
+                    stack.push(cell);
                 }
             }
         }

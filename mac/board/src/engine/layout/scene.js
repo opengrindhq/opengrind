@@ -189,7 +189,7 @@ function drawJoins(f, info, figures, boxes, obstacles, ctx) {
     const pairs = [];
     (ga.cells ?? []).forEach((rowA, ia) => {
       const va = rowA[ca];
-      if (va === null || va === undefined || va === "") return;
+      if (va === null || va === undefined || va === "" || va === "NULL") return;
       (gb.cells ?? []).forEach((rowB, ib) => {
         if (rowB[cb] === va) pairs.push([ia, ib]);
       });

@@ -2,17 +2,18 @@ def search(nums, target):
     lo, hi = 0, len(nums) - 1
     while lo <= hi:
         mid = (lo + hi) // 2
-        if nums[mid] == target:
+        first, middle, last = nums[lo], nums[mid], nums[hi]
+        if middle == target:
             return mid
-        if nums[lo] <= nums[mid]:
+        if first <= middle:
             # The left side, lo to mid, is in increasing order: keep it only if the target lies inside it.
-            if nums[lo] <= target < nums[mid]:
+            if first <= target < middle:
                 hi = mid - 1
             else:
                 lo = mid + 1
         else:
             # The right side, mid to hi, is in increasing order: keep it only if the target lies inside it.
-            if nums[mid] < target <= nums[hi]:
+            if middle < target <= last:
                 lo = mid + 1
             else:
                 hi = mid - 1

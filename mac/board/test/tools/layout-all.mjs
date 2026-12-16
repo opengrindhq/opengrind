@@ -50,7 +50,7 @@ export function formOf(figure) {
  */
 export async function runOne(figure, session, room) {
   const { statesOf } = await engine("state.js");
-  const { resolve } = await engine("resolve.js");
+  const { joinDrawnMark, resolve } = await engine("resolve.js");
   const { revealPlan } = await engine("reveal.js");
   const { layout } = await engine("layout/index.js");
   const { placeMarks } = await engine("layout/marks.js");
@@ -66,7 +66,8 @@ export async function runOne(figure, session, room) {
     const planned = revealPlan(resolvedList[0]);
     const laid = layout(resolvedList, { room, plan: planned.length || !resolvedList[0].parts.length ? planned : simplePlan(resolvedList[0]) });
     if (laid.refuse) return { stage: "layout", code: laid.refuse.code, problems: [] };
-    const marks = placeMarks(laid, resolvedList[0].marks ?? [], { room });
+    const joinDrawn = joinDrawnMark(resolvedList[0]);
+    const marks = placeMarks(laid, (resolvedList[0].marks ?? []).filter((m) => !joinDrawn(m)), { room });
     const problems = check(laid, marks.items, room, resolvedList);
     for (const r of marks.refused) problems.push({ code: `mark ${r.code}`, at: `mark:${r.id}`, hint: r.hint });
     problems.push(...(await tintsHiding(laid, marks.items, resolvedList[0], room)));

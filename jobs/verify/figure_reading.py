@@ -2396,7 +2396,7 @@ def drawn_arrows(fig, ctx, resolved):
             words = fill(join.get("label", ""), ctx.state) or None
             for r, row in enumerate(a["grid"]["cells"]):
                 for s, other in enumerate(b["grid"]["cells"]):
-                    if ia < len(row) and ib < len(other) and row[ia] is not None and row[ia] == other[ib]:
+                    if ia < len(row) and ib < len(other) and row[ia] not in (None, "", "NULL") and row[ia] == other[ib]:
                         out.append((None, f"/figures/{index[start]}/grid/cells/{r}", f"/figures/{index[join['to']]}/grid/cells/{s}", words))
     return out
 

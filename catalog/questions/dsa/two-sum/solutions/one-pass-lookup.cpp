@@ -7,11 +7,14 @@ public:
     vector<int> twoSum(vector<int>& nums, int target) {
         unordered_map<int, int> seen;
         for (int i = 0; i < (int)nums.size(); i++) {
-            auto found = seen.find(target - nums[i]);
+            int value = nums[i];
+            int need = target - value; // the only value that finishes a pair with this one
+            auto found = seen.find(need);
             if (found != seen.end()) {
-                return {found->second, i};
+                int j = found->second;
+                return {j, i};
             }
-            seen[nums[i]] = i;
+            seen[value] = i;
         }
         return {};
     }

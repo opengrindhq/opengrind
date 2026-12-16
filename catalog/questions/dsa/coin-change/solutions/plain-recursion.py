@@ -13,9 +13,12 @@ def coin_change(coins: List[int], amount: int) -> int:
         best = None
         for coin in coins:
             if coin <= rest:
-                sub = fewest(rest - coin)
-                if sub is not None and (best is None or sub + 1 < best):
-                    best = sub + 1
+                left = rest - coin
+                after = fewest(left)  # coins still needed after this one
+                if after is not None:
+                    count = after + 1
+                    if best is None or count < best:
+                        best = count
         return best
 
     result = fewest(amount)

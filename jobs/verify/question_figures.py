@@ -4,6 +4,7 @@ formats/question-figures.schema.json fixes the file's shape and formats/question
 
     written(folder)            whether the folder keeps its figures this way
     figures(folder)            the figures as the board reads them: stamped, given their values, and with a map of each class diagram
+    table_values(folder, doc)  an SQL question's tables block run in sqlite: {name: rows, or one cell}, or {name: Refused} for one that fails
     problems(folder, context)  why the file would be refused, as sentences; [] when it passes
 
 Nothing here names a question or a track: what a figure is follows from its form, its style and its ids.
@@ -11,6 +12,7 @@ Nothing here names a question or a track: what a figure is follows from its form
 import copy
 import json
 import re
+import sqlite3
 from pathlib import Path
 
 import jsonschema
@@ -28,6 +30,7 @@ REGISTRY = Registry().with_resources([
     ("opengrind/figure.schema.json", Resource.from_contents(ff.SCHEMA)),
     ("opengrind/question-figures.schema.json", Resource.from_contents(SCHEMA)),
 ])
+CODING = ("dsa", "sql")         # tracks whose figures show data, not a system
 DIAGRAM = "diagram"            # the whole system (question-figures.json ids.diagram)
 CALLERS = ("service", "worker")   # the kinds of the whole system that say lane (question-figures.json lanes)
 CLASSES = "classes"            # a Build question's class diagram, the growing map of one written as a story
@@ -109,7 +112,12 @@ def written(folder):
 
 
 def body(fig):
-    return fig.get(fig["form"], {})
+    return fig.get(fig.get("form"), {})
+
+
+def groups_of(fig):
+    """A figure's reveal groups; a scene's are its members', in the order written (formats/question-figures.schema.json writtenScene)."""
+    return fig.get("reveal") or [g for m in fig.get("figures") or [] for g in m.get("reveal") or []]
 
 
 def given_refs(node):
@@ -173,6 +181,93 @@ def _map(fig):
     return out
 
 
+def _dataset(folder, name):
+    """The INSERT statements of one dataset of an SQL question's tests/datasets.yaml, or None."""
+    path = Path(folder) / "tests/datasets.yaml"
+    sets = yaml.safe_load(path.read_text()) if path.exists() else []
+    return next((d["sql"] for d in sets or [] if d.get("id") == name), None)
+
+
+class Refused(str):
+    """Why a query of a tables block gave nothing: kept apart from a cell that is itself a word."""
+
+
+def table_values(folder, doc):
+    """An SQL question's tables block (formats/question-figures.json tables): each query run on its dataset over schema.sql, by
+    sqlite, as {name: rows}, a row being a list of its cells (NULL is the word NULL, so a table shows it). A query that can't run gives its error sentence in
+    place of rows, under the same name, so problems() says why and figures() leaves it out. A query marked value gives its one
+    cell instead of rows, for a sentence that names a row's value. {} with no block."""
+    block = (doc or {}).get("tables")
+    if not block:
+        return {}
+    folder = Path(folder)
+    schema = (folder / "schema.sql").read_text() if (folder / "schema.sql").exists() else None
+    out = {}
+    for name, query in (block.get("queries") or {}).items():
+        sql, dataset = (query, block.get("dataset")) if isinstance(query, str) else (query.get("sql"), query.get("dataset", block.get("dataset")))
+        one = isinstance(query, dict) and query.get("value")
+        rows = _dataset(folder, dataset)
+        if schema is None:
+            out[name] = Refused("the question has no schema.sql, so tables has nothing to run on")
+            continue
+        if rows is None:
+            out[name] = Refused(f"names dataset {dataset}, which tests/datasets.yaml does not hold")
+            continue
+        conn = sqlite3.connect(":memory:")
+        try:
+            conn.executescript(schema)
+            conn.executescript(rows)
+            conn.execute("PRAGMA query_only = ON")
+            got = [["NULL" if v is None else v for v in r] for r in conn.execute(sql).fetchall()]
+            if one and (len(got) != 1 or len(got[0]) != 1):
+                out[name] = Refused(f"is marked value but gives {len(got)} rows of {len(got[0]) if got else 0} cells on {dataset}, not one cell")
+            else:
+                out[name] = got[0][0] if one else got
+        except sqlite3.Error as e:
+            out[name] = Refused(f"does not run on {dataset}: {e}")
+        finally:
+            conn.close()
+    return out
+
+
+def table_problems(folder, doc, tables):
+    """Why an SQL question's tables block would be refused (formats/question-figures.json tables)."""
+    block = doc.get("tables")
+    if not block:
+        return []
+    out = []
+    if not (Path(folder) / "schema.sql").exists():
+        return [f"{FILE} tables: only an SQL question, which has schema.sql, runs queries"]
+    for name in sorted(set(tables) & set(doc.get("given") or {})):
+        out.append(f"{FILE} tables.queries.{name}: given has a value of the same name; a name is chosen or computed, not both")
+    for name, got in tables.items():
+        if isinstance(got, Refused):
+            out.append(f"{FILE} tables.queries.{name}: {got}")
+        elif isinstance(got, list) and not got:
+            out.append(f"{FILE} tables.queries.{name}: returns no rows, so there is nothing to draw")
+    for name, query in (block.get("queries") or {}).items():
+        sql = query if isinstance(query, str) else query.get("sql", "")
+        if not re.match(r"\s*(select|with)\b", sql, re.I) or ";" in sql.strip().rstrip(";"):
+            out.append(f"{FILE} tables.queries.{name}: a query is one SELECT or WITH … SELECT")
+    answer = block.get("answer")
+    if answer:
+        query = block["queries"].get(answer)
+        dataset = query.get("dataset", block.get("dataset")) if isinstance(query, dict) else block.get("dataset")
+        expected_path = Path(folder) / "tests/expected.json"
+        expected = json.loads(expected_path.read_text()).get(dataset) if expected_path.exists() else None
+        got = tables.get(answer)
+        if query is None:
+            out.append(f"{FILE} tables.answer: {answer} is not a query of tables")
+        elif isinstance(query, dict) and query.get("value"):
+            out.append(f"{FILE} tables.answer: {answer} gives one value, not the answer's rows")
+        elif expected is None:
+            out.append(f"{FILE} tables.answer: tests/expected.json holds no table for {dataset}")
+        elif isinstance(got, list) and sorted(map(json.dumps, got)) != sorted(json.dumps(["NULL" if v is None else v for v in r]) for r in expected["rows"]):
+            out.append(f"{FILE} tables.answer: {answer} returns rows other than the reference's on {dataset}, so the pictures and the "
+                       f"answer disagree")
+    return out
+
+
 def _changes(fig, group):
     """Whether the group gives a value that a part of the figure shows."""
     return bool(set(group.get("given") or {}) & _uses(fig["network"]))
@@ -180,11 +275,12 @@ def _changes(fig, group):
 
 def figures(folder):
     """The file's figures as the board reads them: format and made stamped, data.given holding the file's values each names,
-    and after each class diagram its map. [] when the folder has no such file."""
+    the rows of an SQL question's tables block among them, and after each class diagram its map. [] when the folder has no such
+    file."""
     doc = _doc(folder)
     if doc is None:
         return []
-    given = doc.get("given") or {}
+    given = {**(doc.get("given") or {}), **{n: v for n, v in table_values(folder, doc).items() if not isinstance(v, Refused)}}
     out = []
     for raw in doc.get("figures") or []:
         fig = {"format": ff.FORMAT, **copy.deepcopy(raw), "made": "writer"}
@@ -252,9 +348,6 @@ def stage_problems(fig, context):
     return out
 
 
-CODING = ("dsa", "sql")
-
-
 def problems(folder, context=None, track=None):
     """Why figures.yaml would be refused. context is figure_format's (estimates, stages, tests…); track is the question's."""
     folder = Path(folder)
@@ -279,13 +372,13 @@ def problems(folder, context=None, track=None):
         if fid.endswith(MAP):
             out.append(f"{FILE} {fid}: an id ending in {MAP} is a map the build makes (formats/question-figures.json ids.map)")
     builds = track == "lld"
-    coding = track in CODING
+    coding = track in CODING     # no whole system: a coding question's pictures are of its data
     has_diagram = DIAGRAM in ids
     if not builds and not coding and not has_diagram:
         out.append(f"{FILE}: a system design question has a figure {DIAGRAM}, the whole system")
     if has_diagram:
         d = raw[ids.index(DIAGRAM)]
-        if d["form"] != "network" or body(d).get("style") != "system":
+        if d.get("form") != "network" or body(d).get("style") != "system":
             out.append(f"{FILE} {DIAGRAM}: the whole system is a network of style system")
         else:
             for n in _nodes(d):
@@ -296,17 +389,17 @@ def problems(folder, context=None, track=None):
     edges = _diagram_edges(raw)
     for fig in raw:
         where = f"{FILE} {fig['id']}"
-        groups = fig["reveal"]
+        groups = groups_of(fig)
         roles = [g["role"] for g in groups]
         if roles != sorted(roles, key=ROLES.index):
             out.append(f"{where}: its groups run {', '.join(roles)}; they run example, then setup, then answer")
-        if builds and fig["form"] == "network" and body(fig).get("style") == "classes" and context and context.get("stages"):
+        if builds and fig.get("form") == "network" and body(fig).get("style") == "classes" and context and context.get("stages"):
             out.extend(stage_problems(fig, context))
         if len(groups) > 1:
             for g in groups:
                 if not g.get("label"):
                     out.append(f"{where} group {g['id']}: a figure of two groups or more labels each with what it adds")
-        if fig["form"] == "sequence" and any(a.get("of") == DIAGRAM for a in _nodes(fig)) and is_flow(fig):
+        if fig.get("form") == "sequence" and any(a.get("of") == DIAGRAM for a in _nodes(fig)) and is_flow(fig):
             for a in _nodes(fig):
                 if a.get("of") != DIAGRAM:
                     out.append(f"{where}: actor {a['id']} of a flow is not a node of {DIAGRAM}")
@@ -319,7 +412,9 @@ def problems(folder, context=None, track=None):
                     out.append(f"{where}: {a} to {b} runs along no edge of {DIAGRAM}")
     if not builds and not coding and has_diagram and not any(is_flow(f) for f in raw):
         out.append(f"{FILE}: no flow: a numbered sequence over {DIAGRAM} with a detail on every message")
-    given = doc.get("given") or {}
+    tables = table_values(folder, doc)
+    out.extend(table_problems(folder, doc, tables))
+    given = {**(doc.get("given") or {}), **tables}
     used = set().union(*(_uses(f) for f in raw)) if raw else set()
     for name in sorted(set(given) - used):
         out.append(f"{FILE} given.{name}: no figure shows it")
@@ -385,8 +480,8 @@ def placed(fig, by_id=None):
     formats/figure.json reveal.order and reveal.hangs, as the engine's resolve.js does: a part is in its own group, else the
     group of what holds it (a cell its strip, a line its compartment, a compartment its node), else the first; and never before
     what it hangs on: an edge comes with the later of its two ends, a message with the later of its actors, a line with its
-    node, a cell with its strip, a mark with its target. A grid's rows and cells are in its second group when it has column
-    headings or an index and two or more groups, its headings in its first; with neither they are in its first. A node or actor with `of` shows the label it takes from that node of another figure, in
+    node, a cell with its strip, a mark with its target. A grid's rows and cells are in its second group when it has two or
+    more, its headings in its first. A node or actor with `of` shows the label it takes from that node of another figure, in
     the group where the node itself shows. Titles and group labels are not here: the sheet gives them to the voice from the
     start (see always)."""
     by_id = by_id or {}
@@ -419,7 +514,7 @@ def placed(fig, by_id=None):
                 return [found["label"]]
         return []
 
-    b, form = body(fig), fig["form"]
+    b, form = body(fig), fig.get("form")
     if form == "row":
         for s, strip in enumerate(b.get("strips", [])):
             sg = grp(strip.get("reveal"))
@@ -428,7 +523,7 @@ def placed(fig, by_id=None):
             for i, cell in enumerate(strip.get("cells", [])):
                 add(cell.get("id") or f"{sk}.{i}", grp(cell.get("reveal"), sg), [sk], cell, f"cell {i} of strip {strip.get('id', s)}")
     elif form == "grid":
-        rows = grp(groups[1]) if len(groups) >= 2 and (b.get("columns") or b.get("index")) else 0
+        rows = grp(groups[1]) if len(groups) >= 2 else 0
         for c, text in enumerate(b.get("columns", [])):
             out.append((0, f"column {c}", text))
         for r, row in enumerate(b.get("cells", [])):
@@ -486,16 +581,16 @@ def placed(fig, by_id=None):
 def waits(fig, i):
     """Whether group i of a figure waits for a stage: it names one. Everything in it, its label too, shows only when that
     stage's twist comes, and the twist is what introduces its words."""
-    return bool(fig["reveal"][i].get("stage"))
+    return bool(groups_of(fig)[i].get("stage"))
 
 
 def always(fig):
     """The texts the sheet gives the voice from the start: the title, the menu line, and the label of every group that waits
     for no stage. A figure whose groups all name a stage waits whole, so none of it is here."""
-    if all(waits(fig, i) for i in range(len(fig["reveal"]))):
+    if all(waits(fig, i) for i in range(len(groups_of(fig)))):
         return []
     return [("title", fig["title"])] + ([("use", fig["use"])] if fig.get("use") else []) \
-        + [(f"group {g['id']} label", g["label"]) for i, g in enumerate(fig["reveal"]) if g.get("label") and not waits(fig, i)]
+        + [(f"group {g['id']} label", g["label"]) for i, g in enumerate(groups_of(fig)) if g.get("label") and not waits(fig, i)]
 
 
 def seen(text, fig):
@@ -558,7 +653,7 @@ def dossier_problems(dossier, folder, where="dossier.yaml"):
     for fig in figs.values():
         if fig["id"].endswith(MAP):
             continue   # the build's map repeats the diagram's classes, which are checked there
-        groups = fig["reveal"]
+        groups = groups_of(fig)
         texts = always(fig)
         for g, at, text in placed(fig, figs):
             if groups[g].get("role") in ("example", "setup") and not waits(fig, g):
