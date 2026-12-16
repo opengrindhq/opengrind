@@ -97,6 +97,8 @@ public sealed partial class SystemDesignQuestionView : UserControl
             // Only the Attempts tab lists them: any other tab's page stays as it is drawn.
             if (ShownTab(listed) == QuestionTabRequest.Tab.Attempts) Refresh();
         }
+        // A room opens or closes over the page: what can start changes.
+        else if (IsLoaded && StartTile.MayHaveChanged(e.PropertyName)) ShowSolutionTile();
         // Back from the whole window: the Solution tile offers to continue from the step the window was on.
         else if (IsLoaded && e.PropertyName == nameof(AppModel.FullSolution) && app.FullSolution is null) ShowSolutionTile();
     }
@@ -338,8 +340,8 @@ public sealed partial class SystemDesignQuestionHeader : UserControl
     private readonly AppModel app;
     private readonly SystemDesignListing listing;
     private readonly ContentPresenter strip = new() { HorizontalContentAlignment = HorizontalAlignment.Stretch, Margin = new Thickness(0, 4, 0, 0) };
-    /// What the strip on screen says of the solution. The same again draws nothing, so the tile pressed keeps the keyboard.
-    private (bool, bool, bool, string?, string?)? shown;
+    /// What the strip on screen says of the solution and of what can start. The same again draws nothing.
+    private (bool, bool, bool, string?, string?, bool)? shown;
 
     public SystemDesignQuestionHeader(AppModel app, SystemDesignListing listing)
     {
@@ -376,10 +378,12 @@ public sealed partial class SystemDesignQuestionHeader : UserControl
     /// The strip of tiles with the solution as it stands: still being read, there to open, or none.
     public void ShowSolution(SolutionTile? solution, string? resumesAt)
     {
-        var now = (solution is not null, solution?.IsReading == true, solution?.IsOpening == true, solution?.Failure, resumesAt);
+        var now = (solution is not null, solution?.IsReading == true, solution?.IsOpening == true, solution?.Failure, resumesAt, app.CanStartSomethingNew);
         if (now == shown) return;
         shown = now;
-        strip.Content = StartStrip(solution, resumesAt);
+        var next = StartStrip(solution, resumesAt);
+        next.TakeKeyboard(strip.Content as SessionStartStrip);
+        strip.Content = next;
     }
 
     /// Practice, Solution, Learn, Interview; Learn and Interview only where the question has rooms.

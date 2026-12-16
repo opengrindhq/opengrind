@@ -47,4 +47,14 @@ public sealed class StartTileTests
     [Fact]
     public void TheSolutionStartsNoSession() =>
         Assert.Equal([SessionKind.Practice, null, SessionKind.Learn, SessionKind.Interview], StartTile.AllCases.Select(t => t.Kind()));
+
+    /// The page draws its strip again as a room opens or closes over it, whichever room it is, and as Practice opens its room.
+    [Fact]
+    public void WhatRedrawsTheTiles()
+    {
+        Assert.True(StartTile.MayHaveChanged("CanStartSomethingNew"));
+        Assert.True(StartTile.MayHaveChanged("PracticeOpening"));
+        Assert.False(StartTile.MayHaveChanged("Appearance"));
+        Assert.False(StartTile.MayHaveChanged(null));
+    }
 }

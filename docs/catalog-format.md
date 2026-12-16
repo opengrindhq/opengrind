@@ -475,7 +475,7 @@ questions/system-design/lld/<id>/
 | `requirements` | What must be true, the question that reveals it and the answer to that question | rooms |
 | `stages` | The order the work comes in | rooms, CI |
 | `twists` | What changes afterwards, and what a strong answer touches; one may name a stage that builds it | rooms |
-| `design` | `overview`: the reference design in one paragraph, and nothing else. The solution is the chapter; a question without one has no solution yet | Solutions, report |
+| `design` | `overview`: the reference design in one paragraph, and nothing else. The solution is the chapter; a question without one has no solution yet | Solution, report |
 | `hints` | A ladder, like a DSA question's, about the approach or the first stage only: a hint isn't tied to a stage, so a later stage's content would give it away | Practice |
 
 **Why tests are in folders per stage:** a stage's tests are what make it a stage. They have the same two files as a DSA question, and the build joins them into one list with each test naming its stage, so hidden tests are served the way every other question's are.

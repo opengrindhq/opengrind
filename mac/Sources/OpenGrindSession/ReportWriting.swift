@@ -190,7 +190,7 @@ extension SessionStore {
         return order.prefix(limit).map { id in
             PriorProblem(
                 title: titles[id] ?? id, topics: topics(id),
-                how: SessionKind.allCases.filter { kinds[id]?.contains($0) == true }.compactMap { words[$0] })
+                how: [SessionKind.learn, .practice, .interview].filter { kinds[id]?.contains($0) == true }.compactMap { words[$0] })
         }
     }
 }

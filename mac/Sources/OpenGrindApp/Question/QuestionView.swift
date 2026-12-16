@@ -31,7 +31,7 @@ struct QuestionView: View {
             PageHeader(app: app) { DeckBar(app: app, id: id) }
             if let entry = app.entry(id) {
                 QuestionHeader(app: app, entry: entry, solution: solutionTile(entry), hintsFirst: !entry.isBuild && !entry.isCodebase,
-                               resumesAt: opener.place.resumesAt)
+                               resumesAt: opener.place.resumesAt == nil ? nil : opener.place.resumes(in: app.solutionFormat(of: entry)))
                     .padding(.horizontal, 26)
                     .padding(.top, 6)
                     .padding(.bottom, 16)
@@ -63,7 +63,7 @@ struct QuestionView: View {
         .task(id: id) { await page.load(app: app, id: id) }
         .modifier(SolutionRequests(app: app, opener: opener) { if let entry = app.entry(id) { readSolution(entry) } })
         // Asked for before the question was read: it opens now.
-        .onChange(of: page.isLoading) { if let entry = app.entry(id) { opener.proceed(source(entry), in: app) } }
+        .onChange(of: page.reads) { if let entry = app.entry(id) { opener.proceed(source(entry), in: app) } }
         // The brief names files and methods, so it follows the language the room would open in.
         .onChange(of: app.settings.interview.codebaseLanguage) {
             page.codebaseLanguage = page.codebase.map(app.codebaseLanguage(for:))
@@ -82,10 +82,18 @@ struct QuestionView: View {
     }
 
     private func retry() {
+        page.startAgain()
+        // Asked for before it failed: its tile turns the spinner again.
+        opener.proceed(.reading, in: app)
         Task { await page.load(app: app, id: id) }
     }
 
-    private func readSolution(_ entry: CatalogEntry) { opener.open(source(entry), in: app) }
+    private func readSolution(_ entry: CatalogEntry) {
+        // A question that didn't open is tried again: the tile is how it is asked for.
+        if case .failed = source(entry), !app.isPageCovered { retry() }
+        opener.place.startAgain(in: app.solutionFormat(of: entry))
+        opener.open(source(entry), in: app)
+    }
 
     private func source(_ entry: CatalogEntry) -> SolutionOpener.Source {
         QuestionSolutions.source(app: app, entry: entry, page: page, place: opener.place)
@@ -96,9 +104,11 @@ struct QuestionView: View {
         guard entry.listsSolution else { return nil }
         var tile = SolutionTile(isOpening: opener.isOpening, failure: opener.failure) { readSolution(entry) }
         switch source(entry) {
-        case .none, .failed: return nil
-        case .reading: tile.isReading = true
-        case .ready, .heldBack: break
+        case .none: return nil
+        // Already asked for, it shows its spinner.
+        case .reading: tile.isReading = !opener.isOpening
+        // One that didn't open can be asked for again, and ⌘R is the tile's.
+        case .ready, .heldBack, .failed: break
         }
         return tile
     }
@@ -137,6 +147,14 @@ final class QuestionPageData {
         init(_ error: Error) {
             if case ProblemLibraryError.notDownloaded = error { self = .notDownloaded } else { self = .other(error.localizedDescription) }
         }
+
+        /// What went wrong, or what to do about it, in a sentence.
+        var message: String {
+            switch self {
+            case .notDownloaded: "Connect to the internet to open it."
+            case .other(let message): message
+            }
+        }
     }
 
     var sightings: [Sighting]?
@@ -148,16 +166,15 @@ final class QuestionPageData {
     var codebaseLanguage: CodeLanguage?
     var failure: Failure?
     var isLoading = true
+    /// How many times it has been read, so the page knows when an answer came.
+    private(set) var reads = 0
     /// When the page last began to load: its statement's skeleton keeps the one wait before it shows, through both steps.
     private var loadStarted = Date()
 
     func load(app: AppModel, id: String) async {
         loadStarted = Date()
         // The page opens loading: only a retry has anything to put back.
-        if !isLoading || failure != nil {
-            isLoading = true
-            failure = nil
-        }
+        if !isLoading || failure != nil { startAgain() }
         // A tour's picture of the page as a slow machine shows it.
         if app.loadingHold == .content { return }
         let isListed = app.entry(id) != nil
@@ -190,6 +207,13 @@ final class QuestionPageData {
             codebase = nil
         }
         isLoading = false
+        reads += 1
+    }
+
+    /// Reading once more, after it failed.
+    func startAgain() {
+        isLoading = true
+        failure = nil
     }
 
     /// How long the statement's skeleton still waits before it shows (`LoadingTiming.appearsAfter`, counted from the load's start), so a page
@@ -465,9 +489,9 @@ struct QuestionUnavailableNote: View {
         case .notDownloaded:
             // ProblemLibraryError.notDownloaded's sentence, split into a title and a line.
             EmptyNote(systemImage: "arrow.down.circle", title: "This question hasn't been downloaded yet",
-                      message: "Connect to the internet to open it.") { tryAgain }
-        case .other(let message):
-            EmptyNote(systemImage: "exclamationmark.triangle", title: "Couldn't open this question", message: message) { tryAgain }
+                      message: failure.message) { tryAgain }
+        case .other:
+            EmptyNote(systemImage: "exclamationmark.triangle", title: "Couldn't open this question", message: failure.message) { tryAgain }
         }
     }
 
