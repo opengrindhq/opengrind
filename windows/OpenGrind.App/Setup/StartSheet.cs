@@ -289,7 +289,7 @@ public sealed partial class StartSheet : UserControl, ISheetView
         var column = new StackPanel { Spacing = 18, Padding = new Thickness(22, 18, 22, 20) };
         if (model.Kind == SessionKind.Practice && model.Codebase is { Kept: { } kept } codebase && !IsConnecting)
             column.Children.Add(new CodebaseResumeCard(model, app, codebase, kept));
-        if (SessionKindTiles.Picker(model.Kind, model.InterviewerName, model.Kinds, kind => model.Kind = kind, SessionTileLayout.Inline,
+        if (SessionKindTiles.Picker(model.Kind, model.InterviewerName, model.Kinds, kind => model.Kind = kind, SessionTileContent.Layout.Inline,
                 detail: kind => SessionDetail(kind, model), unavailable: model.KindUnavailable) is { } tiles)
         {
             column.Children.Add(Busy(Group("Session", tiles)));

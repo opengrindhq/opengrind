@@ -45,7 +45,7 @@ public static class SessionKindTiles
     /// The setup's picker (the Mac's `SessionKindTiles` view): a tile per room in one row, the chosen one with an accent rim and a soft halo. With
     /// only one room there is nothing to choose, so no tiles.
     public static FrameworkElement? Picker(SessionKind selection, string interviewer, List<SessionKind> kinds, Action<SessionKind> choose,
-        SessionTileLayout layout = SessionTileLayout.Stacked, Func<SessionKind, string?>? detail = null, Func<SessionKind, string?>? unavailable = null)
+        SessionTileContent.Layout layout = SessionTileContent.Layout.Stacked, Func<SessionKind, string?>? detail = null, Func<SessionKind, string?>? unavailable = null)
     {
         if (kinds.Count <= 1) return null;
         var row = new Grid { ColumnSpacing = 8 };
@@ -58,10 +58,10 @@ public static class SessionKindTiles
             var hasAI = start.HasAI(facts);
             var tile = ChoiceTile.Make(
                 SessionTileContent.Make(Symbol(kind), Title(kind), detail?.Invoke(kind) ?? Detail(kind, interviewer), layout,
-                    kind == selection ? SessionTileTone.Accented : SessionTileTone.Plain, hasAI ? [new WithAIMark(shortForm: true, help: start.AIHelp(facts))] : []),
+                    kind == selection ? SessionTileContent.Tone.Accented : SessionTileContent.Tone.Plain, hasAI ? [new WithAIMark(shortForm: true, help: start.AIHelp(facts))] : []),
                 kind == selection, unavailable?.Invoke(kind), () => choose(kind), StartTile.Spoken(Title(kind), hasAI),
-                new Thickness(layout == SessionTileLayout.Inline ? 12 : 14, layout == SessionTileLayout.Inline ? 10 : 12,
-                    layout == SessionTileLayout.Inline ? 12 : 14, layout == SessionTileLayout.Inline ? 10 : 12));
+                new Thickness(layout == SessionTileContent.Layout.Inline ? 12 : 14, layout == SessionTileContent.Layout.Inline ? 10 : 12,
+                    layout == SessionTileContent.Layout.Inline ? 12 : 14, layout == SessionTileContent.Layout.Inline ? 10 : 12));
             Grid.SetColumn(tile, i);
             row.Children.Add(tile);
         }
@@ -109,27 +109,26 @@ public static class ChoiceTile
     }
 }
 
-public enum SessionTileLayout { Stacked, Inline, Strip }
-
-/// A tile's symbol chip: quiet; the accent on its tint; white on the accent, for the default; or With AI's violet.
-public enum SessionTileTone { Plain, Accented, Filled, AI }
-
 /// What a session tile looks like inside, shared by the setup's picker and the question page's start strip: the corner, the symbol chip,
 /// the name and the one-liner. The picker stacks the chip over the words; the start sheet sets them in a row, and the strip does the same a
 /// size smaller, on one line each.
 public static class SessionTileContent
 {
+    public enum Layout { Stacked, Inline, Strip }
+    /// The symbol chip: quiet; the accent on its tint; white on the accent, for the default; or With AI's violet.
+    public enum Tone { Plain, Accented, Filled, AI }
+
     public const double Radius = 10;
 
     /// `accessories` are beside the name: the AI mark, the shortcut, or the spinner.
-    public static FrameworkElement Make(string symbol, string title, string detail, SessionTileLayout layout, SessionTileTone tone, List<FrameworkElement> accessories)
+    public static FrameworkElement Make(string symbol, string title, string detail, SessionTileContent.Layout layout, SessionTileContent.Tone tone, List<FrameworkElement> accessories)
     {
-        var strip = layout == SessionTileLayout.Strip;
+        var strip = layout == SessionTileContent.Layout.Strip;
         var (color, fill) = tone switch
         {
-            SessionTileTone.Accented => (Palette.AccentText, Palette.AccentTint),
-            SessionTileTone.Filled => (Palette.OnAccent, Palette.AccentColor),
-            SessionTileTone.AI => (Palette.Violet, Palette.VioletFill),
+            SessionTileContent.Tone.Accented => (Palette.AccentText, Palette.AccentTint),
+            SessionTileContent.Tone.Filled => (Palette.OnAccent, Palette.AccentColor),
+            SessionTileContent.Tone.AI => (Palette.Violet, Palette.VioletFill),
             _ => (Palette.Label2, Palette.Raised),
         };
         var side = strip ? 28 : 30;
@@ -153,9 +152,9 @@ public static class SessionTileContent
             line.MaxLines = 2;
             line.TextTrimming = TextTrimming.CharacterEllipsis;
         }
-        var words = Ui.Column(layout == SessionTileLayout.Stacked ? 2 : strip ? 0 : 1, head, line);
+        var words = Ui.Column(layout == SessionTileContent.Layout.Stacked ? 2 : strip ? 0 : 1, head, line);
         words.VerticalAlignment = VerticalAlignment.Center;
-        if (layout == SessionTileLayout.Stacked)
+        if (layout == SessionTileContent.Layout.Stacked)
         {
             chip.Margin = new Thickness(0, 0, 0, 8);
             chip.HorizontalAlignment = HorizontalAlignment.Left;
@@ -256,15 +255,15 @@ public sealed partial class SessionStartStrip : UserControl
             var hasAI = tile.HasAI(facts);
             var tone = tile switch
             {
-                StartTile.Practice => SessionTileTone.Filled,
-                StartTile.Solution => SessionTileTone.Accented,
-                _ => SessionTileTone.AI,
+                StartTile.Practice => SessionTileContent.Tone.Filled,
+                StartTile.Solution => SessionTileContent.Tone.Accented,
+                _ => SessionTileContent.Tone.AI,
             };
             var accessories = new List<FrameworkElement>();
             if (hasAI) accessories.Add(new WithAIMark(shortForm: true, help: tile.AIHelp(facts)));
             if (isOpening) accessories.Add(new Microsoft.UI.Xaml.Controls.ProgressRing { Width = 12, Height = 12, MinWidth = 12, MinHeight = 12, IsActive = true, Foreground = Palette.Label2 });
             else if (tile == StartTile.Practice) accessories.Add(new KeyHint(KeyHint.Windows("⌘↩")));
-            var content = SessionTileContent.Make(tile.Symbol(), title, detail, SessionTileLayout.Strip, tone, accessories);
+            var content = SessionTileContent.Make(tile.Symbol(), title, detail, SessionTileContent.Layout.Strip, tone, accessories);
             content.Margin = new Thickness(10, 0, 14, 0);
             content.VerticalAlignment = VerticalAlignment.Center;
             var surface = SecondarySurface.Make(SessionTileContent.Radius);
