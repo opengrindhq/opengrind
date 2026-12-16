@@ -1,26 +1,31 @@
 ## Pattern
 
-Ordering tasks where some tasks must come before others, and spotting when no order exists.
+Topological sort: keep taking whatever waits on nothing. If something is always left waiting, there is a loop.
 
 ## Key insight
 
-A course can be taken once everything it needs is finished. If the courses cannot be lined up, some of them need each other in a loop. Counting what each course still waits on finds both the order and the loops.
+Taking a free course lowers the count of every course that needed it. A course in a loop always waits on another one in the loop, so its count never reaches zero.
 
 ## Questions that lead there
 
-1. Which courses can go first, and what happens to the others when they are done?
-2. Can two routes meet at one course without any loop?
-3. What does a loop of courses look like, and how would you find one?
-4. If you search from every course, how much work is that for 2000 courses and 5000 pairs?
-5. When a course finishes, which other courses might now be free, and who has to look at them?
+1. Show `question`. Which courses could you take first, and how can you tell from the arrows?
+2. What would the arrows look like if no order worked?
+3. How could you check whether one course is in a loop? Show `search`, then step through it. Before each step, ask where the arrows lead. Then show `no-loop`, and ask when you can be sure there is none.
+4. Look again at the table in `search`. What work is done again and again? How much is that for 2,000 courses and 5,000 pairs?
+5. If you could take one course right now, which would it be? What changes for the courses that need it?
+6. What is the least you must remember about each course to know when it becomes free?
+7. Show `take`, then step through it. Before each step, ask which counts will drop and whether any course becomes free.
+8. At the last step nothing is free. Why can't any of the courses left ever be taken?
+9. So what do you compare at the end to get the answer?
 
 ## Traps
 
-- **Treating a shared prerequisite as a loop.** Ask whether two routes that meet at one course form a loop. Let them run `diamond`.
-- **Forgetting a course that needs itself.** Ask what a pair like [1, 1] means. Let them run `self-prerequisite`.
-- **Only queueing the courses free at the start.** Ask what happens to the courses freed by finishing others. Let them run `chain-three`.
+- **Calling two arrows that meet a loop.** Ask: "Courses 1 and 2 both need 0, and 3 needs both. Is there an order?" Let them run `diamond`.
+- **Only taking the courses that are free at the start.** Ask: "What happens to course 1 once course 0 is taken?" Let them run `chain-three`.
+- **Forgetting a course that needs itself.** Ask what the count of course 1 is for the pair [1, 1], and what could lower it. Let them run `self-prerequisite`.
+- **Turning the arrows round.** In a pair [a, b], course b comes first. Ask which of the two has the arrow coming in.
 
 ## Prerequisites
 
-- Directed graphs, and how many arrows point into a node.
-- Queues and stacks, and what it means to visit a node once.
+- Graphs with arrows, stored as a list of neighbours for each node.
+- Keeping a list of things still to do, as a queue or a stack.

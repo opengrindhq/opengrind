@@ -1,6 +1,6 @@
 class Solution {
     public boolean canFinish(int numCourses, int[][] prerequisites) {
-        int[] waiting = new int[numCourses];
+        int[] waiting = new int[numCourses];  // how many unfinished courses each one still needs
         List<List<Integer>> unlocks = new ArrayList<>();
         for (int i = 0; i < numCourses; i++) {
             unlocks.add(new ArrayList<>());
@@ -17,13 +17,17 @@ class Solution {
         }
         int done = 0;
         while (!ready.isEmpty()) {
-            int c = ready.pop();
+            int taken = ready.pop();
             done++;
-            for (int next : unlocks.get(c)) {
-                waiting[next]--;
-                if (waiting[next] == 0) {
-                    ready.push(next);
+            List<Integer> freed = new ArrayList<>();
+            for (int later : unlocks.get(taken)) {
+                waiting[later]--;
+                if (waiting[later] == 0) {
+                    freed.add(later);
                 }
+            }
+            for (int course : freed) {
+                ready.push(course);
             }
         }
         return done == numCourses;

@@ -1,15 +1,47 @@
 ## Search from every course
 
-For each course, follow the courses that unlock after it. If the walk returns to the starting course, that course sits in a loop and the answer is false. If no course returns to itself, every course can be finished. This is correct, and it catches any loop, since every loop passes through some course that reaches itself.
+One course is easy to check: look at what it needs. The hard part is a loop, where several courses wait on each other and none of them can go first.
 
-Each search may visit most of the graph, and the searches repeat that work for every course. The worst case is about V * (V + E), roughly 14 million steps at 2000 courses and 5000 pairs. That is fast enough at these sizes. The queue version does the same job in linear time, which matters only when the limits grow.
+Draw each pair as an arrow, from the course that comes first to the course that needs it. Now a loop is something you can walk. Start at a course, follow the arrows, and see whether you come back to it.
+
+So search from every course in turn. The code keeps a set of the courses it has seen, so a search never goes round a loop for ever.
+
+The picture below does this on the fourth example, one starting course at each step. Watch the table on the right.
+
+<figure data-figure="search"></figure>
+
+The first four searches never come back to their start. The fifth starts at 4, goes through 5 and 6, and returns to 4. No order can work, so the answer is false.
+
+The next picture runs the same search on the first example, where no search comes back. Every course has been tried, so the answer is true.
+
+<figure data-figure="no-loop"></figure>
+
+This is correct, because every loop is made of courses that can reach themselves. But look at how often the first table repeats the same courses. Each search may walk the whole graph again. With V courses and E pairs, that is O(V × (V + E)) time, about 14 million steps at the largest size. It passes here, but it grows fast. The space is O(V + E).
 
 ## Take free courses off a queue
 
-Count, for each course, how many prerequisites it still waits on. Queue every course that waits on nothing. Take a course off the queue and count it as finished. For each course it unlocks, reduce that course's wait by one. A course whose wait reaches zero joins the queue.
+Searching asks every course about loops. Instead, do what a student would do: take any course that is free now, and see which courses that frees.
 
-Take the courses 0 to 3 with prerequisites [2, 0], [3, 1] and [3, 2]. Courses 0 and 1 start free. Taking 1 leaves course 3 waiting on 2 only. Taking 0 frees course 2. Taking 2 frees course 3. Taking 3 gives four finished courses out of four, so the answer is true.
+For each course, count the courses it still waits on. A count of zero means it is free. When you take a course, every course that needed it waits on one fewer. A course whose count reaches zero becomes free too.
 
-If a loop exists, its courses never reach zero, so they are never queued. The finished count falls short of the number of courses, and the answer is false.
+The picture below runs this on the same example. Each step takes one free course and crosses off the arrows that leave it. Watch the counts: course 2 needs both of its arrows gone, and course 4 never gets to zero.
 
-The time is O(V + E), where V is the number of courses and E the number of pairs. Each pair is looked at once, and each course enters the queue once. The extra space is O(V + E) for the lists.
+<figure data-figure="take"></figure>
+
+Four of the seven courses get taken. Courses 4, 5 and 6 are left, so the answer is false. On the first example, the same steps take all four courses, so the answer is true.
+
+### Why the count is enough
+
+A course is taken only after everything it needs, so the order of taking is a real order. If all the courses are taken, we have found one.
+
+If some are left, each of them waits on another one that is left. Follow those waits back from course to course. There are only so many courses, so you must reach one twice, and that is a loop.
+
+This order is called a topological sort, and taking the free courses one by one is Kahn's algorithm. People usually keep the free courses in a queue. The code takes the last one in its list, which is just as good, because a free course stays free until you take it.
+
+### The trap
+
+Two arrows that meet are not a loop. In `prerequisites = [[1, 0], [2, 0], [3, 1], [3, 2]]`, courses 1 and 2 both need course 0, and course 3 needs both of them. Going back from 3, you reach course 0 twice. A check that calls this a loop returns false, but 0, 1, 2, 3 is a fine order.
+
+### Cost
+
+Each course is taken at most once, and each arrow is crossed off at most once. That is O(V + E) time. The counts and the lists of arrows take O(V + E) space.

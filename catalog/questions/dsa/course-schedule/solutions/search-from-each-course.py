@@ -8,7 +8,7 @@ def can_finish(num_courses, prerequisites):
         while stack:
             course = stack.pop()
             if course == start:
-                return False
+                return False  # the search came back round to where it began
             if course not in seen:
                 seen.add(course)
                 stack.extend(unlocks[course])

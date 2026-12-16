@@ -2,6 +2,10 @@ There are `num_courses` courses, numbered from 0 to `num_courses - 1`. Some cour
 
 A pair may name the same course on both sides. Such a course needs itself finished first, so it can never be taken.
 
+The picture below shows the fourth example.
+
+<figure data-figure="question"></figure>
+
 Return `true` if every course can be taken in some order, and `false` otherwise.
 
 ## Constraints
