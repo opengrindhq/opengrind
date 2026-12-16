@@ -301,9 +301,8 @@ public sealed partial class SessionStartStrip : UserControl
             ToolTipService.SetToolTip(this, help ?? detail);
             AutomationProperties.SetName(this, StartTile.Spoken(title, hasAI));
             AutomationProperties.SetHelpText(this, detail);
-            // Ctrl+Enter is Practice's and Ctrl+R the solution's.
+            // Ctrl+Enter is Practice's. Ctrl+R, the solution's, is the window's (`OpenGrindCommands`).
             if (tile == StartTile.Practice) KeyboardAccelerators.Add(new KeyboardAccelerator { Key = Windows.System.VirtualKey.Enter, Modifiers = Windows.System.VirtualKeyModifiers.Control });
-            if (tile == StartTile.Solution) KeyboardAccelerators.Add(new KeyboardAccelerator { Key = Windows.System.VirtualKey.R, Modifiers = Windows.System.VirtualKeyModifiers.Control });
             KeyboardAcceleratorPlacementMode = KeyboardAcceleratorPlacementMode.Hidden;
             Hover.Track(this, (hovering, pressed) =>
             {

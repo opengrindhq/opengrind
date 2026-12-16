@@ -127,8 +127,8 @@ public static class CatalogEntrySolution
 }
 
 #if !OG_PURE
-/// What asks a question's page for its solution from elsewhere: the memo Compare with the solution leaves, and a tour's request, whose
-/// step or Show all is put in the place first.
+/// What asks a question's page for its solution from elsewhere: the window's Ctrl+R, the memo Compare with the solution leaves, and a
+/// tour's request, whose step or Show all is put in the place first.
 public static class SolutionRequests
 {
     public static void Attach(FrameworkElement page, AppModel app, SolutionOpener opener, Action open)
@@ -159,6 +159,7 @@ public static class SolutionRequests
         {
             QuestionTabRequest.Shared.PropertyChanged += Requested;
             app.PropertyChanged += Changed;
+            app.SolutionAsked += open;
             if (app.Memo(SolutionOpener.MemoKey) is not null)
             {
                 app.SetMemo(SolutionOpener.MemoKey, null);
@@ -170,6 +171,7 @@ public static class SolutionRequests
         {
             QuestionTabRequest.Shared.PropertyChanged -= Requested;
             app.PropertyChanged -= Changed;
+            app.SolutionAsked -= open;
             opener.Cancel();
         };
     }
@@ -177,6 +179,10 @@ public static class SolutionRequests
 
 public sealed partial class AppModel
 {
+    /// Ctrl+R on a question's page: the page on screen reads its solution.
+    public event Action? SolutionAsked;
+    public void AskForPageSolution() => SolutionAsked?.Invoke();
+
     /// The page on screen has a Solution tile, whose Ctrl+R comes before Random interview's.
     public bool PageReadsSolution => Path.LastOrDefault() switch
     {
