@@ -14,7 +14,7 @@ A jump can be cut short, so the places you can reach form one unbroken block fro
 4. If there is no gap, what is the least you need to remember?
 5. Suppose you stand on a place inside the block. What can it add? Show reach, then step through it. Why can the crossed jumps be skipped?
 6. When does the walk have to stop? Show stuck, then step through it. What does the all-grey column say about the last place?
-7. Can a zero stop you if you never stand on it?
+7. In reach, the walk stands on a 0 and still goes on. Why? When does a zero stop it, as in stuck?
 
 ## Traps
 

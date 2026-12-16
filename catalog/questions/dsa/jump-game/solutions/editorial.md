@@ -26,7 +26,7 @@ So if you can reach a position, you can reach everything before it. We don't nee
 
 Call that end `reach`, and start it at 0. Walk forward through the indexes. At index `i`, you can stand there if `i` is not past `reach`. From there you can get as far as `far = i + nums[i]`, so raise `reach` to `far` if that is larger. Once `reach` covers the last index, the answer is yes.
 
-The picture below walks `[1, 4, 0, 2]` again. Each step looks at one jump, the longest, and stretches the block to where it lands. In the last step, the crossed jumps are the ones never tried. They land on places the block already covers.
+The picture below walks a longer list, `[2, 3, 0, 2, 0, 1]`. Each step looks at one jump, the longest, and stretches the block to where it lands. The shorter jumps are crossed out without a try, because they land inside the block. Watch place 2: its 0 adds nothing, but `reach` is already past it, so the walk goes on.
 
 <figure data-figure="reach"></figure>
 
