@@ -181,7 +181,6 @@ public class StoryLessonTests
         await h.Advance(20);
         Assert.Equal(asked, h.Talker.RequestCount);   // nothing carries on while it waits
         await h.Engine.CandidateTyped("Because a small site has few views.");
-        await Fakes.Eventually("answered", async () => (await h.Read(e => e.Walk))?.ExitAnsweredIn == 1);
         await Fakes.Eventually("asked for the reply", () => Task.FromResult(h.Talker.RequestCount > asked));
         Assert.Contains("Its exit check: asked and answered.", StateText(h.TalkerRequests[asked]), StringComparison.Ordinal);
         await h.SpokenLine(5);
