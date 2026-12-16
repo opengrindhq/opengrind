@@ -1,6 +1,5 @@
 def length_of_longest_substring(s: str) -> int:
-    best = 0
-    n = len(s)
+    best, n = 0, len(s)
     for start in range(n):
         seen = set()
         end = start
