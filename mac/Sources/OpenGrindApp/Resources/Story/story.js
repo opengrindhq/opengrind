@@ -10,12 +10,20 @@
 // the step, Next and Play. A run opens at its start (data-opens="start"); Play walks it a step a second to its end. The step shown is
 // kept on the drawing (data-at; data-run for a run), so Expand opens the picture at that step and steps it there too.
 //
-// Expand's page (body.stage) holds the drawing alone: a stepped one gets the same stepper under it, and ← → and Space.
+// Expand's page (body.stage) holds the drawing alone: a stepped one gets the same stepper under it, and ← → and Space. Each step there
+// is told to the app (figureStep: the id Expand put on the drawing, data-expanded, and the step), which hands it to the page Expand
+// was pressed on (ogFigureStep), so the picture there is at the same step when Expand closes.
+window.ogFigureStep = (id, at) => {
+  if (!document.body || document.body.classList.contains('stage')) { return; }
+  const svg = Array.from(document.querySelectorAll('svg[data-expanded]')).find((one) => one.getAttribute('data-expanded') === id);
+  if (svg && svg.ogGo) { svg.ogGo(at); }
+};
 (() => {
   const body = document.body;
   if (!body || body.classList.contains('story')) { return; }
-  // Back, the step, Next and Play (for a run) for svg's stages, at stage `from`. Returns the row; keys(e) steps it from a key press.
-  const stepper = (svg, run, from) => {
+  // Back, the step, Next and Play (for a run) for svg's stages, at stage `from`; onGo(at) hears each step. Returns the row; keys(e)
+  // steps it from a key press. svg.ogGo(i) steps it from outside.
+  const stepper = (svg, run, from, onGo) => {
     const count = (svg.getAttribute('data-stages') || '').split(/\s+/).filter(Boolean).length;
     const list = Array.from(svg.querySelectorAll('g[data-in], g[data-out]'));
     if (count < 2 || list.length === 0) { return null; }
@@ -37,6 +45,7 @@
       of.textContent = run ? (at === 0 ? 'Start' : 'Step ' + at + ' of ' + (count - 1)) : (at + 1) + ' of ' + count;
       prev.disabled = at === 0;
       next.disabled = at === count - 1;
+      if (onGo) { onGo(at); }
     };
     const toggle = () => {
       if (!play) { return; }
@@ -50,6 +59,7 @@
     next.addEventListener('click', () => { stop(); go(at + 1); });
     if (play) { play.addEventListener('click', toggle); }
     if (run) { svg.setAttribute('data-run', ''); }
+    svg.ogGo = (i) => { if (i !== at) { stop(); go(i); } };
     go(from);
     row.keys = (e) => {
       if (e.key === 'ArrowLeft') { stop(); go(at - 1); } else if (e.key === 'ArrowRight') { stop(); go(at + 1); } else if (e.key === ' ' && play) { toggle(); } else { return; }
@@ -60,7 +70,10 @@
 
   if (body.classList.contains('stage')) {
     const svg = document.querySelector('body > svg[data-stages][data-at]');
-    const row = svg && stepper(svg, svg.hasAttribute('data-run'), parseInt(svg.getAttribute('data-at'), 10) || 0);
+    const handler = window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.figureStep;
+    const id = svg && svg.getAttribute('data-expanded');
+    const told = handler && id ? (at) => handler.postMessage({ id, at }) : null;
+    const row = svg && stepper(svg, svg.hasAttribute('data-run'), parseInt(svg.getAttribute('data-at'), 10) || 0, told);
     if (!row) { return; }
     body.classList.add('stepped');
     body.appendChild(row);
@@ -288,6 +301,7 @@
     };
     row.querySelector('.prev').addEventListener('click', () => go(at - 1, false));
     row.querySelector('.next').addEventListener('click', () => go(at + 1, true));
+    own.ogGo = (i) => go(i, false); // the step reached in Expand (ogFigureStep)
     const caption = figure.querySelector('figcaption');
     figure.insertBefore(row, caption);
     go(names.length - 1, false);

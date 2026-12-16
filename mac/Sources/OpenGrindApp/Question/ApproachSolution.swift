@@ -253,5 +253,8 @@ enum ApproachPage {
         figure.drawn .stepper .of { font-size: 12.5px; color: var(--ink2); min-width: 86px; text-align: center; font-feature-settings: "tnum"; }
         figure.drawn svg g[data-in], figure.drawn svg g[data-out] { transition: opacity .25s ease; }
         @media (prefers-reduced-motion: reduce) { figure.drawn svg g[data-in], figure.drawn svg g[data-out] { transition: none; } }
+        /* A run that opens at its start shows its start before the stepper runs, not its last step for a moment (the stepper's own opacity wins). */
+        figure.drawn[data-opens="start"] svg g[data-in]:not([data-in="0"]) { opacity: 0; }
+        figure.drawn[data-opens="start"] svg g[data-in="0"] { opacity: 1; }
         """
 }

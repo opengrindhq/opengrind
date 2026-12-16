@@ -50,6 +50,17 @@ class QueryError(Exception):
     pass
 
 
+def schema_columns(schema):
+    """{table: [column, ...]} from schema.sql's CREATE TABLE statements, read by sqlite itself."""
+    conn = sqlite3.connect(":memory:")
+    try:
+        conn.executescript(schema)
+        names = [r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'")]
+        return {n: [r[1] for r in conn.execute(f'PRAGMA table_info("{n}")')] for n in names}
+    finally:
+        conn.close()
+
+
 def statements(sql):
     """Split a script into statements, keeping each one whole."""
     out, cur = [], ""
@@ -383,6 +394,13 @@ def verify(qid):
         # The pictures: rows from queries, every figure through the format's rules (formats/question-figures.json tables).
         problems = qf.problems(Q, track="sql")
         check(not problems, "figures.yaml passes" + (f"; {problems[0]}" + (f" (and {len(problems) - 1} more)" if len(problems) > 1 else "") if problems else ""))
+        # A table drawn under one of the schema's table names shows that table's own column names, as the reader will write them.
+        real = {name.lower(): {c.lower() for c in cols} for name, cols in schema_columns(schema_sql).items()}
+        wrong = [f"{f['id']}: {g.get('title')} shows {sorted(set(map(str.lower, g['grid']['columns'])) - real[g['title'].lower()])}"
+                 for f in qf.figures(Q) for g in (f.get("figures") or [f])
+                 if g.get("form") == "grid" and isinstance(g.get("title"), str) and g["title"].lower() in real
+                 and set(map(str.lower, (g.get("grid") or {}).get("columns") or [])) - real[g["title"].lower()]]
+        check(not wrong, "a picture titled with a table's name uses that table's column names" + (f"; {wrong[0]}" if wrong else ""))
     if (Q / "solutions/editorial.md").exists():
         editorial = (Q / "solutions/editorial.md").read_text()
         heads = [h[3:].strip() for h in re.findall(r"^## .+$", re.sub(r"```.*?```", "", editorial, flags=re.S), re.M)]
