@@ -336,9 +336,6 @@ def stage_problems(fig, context):
     return out
 
 
-CODING = ("dsa", "sql")
-
-
 def problems(folder, context=None, track=None):
     """Why figures.yaml would be refused. context is figure_format's (estimates, stages, tests…); track is the question's."""
     folder = Path(folder)

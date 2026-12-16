@@ -212,6 +212,20 @@ function oneTarget(parts, form, target, address, near, stored) {
     return out;
   }
   if (target === "*/*") return parts.filter((p) => p.kind === "gridcell").map((p) => p.key);
+  // A run of cells in a row (2/3..5) or a column (3..5/2): each cell, in order (figure.json address.targets.position).
+  if ((m = /^(\d+)\/(\d+)\.\.(\d+)$/.exec(target)) || (m = /^(\d+)\.\.(\d+)\/(\d+)$/.exec(target))) {
+    const inRow = target.indexOf("/") < target.indexOf("..");
+    const [fixed, a, b] = inRow ? [m[1], Number(m[2]), Number(m[3])] : [m[3], Number(m[1]), Number(m[2])];
+    // A run that ends just before it starts is empty, as one filled from the run's values may be: it names nothing.
+    if (a > b + 1) refuse("bad-target", address, `${target} runs backwards; ${hasText(parts)}`);
+    const out = [];
+    for (let n = a; n <= b; n++) {
+      const got = named(inRow ? `${fixed}/${n}` : `${n}/${fixed}`);
+      if (!got.length) refuse("bad-target", address, `the grid has no ${inRow ? `${fixed}/${n}` : `${n}/${fixed}`}; ${hasText(parts)}`);
+      out.push(...got);
+    }
+    return out;
+  }
   if (/^(?:\d+|\*)\/(?:\d+|\*)$/.test(target)) {
     const got = named(target);
     if (!got.length) refuse("bad-target", address, `the grid has no ${target}; ${hasText(parts)}`);

@@ -113,7 +113,11 @@ export function lay(figure, { values, figures = [], wide = false, facts = null }
   } finally {
     setPlainPen(was);
   }
-  return { drawn, ids: groups.map((g) => g.id), problems };
+  // say.stages: each stage's sentence under the picture, read with the values given at that stage (figure.json steps.say).
+  const said = groups.map((g, s) => list[stateOf[s]]?.saidStages?.[g.id] ?? "");
+  const unknown = Object.keys(figure.say?.stages ?? {}).filter((id) => !groups.some((g) => g.id === id));
+  if (unknown.length) problems.push(`say names no reveal group ${unknown.join(", ")}`);
+  return { drawn: withSaid(drawn, said), ids: groups.map((g) => g.id), problems };
 }
 
 /** What `lay` gave as one SVG: the whole figure, or with `at` one stage of it. It changes nothing it is given. */
@@ -381,6 +385,44 @@ function arrowhead(el, shape, position, kind, options) {
 }
 
 /** The box round every element's points, text and shapes alike. */
+/** How big a step's sentence is written under a run's picture (figure.json steps.say). */
+const SAID_SIZE = 17;
+/** The narrowest a step's sentence wraps at, so a small picture's sentence doesn't run to a column of words. */
+const SAID_MIN = 420;
+
+/**
+ * Each stage with its sentence written under the ink of every stage, left edges level, in the font of the picture's words
+ * (figure.json steps.say). A stage with no sentence is left as it is; every sentence starts at the same line, so none
+ * moves the picture.
+ */
+export function withSaid(stages, said) {
+  if (!said.some(Boolean)) return stages;
+  const [x0, , x1, y1] = bounds(stages.flat());
+  const words = stages.flat().find((el) => el.type === "text");
+  const family = words?.fontFamily ?? FONTS.sketch;
+  const color = words?.strokeColor ?? "#1e1e1e";
+  const scale = SAID_SIZE / GLYPHS.unitsPerEm;
+  const advance = (ch) => (family === FONTS.sketch ? (GLYPHS.glyphs[ch.codePointAt(0)]?.[0] ?? 0) * scale : SAID_SIZE * 0.55);
+  const widthOf = (text) => [...text].reduce((w, ch) => w + advance(ch), 0);
+  const room = Math.max(x1 - x0, SAID_MIN);
+  const lineHeight = 1.35;
+  return stages.map((els, k) => {
+    const text = said[k];
+    if (!text) return els;
+    const lines = [];
+    for (const word of text.split(/\s+/)) {
+      const last = lines.at(-1);
+      if (last !== undefined && widthOf(`${last} ${word}`) <= room) lines[lines.length - 1] = `${last} ${word}`;
+      else lines.push(word);
+    }
+    const height = lines.length * SAID_SIZE * lineHeight;
+    return [
+      ...els,
+      { type: "text", x: x0, y: y1 + 18, width: room, height, text: lines.join("\n"), originalText: lines.join("\n"), fontSize: SAID_SIZE, fontFamily: family, lineHeight, textAlign: "left", verticalAlign: "top", autoResize: false, strokeColor: color, roughness: 0, opacity: 100 },
+    ];
+  });
+}
+
 function bounds(elements) {
   let x0 = Infinity;
   let y0 = Infinity;

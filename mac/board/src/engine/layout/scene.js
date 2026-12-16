@@ -11,7 +11,7 @@ import { frame } from "./frame.js";
 import { moduleFor } from "./index.js";
 import { budgetWidth, layTitle, limitOf, statesOf } from "./row.js";
 import { intersects, lineCrosses } from "./check.js";
-import { itemBounds } from "./frame.js";
+import { itemBounds, withValues } from "./frame.js";
 
 export function lay(resolvedList, ctx) {
   const info = statesOf(resolvedList);
@@ -101,7 +101,7 @@ export function lay(resolvedList, ctx) {
     r[1] += top;
     const [dx, dy] = [r[0] - laids[i].inner[0], r[1] - laids[i].inner[1]];
     copyIn(f, info, laids[i], dx, dy, boxes, obstacles);
-    for (const a of laids[i].axes ?? []) axes.push({ ...a, scale: [a.scale[0] + dx, a.scale[1]], reach: [a.reach[0] + dx, a.reach[1] + dx], span: [a.span[0] + dy, a.span[1] + dy] });
+    for (const a of laids[i].axes ?? []) axes.push(withValues(a, { ...a, scale: [a.scale[0] + dx, a.scale[1]], reach: [a.reach[0] + dx, a.reach[1] + dx], span: [a.span[0] + dy, a.span[1] + dy] }));
   });
 
   const joined = drawJoins(f, info, figures, boxes, obstacles, ctx);

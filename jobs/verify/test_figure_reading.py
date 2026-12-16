@@ -263,6 +263,15 @@ class Rulings(unittest.TestCase):
                     self.assertFalse(got["hidden"], case["id"])
                     self.assertTrue(all(k.startswith(f"/figures/{i}/") for t in got["targets"] for k in t), case["id"])
 
+    def test_a_run_of_cells_in_a_grid_row_or_column_names_each_cell(self):
+        grid = {"format": 1, "id": "pairs", "form": "grid", "made": "writer", "grid": {"cells": [["a", "b", "c"], ["d", "e", "f"], ["g", "h", "i"]]}}
+        out = fr.resolve(grid, {"room": "lesson", "facts": {}, "values": {}})
+        cells = lambda keys: [k.split("/cells/")[1] for k in keys]
+        self.assertEqual(cells(fr.addressed(out, "0/1..2")), ["0#1", "0#2"])
+        self.assertEqual(cells(fr.addressed(out, "1..2/0")), ["1#0", "2#0"])
+        for wrong in ("1/2..0", "0/2..3", "1/2..1"):
+            self.assertEqual(fr.addressed(out, wrong)["refuse"]["code"], "bad-target", wrong)
+
     def test_a_literal_position_out_of_range_is_bad_target(self):
         for name, cid, out in resolved_outs():
             positions = [int(n) for p in out["parts"] for n in p["names"] if re.fullmatch(r"[0-9]+", n)]

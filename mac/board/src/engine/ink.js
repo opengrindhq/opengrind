@@ -333,7 +333,7 @@ export function inkOrder(laid, markItems = []) {
 }
 
 /** A filled box a tint goes over: its target's own body, or a box behind it. */
-const behindTint = (tint, it) => it.t === "box" && Boolean(it.fill) && (holds(tint, it) || holds(it, tint));
+const behindTint = (tint, it) => !tint.under && it.t === "box" && Boolean(it.fill) && (holds(tint, it) || holds(it, tint));
 
 /**
  * The items a filled mark is drawn over that it should be under, in a drawing order: [{mark, item}] by index. Only another

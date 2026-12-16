@@ -72,3 +72,25 @@ test("a kept mark stays on what it named before at a step whose when fails", () 
   assert.ok(last.length > 0, "the crosses are staged");
   assert.ok(last.every((g) => !/data-out=/.test(g)), "no cross leaves before the end: " + last.map((g) => g.slice(0, 40)).join(" | "));
 });
+
+test("say writes a sentence under the picture at each step, the first entry whose when holds, read at that step", () => {
+  const said = {
+    format: 1, id: "said", form: "row", made: "writer", look: "sketch", title: "nums",
+    data: { test: "example-1", given: { two: 2 }, run: { solution: "one-pass-lookup", steps: "loop", loop: 0 } },
+    row: { index: true, strips: [{ id: "nums", from: { each: "{{run.nums}}" } }] },
+    say: {
+      start: "Nothing is seen yet.",
+      steps: [
+        { text: "{{run.value}} is big.", when: { left: "{{run.value}}", is: "gt", right: "{{given.two}}" } },
+        { text: "{{run.value}} is small." },
+      ],
+    },
+  };
+  const got = sketchRun({ figure: said, facts, runs: [run], id: "f4", label: "x" });
+  assert.deepEqual(got.problems, []);
+  assert.deepEqual(got.said, ["Nothing is seen yet.", "5 is big.", "-2 is small.", "8 is big.", "1 is small."]);
+  // Each step's sentence is its own staged group under the picture, so the picture's height holds the longest.
+  const plain = sketchRun({ figure: { ...said, say: undefined }, facts, runs: [run], id: "f4", label: "x" });
+  assert.ok(got.height > plain.height);
+  assert.equal(plain.said, undefined);
+});
