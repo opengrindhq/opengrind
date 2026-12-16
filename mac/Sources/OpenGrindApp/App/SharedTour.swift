@@ -2,6 +2,7 @@ import AppKit
 import Foundation
 import OpenGrindCore
 import OpenGrindSession
+import SwiftUI
 import WebKit
 
 /// `--tour=<tour.json> --snapshots=<dir> --data-root=<a new folder>`: the stops of `shared/tour.json`, the file the Windows app runs too
@@ -121,7 +122,10 @@ enum SharedTour {
         QuestionTabRequest.shared.opensSolution = false
         QuestionTabRequest.shared.scrollsAllTo = nil
         // A solution left open goes with its stop, the next one on the same question too.
-        app.fullSolution = nil
+        // At once: the page changes in the same moment, which cuts a fade short and leaves the reader in every picture after.
+        var plain = Transaction()
+        plain.disablesAnimations = true
+        withTransaction(plain) { app.fullSolution = nil }
         // Every stop starts from a clean trail, so a Back row names the stop's own parent and never the stop before it.
         app.go(parts[0] == "history" ? .home : .history)
         if parts[0] != "account" { SampleAccount.clear(app) }
