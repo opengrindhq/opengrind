@@ -1,0 +1,201 @@
+# Practice on your own: the plan, and the checkpoints a design must pass, three hints each.
+brief: Design an object store where companies upload, fetch, list and delete files of any size by name.
+  Store {{objects}}, holding {{data_bytes}}, with up to {{peak_gets}} at peak. Promise {{target_nines}}
+  of durability through dead disks, racks and a dark zone, and let the next read see every confirmed write.
+  Follow Mira, at a film studio called Larkspur, and her video rushes/beach/take-a.mov.
+plan:
+- part: 'Scope: sizes, failures, the promise as a number'
+  minutes: 5
+- part: Records apart from bytes, and split for lists
+  minutes: 10
+- part: Copies, and when an upload exists
+  minutes: 10
+- part: 'Dead disks: rebuilding, the loss arithmetic, less disk'
+  minutes: 15
+- part: Fresh reads, huge files, companies apart
+  minutes: 10
+checkpoints:
+- id: find-bytes
+  case: A get of rushes/beach/take-a.mov arrives. How does your design find the disk that holds its bytes?
+  passes: A record per object, in a store apart from the bytes, says where they are. The front end reads
+    it first.
+  steps:
+  - records-apart
+  hints:
+  - How many disks do the bytes need?
+  - If something told you where each file is, the bytes could sit anywhere.
+  - Keep a small record per object with its location, in a store of its own.
+- id: add-nodes
+  case: You add a hundred storage nodes. Which stored bytes have to move?
+  passes: None. Records say where bytes are, so new bytes go to new nodes and old ones stay put.
+  steps:
+  - records-apart
+  hints:
+  - Does your design pick a node from the name?
+  - If it does, most names now point elsewhere.
+  - Let a record say where the bytes are, so adding nodes moves nothing.
+- id: list-folder
+  case: A list of rushes/beach/ arrives. How many shards does it touch?
+  passes: One, or two at a boundary. Records are sorted by bucket and name and split in ranges.
+  steps:
+  - sorted-shards
+  hints:
+  - Where do the names of one folder sit in your records?
+  - With a hash, they land on every shard.
+  - Sort by bucket and name, and split the sorted line into ranges.
+- id: next-page
+  case: A list of rushes/ returns its first page. Where does the second page start, and how does rushes/beach/
+    appear?
+  passes: rushes/beach/ appears once, as a folder. The page returns the last entry it read, and the next
+    page starts after every name under it.
+  steps:
+  - sorted-shards
+  - huge-lists
+  hints:
+  - What does the client send back to ask for more?
+  - A folder is every name with another slash after the prefix.
+  - Fold folders at the next slash, and return the last entry read; the next page starts past every
+    name under it.
+- id: dark-zone
+  case: Zone C goes dark for an afternoon. Can Mira still read take-a.mov and upload a new file?
+  passes: Yes. Copies or pieces in the other two zones still read, shard replicas there still commit,
+    and new uploads keep their third copy in a lit zone until C returns.
+  steps:
+  - three-copies
+  - coded-pieces
+  hints:
+  - Where do your copies sit?
+  - A dark zone takes everything in it at once.
+  - One copy, or five pieces, in each zone, and a majority of two for the records.
+- id: half-upload
+  case: Mira's connection drops halfway through take-a.mov. Another app reads that name. What does it
+    get?
+  passes: 'Nothing new: the record is written only after the bytes are safe, so the name isn''t there
+    yet. The orphan bytes are freed later.'
+  steps:
+  - bytes-first
+  hints:
+  - Which write makes a name visible?
+  - What if that write came before the bytes?
+  - Write the bytes to three synced copies first, and the record last.
+- id: flipped-bit
+  case: A bit flips on the disk holding one copy of take-a.mov. What does Mira's next download get?
+  passes: The right bytes. The node's block checksum catches the bad block, the front end reads another
+    copy, and the bad one is repaired.
+  steps:
+  - bytes-first
+  - hidden-damage
+  hints:
+  - How would anyone know the bytes are wrong?
+  - A checksum changes if any byte changes.
+  - Check a checksum per block on every read, and read another copy on a mismatch.
+- id: dead-disk
+  case: A disk holding about {{objects_per_disk}} dies. How many records change?
+  passes: None. Records name extents; only the extent map's rows for that disk's extents change.
+  steps:
+  - extent-map
+  hints:
+  - What does each record say about where its bytes are?
+  - Finding one disk's records means reading them all.
+  - Pack objects into big extents, and keep a separate map of extents to disks.
+- id: three-enough
+  case: Is three copies enough for {{target_nines}}? Show the arithmetic.
+  passes: 'Rebuilt onto one spare, no: about {{lost_slow}} a year against {{loss_budget}}. Rebuilt by
+    many disks at once, yes: about {{lost_fast}}.'
+  steps:
+  - fast-repair
+  hints:
+  - Loss needs the other copies to die before the rebuild ends.
+  - How long does one spare take to fill?
+  - Spread each disk's extents so thousands of disks rebuild it at once, and work the loss with that window.
+- id: disk-bill
+  case: Three copies need {{copy_disks}}. Can you survive a dark zone plus one more dead disk on fewer?
+  passes: 'Yes: nine data and six check pieces of each closed extent, five a zone, on {{disks}}.'
+  steps:
+  - coded-pieces
+  hints:
+  - 'Two numbers and their sum: lose one, and you can get it back.'
+  - How many pieces does a dark zone take, and how many must be left?
+  - 'Nine data and six check pieces, five in each zone: a dark zone and one more disk leave nine.'
+- id: overwrite-read
+  case: Mira overwrites reports/today.csv and reads it straight back. Can she get yesterday's numbers?
+  passes: No. Every record read goes to the shard's leader, which has every committed change and answers
+    only while its lease holds.
+  steps:
+  - leader-reads
+  hints:
+  - Which replica has every committed change?
+  - Could that replica have been replaced without knowing?
+  - Read from the leader, which answers only while it holds a lease.
+- id: cut-off-leader
+  case: A shard's leader is cut off from the other two. Can it still answer reads? Writes?
+  passes: Reads, until its lease runs out, since no new leader can exist before then. Writes fail, since
+    no second replica holds them.
+  steps:
+  - leader-reads
+  - failover
+  hints:
+  - When can the others choose a new leader?
+  - A change counts once two of three hold it.
+  - A lease no new leader can cut short keeps its reads right; it can't commit alone.
+- id: backup-drop
+  case: Larkspur's backup is {{max_object_bytes}}, and the link drops near the end. What is lost?
+  passes: One part. Parts go up many at once, each checked; a failed one is sent again alone, and one
+    record finishes it.
+  steps:
+  - parts
+  hints:
+  - How long does one connection take?
+  - What if a drop cost only a small piece?
+  - Send numbered parts at once, retry only failed ones, and finish with one record.
+- id: other-company
+  case: Another company sends a get for larkspur/rushes/beach/take-a.mov, signed with its own key. What
+    happens?
+  passes: 'It''s refused at the front end: the signature is valid, but the bucket''s rules don''t let
+    that account read.'
+  steps:
+  - tenants
+  hints:
+  - Who checks who sent the request?
+  - A valid signature only says who asked.
+  - Check the signature, then the bucket's rules, at the front end, before reading any record.
+- id: stolen-disk
+  case: A disk is pulled from a rack and taken away. What can the thief read?
+  passes: Nothing readable. Each object's bytes are encrypted with a key of its own, kept locked by its
+    bucket's key, which a key service holds locked by a master key.
+  steps:
+  - tenants
+  hints:
+  - What is actually on the disk?
+  - A key on the same disk would be no help.
+  - Encrypt each object with a fresh key, locked by its bucket's key and a master key held elsewhere.
+self_check:
+  mid:
+  - I asked the sizes, the failures to survive and the promise as a number.
+  - I kept records apart from the bytes.
+  - I kept three copies across zones.
+  - I wrote the bytes before the record.
+  senior:
+  - I split the records in ranges so a list of one folder is one run.
+  - I put a level between records and disks, so a dead disk changes no record.
+  - I worked out the repair window and spread repair over every disk.
+  - I read records from the leader under a lease.
+  - I uploaded big files in parts, finished in one write.
+  staff:
+  - I showed the loss a year for each scheme against the promise.
+  - I coded closed extents over three zones and costed a dark zone.
+  - I checked bytes with checksums that still work under encryption.
+  - I covered scrubbing, failures that come together and a cold cache.
+variants:
+- id: two-regions
+  title: Copies in a second region
+  change: Companies want their data to survive a whole region going down. What do you copy, when, and
+    what does a read in the second region see?
+- id: cold-storage
+  title: Cheaper storage for rarely read files
+  change: Add a cheaper class for files read once a year. What changes about where pieces sit and how
+    fast a read comes back?
+- id: versions
+  title: Keep every version
+  change: Companies want every old version of a file kept until they delete it. What changes in the records,
+    in lists and in getting space back?

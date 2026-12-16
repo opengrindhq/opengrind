@@ -1,0 +1,459 @@
+# Sam's lesson for the classifieds board: one entry per outline step, in its order, written ahead for speech.
+# Numbers are {{id}} from numbers.yaml; a board is a figure, figure@group, or map@step.
+steps:
+- step: first-listing
+  frame: We're designing a classifieds board. Rosa lives in Austin, and posts her blue road bike under
+    for sale, bikes, in the Eastside area. Ben, also in Austin, opens the bikes page and wants the newest
+    listings first. Let's start with the least that works.
+  ask: What's the least we need to post Rosa's bike and show Austin's bikes, newest first?
+  answers:
+    right:
+    - 'One web server and one database table with a row per listing, and one query: Austin''s bikes, newest
+      first, the first 100.'
+    - A listings table with city, category and an id or time, plus an index on city, category and that,
+      so the query reads one page and stops.
+    wrong:
+    - says: One table per city
+      breaks: 'It works, at a cost: hundreds of tables that look the same, for a filter an index already
+        gives.'
+    - says: Read every Austin listing and sort it on each load
+      breaks: That sort repeats on every load. An index can keep them in order already.
+      shows: listing-table@index
+    - says: Put a search engine in front from the start
+      breaks: Not yet. Ben is only browsing by city and category, and the table does that. Words come
+        a few steps on, when he types a search.
+    - says: Cache the page
+      breaks: We'll get there, when the number of readers makes us. For now one query a load is fine,
+        and we'll come back to it in two steps.
+  hint: Ben's page is one filter and one order. What could keep Austin's bikes sorted already, so the
+    query reads only a page?
+  beats:
+  - say: One web server and one database. A web server is the machine that takes every request from the
+      app. The database holds one table, with a row per listing.
+    board: listing-table@table
+    note: a row per listing
+  - say: Each row has an id, the city, category and area, a title, the text, a price and when it was posted.
+  - say: The database hands out ids in order. So a newer listing always has a higher id, and newest first
+      just means highest id first. Rosa's bike gets id 41.
+  - say: 'Ben''s page is one query, a request to the database for rows: Austin''s bikes, highest id first,
+      the first 100.'
+  - say: 'On its own, the database reads every Austin row to answer that. So we add an index: a sorted
+      copy of a few columns, each entry pointing at its row.'
+    board: listing-table@index
+  - say: 'This index is on city, category and id, in that order. That''s a composite index: an index on
+      several columns in order. Austin''s bikes sit side by side, already sorted by id.'
+    note: 'composite index: several columns, in order'
+  - say: So the query jumps to the end of Austin's bikes, reads 100 entries back, and stops. A second
+      index puts the area before the id, for an area filter like Eastside.
+    board: city-page
+  - say: Each load is one query on one database. Fine for now. But nothing ever ends, so Rosa's bike would
+      sit there for years.
+    board: map@first-listing
+  term: composite-index
+- step: listing-ends
+  frame: Nothing ends yet. A listing should last {{listing_days}}, and Rosa may end hers sooner, the moment
+    the bike sells.
+  ask: Rosa's listing must vanish the moment its time is up. Do we need anything to run at that moment?
+  answers:
+    right:
+    - No. Store the end time on the row, and have every query keep only rows whose end is still ahead.
+    - Keep an end time column, set from the database's clock, filter on it in every read, and clean up
+      later.
+    wrong:
+    - says: A nightly job deletes ended rows
+      breaks: Rosa's bike would show for up to a day after it ends.
+      shows: listing-life@full
+    - says: A timer for each listing that fires at its end
+      breaks: 'It works, at a cost: millions of timers to keep alive through restarts, for what one filter
+        does.'
+    - says: Each web server passes its own time into the query
+      breaks: 'Then two servers whose clocks are a little apart can disagree about Rosa''s listing. One
+        clock sets every end time: the database''s.'
+  hint: What if the row itself knew when it ends? Who would need to act at that moment?
+  beats:
+  - say: Nothing needs to run. Each row holds the time it ends, and every query checks it.
+    note: an end time on the row
+  - say: How long something lasts before it ends on its own is its time to live. Here it's {{listing_days}},
+      kept as an end time on the row.
+    note: 'time to live: {{listing_days}}'
+  - say: Posting sets the end time to {{listing_days}} from now, by the database's own clock. Ending early
+      just sets it to now. One clock sets every end time, so two servers can't disagree.
+  - say: 'Every query adds one condition: the end time is still ahead. So a listing leaves every page
+      the moment it ends.'
+  - say: The ended row still sits in the table. So a sweeper, a small job on its own machine, runs every
+      hour and deletes rows that ended over a day ago. An index on the end time lets it find them fast.
+    board: listing-life
+  - say: The sweeper only cleans up. It never decides what shows. If it stops for a day, nothing wrong
+      appears; the table just grows a little.
+    board: map@listing-ends
+  - say: Every page load is still a query on one database, though, and readers far outnumber posters.
+      That's next.
+  term: ttl
+- step: many-readers
+  frame: 'Now the readers. The board gets {{views_per_day}}, and the busiest hour, the peak, runs at {{peak_factor}}
+    the average: {{peak_reads}}. A quarter will be searches, which come later; the rest, {{page_reads}},
+    are pages built from the table.'
+  ask: Thousands of people load Austin's bikes each minute, and they all see the same page. Must each
+    load reach the database?
+  answers:
+    right:
+    - No. Build each page once and keep it in a cache for a short time, so a busy page costs one query
+      each time it expires.
+    - Cache built pages in memory, keyed by city, category, area and where the page starts, with a short
+      lifetime.
+    wrong:
+    - says: Split the table over many databases
+      breaks: It works, at a cost. Every live listing comes to {{live_bytes}}, which fits on one. The
+        load is reads of the same pages, not size.
+    - says: Add read copies of the database
+      breaks: It works, at a cost. A few copies would carry it, but each still runs the same query for
+        every reader of the same page.
+    - says: Cache each page until the next post in its city
+      breaks: A listing reaching its end makes no write. So nothing would clear the cached page, and it
+        would keep showing the listing.
+    - says: Cache searches too
+      breaks: Searches come in the next step. They're too varied to repeat often within a minute, so a
+        cache would mostly miss.
+  hint: Everyone reading Austin's bikes in the same half minute sees the same page. How many times does
+    it need building?
+  beats:
+  - say: 'One database answers about {{db_reads}} of the simple kind: a row by id, or a page from an index.
+      We plan to run any machine at half, {{db_budget}}, so a burst has room.'
+    board: read-load@gap
+    note: 'one database at half: {{db_budget}}'
+  - say: 'The data fits easily: every live listing comes to {{live_bytes}}. The problem is reads, and
+      most of them ask for the same few pages.'
+  - say: So build each page once, and keep it. A cache is a fast store in memory that keeps answers ready,
+      such as Redis.
+    board: map@many-readers
+    note: 'cache: answers kept ready'
+  - say: 'Each page sits under a key, the name it''s stored by: city, category, area and where the page
+      starts. Finding the key is a hit. Not finding it is a miss, and a miss builds the page from the database.'
+  - say: An entry stays fresh for {{page_ttl}}. Then the first reader to ask rebuilds it, and everyone
+      else gets the old copy meanwhile. So a hot page sends one reader to the database, not all of them.
+    board: page-load@rebuild
+  - say: Which reader? Each one that finds the page old tries to set a lock key beside it. The cache sets
+      it only if it's absent, in one step, and it expires in a few seconds. The winner rebuilds; the rest
+      serve the old copy.
+  - say: If a rebuild fails, readers keep the old copy for at most another {{page_ttl}}. So no page is
+      ever more than {{page_worst}} old.
+    note: at most {{page_worst}} old
+  - say: A listing's own page, the one Ben taps, is cached by its id. Most listings are seen rarely, so
+      only {{item_hit}} of those loads hit. A miss is one read of one row by id, the cheapest read there
+      is.
+  - say: List pages nearly always hit. Add it all up, and the database sees about {{db_after}}, just inside
+      its {{db_budget}}.
+    board: read-load@cache
+  - say: 'That''s close, and it rests on a guess about listing pages; if fewer hit, read copies, extra
+      databases kept up to date, take those reads by id. The other cost is freshness: a new listing can take up to {{page_worst}} to show, and an ended one
+      can linger that long. That''s what was agreed. Next, Ben wants to search.'
+  term: cache
+- step: word-search
+  frame: Ben types road bike in Austin. Our indexes find rows by city and category, not by the words inside
+    them.
+  ask: How do we find every Austin listing with road and bike in it, without reading them all?
+  answers:
+    right:
+    - Keep, for each word, the list of listing ids that contain it, and take the ids that are on both
+      lists.
+    - An index from words to listings, on a search engine such as Elasticsearch, filled from the table
+      by the rows that changed.
+    wrong:
+    - says: A LIKE match in SQL
+      breaks: It can't use an index, so it reads every Austin listing for each search, {{big_city_listings}}
+        in the biggest city.
+    - says: The web server writes the table, then the index
+      breaks: 'It works, at a cost: if the second write fails, the two disagree, and nothing notices.'
+    - says: Cache the search results
+      breaks: Searches are too varied for the same one to come back often within a minute. A cache would
+        mostly miss.
+    - says: Split the index across machines now
+      breaks: Not yet. First see what one index does. The number of searches will tell us when, two steps
+        from now.
+  hint: Think of the index at the back of a book. What does it list for each word?
+  beats:
+  - say: A text match in SQL can't use an index. It reads every Austin listing for every search, {{big_city_listings}}
+      in the biggest city.
+  - say: 'Take three Austin listings: 41 blue road bike, 42 road atlas, 43 kids bike.'
+    board: word-lists@listings
+  - say: Keep a list for each word. An inverted index holds, for each word, the list of listings that
+      contain it. road lists 41 and 42. bike lists 41 and 43.
+    board: word-lists@words
+    note: 'inverted index: word to listings'
+  - say: Only 41 is on both, so road bike finds Rosa's listing.
+    board: word-lists@query
+  - say: 'Beside the words, the index keeps what a result shows and filters on: city, category, area,
+      title, price and posted time. So results come from the index alone. We run it on a search engine,
+      a server built to keep these lists and answer searches, such as Elasticsearch.'
+  - say: The table stays the one place a listing is written. An indexer, a small job beside the database,
+      copies changed rows into the index every {{poll_s}}.
+    board: map@word-search
+    note: 'indexer: copies changed rows'
+  - say: 'Each row gets a column: the time it last changed, from the database''s clock, with an index on
+      it. The indexer keeps a mark, the latest change time it has copied, and asks for rows changed since.'
+    board: changed-rows@read
+  - say: A write counts once it commits, the moment the database makes it final. But its change time is
+      stamped when it began. So a slow write can show up after the mark has passed its stamp.
+    board: changed-rows@slow
+  - say: So the indexer reads back {{overlap_s}} before its mark. And the database ends any transaction,
+      a group of writes that commit together, that runs past {{txn_timeout_s}}. So the read-back always
+      catches it.
+  - say: 'A row read twice lands in the same place, by its id, so repeats do no harm. The mark lives in
+      a small row of the database, so a restart carries on. The cost: a new listing reaches search about {{poll_s}} after posting. And one listing in a
+      hundred mentions a bike, so bike alone matches {{common_matches}} in the biggest city.'
+  term: inverted-index
+- step: common-words
+  frame: bike alone matches {{common_matches}} in the biggest city. Ben sees {{page_size}} of them, the
+    newest.
+  ask: bike matches thousands of Austin listings. How much of that must a search read to show the newest
+    page?
+  answers:
+    right:
+    - Only about a page. Ids grow with time, so walk each word's list from the newest end and stop once
+      the page is full.
+    - Set the index to keep each word's list sorted by id and read from the top; page two asks for ids
+      below the last one shown.
+    wrong:
+    - says: Gather every match, sort by time, keep the top
+      breaks: 'It works, at a cost: thousands sorted for every search, to show a hundred.'
+    - says: Page two skips the first 100 matches
+      breaks: Three new bikes push Ben's last three onto page two again. He sees 803, 802 and 801 twice.
+      shows: bike-pages@skip
+  hint: What order are the ids already in? And for page two, what does Ben's phone already know?
+  beats:
+  - say: Listing ids grow with time. A search engine orders its entries its own way, so we set the index
+      to keep them sorted by listing id. Then a search walks each list from the newest end, highest id
+      first.
+  - say: It keeps listings on both lists that pass the filters, and stops once it has a page. A common
+      word fills a page fast.
+    board: map@common-words
+  - say: 'Now page two. Say Ben reads page one of bike: ids 900 down to 801.'
+    board: bike-pages@page-one
+  - say: Then three new bikes are posted, 901 to 903.
+    board: bike-pages@new-bikes
+  - say: If page two skips the first 100, it now starts at 803. Ben sees 803, 802 and 801 again.
+    board: bike-pages@skip
+  - say: Instead, page two asks for matches older than the last id Ben saw, below 801. It starts at 800,
+      whatever was posted since.
+    board: bike-pages@older
+  - say: 'That last id is a cursor: the place a page ended, sent back to ask for the next page from there.'
+    note: 'cursor: the last id shown'
+  - say: Browse pages page the same way, so a cached page's key holds the cursor. Page one has none, and
+      nearly everyone reads page one.
+  - say: 'The cost: Ben can go to the next page, not jump to page 40. Nobody asked for that. Next, the
+      load of all those searches.'
+  term: cursor
+- step: many-searches
+  frame: A quarter of all page loads are searches. At peak that's {{peak_searches}}, and one index machine
+    answers about {{index_node_searches}}.
+  ask: How do we spread {{peak_searches}} so each search stays cheap?
+  answers:
+    right:
+    - Split the index by city, so a search in Austin asks Austin's piece and no other, each piece on two
+      machines.
+    - One shard per city or group of small cities, each on two machines that share its load and cover
+      for each other.
+    wrong:
+    - says: Copies of the whole index on many machines
+      breaks: It works, at a cost. The same machines, but every word's list spans the whole country, and
+        every city's searches land on the same machines.
+      shows: austin-search@copies
+    - says: Split by listing id
+      breaks: 'It works, at a cost: every search asks every piece, and waits for the slowest.'
+      shows: austin-search@by-id
+    - says: Give every city its own machines
+      breaks: 'It works, at a cost: hundreds of nearly idle machines for small cities. Small cities share
+        instead.'
+  hint: Every search names one city. What if each city's listings lived together?
+  beats:
+  - say: Here are the searches against one index machine, to scale. We run it at half, like the database.
+    board: search-load@load
+  - say: The whole index is about the size of the table, {{live_bytes}}, so it fits on one machine. Copies
+      of it at half load would take {{index_machines}}. That works.
+    board: austin-search@copies
+  - say: But each copy holds the whole country. In a small town, a search intersects bike with the town's
+      own list of ids. The engine skips ahead, but both lists are country-long. And one city's rush slows
+      every search.
+  - say: 'So split by city instead. Austin''s listings sit on one shard: a piece of the index on its own
+      machines. A search in Austin asks that shard and no other.'
+    board: austin-search@by-city
+    note: a shard per city
+  - say: 'The city is the partition key: the field that decides which piece, and so which machines, a
+      listing lives on. The indexer writes each row to its city''s shard.'
+    board: map@many-searches
+    note: 'partition key: the city'
+  - say: It runs on the same {{index_machines}}, as {{index_shards}} of two machines each. Both machines
+      of a shard hold all of it and share its searches. What it buys is short lists, and a busy city's load
+      kept on its own machines.
+  - say: The biggest city holds {{big_city_listings}}, and its {{big_city_searches}} fit one machine at
+      half. So if one of its two machines fails, the other carries it.
+    board: search-load@city
+  - say: Small cities share a shard. A city that outgrew one would split by category next, since most
+      of its searches name one.
+  - say: Now remember the problem from the start. Rosa's listing ended on Tuesday, and Ben found it on
+      Thursday.
+  term: partition-key
+- step: ended-copies
+  frame: Back to the problem from the start. Rosa's listing ended on Tuesday at 9:00. On Thursday, Ben's
+    search for road bike still finds it.
+  ask: Where was Rosa's listing still living, and why did nothing remove it?
+  answers:
+    right:
+    - In the search index. It ended by the clock, so its row never changed and the indexer copied nothing.
+      Then the sweeper deleted the row, which isn't a change either.
+    - The index never learned it ended. So the index holds the end time and every search filters on it,
+      and the sweeper clears the index before the table.
+    wrong:
+    - says: Delete the row the moment it ends
+      breaks: The indexer reads changed rows. A deleted row is gone, so the index never hears of it.
+    - says: Send the index a message when a listing ends
+      breaks: Fine for an early end. But an ending by the clock has no write to send it from, so something
+        would have to watch every end time.
+    - says: A nightly sweep removes ended listings from the index
+      breaks: Then it shows for up to a day.
+    - says: Make the cache's lifetime shorter
+      breaks: The cache wasn't the problem. It let go of Rosa's bike within {{page_worst}}. The index
+        kept it.
+      shows: rosa-week@copies
+  hint: List every place Rosa's listing lives now. Which of them ever heard that it ended?
+  beats:
+  - say: 'Rosa''s listing lives in three places now: the table, cached pages, and Austin''s shard.'
+    board: listing-copies@places
+  - say: On Tuesday at 9:00 it ended by the clock. Nothing in its row changed, so the indexer copied nothing.
+    board: rosa-week@week
+  - say: On Wednesday the sweeper deleted the row. A deleted row is not a changed row, so the indexer
+      saw nothing again. The index kept it.
+    board: rosa-week@copies
+  - say: So every copy holds the end time and checks it. The table's queries filter on it. A cached page
+      checks nothing, but it's gone within {{page_worst}}.
+    board: listing-copies@checks
+    note: each copy checks the end time
+  - say: The index now holds each listing's end time too, and every search filters on it. An ending by
+      the clock needs no message. The index checks it with its own clock, but the database's clock set
+      it, and the two stay within a fraction of a second.
+  - say: An early end is a write to the row, so its change time moves. The indexer copies the new end
+      time within {{poll_s}}.
+  - say: And the sweeper removes ended listings from the index first, then from the table. A row never
+      leaves the table while a copy might hold it.
+    board: map@ended-copies
+  - say: To fill the end time in, we rebuild the index once from the table's live rows. Rosa's bike isn't
+      in the table, so it's gone.
+  - say: 'So a search drops a clock ending at once, and an early end within {{poll_s}}. A page may lag
+      up to {{page_worst}}: {{page_ttl}} fresh, and as long again if a rebuild fails.'
+- step: one-spammer
+  frame: Anyone with an account can post anything. One account posts the same fake phone deal in Austin,
+    300 times in an hour, and Ben's first page of for sale is all copies. When copies are refused, it
+    changes one word each time.
+  ask: What stops it, and where does that check run?
+  answers:
+    right:
+    - Before saving, refuse text that's already live in the city, by a hash of it, and cap each account's
+      posts per city per day. Do both in one atomic step on a shared store.
+    - A fingerprint of the text and a daily count per account, checked and updated by one script on a
+      store such as Redis.
+    wrong:
+    - says: Review every post by hand
+      breaks: '{{new_per_day}} is far more than people can read.'
+    - says: Refuse repeated text, and nothing else
+      breaks: One changed word makes a new fingerprint, so it passes.
+    - says: Read the account's count, then write it back
+      breaks: Two posts at the same moment both read four, and both pass. The check and the add must be
+        one step.
+    - says: Watch the whole city for a surge
+      breaks: That's the next step, for many accounts at once. Here it's one account, and a limit on one
+        account stops it.
+  hint: What exactly does this account repeat? And what would two web servers checking at once both see?
+  beats:
+  - say: Reviewing by hand can't keep up with {{new_per_day}}. So the check is code, run before a post
+      is saved. It limits what one poster can repeat.
+  - say: 'First the text. A fingerprint is a hash of the cleaned-up text: a short number worked out from
+      the words. If the same text is already live in the city, refuse. That also refuses an honest seller who wrote the very same words, which is rare.'
+    note: 'fingerprint: a hash of the text'
+  - say: 'Change one word, and the fingerprint is new. So also count this account''s posts in this city
+      today. Past {{post_limit}}, refuse. That''s a rate limit: a cap on how often someone may do something.'
+    note: 'rate limit: {{post_limit}} a day'
+  - say: Both live in a shared store such as Redis, which every web server reaches. The count's key expires
+      a day later. A fingerprint lasts until its listing ends.
+    board: map@one-spammer
+  - say: 'Check and add must be one atomic step, one that runs whole. Two posts at once could both read
+      four and both pass: a race, where the result hangs on timing. So the web server runs one script
+      on the store, a short program it runs start to finish with nothing in between.'
+    board: post-checks@copy
+  - say: Each post carries a request id, made once by the app and sent again on a retry. The fingerprint
+      keeps it, so a retry of the same post passes.
+    board: post-checks@retry
+  - say: The row keeps the request id too, in a column that allows no repeats. If the save worked but
+      the reply was lost, the retry finds that id saved, and the web server returns the same row. If the
+      save failed and she gives up, the fingerprint lapses a minute later.
+  - say: A post with one word changed passes, until the count goes past {{post_limit}}. When Rosa ends
+      a listing early, the web server deletes its fingerprint, so she can post the bike again.
+    board: post-checks@over
+  - say: If the store is down, a new account, younger than {{new_account_days}}, gets try again later.
+      Older accounts post without the checks until it's back.
+  - say: 'A shop with many real items gets a business account with a higher limit. Next: one spammer with
+      many accounts.'
+  term: rate-limit
+- step: city-flood
+  frame: Now 400 new accounts each post 3 ads in Austin within an hour, with the words shuffled each time.
+    Every check on one account passes.
+  ask: Four hundred new accounts each post three ads in Austin, and every per-account check passes. What
+    protects Austin?
+  answers:
+    right:
+    - 'Watch each city: count new accounts'' posts per city and category in short windows, and when one
+      jumps well over its usual, hold new accounts'' posts there for a check.'
+    - A flood watch per city that sends new accounts' posts in the flooded city to a moderation queue,
+      while other cities and older accounts carry on.
+    wrong:
+    - says: Lower every account's limit
+      breaks: Four hundred accounts at three posts each still pass.
+    - says: Hold every new account's posts everywhere
+      breaks: 'It works, at a cost: honest newcomers wait in every city, though only Austin is flooded.'
+    - says: Let readers flag spam
+      breaks: Flags help, and Go deeper covers them. But the flood arrives within an hour, and flags come
+        too slowly to keep Austin's page clean.
+  hint: What do these posts share that honest posts rarely do? Think about where they land, and how fast.
+  beats:
+  - say: 'The flood has a shape: many new accounts, in one city, at once. So we watch each city on its
+      own.'
+  - say: An account is new for its first {{new_account_days}}. The shared store counts new accounts' posts
+      per city and category, in windows of {{watch_minutes}}. A window is a fixed stretch of time, one
+      after another.
+  - say: A nightly job works out each city's usual count per window, from the past four weeks. Austin's
+      for sale usually sees about {{austin_usual}}. The flood is 1,200 posts in the hour, about 200 a
+      window.
+    board: flood-chart@flood
+  - say: The watch trips past {{flood_factor}} the usual, and only once the count reaches {{flood_min}},
+      so a quiet category can't trip on one post.
+    board: flood-chart@hold
+    note: trips past {{flood_factor}} usual, at least {{flood_min}}
+  - say: 'Once Austin''s for sale trips, posts from new accounts there are held. A held post is saved with
+      a status, a column that says live or held. Every query and search filters on it, so a held post
+      shows nowhere. Other categories carry on, and held posts still count, so a hold can''t lift itself.'
+  - say: 'Each one goes on a moderation queue: a line of held posts that people check before they show.
+      A moderator rejects a post, or releases it with a fresh {{listing_days}} and a longer fingerprint.
+      It keeps its id, so it sits below posts made while it waited.'
+    board: map@city-flood
+    note: 'moderation queue: people check'
+  - say: The flood's first posts went live before the trip. They stay live, but the trip also queues
+      that window's new-account posts. Ben sees them until a moderator gets there.
+  - say: Older accounts in Austin post as usual, and Denver sees nothing change. Holding stops after one
+      whole window back under the line.
+    board: flood-post
+  - say: 'A spammer just under the line is a nuisance, not a flood, for flags and near-copy matching.
+      The cost: an honest new user in Austin waits, and sees your listing is being checked.'
+  term: moderation-queue
+recap:
+- say: Here's the whole system. We started with one table, and let each need or number change it.
+  board: map
+- say: An end time on every row ended listings with nothing running at that moment. Readers gave us a
+    page cache.
+  board: flow-post
+- say: Words gave us an index filled from changed rows, walked from the newest end, and split by city.
+  board: flow-search
+- say: Rosa's bike on Thursday showed that every copy must hold the end time and check it, and that the
+    sweeper clears the index first.
+  board: flow-end
+- say: Spam gave us a fingerprint and a count in one script, then a watch per city with a moderation queue.
+- say: If you remember one thing, make it this. When data has copies, each copy must know on its own when
+    it ends.

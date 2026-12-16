@@ -1,0 +1,584 @@
+# LRU Cache: the story's spine, written before any other file, from the question alone.
+# Every other file of the question names these step ids. A picture is an id in figures.yaml;
+# map:<step> is the class map (the figure `classes`) as it stands at that step, and
+# <figure>:<group> is a staged figure shown up to that group.
+# `stage` and `twist` name build.yaml's. A "code:" comment says which of the reference's
+# methods the step puts in, with {{code: Class.method}}; each appears once, in the step that finishes it.
+# Every order, return value and count here was printed by running the Python reference. The race in
+# Go deeper was run on the Java one, with the second call made between the first one's find and its move.
+# An order is written front first: the next to go is on the left. recent_keys gives it the other way round.
+outline: 1
+question: lld-lru-cache
+
+hard: >-
+  Not storing things: a map does that. What's hard is that every look-up changes something. A
+  price that's read becomes the newest, so the cache must move it within an order, and quickly, with
+  hundreds of thousands of others in that order. And the rule for which one to drop is what people ask
+  to change, even while the cache is full. So the rule must be one small part, and whatever the next
+  rule needs to know must already be written down.
+
+way_in:
+  main: compare-on-one-input
+  also: [grow-by-requirement, follow-one-thing]
+  why: >-
+    The story asks one question over and over: three prices are in, a fourth arrives, which one goes?
+    Nila scans the same few things in every step, so a reader sees each design give its own answer and
+    can check it with three slips of paper. By arrival, the tea she scans all day is dropped. By last use, the
+    milk is. Then the owner has a good reason to want the arrival rule back, and to switch to it at
+    noon. Growing by requirement alone would hide the point: the calls never change, only the
+    name that comes back, so the choosing deserves a part of its own. The problem planted in the question,
+    the switch at noon, needs both halves of the story: a rule that only names a price, and an order
+    the cache kept all morning while nobody was reading it.
+
+example:
+  story: >-
+    Nila works the till in Farah's shop. The price list is on a computer in the back office, and asking it takes a
+    moment while the customer waits. So the till keeps the last few prices in memory. Its cache holds
+    three. Nila scans tea, milk and rice, then tea again, and then soap. Soap is a fourth price, so one
+    of the three has to go.
+  small: >-
+    The problem to keep in mind. It's noon, and the till holds tea, milk and rice. Tea came in first, and it was also
+    read last. Farah switches the rule: from now on, drop the price that has been in the longest. Soap is scanned.
+    Which price should go, and how can the till know, when all morning it only cared who was used last?
+    Step 6 answers it: tea goes, because the cache kept the order of arrival all along.
+  values:
+    capacity: 3
+    tea: 40
+    milk: 25
+    rice: 90
+    soap: 30
+    paper_bag: 0
+    tea_new_office_price: 45
+    milk_marked_down: 20
+    by_use_at_noon: 'milk, rice, tea'
+    by_arrival_at_noon: 'tea, milk, rice'
+    soap_drops_by_use: 'milk; left: rice, tea, soap'
+    soap_drops_by_arrival: 'tea; left: milk, rice, soap'
+
+scope:
+  asks:
+    - you: What are the keys and the values, and what comes back for a key that isn't there?
+      them: 'Keys are text, values are whole numbers, never negative. A missing key gives -1, and changes nothing.'
+    - you: Is the limit a number of entries or a number of bytes, and can it change?
+      them: A number of entries, set when the cache is made. Zero or less means it stores nothing.
+    - you: When it's full and a new key arrives, which entry goes?
+      them: The one whose last use is the oldest. Exactly one goes.
+    - you: What counts as a use?
+      them: A get that finds its key, and a put. There are two ways to look that don't count, has and recent_keys.
+    - you: What does a put do for a key that's already there?
+      them: It replaces the value and counts as a use. Nothing is dropped.
+    - you: Will the rule for dropping change?
+      them: 'Yes. A second one, "fifo", drops the entry that was added earliest, and it can be switched on while the cache is full. An unknown name changes nothing.'
+    - you: How many entries, and how often is it read?
+      them: Up to hundreds of thousands, read all the time. A call mustn't search through them.
+    - you: Do several threads call it at once?
+      them: Design for one call at a time. Then be ready to say what breaks with two.
+  must:
+    - Store a value under a key and find it again, both quickly.
+    - Never hold more than the capacity, and drop exactly one entry for a new key at a full cache.
+    - Show what is stored, newest use first, without changing anything.
+    - Let the rule for dropping be switched while the cache is full.
+    - Count how often a look-up found its key, and how often something was dropped.
+  well:
+    - No put or get searches through the entries, however many there are.
+    - A new rule that reads the orders we already keep is one new class, and the line that adds its name.
+    - A stored zero is a value, never "missing".
+  not_now:
+    - Asking the office. The caller does that after a miss, and puts the answer in.
+    - A limit in bytes, and writing changes back to a slower store.
+    - Prices that go out of date after a set time. It comes back in Go deeper.
+    - Several threads. They come back in Go deeper too.
+
+steps:
+  # code: Cache.has. LruCache is named here and shown whole only on the last page.
+  - id: one-map
+    stage: basics
+    title: Remember each price in a map
+    reason:
+      kind: requirement
+      says: 'Nila scans the same tea again, and the customer waits again: nothing remembers a price, so every scan asks the office.'
+    idea: >-
+      One class, Cache, holds a map: a table that finds a value by its key without searching. Ask the map whether
+      the key is there, never what the value looks like: a paper bag costs 0, and a 0 is a price. A missing key
+      gives -1. The task fixes the name callers use, LruCache; our code keeps the work in Cache behind it.
+    moves: [simplest-design, wrong-answer-failing]
+    cost: Nothing yet but the memory, and that's the trouble.
+    leaves_open: The map only grows. The till has room for three prices, and a fourth is on the belt.
+    numbers: []
+    term: null
+    pictures: [map:one-map, bag]
+    ask: The till is asked for the price of a paper bag, and the answer is 0. How does your code know that isn't "missing"?
+    wrong:
+      - says: 'An Entry class with a key and a value'
+        works_at_a_cost: 'nothing breaks, but it has no job yet: the map already ties a key to its value'
+      - says: 'If the value found is 0 or empty, treat it as a miss'
+        breaks: 'no: every paper bag would go back to the office, though its price is stored'
+    exit: How do you tell a stored 0 from a missing key, and why does an entry need no class here?
+
+  # code: none yet. put is shown whole at counts; say its order of checks in words, as a numbered list.
+  - id: make-room
+    stage: basics
+    title: Make room before you add
+    reason:
+      kind: example
+      says: 'Nila scans soap with tea, milk and rice already in. The map takes it, and the till holds four prices where it has room for three.'
+    idea: >-
+      A new key at a full cache drops exactly one entry first. That is an eviction. A map can't say which, so keep a list of the
+      names beside it, in the order they came, and drop the one at the front. The checks have an order. No capacity: do nothing. Key already stored:
+      replace the value and stop, since nothing grew. Only then, if it's full, drop one, and add the new key
+      last. Choose before you add, or the new key is one of the candidates.
+    moves: [wrong-answer-failing, numbered-flow]
+    worked: >-
+      Tea, milk and rice are in. Milk is marked down, and 20 is put under milk: the value changes and all three
+      stay. Soap is put: it's new and the cache is full, so tea, at the front of the list, goes. Left: milk, rice, soap.
+    cost: A second structure. A key that's dropped must leave the map and the list, or the list will name it again later.
+    leaves_open: Tea is gone. It's also what Nila scanned a moment ago, and what the next customer is holding.
+    numbers: []
+    term: eviction
+    pictures: [map:make-room, full, typed]
+    ask: 'The cache is full. One put is for soap, which is new, and one is for milk, which is stored. What does each one do?'
+    wrong:
+      - says: 'Whenever the cache is full, drop one and then put'
+        breaks: 'no: a new price for milk doesn''t make the cache any bigger, so tea would be lost for nothing'
+      - says: 'Add the new key, then drop one if there are too many'
+        works_at_a_cost: 'for a moment it holds four where three is the promise, and a rule may now pick the key that just came in'
+    exit: In what order does a put make its checks, and why does it choose before it adds?
+
+  # code: Cache.recentKeys
+  - id: last-use
+    stage: basics
+    title: Let a look-up count as a use
+    reason:
+      kind: example
+      says: 'The next customer has tea too. It was scanned just before the soap, and the till has to ask the office: it dropped the price it needed most.'
+    idea: >-
+      The list remembers who came first, and we want who has gone unused longest. So change what the order
+      means. A get that finds its key moves that name to the back, and so does a put. A miss moves nothing.
+      Now the front of the list is always the one whose last use is oldest. That is the rule the task is named after.
+      So a get isn't only a read: it changes the order. Some callers want to look without that,
+      so has and recent_keys move nothing.
+    moves: [wrong-answer-failing, tiny-example]
+    worked: >-
+      Put tea, milk, rice, and the order is tea, milk, rice. Get tea: milk, rice, tea. Put soap: milk is at the front, so
+      milk goes, and the order is rice, tea, soap. The next tea is found. If tea had only been looked at with has, the
+      order wouldn't have moved, and tea would have gone.
+    cost: Every look-up that finds its key now writes. That matters again when two tills share the cache.
+    leaves_open: Moving tea means finding it in the list first. With three names nobody notices.
+    numbers: []
+    term: null
+    pictures: [map:last-use, 'tea-or-milk:arrival', 'tea-or-milk:use', look]
+    ask: 'Tea came in first and was just scanned. Soap arrives. Which price should go, and what must a get do to make that happen?'
+    wrong:
+      - says: 'Move a name only when its price is put, since a get changes nothing'
+        breaks: 'no: tea is put once and read all day, so it would look unused and be dropped first'
+      - says: 'Count how many times each price is used, and drop the smallest'
+        works_at_a_cost: 'that''s a different rule: something scanned a hundred times last week stays for ever; we were asked for the oldest last use'
+    exit: Which calls move a key in the order, and which only look?
+
+  # code: Cache.touch (Python's is _touch)
+  - id: no-search
+    stage: basics
+    title: Move a name without searching for it
+    reason:
+      kind: number
+      n: names_per_s
+      against: core_names_per_s
+      says: >-
+        On the chain's website, moving a name by walking the list can't keep up. It keeps {{prices_kept}} and takes
+        {{looks_per_s}}. If they fall evenly, a name is found after {{names_per_look}}. That makes {{names_per_s}}, and one
+        processor core walks about {{core_names_per_s}}.
+    idea: >-
+      Two things are slow in a plain list: finding a name in the middle, and closing the gap it leaves. A doubly linked list
+      fixes the second. Each name knows the one before it and the one after, so taking one out re-joins its two neighbours
+      and touches nobody else. A map from each name to its place in the list fixes the first. Together, a
+      move is a few steps on average, however many names there are, and so is taking the front. Libraries ship the pair
+      as one thing, names that remember their order: LinkedHashSet in Java, OrderedDict in Python. Use it. Nobody
+      then spends the round on links.
+    moves: [tiny-example, options-with-verdicts]
+    options:
+      - try: 'A plain list of names'
+        verdict: breaks
+        why: 'each move walks the list to find the name, and at the website''s rate that is more than a core can do'
+      - try: 'Write the time of last use beside each value'
+        verdict: 'works at a cost'
+        why: 'a get is quick, but each drop must look at every entry to find the oldest time'
+      - try: 'A linked list with a map into it, from the library'
+        verdict: 'our pick'
+        why: 'a get, a put and a drop each take a few steps'
+    worked: >-
+      A part of the website's order: jam, tea, eggs, and rice at the very back. Move tea: the map gives its place at
+      once. Jam and eggs are joined to each other. Tea is joined on after rice. Nobody else is touched.
+    cost: Each name now carries two links and a place in a second map. That is more memory for every entry.
+    leaves_open: Quick now. But tea is never dropped, so its old price stays.
+    numbers: [prices_kept, pages_per_s, prices_per_page, looks_per_s, names_per_look, names_per_s, core_names_per_s]
+    term: doubly-linked-list
+    pictures: [map:no-search, walk, relink]
+    ask: 'Tea is somewhere in the middle of a very long order, and it was just read. How do you get it to the back without walking there?'
+    wrong:
+      - says: 'A linked list on its own'
+        breaks: 'no: re-joining is quick, but you still walk along the links to find tea'
+      - says: 'Search from the back, since a busy name was used lately'
+        works_at_a_cost: 'it helps a name read moments ago; one in the middle is still a long walk, and every call shares this one list'
+      - says: 'Put the names in a heap, ordered by last use'
+        works_at_a_cost: 'the oldest is on top, but each get must re-order the heap, and finding a name in it still needs a map'
+    exit: What does the map give you, what do the links give you, and why isn't either enough alone?
+
+  # code: none. The interface takes both orders from the next step on. Show the one-order version in words only.
+  - id: name-one
+    stage: policies
+    title: Let a rule name the one to drop
+    reason:
+      kind: example
+      says: >-
+        Farah raised tea to 45 in the office, and the till still says 40. The office can't reach the till's memory, and tea
+        is scanned too often to be dropped. Under "longest in", even a busy price goes, and is asked for again, after a few
+        new ones. She wants that rule, and a switch.
+    idea: >-
+      Today the choice is one line inside put: take the front. A second rule would be a branch there, and a third another.
+      Only one thing differs between rules: which name comes back. So give that its own small class with one method, victim, which reads an
+      order and returns a name. Policy is the interface, the list of methods a rule must have, and LeastRecentlyUsed is the rule
+      we had. The rule names, and the cache removes. Removing means the map and
+      the order together, so it lives in one method, drop, and no new rule can get it half right. Swapping
+      one small class for another with the same method is the strategy pattern.
+    moves: [options-with-verdicts, wrong-answer-failing]
+    options:
+      - try: 'An if inside put for each rule'
+        verdict: 'works at a cost'
+        why: 'fine for two; every new rule opens the method that also stores and replaces'
+      - try: 'A subclass of the cache for each rule'
+        verdict: breaks
+        why: 'a cache that holds three prices can''t turn into another class at noon; a new one starts empty'
+      - try: 'A rule that names one key, and a cache that removes it'
+        verdict: 'our pick'
+    cost: >-
+      One more class and an interface. And the rule is handed the cache's own order, so "it only reads" is an
+      agreement; a wrapper that lets a rule look but not change would enforce it.
+    leaves_open: 'A second rule now has a place. "Longest in" has nothing to read: step 3 stopped keeping who came in first.'
+    numbers: []
+    term: strategy-pattern
+    pictures: [map:name-one, rule-places, half-removed]
+    ask: Farah wants a second way to choose, and wants to switch while the till is full. What is the smallest part you could swap?
+    wrong:
+      - says: 'Let the rule remove the price it picked'
+        breaks: 'no: it holds the order but not the map, so the price goes from one and stays in the other; every new rule must get this right'
+      - says: 'With the rule we have, tea''s new price will show up soon enough'
+        breaks: 'no: tea is dropped only after three other prices are used with no tea between them, and tea is scanned all day'
+    exit: What does a rule return, who does the removing, and why not the rule?
+
+  # code: Policy, LeastRecentlyUsed, FirstInFirstOut, Cache.drop (Python's is _drop), Cache.setPolicy
+  - id: both-orders
+    stage: policies
+    title: Keep both orders all the time
+    reason:
+      kind: example
+      says: >-
+        The problem from the start. It's noon, and Farah flips the switch. The only order we have is by use: milk, rice, tea. Its
+        front says milk, and tea came first. No amount of looking at that order gives the arrivals back.
+    idea: >-
+      A rule can only read what was written down before it was switched on. So the cache keeps two orders over the same names, all
+      day, whichever rule is on: by last use and by arrival. A new key joins the back of both. A dropped key leaves both. A
+      get, or a put on a stored key, moves the name in the order of use only. Both are handed to victim, and each rule reads the
+      front of its own. FirstInFirstOut is one line. Switching is a look-up of the rule by its name, so nothing stored
+      moves, and the new rule speaks at the next drop. A name it doesn't know gives false and changes nothing.
+    moves: [wrong-answer-failing, options-with-verdicts]
+    options:
+      - try: 'Start the order of arrival when the rule is switched on'
+        verdict: breaks
+        why: 'at noon it starts empty or in the order of use, and the first drop takes the wrong price'
+      - try: 'Let each rule keep its own order'
+        verdict: 'works at a cost'
+        why: 'every rule must then be told of every put, get and drop, even while it is switched off'
+      - try: 'The cache keeps both, always'
+        verdict: 'our pick'
+    cost: >-
+      One more linked entry for each key, kept even if nobody ever switches. And victim had to grow a second
+      argument, so the first rule was reopened too. Go deeper shows how to stop that happening again.
+    leaves_open: Two orders, two rules and a switch. Nobody has run them together, and the new rule has two traps.
+    numbers: []
+    term: null
+    pictures: [map:both-orders, two-orders, key-life]
+    ask: 'It''s noon, the cache is full, and the rule is switched. What must the cache have been keeping all morning?'
+    wrong:
+      - says: 'Empty the cache when the rule is switched, and start clean'
+        breaks: 'no: what is stored must stay, and the three next customers would all wait for the office'
+    exit: Which calls change the order of use, which change the order of arrival, and why keep one that no rule is reading?
+
+  # code: none
+  - id: noon
+    stage: policies
+    title: Run the noon switch by hand
+    reason:
+      kind: requirement
+      says: 'An interviewer will say "show me". Run a few calls aloud with both orders written down, before they find the slip for you.'
+    idea: >-
+      Take the till at noon and follow both orders through five calls. Two calls are there to catch a slip. A new price for milk
+      makes it the newest by use, and leaves its arrival alone. Tea, once dropped and scanned again, is a new arrival and goes to
+      the back. After each call, check one thing: the map and both orders hold the same names.
+    moves: [tiny-example, numbered-flow]
+    worked: >-
+      At noon, by use: milk, rice, tea; by arrival: tea, milk, rice. Switch to fifo: true, nothing moves. Put milk at 20: by use
+      rice, tea, milk; by arrival unchanged. Put soap: tea is dropped; by use rice, milk, soap; by arrival milk, rice, soap. Get
+      tea: -1, so the till asks the office and hears 45. Put tea at 45: milk is dropped, though its price was just changed; by
+      use and by arrival: rice, soap, tea.
+    cost: A few minutes of the round.
+    leaves_open: Tea's price is right again. But the till had to ask the office for it, and milk was dropped on the way. Which rule is better for this shop?
+    numbers: []
+    term: null
+    pictures: [trace]
+    ask: 'After the switch, milk gets a new price, then soap arrives. Which price goes, and where does milk stand in each order?'
+    wrong:
+      - says: 'Milk is safe from the next drop too, because its price was just changed'
+        breaks: 'no: a new value doesn''t change when milk arrived, so after tea it is the next to go'
+      - says: 'When tea comes back it takes its old place at the front'
+        breaks: 'no: it was dropped, so it is added anew, at the back of both orders'
+    exit: Under the arrival rule, what does a new price do to a key's place, and what does being dropped and put back do?
+
+  # code: Cache.get, Cache.put
+  - id: counts
+    stage: counts
+    twist: counts
+    title: Count whether it helps
+    reason:
+      kind: example
+      says: 'Farah asks which rule keeps fewer customers waiting. Nobody can tell her: the cache knows every time it helped, and wrote none of it down.'
+    idea: >-
+      Keep three plain numbers in Cache, at the three places where the thing happens. A get that finds its key is a hit. A get that
+      doesn't is a miss. A drop for a new key is an eviction, whichever rule named it. Nothing else counts: has, recent_keys and
+      put are no look-ups, and replacing a value drops nothing. Counting sits on paths that already exist, so no answer changes. Hits
+      out of all look-ups is the hit rate, the number that says whether the cache earns its memory. One cache runs one rule at
+      a time, and a switch resets nothing. So run each rule for a day and subtract the counts, or feed the same scans to two
+      caches, one under each rule.
+    moves: [tiny-example, wrong-answer-failing]
+    worked: >-
+      Scan tea, milk, rice, tea, soap, tea, milk, tea, and put each price that is missed. By last use: 3 hits, 5 misses, 2 evictions. By
+      arrival: 2 hits, 6 misses, 3 evictions. Now a different morning: tea, milk, rice, tea, soap, milk. By last use: 1 hit.
+      By arrival: 2. So neither rule always wins. Count on the shop's own scans.
+    cost: >-
+      Three additions, and one honest limit: the hit rate says how often the till didn't wait. It can't say whether
+      the price it gave was still right, which is why Farah wanted the second rule.
+    leaves_open: Nothing. This is the final design.
+    numbers: []
+    term: hit-rate
+    pictures: [map:counts, two-mornings, what-counts]
+    ask: How would you find out which rule serves this shop better, and where would you keep that?
+    wrong:
+      - says: 'Wrap the cache in a class that counts from what get returns'
+        works_at_a_cost: 'hits and misses work, but a drop shows in no answer; the wrapper would have to repeat the cache''s own checks'
+      - says: 'Count has as a look-up too'
+        breaks: 'no: has is the look that changes nothing, and checking before each get would count one scan twice'
+    exit: Which calls change which counter, and what can a hit rate not tell you?
+
+final:
+  picture: map
+  flows:
+    - id: new-price
+      title: Soap's price arrives at a full till
+      lines:
+        - The till holds tea, milk and rice, and tea was read last. The rule is by last use.
+        - Nila's till asked for soap and got -1, so it asked the office. It now puts soap at 30.
+        - LruCache passes the put to the Cache.
+        - The cache finds that soap isn't stored and that it's full.
+        - It hands both orders to the rule in force and asks for a name.
+        - LeastRecentlyUsed reads the front of the order of use and answers milk. It changes nothing.
+        - The cache removes milk from the map and from both orders, and counts one eviction.
+        - It stores soap in the map, and adds it at the back of both orders.
+
+recap:
+  picture: map
+  check_yourself: from-exits      # one question per step, from each step's exit; the recap itself is one line a step
+
+go_deeper:
+  - id: two-tills
+    twist: threads
+    title: 'Two tills share one cache'
+    covers: >-
+      Two tills ask one back-office program, so two threads call one cache. The failing run first: Nila finds milk, Omar's soap
+      drops milk, Nila moves milk. A get writes, so a shared read lock isn't enough. One lock round each whole call; the reference
+      has none on purpose. The office is asked outside it, so an old price can land over a new one. Splitting by key: "oldest"
+      holds only within a part.
+    pictures: [race, fourth-price, race-locked]
+  - id: least-often
+    twist: new-policy
+    title: 'A rule that drops the least used'
+    covers: >-
+      Both designs. Ours: the cache keeps what rules read, so a rule that needs a new fact, a use count, changes Cache too. The
+      other: rules are told (added, used, removed, victim), so a new rule is one class, but each must listen while off for a
+      switch to work. Keys grouped by count, with the lowest count kept in one number, so a drop needs no search. Weak spot: last month's favourite stays.
+    pictures: [twist-new-policy, count-groups]
+  - id: any-types
+    twist: any-types
+    title: 'Any kind of key and value'
+    covers: >-
+      Change: types only. Cache and LruCache become generic in key and value, the rules in the key. Keys need equality and a hash
+      that stay the same while stored: say so to callers, and show a key changed after it was put. -1 may now be a real value, so a
+      miss gives an empty optional in Java, and a marker no value can equal, or None if None is never stored, in Python.
+    pictures: [twist-any-types]
+  - id: old-prices
+    twist: expiry
+    title: 'Prices that go out of date'
+    covers: >-
+      The full answer to tea's old price. New: a Clock handed in, so a test can move it. Change: Cache (an end time beside each
+      value, an order by last write), and LruCache, which passes the clock in. get and has check the time. A full cache drops an
+      expired key before it asks a rule. Same: both rules. Is an expiry an eviction? Also remove, for one key.
+    pictures: [twist-expiry]
+  - id: by-hand
+    title: 'Write the linked list yourself'
+    covers: >-
+      Asked when the library is off the table. A node with a key, a value and two links, a map from key to node, and two dummy
+      nodes, so no move is a special case. Two small methods, unlink and join at the back. The node keeps its key so a drop can
+      clear the map. Then a second pair of links for the second order. The library's self-ordering map holds only one.
+    pictures: [dummy-ends]
+  - id: coding-round
+    formats: [machine-coding]
+    title: 'In a machine coding round'
+    covers: >-
+      A file for each job, in Java and Python. The time plan: storing and dropping right first, the rule already a class of its
+      own, then the second order, then the counts. The demo runs the same scans under both rules. What the reviewer asks: where a
+      new rule goes, can a rule break the cache, why two classes at the front, can the counts overflow.
+  - id: stage-by-stage
+    formats: [implementation]
+    title: 'In an implementation round'
+    covers: >-
+      Basics (steps 1 to 4), policies (5 to 7), counts (8): what each adds, what each call costs, with recent_keys the only one that
+      walks every entry. The tests that catch people: capacity zero, below zero and one, a stored 0, a put on a stored key, has as a use, a switch
+      while full, a price replaced by arrival, a key that returns, an unknown name, a replaced value counted as a drop.
+
+pictures:
+  - id: map
+    shows: 'The classes, a step at a time; the last is the whole design, with fields and methods'
+    kind: 'class diagram, the growing map'
+    look: sketch
+    where: ['every step but noon', final, recap]
+    stages: [one-map, make-room, last-use, no-search, name-one, both-orders, counts]
+    note: 'make-room, last-use, no-search and counts add only members, so each changes the note on Cache through given.'
+  - id: till
+    shows: 'Nila''s till with room for three prices, the office computer behind it, and soap on the belt'
+    kind: 'question picture'
+    look: sketch
+    where: question
+  - id: switch-at-noon
+    shows: 'Three prices in the till at noon, the order they came in, who was read last, and Farah''s hand on the switch'
+    kind: 'hand-made drawing'
+    look: sketch
+    where: question
+  - id: bag
+    shows: 'Two look-ups: a paper bag stored at 0, and a price that isn''t stored'
+    kind: 'hand-made drawing, two stages'
+    look: sketch
+    where: one-map
+  - id: full
+    shows: 'Soap at a full till: choosing before it goes in, and choosing after'
+    kind: 'hand-made drawing, two stages'
+    look: sketch
+    where: make-room
+  - id: typed
+    shows: 'A put at a full cache: the questions it asks, in order, and where milk and soap each leave'
+    kind: 'hand-drawn path with three forks'
+    look: sketch
+    where: make-room
+  - id: tea-or-milk
+    shows: 'The same five calls, with the slips in order of arrival and then in order of last use'
+    kind: 'hand-made drawing, two stages'
+    look: sketch
+    where: last-use
+    stages: [arrival, use]
+  - id: look
+    shows: 'One slip read with get and one looked at with has, and the order after each'
+    kind: 'hand-made drawing, two stages'
+    look: sketch
+    where: last-use
+  - id: walk
+    shows: 'A finger walking along a long list to find tea, name by name'
+    kind: 'hand-made drawing'
+    look: sketch
+    where: no-search
+  - id: relink
+    shows: 'Tea taken out of the middle of a long chain and joined on at the back, with the map pointing at its place'
+    kind: 'hand-made drawing, a frame at a time'
+    look: sketch
+    where: no-search
+  - id: rule-places
+    shows: 'Three places to put a second rule: inside put, in a subclass, in a class of its own; and noon in each'
+    kind: 'side-by-side drawing, two stages'
+    look: sketch
+    where: name-one
+  - id: half-removed
+    shows: 'A rule that removes milk itself, with the map and the order after it; then a rule that only names milk'
+    kind: 'hand-made drawing, two stages'
+    look: sketch
+    where: name-one
+  - id: two-orders
+    shows: 'The map and two chains over the same three names at noon, and the end each rule reads'
+    kind: 'hand-made drawing, two stages'
+    look: sketch
+    where: both-orders
+  - id: key-life
+    shows: 'The life of one key: stored or not, and what each call does to its place in each order'
+    kind: 'state diagram'
+    look: sketch
+    where: both-orders
+  - id: trace
+    shows: 'Noon, call by call: what each returns, and both orders after it'
+    kind: 'hand-made drawing, a frame at a time'
+    look: sketch
+    where: noon
+  - id: two-mornings
+    shows: 'Two mornings of scans, each under both rules, with a mark for every wait'
+    kind: 'hand-made tally, two stages'
+    look: sketch
+    where: counts
+  - id: what-counts
+    shows: 'Where in get and put each of the three counters sits'
+    kind: 'hand-made drawing'
+    look: sketch
+    where: counts
+  - id: new-price
+    shows: 'A put of soap at a full till, through every class'
+    kind: 'numbered sequence'
+    look: sketch
+    where: final
+  - id: race
+    shows: 'Nila''s read of milk and Omar''s put of soap at the same moment, with no lock'
+    kind: sequence
+    look: sketch
+    where: 'go deeper'
+  - id: fourth-price
+    shows: 'Afterwards: milk in the order but not in the map, and the put that finds it at the front'
+    kind: 'hand-made drawing, two stages'
+    look: sketch
+    where: 'go deeper'
+    note: >-
+      Run on the Java reference: by use rice, tea, soap, milk, with milk not stored. Three more puts later milk is at
+      the front; the next one drops nothing, and a cache of three holds four. In Python, Nila's get throws instead.
+  - id: race-locked
+    shows: 'The same two calls with one lock: Omar waits, and soap drops rice'
+    kind: sequence
+    look: sketch
+    where: 'go deeper'
+  - id: twist-new-policy
+    shows: 'A rule by number of uses: the new class, the ones that change and the one that stays'
+    kind: 'hand-made map, two stages'
+    look: sketch
+    where: 'go deeper'
+  - id: count-groups
+    shows: 'Names kept in groups by how often they were used, and one name moving up a group'
+    kind: 'hand-made drawing, two stages'
+    look: sketch
+    where: 'go deeper'
+  - id: twist-any-types
+    shows: 'Any key and value: what each class is generic in, and what a miss gives back'
+    kind: 'hand-made map, two stages'
+    look: sketch
+    where: 'go deeper'
+  - id: twist-expiry
+    shows: 'Prices with an end time: the new clock, the class that changes and the ones that stay'
+    kind: 'hand-made map, two stages'
+    look: sketch
+    where: 'go deeper'
+  - id: dummy-ends
+    shows: 'A chain with a dummy at each end, and one node unlinked and joined on at the back'
+    kind: 'hand-made drawing, a frame at a time'
+    look: sketch
+    where: 'go deeper'
+
+# numbers_draft (now in numbers.yaml): shown only in no-search, where they decide it. The till itself needs none.

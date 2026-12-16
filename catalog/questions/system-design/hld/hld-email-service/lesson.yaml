@@ -1,0 +1,621 @@
+# Sam's lesson for Email Service: one entry per outline step, in its order, written ahead for speech.
+# Numbers are {{id}} from numbers.yaml; a board is a figure, figure@group, or map@step.
+steps:
+- step: send-now
+  frame: We're building an email service, and Maya is one of its users. She runs a small bakery. On Monday
+    morning she sends an invoice to Theo, whose address is at Larkmail, a big mail provider. Let's start
+    with the simplest thing that gets it there.
+  ask: What's the simplest way to get Maya's invoice to Theo's mail server?
+  answers:
+    right:
+    - Her app sends it to our server, which connects to Larkmail's server and hands it over while she
+      waits.
+    - Our server looks up Larkmail's mail server, sends the mail there, and tells Maya when Larkmail has
+      it.
+    wrong:
+    - says: The app connects to Larkmail itself
+      breaks: The phone would have to hold the connection, and try again by itself, on a train. And Larkmail
+        would see mail from millions of phones, not a few servers it knows.
+    - says: Put it straight into Theo's mailbox
+      breaks: We can't reach it. Theo's mailbox lives at Larkmail, not with us. All we can do is hand
+        the mail to Larkmail's server.
+    - says: Put it on a queue and deliver it later
+      breaks: That adds parts before anything has gone wrong, and the question is the simplest way. Send
+        it directly first, and see what fails.
+  hint: Theo's mail isn't kept with us. Who has to end up holding the invoice?
+  beats:
+  - say: 'Maya''s app sends the invoice to our submit server. That''s a server with one job: taking mail
+      from our own users.'
+    note: 'submit server: takes our users'' mail'
+  - say: The submit server looks up which server takes Larkmail's mail. It connects to that server, and
+      hands the invoice over.
+    board: map@send-now
+  - say: 'Mail servers do this with SMTP, the protocol they all speak. A protocol is a fixed back-and-forth:
+      who the mail is from, who it''s for, then the body, which is the mail itself.'
+    note: 'SMTP: how mail servers hand over mail'
+  - say: Then Larkmail answers. Once it says "got it", Larkmail holds the invoice, and getting it to Theo
+      is Larkmail's job.
+  - say: We also keep a copy in Maya's Sent folder. It's a row in our mailbox store, the database that
+      holds every mailbox.
+  - say: Her app shows "Sent" only when Larkmail answers. So her send takes exactly as long as Larkmail
+      does. Here's one on a slow day.
+    board: send-wait
+  term: smtp
+- step: slow-server
+  frame: Maya is on a train, and today Larkmail is slow. It takes {{slow_answer_s}} to answer, and her
+    phone waits the whole time. If the train drops her connection, she can't tell whether the invoice
+    went. And if our server dies halfway, neither can we.
+  ask: Larkmail takes {{slow_answer_s}} to answer. When can Maya's phone show "Sent"?
+  answers:
+    right:
+    - Once the mail is saved on several of our machines. We deliver it to Larkmail afterwards.
+    - As soon as it's on a queue that's copied to more than one machine, before Larkmail has it.
+    wrong:
+    - says: As soon as our server has the mail
+      breaks: A crash right after the answer loses it. The mail was only in that server's memory, and
+        Maya was told it was sent.
+      shows: accepted@in-memory
+    - says: Once it's saved on that server's disk
+      breaks: A lost disk loses the mail. It held the only copy, and Maya was told it was sent.
+    - says: Show "Sent" now, and let the app send it in the background
+      breaks: The phone may be switched off by then, and the invoice goes nowhere.
+    - says: Only when Larkmail has it
+      breaks: Then she still waits {{slow_answer_s}}, and a dropped connection still leaves her guessing.
+        That's what we have now.
+      shows: send-wait
+  hint: 'Two things are mixed together here: taking the mail from Maya, and getting it to Larkmail. Which
+    one does she need to wait for?'
+  beats:
+  - say: Split the two. The submit server accepts the mail and answers Maya at once. Delivering it comes
+      later, with nobody waiting.
+    note: accept now, deliver later
+  - say: Accepting takes three writes. First, the body goes to a message store. That's an object store,
+      which keeps files cheaply, in several copies, and reads each by its name. Here the name is our own
+      id for the mail, the message id.
+  - say: 'Next, a job goes on an outbound queue, a list of jobs waiting for our own machines. A job is
+      a small note: the address, and where the body is. A mail gets one job for each destination, the
+      mail server it goes to. Last comes the copy in Maya''s Sent folder.'
+  - say: Those machines are delivery workers. They take jobs from the queue, and hand each mail over.
+      If Larkmail is slow, a worker waits, not Maya.
+    board: map@slow-server
+  - say: So when is "Sent" true? Not while the mail is only in our server's memory. One crash, and it's
+      gone.
+    board: accepted@in-memory
+  - say: The queue keeps each job on several machines, and confirms it once a majority hold it, say two
+      of three. Then one machine can die and the job survives. It takes a few milliseconds, and then Maya
+      sees "Sent".
+    board: accepted@on-copies
+  - say: 'A queue like this is a durable queue: it keeps each job on disk, on several machines, until
+      the job is done.'
+    note: 'durable queue: on disk, several machines'
+  - say: Why keep the body out of it? {{users}} each send {{sent_per_user}}, which makes {{outbound_qps}}
+      on average. A body is {{message_bytes}}, but a job is only a few hundred bytes. So the queue stays
+      small and fast.
+  - say: We gave something up. "Sent" now means we've accepted the mail, not that Larkmail has it.
+    note: '"Sent" = we''ve accepted it'
+  term: durable-queue
+- step: resend
+  frame: The job is safe. But Maya's train enters a tunnel, and our answer never reaches her phone. So
+    the app sends the invoice again. Now we hold two bodies, two jobs and two Sent copies, and Theo gets
+    two invoices.
+  ask: The phone sends Maya's invoice twice. How does our side know it's the same send?
+  answers:
+    right:
+    - The app makes a key for each press of Send, and reuses it when it retries. We refuse a second job
+      with the same key.
+    - Each send carries an id made by the app, and a unique column turns the repeat away.
+    wrong:
+    - says: Compare the mail with recent ones, and drop it if it's the same
+      breaks: It would drop real mail. Maya may mean to send the same invoice twice, and two real sends
+        must make two mails.
+    - says: Look for the job first, and add it only if it isn't there
+      breaks: Two copies of the request can arrive together. Both look, both find nothing, and both add
+        a job.
+    - says: Our server makes an id for each request
+      breaks: The repeat is a new request, so it gets a new id, and nothing matches. Only the app knows
+        that both are one press of Send.
+    - says: Put the app's key on the job, and nowhere else
+      breaks: The body and the Sent copy are still written twice. Every write has to land on the same
+        spot, so the mail's id must come from the key too.
+  hint: Two real sends of the same invoice look alike to us. Who knows whether this was one press of Send
+    or two?
+  beats:
+  - say: Here's the trouble. The answer is lost, the phone sends again, and the queue gets a second job.
+    board: resend@two-jobs
+  - say: We need a name for one press of Send. So the app makes a key once per press, and uses the same
+      key every time it retries. We'll call it the request key. In the picture, this press is key A.
+  - say: 'The standard name is an idempotency key: a key that makes a repeat of one action happen only
+      once.'
+    note: 'idempotency key: one per press of Send'
+  - say: The message id is made from Maya's account and the key, so a retry gets the same id. Writing
+      the body again just puts back the same bytes. The Sent copy is unique on that id too.
+  - say: The jobs table refuses the repeat. Say Maya also copied her accountant, whose mail is at another
+      provider, Fernbank. So one send makes two jobs, one per destination.
+    board: jobs-table@rows
+  - say: No two rows may share a sender, a key and a destination. A retry brings the same three, so it
+      adds nothing.
+    board: jobs-table@unique
+    note: 'unique: sender, key, destination'
+  - say: The insert is atomic, which means all or nothing. We never look first and write after, since
+      two requests could both look and find nothing.
+    board: resend@one-job
+  - say: The queue is split into slices called partitions. A hash, which turns text into a number, picks
+      the slice from the sender and the key. So every repeat of one send meets the first.
+  - say: 'What if we crash between the writes? They go in order: body, jobs, Sent copy. Maya hasn''t seen
+      "Sent", so her app retries and fills in what''s missing. A cleanup job later removes bodies that
+      no job points at.'
+  - say: A finished job's row stays for {{key_days}}, marked done, so a late retry still finds it. For
+      anything older, the app asks Maya first. The price is a key and a kept row for every job.
+    board: map@resend
+  term: idempotency-key
+- step: worker-crash
+  frame: Our users' retries are safe now. But our own side can fail too. A worker takes Maya's job and
+    hands the mail to Larkmail, and Larkmail says it has it. Then the worker dies, before it marks the
+    job done.
+  ask: The worker dies after Larkmail took the mail and before it marked the job done. What happens to
+    the job, and to Theo?
+  answers:
+    right:
+    - After a while another worker takes the job and sends it again. Theo may get two, which beats losing
+      the mail.
+    - The job comes back once the dead worker's claim on it runs out. A mail can go twice, but it's never
+      lost.
+    wrong:
+    - says: It goes exactly once, since only one worker takes each job
+      breaks: The dead worker's job has to come back, or a crash would lose mail. When it does, the invoice
+        goes again. Nothing on our side recorded that Larkmail took it.
+    - says: Mark the job done first, then send
+      breaks: A crash in between loses a mail we accepted. That's worse than sending one twice.
+    - says: Larkmail will drop the second copy
+      breaks: We can't count on that. Every try carries the same message id, and some servers drop a repeat,
+        but others deliver both.
+    - says: Ask Larkmail whether it already has the mail
+      breaks: There's no way to ask. SMTP gives one answer, while the mail is being handed over, and the
+        worker that heard it is dead.
+  hint: The worker can mark the job done before it sends, or after. Picture a crash in the middle of each.
+    Which mistake is worse?
+  beats:
+  - say: The worker could go in either order. Mark the job done first, and a crash in between loses the
+      mail. Mark it after, and a crash may send it twice. A lost invoice is worse, so we mark it after.
+    note: better twice than never
+  - say: 'Then a dead worker''s job must come back. So a worker takes each job with a lease: a claim that
+      runs out by itself, here after {{lease_min}}.'
+    board: crash@crash
+    note: 'lease: a claim that runs out'
+  - say: When the lease runs out, the job is due again, and another worker sends the invoice. Larkmail
+      already had it, so Theo may get two.
+    board: crash@comes-back
+  - say: What if the first worker was only slow, and comes back late? The queue counts each time it hands
+      a job out. That count is the attempt number. A worker's "done" applies only while the job still
+      has that worker's number.
+    note: 'attempt number: goes up with each lease'
+  - say: We also keep slow workers inside their lease. A worker cuts off a whole delivery at {{send_timeout_min}},
+      well under the lease.
+  - say: 'So delivery is at least once: no accepted mail is dropped, and a few go twice.'
+    board: map@worker-crash
+    note: at least once
+  - say: How rare is twice? Say we have {{crashes_per_day}} a day, and each worker has up to {{inflight_per_worker}}
+      under way. That puts at most {{dup_candidates}} a day at risk, one in every {{dup_one_in}}.
+  - say: Crashes aren't the only cause. If Larkmail's answer is lost, or comes after our cut-off, the
+      mail goes again too. We can't work those out ahead, so we measure them.
+  term: lease
+- step: server-down
+  frame: So far our own side failed, and now the other side does. Larkmail goes down on Monday morning,
+    for {{outage_hours}}. We send {{outbound_qps}} on average, and {{domain_share}} of that goes to Larkmail,
+    so {{backlog_msgs}} pile up. Maya's invoice is one of them.
+  ask: Larkmail has been down for {{outage_hours}}. How often should each queued job try again?
+  answers:
+    right:
+    - Less and less often. Wait a few minutes, then double the wait after each failure, up to a cap, with
+      some randomness.
+    - Grow the wait each time it fails, and spread the retries out so they don't all land together.
+    wrong:
+    - says: Every few minutes, until it works
+      breaks: The whole pile lands on Larkmail as it comes back. That's {{flat_retry_qps}}, against the
+        {{domain_limit}} it takes from us.
+      shows: retry-rates
+    - says: Wait hours between tries, from the first failure
+      breaks: A server that's busy for one minute would hold Maya's invoice for hours. Many failures are
+        short, so the first wait has to be short too.
+    - says: Hold Larkmail's mail until we see it's back
+      breaks: It leaves a gap. A server can be up and still refuse one mail for now, and that job needs
+        a time to try again. So the waits come first.
+    - says: Cap how many mails we send Larkmail in a second
+      breaks: It doesn't say when a job should try again. All through the outage, every job would keep
+        trying a server that's down.
+  hint: 'Think about two moments: the middle of the outage, and the minute Larkmail comes back. What does
+    your rule do in each?'
+  beats:
+  - say: 'Start with the simplest rule: every job tries again every {{base_retry_min}}. When Larkmail
+      is back, everything waiting tries in those first minutes. {{backlog_msgs}} in {{base_retry_min}}
+      is {{flat_retry_qps}}.'
+  - say: Big providers cap what they take from one sender, and Larkmail takes at most {{domain_limit}}
+      from us. So the rush is {{flat_over_limit}} what it takes. Most are refused, and come back again.
+    board: retry-rates
+  - say: It wastes the outage too. We keep trying for {{give_up_days}}. In that time one job would make
+      {{flat_attempts}}, nearly all for nothing.
+  - say: So grow the wait. It starts at {{base_retry_min}} and doubles after each failure, up to {{retry_cap_hours}}.
+      Over the same {{give_up_days}}, that's only {{total_attempts}}.
+  - say: 'This is exponential backoff: waiting twice as long after each failure, up to a cap.'
+    note: 'exponential backoff: double the wait, to a cap'
+  - say: Here's Maya's invoice. We accept it at 9:10, and Larkmail is down until 15:00. Each gap is twice
+      the last, until the cap. The try at 14:25 fails, and the next waits {{retry_cap_hours}}, to 18:25.
+    board: waits
+  - say: Each wait also gets a random spread, say up to a tenth either way. Otherwise jobs that failed
+      together keep coming back together.
+    note: spread the waits at random
+  - say: Who keeps the time? The worker sets the job's next try and lets it go. Then the queue machine
+      holding the job checks that against its own clock. Workers' clocks drift apart, so they never decide.
+    board: map@server-down
+  - say: The catch is some delay. A job reaches the longest wait after {{ramp_hours}} of failing. So mail
+      queued early can sit for up to {{retry_cap_hours}} after Larkmail is back. Mail queued late still
+      has short waits, so it comes back in a rush.
+  term: exponential-backoff
+- step: dead-server
+  frame: There's another waste. All through the outage, new mail for Larkmail keeps coming, and each one
+    makes its first try. A server that's down often doesn't answer at all. So each try waits out our timeout,
+    the {{connect_timeout_s}} we give a server to answer before we stop.
+  ask: Larkmail doesn't answer at all. Why should mail to other servers care, and what would you do?
+  answers:
+    right:
+    - The workers are shared, so other mail waits while they're stuck on Larkmail. Stop trying Larkmail,
+      and test it now and then.
+    - Waiting on Larkmail uses up the connections everyone needs. Mark it down, hold its jobs, and send
+      one through to check.
+    wrong:
+    - says: 'It doesn''t: each job just fails and waits'
+      breaks: Each failure first holds a worker's connection for {{connect_timeout_s}}, and every destination
+        shares those workers. So all mail slows down.
+      shows: tied-up
+    - says: Make the timeout shorter
+      breaks: Every new mail still tries a dead server and fails. And a server that's only slow gets cut
+        off, though it would have taken the mail.
+    - says: Add more workers
+      breaks: The new ones get stuck too. It would take {{extra_workers}} whose only job is to wait on
+        a dead server.
+    - says: Give Larkmail its own workers, or cap its connections
+      breaks: Every new mail for Larkmail still waits out the timeout and fails. Other mail is safe, but
+        we'd keep knocking on a server we know is down.
+  hint: Follow one worker for the {{connect_timeout_s}} it spends on Larkmail. What else could it have
+    been doing?
+  beats:
+  - say: Take the busiest hour, when traffic is {{peak_factor}} the day's average. New mail for Larkmail,
+      {{domain_qps}} on average, then comes at {{peak_domain_qps}}. Each one holds a connection for {{connect_timeout_s}},
+      so that's {{tied_slots}} open at once.
+  - say: A normal delivery takes {{deliver_s}}, so all our other mail needs only {{healthy_slots}}. The
+      workers are shared, so one dead server slows down everyone's mail.
+    board: tied-up
+  - say: 'So keep a mark for each destination: up or down. The marks live in a pacer, a small service
+      that workers ask before they connect.'
+    board: map@dead-server
+    note: 'pacer: a mark per destination'
+  - say: After each try, the worker tells the pacer how it went. The pacer counts failed connections in
+      a row, and one success clears the count. After a run of them, it marks Larkmail down.
+    board: probe@failing
+  - say: From then on, the pacer hands out none of Larkmail's jobs. They wait in the queue, and make no
+      tries at all.
+    board: probe@held
+  - say: Every {{probe_s}}, it lets one job through as a probe, which is a test. When a probe is accepted,
+      it marks Larkmail up again.
+    board: probe@probing
+  - say: 'The standard name is a circuit breaker: a switch that stops calls to a part that keeps failing,
+      and tests it now and then.'
+    note: 'circuit breaker: stop, then test'
+  - say: Every check and every mark is one atomic step, on the pacer's own clock. So two workers can't
+      both be handed the probe.
+  - say: 'We keep the growing waits too. They''re for a server that''s up but refuses one mail for now.
+      And the cost: a wrong "down" mark delays mail by up to one probe, {{probe_s}}.'
+  term: circuit-breaker
+- step: recovery
+  frame: At 15:00 a probe gets through, and Larkmail is back. The {{backlog_msgs}} we held are all due
+    at once, and new mail keeps coming. Maya's invoice, held since 9:10, is somewhere in that pile. And
+    Larkmail still takes at most {{domain_limit}} from us.
+  ask: Larkmail is back. How do we deliver its backlog fast without knocking it over again?
+  answers:
+    right:
+    - Cap what all our workers together send Larkmail in a second, and send the oldest mail first.
+    - Keep one shared limit for each destination, and drain the pile under it, oldest first.
+    wrong:
+    - says: Send everything as fast as we can
+      breaks: Larkmail refuses most of it, and may treat us as a flood.
+    - says: Let each job's own wait decide
+      breaks: Mail queued late has short waits, so it comes back in a rush. And Maya's invoice sits until
+        18:25, long after Larkmail is back.
+      shows: waits
+    - says: Add more workers
+      breaks: More workers just send Larkmail more at once. What's in the way is its limit, not our speed.
+    - says: Give each worker an equal share of the limit
+      breaks: An idle worker's share is wasted, so the pile drains slower. And when the limit changes,
+        every worker has to be told.
+  hint: Larkmail doesn't care which of our workers a mail came from. So what does it count?
+  beats:
+  - say: Every delivery already asks the pacer. So give the pacer a limit for each destination, beside
+      its mark. It lets at most {{domain_limit}} through to Larkmail, however many workers ask.
+    board: map@recovery
+  - say: 'That''s a rate limit: the most we send one destination in a second. The limit isn''t fixed.
+      When Larkmail starts answering "try later", the pacer lowers it. When the answers are good, it raises
+      it slowly.'
+    note: 'rate limit: one for each destination'
+  - say: A limit on mails a second doesn't cover everything. Say Larkmail is up but takes {{slow_answer_s}}
+      to answer. Sent its whole limit, it would hold {{slow_inflight}} open. So the pacer also caps how
+      many are under way.
+  - say: Here's what it keeps for each destination. Each yes to a worker is one atomic step on the pacer's
+      clock. If that worker dies, its slot runs out by itself.
+    board: destination-state
+  - say: Which jobs go first? The oldest, whatever their next try says. So Maya's invoice goes early.
+      With the newest first, it could wait until the whole pile is gone.
+    note: oldest first
+  - say: How long does the pile last? Say it's the busiest hour. New mail keeps joining at {{peak_domain_qps}},
+      and we send {{domain_limit}}. So the pile shrinks by {{drain_qps}}, and it's gone after {{drain_hours}}.
+    board: drain
+  - say: Oldest first has its own price. A new mail to Larkmail waits behind the pile, up to {{new_wait_min}}
+      for one sent at 15:00.
+  - say: Held jobs cost almost nothing while they wait. A worker asks the pacer which destinations may
+      run, and takes jobs only for those. Each queue machine keeps a list sorted by destination and age,
+      so it finds them fast.
+  - say: And if the pacer fails? A standby takes over. Until it does, each worker falls back to a small,
+      fixed share of each limit. It's set low on purpose, since a worker can't see a down mark by itself.
+  term: rate-limit
+- step: undeliverable
+  frame: Most mail gets through now. But this time Maya mistypes Theo's address, and Larkmail answers
+    that there's no such user. And some servers don't come back in the {{give_up_days}} we keep trying.
+  ask: Larkmail refuses Maya's mail. When do we tell her, and how?
+  answers:
+    right:
+    - If the answer means never, at once, with a report in her inbox. If it means try later, keep trying,
+      and tell her after {{give_up_days}}.
+    - It depends on the refusal. A permanent one is reported right away. A temporary one only when the
+      mail gets too old.
+    wrong:
+    - says: As soon as anyone refuses
+      breaks: A server that's busy for a minute would fail every mail sent in that minute.
+    - says: Keep trying until it goes through
+      breaks: Maya never learns that the invoice didn't arrive. A wrong address won't start working.
+    - says: Give up after a set number of tries
+      breaks: A job held while Larkmail is down makes no tries, so it would never reach that number.
+    - says: Mail her a report, like any other mail
+      breaks: The report could fail too, and that failure would make another report. Maya's mailbox is
+        with us, so we can write it straight in.
+  hint: Compare "I'm busy" with "no such user". Will trying again help?
+  beats:
+  - say: Every SMTP answer starts with a code, and its first digit gives the class. A two means taken.
+      A four means try later. A five means never.
+    board: answers
+  - say: 'If it means never, we stop and tell Maya at once. The report is a bounce: it tells the sender
+      that a mail couldn''t be delivered.'
+    note: 'bounce: it couldn''t be delivered'
+  - say: We write it straight into her own inbox, with the address that failed and why. Its id is made
+      from the job, so a worker that dies and starts again can't write it twice.
+    board: map@undeliverable
+  - say: If it means try later, the job retries with its growing waits. But not forever. {{give_up_days}}
+      after we accepted the mail, it bounces too.
+  - say: We go by the job's age, not its tries, since a held job makes none. On each queue machine a sweeper,
+      a small program that runs now and then, finds the old jobs. Held ones count too.
+    note: go by age, not by tries
+  - say: Here's every state a job can be in. Each one leads to delivered or bounced in the end.
+    board: job-life
+  - say: Two rules keep bounces safe. A bounce goes only to our own user, who signed in to send. And a
+      bounce is never bounced.
+  - say: An address with no such user goes on a list of refused addresses. Big providers trust a sender
+      less when it keeps mailing dead ones. The entry lapses after some months.
+  - say: There's still one gap. A server can say "try later" when it really means never, and Maya would
+      wait {{give_up_days}} to hear. So after a few hours, we tell her we're still trying.
+  term: bounce
+- step: receive
+  frame: Mail going out is done. Now Theo pays, and replies. His reply is at Larkmail, so this time Larkmail's
+    server hands a mail to us, the way we handed it the invoice.
+  ask: Theo's reply reaches our receiving server. When may it tell Larkmail "got it"?
+  answers:
+    right:
+    - Only once the body and the row in Maya's inbox are stored, each on several machines.
+    - After it's safely saved, never before. If saving fails, say try later.
+    wrong:
+    - says: As soon as the mail has arrived
+      breaks: A crash before we store it loses the reply, and Larkmail has already let it go.
+      shows: receive-order@arrives
+    - says: Right away, since Larkmail will send it again if we fail
+      breaks: It won't. After "got it", Larkmail is done with the mail. If we lose it then, nobody has
+        it.
+    - says: Once it shows on Maya's phone
+      breaks: Her phone may be off for days, and Larkmail would hang on all that time. We take over when
+        our stores have the mail, not when Maya sees it.
+    - says: After checking that we haven't seen its message id before
+      breaks: That loses real mail. The sender picks the id inside a mail, so two different mails can
+        share one, and the second would vanish.
+  hint: What does "got it" allow Larkmail to do with its own copy?
+  beats:
+  - say: First, how does Larkmail find us? A domain is the part of an address after the at sign, and it
+      has a public listing. The MX record in that listing names the servers that take its mail.
+    note: 'MX record: who takes a domain''s mail'
+  - say: Larkmail looks up ours, and connects to one of our receiving servers. That server writes the
+      body to the message store, and a row into Maya's inbox.
+    board: map@receive
+  - say: It says "got it" only once a majority of each store's copies hold the write.
+    board: receive-order@stored
+    note: store, then answer
+  - say: If a write fails, we answer "try later". Larkmail keeps the mail and tries again. So a failure
+      on our side costs a delay, never a mail.
+  - say: The mailbox store is split over many machines. Each slice is a shard, and the mailbox's id picks
+      it. So all of Maya's rows live together.
+  - say: Now say our "got it" is lost, and Larkmail sends the reply again. Every mail carries a Message-ID,
+      a name the sender wrote into it. But two different mails can share one, by mistake or on purpose.
+  - say: So we make our own id, from the sender, the Message-ID and a hash of the body. Maya's inbox holds
+      one row for each id. A true repeat finds its row already there, and lands once.
+    board: receive-order@repeat
+    note: 'our own id: sender, Message-ID, body hash'
+  - say: If something changed on the way, such as an added header, a line at the top of a mail, it lands
+      twice. That's rare, and harmless.
+  term: mx-record
+- step: spam
+  frame: Theo's reply isn't the only thing that connects to us. Only {{legit_pct}} of the mail that reaches
+    us is mail anyone wants. The rest is spam, and so far we take all of it.
+  ask: Most of what arrives is spam. What could we decide before reading a single body?
+  answers:
+    right:
+    - 'Whether to trust the sender: the address that''s connecting, what it sent before, and whether it
+      may send for its domain.'
+    - Whether to refuse it, from who is connecting and who the mail is for.
+    wrong:
+    - says: 'Nothing: you have to read a mail to know it''s spam'
+      breaks: 'That spends most of our work on spam: {{no_early_cores}} at the busiest hour to read them
+        all. And the other server has told us plenty by then.'
+      shows: scan-cores@every
+    - says: Accept everything, and bounce the spam later
+      breaks: Spam forges its sender, so the bounce lands on someone innocent.
+    - says: Only take mail from senders we know
+      breaks: It turns away real mail. Maya's next customer has never written to us before.
+    - says: Check the mail's signature
+      breaks: It comes too late. The signature covers the body, so we can't check it until the body is
+        here. And a spammer can sign with a domain of its own.
+  hint: Before the body comes, the other server has to introduce itself. What do we know by then?
+  beats:
+  - say: Let's see how much arrives. {{users}} each want {{received_per_user}}, which makes {{inbound_legit_qps}}.
+      That's only {{legit_pct}} of what comes, so {{arriving_qps}} arrive in all.
+    board: arriving
+  - say: Say scanning one body takes {{scan_core_ms}} on one core, a single processor. At the busiest
+      hour, with machines {{target_util}} busy, scanning every body takes {{no_early_cores}}.
+    board: scan-cores@every
+  - say: But the body comes last. First the other server says hello, then who the mail is from, then who
+      it's for. We can refuse at any of those.
+    board: conversation@before
+    note: judge the sender before the body
+  - say: 'So look at the address that''s connecting, and its sender reputation: a score built from what
+      it sent before.'
+    note: 'sender reputation: a score from past mail'
+  - say: Then check it may send for the domain it claims. Each domain publishes a list of who may. And
+      mail for an address we don't have, or for a full mailbox, is refused right there.
+  - say: Say that turns away {{early_reject_pct}} of the unwanted mail. Then {{scanned_qps}} are left
+      to scan, and that takes {{scan_cores}}.
+    board: scan-cores@early
+  - say: Once the body is here, we check its signature. A good one proves only which domain signed the
+      mail. So that domain must match the From line, the sender Maya will see.
+    board: conversation@after
+  - say: Then the scanner scores the body. We refuse the worst, put doubtful ones in Maya's Spam folder,
+      and let her own rules sort the rest. If the scanner is down, we answer "try later".
+    board: map@spam
+  - say: We always refuse while the other server is still connected. A refusal is only an answer to it.
+      A bounce sent later would go to the From address, which may be forged.
+    note: refuse now, never bounce later
+  - say: This does cost us something. A wanted mail from a sender with a poor name is refused for now.
+      A good server tries again, and a careless one doesn't.
+  term: sender-reputation
+- step: devices
+  frame: Theo's reply is in Maya's inbox. Her laptop is open, her tablet is asleep, and her phone was
+    offline for a day. All three must end up showing the same inbox.
+  ask: Maya's phone was offline for a day. How does it learn what changed, without reading her whole mailbox?
+  answers:
+    right:
+    - Number every change to the mailbox. The phone asks for everything after the last number it saw.
+    - Keep an ordered list of changes for each mailbox, and let the phone carry on from where it stopped.
+    wrong:
+    - says: Download the whole mailbox and compare
+      breaks: The cost grows with the mailbox, and a device pays it every time, even when one mail changed.
+    - says: Ask for everything since the time it went offline
+      breaks: Clocks don't agree. If the phone's clock runs fast, it asks from too late a time, misses
+        changes, and never finds out.
+    - says: Send each change to every device as it happens
+      breaks: The phone was offline, so it missed them, and nothing tells it what it missed.
+    - says: Ask every {{poll_s}} whether anything is new
+      breaks: An offline phone can't ask, and "something's new" doesn't say what. And over all our devices
+        that's {{poll_qps}}, nearly all for nothing.
+  hint: The phone was up to date once. What's the least it could remember from that moment?
+  beats:
+  - say: 'Give each mailbox one numbered list of changes. A new mail, a read mark, a move, a delete: each
+      gets the next number. This is a change log.'
+    board: change-list@list
+    note: 'change log: every change, numbered'
+  - say: 'Each device remembers the last number it saw: 41 for the laptop, 38 for the phone. Theo''s reply
+      becomes change 42, and the laptop gets it. The phone comes back, asks for everything after 38, and
+      gets 39 to 42.'
+    board: change-list@phone
+  - say: How does a device know it missed nothing? Each mailbox has a few copies, and one of them, the
+      leader, takes every write. It saves the number and the change together, all or nothing. So the numbers
+      have no gaps.
+  - say: A change is shown only once a majority of those copies hold it. So if the leader fails, nothing
+      a device saw is taken back.
+  - say: 'How does the open laptop hear of a change? It could ask on a timer. We have {{users}}, with
+      {{devices_per_user}} each, and say {{online_pct}} are online: {{connections}}. If each asks every
+      {{poll_s}}, that''s {{poll_qps}}.'
+  - say: So let the request wait. It stays open at a gateway, a server that holds device connections,
+      until a change comes. After {{hold_min}} with nothing new, the device asks again. That's only {{reask_qps}},
+      while the mailboxes themselves make {{change_qps}}.
+    board: poll-load
+  - say: Before it waits, the gateway asks the mailbox's leader to wake it on the next change. Then it
+      checks the latest number once more, so no change slips in between.
+    board: waiting-request
+  - say: This is often called long polling. We could push each change down an open line instead, but a
+      message can get dropped on the way. So even then, a device asks from its last number, and nothing
+      is lost.
+    note: 'long polling: a request that waits'
+  - say: One gateway holds {{conn_per_gateway}}, and we run it at {{target_util}}. So we need {{gateways}}.
+    board: map@devices
+  - say: We keep the list for {{sync_days}}, which is {{changelog_bytes}} over every mailbox. A device
+      away longer reads its mailbox whole, once, and carries on from there.
+  term: change-log
+- step: two-devices
+  frame: One problem is left. Theo's reply has reached Maya's phone. On the train, offline, the phone
+    marks it read, and a minute later she deletes it on her laptop. Then the phone gets signal and sends
+    its read mark. The phone's clock runs fast, so its mark carries a later time than the delete.
+  ask: The phone's read mark reaches us after the laptop's delete, with a later time on it. What does
+    the mailbox hold?
+  answers:
+    right:
+    - The mail stays deleted. The phone's mark was made before it knew of the delete, so it's refused.
+    - Give each mail a version, and refuse a change that was made from an older one.
+    wrong:
+    - says: Keep the change with the later time
+      breaks: The deleted mail comes back. The phone's clock runs fast, so its mark looks newest, though
+        it was made first.
+      shows: two-devices@by-clock
+    - says: Apply changes in the order they arrive
+      breaks: The read mark arrives last, so it brings the deleted mail back.
+    - says: Use our server's clock, not the phone's
+      breaks: Our clock only knows when a change arrived. The read mark arrived last, so it still wins,
+        and the deleted mail comes back.
+    - says: Let a delete always win
+      breaks: That settles only half of it. If the phone and the laptop move one mail to two folders,
+        there's no delete to win. A delete does win here, but the rest needs a rule too.
+  hint: Put the clocks aside. When the phone made its mark, what had it seen?
+  beats:
+  - say: Here's the case. The phone marks the reply read, offline. The laptop deletes it. Then the phone
+      comes back.
+    board: two-devices@case
+  - say: Go by the time on each change, and the read mark wins, because the phone's clock runs fast. The
+      deleted mail comes back. Go by arrival, and it comes back too.
+    board: two-devices@by-clock
+  - say: So clocks can't decide. What decides is what each device had seen. Give each mail a version,
+      a number that goes up with every change to that mail.
+    note: a version on every mail
+  - say: A device sends each change with the version it saw. The mailbox checks the two in one atomic
+      step.
+  - say: 'This is optimistic concurrency: a change goes through only if what it was based on hasn''t changed
+      since.'
+    note: 'optimistic concurrency: check, then apply'
+  - say: There are three rules. A delete applies at any version. A flag, such as read or a star, or a
+      move is refused on a deleted mail. And a flag or a move made from an older version is refused too.
+  - say: Back to Maya. Theo's reply came in as change 42, at version 1, and the delete became change 43,
+      at version 2. The phone sends "read, from version 1", and it's refused, since the mail is deleted.
+    board: two-devices@by-version
+  - say: The phone asks for changes after 42, gets 43, and drops the mail. Every device shows it gone.
+  - say: The deleted mail stays in the list as a marker, so any device that catches up learns of it. Its
+      body goes later.
+  - say: And if the phone marks a mail read while the laptop stars it, both stand. The later one is refused,
+      catches up, and sends again. That second trip is the cost.
+    board: map@two-devices
+  term: optimistic-concurrency
+recap:
+- say: Here's the whole system. We started with one server that sent mail while Maya waited, and let each
+    hop break.
+  board: map
+- say: 'Sending: accept the mail on a durable queue, and deliver later. A request key makes a repeat harmless,
+    and a lease brings back a dead worker''s job.'
+  board: flow-send
+- say: A server that's down gets growing waits, a down mark with a probe, and a limit that lets its pile
+    out oldest first. Mail that can't arrive comes back to Maya as a bounce.
+- say: 'Receiving: judge the sender before the body, and store the mail before saying "got it".'
+  board: flow-receive
+- say: 'Devices: a numbered list of changes for each mailbox, requests that wait, and a version on each
+    mail, so an old change never undoes a newer one.'
+  board: flow-sync
+- say: If you remember one thing, make it this. At every hand-over, ask who holds the mail if one side
+    dies right now.

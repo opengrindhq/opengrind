@@ -1,0 +1,206 @@
+# Practice on your own: the plan, and the checkpoints a design must pass, three hints each.
+brief: Design an email service for {{users}}. Each sends {{sent_per_user}} and receives {{received_per_user}}
+  it wants, and only {{legit_pct}} of what arrives is wanted. Follow Maya, our user, who sends an invoice
+  to Theo at Larkmail, a big mail provider that takes {{domain_share}} of our mail. An accepted mail is
+  never lost, repeats are rare, and her mailbox looks the same on {{devices_per_user}}.
+plan:
+- part: 'Scope: how much mail, how bad a loss or a repeat is'
+  minutes: 5
+- part: A first design that gets one mail out
+  minutes: 5
+- part: Repeated sends and crashes
+  minutes: 10
+- part: A server that's down, comes back, or says no
+  minutes: 12
+- part: Receiving mail, and keeping out spam
+  minutes: 6
+- part: One mailbox on several devices
+  minutes: 7
+checkpoints:
+- id: slow-larkmail
+  case: Larkmail takes {{slow_answer_s}} to answer. How long does Maya wait before she sees "Sent"?
+  passes: A few milliseconds. We accept the mail and answer, and a worker delivers it later.
+  steps:
+  - slow-server
+  - send-now
+  hints:
+  - Which part of the work does Maya need to wait for?
+  - Taking the mail from her and handing it to Larkmail can happen at different times.
+  - Put a job on a queue, answer Maya, and let a worker deliver it.
+- id: lost-machine
+  case: Maya sees "Sent". A second later, one of your machines loses its disk. Is the invoice gone?
+  passes: No. She saw "Sent" only once a majority of the queue's copies held the job.
+  steps:
+  - slow-server
+  hints:
+  - How many machines held the mail when you answered?
+  - One disk isn't enough to make a promise on.
+  - Keep several copies of each job, and answer once a majority hold it.
+- id: tunnel
+  case: Your answer never reaches Maya's phone, and the app sends the invoice again. Both requests may
+    arrive at once. How many does Theo get?
+  passes: One. Both carry the same key, and one atomic insert refuses the second.
+  steps:
+  - resend
+  hints:
+  - What would tell a repeat from a second real send?
+  - Only the app knows it was one press of Send.
+  - The app makes a key for each press, and the jobs table refuses a second row with that key.
+- id: twice-on-purpose
+  case: Maya sends the same invoice to Theo twice, on purpose. How many does he get?
+  passes: Two. Each press of Send has its own key, whatever the mail says.
+  steps:
+  - resend
+  hints:
+  - What do you compare to spot a repeat?
+  - Two real sends can have the same words in them.
+  - Match on a key made for each press of Send, never on the mail's body.
+- id: dead-worker
+  case: Larkmail takes the invoice, and the worker dies before it marks the job done. Is the mail lost,
+    sent once, or sent twice? Say there are {{crashes_per_day}} a day, and each worker has up to {{inflight_per_worker}}
+    under way. How many mails a day are at risk?
+  passes: It may go twice, and it's never lost. Crashes put at most {{dup_candidates}} a day at risk.
+  steps:
+  - worker-crash
+  hints:
+  - What does the queue know when the worker dies?
+  - The job must come back, or other crashes would lose mail.
+  - A worker's claim runs out and the job goes again. Multiply crashes a day by the mails each worker
+    has under way.
+- id: late-done
+  case: A worker freezes for longer than you planned. Another one delivers the mail and marks it done.
+    Then the first wakes up and says "done" too. What does the queue do?
+  passes: It refuses the late "done", since that names an old attempt number.
+  steps:
+  - stall
+  - worker-crash
+  hints:
+  - How could the queue tell the two workers apart?
+  - The job was handed out twice.
+  - Raise a number each time the job is handed out, and accept "done" only with the latest one.
+- id: six-hours-down
+  case: Larkmail is down for {{outage_hours}}, and {{backlog_msgs}} pile up. It takes at most {{domain_limit}}
+    from us. What rate hits it in the first minutes after it's back?
+  passes: No more than the {{domain_limit}} it takes. Waits grow and are spread at random, and one shared
+    limit holds back the rest.
+  steps:
+  - recovery
+  - server-down
+  hints:
+  - When is each waiting job due?
+  - If every job waits the same few minutes, they all come back together.
+  - Grow each wait with a random spread, and cap what all workers together send one destination.
+- id: silent-server
+  case: Larkmail doesn't answer at all, and each try holds on for {{connect_timeout_s}}. Does mail to
+    other servers slow down?
+  passes: No. After a run of failures Larkmail is marked down, and its jobs wait without a try, except
+    for one probe every {{probe_s}}.
+  steps:
+  - dead-server
+  hints:
+  - Who else needs the connections that are waiting on Larkmail?
+  - After many failures in a row, you already know how the next try ends.
+  - Mark the destination down, hold its jobs, and let one through now and then to test it.
+- id: oldest-mail
+  case: Larkmail is back at 15:00. Maya's invoice has waited since 9:10. Does it go before a mail sent
+    at 14:50?
+  passes: Yes. The held mail goes oldest first, whatever each job's next try says.
+  steps:
+  - recovery
+  hints:
+  - In what order does your pile leave?
+  - With the newest first, the oldest mail waits for the whole pile.
+  - On release, hand out the oldest jobs first and ignore their next try.
+- id: wrong-address
+  case: Maya mistypes Theo's address. Another mail of hers goes to a server that never comes back. We
+    keep trying for {{give_up_days}}. When does she hear about each?
+  passes: The wrong address at once. The other {{give_up_days}} after we accepted it, counted by age and
+    not by tries.
+  steps:
+  - undeliverable
+  hints:
+  - Will trying again ever help in each case?
+  - A job that's held makes no tries, so counting them won't end it.
+  - Report a permanent refusal at once, and anything older than {{give_up_days}} by its age.
+- id: crash-on-arrival
+  case: Larkmail hands us Theo's reply, and our receiving server dies before it has stored it. Who has
+    the mail?
+  passes: Larkmail. We never said "got it", so it keeps the mail and tries again.
+  steps:
+  - receive
+  hints:
+  - What had we told Larkmail when the server died?
+  - Larkmail lets go of a mail when we say we have it.
+  - Store the body and the inbox row on a majority of copies first, and only then answer.
+- id: forged-sender
+  case: A spam mail claims to be from someone who never sent it. Does that person hear from us?
+  passes: No. We refuse it while the other server is still connected, and send nothing to the forged address.
+  steps:
+  - spam
+  hints:
+  - Where would a report about this mail go?
+  - The only party we can trust to be there is the server that's connected now.
+  - Refuse during the conversation. Never accept a mail and report on it later.
+- id: day-offline
+  case: Maya's phone was offline for a day. How does it catch up, and how does it know nothing is missing?
+  passes: It asks for everything after the last number it saw. The numbers have no gaps, since one leader
+    gives them out.
+  steps:
+  - devices
+  hints:
+  - What does the phone remember from before?
+  - Every change to one mailbox can have its own number.
+  - Ask for everything after the last number seen. One writer for each mailbox keeps the numbers in order.
+- id: read-after-delete
+  case: Offline, the phone marks a mail read. A minute later the laptop deletes it. The phone's fast clock
+    gives its mark the later time. What do all the devices show at the end?
+  passes: The mail is gone on all of them. The mark was made from an older version, so it's refused.
+  steps:
+  - two-devices
+  hints:
+  - Which change wins if you go by the clocks?
+  - What had the phone seen when it made its mark?
+  - Send each change with the mail's version. Refuse one made from an older version, and let a delete
+    always apply.
+- id: read-and-star
+  case: The phone marks a mail read while the laptop stars it. Does one of the two get lost?
+  passes: No. The second one is refused, so that device catches up and sends it again, and both stand.
+  steps:
+  - two-devices
+  hints:
+  - What happens to a change that you refuse?
+  - The device still knows what its user wanted.
+  - Let the device catch up to the newest version, and send the change again from there.
+self_check:
+  mid:
+  - I asked how bad a lost mail and a repeated mail are.
+  - I answered the sender before delivery, once the mail was safe on several machines.
+  - I grew the wait between tries, with a cap.
+  - I told the sender when a mail couldn't arrive.
+  - I let a device catch up without reading the whole mailbox.
+  senior:
+  - I made a repeated send harmless with a key from the app and one atomic insert.
+  - I said where a mail can still go twice, and how rare that is.
+  - I stopped trying a server that's down, and tested it now and then.
+  - I drained the pile under one shared limit, oldest first.
+  - I judged senders before reading bodies, and never bounced spam.
+  - I settled two devices by version, not by clock.
+  staff:
+  - I refused a late "done" from a worker that had stalled.
+  - I said what happens when the pacer or a mailbox's leader fails.
+  - I worked out how long the pile takes to clear, and what new mail waits.
+  - I protected our own sending name from a stolen account.
+  - I covered a device that's away longer than the changes are kept.
+variants:
+- id: shared-mailbox
+  title: A mailbox shared by a team
+  change: Maya's whole bakery answers mail from one shared mailbox. Who has read a mail, and who is answering
+    it? What changes in the change list and the versions?
+- id: undo-send
+  title: Undo a send
+  change: Give the sender a few seconds to take a mail back after pressing Send. Where does the mail wait,
+    and what happens if the undo arrives twice or too late?
+- id: newsletter
+  title: One mail to a million people
+  change: A customer sends one newsletter to a million addresses. How do you keep it from slowing personal
+    mail, or harming our name with other servers?

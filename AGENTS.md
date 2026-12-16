@@ -7,7 +7,8 @@ Read this first. `CLAUDE.md` and `.gemini/settings.json` point here; there is no
 | You're changing | Read first | Run before you push |
 |---|---|---|
 | a question, list or company | `docs/catalog-format.md` | `jobs/local/local.sh check <ids>` |
-| any solution or lesson, a system design or Build answer, or an app task | `docs/writing-solutions.md` | `jobs/local/local.sh check <ids>` |
+| a system design (HLD), LLD or ML question, or any explanation or lesson | `docs/writing-stories.md`, then its kind's page | `jobs/local/local.sh check <ids>` |
+| a GenAI or AI infrastructure answer, a chapter, or an app task | `docs/writing-solutions.md` | `jobs/local/local.sh check <ids>` |
 | either app | `docs/two-apps.md`, `docs/mac/` | `jobs/local/local.sh check` |
 | a file format or the API | `formats/` first, then both apps | `jobs/local/local.sh check` |
 | `shared/` (themes, prompts, web pages, recorded cases, the tour) | `docs/two-apps.md` | `jobs/local/local.sh sync`, then `check` |
@@ -36,7 +37,9 @@ Docs say how to use and change the repo. They don't record what changed or why: 
 
 - `README.md`: short. What OpenGrind is, its diagrams, what's where, how to run it.
 - `docs/catalog-format.md`: what is stored for each question and why.
-- `docs/writing-solutions.md`: how every explanation reads, of any kind; how to write an HLD or Build solution or an app task, step by step. Keep it current when a step changes.
+- `docs/writing-stories.md`: how to write a design question as a story, every file in order, and how every explanation of any kind reads. `docs/writing-hld.md`, `docs/writing-lld.md` and `docs/writing-ml.md` add what each kind needs. Keep them short and current: add what reviews catch, and take out what they no longer do.
+- `docs/figures.md`: how to write `figures.yaml`.
+- `docs/writing-solutions.md`: the older chapter format, still used by GenAI and AI infrastructure questions, and app tasks.
 - `docs/two-apps.md`: how to change the Mac and Windows apps together, step by step. Keep it current when a step changes.
 - `docs/releasing.md`: how a maintainer releases the apps, publishes and deploys the API.
 - `docs/mac/`: the Mac app's architecture, modules, testing, tools and UI.
@@ -65,7 +68,7 @@ The Windows app (`windows/`, C#) is the Mac app's twin. Follow `docs/two-apps.md
 
 - A well-known problem keeps the name people know it by; one few people know by name gets a plain title of our own. Everything else (statement, examples, tests, solutions, notes) is written fresh, never copied.
 - Run `jobs/local/local.sh check <ids>` before pushing a change to `catalog/`. It runs every check that applies to each question: its category's verify, the plain task and technique, and for DSA and SQL the repeat check, which runs the new question against the others' tests. Run the full `jobs/local/local.sh check` after new questions merge.
-- To write any solution or lesson, follow `docs/writing-solutions.md`, "How an explanation reads"; for an HLD or Build solution, the rest of it too.
+- To write a system design, LLD or ML question, follow `docs/writing-stories.md` and its kind's page. Any other explanation or lesson follows the same page's "Words".
 
 ## Testing
 

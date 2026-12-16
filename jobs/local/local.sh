@@ -16,8 +16,9 @@
 #                                          changed questions, or in full when it or what it reads changed (jobs/verify/changed.py --kinds)
 #                                          CI sets CHECK_NO_APP_SUITES, CHECK_VERIFY_ELSEWHERE and CHECK_NO_FULL_BUILD to hand those parts to its
 #                                          own jobs (jobs/local/ci_plan.py decides which run)
-#   jobs/local/local.sh readability ids…   the lines that read hardest in each design question's explanation (gate 2 of
-#                                          docs/writing-solutions.md), listed to fix, never scored; exits 1 when it lists any. Not part of check
+#   jobs/local/local.sh readability ids…   the lines that read hardest in each design question's explanation (docs/writing-stories.md,
+#                                          "Words"), listed to fix, never scored; exits 1 when it lists any. Not part of check
+#   jobs/local/local.sh look <id> <folder> a story's pages and every picture on sheets, as the apps draw them, to look at before a review
 #   jobs/local/local.sh catalog            the whole catalog's build and the drawing-needs bench on its pages, the part of check that takes longest
 #   jobs/local/local.sh tests              the whole Swift suite, on demand (a change to shared code, before a release): the built catalog
 #                                          and the dev shards prepared first, so no test skips for want of them, and a missing toolchain
@@ -416,5 +417,6 @@ case "${1:-}" in
   windows) shift; windows_app "${1:-all}" ;;
   windows-release) shift; windows/tools/package.sh "$@" ;;
   readability) shift; "$PY" jobs/verify/readability.py "$@" ;;
+  look) shift; "$PY" jobs/build/look.py "$@" ;;
   *) sed -n 2,50p "$0"; exit 2 ;;
 esac

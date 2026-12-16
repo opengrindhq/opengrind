@@ -1,0 +1,287 @@
+# The interviewer's notes for Blogging Platform, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: Let's design a blogging platform. Writers publish posts with photos, and readers subscribe to
+  authors and comment. Take Noor, who writes about baking bread, and one of her posts. How is her draft
+  saved and published, and how does it reach thousands of readers quickly?
+clarifications:
+- ask: How many posts, and how many reads?
+  answer: About {{posts_per_day}}, and {{daily_reads}}.
+  shows: question
+- ask: How busy can one post get?
+  answer: At its busiest, one post shared widely draws {{viral_reads}}.
+- ask: What does appear immediately mean?
+  answer: The moment the writer sees published, the address works for them, and for everyone within seconds.
+    Edits too.
+- ask: What does subscribing give a reader?
+  answer: An email when the author publishes, and a page of new posts from the authors they follow.
+- ask: Can authors edit or remove a post?
+  answer: Yes. Readers should see the change within seconds, and the address never changes.
+- ask: How do comments work?
+  answer: Any signed-in reader can comment, with one level of replies. The author can delete comments
+    on their posts.
+- ask: Do writers use more than one device?
+  answer: Yes. Noor writes on her laptop and her phone. A draft must never be lost, nor quietly overwritten.
+- ask: Where are the readers?
+  answer: All over the world. Theo, one of Noor's readers, is on another continent.
+- ask: How many photos, and how big?
+  answer: A few in each post, about {{image_bytes}} each with its smaller sizes.
+- ask: How many subscribers can one author have?
+  answer: Ines, our biggest author, has {{big_author_subs}}.
+- ask: Paid subscriptions, or custom domains?
+  answer: Not now.
+path:
+- phase: Scope, and the sizes
+  minutes: 5
+  steps: []
+- phase: 'A first design: drafts, versions, the address'
+  minutes: 8
+  steps:
+  - first-post
+  - two-tabs
+  - post-address
+- phase: Photos, and reads at scale
+  minutes: 12
+  steps:
+  - images
+  - render-once
+  - cdn
+- phase: Changes that reach every copy
+  minutes: 12
+  steps:
+  - purge-on-edit
+  - page-jobs
+- phase: Subscribers, comments and removal
+  minutes: 8
+  steps:
+  - subscribers
+  - comments
+  - remove-post
+probes:
+- step: first-post
+  first: What does your posts table hold, and what does publish change?
+  push:
+  - Noor keeps editing after she publishes. What do readers see while she types?
+  good: One server and a posts table. Autosaves the draft every few seconds, and publish sets the status
+    and the time from the database's clock. Keeps a draft body apart from the published body, so half-typed
+    edits never reach readers. Text grows {{text_db_year_bytes}} a year with both bodies, so one database
+    holds about {{text_fits_years}} of it.
+- step: two-tabs
+  first: Noor has the draft open on her laptop and her phone. What happens when both save?
+  push:
+  - Walk me through the phone saving a minute after the laptop.
+  - How do you keep the check safe if two saves arrive together?
+  good: 'Spots the lost paragraph. Adds a version to each row, and writes only where the version still
+    matches, in one statement, so two saves can''t both pass. Tells Noor and shows both copies. Publish
+    and update send the version too. A lock is fine if they name its cost: a forgotten phone locks her
+    out.'
+- step: post-address
+  first: What address does Noor's post get?
+  push:
+  - Two of Noor's posts have the same title. What happens?
+  - She renames the post. Does the address change?
+  - How does a search engine read the page?
+  good: Author plus a slug of the title, unique for each author through a unique index, so a second identical
+    slug is refused and gets a suffix. Fixed at first publish; a changed slug leaves a 301 at the old
+    address. Sends full HTML with the title and a summary, and a sitemap.
+- step: images
+  first: Where do the photos go?
+  push:
+  - A year of photos is {{image_year_bytes}}. Does that change your answer?
+  - Does every upload pass through your servers?
+  good: 'Object storage, not the database: a year of photos is far past the {{db_comfort_bytes}} one database
+    holds comfortably. The browser uploads straight there with a signed upload address. A worker resizes
+    each photo and names it by a hash of its bytes, so a name never changes meaning.'
+- step: render-once
+  first: Noor's post gets {{viral_reads}} at its busiest. What does each read cost?
+  push:
+  - Is the page any different for each reader?
+  - What about the parts that are different, like comments?
+  good: One server renders {{server_renders}}, so at half load that's {{render_servers}} for one post.
+    Renders the page once at publish and saves the HTML as a file, which reads fetch. Writes the file
+    before answering publish. The reader's name comes from the browser, kept at sign-in, so a view asks
+    the servers nothing per reader. Comments come from a call of their own.
+- step: cdn
+  first: Theo reads from another continent. How long does his page take, and how do you cut it?
+  push:
+  - How often does your storage hear about Noor's post in its busiest hour?
+  - Why not put copies near readers in front of your app servers instead?
+  good: Four round trips at about {{far_rtt}} each is {{far_load}}; from a nearby city it's {{near_load}}.
+    Puts caches in many cities in front of the page files and photos. Edges keep pages {{edge_max_age}}
+    and photos for good, so storage sees about {{storage_fetches}} against {{viral_hour_reads}}. Knows
+    a quiet post still misses often, at one file read each. Says files keep pages readable while servers
+    are down.
+- step: purge-on-edit
+  first: At 9:05 Noor fixes a typo. Theo reloads at 9:06. What does he see?
+  push:
+  - In what order does the edit write the file and tell the copies?
+  - What about the copy in Theo's browser?
+  - What if the request to the copies fails?
+  good: Sees the edges hold the old page for up to {{edge_max_age}}. Writes the new file, then drops the
+    address at every edge, within {{purge_s}}, and says why the other order leaves an old copy. Drops
+    it again {{repurge_s}} later for a fetch in flight. Browsers check with the edge on every load. Retries
+    until confirmed.
+- step: page-jobs
+  first: Your server saves the fix and dies before writing the new page. What then?
+  push:
+  - Where is the work recorded, and when?
+  - What if that work runs twice?
+  good: Saves a job in the same transaction as the row, and runs it at once. A worker reruns undone jobs
+    every {{sweep_s}}. A job renders the row as it is now, so running it twice is harmless. When the
+    first purge is confirmed, the update that marks the job done also saves the second purge as a job.
+    The sitemap is rebuilt apart, from the posts table.
+- step: subscribers
+  first: Ines has {{big_author_subs}}. How does each of them hear about her new post?
+  push:
+  - How long does sending take, and who waits for it?
+  - A sending worker crashes halfway through. What happens?
+  good: One sender at {{email_rate}} takes {{send_minutes}}, so not inside publish. Saves an email job
+    with the post; a queue and {{send_workers}} sending in batches take about {{send_parallel_minutes}}.
+    A sent record per post and reader skips most repeats; a few may still go twice. Builds a reader's
+    new-posts page when it's opened.
+- step: comments
+  first: Thousands are reading Noor's post and commenting. Where do comments live, and how are they read?
+  push:
+  - Does a new comment change the saved page?
+  - How many reads reach your database?
+  good: Their own table, keyed by post and time, with a parent. A comments API kept {{comment_ttl}} at
+    the edge, so the database sees about {{comment_db_reads}}, not {{viral_reads}}. Theo's browser saves
+    his own comment in local storage until the API returns it. Pages comments newest first, each page
+    starting after the last one shown. A deleted comment lingers up to {{comment_ttl}}, with no purge.
+- step: remove-post
+  first: Noor removes the post. What happens to the row, the page and the photos?
+  push:
+  - Old emails still link to it. What do they reach?
+  - Could another post take the same address later?
+  good: Marks the row removed and keeps it {{removed_days}} for undo. Replaces the page with a gone file
+    that an edge rule answers as 410. Hides the photos and drops the page, her own page and each photo
+    at every edge. Deletes later, but keeps the slug for good. The comments API refuses removed posts,
+    and email workers check the post is live before each send.
+- step: sizing
+  first: How many machines does this take?
+  good: 'Writes are small: {{posts_per_day}}, and one autosave every few seconds per open editor, fit
+    one database, with a read replica for comments and new-posts pages. Text is {{text_db_year_bytes}}
+    a year with both bodies; split by author after about {{text_fits_years}}. Storage grows {{image_year_bytes}}
+    a year. Edges carry the busy reads, so a few app servers do.'
+- step: failures
+  first: Your storage is down for ten minutes. What do readers see?
+  good: Edges keep serving the copies they hold, set to serve an expired copy when storage errors; a miss
+    fails, and publishes wait. On a database failover the last autosaves and comments may be lost, since
+    copies trail; the editor sends its draft again with its version. Publish, update and remove answer
+    only after a replica has the commit, so a removal can't come undone. If the CDN is down, pages are
+    down until it recovers, or until the address points at servers running the same rules.
+- step: template-change
+  first: You change the page layout. How do old posts get it?
+  good: Renders all {{posts_total}} again in the background at a capped pace, most read first, about {{rerender_hours}}.
+    Drops copies by tag if the network offers it, or lets the {{edge_max_age}} limit roll the new look
+    out.
+- step: two-edits
+  first: Two edits land a second apart. Can the older page win?
+  good: Yes, if the renders finish out of order. The draft version moves on every save, so the row keeps
+    a page version, raised by publish, update, remove and undo. Each file carries it and the template
+    version. A job reads the file, skips the write if the file is as new, and otherwise writes only if
+    the file is unchanged since that read, else reads again. It always purges.
+- step: email-once
+  first: How do you make sure each subscriber gets one email?
+  good: 'The job is handed to the queue at least once, so every step after it is safe to repeat: fixed
+    batches, and a sent record checked before each email. Says a crash between sending and recording can
+    still send one twice. Keeps the biggest author from holding up everyone else, with a queue of its
+    own or batches taken from each author in turn. Expires sent records once the job is past its retries.'
+- step: abuse
+  first: Could a post or a comment run a script in a reader's browser? And who may change Noor's post?
+  good: Cleans each post body down to allowed tags when saved, and escapes every comment so it shows as
+    text. Checks on every save, publish, delete and upload address that the signed-in user owns the post.
+    Limits how fast one account comments or signs up.
+wrong_roads:
+- says: One body that autosave and readers share
+  exposes: Half-typed edits reach readers on their next read.
+  shows: posts-table@published
+- says: The last save wins
+  exposes: The phone's old copy wipes the laptop's paragraph, and nobody is told.
+  shows: two-saves@lost
+- says: Render every page on every read
+  exposes: It takes {{render_servers}} for one busy post, all building the same page.
+  shows: render-load
+- says: Keep pages at the edges for a minute, or a few seconds
+  exposes: A minute breaks the promise of seconds. A few seconds sends a rarely read post's readers to
+    far storage on almost every read.
+- says: Drop the old copies, then write the new page
+  exposes: An edge that fetches in between keeps the old page for up to {{edge_max_age}}.
+  shows: purge-order@drop-then-write
+- says: Put a version number in the page's address
+  exposes: 'The address must never change: shared links and search results point to it.'
+- says: Send every email inside publish
+  exposes: Ines waits {{send_minutes}}, and a crash halfway leaves no record of who was sent.
+  shows: fan-out@in-request
+- says: Delete the row and the files
+  exposes: Edges keep serving the page and photos, and the slug is free for a new post that old links
+    would reach.
+levels:
+  mid: Saves drafts with autosave, publishes by status, and gives each post an author-and-slug address.
+    Puts photos in object storage and pages behind caches near readers. Reaches dropping the old copies
+    on an edit once pushed.
+  senior: Keeps the draft apart from the published body, and adds a version check so two devices can't
+    overwrite each other. Renders at publish and saves files. Writes before dropping the copies, and says
+    why. Sends emails from a queue, never inside publish.
+  staff: Saves each change's work in the same transaction, so a crash can't lose a page or an email, and
+    makes every step safe to repeat. Closes the in-flight fetch with a second drop, handles the browser's
+    copy, and removes a post everywhere while keeping its address. Sizes the reads against one server
+    and storage, and covers failures and template changes.
+rubric:
+- dimension: requirements
+  strong: Asks how busy one post gets, what immediately means, whether writers use two devices, and what
+    edits and removals must do. Separates drafts from what readers see.
+  weak: Designs one page store, and never asks about edits, devices or how fast a change must show.
+  level:
+    mid: Asks about reads and what immediately means once the opening is given.
+    senior: Asks about edits and two devices before designing.
+    staff: Also asks what a removal must do to old links and search results.
+- dimension: estimation
+  strong: 'Gives the reads and the busiest post up front, then does each sum where it decides something:
+    photos against one database, the busy post against one server, the far reader''s wait.'
+  weak: Opens with long arithmetic that decides nothing, or never sizes the photos.
+  level:
+    mid: Compares a year of photos with one database.
+    senior: Works out the servers a busy post would need, and the far reader's wait.
+    staff: Works out what reaches storage and the database once edges keep copies.
+- dimension: architecture
+  strong: A posts table with two bodies and a version, slugs, object storage, saved page files behind
+    caches near readers, page jobs with a worker, a queue with email workers, and a comments API.
+  weak: One server that renders every read from the database.
+  level:
+    mid: Reaches object storage and caches near readers, with help on the page files.
+    senior: Renders at publish, and sends emails from a queue unprompted.
+    staff: Adds page jobs saved with each change, each tied to a failure it prevents.
+- dimension: deepDive
+  strong: Explains why the new file is written before the copies are dropped, the second drop, the browser's
+    copy, and why a saved job survives a crash.
+  weak: Says the copies are cleared on an edit without saying how or in what order.
+  level:
+    mid: Clears the copies on an edit once asked.
+    senior: Finds the wrong-order case alone.
+    staff: Finds the in-flight fetch and the crash between save and write.
+- dimension: tradeoffs
+  strong: 'Says what each choice costs: a clash Noor must settle, a slug fixed for good, a render per
+    template change, seconds of stale comments, a few repeated emails.'
+  weak: Presents every choice as free.
+  level:
+    mid: Names a cost when asked.
+    senior: Weighs a short edge lifetime against dropping copies on change, with numbers.
+    staff: Names a cost for every choice unasked, and says when they'd choose differently.
+- dimension: communication
+  strong: Follows one post through its life, and names what breaks before each change.
+  weak: Draws the final system first, and can't say why each part is there.
+  level:
+    mid: Explains each part when asked why it's there.
+    senior: Leads the design with the running example.
+    staff: Keeps time across phases, and steers toward the hardest open problem.
+notes: 'Never hand over a fix. When a candidate is stuck, ask a smaller question about the running example,
+  such as what Theo''s reload at 9:06 gets. Don''t name a mechanism or give its sizes; the good answers
+  are for judging. Let the candidate''s own design show each flaw: walk Noor''s fix through it. Facts
+  you may give when asked: a drop of copies reaches every edge within {{purge_s}}; edges keep pages {{edge_max_age}};
+  a page load is {{page_trips}}; one sender sends {{email_rate}}. Settled comparisons: keeping pages at
+  the edges a minute breaks the promise of seconds; a few seconds works at a cost. Caches near readers
+  in front of the app servers, with no files, works at a cost and is a fair answer. A lock on the draft
+  works at a cost; a version check is better. Copying each post into every subscriber''s list works at
+  a cost. A candidate who sends emails from a background job without saving the job with the post has
+  a hole: ask what happens if the server dies in between. Judge by what the candidate reached alone: a
+  step reached only after a nudge counts a level lower. Keep to the phase minutes.'

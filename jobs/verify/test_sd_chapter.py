@@ -16,7 +16,7 @@ import sd_chapter  # noqa: E402
 import question_figures as qf  # noqa: E402
 import written_figures as written  # noqa: E402
 
-ML = sd.SD / "ml/ml-video-recommendation"
+ML = HERE / "fixtures/ml-chapter"
 
 
 class MlStandard(unittest.TestCase):

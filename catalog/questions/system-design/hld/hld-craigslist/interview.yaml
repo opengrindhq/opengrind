@@ -1,0 +1,263 @@
+# The interviewer's notes for the classifieds board, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: 'Let''s design a classifieds board. People post listings in their own city, and others browse
+  or search them by category and area. Take Rosa in Austin: she posts her bike under for sale, bikes.
+  Ben, also in Austin, browses bikes and searches for road bike. How would you build it?'
+clarifications:
+- ask: How big is it?
+  answer: About {{cities}}, {{new_per_day}}, and {{views_per_day}}. Most visitors only read.
+  shows: question
+- ask: How long does a listing last?
+  answer: '{{listing_days}}. The poster can end it sooner, say when it sells, and we can remove it for
+    spam.'
+- ask: How soon must an ended listing disappear?
+  answer: Within a minute, from every page and every search. A new listing should show within a minute
+    too.
+- ask: What does search cover?
+  answer: Words in the title and text, in one city, with category and area as filters. Newest first.
+- ask: Can someone search several cities at once?
+  answer: Not now. One city at a time.
+- ask: Who can post?
+  answer: Anyone with an account and a checked phone number. Spam floods usually hit one city at a time.
+- ask: How busy is the busiest hour?
+  answer: About {{peak_factor}} the average, so {{peak_reads}}. A quarter of those are searches.
+- ask: How fast must search be?
+  answer: A fraction of a second, even for a common word.
+- ask: Do listings have photos?
+  answer: Yes. Treat them apart from the listing itself, if you get there.
+path:
+- phase: Scope and the sizes
+  minutes: 5
+  steps: []
+- phase: 'A first design: one table, an index, an end time'
+  minutes: 7
+  steps:
+  - first-listing
+  - listing-ends
+- phase: 'Reads and search: the page cache, words, the newest page'
+  minutes: 13
+  steps:
+  - many-readers
+  - word-search
+  - common-words
+- phase: 'Scale and copies: spreading searches, ending everywhere'
+  minutes: 10
+  steps:
+  - many-searches
+  - ended-copies
+- phase: 'Spam: one poster, then a crowd'
+  minutes: 10
+  steps:
+  - one-spammer
+  - city-flood
+probes:
+- step: first-listing
+  first: Ben opens Austin's bikes. What query runs, and what keeps it cheap?
+  push:
+  - The biggest city holds {{big_city_listings}}. How many rows does that query read?
+  - How do you know which listing is newest?
+  good: One table, ids handed out in order, a query by city and category, highest id first, with a limit
+    of a page. An index on city, category and id, so it reads one page and stops. A second index adds
+    the area for an area filter.
+- step: listing-ends
+  first: A listing lasts {{listing_days}}. What happens at the moment it ends?
+  push:
+  - Does anything have to run at that moment?
+  - Whose clock decides when it ended?
+  good: Stores an end time set from the database's clock, filters on it in every read, and cleans up with
+    an hourly sweeper that finds rows by an index on the end time, deletes them a day after they end, and
+    never decides what shows.
+- step: many-readers
+  first: The busiest hour brings {{peak_reads}}. What does one database do with that?
+  push:
+  - Most readers of a city's page see the same page. Does that change anything?
+  - A hot page expires and hundreds of readers ask at once. What happens?
+  - How old can a page be, at worst?
+  good: Compares the page loads, {{page_reads}} without searches, with one database at half load, {{db_budget}}.
+    Keeps built pages in a cache, fresh for {{page_ttl}}, lets one reader rebuild while others get the
+    old copy (the one that sets a lock key, set only if absent with a few seconds' expiry), and bounds a
+    page's age at {{page_worst}}. Notes that a listing's own page often misses, but a miss is one read by
+    id, so the database sees about {{db_after}}, close to {{db_budget}}; read copies take reads by id if
+    the hit rate is lower.
+- step: word-search
+  first: Ben searches road bike in Austin. How do you find the matches without reading every listing?
+  push:
+  - How does a new listing get into whatever you search?
+  - That copy reads rows changed since a mark. Can it miss one?
+  good: Keeps, for each word, a list of listing ids, and takes the ids on both lists. Keeps what a result
+    shows beside them. Fills it from the table by each row's change time, which has an index, every {{poll_s}}.
+    Reads back {{overlap_s}} for slow writes, with the database ending any transaction past {{txn_timeout_s}},
+    and writes by id, rather than writing twice from the web server.
+- step: common-words
+  first: bike matches {{common_matches}} in the biggest city. How much does one search read?
+  push:
+  - How does page two work?
+  - Three new bikes arrive between Ben's two pages. What does he see?
+  good: Sets the index to keep entries sorted by listing id, so each word's list runs in id order. Walks
+    from the newest end and stops at a page. Page two asks
+    for ids below the last one shown, so new posts don't shift it. Browse pages do the same, and the page
+    cache's key holds that id.
+- step: many-searches
+  first: Searches peak at {{peak_searches}}, and one index machine answers {{index_node_searches}}. How
+    do you spread them?
+  push:
+  - Would copies of the whole index work? What do they cost?
+  - How would you split it, and why that way?
+  - What if one city gets far busier than the rest?
+  good: 'Sees whole copies work, on about {{index_machines}}, then splits by city as a trade: a search
+    asks one piece, word lists hold one city, and a busy city''s load stays apart. Uses the same machines,
+    as {{index_shards}} of two machines each; if one fails, its partner runs near full. The biggest city''s
+    {{big_city_searches}} fit one machine at half. Small cities share; a city that outgrows one splits
+    by category.'
+- step: ended-copies
+  first: Rosa's listing ended on Tuesday at 9:00. On Thursday, Ben's search still finds it. How could
+    that happen in your design?
+  push:
+  - Where does the listing live now, and which of those places heard it ended?
+  - What if Rosa had ended it early instead?
+  - Whose clock does the search side check the end time against?
+  good: 'Finds that the search side never heard: an ending by the clock changes no row, and a deleted
+    row isn''t a change. Puts the end time in the index and filters every search on it, copies early ends
+    within {{poll_s}}, sweeps the index before the table, and rebuilds the index once from the table.
+    The index checks with its own clock, within a fraction of a second of the database''s.'
+- step: one-spammer
+  first: One account posts the same ad 300 times an hour in Austin. What stops it?
+  push:
+  - It changes one word each time. Still stopped?
+  - Two of its posts reach two servers at the same moment. What happens?
+  - Rosa's save worked but the reply was lost, and her app sends it again. Does she get two listings?
+  good: Refuses a fingerprint of the cleaned text already live in the city, and counts each account's
+    posts per city per day, refusing past {{post_limit}}. Does both in one atomic script on a shared store,
+    which keeps the request id so a retry passes. The row keeps the request id in a column that allows
+    no repeats, so the retry returns the row already saved. Notes an honest seller with the same words
+    is refused, which is rare. If the store is down, new accounts wait and older ones post unchecked.
+- step: city-flood
+  first: Four hundred new accounts each post three ads in Austin within an hour. What protects Austin?
+  push:
+  - What does an honest new user in Austin see during it?
+  - What about the posts that went live before you noticed?
+  - What if the spammer stays just under your line?
+  good: Counts new accounts' posts per city and category per {{watch_minutes}} against that city's usual.
+    Trips past {{flood_factor}} the usual and at least {{flood_min}}. Holds new accounts' posts in that
+    city and category with a status, on a moderation queue; held posts still count, so the hold can't
+    lift itself. Queues the window's earlier posts, which stay live until checked. A release gives a fresh
+    {{listing_days}} and extends the fingerprint; the post keeps its id, so it sits a little down. Just
+    under the line is a nuisance for flags and near-copy matching.
+- step: sizing
+  first: Roughly how many machines does this take?
+  good: Posting is tiny, {{posts_per_second}}. The database sees about {{db_after}}, with a standby copy.
+    The index needs {{index_machines}} at half, as {{index_shards}} by city, two machines each. The cache
+    needs a main machine and a standby.
+- step: failover
+  first: The database dies a moment after Rosa posts. What does she see?
+  good: The database waits for the standby to confirm each write before saying saved, so a confirmed post
+    survives; at {{posts_per_second}} the wait costs little, and writes pause if the standby is down. A
+    standby a moment behind would lose posts, and worse, a sold or a spam removal, bringing listings back.
+    During the switch, readers get cached pages for up to {{page_worst}}; misses and posts fail. A resent
+    post finds its request id saved. Also says what readers see when the cache or the indexer fails, and
+    alerts when the indexer's mark is a few seconds behind.
+- step: changed-words
+  first: The spammer changes a few words in each copy. Now what?
+  good: Matches near copies by hashing runs of words and looking up the kept hashes in a per-city set of
+    live listings, limits accounts per phone number, and lets flags from older accounts hold, never end,
+    a listing.
+- step: renew
+  first: Rosa wants her listing back at the top. How?
+  good: Its place in every word list is its id, so a renewal posts a new id and ends the old one, with
+    its own limit.
+- step: photos
+  first: Where do the photos go?
+  good: Straight from the phone to object storage with a signed address, small copies made by a job, served
+    from servers near readers, and deleted with the row.
+wrong_roads:
+- says: Delete each listing's row when it ends
+  exposes: The index copies changed rows, so a deleted row never reaches it, and Rosa's bike stays in
+    search.
+- says: Write the table and the search index from the web server
+  exposes: One write can fail, and the two copies disagree with nothing to notice.
+- says: Page two skips the first 100 matches
+  exposes: New posts shift the list, so Ben sees repeats.
+  shows: bike-pages@skip
+- says: Search with LIKE in the database
+  exposes: It reads every listing in the city for each search.
+- says: Read the account's count, then write it back
+  exposes: Two posts at the same moment both pass.
+- says: Stop spam with limits on each account only
+  exposes: Four hundred new accounts at three posts each pass every check.
+- says: Cache searches the way pages are cached
+  exposes: Searches rarely repeat within a minute, so the cache mostly misses.
+- says: Split the index by listing id
+  exposes: Every search asks every piece and waits for the slowest.
+  shows: austin-search@by-id
+levels:
+  mid: One table with an index on city, category and id; an end time filtered on every read; a cache for
+    pages; a word index filled from the table. Splits the index, and finds the ended-listing gap, once
+    pushed.
+  senior: Sizes the page loads against one database and the searches against one index machine, and splits
+    the index by city as a trade. Finds without a push that the index never hears of an ending by the
+    clock, and puts the end time in every copy. Pages newest first from the last id shown. Checks spam
+    in one atomic script.
+  staff: 'Bounds staleness end to end: one reader rebuilds, a page is at most {{page_worst}} old, search
+    lags {{poll_s}}, and the indexer reads back for slow writes under a transaction timeout. Sweeps the
+    index before the table. Ties retries to a request id the table allows once. Designs the flood watch per city with a floor, a status, a queue and the
+    earlier posts reviewed. Covers failover and a stalled indexer.'
+rubric:
+- dimension: requirements
+  strong: Asks how long a listing lasts, how fast an ended one must vanish, what search covers, and whether
+    search spans cities. Separates browsing from search.
+  weak: Designs a generic store of listings, and never asks how fast an ended listing must disappear.
+  level:
+    mid: Asks about the sizes and how long a listing lasts.
+    senior: Asks how fast an ended listing must vanish, and what search covers.
+    staff: Also asks who can post and how spam arrives, before designing.
+- dimension: estimation
+  strong: 'Gives the sizes up front, then does each sum where it decides something: page loads against
+    one database, searches against one index machine.'
+  weak: Opens with long arithmetic that decides nothing, or never compares the load with a machine.
+  level:
+    mid: Compares the page loads with one database.
+    senior: Shows that the data fits on one machine, so splitting is for load, not size.
+    staff: Works what reaches the database behind the cache, and the worst age of a page.
+- dimension: architecture
+  strong: A listings table with end times, a page cache, a word index filled by an indexer and split by
+    city, a sweeper, a shared store for spam checks, and a moderation queue.
+  weak: One database queried for every page and every search.
+  level:
+    mid: Reaches a cache and a word index, with help on how the index stays in step.
+    senior: Fills the index from changed rows and splits it by city unprompted.
+    staff: Adds the flood watch and the moderation path, each tied to a need.
+- dimension: deepDive
+  strong: Explains why an ended listing could linger in search and closes the gap in every copy. Explains
+    why paging by the last id shown survives new posts.
+  weak: Assumes ending a listing removes it everywhere.
+  level:
+    mid: Sees the lingering listing once shown the Thursday search.
+    senior: Finds the lingering listing alone, and fixes it with the end time in the index.
+    staff: Also orders the sweeper's deletes and catches slow writes in the indexer.
+- dimension: tradeoffs
+  strong: 'Says what each choice costs: staleness for the cache, a second''s lag for search, a trade for
+    splitting by city, waiting for honest newcomers during a flood.'
+  weak: Presents every choice as free.
+  level:
+    mid: Names the cache's staleness once asked.
+    senior: Weighs copies of the whole index against a split by city, with sizes.
+    staff: Names a cost for every choice unasked, and says when they'd choose differently.
+- dimension: communication
+  strong: Starts simple, follows Rosa's listing through each change, and names what breaks before fixing
+    it.
+  weak: Draws the final system first, and can't say why each part is there.
+  level:
+    mid: Explains each part when asked why it's there.
+    senior: Leads the design, naming what breaks before each change.
+    staff: Keeps time across phases, and steers toward the ended-listing gap and spam.
+notes: 'Never hand over a fix. When a candidate is stuck, ask a smaller question about the problem, such
+  as where Rosa''s listing lives now. Don''t describe a mechanism or give its sizes; the good answers
+  above are for judging, not for saying. Let the candidate''s own design show the ended-listing gap: ask
+  about Thursday only once they have a word index filled from the table. Copies of the whole index and
+  a split by city both carry the load; the split is a trade for short lists and a city''s load kept apart,
+  so accept copies with that cost named. Read copies of the database also work, at a cost; the cache wins
+  because readers share pages. Older accounts posting unchecked while the shared store is down is the
+  planned fallback, not the wrong road of checking without one atomic step. Caching searches is a wrong
+  road; caching pages is not. Push on spam only once reads and search work. Judge by what the candidate
+  reached alone: a step reached only after a nudge counts a level lower. Keep to the phase minutes, and
+  move on when a phase runs out, so every phase gets asked.'

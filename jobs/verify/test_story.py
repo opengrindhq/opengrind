@@ -132,6 +132,14 @@ class Story(unittest.TestCase):
         self.edit("interview.yaml", "Design a counter", "Design a batching counter")
         self.refused("says 'batching', which terms.yaml holds back")
 
+    def test_a_story_without_a_room_file_is_refused(self):
+        for name in ("lesson.yaml", "interview.yaml", "practice.yaml"):
+            with self.subTest(name):
+                kept = (self.tmp / name).read_text()
+                (self.tmp / name).unlink()
+                self.refused(f"{name} is missing")
+                (self.tmp / name).write_text(kept)
+
     def test_the_lesson_has_every_step(self):
         self.edit("lesson.yaml", "  - step: read-cache", "  - step: batch")
         self.refused("lesson.yaml steps: one for each outline step")
