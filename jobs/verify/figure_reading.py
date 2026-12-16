@@ -1790,9 +1790,10 @@ def figure_parts(fig, base, parts, groups, first):
         for j, h in enumerate(body.get("columns", [])):
             heads.append(parts.add(f"{p}/columns/{j}", "heading", None, [f"*/{j}"], h or None, group=first, list_path=f"{p}/columns", index=j))
         rows = body.get("rows", [])
-        # A grid's rows can name no group: with two groups or more they are the grid's second group (figure.json reveal.order).
+        # A grid's rows can name no group: under column headings or an index, with two groups or more, they are the grid's second
+        # group; with neither they are its first (figure.json reveal.order).
         own = fig.get("reveal", [])
-        row_group = group_index(groups, {"reveal": own[1]["id"]}, first) if len(own) >= 2 else first
+        row_group = group_index(groups, {"reveal": own[1]["id"]}, first) if len(own) >= 2 and (body.get("columns") or body.get("index")) else first
         for r, row in enumerate(body["cells"]):
             rp = f"{p}/cells/{r}"
             gr = parts.add(rp, "gridrow", None, [f"{r}/*"], group=row_group, list_path=f"{p}/cells", index=r)
