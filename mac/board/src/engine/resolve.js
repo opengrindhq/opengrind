@@ -735,7 +735,7 @@ function marksOf(r, resolved, fig, where, taken, out) {
     if (mark.keep && r.state.run) {
       const kept = keptBefore(r, `${where}${i}`, entry);
       if (kept.length) entry.kept = kept;
-      entry.hidden = off || (entry.hidden && !kept.length);
+      entry.hidden = entry.hidden && !kept.length;
     }
     // A mark replaces one of the same id on its own figure; a scene's figures each hold their own (the run view's
     // step-wrote stands on every figure a step writes into).

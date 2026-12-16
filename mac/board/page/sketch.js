@@ -73,7 +73,11 @@ export function lay(figure, { values, figures = [], wide = false, facts = null }
   // The figure's stored marks, placed once over the whole figure: a figure written in stages (or in a look) shows them, each from
   // its own group and the groups of what it marks, until what it marks leaves.
   const marked = (isStaged(figure) || figure.look) && first.marks.length;
-  const placing = marked ? first.marks.filter((m) => !m.hidden).map((m) => ({ ...m, written: m.at, hidden: false, group: m.group })) : [];
+  // Each member of a scene names its own marks, so two members may both have a "span": each is kept apart here, or the
+  // later one's stages would be taken for both.
+  const listed = marked ? first.marks.filter((m) => !m.hidden) : [];
+  const twice = new Set(listed.map((m) => m.id).filter((id, i, ids) => ids.indexOf(id) !== i));
+  const placing = listed.map((m, i) => ({ ...m, id: twice.has(m.id) ? `${m.id}@${i}` : m.id, written: m.at, hidden: false, group: m.group }));
   const placed = placing.length ? placeMarks(laid, placing, { room: "page", resolved: first }) : { items: [] };
   const markSpan = new Map(
     placing.map((m) => {

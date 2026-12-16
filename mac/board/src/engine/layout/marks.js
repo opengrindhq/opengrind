@@ -681,6 +681,20 @@ function facing(env, a, b, text) {
   return null;
 }
 
+/**
+ * The filled boxes that tile `own` side by side in one line, a table row's or column's cells, as [x, y, w, h]; else [own].
+ */
+function cellsOf(laid, own) {
+  const [x, y, w, h] = own;
+  const near = (a, b) => Math.abs(a - b) <= 1;
+  const held = laid.items.filter((it) => it.t === "box" && it.fill && it.x >= x - 1 && it.y >= y - 1 && it.x + it.w <= x + w + 1 && it.y + it.h <= y + h + 1 && !(near(it.w, w) && near(it.h, h)));
+  if (held.length < 2) return [own];
+  const sum = (k) => held.reduce((n, it) => n + it[k], 0);
+  const row = held.every((it) => near(it.y, y) && near(it.h, h)) && Math.abs(sum("w") - w) <= held.length;
+  const column = held.every((it) => near(it.x, x) && near(it.w, w)) && Math.abs(sum("h") - h) <= held.length;
+  return row || column ? held.map((it) => [it.x, it.y, it.w, it.h]) : [own];
+}
+
 const KINDS = {
   // A pointer's words on one line, else a word a line, so they fit the band beside a part and the shaft need not cross
   // the figure's other parts to reach it.
@@ -694,11 +708,15 @@ const KINDS = {
   highlight(env, mark, part, at) {
     // The soft tint a point leaves has a colour of its own, apart from every tone a cue can name (cues.json verbs.point).
     const colour = mark.soft ? "pointed" : tone(mark.tone, "accent");
-    return at.map(({ own, tint }) => {
+    return at.flatMap(({ own, tint }) => {
       // A part that says the shape it is tinted in (a ring's node or line) is tinted in that shape.
-      if (tint) return { t: "line", pts: tint, start: null, end: null, stroke: colour, fill: colour, part, role: "mark" };
-      const box = tintOf(own);
-      return { t: "box", x: box[0], y: box[1], w: box[2], h: box[3], shape: "rect", fill: colour, stroke: colour, part, role: "mark" };
+      if (tint) return [{ t: "line", pts: tint, start: null, end: null, stroke: colour, fill: colour, part, role: "mark" }];
+      // A table's row or column is tinted cell by cell: one tint over the whole row went over its first cell's body and
+      // under the next cells' own fills, so only the first cell showed it.
+      return cellsOf(env.laid, own).map((cell) => {
+        const box = tintOf(cell);
+        return { t: "box", x: box[0], y: box[1], w: box[2], h: box[3], shape: "rect", fill: colour, stroke: colour, part, role: "mark" };
+      });
     });
   },
 

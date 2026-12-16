@@ -1403,6 +1403,22 @@ def check_figures():
     except KeyError:
         pass
 
+    # A walk by change opens at its first watched write: the start shows the arguments and what was set before it.
+    watched = {"format": 1, "solution": "s", "test": "t", "language": "python", "entry": "f", "frames": [
+        {"line": 1, "enter": {"fn": "f", "text": "f(4)", "args": [["n", 4]]}, "set": {"lo": 0}},
+        {"line": 2, "set": {"mid": 2}}, {"line": 3, "set": {"lo": 3}}, {"line": 2, "set": {"mid": 3}}, {"line": 4, "exit": 3}]}
+    by_change = figure_format.replay(watched, {"solution": "s", "steps": "change", "watch": ["mid"]})
+    if len(by_change) != 3 or figure_format.ever_at(by_change[0], "run.n", None) != [4] or figure_format.ever_at(by_change[0], "run.lo", None) != [0] \
+            or figure_format.ever_at(by_change[0], "run.mid", None) or figure_format.ever_at(by_change[1], "run.mid", None) != [2]:
+        fail("a walk by change should open on the state before its first watched write, the arguments shown")
+    # A loop whose first pass starts on the frame that enters the call: the start shows the arguments, and no pass yet.
+    entering = {"format": 1, "solution": "s", "test": "t", "language": "python", "entry": "f", "frames": [
+        {"line": 2, "enter": {"fn": "f", "text": "f([7, 9])", "args": [["xs", {"$": "o1"}]]}, "new": {"o1": {"kind": "list", "items": [7, 9]}}, "loop": 0, "set": {"i": 0}},
+        {"line": 2, "loop": 1, "set": {"i": 1}}, {"line": 3, "exit": None}]}
+    by_loop = figure_format.replay(entering, {"solution": "s", "steps": "loop", "loop": 0})
+    if len(by_loop) != 3 or not figure_format.ever_at(by_loop[0], "run.xs", None) or figure_format.ever_at(by_loop[0], "run.i", None) \
+            or figure_format.ever_at(by_loop[1], "run.i", None) != [0] or by_loop[1]["frames"] != 1:
+        fail("a loop that starts on the frame entering the call should open on the call's arguments")
     # A loop inside a loop: each loop counts its own passes, and a pass of the outer one ends the inner one's count.
     nested = {"format": 1, "solution": "try-every-pair", "test": "example-1", "language": "python", "entry": "pairs", "frames": [
         {"line": 1, "enter": {"fn": "pairs", "text": "pairs([6, 4], [2, 3, 5])", "args": [["first", {"$": "o1"}], ["second", {"$": "o2"}]]},
@@ -1418,6 +1434,8 @@ def check_figures():
     read = lambda step, ref: figure_format.ever_at(inner[step], ref, None)
     if len(inner) != 7 or [read(5, r) for r in ("run.$loop[0]", "run.$loop[1]", "run.$loop", "run.b")] != [[1], [1], [1], [3]] or read(1, "run.$loop[0]") != [0]:
         fail("a step by the inner loop does not read the pass of each loop")
+    if read(3, "run.a") != [6] or read(3, "run.$loop[0]") != [0]:
+        fail("the last inner pass of an outer pass ended on the outer loop's next pass: the outer loop moving on belongs to the next step")
     outer = figure_format.replay(nested, passes["data"]["run"] | {"loop": 0})
     every = figure_format.replay(nested, {k: v for k, v in passes["data"]["run"].items() if k != "loop"})
     if len(outer) != 3 or len(every) != 9 or figure_format.ever_at(every[5], "run.$loop[1]", None) or figure_format.ever_at(every[5], "run.$loop[0]", None) != [1]:
