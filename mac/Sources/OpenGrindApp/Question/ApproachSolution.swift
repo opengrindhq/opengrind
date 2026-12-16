@@ -28,19 +28,23 @@ struct ApproachSolution: Equatable {
     var approaches: [ShownApproach]
     var editorial: String?
     var wrongIdeas: [WrongIdea]
+    /// The figures the editorial places (`<figure data-figure="id"></figure>` on a line of its own), drawn by the build.
+    var figures: [StatementFigure] = []
 
     var isEmpty: Bool { approaches.isEmpty && editorial == nil }
 
-    init(approaches: [ShownApproach], editorial: String? = nil, wrongIdeas: [WrongIdea] = []) {
+    init(approaches: [ShownApproach], editorial: String? = nil, wrongIdeas: [WrongIdea] = [], figures: [StatementFigure] = []) {
         self.approaches = approaches
         self.editorial = editorial
         self.wrongIdeas = wrongIdeas
+        self.figures = figures
     }
 
     /// The published solution, or a dossier's own ladder (your questions) with its Python.
     init(question: CatalogQuestion?, dossier: ProblemDossier?) {
         let text = question?.editorial?.trimmingCharacters(in: .whitespacesAndNewlines)
         editorial = text?.isEmpty == false ? text : nil
+        figures = question?.solutionFigures ?? []
         if let published = question?.solutions?.approaches, !published.isEmpty {
             approaches = published.map {
                 ShownApproach(id: $0.id, name: $0.name, idea: $0.idea, time: $0.time ?? "", space: $0.space ?? "", optimal: $0.optimal,
@@ -137,9 +141,9 @@ enum ApproachPage {
                         approach.space.isEmpty ? nil : "\(e(ApproachSteps.time(approach.space), false)) space"].compactMap { $0 }
             if !cost.isEmpty { out += "<p class=\"chips\">" + cost.map { "<span class=\"chip\">\($0)</span>" }.joined() + "</p>" }
             // The editorial's opening leads the first approach; one that can't be cut per approach is read whole there.
-            if index == 0, let lead { out += MarkdownHTML.render(lead) }
+            if index == 0, let lead { out += StatementHTML.renderPlacing(lead, figures: solution.figures) }
             if let parts, !parts[index].isEmpty {
-                out += MarkdownHTML.render(parts[index])
+                out += StatementHTML.renderPlacing(parts[index], figures: solution.figures)
             } else if parts == nil, index == 0, lead != nil {
                 // Read whole above.
             } else {
@@ -150,7 +154,7 @@ enum ApproachPage {
             }
             if !best { out += code(approach, language: language) }
         case .writeUp:
-            out += "<h2>The solution</h2>" + MarkdownHTML.render(solution.editorial ?? "")
+            out += "<h2>The solution</h2>" + StatementHTML.renderPlacing(solution.editorial ?? "", figures: solution.figures)
         case .code:
             guard let best = ApproachSteps.best(solution) else { return "" }
             let approach = solution.approaches[best]
@@ -241,5 +245,13 @@ enum ApproachPage {
         .mistakes li p { margin: 0; }
         .mistakes .why { color: var(--ink2); font-size: 15px; margin-top: 2px; }
         .mistakes .bugs li { margin-bottom: 8px; }
+        /* A run drawn at every step: the stepper under it (shared/web/story/story.js). */
+        figure.drawn .stepper { display: flex; align-items: center; justify-content: center; gap: 6px; margin-top: 10px; }
+        figure.drawn .stepper button { width: 30px; height: 28px; border-radius: 7px; border: 1px solid var(--rule2); background: var(--paper);
+                                       color: var(--ink); font-size: 13px; line-height: 1; cursor: default; }
+        figure.drawn .stepper button:disabled { opacity: .35; }
+        figure.drawn .stepper .of { font-size: 12.5px; color: var(--ink2); min-width: 86px; text-align: center; font-feature-settings: "tnum"; }
+        figure.drawn svg g[data-in], figure.drawn svg g[data-out] { transition: opacity .25s ease; }
+        @media (prefers-reduced-motion: reduce) { figure.drawn svg g[data-in], figure.drawn svg g[data-out] { transition: none; } }
         """
 }

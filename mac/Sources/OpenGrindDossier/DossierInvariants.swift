@@ -433,7 +433,8 @@ public enum DossierInvariants {
         if !isSlug(figure.id) {
             issues.append(Issue(.error, .invalidID, subject: subject, "a figure's id must be a kebab-case slug"))
         }
-        let result = FigureSanitizer.sanitize(figure.svg)
+        // A figure the catalog's build drew is shown as built (StatementFigure.drawn): no figure classes to keep to.
+        let result = figure.drawn ? FigureSanitizer.Result(clean: figure.svg, problems: [], text: [], styleProblems: []) : FigureSanitizer.sanitize(figure.svg)
         for problem in result.problems {
             issues.append(Issue(.error, .unsafeFigure, subject: subject, "the SVG \(problem)"))
         }

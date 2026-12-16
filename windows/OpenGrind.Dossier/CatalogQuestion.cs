@@ -116,6 +116,11 @@ public sealed partial record CatalogQuestion
         public string? Value { get; set; }
         public bool? Directed { get; set; }
         public List<Mark>? Marks { get; set; }
+        /// A figure the build drew (kind `drawn`): which text places it, `statement` or `solution`, how many steps it has when it
+        /// steps, and where it opens (`start` for a run).
+        public string? At { get; set; }
+        public int? Steps { get; set; }
+        public string? Opens { get; set; }
 
         public sealed record Mark
         {
@@ -133,6 +138,14 @@ public sealed partial record CatalogQuestion
             [JsonConstructor] internal Mark() { }
         }
     }
+
+    /// The figures shown with the statement: all but those the solution's text places.
+    public List<Figure> StatementFigures => [.. (Figures ?? []).Where(f => f.At != "solution")];
+
+    /// The figures the solution's text places, drawn by the build, as its pages show them.
+    public List<StatementFigure> SolutionFigures =>
+        [.. (Figures ?? []).Where(f => f.At == "solution" && f.Kind == "drawn" && f.Svg is not null)
+            .Select(f => new StatementFigure(f.Id, f.Svg!, f.Caption, f.Alt, drawn: true, steps: f.Steps, opens: f.Opens))];
 
     /// `Interview` in Swift.
     public sealed record InterviewType
@@ -386,8 +399,9 @@ public sealed partial record CatalogQuestion
             Interview?.TimePlan ?? TimePlan.Standard45, Interview?.Rubric ?? [], NeverReveal ?? [],
             Interview?.Vocabulary ?? [], Interview?.InterviewerNotes ?? "",
             ProvenanceLine(Provenance), schemaVersion: 2, compare: CompareMode(Compare));
-        dossier.Figures = (Figures ?? []).Select(figure =>
+        dossier.Figures = StatementFigures.Select(figure =>
         {
+            if (figure.Kind == "drawn") return figure.Svg is null ? null : new StatementFigure(figure.Id, figure.Svg, figure.Caption, figure.Alt, drawn: true);
             var svg = figure.Svg;
             if (svg is null && Drawn(figure, signature, tests.Examples) is { } drawn)
             {

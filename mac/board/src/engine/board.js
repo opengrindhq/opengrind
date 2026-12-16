@@ -18,7 +18,7 @@ import { drawnFor } from "./layout/shown.js";
 import { accented } from "./layout/system.js";
 import { changeFigure, changed, diagramOf, focused, groupsOf, kept, openedFigure, stageChange } from "./classmap.js";
 import { reportText, valuesOf } from "./report.js";
-import { heldBack, joinArrows, liveTargets, resolve } from "./resolve.js";
+import { heldBack, joinArrows, liveTargets, needsRun, resolve } from "./resolve.js";
 import { revealPlan } from "./reveal.js";
 import { chooseSteps, playRun } from "./run.js";
 import { checkNote } from "./notecheck.js";
@@ -598,6 +598,8 @@ export function createBoard({ layout, placeMarks, check, host: realHost, measure
     const source = stored(id);
     const current = onBoard(id);
     if (!source && !current) no("bad-target", `no figure named ${id} is on the menu or was made: the menu has ${[...menu.keys()].join(", ") || "nothing"}`, { at: id });
+    // A stored figure of a run the page holds goes up stepped, as the run on the board (figure.json engine.noRun).
+    if (source && needsRun(source.figure)) return showRun(source.figure, id);
     if (current && (!source || current.figure === source.figure)) {
       revive(current);
       // The map stays whole once shown whole: a group shown again is lit, all lights nothing (figure.json engine.map).
@@ -632,6 +634,39 @@ export function createBoard({ layout, placeMarks, check, host: realHost, measure
     effect(current ? "replaced" : "made", id, current ? { parts } : {});
     lightTied(shown);
     return `showed ${id}`;
+  }
+
+  /**
+   * show of a stored figure bound to a run (data.run) the page holds: the figure laid out over every step of that run, put up
+   * at its start as the run on the board, so step moves it (figure.json engine.noRun, engine.step). Its walk is the figure's
+   * own (data.run steps, loop, fn, watch), else the held run's. It takes off the run on the board and the figure under its id.
+   */
+  function showRun(figure, id) {
+    const spec = figure.data?.run ?? {};
+    const test = spec.test ?? figure.data?.test ?? session?.facts?.example?.id ?? null;
+    const key = runKey(spec.solution, test);
+    const held = runs.get(key);
+    if (!held) no("unbound-name", `this board holds no run of ${spec.solution} on ${test}`, { at: "data.run" });
+    const walk = spec.steps ? Object.fromEntries(["steps", "loop", "fn", "watch"].filter((k) => spec[k] !== undefined).map((k) => [k, spec[k]])) : held.walk;
+    let play;
+    try {
+      play = playRun({ ...held, walk });
+    } catch (error) {
+      no("bad-target", `the run of ${spec.solution} on ${test} does not replay: ${error.message}`, { at: "data.run" });
+    }
+    const prep = prepareStepped({ figure, session: resolveSession(), play, layout, check, room: room(), measure });
+    if (prep.refuse) no(prep.refuse.code, prep.refuse.hint, sizeOf(prep.refuse));
+    const off = board.filter((e) => (current && e.runKey === current.key) || e.id === id);
+    const where = off.length ? originOf(off[0]) : null;
+    for (const e of off) host.remove(e.id);
+    board = board.filter((e) => !off.includes(e));
+    current = { key, id, run: held, play, about: [], k: 0, wrong: isWrong(held) };
+    const entry = steppedEntry(prep, id, "menu", where);
+    board.push(entry);
+    draw(entry);
+    focus = id;
+    effect("made", id);
+    return `put up ${id}, the run of ${spec.solution} on ${test}, step 0 of ${play.last}`;
   }
 
   /**
