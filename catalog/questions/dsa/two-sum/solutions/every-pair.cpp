@@ -7,7 +7,8 @@ public:
         int n = (int)nums.size();
         for (int i = 0; i < n; i++) {
             for (int j = i + 1; j < n; j++) {
-                if (nums[i] + nums[j] == target) {
+                int total = nums[i] + nums[j];
+                if (total == target) {
                     return {i, j};
                 }
             }
