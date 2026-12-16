@@ -1,0 +1,186 @@
+format: 1
+tables:
+  dataset: mixed-shares
+  queries:
+    musicians: SELECT musician_id, stage_name FROM musicians ORDER BY musician_id
+    requests: SELECT musician_id, outcome FROM hold_requests ORDER BY request_id
+    inner_rows: |
+      SELECT m.stage_name, h.outcome
+      FROM musicians m JOIN hold_requests h ON h.musician_id = m.musician_id
+      ORDER BY m.musician_id, h.request_id
+    left_rows: |
+      SELECT m.stage_name, h.outcome
+      FROM musicians m LEFT JOIN hold_requests h ON h.musician_id = m.musician_id
+      ORDER BY m.musician_id, h.request_id
+    flagged: |
+      SELECT m.stage_name, h.outcome, CASE WHEN h.outcome = 'confirmed' THEN 1 ELSE 0 END
+      FROM musicians m LEFT JOIN hold_requests h ON h.musician_id = m.musician_id
+      ORDER BY m.musician_id, h.request_id
+    buckets: |
+      SELECT m.stage_name, SUM(CASE WHEN h.outcome = 'confirmed' THEN 1 ELSE 0 END), COUNT(h.request_id)
+      FROM musicians m LEFT JOIN hold_requests h ON h.musician_id = m.musician_id
+      GROUP BY m.musician_id, m.stage_name ORDER BY m.musician_id
+    bare: |
+      SELECT m.stage_name, COUNT(h.request_id),
+             ROUND(1.0 * SUM(CASE WHEN h.outcome = 'confirmed' THEN 1 ELSE 0 END) / COUNT(h.request_id), 2)
+      FROM musicians m LEFT JOIN hold_requests h ON h.musician_id = m.musician_id
+      GROUP BY m.musician_id, m.stage_name ORDER BY m.musician_id
+    guarded: |
+      SELECT m.stage_name, COUNT(h.request_id),
+             CASE WHEN COUNT(h.request_id) = 0 THEN 0
+                  ELSE ROUND(1.0 * SUM(CASE WHEN h.outcome = 'confirmed' THEN 1 ELSE 0 END) / COUNT(h.request_id), 2) END
+      FROM musicians m LEFT JOIN hold_requests h ON h.musician_id = m.musician_id
+      GROUP BY m.musician_id, m.stage_name ORDER BY m.musician_id
+    thirds_whole:
+      dataset: rounding-thirds
+      sql: |
+        SELECT m.stage_name,
+               SUM(CASE WHEN h.outcome = 'confirmed' THEN 1 ELSE 0 END) / COUNT(h.request_id)
+        FROM musicians m LEFT JOIN hold_requests h ON h.musician_id = m.musician_id
+        GROUP BY m.musician_id, m.stage_name ORDER BY m.musician_id
+    thirds_round:
+      dataset: rounding-thirds
+      sql: |
+        SELECT m.stage_name,
+               ROUND(1.0 * SUM(CASE WHEN h.outcome = 'confirmed' THEN 1 ELSE 0 END) / COUNT(h.request_id), 2)
+        FROM musicians m LEFT JOIN hold_requests h ON h.musician_id = m.musician_id
+        GROUP BY m.musician_id, m.stage_name ORDER BY m.musician_id
+    result: |
+      SELECT m.musician_id AS musician_id,
+             m.stage_name AS stage_name,
+             CASE WHEN COUNT(h.request_id) = 0 THEN 0
+                  ELSE ROUND(1.0 * SUM(CASE WHEN h.outcome = 'confirmed' THEN 1 ELSE 0 END) / COUNT(h.request_id), 2)
+             END AS confirmed_share
+      FROM musicians m
+      LEFT JOIN hold_requests h ON h.musician_id = m.musician_id
+      GROUP BY m.musician_id, m.stage_name
+      ORDER BY m.musician_id
+  answer: result
+figures:
+  - id: meet
+    title: Which requests belong to which musician
+    look: sketch
+    figures:
+      - id: people
+        form: grid
+        title: musicians
+        reveal: [{id: people, role: setup, label: the musicians}]
+        grid:
+          style: table
+          columns: [musician_id, name]
+          tones: [{is: Mira, tone: c1}, {is: Sol, tone: c2}, {is: Ivo, tone: c3}]
+          from: {each: "{{given.musicians}}", pick: ["[0]", "[1]"]}
+      - id: asks
+        form: grid
+        title: hold_requests
+        reveal: [{id: asks, role: setup, label: "the requests, with an arrow where musician_id matches"}]
+        grid:
+          style: table
+          columns: [musician_id, outcome]
+          from: {each: "{{given.requests}}", pick: ["[0]", "[1]"]}
+    joins:
+      - {from: people, to: asks, "on": {from: musician_id, to: musician_id}}
+    rows: [[people, asks]]
+  - id: kept-or-lost
+    title: The same join, kept or lost
+    look: sketch
+    figures:
+      - id: inner
+        form: grid
+        title: Plain join
+        reveal: [{id: inner, role: setup, label: "a plain join: one row for each request"}]
+        grid:
+          style: table
+          columns: [name, outcome]
+          tones: [{is: Mira, tone: c1}, {is: Sol, tone: c2}, {is: Ivo, tone: c3}]
+          from: {each: "{{given.inner_rows}}", pick: ["[0]", "[1]"]}
+      - id: outer
+        form: grid
+        title: Left join
+        reveal: [{id: outer, role: answer, label: "a left join: the musician with no request stays"}]
+        grid:
+          style: table
+          columns: [name, outcome]
+          tones: [{is: Mira, tone: c1}, {is: Sol, tone: c2}, {is: Ivo, tone: c3}, {is: "NULL", tone: muted}]
+          from: {each: "{{given.left_rows}}", pick: ["[0]", "[1]"]}
+    rows: [[inner, outer]]
+  - id: buckets
+    title: One bucket for each musician
+    look: sketch
+    figures:
+      - id: rows
+        form: grid
+        title: Rows after the join
+        reveal: [{id: rows, role: setup, label: "the joined rows, with a yes flag on each confirmed one"}]
+        grid:
+          style: table
+          columns: [name, outcome, "yes"]
+          tones: [{is: Mira, tone: c1}, {is: Sol, tone: c2}, {is: Ivo, tone: c3}, {is: "NULL", tone: muted}]
+          from: {each: "{{given.flagged}}", pick: ["[0]", "[1]", "[2]"]}
+      - id: groups
+        form: grid
+        title: After GROUP BY
+        reveal: [{id: groups, role: answer, label: "one row for each musician: the yes total and the request count"}]
+        grid:
+          style: table
+          columns: [name, "yes", total]
+          tones: [{is: Mira, tone: c1}, {is: Sol, tone: c2}, {is: Ivo, tone: c3}]
+          from: {each: "{{given.buckets}}", pick: ["[0]", "[1]", "[2]"]}
+    joins:
+      - {from: rows, to: groups, "on": {from: name, to: name}}
+    rows: [[rows, groups]]
+  - id: zero-guard
+    title: Dividing when a musician has no requests
+    look: sketch
+    figures:
+      - id: plain
+        form: grid
+        title: Divide as it is
+        reveal: [{id: plain, role: setup, label: "the share with no check: a blank for Sol"}]
+        grid:
+          style: table
+          columns: [name, total, share]
+          tones: [{is: "NULL", tone: bad}]
+          from: {each: "{{given.bare}}", pick: ["[0]", "[1]", "[2]"]}
+      - id: checked
+        form: grid
+        title: Check the total first
+        reveal: [{id: checked, role: answer, label: "the same share with a check: Sol shows zero"}]
+        grid:
+          style: table
+          columns: [name, total, share]
+          tones: [{is: Sol, tone: good}]
+          from: {each: "{{given.guarded}}", pick: ["[0]", "[1]", "[2]"]}
+    rows: [[plain, checked]]
+  - id: rounding
+    title: The same division, two ways
+    look: sketch
+    figures:
+      - id: whole
+        form: grid
+        title: Whole numbers
+        reveal: [{id: whole, role: setup, label: "dividing one count by another: every share is cut to a whole number"}]
+        grid:
+          style: table
+          columns: [name, share]
+          from: {each: "{{given.thirds_whole}}", pick: ["[0]", "[1]"]}
+      - id: decimal
+        form: grid
+        title: Decimals, rounded
+        reveal: [{id: decimal, role: answer, label: "a decimal first, then rounded to two places"}]
+        grid:
+          style: table
+          columns: [name, share]
+          from: {each: "{{given.thirds_round}}", pick: ["[0]", "[1]"]}
+    rows: [[whole, decimal]]
+  - id: result
+    form: grid
+    title: Every musician, with a share
+    look: sketch
+    grid:
+      style: table
+      columns: [musician_id, stage_name, confirmed_share]
+      tones: [{is: Mira, tone: c1}, {is: Sol, tone: c2}, {is: Ivo, tone: c3}]
+      from: {each: "{{given.result}}", pick: ["[0]", "[1]", "[2]"]}
+    reveal:
+      - {id: rows, role: answer, label: one row for each musician, each: true}
