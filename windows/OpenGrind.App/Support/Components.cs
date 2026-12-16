@@ -885,29 +885,6 @@ public sealed partial class DeleteButton : UserControl
     }
 }
 
-/// The primary button's surface on a shape that isn't a button's (a start tile): the accent gradient, a top highlight and a glow.
-public static class PrimarySurface
-{
-    public static Grid Make(double radius, Border hoverLayer)
-    {
-        var shape = new CornerRadius(radius);
-        var grid = new Grid();
-        grid.Children.Add(new Border { CornerRadius = shape, Background = Palette.AccentGradient });
-        hoverLayer.CornerRadius = shape;
-        grid.Children.Add(hoverLayer);
-        grid.Children.Add(new Border
-        {
-            CornerRadius = shape, BorderThickness = new Thickness(1),
-            BorderBrush = new LinearGradientBrush
-            {
-                StartPoint = new Windows.Foundation.Point(0.5, 0), EndPoint = new Windows.Foundation.Point(0.5, 0.5),
-                GradientStops = { new GradientStop { Color = Palette.Rgba(255, 255, 255, 0.28), Offset = 0 }, new GradientStop { Color = Palette.Rgba(255, 255, 255, 0), Offset = 1 } },
-            },
-        });
-        return grid;
-    }
-}
-
 /// The secondary button's surface on a shape that isn't a button's: a raised fill, a hairline and a top highlight.
 public static class SecondarySurface
 {

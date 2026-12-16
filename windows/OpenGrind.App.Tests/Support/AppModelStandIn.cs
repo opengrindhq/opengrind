@@ -50,6 +50,9 @@ public sealed partial class AppModel : Observable
 
     /// The solution across the window, and the page's memo.
     public PageSolution? FullSolution { get; set; }
+    /// What the start strip follows, by name only (`StartTile.MayHaveChanged`).
+    public bool CanStartSomethingNew => true;
+    public string? PracticeOpening => null;
     private readonly Dictionary<string, string> memo = [];
     public string? Memo(string key) => memo.GetValueOrDefault(key);
 

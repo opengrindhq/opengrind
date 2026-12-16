@@ -32,6 +32,10 @@ public static class StartTiles
         public static List<StartTile> Shown(List<SessionKind> kinds, bool hasSolution) =>
             [.. StartTile.AllCases.Where(tile => tile.Kind() is { } kind ? kind == SessionKind.Practice || kinds.Contains(kind) : hasSolution)];
 
+        /// Whether this change of the app model can change what a tile starts, so a page draws its strip again: a room opened or closed, or
+        /// Practice opening its room. The Mac's strip follows the model by itself.
+        public static bool MayHaveChanged(string? property) => property is nameof(AppModel.CanStartSomethingNew) or nameof(AppModel.PracticeOpening);
+
         /// Its name as it is read aloud: the mark is part of it.
         public static string Spoken(string title, bool hasAI) => hasAI ? $"{title}, with AI" : title;
     }

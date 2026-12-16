@@ -83,8 +83,9 @@ public sealed partial class QuestionView : UserControl
                 RefreshSide(listed);
             }
         }
-        // Back from the room: a Build question's Practice says Continue while work waits there.
-        else if (IsLoaded && e.PropertyName == nameof(AppModel.Practice) && app.Practice is null && app.Entry(id) is { } left && Head.Content is QuestionHeader) Head.Content = MakeHeader(left);
+        // A room opens or closes over the page, or Practice is opening: what can start changes, and what Practice says with it (Continue, while
+        // a Build question's work waits there).
+        else if (IsLoaded && StartTile.MayHaveChanged(e.PropertyName) && app.Entry(id) is { } left) ShowSolutionTile(left);
         // Back from the whole window: the Solution tile offers to continue from the step the window was on.
         else if (IsLoaded && e.PropertyName == nameof(AppModel.FullSolution) && app.FullSolution is null && app.Entry(id) is { } read) ShowSolutionTile(read);
         // The brief names files and methods, so it follows the language the room would open in.
@@ -360,8 +361,8 @@ public sealed partial class QuestionHeader : UserControl
     private readonly bool hintsFirst;
     private readonly StackPanel topics = new() { Orientation = Orientation.Horizontal, Spacing = 8 };
     private readonly ContentPresenter strip = new() { HorizontalContentAlignment = HorizontalAlignment.Stretch, Margin = new Thickness(0, 16, 0, 0) };
-    /// What the strip on screen says of the solution. The same again draws nothing, so the tile pressed keeps the keyboard.
-    private (bool, bool, bool, string?, string?)? shown;
+    /// What the strip on screen says of the solution, of Practice and of what can start. The same again draws nothing.
+    private (bool, bool, bool, string?, string?, string, bool, string?)? shown;
 
     public QuestionHeader(AppModel app, CatalogEntry entry, bool hintsFirst)
     {
@@ -399,10 +400,13 @@ public sealed partial class QuestionHeader : UserControl
     /// The strip of tiles with the solution as it stands: still being read, there to open, loading, or none.
     public void ShowSolution(SolutionTile? solution, string? resumesAt)
     {
-        var now = (solution is not null, solution?.IsReading == true, solution?.IsOpening == true, solution?.Failure, resumesAt);
+        var now = (solution is not null, solution?.IsReading == true, solution?.IsOpening == true, solution?.Failure, resumesAt, PracticeTitle,
+            app.CanStartSomethingNew, app.PracticeOpening);
         if (now == shown) return;
         shown = now;
-        strip.Content = StartStrip(solution, resumesAt);
+        var next = StartStrip(solution, resumesAt);
+        next.TakeKeyboard(strip.Content as SessionStartStrip);
+        strip.Content = next;
     }
 
     private UIElement TopicsButton()

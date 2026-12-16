@@ -183,6 +183,10 @@ public sealed record SolutionTile(Action Open, bool IsReading = false, bool IsOp
 /// help the person's next step, one quiet line says so (`StartNudge`) and the tile it points at gets an accent rim.
 public sealed partial class SessionStartStrip : UserControl
 {
+    private readonly Dictionary<StartTile, ActionTile> tiles = [];
+    /// The tile the keyboard goes to once this strip is on the page.
+    private (StartTile Tile, FocusState State)? keyboard;
+
     /// `solution` is null where the question has none to read. `practiceTitle` is "Continue" while a Build draft is waiting. `canStart` is
     /// whether a session can start now; the solution is read either way, since reading starts none. `help` is a tile's tooltip; null is its
     /// one-liner.
@@ -195,7 +199,7 @@ public sealed partial class SessionStartStrip : UserControl
             if (tile.Kind() is { } kind)
             {
                 var practice = kind == SessionKind.Practice;
-                row.Children.Add(new ActionTile(tile, facts, practice ? practiceTitle : tile.Title(), practice && practiceIsOpening, nudge?.Kind == kind && !practice,
+                row.Children.Add(tiles[tile] = new ActionTile(tile, facts, practice ? practiceTitle : tile.Title(), practice && practiceIsOpening, nudge?.Kind == kind && !practice,
                     help?.Invoke(kind), () => start(kind)) { IsEnabled = canStart });
             }
             else if (solution is not null)
@@ -207,7 +211,7 @@ public sealed partial class SessionStartStrip : UserControl
                     read.Opacity = 0;
                     AutomationProperties.SetAccessibilityView(read, Microsoft.UI.Xaml.Automation.Peers.AccessibilityView.Raw);
                 }
-                row.Children.Add(read);
+                row.Children.Add(tiles[tile] = read);
             }
         }
         var column = Ui.Column(9, row);
@@ -216,6 +220,27 @@ public sealed partial class SessionStartStrip : UserControl
         Content = column;
         HorizontalContentAlignment = HorizontalAlignment.Stretch;
         IsTabStop = false;
+    }
+
+    /// Takes the keyboard over from the strip this one replaces: a tile pressed keeps it while its spinner comes and goes. Called before that
+    /// strip leaves the page. A strip replaced before it was drawn hands on what it was to have.
+    public void TakeKeyboard(SessionStartStrip? last)
+    {
+        if (last is null) return;
+        keyboard = last.keyboard ?? last.tiles.Where(t => t.Value.FocusState != FocusState.Unfocused)
+            .Select(t => ((StartTile, FocusState)?)(t.Key, t.Value.FocusState)).FirstOrDefault();
+        if (keyboard is not { } held) return;
+        if (!tiles.TryGetValue(held.Tile, out var tile))
+        {
+            keyboard = null;
+            return;
+        }
+        tile.Loaded += (_, _) =>
+        {
+            if (keyboard is null) return;
+            keyboard = null;
+            tile.Focus(held.State);
+        };
     }
 
     private static FrameworkElement FailureLine(string failure)
