@@ -1,0 +1,294 @@
+# The interviewer's notes for Search Ranking, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: Let's design the part of a web search engine that puts the results in order. Take Nila, whose bike chain
+  is rusty. She searches for "remove rust from bike chain", and about a thousand pages match. Which ones should
+  she see first, and how would your system know?
+clarifications:
+- ask: Which part is mine, finding the pages or ordering them?
+  answer: Ordering them. For each search you get about {{candidates}} that match in words or in meaning. The first
+    page shows {{shown}}.
+  shows: question
+- ask: How many searches, and how long may ranking take?
+  answer: About {{searches_per_day}}, and about {{peak_times}} in the busiest hour. Ranking gets {{rank_budget}}
+    of each search.
+- ask: What orders the results today?
+  answer: A formula with weights set by hand. It adds up how well the words match and how trusted the page is.
+- ask: Does anyone judge the results?
+  answer: 'Yes. Trained raters grade pages by written guidelines: {{graded_queries_per_week}}, the top {{pages_per_graded_query}}
+    for each.'
+- ask: What do we log?
+  answer: Every search, the results shown, and every click with its time. You can add what you need.
+- ask: How much does spam matter?
+  answer: A lot. People build pages only to rank. For a common search, a spammy page must never beat a clearly better
+    one.
+- ask: Is it one language?
+  answer: Many languages and countries. Quality must not drop in the smaller ones.
+- ask: Can we experiment on real searches?
+  answer: Yes, on a share of searches or of searchers, for as long as you need.
+- ask: What does one page cost to score?
+  answer: Say {{rich_us}} on one core for a good model, its signals read too, and {{light_us}} for a very small
+    one.
+- ask: Should I design the index, the short text under results, or ads?
+  answer: No. And another service marks pages that must be removed by law.
+path:
+- phase: Scope, the time limit, and who judges results
+  minutes: 6
+  steps: []
+- phase: A first order, a way to score it, and a model
+  minutes: 9
+  steps:
+  - formula
+  - grades
+  - learn-order
+- phase: The cost of the best model
+  minutes: 6
+  steps:
+  - too-slow
+- phase: What visits say, and what they hide
+  minutes: 13
+  steps:
+  - clicks
+  - place
+  - unseen
+  - shown-day
+- phase: Spam, checks before a release, and live tests
+  minutes: 11
+  steps:
+  - limit
+  - groups
+  - live-test
+probes:
+- step: formula
+  first: It's the first day, and you've learned nothing from anyone. What orders Nila's thousand pages?
+  push:
+  - Where does that formula still matter once you have a model?
+  good: 'A formula: how well the words match, rare words counting more, plus trust from links, with weights set
+    by hand. Fast, needs no training, and stays as the order every model must beat. Knows it rewards using the words,
+    not answering.'
+- step: grades
+  first: You change a weight, and Nila's results look better to you. How do you know the change was good?
+  push:
+  - Two orders show the same good pages, in different places. Does your score tell them apart?
+  good: People grade pages by guidelines, and the whole order gets a score, with the top places counting most, against
+    the best possible order. Averaged over many graded searches, common and rare. Knows a page with no grade counts
+    as no use, and that raters aren't searchers.
+- step: learn-order
+  first: You have graded pages and dozens of facts about each. What does your model learn to predict?
+  push:
+  - Why not just predict the grade of each page?
+  - Which grades do you test on?
+  good: 'Which of two pages is better for a search, with pairs counted by how much swapping them moves the score,
+    so the top matters most: a pairwise loss that acts much like a listwise one. Boosted trees, since they mix counts
+    and ages and are quick. Earlier weeks teach, and the newest only judges. Not the chance of a click.'
+- step: too-slow
+  first: How long does your model take to score every page for one search?
+  push:
+  - We could just buy more machines. Would you?
+  - What's the light model judged on?
+  good: '{{one_pass_ms}} on one core, against {{rank_budget}}. Splitting over cores meets the time but keeps {{one_pass_cores}}
+    busy at the peak. A light model beside the pages keeps about {{kept}}, then the full one orders those, at about
+    a sixth of the cost. Runs cores at about half at the peak, so buys twice what''s busy. Judges the light one
+    by how often the full model''s top ten all survive.'
+- step: clicks
+  first: Nila opens the trick page and is back in 6 seconds. Then she opens a guide by a man called Omar and stays.
+    What did you learn about each result?
+  push:
+  - She never scrolled to the fourth result. What does your table say about it?
+  - A short answer under the title helped her, and she didn't open it. What happens?
+  good: 'The trick page was bad and Omar''s guide good: judged by the stay, and by whether she searched again. A
+    result she passed over is a weak no, and one she never scrolled to is unknown. Knows the rules can be wrong,
+    as when the short text already answered, or a quick fact did. Grades count for more than clicks.'
+- step: place
+  first: The shop's page, in second place, gets 11 good visits in a hundred searches. Omar's guide, in third, gets
+    10. Which is better?
+  push:
+  - How would you find out what a place is worth?
+  - Why not shuffle the whole page at random?
+  good: Can't say until the place is taken out. Swaps two neighbours by a coin on a small share of searches, gets
+    a ratio for each pair, and multiplies down. Third gets {{third_place_look}} of first's looks, so Omar's count
+    becomes {{omar_fair}}, against {{shop_fair}} for the shop. Knows a gap this close needs tens of thousands of
+    searches, and raters decide on rare ones. Caps the weights. Measures phones apart.
+- step: unseen
+  first: A mechanic called Ines published a very good page last week. It sits at place 34, and nobody has opened
+    it. What happens to it in your system?
+  push:
+  - She gets one good visit in a week. Is that enough to move her up?
+  - Why not show every new page for a day?
+  good: 'Without help, nothing: no visits, so no label. Shows a random page from further down on {{explore_pct}}
+    of searches, in a low place, with the chance saved. Learns about kinds of pages, since one page is shown only
+    a few times. Raters also read some deeper pages. Limits the weight of one lucky visit.'
+- step: shown-day
+  first: You're building training rows for searches from last month. Where do the facts about each page come from?
+  push:
+  - Ines's page has 300 links today, and had none when it was shown. Which number do you use?
+  good: From the log, saved when the ranker used them, joined to the visit by the search's id. Today's counts hold
+    what happened afterwards, so the model would look good on old searches and fail on new pages. A new fact is
+    logged for some weeks before it can teach. Saves unshown pages on a sample only.
+- step: limit
+  first: The trick page's owner buys links from a hundred new sites, and stretches one tip over many slow screens.
+    What does your system do?
+  push:
+  - Your model gives a flagged page the best score. What does the searcher see?
+  - What if you flagged an honest page?
+  good: Sees that a learned score will be fooled. A separate check looks at where links come from and how pages
+    change. A suspicion is one more fact for the model, and a clear case is flagged and kept off the first page
+    after the model has run. Reviews a sample of flags, and lets owners appeal. Drops near copies, and caps results
+    from one site.
+- step: groups
+  first: Your new ranker scores higher on average over the newest graded week. Do you ship it?
+  push:
+  - For Nila's search it scored lower, and all it did was bring up Ines's page. What happened?
+  - Which searchers could be worse off, with the average up?
+  good: Not yet. Gets grades for the new results nobody judged, since they count as no use. Reads the score by language,
+    by how common the search is, and by kind, and stops on a clear drop in any. Checks known spam. Knows small groups
+    are noisy, needs extra grades there, and tests a small drop again.
+- step: live-test
+  first: Raters like the new order better. What happens before every searcher gets it?
+  push:
+  - You have ten new rankers and little time. How do you choose which to test properly?
+  - The daily retrain can't wait weeks. What does it do?
+  good: First a dry run on copies of live searches, for speed and crashes. Then both rankers fill one page in turns,
+    and good visits are counted for each, which finds a winner with few searches. Then a small share of searchers
+    for at least {{experiment_days}}, counting searches that end well and watching quick returns, speed and complaints.
+    Keeps a few on the old one for longer. A daily retrain gets the offline checks and a day on a small share, with
+    the last version ready to go back to.
+- step: late-parts
+  first: It's the busiest hour, and your best model doesn't answer in time. What does Nila see?
+  good: The light model's order, on time, with the spam rule still applied, and the miss is counted. A slow shard's
+    copy is asked, then we answer without it. Stops calling a model that keeps missing, and tries again after a
+    short rest.
+- step: reads-text
+  first: A teammate wants a large language model to rank everything. What do you say?
+  good: Best at meaning, far too dear for every page. Either a third pass on the top few, inside the full model's
+    time, or offline, grading old results to teach the trees. It's checked against the raters, and has to win its
+    own live test.
+- step: fresh
+  first: A bridge closed an hour ago, and people search for it. Your results are from last year. What do you change?
+  good: Notices a jump in searches and new pages, and marks the search as wanting fresh ones. Age then matters there,
+    and not for a rusty chain. Missing counts are marked missing, not zero. Age runs from a real change to the text.
+    The light model reads age too.
+- step: small-languages
+  first: The score in Konkani, a small language, drops. How do you fix it?
+  good: One shared model with language as a signal, and a meaning signal that works across languages, since one
+    model for each would starve. Trains that signal on pages in both languages, and adds grades there. A model of
+    its own only if a test shows it wins.
+- step: raters
+  first: Two raters give one page a 0 and a 3. What do you do with it?
+  good: A third one settles wide gaps. Searches where people keep disagreeing may be unclear, and count for less.
+    Keeps the version of the guidelines with each grade. If grades and visits disagree over a kind of search, reads
+    a sample, then fixes the rule or the guidelines.
+- step: new-trick
+  first: A new spam trick appears this morning, and no check knows it. What notices, and what stops it today?
+  good: An alarm on many pages from young sites climbing at once, with people coming straight back. Reviewers read
+    a sample and ship a rule with an owner and an end date. The pages join the known spam that every later model
+    is tested on.
+- step: going-stale
+  first: A new model went live an hour ago, and something is off. How do you know, and what do you do?
+  good: Its scores bunch up, or the results change far more than in the dry run. Loads the version before it, light
+    and full together. Compares live facts with those in training every day. If the logs stop, searches go on and
+    no new model ships.
+wrong_roads:
+- says: Trains on clicks as they come
+  exposes: The trick page is clicked most of all, and people leave it in seconds.
+  shows: opens-stays@opens
+- says: Counts every result that wasn't opened as bad
+  exposes: The fourth was below the screen, and the second helped her without a click.
+  shows: one-visit@visit
+- says: Runs the best model on every page that matched
+  exposes: It needs more time than ranking has. Split over cores, it makes the time at about six times the cost.
+  shows: time-cost@every-page
+- says: Compares two pages by their visits, though they sat in different places
+  exposes: More people look at the higher one, so the model learns the old order.
+  shows: same-page-moved
+- says: Makes training rows from today's facts about a page
+  exposes: The row says 300 links, and the page had none when it was shown.
+  shows: two-days@looked-up
+- says: Leaves spam to the model
+  exposes: The owner copies whatever the model rewards, and the page climbs back.
+  shows: trick-returns@back-up
+- says: Ships when the average goes up
+  exposes: The average is mostly common searches in large languages, so a small one can get worse unseen.
+  shows: by-group@average
+- says: Waits for a good new page to earn links by itself
+  exposes: People rarely link to a page they never find, so it stays where it is.
+  shows: nobody-sees
+levels:
+  mid: Starts with a formula, and scores an order with the top counting most. Trains a model on graded pages. Doubts
+    raw clicks, and uses how long people stay. Sees that the best model can't score every page, and puts a cheaper
+    one first.
+  senior: Learns from pairs weighted by place, and judges the light model by what it loses. Measures what a place
+    is worth with small swaps. Trains on facts saved when they were used. Keeps spam out with a rule after the model,
+    and reads results by language and kind of search.
+  staff: Says early that every click comes from the old ranker's own page, and plans for pages nobody has seen.
+    Grades what a new ranker brings up before judging it. Picks between many new rankers quickly and safely, and
+    says what stays unknown, such as pages the light model drops.
+rubric:
+- dimension: framing
+  strong: Says what a good result is before naming a model. Turns it into grades for each page, a score for the
+    whole order, and live searches that end well, with things that must not get worse.
+  weak: Starts with a model, or aims for more clicks.
+  level:
+    mid: Asks who judges results, and how long ranking has.
+    senior: Scores the whole order, with the top counting most.
+    staff: Says where each source of truth misleads, before being asked.
+- dimension: dataAndFeatures
+  strong: Labels a visit by how it went, with unseen results unknown. Takes the place out, and trains on facts saved
+    when they were used. Grades count for more than clicks.
+  weak: Takes clicks as votes, or makes rows from today's facts about a page.
+  level:
+    mid: Uses the length of a visit, not the click.
+    senior: Measures what a place is worth, and saves facts with each search.
+    staff: Plans how pages nobody saw ever get a label, and limits the weight of one lucky visit.
+- dimension: modelChoice
+  strong: Starts with the formula. Learns which of two pages is better, with the top counting most. Works out the
+    cost for one search, and ranks in a light and a full pass.
+  weak: One dear model on every page, or a model named with no reason.
+  level:
+    mid: Picks trees, and can say why they fit.
+    senior: Works out the cost, and judges the light model by what it loses.
+    staff: Places a language model where its cost pays off, or uses it offline to teach.
+- dimension: evaluation
+  strong: Keeps the newest graded week for judging. Grades missing pages, reads each language and kind of search,
+    then compares rankers on one page before an experiment.
+  weak: Trusts one average, or switches everyone at once.
+  level:
+    mid: Keeps the test apart from the training data.
+    senior: Reads results by group, and names what must not get worse.
+    staff: Explains why a better ranker can score lower, and how to choose between many quickly.
+- dimension: servingAndMonitoring
+  strong: Meets {{rank_budget}} with a limit on each pass, and falls back to the light order. Keeps flagged pages
+    off whatever the score. Watches facts and scores, and can go back a version.
+  weak: No answer for a late part, and spam left to the model.
+  level:
+    mid: Has something to show when the best model is late.
+    senior: Puts the spam rule after every model, the fallback included.
+    staff: Plans for tricks nobody has seen, and for logs that stop.
+- dimension: communication
+  strong: Follows one search through the design, says what each choice costs, and takes a push as news.
+  weak: Lists parts and models, with no search and no cost.
+  level:
+    mid: Explains each part clearly.
+    senior: Says what each choice gives up.
+    staff: Leads the talk to where the evidence misleads, and says what stays unknown.
+notes: 'The five pages: the trick page (grade 0, opened by 31 in 100, good visits from 2), the shop (grade 2, second
+  place, 11 good visits), Omar''s guide (grade 3, third place, 10 good visits), a club page (grade 1, fourth, below
+  the screen) and Ines''s page (not graded, place 41 by the formula, 34 once a model reads meaning).
+
+
+  Most candidates reach for clicks at once. Let them, and see whether they doubt them without help. If they reach
+  a model without saying what a good result is, ask how they''d compare two orders.
+
+
+  Some things look alike and aren''t. Splitting the best model over many cores does meet the time: it''s a question
+  of cost, not a mistake. Giving the model the place as a signal helps, but the formula chose every place in the
+  logs, so it still needs swaps. Swapping neighbours measures a place, and can''t help a page that was never on
+  the first page. Showing a deep page now and then is for that.
+
+
+  Giving the spam check''s result to the model is good. Giving it only to the model isn''t: a flagged page must
+  stay off whatever the score.
+
+
+  Don''t drill on the exact loss or a library. Don''t say that Ines''s page is good until they ask what the raters
+  think of it, or until you reach its probe. If they never mention pages nobody has seen, ask that probe with time
+  to spare. It tells levels apart.'
