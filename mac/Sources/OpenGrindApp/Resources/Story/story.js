@@ -11,6 +11,11 @@
 (() => {
   const body = document.body;
   if (!body || body.classList.contains('story')) { return; }
+  // A drawn picture's Expand (the app adds it on the figure) goes at the end of its caption, off the drawing, as on a story page.
+  document.querySelectorAll('figure.drawn').forEach((figure) => {
+    const button = figure.querySelector(':scope > .expand'), caption = figure.querySelector('figcaption');
+    if (button && caption) { caption.appendChild(button); }
+  });
   document.querySelectorAll('figure.drawn[data-steps]').forEach((figure) => {
     const svg = figure.querySelector('svg[data-stages]');
     const count = svg ? (svg.getAttribute('data-stages') || '').split(/\s+/).filter(Boolean).length : 0;
