@@ -29,6 +29,9 @@ public sealed partial class QuestionView : UserControl
     /// Opens the solution across the window, at the place it was left: the Solution tile offers to continue there.
     private readonly SolutionOpener opener;
     private ResizableSplit? split;
+    /// The split, made once: it holds `main` and `side`, which a second split couldn't take while the first still has them (a catalog
+    /// fill finishing under an open page builds it again).
+    private ResizableSplit? made;
     /// A Codebase question's held-back file, read once Solution is pressed and kept while the page is open: pressed again, it opens
     /// at once.
     private Task<CodebaseHeldBack>? heldBack;
@@ -120,11 +123,12 @@ public sealed partial class QuestionView : UserControl
         Head.Content = MakeHeader(entry);
         tabBar = new QuestionTabBar(tab, Counts(), Choose);
         TabBar.Content = tabBar;
-        split = new ResizableSplit(SidePanelWidth.QuestionSide, main, side, () => app.Defaults.QuestionSideWidth, width =>
+        made ??= new ResizableSplit(SidePanelWidth.QuestionSide, main, side, () => app.Defaults.QuestionSideWidth, width =>
         {
             app.Defaults.QuestionSideWidth = width;
             if (!app.Options.IsTour) app.Defaults.Save();
         }, name: "the side panel", trailing: true, hairline: true);
+        split = made;
         Body.Content = split;
         Refresh();
     }

@@ -101,7 +101,7 @@ public sealed partial class AppModel
     {
         await practice.EndCodebaseHelp();
         Log.Notice($"Help turned off on {practice.Problem.Id}");
-        ReloadHistory();
+        _ = ReloadHistory();
     }
 
     /// Turn off help (and Back, and the failure card's Back to practice): the place again, with the code, every language's draft,
@@ -157,7 +157,7 @@ public sealed partial class AppModel
         }
         room.Close();
         Log.Notice($"Help turned off on {attempt.HelpQuestionID}");
-        ReloadHistory();
+        _ = ReloadHistory();
         if (attempt is PracticeModel practice && HelpJoinMark is { } mark)
         {
             HelpJoinMark = null;

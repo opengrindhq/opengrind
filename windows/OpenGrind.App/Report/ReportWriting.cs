@@ -40,7 +40,7 @@ public sealed partial class AppModel
         ForgetReport(id);
         if (HistoryPath.Contains(id)) Back();
         HistoryPath = [.. HistoryPath.Where(open => open != id)];
-        ReloadHistory();
+        _ = ReloadHistory();
     }
 
     /// Writes the report for a saved session that has none, with the report model in today's settings (`SessionStore.WriteReport`: the call is

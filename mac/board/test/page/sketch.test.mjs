@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { drawLaid, lay, sketch } from "../../page/sketch.js";
+import { draw, drawLaid, lay, sketch } from "../../page/sketch.js";
 
 const figure = {
   format: 1,
@@ -218,4 +218,19 @@ test("say.stages writes each reveal group's sentence under the picture, read wit
   assert.deepEqual(words, ["Every row is here: 2 of them.", "Only 1 is kept."]);
   const wrong = lay({ ...steps, say: { stages: { nope: "x" } } });
   assert.deepEqual(wrong.problems, ["say names no reveal group nope"]);
+});
+
+test("every stage keeps its own drawing order, so a tint a later stage adds never covers words drawn earlier", () => {
+  const box = (x, fill) => ({ type: "rectangle", x, y: 0, width: 40, height: 20, strokeColor: "#000000", backgroundColor: fill,
+    fillStyle: "solid", strokeWidth: 1, roughness: 0, seed: 1, opacity: 100 });
+  const word = box(0, "#111111");
+  const tint = box(0, "#ddddff");
+  const other = box(100, "#eeeeee");
+  // Stage 0 draws the word before another part; stage 1 draws that part, then a tint, then the word on it.
+  const { svg } = draw([[word, other], [other, tint, word]], { id: "f", label: "f", ids: ["a", "b"] });
+  // What stage 1 shows, in drawing order: the tint, then the word over it.
+  const shown = [...svg.matchAll(/<g data-in="(\d+)"(?: data-out="(\d+)")?[^>]*>(.*?)<\/g><\/g>|<g transform[^>]*>(.*?)<\/g>/g)];
+  const inStage = (m, s) => (m[1] === undefined ? true : +m[1] <= s && (m[2] === undefined || s < +m[2]));
+  const fills = shown.filter((m) => inStage(m, 1)).map((m) => (m[0].includes("#ddddff") ? "tint" : m[0].includes("#eeeeee") ? "other" : "word"));
+  assert.deepEqual(fills, ["other", "tint", "word"]);
 });
