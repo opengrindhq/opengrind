@@ -10,14 +10,16 @@ A node's link is the only way forward, so save the next node before you change a
 
 1. Show `question`. Which node must end up at the front, and what should the old first node point at?
 2. If you just swapped values, what would it cost, and what did the task ask you to change?
-3. If you change one node's link, what did you need to save first?
-4. What two places do you keep as you walk? Show `flip`, then step through it.
-5. When the walk ends, which node is at the front? Show `old-head` if they return the head.
+3. Turn the first node's link right now. What can you still reach? Show `save-first` up to the lost nodes.
+4. What did you need to save first? Show the rest of `save-first`.
+5. What two places do you keep as you walk? Show `flip`, then step through it: save, turn, move on.
+6. After each pass, what do you get by following links from `previous`? And from `current`? Point at the list under the nodes in `flip`.
+7. When the walk ends, which name is on the new first node? Show `old-head` if they return the head.
 
 ## Traps
 
-- **Returning the old head.** Ask: "Which node has no link after the walk?" Show the old-head picture, then let them run `returned-head-trap`.
-- **Losing the rest of the list.** Ask what happens to the next node if you point the current one backwards first. Let them run `two-nodes`.
+- **Returning the old head.** Ask: "Where does the old first node point after the first pass?" Show the old-head picture, then let them run `returned-head-trap`.
+- **Losing the rest of the list.** Ask what happens to the next node if you point the current one backwards first. Show the upper line of the save-first picture, then let them run `two-nodes`.
 - **Forgetting the empty list.** Ask what the walk does before its first step. Let them run `empty`.
 
 ## Prerequisites

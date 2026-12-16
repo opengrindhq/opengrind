@@ -2,11 +2,12 @@ class Solution {
 public:
     ListNode* reverseList(ListNode* head) {
         ListNode* previous = nullptr;
-        while (head != nullptr) {
-            ListNode* following = head->next;
-            head->next = previous;
-            previous = head;
-            head = following;
+        ListNode* current = head;
+        while (current != nullptr) {
+            ListNode* following = current->next;
+            current->next = previous;
+            previous = current;
+            current = following;
         }
         return previous;
     }
