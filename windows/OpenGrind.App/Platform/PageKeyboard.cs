@@ -17,17 +17,29 @@ internal sealed partial class PageKeyboard : UserControl
         IsTabStop = false;
         HorizontalContentAlignment = HorizontalAlignment.Stretch;
         VerticalContentAlignment = VerticalAlignment.Stretch;
-        LostFocus += (_, e) => { if (ReferenceEquals(e.OriginalSource, this)) IsTabStop = false; };
+        LostFocus += (_, e) => { if (ReferenceEquals(e.OriginalSource, this) && IsElsewhereInTheWindow()) IsTabStop = false; };
     }
 
     /// `name` is what is read aloud. A control of the page that has the keyboard keeps it.
     public void Take(string name)
     {
         if (XamlRoot is null) return;
-        for (var at = FocusManager.GetFocusedElement(XamlRoot) as DependencyObject; at is not null; at = VisualTreeHelper.GetParent(at))
-            if (ReferenceEquals(at, this)) return;
+        if (HasKeyboard(this)) return;
         AutomationProperties.SetName(this, name);
         IsTabStop = true;
         Focus(FocusState.Programmatic);
+    }
+
+    /// Whether the keyboard has moved to another control of the window. A sheet is drawn apart from the window's content: it gives the keyboard
+    /// back as it closes, and a page that couldn't take it would pass it to its first button, Back.
+    private bool IsElsewhereInTheWindow() =>
+        XamlRoot?.Content is { } window && !ReferenceEquals(FocusManager.GetFocusedElement(XamlRoot), this) && HasKeyboard(window);
+
+    /// Whether the keyboard is on `element` or in it.
+    private bool HasKeyboard(DependencyObject element)
+    {
+        for (var at = FocusManager.GetFocusedElement(XamlRoot) as DependencyObject; at is not null; at = VisualTreeHelper.GetParent(at))
+            if (ReferenceEquals(at, element)) return true;
+        return false;
     }
 }
