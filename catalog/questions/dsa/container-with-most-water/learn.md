@@ -1,28 +1,31 @@
 ## Pattern
 
-Two pointers from opposite ends, where each step safely throws one candidate away.
+Two pointers from opposite ends, where each step safely throws one wall away.
 
 ## Key insight
 
-A tank that uses the shorter of the two end walls can never beat the one just measured: any partner closer in makes it narrower, and its height is still capped by that same short wall. So that wall is finished, and you can step past it.
+The shorter end wall is finished once its widest tank is measured. Any partner closer in makes the tank narrower, and no taller.
 
 ## Questions that lead there
 
-1. Write the brute force out loud. How many pairs is that for 100,000 walls?
-2. Which single tank is the widest? Measure it.
-3. In that tank, which wall decides the height?
-4. Pair that wall with any wall closer in. Can the tank get wider? Can it get taller?
-5. So what can you say about every tank that uses that wall?
-6. What does that let you do with it?
+1. Show `question`. What decides how much water one tank holds?
+2. How would you find the best pair with no cleverness at all? Show `every-pair`, then step through it.
+3. How many pairs is that for 100,000 walls?
+4. Which single tank is the widest? Show `finished-wall` up to the widest tank.
+5. In that tank, which wall decides the height?
+6. Pair that wall with any wall closer in. Can the tank get wider? Can it get taller?
+7. So what can you say about every tank that uses that wall? Now show the finished wall.
+8. What does that let you do next, and after that? Show `close-in`, then step through it.
+9. What if the two end walls are the same height?
 
 ## Traps
 
 - **Moving the taller wall.** Ask: "The short wall is still there. What limits the next tank?" Let them run `move-taller-trap`.
 - **Picking the two tallest walls.** Ask whether a taller tank is always a bigger one. Let them run `tallest-pair-trap`.
 - **Assuming the widest tank wins.** Let them run `outermost-trap`.
-- **Equal heights.** When the two ends are equal, either can be dropped. Ask why.
+- **Stuck on equal heights.** Either end can be dropped. Ask why neither can do better with a closer partner.
 
 ## Prerequisites
 
 - Arrays and a single pass over them.
-- Saying why a greedy step is safe (an exchange argument), at least informally.
+- Saying why a greedy step is safe, at least informally.
