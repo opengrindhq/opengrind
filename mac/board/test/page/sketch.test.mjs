@@ -204,3 +204,18 @@ test("a highlight with a stretch of x and one of y tints water between two colum
   // Behind every column it reaches, even the one it holds whole (the 2).
   for (const body of bodies) assert.ok(els.indexOf(tint) < els.indexOf(body), "the water is behind a column");
 });
+
+test("say.stages writes each reveal group's sentence under the picture, read with the values given at that stage", () => {
+  const steps = {
+    format: 1, id: "steps", form: "grid", look: "sketch", title: "rows", data: { given: { kept: 2 } },
+    reveal: [{ id: "all", role: "example", label: "every row" }, { id: "kept", role: "answer", label: "the rows kept", given: { kept: 1 } }],
+    grid: { cells: [["a", "b"], ["c", "d"]] },
+    say: { stages: { all: "Every row is here: {{given.kept}} of them.", kept: "Only {{given.kept}} is kept." } },
+  };
+  const laid = lay(steps);
+  assert.deepEqual(laid.problems, []);
+  const words = laid.drawn.map((els) => els.filter((el) => el.type === "text").map((el) => el.text).at(-1));
+  assert.deepEqual(words, ["Every row is here: 2 of them.", "Only 1 is kept."]);
+  const wrong = lay({ ...steps, say: { stages: { nope: "x" } } });
+  assert.deepEqual(wrong.problems, ["say names no reveal group nope"]);
+});
