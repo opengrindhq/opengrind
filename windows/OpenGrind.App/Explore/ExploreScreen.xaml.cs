@@ -353,27 +353,32 @@ public sealed partial class ExploreColumns : Grid
             headingOrChips.Content = null;
         }
 
-        filters.Children.Clear();
+        List<UIElement> offered = [companyFilter];
         companyFilter.Show(model.Company);
-        filters.Children.Add(companyFilter);
         if (model.HasFormatFilter)
         {
             format.Show(model.WithAIOnly ? "With AI" : "Any");
-            filters.Children.Add(format);
+            offered.Add(format);
         }
         if (model.Kind != ExploreLayout.KindType.Stories)
         {
             difficulty.Show(model.Level is { } level ? ExploreText.LevelFilter(level) : "Any");
-            filters.Children.Add(difficulty);
+            offered.Add(difficulty);
         }
         if (model.OffersLessonFilter)
         {
             includes.Show(model.WithLessonsOnly ? ExploreText.WithLessons : "Any");
-            filters.Children.Add(includes);
+            offered.Add(includes);
         }
         statusMenu.Retitle(StatusTitle);
         statusMenu.Show(ExploreText.StatusFilter(model.Status));
-        filters.Children.Add(statusMenu);
+        offered.Add(statusMenu);
+        // Only a category with other filters changes the row: a filter taken out and put back loses the keyboard, which goes on to the table's titles.
+        if (!filters.Children.SequenceEqual(offered))
+        {
+            filters.Children.Clear();
+            foreach (var filter in offered) filters.Children.Add(filter);
+        }
 
         header.Update();
         emptyState.Visibility = model.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
