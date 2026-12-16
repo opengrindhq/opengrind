@@ -8,12 +8,13 @@ A run with no repeats can grow to the right without rechecking the characters it
 
 ## Questions that lead there
 
-1. Write the brute force for every start. How many pieces does it test for a long string?
-2. When a repeat appears, which characters in the run are still safe to keep?
-3. Where was the repeated character last seen? Does that spot lie inside the run, or before its left edge?
-4. If the old copy lies before the left edge, does the run need to change at all?
-5. How many times can each edge move across the whole string?
-6. What does that say about the total work?
+1. Check one piece end to end (`piece`). How many pieces does a long string have, and how many characters does each check read?
+2. Show the walk from each start on the first example (`question`, then `walks`). What does the walk from the second start read again?
+3. When a repeat appears, which characters in the run are still safe to keep? Show the window (`window`) and point at the bracket.
+4. Where was the repeated character last seen? Does that spot lie inside the window, or behind its left edge?
+5. If the old copy lies behind the left edge, does the window need to change at all?
+6. Walk `abba` by hand with the left edge moving back. Where does the left edge go, and is that place still in the run?
+7. How many times can each edge move across the whole string? What does that say about the total work?
 
 ## Traps
 

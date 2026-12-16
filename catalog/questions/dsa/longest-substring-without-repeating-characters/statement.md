@@ -1,5 +1,7 @@
 Look at the string `s` as a row of characters. Find the longest run of neighbouring characters in which no character appears twice, and return its length. A run of one character counts, and the empty string gives `0`.
 
+<figure data-figure="question"></figure>
+
 Spaces and punctuation are characters too. They count toward a run, and they can repeat like any other character.
 
 ## Constraints
