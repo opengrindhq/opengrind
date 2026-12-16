@@ -1,4 +1,5 @@
 import Foundation
+import OpenGrindCore
 import OpenGrindData
 import OpenGrindSession
 import Testing
@@ -254,6 +255,36 @@ struct ShellExploreDataTests {
             explore.refreshIfNeeded()
             #expect(explore.category == app.shownCategories.first?.id, "an empty category gives way to the first with questions")
         }
+    }
+
+    @Test("A question merged into another brings its solve and its mark, and Explore shows them at once",
+          .enabled(if: BundledPaths.available, "run mac/scripts/bundle-shards.sh first"))
+    func mergedQuestionInExplore() async throws {
+        let (app, temp) = try await app()
+        try await eventually { app.historyRead }
+        let at = Self.utc(2026, 11, 8)
+        var record = SessionRecord.practice(
+            startedAt: at, problem: AppFixtures.dossier(), isRandom: false, language: .python, targetMinutes: 25, candidateName: nil, settings: app.settings)
+        record.problem.id = "merged-away"
+        let run = RunResult(status: .passed, language: .python, cases: [CaseResult(testID: "t", passed: true, visible: true, args: [], expected: 1, actual: 1)], wallTimeMs: 1)
+        _ = try app.store.savePractice(record, outcome: PracticeOutcome(
+            endedAt: at, timeTaken: 60, timerUsed: false, targetMinutes: 25, lastRun: PracticeRunTally(run, at: 60), lastSubmit: nil, runs: 1, submits: 0,
+            finalCode: "", hintsRevealed: [], solutionShown: false, solutionShownAt: nil, continuedFrom: nil))
+        app.progress.marks["merged-away"] = .init(status: .attempted, at: at.addingTimeInterval(-900))
+        await app.reloadHistory()
+        let explore = app.exploreScreenModel()
+        explore.category = "dsa"
+        explore.refreshIfNeeded()
+        // The filter's list is read when Explore is told, so it says what a list on screen shows.
+        explore.status = .solved
+        #expect(explore.count == 0)
+        let catalog = try SQLiteDatabase(path: temp.url.appending(path: "catalog.db").path)
+        try catalog.execute("INSERT INTO question_former VALUES ('merged-away', 'two-sum')")
+        catalog.close()
+        await app.afterCatalogChanged()
+        #expect(app.status(of: "two-sum") == .solved)
+        #expect(app.progressStore?.statuses()["two-sum"] == .solved && app.progressStore?.statuses()["merged-away"] == nil)
+        #expect(app.repo?.questionIDs(rids: explore.table.ids) == ["two-sum"])
     }
 
     @Test("A tap, a vote or a report the outbox couldn't keep doesn't show as done, and says so",

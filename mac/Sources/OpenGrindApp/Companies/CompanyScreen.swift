@@ -724,7 +724,7 @@ private struct CompanyQuestionRow: View {
     var body: some View {
         Button(action: open) {
             HStack(spacing: 12) {
-                QuestionGlyph(app: app, id: row.id, domain: row.domain, status: row.status)
+                QuestionGlyph(app: app, id: row.id, domain: row.domain)
                 Text(row.title)
                     .font(.ui(13, .medium))
                     .foregroundStyle(Palette.label)

@@ -22,6 +22,16 @@ describe("addressed", () => {
   const resolved = (figure) => resolve(figure, lesson, statesOf(figure, lesson)[0]);
   const strips = { format: 1, id: "overwrite", form: "row", made: "writer", row: { strips: [{ label: "Before", cells: ["a", "b", "c"].map((text) => ({ text })) }, { label: "After", cells: ["a", "b", "X", "Y"].map((text) => ({ text })) }] } };
 
+  test("a run of cells in a grid's row or column names each cell in order; a typed one must name a cell", () => {
+    const grid = { format: 1, id: "pairs", form: "grid", made: "writer", grid: { cells: [["a", "b", "c"], ["d", "e", "f"], ["g", "h", "i"]] } };
+    const got = resolved(grid);
+    assert.deepEqual(addressed(got, "0/1..2").map((k) => k.split("/cells/")[1]), ["0#1", "0#2"]);
+    assert.deepEqual(addressed(got, "1..2/0").map((k) => k.split("/cells/")[1]), ["1#0", "2#0"]);
+    assert.equal(addressed(got, "1/2..1").refuse?.code, "bad-target");
+    assert.equal(addressed(got, "1/2..0").refuse?.code, "bad-target");
+    assert.equal(addressed(got, "0/2..3").refuse?.code, "bad-target");
+  });
+
   test("a position counts every cell across the strips, the first strip's first, ranges included", () => {
     const got = resolved(strips);
     assert.deepEqual(addressed(got, "3"), ["/row/strips/1/cells#0"]);

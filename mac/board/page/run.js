@@ -10,7 +10,7 @@ import { plainPen, setPlainPen } from "../src/ink.js";
 import { check } from "../src/engine/layout/check.js";
 import { layout } from "../src/engine/layout/index.js";
 import { placeMarks } from "../src/engine/layout/marks.js";
-import { draw } from "./sketch.js";
+import { draw, withSaid } from "./sketch.js";
 
 /** A host that keeps what the board last wrote for each figure and places every figure at the origin. */
 function recorder() {
@@ -18,8 +18,8 @@ function recorder() {
   return {
     written,
     place: () => ({ x: 0, y: 0 }),
-    write(id, laid, markItems, shown) {
-      written.set(id, { laid, markItems, shown: [...shown] });
+    write(id, laid, markItems, shown, { said } = {}) {
+      written.set(id, { laid, markItems, shown: [...shown], said });
     },
     remove(id) {
       written.delete(id);
@@ -82,6 +82,7 @@ export function sketchRun({
   const shownId = figure ? figure.id : [...host.written.keys()].at(-1);
   const last = board.report().run?.last ?? 0;
   const stages = [];
+  const said = [];
   // In the plain pen, as a lesson draws it and as the page draws its other pictures (page/sketch.js): the accent is kept for what
   // the step points at.
   const was = plainPen();
@@ -106,6 +107,7 @@ export function sketchRun({
       const shown = now.shown.filter(
         (i) => now.laid.items[i]?.part !== "/title",
       );
+      said.push(now.said ?? "");
       stages.push(
         ink(now.laid, now.markItems, {
           origin: [0, 0],
@@ -118,7 +120,7 @@ export function sketchRun({
     setPlainPen(was);
   }
   const ids = stages.map((_, k) => `step-${k}`);
-  const drawn = draw(stages, { id, label, ids });
+  const drawn = draw(withSaid(stages, said), { id, label, ids });
   const problems = drawn.missing?.length
     ? [
         `the sketch font has no ${drawn.missing.join(" ")}: say it in other words`,
@@ -129,6 +131,7 @@ export function sketchRun({
     width: drawn.width,
     height: drawn.height,
     stages: ids,
+    ...(said.some(Boolean) ? { said } : {}),
     problems,
   };
 }
